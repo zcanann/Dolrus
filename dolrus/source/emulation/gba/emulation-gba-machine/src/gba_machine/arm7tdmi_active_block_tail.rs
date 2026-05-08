@@ -8,6 +8,7 @@ use super::arm7tdmi_block_store::{
 };
 use super::arm7tdmi_decode_cache::{CachedDecodedInstruction, DecodedHandlerKind};
 use super::arm7tdmi_timing::{GbaMachineArm7tdmiAccessRegion, GbaMachineArm7tdmiInstructionFetchTimingPlan};
+use crate::gba_machine_arm7tdmi_instruction_step::GbaMachineArm7tdmiInstructionStep;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiActiveBlockCursor {
@@ -113,6 +114,49 @@ impl GbaMachineArm7tdmiActiveBlockTailRunStep {
 
     pub(super) const fn requires_post_instruction_dma_service(&self) -> bool {
         self.requires_post_instruction_dma_service
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(super) struct GbaMachineArm7tdmiActiveBlockTailInstructionStep {
+    instruction_step: GbaMachineArm7tdmiInstructionStep,
+    next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
+    requires_runtime_flush_after_read: bool,
+}
+
+impl GbaMachineArm7tdmiActiveBlockTailInstructionStep {
+    pub(super) const fn new(
+        instruction_step: GbaMachineArm7tdmiInstructionStep,
+        next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
+    ) -> Self {
+        Self {
+            instruction_step,
+            next_tail_cursor,
+            requires_runtime_flush_after_read: false,
+        }
+    }
+
+    pub(super) const fn new_with_runtime_flush_after_read(
+        instruction_step: GbaMachineArm7tdmiInstructionStep,
+        next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
+    ) -> Self {
+        Self {
+            instruction_step,
+            next_tail_cursor,
+            requires_runtime_flush_after_read: true,
+        }
+    }
+
+    pub(super) fn into_parts(self) -> (GbaMachineArm7tdmiInstructionStep, Option<GbaMachineArm7tdmiActiveBlockTailCursor>) {
+        (self.instruction_step, self.next_tail_cursor)
+    }
+
+    pub(super) const fn next_tail_cursor(&self) -> Option<GbaMachineArm7tdmiActiveBlockTailCursor> {
+        self.next_tail_cursor
+    }
+
+    pub(super) const fn requires_runtime_flush_after_read(&self) -> bool {
+        self.requires_runtime_flush_after_read
     }
 }
 

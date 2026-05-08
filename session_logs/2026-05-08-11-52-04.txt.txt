@@ -1,0 +1,30 @@
+Focus: keep organizing GBA prepared/direct-safe execution support so future effect blocks can grow without using `arm7tdmi_execution.rs` as the shared type bucket.
+
+Read:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-08-11-43-04.txt.txt
+- session_logs/2026-05-08-11-25-32.txt.txt
+
+Changes:
+- Moved `GbaMachineArm7tdmiActiveBlockTailInstructionStep` into `arm7tdmi_active_block_tail.rs` beside the active-tail cursor/run-step data it wraps.
+- Added `arm7tdmi_performance_handler_kind.rs` for decoded-handler to performance-counter bucket mapping.
+- Added `arm7tdmi_condition_failed_memory_plan.rs` for the ARM memory-plan condition-fail predicate shared by execution and executable spans.
+- Added `arm7tdmi_block_transfer_execution_plan.rs` for direct-safe ARM/Thumb block-transfer plans and safe-IO store plan value objects/effect accessors.
+- Updated `arm7tdmi_executable_span.rs`, `step.rs`, and `arm7tdmi_execution.rs` to import these support homes instead of exporting those shapes from the executor.
+
+Result:
+- Prepared backend modules remained decoupled from `arm7tdmi_execution.rs`.
+- `step.rs` no longer imports `arm7tdmi_execution.rs`.
+- `arm7tdmi_executable_span.rs` no longer imports `arm7tdmi_execution.rs`; it depends on named support modules and calls execution behavior through `GbaMachine` methods.
+- `arm7tdmi_execution.rs` shed another large block of cross-module support types, keeping it closer to actual instruction/direct-safe execution behavior.
+
+Verification:
+- `cargo check -p emulation-gba-machine`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next:
+- Continue splitting direct-safe proof/execution routines by memory-plan family once a clean boundary is visible.
+- Look for remaining generic helper/value-object code near the top and bottom of `arm7tdmi_execution.rs`.
+- After the executor stops owning shared support shapes, start replacing one helper-shaped prepared fallback with a prepared-owned op tape.

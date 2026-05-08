@@ -1,13 +1,13 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{
     Arm7tdmiArmBlockDataTransferBaseWriteback, Arm7tdmiArmBlockDataTransferExecutionOutcome, Arm7tdmiArmBlockDataTransferOpcode,
-    Arm7tdmiArmBlockDataTransferRegisterWalkPlan, Arm7tdmiArmHalfwordSignedDataTransferOffset, Arm7tdmiArmHalfwordSignedDataTransferOpcode,
-    Arm7tdmiArmLoadStoreExecutionOutcome, Arm7tdmiArmOpcodeExecutionOutcome, Arm7tdmiArmOpcodeFamily, Arm7tdmiArmSingleDataTransferOffset,
-    Arm7tdmiArmSingleDataTransferOpcode, Arm7tdmiDecodedArmBlockDataTransferOpcode, Arm7tdmiDecodedThumbBlockDataTransferOpcode, Arm7tdmiMemory,
-    Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbBlockDataTransferBaseWriteback, Arm7tdmiThumbBlockDataTransferExecutionOutcome,
-    Arm7tdmiThumbBlockDataTransferOpcode, Arm7tdmiThumbBlockDataTransferRegisterWalkPlan, Arm7tdmiThumbLoadStoreExecutionOutcome, Arm7tdmiThumbLoadStoreOpcode,
-    Arm7tdmiThumbLoadStoreOperation, Arm7tdmiThumbOpcodeExecutionOutcome, Arm7tdmiThumbOpcodeFamily, decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode,
-    decode_arm7tdmi_arm_single_data_transfer_opcode, decode_arm7tdmi_thumb_load_store_opcode, execute_decoded_arm7tdmi_arm_block_data_transfer_opcode,
+    Arm7tdmiArmHalfwordSignedDataTransferOffset, Arm7tdmiArmHalfwordSignedDataTransferOpcode, Arm7tdmiArmLoadStoreExecutionOutcome,
+    Arm7tdmiArmOpcodeExecutionOutcome, Arm7tdmiArmOpcodeFamily, Arm7tdmiArmSingleDataTransferOffset, Arm7tdmiArmSingleDataTransferOpcode,
+    Arm7tdmiDecodedArmBlockDataTransferOpcode, Arm7tdmiDecodedThumbBlockDataTransferOpcode, Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth,
+    Arm7tdmiThumbBlockDataTransferBaseWriteback, Arm7tdmiThumbBlockDataTransferExecutionOutcome, Arm7tdmiThumbBlockDataTransferOpcode,
+    Arm7tdmiThumbLoadStoreExecutionOutcome, Arm7tdmiThumbLoadStoreOpcode, Arm7tdmiThumbLoadStoreOperation, Arm7tdmiThumbOpcodeExecutionOutcome,
+    Arm7tdmiThumbOpcodeFamily, decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode, decode_arm7tdmi_arm_single_data_transfer_opcode,
+    decode_arm7tdmi_thumb_load_store_opcode, execute_decoded_arm7tdmi_arm_block_data_transfer_opcode,
     execute_decoded_arm7tdmi_thumb_block_data_transfer_opcode, try_execute_arm7tdmi_arm_opcode, try_execute_arm7tdmi_arm_opcode_in_family,
     try_execute_arm7tdmi_thumb_opcode, try_execute_arm7tdmi_thumb_opcode_in_family,
 };
@@ -28,13 +28,10 @@ use emulation_gba_io::{GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IF_OFFSET, GBA
 
 use super::GbaMachine;
 use super::arm7tdmi_active_block_tail::{
-    GbaMachineArm7tdmiActiveBlockTailCursor, GbaMachineArm7tdmiActiveBlockTailRun, GbaMachineArm7tdmiActiveBlockTailRunOp,
-    GbaMachineArm7tdmiActiveBlockTailRunStep, GbaMachineArm7tdmiConsumedActiveBlockTailCursor,
+    GbaMachineArm7tdmiActiveBlockTailCursor, GbaMachineArm7tdmiActiveBlockTailInstructionStep, GbaMachineArm7tdmiActiveBlockTailRun,
+    GbaMachineArm7tdmiActiveBlockTailRunOp, GbaMachineArm7tdmiActiveBlockTailRunStep, GbaMachineArm7tdmiConsumedActiveBlockTailCursor,
 };
-use super::arm7tdmi_block_memory_plan::{
-    GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies, GbaMachineArm7tdmiDirectSafeBlockMemoryEffect, GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind,
-    GbaMachineArm7tdmiDirectSafeBlockMemoryPlan,
-};
+use super::arm7tdmi_block_memory_plan::{GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies, GbaMachineArm7tdmiDirectSafeBlockMemoryPlan};
 use super::arm7tdmi_block_store::{
     GbaMachineArm7tdmiArmRegisterOnlyEffect, GbaMachineArm7tdmiBlockMemoryPlanKind, GbaMachineArm7tdmiRegisterOnlyInternalWaitKind,
     GbaMachineArm7tdmiThumbRegisterOnlyEffect,
@@ -43,13 +40,17 @@ use super::arm7tdmi_block_transfer_address::{
     checked_block_transfer_word_address, checked_thumb_block_transfer_word_address, direct_safe_arm_block_transfer_start_address,
     direct_safe_arm_block_transfer_writeback_value,
 };
-use super::arm7tdmi_block_transfer_load_proof_set::{
-    ARM_BLOCK_TRANSFER_MAX_REGISTER_COUNT, THUMB_BLOCK_TRANSFER_MAX_REGISTER_COUNT, empty_direct_safe_arm_block_transfer_load_proofs,
-    empty_direct_safe_thumb_block_transfer_load_proofs,
+use super::arm7tdmi_block_transfer_execution_plan::{
+    GbaMachineArm7tdmiDirectSafeArmBlockTransferOperation, GbaMachineArm7tdmiDirectSafeArmBlockTransferPlan,
+    GbaMachineArm7tdmiDirectSafeThumbBlockTransferOperation, GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan, GbaMachineArm7tdmiSafeIoArmBaseWriteback,
+    GbaMachineArm7tdmiSafeIoArmHalfwordStorePlan, GbaMachineArm7tdmiSafeIoThumbBlockStorePlan, GbaMachineArm7tdmiSafeIoThumbStorePlan,
+    safe_io_arm_register_mask, safe_io_thumb_register_mask,
 };
+use super::arm7tdmi_block_transfer_load_proof_set::{empty_direct_safe_arm_block_transfer_load_proofs, empty_direct_safe_thumb_block_transfer_load_proofs};
+use super::arm7tdmi_condition_failed_memory_plan::active_tail_cursor_is_condition_failed_arm_memory_plan;
 use super::arm7tdmi_decode_cache::{CachedDecodedInstruction, DecodedHandlerKind, DecodedMemoryKind};
-use super::arm7tdmi_execution_region_facts::GbaMachineDirectSafeLoadProof;
 use super::arm7tdmi_instruction_addressing::advance_program_counter_for_sequential_execution;
+use super::arm7tdmi_performance_handler_kind::performance_handler_kind;
 use super::arm7tdmi_sequential_fetch_queue::GbaMachineArm7tdmiPrefetchedOpcodeState;
 use super::arm7tdmi_standard_execution_source::{GbaMachineArm7tdmiStandardExecutionSource, standard_execution_source_from_consumed_active_block_tail_cursor};
 use super::arm7tdmi_store_value::direct_safe_arm_store_value;
@@ -66,7 +67,6 @@ use super::mmio_ownership::{GbaMachineOwnedMmioHalfwordKind, machine_owned_mmio_
 use crate::gba_machine_arm7tdmi_instruction_step::{GbaMachineArm7tdmiInstructionExecutionOutcome, GbaMachineArm7tdmiInstructionStep};
 use crate::gba_machine_arm7tdmi_performance_counters::{
     GbaMachineArm7tdmiBlockFallbackReason, GbaMachineArm7tdmiDirectSafeMemoryPlanMissEffectKind, GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason,
-    GbaMachineArm7tdmiPerformanceHandlerKind,
 };
 
 const ARM_BLOCK_DATA_TRANSFER_CLASS_MASK: u32 = 0x0E00_0000;
@@ -123,69 +123,6 @@ struct GbaMachineArm7tdmiDirectSafeMemoryPlanMissDiagnostic {
     access_width: Option<Arm7tdmiMemoryAccessWidth>,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) struct GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan {
-    base_writeback: Arm7tdmiThumbBlockDataTransferBaseWriteback,
-    load_proofs: [Option<GbaMachineDirectSafeLoadProof>; THUMB_BLOCK_TRANSFER_MAX_REGISTER_COUNT],
-    operation: GbaMachineArm7tdmiDirectSafeThumbBlockTransferOperation,
-    register_list: u16,
-    register_walk_plan: Arm7tdmiThumbBlockDataTransferRegisterWalkPlan,
-    start_address: u32,
-    transfer_word_count: u8,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) enum GbaMachineArm7tdmiDirectSafeThumbBlockTransferOperation {
-    Load,
-    Store,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) struct GbaMachineArm7tdmiSafeIoThumbBlockStorePlan {
-    base_writeback: Arm7tdmiThumbBlockDataTransferBaseWriteback,
-    register_list: u16,
-    register_walk_plan: Arm7tdmiThumbBlockDataTransferRegisterWalkPlan,
-    requires_post_instruction_dma_service: bool,
-    requires_runtime_flush_after_store: bool,
-    start_address: u32,
-    transfer_word_count: u8,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) struct GbaMachineArm7tdmiDirectSafeArmBlockTransferPlan {
-    base_register_index: usize,
-    base_writeback: Option<Arm7tdmiArmBlockDataTransferBaseWriteback>,
-    load_proofs: [Option<GbaMachineDirectSafeLoadProof>; ARM_BLOCK_TRANSFER_MAX_REGISTER_COUNT],
-    operation: GbaMachineArm7tdmiDirectSafeArmBlockTransferOperation,
-    register_list: u16,
-    register_walk_plan: Arm7tdmiArmBlockDataTransferRegisterWalkPlan,
-    start_address: u32,
-    transfer_word_count: u8,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) enum GbaMachineArm7tdmiDirectSafeArmBlockTransferOperation {
-    Load,
-    Store,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) struct GbaMachineArm7tdmiSafeIoArmHalfwordStorePlan {
-    address: u32,
-    base_writeback: Option<GbaMachineArm7tdmiSafeIoArmBaseWriteback>,
-    dependencies: GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies,
-    memory_plan_kind: GbaMachineArm7tdmiBlockMemoryPlanKind,
-    requires_runtime_flush_after_store: bool,
-    source_register_index: usize,
-    stored_value: u32,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct GbaMachineArm7tdmiSafeIoArmBaseWriteback {
-    register_index: usize,
-    value: u32,
-}
-
 impl GbaMachineArm7tdmiDirectSafeMemoryPlanMissDiagnostic {
     const fn new(
         reason: GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason,
@@ -194,101 +131,6 @@ impl GbaMachineArm7tdmiDirectSafeMemoryPlanMissDiagnostic {
     ) -> Self {
         Self { reason, address, access_width }
     }
-}
-
-impl GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan {
-    pub(super) const fn effect(self) -> GbaMachineArm7tdmiDirectSafeBlockMemoryEffect {
-        let effect_kind = match self.operation {
-            GbaMachineArm7tdmiDirectSafeThumbBlockTransferOperation::Load => GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Load,
-            GbaMachineArm7tdmiDirectSafeThumbBlockTransferOperation::Store => GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Store,
-        };
-        GbaMachineArm7tdmiDirectSafeBlockMemoryEffect::new(
-            GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbBlockDataTransfer,
-            effect_kind,
-            self.start_address,
-            Arm7tdmiMemoryAccessWidth::Word,
-            GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies::new(direct_safe_thumb_block_transfer_register_mask(self.base_writeback.register_index), false),
-            self.base_writeback.register_index,
-            self.written_register_mask(),
-        )
-    }
-
-    const fn written_register_mask(self) -> u16 {
-        let base_and_pc_mask = direct_safe_thumb_block_transfer_register_mask(self.base_writeback.register_index)
-            | direct_safe_thumb_block_transfer_register_mask(ARM_PROGRAM_COUNTER_REGISTER_INDEX);
-        match self.operation {
-            GbaMachineArm7tdmiDirectSafeThumbBlockTransferOperation::Load => base_and_pc_mask | self.register_list,
-            GbaMachineArm7tdmiDirectSafeThumbBlockTransferOperation::Store => base_and_pc_mask,
-        }
-    }
-
-    fn load_proof_for_transfer(
-        &self,
-        transfer_index: u8,
-    ) -> Result<GbaMachineDirectSafeLoadProof, DolrusError> {
-        self.load_proofs
-            .get(usize::from(transfer_index))
-            .copied()
-            .flatten()
-            .ok_or_else(|| DolrusError::new("gba machine direct-safe Thumb block-transfer load plan was missing a cached load proof"))
-    }
-}
-
-impl GbaMachineArm7tdmiDirectSafeArmBlockTransferPlan {
-    pub(super) const fn effect(self) -> GbaMachineArm7tdmiDirectSafeBlockMemoryEffect {
-        let effect_kind = match self.operation {
-            GbaMachineArm7tdmiDirectSafeArmBlockTransferOperation::Load => GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Load,
-            GbaMachineArm7tdmiDirectSafeArmBlockTransferOperation::Store => GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Store,
-        };
-        GbaMachineArm7tdmiDirectSafeBlockMemoryEffect::new(
-            GbaMachineArm7tdmiBlockMemoryPlanKind::ArmBlockDataTransfer,
-            effect_kind,
-            self.start_address,
-            Arm7tdmiMemoryAccessWidth::Word,
-            GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies::new(direct_safe_block_transfer_register_mask(self.base_register_index), false),
-            self.base_register_index,
-            self.written_register_mask(),
-        )
-    }
-
-    const fn written_register_mask(self) -> u16 {
-        let pc_mask = direct_safe_block_transfer_register_mask(ARM_PROGRAM_COUNTER_REGISTER_INDEX);
-        let base_writeback_mask = match self.base_writeback {
-            Some(base_writeback) => direct_safe_block_transfer_register_mask(base_writeback.register_index),
-            None => 0,
-        };
-        match self.operation {
-            GbaMachineArm7tdmiDirectSafeArmBlockTransferOperation::Load => pc_mask | base_writeback_mask | self.register_list,
-            GbaMachineArm7tdmiDirectSafeArmBlockTransferOperation::Store => pc_mask | base_writeback_mask,
-        }
-    }
-
-    fn load_proof_for_transfer(
-        &self,
-        transfer_index: u8,
-    ) -> Result<GbaMachineDirectSafeLoadProof, DolrusError> {
-        self.load_proofs
-            .get(usize::from(transfer_index))
-            .copied()
-            .flatten()
-            .ok_or_else(|| DolrusError::new("gba machine direct-safe ARM block-transfer load plan was missing a cached load proof"))
-    }
-}
-
-const fn direct_safe_thumb_block_transfer_register_mask(register_index: usize) -> u16 {
-    if register_index < u16::BITS as usize { 1u16 << register_index } else { 0 }
-}
-
-const fn direct_safe_block_transfer_register_mask(register_index: usize) -> u16 {
-    if register_index < u16::BITS as usize { 1u16 << register_index } else { 0 }
-}
-
-const fn safe_io_thumb_register_mask(register_index: usize) -> u16 {
-    if register_index < u16::BITS as usize { 1u16 << register_index } else { 0 }
-}
-
-const fn safe_io_arm_register_mask(register_index: usize) -> u16 {
-    if register_index < u16::BITS as usize { 1u16 << register_index } else { 0 }
 }
 
 fn direct_safe_thumb_register_offset_load_value(
@@ -359,30 +201,6 @@ const fn direct_safe_memory_plan_missing_effect_kind(
     }
 }
 
-pub(super) fn active_tail_cursor_is_condition_failed_arm_memory_plan(
-    active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
-    program_status_register: ArmProgramStatusRegister,
-) -> bool {
-    if active_block_tail_cursor.execution_mode() != ArmExecutionMode::Arm {
-        return false;
-    }
-    if !matches!(
-        active_block_tail_cursor.memory_plan_kind(),
-        GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadImmediate
-            | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadRegisterOffset
-            | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleStoreImmediate
-            | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleStoreRegisterOffset
-            | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadImmediate
-            | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadRegisterOffset
-            | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordStoreImmediate
-            | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordStoreRegisterOffset
-    ) {
-        return false;
-    }
-
-    !should_execute_arm_opcode(active_block_tail_cursor.decoded_instruction().raw_opcode_bits, program_status_register)
-}
-
 fn condition_failed_branch_execution_outcome(
     cached_decoded_instruction: CachedDecodedInstruction,
     execution_mode: ArmExecutionMode,
@@ -421,92 +239,6 @@ fn thumb_branch_condition_failed(
     }
 
     Ok(!ArmCondition::from_bits(raw_condition_bits)?.is_met(program_status_register))
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) struct GbaMachineArm7tdmiSafeIoThumbStorePlan {
-    address: u32,
-    access_width: Arm7tdmiMemoryAccessWidth,
-    data_register_index: usize,
-    dependencies: GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies,
-    memory_plan_kind: GbaMachineArm7tdmiBlockMemoryPlanKind,
-    requires_post_instruction_dma_service: bool,
-    requires_runtime_flush_after_store: bool,
-    stored_value: u32,
-}
-
-impl GbaMachineArm7tdmiSafeIoThumbBlockStorePlan {
-    pub(super) const fn can_execute_in_span(self) -> bool {
-        true
-    }
-
-    pub(super) const fn requires_post_instruction_dma_service(self) -> bool {
-        self.requires_post_instruction_dma_service
-    }
-
-    pub(super) const fn effect(self) -> GbaMachineArm7tdmiDirectSafeBlockMemoryEffect {
-        GbaMachineArm7tdmiDirectSafeBlockMemoryEffect::new(
-            GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbBlockDataTransfer,
-            GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Store,
-            self.start_address,
-            Arm7tdmiMemoryAccessWidth::Word,
-            GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies::new(safe_io_thumb_register_mask(self.base_writeback.register_index), false),
-            self.base_writeback.register_index,
-            safe_io_thumb_register_mask(self.base_writeback.register_index) | safe_io_thumb_register_mask(ARM_PROGRAM_COUNTER_REGISTER_INDEX),
-        )
-    }
-}
-
-impl GbaMachineArm7tdmiSafeIoThumbStorePlan {
-    pub(super) const fn can_execute_in_span(self) -> bool {
-        true
-    }
-
-    pub(super) const fn requires_post_instruction_dma_service(self) -> bool {
-        self.requires_post_instruction_dma_service
-    }
-
-    pub(super) const fn memory_plan_kind(self) -> GbaMachineArm7tdmiBlockMemoryPlanKind {
-        self.memory_plan_kind
-    }
-
-    pub(super) const fn effect(self) -> GbaMachineArm7tdmiDirectSafeBlockMemoryEffect {
-        GbaMachineArm7tdmiDirectSafeBlockMemoryEffect::new(
-            self.memory_plan_kind(),
-            GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Store,
-            self.address,
-            self.access_width,
-            self.dependencies,
-            self.data_register_index,
-            safe_io_thumb_register_mask(ARM_PROGRAM_COUNTER_REGISTER_INDEX),
-        )
-    }
-}
-
-impl GbaMachineArm7tdmiSafeIoArmHalfwordStorePlan {
-    pub(super) const fn can_execute_in_span(self) -> bool {
-        true
-    }
-
-    pub(super) const fn memory_plan_kind(self) -> GbaMachineArm7tdmiBlockMemoryPlanKind {
-        self.memory_plan_kind
-    }
-
-    pub(super) const fn effect(self) -> GbaMachineArm7tdmiDirectSafeBlockMemoryEffect {
-        let base_writeback_mask = match self.base_writeback {
-            Some(base_writeback) => safe_io_arm_register_mask(base_writeback.register_index),
-            None => 0,
-        };
-        GbaMachineArm7tdmiDirectSafeBlockMemoryEffect::new(
-            self.memory_plan_kind(),
-            GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Store,
-            self.address,
-            Arm7tdmiMemoryAccessWidth::Halfword,
-            self.dependencies,
-            self.source_register_index,
-            safe_io_arm_register_mask(ARM_PROGRAM_COUNTER_REGISTER_INDEX) | base_writeback_mask,
-        )
-    }
 }
 
 fn sign_extend_direct_safe_byte(value: u8) -> u32 {
@@ -5371,49 +5103,6 @@ fn finish_register_only_cached_arm7tdmi_run_instruction_outcome(
     })
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(super) struct GbaMachineArm7tdmiActiveBlockTailInstructionStep {
-    instruction_step: GbaMachineArm7tdmiInstructionStep,
-    next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
-    requires_runtime_flush_after_read: bool,
-}
-
-impl GbaMachineArm7tdmiActiveBlockTailInstructionStep {
-    const fn new(
-        instruction_step: GbaMachineArm7tdmiInstructionStep,
-        next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
-    ) -> Self {
-        Self {
-            instruction_step,
-            next_tail_cursor,
-            requires_runtime_flush_after_read: false,
-        }
-    }
-
-    const fn new_with_runtime_flush_after_read(
-        instruction_step: GbaMachineArm7tdmiInstructionStep,
-        next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
-    ) -> Self {
-        Self {
-            instruction_step,
-            next_tail_cursor,
-            requires_runtime_flush_after_read: true,
-        }
-    }
-
-    pub(super) fn into_parts(self) -> (GbaMachineArm7tdmiInstructionStep, Option<GbaMachineArm7tdmiActiveBlockTailCursor>) {
-        (self.instruction_step, self.next_tail_cursor)
-    }
-
-    pub(super) const fn next_tail_cursor(&self) -> Option<GbaMachineArm7tdmiActiveBlockTailCursor> {
-        self.next_tail_cursor
-    }
-
-    pub(super) const fn requires_runtime_flush_after_read(&self) -> bool {
-        self.requires_runtime_flush_after_read
-    }
-}
-
 #[inline]
 fn instruction_address_for_execution(
     register_file: &ArmRegisterFile,
@@ -5869,29 +5558,6 @@ const fn cached_decoded_instruction_for_opcode(
     match cached_decoded_instruction {
         Some(instruction) if instruction.raw_opcode_bits == opcode_bits => Some(instruction),
         _ => None,
-    }
-}
-
-pub(super) const fn performance_handler_kind(handler_kind: DecodedHandlerKind) -> GbaMachineArm7tdmiPerformanceHandlerKind {
-    match handler_kind {
-        DecodedHandlerKind::Unknown => GbaMachineArm7tdmiPerformanceHandlerKind::Unknown,
-        DecodedHandlerKind::ArmBranch => GbaMachineArm7tdmiPerformanceHandlerKind::ArmBranch,
-        DecodedHandlerKind::ArmProgramStatusTransfer => GbaMachineArm7tdmiPerformanceHandlerKind::ArmProgramStatusTransfer,
-        DecodedHandlerKind::ArmSingleDataSwap => GbaMachineArm7tdmiPerformanceHandlerKind::ArmSingleDataSwap,
-        DecodedHandlerKind::ArmHalfwordSignedDataTransfer => GbaMachineArm7tdmiPerformanceHandlerKind::ArmHalfwordSignedDataTransfer,
-        DecodedHandlerKind::ArmMultiply => GbaMachineArm7tdmiPerformanceHandlerKind::ArmMultiply,
-        DecodedHandlerKind::ArmBlockDataTransfer => GbaMachineArm7tdmiPerformanceHandlerKind::ArmBlockDataTransfer,
-        DecodedHandlerKind::ArmSingleDataTransfer => GbaMachineArm7tdmiPerformanceHandlerKind::ArmSingleDataTransfer,
-        DecodedHandlerKind::ArmException => GbaMachineArm7tdmiPerformanceHandlerKind::ArmException,
-        DecodedHandlerKind::ArmDataProcessingRegister => GbaMachineArm7tdmiPerformanceHandlerKind::ArmDataProcessingRegister,
-        DecodedHandlerKind::ArmDataProcessingImmediate => GbaMachineArm7tdmiPerformanceHandlerKind::ArmDataProcessingImmediate,
-        DecodedHandlerKind::ThumbDataProcessing => GbaMachineArm7tdmiPerformanceHandlerKind::ThumbDataProcessing,
-        DecodedHandlerKind::ThumbRegisterOperation => GbaMachineArm7tdmiPerformanceHandlerKind::ThumbRegisterOperation,
-        DecodedHandlerKind::ThumbLoadStore => GbaMachineArm7tdmiPerformanceHandlerKind::ThumbLoadStore,
-        DecodedHandlerKind::ThumbAddressOperation => GbaMachineArm7tdmiPerformanceHandlerKind::ThumbAddressOperation,
-        DecodedHandlerKind::ThumbBlockDataTransfer => GbaMachineArm7tdmiPerformanceHandlerKind::ThumbBlockDataTransfer,
-        DecodedHandlerKind::ThumbBranch => GbaMachineArm7tdmiPerformanceHandlerKind::ThumbBranch,
-        DecodedHandlerKind::ThumbException => GbaMachineArm7tdmiPerformanceHandlerKind::ThumbException,
     }
 }
 
