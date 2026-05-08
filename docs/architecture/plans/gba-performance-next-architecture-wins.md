@@ -154,7 +154,7 @@ Refactor around the four shapes above. Delete or isolate machinery that only exi
 - `PreparedEffectBlock`: the executable entry reached from `{pc, mode}`.
 - `ExecutableSpan`: a lowering detail inside or below prepared effect blocks, not the foreground entry model.
 - `RuntimeWindow`: the proven range of safe runtime cycles.
-- `EffectFootprint`: the future shared read/write/barrier proof for each lowered effect op.
+- `EffectGraphEffectFootprint`: the shared read/write/barrier proof for each lowered effect op.
 - `SharedRomFacts`: immutable same-ROM metadata reused across machines.
 - `SummaryBundle`: immutable startup/background publication unit consumed without blocking foreground emulation.
 

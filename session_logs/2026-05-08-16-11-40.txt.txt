@@ -1,0 +1,22 @@
+Session timestamp: 2026-05-08 16:11:40 America/Los_Angeles.
+
+Focus:
+- Stubbed the shared effect footprint and barrier contract needed for future inlining, memcpy/SIMD selection, and parallel effect-region scheduling.
+
+Changes:
+- Added `EffectGraphEffectFootprint` in `emulation-common-effect-graph`.
+  - Supports CPU register masks, memory ranges, IO domains, host buffer ranges, and barrier masks.
+  - Uses ZII/default semantics: the zero/default footprint is a no-op and conflicts with nothing.
+  - Provides conservative `conflicts_with` checks for register masks, overlapping memory ranges, IO domains, host buffer identities/ranges, and barriers.
+- Added `EffectGraphEffectFootprintAccess`, `EffectGraphEffectFootprintDomain`, and `EffectGraphEffectBarrierKind`.
+  - Barrier kinds currently cover MMIO, DMA-visible memory, interrupts/timers, audio, serial, low-power, cartridge behavior, self-modifying code, and unknown aliasing.
+- Exported the new footprint contracts from `emulation-common-effect-graph`.
+- Updated architecture docs to name `EffectGraphEffectFootprint` as the durable shared dependency vocabulary.
+
+Verification:
+- `cargo test -p emulation-common-effect-graph`
+- `cargo test --workspace`
+
+Next:
+- Start attaching footprints to prepared memory/bulk payloads so the contract is not just exported vocabulary.
+- Use those attached footprints to prove disjoint prepared ops before any future serial composition, SIMD transform choice, or thread-pool region scheduling.

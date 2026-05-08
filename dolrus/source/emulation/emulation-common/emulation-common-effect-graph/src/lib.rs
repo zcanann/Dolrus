@@ -5,6 +5,9 @@ mod optimization;
 
 pub use analysis::effect_graph_audit::EffectGraphAuditSummary;
 pub use analysis::effect_graph_builder::{EffectGraphBlock, EffectGraphBuildReport, build_effect_graph_audit, build_effect_graph_audit_with_seed_addresses};
+pub use contracts::effect_graph_effect_footprint_contract::{
+    EffectGraphEffectBarrierKind, EffectGraphEffectFootprint, EffectGraphEffectFootprintAccess, EffectGraphEffectFootprintDomain,
+};
 pub use contracts::effect_graph_executor_contract::{
     EffectGraphDenseMemoryExecutorContract, EffectGraphDenseMemoryExecutorContracts, EffectGraphDenseMemoryExecutorKind,
 };

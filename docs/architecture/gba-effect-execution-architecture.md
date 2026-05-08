@@ -163,7 +163,7 @@ The 1% prepared-instruction problem is mostly blocked by missing proof vocabular
 - `EffectGraphPreparedInlineRejectionReason`: stable stop reasons for failed inlining attempts such as unknown target, mutable region, dynamic return, event boundary, unsupported instruction, missing memory proof, call-depth cap, and instruction-budget cap.
 - `EffectGraphPreparedVectorLanePlan`: a common lane-fit contract for dense prepared effects. It records copy/fill kind, 16/32/64-byte lane width, full-lane count, tail bytes, alignment requirements, and overlap safety. Console backends choose the actual scalar/SIMD/memcpy implementation later.
 - `EffectGraphBulkMemoryPlan` now carries the vector lane plan for dense copy/fill blocks, so startup/runtime imports preserve lane-fit proof alongside the existing bulk semantics.
-- Future `EffectFootprint` records should describe every lowered op's read/write sets and barriers. This is the common dependency vocabulary needed for memcpy/SIMD selection, inlining, and eventual thread-pool scheduling.
+- `EffectGraphEffectFootprint` records describe each lowered op's read/write domain, range, identity, and barrier mask. This is the common dependency vocabulary needed for memcpy/SIMD selection, inlining, and eventual thread-pool scheduling.
 
 These are contracts, not permission to JIT arbitrary ARM. The intended progression is:
 
