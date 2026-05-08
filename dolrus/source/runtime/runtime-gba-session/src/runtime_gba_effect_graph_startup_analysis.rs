@@ -479,6 +479,7 @@ fn collect_static_prepared_block_memory_entry_imports(
         )
         .ok()?;
         if block.memory_effect_pattern() != EffectGraphMemoryEffectPattern::BlockMemoryCandidate
+            && block.memory_effect_pattern() != EffectGraphMemoryEffectPattern::GenericMemoryEffect
             && instruction_count_from_entry != block.memory_effect_instruction_count()
         {
             return None;
@@ -487,11 +488,19 @@ fn collect_static_prepared_block_memory_entry_imports(
         if is_block_memory_candidate && block.memory_effect_layout().transfer_byte_count() < 16 {
             return None;
         }
+        let is_direct_memory_candidate = block.memory_effect_pattern() == EffectGraphMemoryEffectPattern::GenericMemoryEffect
+            && instruction_count_from_entry == 1
+            && direct_memory_effect_layout_is_static_preparable(block.memory_effect_layout());
         let op_count = if is_block_memory_candidate {
+            1
+        } else if is_direct_memory_candidate {
             1
         } else {
             u16::try_from(instruction_count_from_entry).ok()?
         };
+        if block.memory_effect_pattern() == EffectGraphMemoryEffectPattern::GenericMemoryEffect && !is_direct_memory_candidate {
+            return None;
+        }
         Some(GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout(
             instruction_address,
             execution_mode,
@@ -500,6 +509,15 @@ fn collect_static_prepared_block_memory_entry_imports(
             block.memory_effect_layout(),
         ))
     }));
+}
+
+const fn direct_memory_effect_layout_is_static_preparable(memory_effect_layout: EffectGraphMemoryEffectLayout) -> bool {
+    memory_effect_layout.is_known()
+        && !memory_effect_layout.is_block_effect()
+        && memory_effect_layout.transfer_count() == 1
+        && memory_effect_layout.data_register_index().is_some()
+        && memory_effect_layout.is_read_effect() != memory_effect_layout.is_write_effect()
+        && (memory_effect_layout.source_base_register_index().is_some() || memory_effect_layout.destination_base_register_index().is_some())
 }
 
 fn append_static_thumb_pop_program_counter_block_memory_entry_imports(
@@ -585,6 +603,9 @@ fn static_prepared_memory_effect_entry_address(block: &emulation_common_effect_g
         EffectGraphMemoryEffectPattern::CopyCandidate | EffectGraphMemoryEffectPattern::FillCandidate | EffectGraphMemoryEffectPattern::TableInitCandidate => {
             block.first_memory_effect_address()?
         }
+        EffectGraphMemoryEffectPattern::GenericMemoryEffect if direct_memory_effect_layout_is_static_preparable(block.memory_effect_layout()) => {
+            block.first_memory_effect_address()?
+        }
         EffectGraphMemoryEffectPattern::GenericMemoryEffect | EffectGraphMemoryEffectPattern::None => return None,
     };
     u32::try_from(address).ok()
@@ -596,7 +617,8 @@ const fn static_prepared_memory_effect_entry_kind(block: &emulation_common_effec
         EffectGraphMemoryEffectPattern::CopyCandidate | EffectGraphMemoryEffectPattern::FillCandidate | EffectGraphMemoryEffectPattern::TableInitCandidate => {
             GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory
         }
-        EffectGraphMemoryEffectPattern::GenericMemoryEffect | EffectGraphMemoryEffectPattern::None => GbaMachineArm7tdmiPreparedMemoryEntryKind::None,
+        EffectGraphMemoryEffectPattern::GenericMemoryEffect => GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+        EffectGraphMemoryEffectPattern::None => GbaMachineArm7tdmiPreparedMemoryEntryKind::None,
     }
 }
 
@@ -1570,6 +1592,29 @@ mod tests {
         assert_eq!(layout.data_register_mask(), (1u16 << 2) | (1u16 << 3));
         assert_eq!(layout.ordered_data_register_index(0), Some(2));
         assert_eq!(layout.ordered_data_register_index(1), Some(3));
+    }
+
+    #[test]
+    fn startup_analysis_imports_static_prepared_direct_memory_entries() {
+        let mut rom_bytes = vec![0u8; 4];
+        rom_bytes[0..2].copy_from_slice(&0x1C00u16.to_le_bytes());
+        rom_bytes[2..4].copy_from_slice(&0x6851u16.to_le_bytes());
+
+        let analysis = build_runtime_gba_effect_graph_startup_analysis(&rom_bytes, Some(rom_bytes.len()));
+        let imports = analysis.static_prepared_block_memory_entry_imports();
+
+        assert_eq!(imports.len(), 1);
+        assert_eq!(imports[0].instruction_address(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS as u32 + 2);
+        assert_eq!(imports[0].execution_mode(), ArmExecutionMode::Thumb);
+        assert_eq!(imports[0].kind(), GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory);
+        assert_eq!(imports[0].op_count(), 1);
+        let layout = imports[0].memory_effect_layout();
+        assert!(layout.is_read_effect());
+        assert!(!layout.is_write_effect());
+        assert_eq!(layout.source_base_register_index(), Some(2));
+        assert_eq!(layout.data_register_index(), Some(1));
+        assert_eq!(layout.access_byte_width(), 4);
+        assert_eq!(layout.source_start_offset(), 4);
     }
 
     #[test]

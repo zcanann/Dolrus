@@ -141,6 +141,7 @@ pub enum GbaMachineArm7tdmiPreparedMemoryEntryKind {
     None,
     BlockMemory,
     DenseMemory,
+    DirectMemory,
 }
 
 impl GbaMachineArm7tdmiPreparedMemoryEntryKind {
@@ -148,6 +149,7 @@ impl GbaMachineArm7tdmiPreparedMemoryEntryKind {
         match key {
             1 => Self::BlockMemory,
             2 => Self::DenseMemory,
+            3 => Self::DirectMemory,
             _ => Self::None,
         }
     }
@@ -157,6 +159,7 @@ impl GbaMachineArm7tdmiPreparedMemoryEntryKind {
             Self::None => 0,
             Self::BlockMemory => 1,
             Self::DenseMemory => 2,
+            Self::DirectMemory => 3,
         }
     }
 }

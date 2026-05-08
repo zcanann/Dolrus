@@ -1,0 +1,55 @@
+GBA effect execution architecture checkpoint.
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-effect-execution-architecture.md
+- session_logs/2026-05-08-00-20-28.txt.txt
+- session_logs/2026-05-08-00-09-34.txt.txt
+- Recent commits through 851663b7 Refresh GBA effect architecture handoff
+
+Goal:
+- Continue moving toward executable effect blocks from analyzed ARM/Thumb code.
+- Favor prepared-owned execution of analyzed effects over sending the same work back through old instruction dispatch.
+- Preserve ZII/dummy-handle behavior in the prepared memory entry encoding.
+
+Work completed:
+- Added direct read/write constructors to EffectGraphMemoryEffectLayout so single direct memory effects can carry the same compact layout shape as denser memory effects.
+- Classified one-op plain direct reads and writes as GenericMemoryEffect blocks with known direct-memory layouts.
+- Added GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory to the packed prepared-memory row key.
+- Imported only tail-position, one-instruction generic direct-memory layouts as static prepared DirectMemory rows. A broader generic direct-memory import was measured and rejected because it inflated runtime quiet-window queries and hurt four-GBA live behavior.
+- Added a prepared-owned Thumb direct-memory executor for one-op known direct reads/writes:
+  - Uses the analyzed layout, register file, direct-safe memory surfaces, and materialized instruction timing.
+  - Rejects diagnostics mode, non-Thumb mode, PC data destinations, unsupported access widths, misaligned addresses, IO load surfaces that are not runtime-quiet, and static-exit mismatches.
+  - Mutates the register file or memory directly, advances PC/prefetch/sequential state, and records prepared entry execution without falling through the old cached-dispatch helper.
+- Added tests for startup import of a one-op direct-memory layout and direct execution of an imported Thumb load layout.
+
+Experiments and metrics:
+- Rejected broad direct-memory generic import:
+  - captures/gba-boot-smoke-mario-luigi-prepared-direct-memory-layout-2026-05-08.json
+  - captures/gba-boot-smoke-mario-luigi-four-gba-prepared-direct-memory-layout-2026-05-08.json
+  - captures/gba-boot-smoke-mario-luigi-four-gba-live-prepared-direct-memory-layout-2026-05-08.json
+  - It raised prepared share, but runtime_quiet_queries/frame grew to roughly 4940 in the one-GBA run and four-GBA live was worse, so it was not kept.
+- Accepted tail-only direct-memory import:
+  - One-GBA performance counters: captures/gba-boot-smoke-mario-luigi-tail-direct-memory-layout-2026-05-08.json
+    - VisibleProgress, 159 frames, 64 unique nonblank frames.
+    - prepared_instr_share=1.13%, old_path_instr/frame=12644.45, runtime_quiet_queries/frame=3828.34, exact_runtime_boundaries/frame=1745.05.
+    - Compared with the prior accepted conservative-block64 baseline, old-path instruction volume, quiet queries, and exact boundaries all moved slightly down while prepared share moved slightly up.
+  - Four-GBA performance counters: captures/gba-boot-smoke-mario-luigi-four-gba-tail-direct-memory-layout-2026-05-08.json
+    - VisibleProgress, 150 frames, 60 unique nonblank frames.
+    - prepared_instr_share=1.13%, old_path_instr/frame=12944.24, runtime_quiet_queries/frame=3950.60, exact_runtime_boundaries/frame=1742.04.
+  - Four-GBA live smoke:
+    - First run, captures/gba-boot-smoke-mario-luigi-four-gba-live-tail-direct-memory-layout-2026-05-08.json, ended on a solid white frame after visible progress.
+    - Rerun, captures/gba-boot-smoke-mario-luigi-four-gba-live-tail-direct-memory-layout-rerun-2026-05-08.json, returned VisibleProgress with 145 frames and 57 unique nonblank frames. Kept the tail-only import but noted the flaky first live datapoint.
+
+Verification:
+- cargo test -p runtime-gba-session startup_analysis_imports_static_prepared_direct_memory_entries -- --nocapture
+- cargo test -p emulation-gba-machine prepared_direct_memory_entry_executes_imported_thumb_load_layout -- --nocapture
+- cargo fmt
+- cargo test --workspace
+- git diff --check
+
+Next useful work:
+- Add a runtime-window contract for prepared direct-memory rows so broader generic direct read/write layouts can be imported without the per-entry quiet-query tax that made the broad experiment regress.
+- Add direct-memory prepared payload counters if these rows should participate in the same payload-byte KPI as block/fill/copy prepared effects.
+- Consider a combined direct-memory plus register-suffix executor for hot tails such as the Mario & Luigi 081DA828-081DA83E family, rather than importing isolated one-op memory rows throughout longer generic tails.

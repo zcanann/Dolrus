@@ -417,7 +417,7 @@ fn classify_memory_effect_pattern(
     } else if has_read && has_write {
         classify_copy_memory_effect_pattern(block_instructions)
     } else {
-        EffectGraphMemoryEffectClassification::generic()
+        classify_read_only_memory_effect_pattern(block_instructions)
     }
 }
 
@@ -500,8 +500,16 @@ fn classify_write_only_memory_effect_pattern(block_instructions: &[EffectGraphIn
         expected_offset = expected_offset.saturating_add(u32::from(access_byte_width));
     }
 
-    if write_count <= 1 {
+    if write_count == 0 {
         EffectGraphMemoryEffectClassification::generic()
+    } else if write_count == 1 {
+        let (Some(base_register_index), Some(data_register_index)) = (base_register_index, data_register_index) else {
+            return EffectGraphMemoryEffectClassification::generic();
+        };
+        EffectGraphMemoryEffectClassification::new(
+            EffectGraphMemoryEffectPattern::GenericMemoryEffect,
+            EffectGraphMemoryEffectLayout::direct_write(base_register_index, data_register_index, access_byte_width, first_offset),
+        )
     } else if saw_varying_data_register {
         let Some(base_register_index) = base_register_index else {
             return EffectGraphMemoryEffectClassification::generic();
@@ -525,6 +533,36 @@ fn classify_write_only_memory_effect_pattern(block_instructions: &[EffectGraphIn
             EffectGraphMemoryEffectPattern::FillCandidate,
             EffectGraphMemoryEffectLayout::fill(base_register_index, data_register_index, access_byte_width, write_count as u32, first_offset),
         )
+    }
+}
+
+fn classify_read_only_memory_effect_pattern(block_instructions: &[EffectGraphInstructionFacts]) -> EffectGraphMemoryEffectClassification {
+    let mut read_layout = EffectGraphMemoryEffectLayout::none();
+    let mut read_count = 0usize;
+
+    for instruction in block_instructions {
+        if instruction.class() != EffectGraphInstructionClass::MemoryRead {
+            continue;
+        }
+
+        let shape = instruction.memory_operand_shape();
+        if !copy_candidate_operand_shape_is_plain(shape) {
+            return EffectGraphMemoryEffectClassification::generic();
+        }
+        let (Some(base_register_index), Some(data_register_index)) = (shape.base_register_index(), shape.data_register_index()) else {
+            return EffectGraphMemoryEffectClassification::generic();
+        };
+        read_count = read_count.saturating_add(1);
+        if read_count > 1 {
+            return EffectGraphMemoryEffectClassification::generic();
+        }
+        read_layout = EffectGraphMemoryEffectLayout::direct_read(base_register_index, data_register_index, shape.access_byte_width(), shape.immediate_offset());
+    }
+
+    if read_count == 1 {
+        EffectGraphMemoryEffectClassification::new(EffectGraphMemoryEffectPattern::GenericMemoryEffect, read_layout)
+    } else {
+        EffectGraphMemoryEffectClassification::generic()
     }
 }
 

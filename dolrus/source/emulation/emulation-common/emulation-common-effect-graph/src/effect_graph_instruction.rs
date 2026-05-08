@@ -234,6 +234,48 @@ impl EffectGraphMemoryEffectLayout {
         }
     }
 
+    pub const fn direct_read(
+        source_base_register_index: u8,
+        data_register_index: u8,
+        access_byte_width: u8,
+        source_start_offset: u32,
+    ) -> Self {
+        Self {
+            memory_effect_mask: EffectGraphMemoryEffectKind::Read.effect_mask(),
+            source_base_register_plus_one: source_base_register_index.saturating_add(1),
+            destination_base_register_plus_one: 0,
+            data_register_plus_one: data_register_index.saturating_add(1),
+            block_transfer_addressing_mask: 0,
+            data_register_mask: optional_register_mask(data_register_index.saturating_add(1)),
+            ordered_data_register_slots: 0,
+            access_byte_width,
+            transfer_count: 1,
+            source_start_offset,
+            destination_start_offset: 0,
+        }
+    }
+
+    pub const fn direct_write(
+        destination_base_register_index: u8,
+        data_register_index: u8,
+        access_byte_width: u8,
+        destination_start_offset: u32,
+    ) -> Self {
+        Self {
+            memory_effect_mask: EffectGraphMemoryEffectKind::Write.effect_mask(),
+            source_base_register_plus_one: 0,
+            destination_base_register_plus_one: destination_base_register_index.saturating_add(1),
+            data_register_plus_one: data_register_index.saturating_add(1),
+            block_transfer_addressing_mask: 0,
+            data_register_mask: optional_register_mask(data_register_index.saturating_add(1)),
+            ordered_data_register_slots: 0,
+            access_byte_width,
+            transfer_count: 1,
+            source_start_offset: 0,
+            destination_start_offset,
+        }
+    }
+
     pub const fn block_memory(
         base_register_index: u8,
         data_register_mask: u16,
