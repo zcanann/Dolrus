@@ -1,0 +1,30 @@
+Session timestamp: 2026-05-08 15:14:24 America/Los_Angeles.
+
+Focus:
+- Continued the GBA effect execution architecture work toward prepared-owned executable effect blocks.
+- Chose the next concrete unblocker: carry a small Thumb register prefix into a direct-safe memory op so prepared memory entries can cross the register/memory boundary without replaying the old decoded-instruction loop.
+
+Changes:
+- Added `GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload` in the GBA executable effect block table.
+  - Zero/default payload is a dummy no-op payload.
+  - Payload records total op count, memory op offset, and a compact prepared register-prefix tape.
+- Extended prepared block memory import for Thumb `DirectMemory` entries.
+  - A composed payload is recorded only when the final Thumb immediate-offset load/store opcode matches the imported direct memory layout.
+  - Existing standalone prepared register import behavior remains Thumb-only.
+- Added a prepared-owned composed direct-memory executor.
+  - Current supported shape is `Thumb register prefix -> one direct-safe immediate-offset memory op -> static exit`.
+  - Prefix executes against a cloned register file before commit.
+  - Memory timing, max-cycle, alignment, direct-safe surface, and static-exit guards must pass before committing registers/memory.
+  - This hit path avoids active-tail cursor probing and cached decoded per-instruction dispatch.
+- Wired the composed executor into the prepared static block-memory entry front door before the old helper-shaped fallback.
+- Added a regression test for `MOV r1,#0xAB; STR r1,[r2,#0]` executing as one prepared direct-memory entry.
+- Updated `docs/architecture/gba-effect-execution-architecture.md` to mark the composed direct-memory slice as current state and point next work at suffix/multi-memory payload growth.
+
+Verification:
+- `cargo test -p emulation-gba-machine prepared_direct_memory_entry_executes_thumb_register_prefix_store_layout`
+- `cargo test --workspace`
+
+Next:
+- Add suffix support so common shapes can execute as `register prefix -> direct-safe memory op -> register suffix -> static exit`.
+- Promote direct-memory payloads from "memory op is last" to an explicit tiny op tape when a hot shape needs multiple memory ops.
+- Keep checking KPIs with performance-counters after each meaningful backend expansion: old-path instructions/frame and runtime quiet queries/frame should move down before prepared hit percentage becomes the only scoreboard.

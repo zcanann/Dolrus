@@ -151,18 +151,18 @@ Backend priority:
 4. `RuntimeBoundaryStop`: explicit stop/service point for DMA, IRQ, PPU/APU/timer/serial/low-power boundaries.
 5. `InterpreterFallback`: exact original behavior for unsupported or eventful blocks.
 
-The current prepared direct-memory fallback still calls old cached/direct-safe helpers. That is why prepared entries do not pay off enough. The layout-aware direct-memory path and dense/block backends now live outside the ARM7TDMI execution monolith, but the next win is replacing helper-shaped execution with prepared-owned ops.
+The legacy prepared direct-memory fallback still calls old cached/direct-safe helpers. The newer layout-aware direct-memory path and dense/block backends now live outside the ARM7TDMI execution monolith, and prepared direct-memory entries can also carry a small Thumb register prefix into a final direct-safe memory op. That first composed slice is deliberately narrow: it proves the executor shape for `register prefix -> direct-safe memory op -> static exit` without asking the old decoded-instruction loop to replay the block.
 
 ## Next Work
 
-The next agent should work on a prepared-owned memory/effect executor slice, not another counter-only or import-only change.
+The next agent should keep expanding the prepared-owned memory/effect executor slice, not add another counter-only or import-only change.
 
 Recommended next slice:
 
-1. Pick one hot generic memory-effect summary from Mario & Luigi, preferably a straight-line Thumb memory-read or read/write block reported in `perf: effect_graph hot_summary_shapes`.
-2. Define a compact prepared effect op representation for that block class in `emulation-gba-machine`.
-3. Import/lower that effect op from startup analysis, keyed by `{pc, mode}`.
-4. Execute it from the prepared entry front door without active-tail cursor probing and without per-instruction cached dispatch.
+1. Broaden the composed direct-memory payload beyond prefix-only `Thumb register op(s) + one immediate-offset direct memory op`.
+2. Add suffix support so `register prefix -> direct-safe memory op -> register suffix -> static exit` can represent common address/data cleanup.
+3. Promote load/store payload metadata from "memory op is last" to an explicit small op tape when a hot shape needs more than one memory op.
+4. Keep runtime execution prepared-owned: no active-tail cursor probing and no per-instruction cached dispatch on the hit path.
 5. Use a single runtime-window/cycle commit for the run when safe.
 6. Fall back before mutation if any guard fails.
 7. Smoke with `performance-counters` and keep the change only if old-path instructions/frame or runtime quiet queries/frame moves in the right direction.

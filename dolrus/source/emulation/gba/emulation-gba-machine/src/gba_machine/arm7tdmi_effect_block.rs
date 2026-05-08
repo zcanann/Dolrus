@@ -232,6 +232,42 @@ impl GbaMachineArm7tdmiPreparedRegisterEffectPayload {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) struct GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload {
+    op_count: u16,
+    memory_op_offset: u16,
+    register_prefix: GbaMachineArm7tdmiPreparedRegisterEffectPayload,
+}
+
+impl GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload {
+    pub(super) fn new(
+        op_count: u16,
+        memory_op_offset: u16,
+        register_prefix: GbaMachineArm7tdmiPreparedRegisterEffectPayload,
+    ) -> Self {
+        if op_count == 0 || memory_op_offset == 0 || memory_op_offset >= op_count || register_prefix.op_count() != memory_op_offset {
+            return Self::default();
+        }
+        Self {
+            op_count,
+            memory_op_offset,
+            register_prefix,
+        }
+    }
+
+    pub(super) const fn op_count(self) -> u16 {
+        self.op_count
+    }
+
+    pub(super) const fn memory_op_offset(self) -> u16 {
+        self.memory_op_offset
+    }
+
+    pub(super) const fn register_prefix(self) -> GbaMachineArm7tdmiPreparedRegisterEffectPayload {
+        self.register_prefix
+    }
+}
+
 impl GbaMachineArm7tdmiPreparedMemoryEntry {
     pub(super) const fn new(
         kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
@@ -426,6 +462,9 @@ pub(super) struct GbaMachineArm7tdmiExecutableEffectBlockTable {
     prepared_register_payload_keys: Vec<GbaMachineArm7tdmiExecutableEffectBlockKey>,
     prepared_register_payload_handles: Vec<ArenaHandle>,
     prepared_register_payload_arena: Arena<GbaMachineArm7tdmiPreparedRegisterEffectPayload>,
+    prepared_direct_memory_payload_keys: Vec<GbaMachineArm7tdmiExecutableEffectBlockKey>,
+    prepared_direct_memory_payload_handles: Vec<ArenaHandle>,
+    prepared_direct_memory_payload_arena: Arena<GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload>,
     prepared_memory_payload_keys: Vec<GbaMachineArm7tdmiExecutableEffectBlockKey>,
     prepared_memory_payload_handles: Vec<ArenaHandle>,
     prepared_memory_payload_arena: Arena<GbaMachineArm7tdmiPreparedMemoryEffectPayload>,
@@ -443,6 +482,9 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         self.prepared_register_payload_keys.clear();
         self.prepared_register_payload_handles.clear();
         self.prepared_register_payload_arena.reset();
+        self.prepared_direct_memory_payload_keys.clear();
+        self.prepared_direct_memory_payload_handles.clear();
+        self.prepared_direct_memory_payload_arena.reset();
         self.prepared_memory_payload_keys.clear();
         self.prepared_memory_payload_handles.clear();
         self.prepared_memory_payload_arena.reset();
@@ -556,6 +598,46 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
                 let payload_handle = self.prepared_register_payload_arena.insert(payload);
                 self.prepared_register_payload_keys.insert(payload_index, key);
                 self.prepared_register_payload_handles
+                    .insert(payload_index, payload_handle);
+            }
+        }
+    }
+
+    pub(super) fn prepared_direct_memory_effect_payload(
+        &self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) -> GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload {
+        let key = GbaMachineArm7tdmiExecutableEffectBlockKey::for_static_region(instruction_address, execution_mode);
+        self.prepared_direct_memory_payload_keys
+            .binary_search(&key)
+            .ok()
+            .and_then(|payload_index| self.prepared_direct_memory_payload_handles.get(payload_index))
+            .map(|payload_handle| *self.prepared_direct_memory_payload_arena.get(*payload_handle))
+            .unwrap_or_default()
+    }
+
+    pub(super) fn record_static_prepared_direct_memory_effect_payload(
+        &mut self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        payload: GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload,
+    ) {
+        if payload.op_count() == 0 {
+            return;
+        }
+        let key = GbaMachineArm7tdmiExecutableEffectBlockKey::for_static_region(instruction_address, execution_mode);
+        match self.prepared_direct_memory_payload_keys.binary_search(&key) {
+            Ok(payload_index) => {
+                *self
+                    .prepared_direct_memory_payload_arena
+                    .get_mut(self.prepared_direct_memory_payload_handles[payload_index]) = payload;
+            }
+            Err(payload_index) => {
+                let payload_handle = self.prepared_direct_memory_payload_arena.insert(payload);
+                self.prepared_direct_memory_payload_keys
+                    .insert(payload_index, key);
+                self.prepared_direct_memory_payload_handles
                     .insert(payload_index, payload_handle);
             }
         }
