@@ -6,8 +6,11 @@ pub(super) const GBA_ARM7TDMI_STATIC_EXECUTABLE_REGION_GENERATION: u32 = 0;
 const GBA_ARM7TDMI_STATIC_ROM_BASE_ADDRESS: u32 = 0x0800_0000;
 const GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_BYTE_COUNT: usize = 4096;
 const GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT: usize = GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_BYTE_COUNT / 2;
+const GBA_ARM7TDMI_PREPARED_MEMORY_ENTRY_KIND_SHIFT: u16 = 14;
+const GBA_ARM7TDMI_PREPARED_MEMORY_ENTRY_OP_COUNT_MASK: u16 = 0x3FFF;
 
 type GbaMachineArm7tdmiPreparedRegisterEntryPage = Box<[u16; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]>;
+type GbaMachineArm7tdmiPreparedMemoryEntryPage = Box<[u16; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]>;
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub(super) struct GbaMachineArm7tdmiExecutableEffectBlockKey {
@@ -54,6 +57,7 @@ pub struct GbaMachineArm7tdmiPreparedRegisterEntryImport {
 pub struct GbaMachineArm7tdmiPreparedBlockMemoryEntryImport {
     instruction_address: u32,
     execution_mode: ArmExecutionMode,
+    kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
     op_count: u16,
 }
 
@@ -63,9 +67,37 @@ impl GbaMachineArm7tdmiPreparedBlockMemoryEntryImport {
         execution_mode: ArmExecutionMode,
         op_count: u16,
     ) -> Self {
+        Self::new_with_kind(
+            instruction_address,
+            execution_mode,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
+            op_count,
+        )
+    }
+
+    pub const fn new_dense_memory(
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        op_count: u16,
+    ) -> Self {
+        Self::new_with_kind(
+            instruction_address,
+            execution_mode,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory,
+            op_count,
+        )
+    }
+
+    pub const fn new_with_kind(
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
+        op_count: u16,
+    ) -> Self {
         Self {
             instruction_address,
             execution_mode,
+            kind,
             op_count,
         }
     }
@@ -78,8 +110,85 @@ impl GbaMachineArm7tdmiPreparedBlockMemoryEntryImport {
         self.execution_mode
     }
 
+    pub const fn kind(self) -> GbaMachineArm7tdmiPreparedMemoryEntryKind {
+        self.kind
+    }
+
     pub const fn op_count(self) -> u16 {
         self.op_count
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum GbaMachineArm7tdmiPreparedMemoryEntryKind {
+    #[default]
+    None,
+    BlockMemory,
+    DenseMemory,
+}
+
+impl GbaMachineArm7tdmiPreparedMemoryEntryKind {
+    const fn from_packed_key(key: u16) -> Self {
+        match key {
+            1 => Self::BlockMemory,
+            2 => Self::DenseMemory,
+            _ => Self::None,
+        }
+    }
+
+    const fn packed_key(self) -> u16 {
+        match self {
+            Self::None => 0,
+            Self::BlockMemory => 1,
+            Self::DenseMemory => 2,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) struct GbaMachineArm7tdmiPreparedMemoryEntry {
+    packed: u16,
+}
+
+impl GbaMachineArm7tdmiPreparedMemoryEntry {
+    pub(super) const fn new(
+        kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
+        op_count: u16,
+    ) -> Self {
+        if matches!(kind, GbaMachineArm7tdmiPreparedMemoryEntryKind::None) || op_count == 0 {
+            return Self { packed: 0 };
+        }
+        let capped_op_count = if op_count > GBA_ARM7TDMI_PREPARED_MEMORY_ENTRY_OP_COUNT_MASK {
+            GBA_ARM7TDMI_PREPARED_MEMORY_ENTRY_OP_COUNT_MASK
+        } else {
+            op_count
+        };
+        Self {
+            packed: (kind.packed_key() << GBA_ARM7TDMI_PREPARED_MEMORY_ENTRY_KIND_SHIFT) | capped_op_count,
+        }
+    }
+
+    pub(super) const fn from_packed(packed: u16) -> Self {
+        Self { packed }
+    }
+
+    pub(super) const fn max_by_op_count(
+        self,
+        other: Self,
+    ) -> Self {
+        if other.op_count() > self.op_count() { other } else { self }
+    }
+
+    pub(super) const fn packed(self) -> u16 {
+        self.packed
+    }
+
+    pub(super) const fn kind(self) -> GbaMachineArm7tdmiPreparedMemoryEntryKind {
+        GbaMachineArm7tdmiPreparedMemoryEntryKind::from_packed_key(self.packed >> GBA_ARM7TDMI_PREPARED_MEMORY_ENTRY_KIND_SHIFT)
+    }
+
+    pub(super) const fn op_count(self) -> u16 {
+        self.packed & GBA_ARM7TDMI_PREPARED_MEMORY_ENTRY_OP_COUNT_MASK
     }
 }
 
@@ -230,8 +339,8 @@ pub(super) struct GbaMachineArm7tdmiExecutableEffectBlockTable {
     backend_arena: Arena<GbaMachineArm7tdmiExecutableEffectBlockBackend>,
     arm_prepared_register_entry_pages: Vec<Option<GbaMachineArm7tdmiPreparedRegisterEntryPage>>,
     thumb_prepared_register_entry_pages: Vec<Option<GbaMachineArm7tdmiPreparedRegisterEntryPage>>,
-    arm_prepared_block_memory_entry_pages: Vec<Option<GbaMachineArm7tdmiPreparedRegisterEntryPage>>,
-    thumb_prepared_block_memory_entry_pages: Vec<Option<GbaMachineArm7tdmiPreparedRegisterEntryPage>>,
+    arm_prepared_block_memory_entry_pages: Vec<Option<GbaMachineArm7tdmiPreparedMemoryEntryPage>>,
+    thumb_prepared_block_memory_entry_pages: Vec<Option<GbaMachineArm7tdmiPreparedMemoryEntryPage>>,
 }
 
 impl GbaMachineArm7tdmiExecutableEffectBlockTable {
@@ -315,25 +424,26 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             .unwrap_or_default()
     }
 
-    pub(super) fn prepared_block_memory_entry_op_count(
+    pub(super) fn prepared_memory_entry(
         &self,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
-    ) -> u16 {
+    ) -> GbaMachineArm7tdmiPreparedMemoryEntry {
         let Some((page_index, slot_index)) = prepared_register_entry_page_slot(instruction_address, execution_mode) else {
-            return 0;
+            return GbaMachineArm7tdmiPreparedMemoryEntry::default();
         };
         self.prepared_block_memory_entry_pages(execution_mode)
             .get(page_index)
             .and_then(Option::as_ref)
-            .map(|page| page[slot_index])
+            .map(|page| GbaMachineArm7tdmiPreparedMemoryEntry::from_packed(page[slot_index]))
             .unwrap_or_default()
     }
 
-    pub(super) fn record_static_prepared_block_memory_entry(
+    pub(super) fn record_static_prepared_memory_entry(
         &mut self,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
+        kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
         op_count: u16,
     ) {
         let Some((page_index, slot_index)) = prepared_register_entry_page_slot(instruction_address, execution_mode) else {
@@ -344,7 +454,9 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             pages.resize_with(page_index.saturating_add(1), || None);
         }
         let page = pages[page_index].get_or_insert_with(|| Box::new([0; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]));
-        page[slot_index] = page[slot_index].max(op_count);
+        let existing_entry = GbaMachineArm7tdmiPreparedMemoryEntry::from_packed(page[slot_index]);
+        let incoming_entry = GbaMachineArm7tdmiPreparedMemoryEntry::new(kind, op_count);
+        page[slot_index] = existing_entry.max_by_op_count(incoming_entry).packed();
     }
 
     fn record_static_prepared_register_entry(
@@ -387,7 +499,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
     fn prepared_block_memory_entry_pages(
         &self,
         execution_mode: ArmExecutionMode,
-    ) -> &[Option<GbaMachineArm7tdmiPreparedRegisterEntryPage>] {
+    ) -> &[Option<GbaMachineArm7tdmiPreparedMemoryEntryPage>] {
         match execution_mode {
             ArmExecutionMode::Arm => &self.arm_prepared_block_memory_entry_pages,
             ArmExecutionMode::Thumb => &self.thumb_prepared_block_memory_entry_pages,
@@ -397,7 +509,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
     fn prepared_block_memory_entry_pages_mut(
         &mut self,
         execution_mode: ArmExecutionMode,
-    ) -> &mut Vec<Option<GbaMachineArm7tdmiPreparedRegisterEntryPage>> {
+    ) -> &mut Vec<Option<GbaMachineArm7tdmiPreparedMemoryEntryPage>> {
         match execution_mode {
             ArmExecutionMode::Arm => &mut self.arm_prepared_block_memory_entry_pages,
             ArmExecutionMode::Thumb => &mut self.thumb_prepared_block_memory_entry_pages,
@@ -521,6 +633,32 @@ mod tests {
 
         assert_eq!(table.prepared_register_entry_op_count(0x0800_0000, ArmExecutionMode::Thumb), 0);
         assert_eq!(table.prepared_register_entry_op_count(0x0800_0002, ArmExecutionMode::Thumb), 3);
+    }
+
+    #[test]
+    fn prepared_memory_entry_packs_kind_and_count_with_zero_as_dummy() {
+        let dummy = GbaMachineArm7tdmiPreparedMemoryEntry::default();
+        let dense_entry = GbaMachineArm7tdmiPreparedMemoryEntry::new(GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory, 7);
+        let block_entry = GbaMachineArm7tdmiPreparedMemoryEntry::new(GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory, 9);
+
+        assert_eq!(dummy.kind(), GbaMachineArm7tdmiPreparedMemoryEntryKind::None);
+        assert_eq!(dummy.op_count(), 0);
+        assert_eq!(dense_entry.kind(), GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory);
+        assert_eq!(dense_entry.op_count(), 7);
+        assert_eq!(GbaMachineArm7tdmiPreparedMemoryEntry::from_packed(block_entry.packed()), block_entry);
+    }
+
+    #[test]
+    fn prepared_memory_entry_table_keeps_kind_for_longest_entry() {
+        let mut table = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
+
+        table.record_static_prepared_memory_entry(0x0800_0000, ArmExecutionMode::Arm, GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory, 2);
+        table.record_static_prepared_memory_entry(0x0800_0000, ArmExecutionMode::Arm, GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory, 4);
+        table.record_static_prepared_memory_entry(0x0800_0000, ArmExecutionMode::Arm, GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory, 3);
+
+        let entry = table.prepared_memory_entry(0x0800_0000, ArmExecutionMode::Arm);
+        assert_eq!(entry.kind(), GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory);
+        assert_eq!(entry.op_count(), 4);
     }
 
     #[test]

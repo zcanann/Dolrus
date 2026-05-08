@@ -194,6 +194,7 @@ fn prepared_block_memory_entry_source_executes_and_advances_pc() {
     let GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry {
         instruction_address,
         execution_mode,
+        memory_entry_kind: _,
         remaining_op_count,
         static_exit_program_counter,
     } = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap()

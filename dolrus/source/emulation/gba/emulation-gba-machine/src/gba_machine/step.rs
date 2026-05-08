@@ -19,6 +19,7 @@ use emulation_gba_timers::{GBA_TIMER_COUNT, GbaTimerId, GbaTimerStepChunk};
 use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailCursor;
 use super::arm7tdmi_block_store::GbaMachineArm7tdmiBlockMemoryPlanKind;
 use super::arm7tdmi_decode_cache::{CachedDecodedInstruction, DecodedHandlerKind};
+use super::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedMemoryEntryKind;
 use super::arm7tdmi_execution::{GbaMachineArm7tdmiActiveBlockTailInstructionStep, GbaMachineArm7tdmiStandardExecutionSource, performance_handler_kind};
 use super::arm7tdmi_irq_delivery::{
     arm7tdmi_low_power_state_wake_condition_is_met, consume_arm7tdmi_irq_entry_delay_cycles, service_pending_arm7tdmi_interrupt_request,
@@ -411,6 +412,7 @@ enum GbaMachineArm7tdmiInstructionExecutionSource {
     PreparedStaticBlockMemoryEntry {
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
+        memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
         remaining_op_count: u16,
         static_exit_program_counter: u32,
     },
@@ -842,6 +844,7 @@ fn execute_arm7tdmi_instruction_budget(
                     GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry {
                         instruction_address,
                         execution_mode,
+                        memory_entry_kind: _,
                         remaining_op_count,
                         static_exit_program_counter,
                     } => machine.execute_prepared_static_block_memory_effect_block_entry_run(

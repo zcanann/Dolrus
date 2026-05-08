@@ -1,0 +1,27 @@
+Session: 2026-05-07 19:04:47
+
+Goal
+- Continue after the dense prepared-memory import checkpoint by removing the next stale shape in the prepared-entry storage path.
+- Preserve ZII behavior for sparse prepared entries while giving future executable memory bodies a kind contract.
+
+Changes
+- Added `GbaMachineArm7tdmiPreparedMemoryEntryKind` with `None`, `BlockMemory`, and `DenseMemory`.
+- Added a packed `GbaMachineArm7tdmiPreparedMemoryEntry` table slot:
+  - zero remains the dummy no-op entry.
+  - the top bits store the prepared memory kind.
+  - the low bits store the op count.
+- Changed prepared-memory sparse pages from op-count-only slots to packed entries without increasing page size.
+- Threaded the prepared-memory kind through startup-analysis imports, machine import, and the prepared static execution source.
+- Tagged block-transfer candidates as `BlockMemory` and fill/table-init/copy candidates as `DenseMemory`.
+- Removed old op-count-only helper accessors that became dead after the packed entry lookup.
+
+Measurement
+- No new runtime smoke was needed for this storage-shape checkpoint; the previous fixed smoke remains the behavioral counter baseline.
+- This change is intended to be behavior-preserving while adding the kind bit needed for later prepared-owned memcpy/table-init/copy execution.
+
+Verification
+- `cargo test -p emulation-gba-machine prepared_memory_entry`
+- `cargo test -p runtime-gba-session startup_analysis_imports_static_prepared_dense_memory_entries`
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_accepts_single_memory_effects`
+- `cargo test -p runtime-gba-session startup_analysis_imports_static_prepared_block_memory_entries`
+- `cargo test --workspace`

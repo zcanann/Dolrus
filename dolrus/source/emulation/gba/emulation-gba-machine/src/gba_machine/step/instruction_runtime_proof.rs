@@ -53,10 +53,9 @@ fn prepared_static_instruction_execution_source_for_standard_execution_source(
             ),
         });
     }
-    let prepared_block_memory_op_count = machine.prepared_block_memory_entry_op_count_for_execution_address(
-        standard_execution_source.instruction_address(),
-        standard_execution_source.execution_mode(),
-    );
+    let prepared_memory_entry =
+        machine.prepared_memory_entry_for_execution_address(standard_execution_source.instruction_address(), standard_execution_source.execution_mode());
+    let prepared_block_memory_op_count = prepared_memory_entry.op_count();
     if prepared_block_memory_op_count != 0 {
         machine
             .arm7tdmi_performance_counters
@@ -64,6 +63,7 @@ fn prepared_static_instruction_execution_source_for_standard_execution_source(
         return Some(GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry {
             instruction_address: standard_execution_source.instruction_address(),
             execution_mode: standard_execution_source.execution_mode(),
+            memory_entry_kind: prepared_memory_entry.kind(),
             remaining_op_count: prepared_block_memory_op_count,
             static_exit_program_counter: standard_execution_source.instruction_address().wrapping_add(
                 u32::from(prepared_block_memory_op_count)

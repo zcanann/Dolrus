@@ -5,7 +5,9 @@ use emulation_common_effect_graph::{
     EffectGraphSummaryHandle, EffectGraphSummaryRecord, EffectInstructionSet, build_effect_graph_audit_with_seed_addresses,
     build_effect_graph_summary_bundle_from_blocks,
 };
-use emulation_gba_machine::{GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedRegisterEntryImport};
+use emulation_gba_machine::{
+    GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedMemoryEntryKind, GbaMachineArm7tdmiPreparedRegisterEntryImport,
+};
 use rayon::prelude::*;
 use std::thread;
 
@@ -472,9 +474,10 @@ fn collect_static_prepared_block_memory_entry_imports(
             return None;
         }
         let op_count = u16::try_from(instruction_count_from_entry).ok()?;
-        Some(GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new(
+        Some(GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_kind(
             instruction_address,
             execution_mode,
+            static_prepared_memory_effect_entry_kind(block),
             op_count,
         ))
     }));
@@ -489,6 +492,16 @@ fn static_prepared_memory_effect_entry_address(block: &emulation_common_effect_g
         EffectGraphMemoryEffectPattern::GenericMemoryEffect | EffectGraphMemoryEffectPattern::None => return None,
     };
     u32::try_from(address).ok()
+}
+
+const fn static_prepared_memory_effect_entry_kind(block: &emulation_common_effect_graph::EffectGraphBlock) -> GbaMachineArm7tdmiPreparedMemoryEntryKind {
+    match block.memory_effect_pattern() {
+        EffectGraphMemoryEffectPattern::BlockMemoryCandidate => GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
+        EffectGraphMemoryEffectPattern::CopyCandidate | EffectGraphMemoryEffectPattern::FillCandidate | EffectGraphMemoryEffectPattern::TableInitCandidate => {
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory
+        }
+        EffectGraphMemoryEffectPattern::GenericMemoryEffect | EffectGraphMemoryEffectPattern::None => GbaMachineArm7tdmiPreparedMemoryEntryKind::None,
+    }
 }
 
 fn bundle_stats(
@@ -1073,6 +1086,7 @@ mod tests {
     };
     use emulation_arm_core::ArmExecutionMode;
     use emulation_common_effect_graph::{EffectGraphBulkMemoryPlanKind, EffectGraphInstructionClass, EffectGraphMemoryEffectKind, EffectInstructionSet};
+    use emulation_gba_machine::GbaMachineArm7tdmiPreparedMemoryEntryKind;
 
     #[test]
     fn arm_branch_opcode_emits_branch_edge() {
@@ -1277,6 +1291,7 @@ mod tests {
         assert_eq!(imports.len(), 1);
         assert_eq!(imports[0].instruction_address(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS as u32 + 2);
         assert_eq!(imports[0].execution_mode(), ArmExecutionMode::Thumb);
+        assert_eq!(imports[0].kind(), GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory);
         assert_eq!(imports[0].op_count(), 2);
     }
 
@@ -1292,6 +1307,7 @@ mod tests {
         assert_eq!(imports.len(), 1);
         assert_eq!(imports[0].instruction_address(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS as u32);
         assert_eq!(imports[0].execution_mode(), ArmExecutionMode::Arm);
+        assert_eq!(imports[0].kind(), GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory);
         assert_eq!(imports[0].op_count(), 2);
     }
 
