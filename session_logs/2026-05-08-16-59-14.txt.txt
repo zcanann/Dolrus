@@ -1,0 +1,24 @@
+Session timestamp: 2026-05-08 16:59:14 America/Los_Angeles.
+
+Focus:
+- Split mutable prepared-effect grouping from an immutable, CPU-neutral grouped payload snapshot.
+
+Changes:
+- Added `EffectGraphPreparedEffectGroupSnapshot` in `emulation-common-effect-graph`.
+  - Stores bounded accepted member footprints plus parallel/ordered transition counts.
+  - Defaults to an inert empty snapshot under ZII.
+  - Exposes member footprint slices without exposing mutable builder state.
+- Added `EffectGraphPreparedEffectGroupPlan::snapshot()`.
+  - The mutable plan can now produce a stable grouped payload record that survives builder reset.
+  - This is still footprint-only and CPU-neutral; console-specific payload handles should attach outside this common dependency contract.
+- Exported `EffectGraphPreparedEffectGroupSnapshot`.
+- Updated `docs/architecture/gba-effect-execution-architecture.md` to document snapshots as the common handoff shape for future serial/parallel prepared-region planning.
+
+Verification:
+- `cargo test -p emulation-common-effect-graph serial_group_snapshot`
+- `cargo test -p emulation-common-effect-graph serial_group`
+- `cargo test --workspace`
+
+Next:
+- Start using snapshots at a GBA boundary, likely by recording completed prepared bulk group snapshots when a group resets, so the runtime has a concrete grouped-region handoff point instead of only per-append diagnostics.
+- Keep payload handles console-local and keep footprint/dependency grouping shared for future PowerPC/GC paths.

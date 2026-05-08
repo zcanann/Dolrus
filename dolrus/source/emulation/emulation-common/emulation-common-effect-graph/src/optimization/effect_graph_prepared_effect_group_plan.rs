@@ -157,6 +157,45 @@ impl EffectGraphPreparedEffectGroupAppendSummary {
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct EffectGraphPreparedEffectGroupSnapshot {
+    member_count: u8,
+    parallel_candidate_transition_count: u16,
+    ordered_dependency_transition_count: u16,
+    member_footprint_counts: [u8; EFFECT_GRAPH_PREPARED_EFFECT_GROUP_MEMBER_CAPACITY],
+    member_footprints:
+        [[EffectGraphEffectFootprint; EFFECT_GRAPH_PREPARED_EFFECT_GROUP_FOOTPRINT_CAPACITY]; EFFECT_GRAPH_PREPARED_EFFECT_GROUP_MEMBER_CAPACITY],
+}
+
+impl EffectGraphPreparedEffectGroupSnapshot {
+    pub const fn is_noop(self) -> bool {
+        self.member_count == 0
+    }
+
+    pub const fn member_count(self) -> u8 {
+        self.member_count
+    }
+
+    pub const fn parallel_candidate_transition_count(self) -> u16 {
+        self.parallel_candidate_transition_count
+    }
+
+    pub const fn ordered_dependency_transition_count(self) -> u16 {
+        self.ordered_dependency_transition_count
+    }
+
+    pub fn member_footprints(
+        &self,
+        member_ordinal: usize,
+    ) -> &[EffectGraphEffectFootprint] {
+        if member_ordinal >= usize::from(self.member_count) || member_ordinal >= EFFECT_GRAPH_PREPARED_EFFECT_GROUP_MEMBER_CAPACITY {
+            return &[];
+        }
+        let member_footprint_count = usize::from(self.member_footprint_counts[member_ordinal]);
+        &self.member_footprints[member_ordinal][..member_footprint_count]
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct EffectGraphPreparedEffectGroupPlan {
     member_count: u16,
     parallel_candidate_transition_count: u16,
@@ -288,6 +327,18 @@ impl EffectGraphPreparedEffectGroupPlan {
         }
         let member_footprint_count = usize::from(self.member_footprint_counts[member_ordinal]);
         &self.member_footprints[member_ordinal][..member_footprint_count]
+    }
+
+    pub fn snapshot(&self) -> EffectGraphPreparedEffectGroupSnapshot {
+        EffectGraphPreparedEffectGroupSnapshot {
+            member_count: self
+                .member_count
+                .min(EFFECT_GRAPH_PREPARED_EFFECT_GROUP_MEMBER_CAPACITY as u16) as u8,
+            parallel_candidate_transition_count: self.parallel_candidate_transition_count,
+            ordered_dependency_transition_count: self.ordered_dependency_transition_count,
+            member_footprint_counts: self.member_footprint_counts,
+            member_footprints: self.member_footprints,
+        }
     }
 
     fn record_first_member(
@@ -511,6 +562,27 @@ mod tests {
         assert_eq!(outcome.kind(), EffectGraphPreparedEffectGroupAppendOutcomeKind::Started);
         assert_eq!(group.member_count(), 1);
         assert_eq!(group.member_footprints(0), &overflowing_footprints);
+    }
+
+    #[test]
+    fn serial_group_snapshot_preserves_accepted_member_payloads() {
+        let mut group = EffectGraphPreparedEffectGroupPlan::default();
+        let left_footprints = [EffectGraphEffectFootprint::memory_write(0x0200_0000, 16)];
+        let right_footprints = [EffectGraphEffectFootprint::memory_write(0x0200_0020, 16)];
+
+        group.append_serial(&left_footprints);
+        group.append_serial(&right_footprints);
+        let snapshot = group.snapshot();
+        group.reset();
+
+        assert!(!snapshot.is_noop());
+        assert_eq!(snapshot.member_count(), 2);
+        assert_eq!(snapshot.parallel_candidate_transition_count(), 1);
+        assert_eq!(snapshot.ordered_dependency_transition_count(), 0);
+        assert_eq!(snapshot.member_footprints(0), &left_footprints);
+        assert_eq!(snapshot.member_footprints(1), &right_footprints);
+        assert_eq!(snapshot.member_footprints(2), &[]);
+        assert!(group.is_noop());
     }
 
     #[test]
