@@ -1,4 +1,4 @@
-use crate::EffectInstructionSet;
+use crate::{EffectGraphMemoryEffectLayout, EffectInstructionSet};
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
 pub struct EffectGraphPreparedEntryKey {
@@ -56,6 +56,58 @@ pub enum EffectGraphPreparedMemoryEntryKind {
     DirectMemory,
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct EffectGraphPreparedMemoryEntryContract {
+    entry_key: EffectGraphPreparedEntryKey,
+    kind: EffectGraphPreparedMemoryEntryKind,
+    op_count: u16,
+    memory_effect_layout: EffectGraphMemoryEffectLayout,
+}
+
+impl EffectGraphPreparedMemoryEntryContract {
+    pub const fn new(
+        entry_key: EffectGraphPreparedEntryKey,
+        kind: EffectGraphPreparedMemoryEntryKind,
+        op_count: u16,
+        memory_effect_layout: EffectGraphMemoryEffectLayout,
+    ) -> Self {
+        if matches!(kind, EffectGraphPreparedMemoryEntryKind::None) || op_count == 0 {
+            return Self {
+                entry_key,
+                kind: EffectGraphPreparedMemoryEntryKind::None,
+                op_count: 0,
+                memory_effect_layout: EffectGraphMemoryEffectLayout::none(),
+            };
+        }
+        Self {
+            entry_key,
+            kind,
+            op_count,
+            memory_effect_layout,
+        }
+    }
+
+    pub const fn entry_key(self) -> EffectGraphPreparedEntryKey {
+        self.entry_key
+    }
+
+    pub const fn kind(self) -> EffectGraphPreparedMemoryEntryKind {
+        self.kind
+    }
+
+    pub const fn op_count(self) -> u16 {
+        self.op_count
+    }
+
+    pub const fn memory_effect_layout(self) -> EffectGraphMemoryEffectLayout {
+        self.memory_effect_layout
+    }
+
+    pub const fn is_noop(self) -> bool {
+        matches!(self.kind, EffectGraphPreparedMemoryEntryKind::None) || self.op_count == 0
+    }
+}
+
 impl EffectGraphPreparedMemoryEntryKind {
     pub const fn from_packed_key(key: u16) -> Self {
         match key {
@@ -83,7 +135,7 @@ impl EffectGraphPreparedMemoryEntryKind {
 #[cfg(test)]
 mod tests {
     use super::{EffectGraphPreparedEntryKey, EffectGraphPreparedMemoryEntryKind};
-    use crate::EffectInstructionSet;
+    use crate::{EffectGraphMemoryEffectLayout, EffectInstructionSet};
 
     #[test]
     fn default_prepared_entry_key_is_dummy() {
@@ -100,6 +152,35 @@ mod tests {
         assert!(arm_key < older_thumb_key);
         assert!(older_thumb_key < later_thumb_key);
         assert!(older_thumb_key < newer_thumb_key);
+    }
+
+    #[test]
+    fn prepared_memory_entry_contract_zeroes_noop_payloads() {
+        let entry_key = EffectGraphPreparedEntryKey::new(0x0800_0000, EffectInstructionSet::ARM7TDMI_THUMB, 1);
+        let contract = super::EffectGraphPreparedMemoryEntryContract::new(
+            entry_key,
+            EffectGraphPreparedMemoryEntryKind::None,
+            4,
+            EffectGraphMemoryEffectLayout::direct_read(1, 2, 4, 0),
+        );
+
+        assert!(contract.is_noop());
+        assert_eq!(contract.entry_key(), entry_key);
+        assert_eq!(contract.op_count(), 0);
+        assert_eq!(contract.memory_effect_layout(), EffectGraphMemoryEffectLayout::none());
+    }
+
+    #[test]
+    fn prepared_memory_entry_contract_keeps_effect_payload() {
+        let entry_key = EffectGraphPreparedEntryKey::new(0x0800_0000, EffectInstructionSet::ARM7TDMI_THUMB, 1);
+        let layout = EffectGraphMemoryEffectLayout::direct_read(1, 2, 4, 0);
+        let contract = super::EffectGraphPreparedMemoryEntryContract::new(entry_key, EffectGraphPreparedMemoryEntryKind::DirectMemory, 1, layout);
+
+        assert!(!contract.is_noop());
+        assert_eq!(contract.entry_key(), entry_key);
+        assert_eq!(contract.kind(), EffectGraphPreparedMemoryEntryKind::DirectMemory);
+        assert_eq!(contract.op_count(), 1);
+        assert_eq!(contract.memory_effect_layout(), layout);
     }
 
     #[test]

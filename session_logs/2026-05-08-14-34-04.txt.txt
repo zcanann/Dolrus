@@ -1,0 +1,26 @@
+Prepared memory contract checkpoint.
+
+Context:
+- The previous checkpoint moved the prepared entry key into common effect graph IR.
+- Prepared block-memory imports still carried loose GBA-local fields even though the payload is a shared analysis/executor contract.
+
+Changes:
+- Added `EffectGraphPreparedMemoryEntryContract` to `emulation-common-effect-graph`.
+- The contract carries the common prepared entry key, prepared memory entry kind, op count, and memory effect layout.
+- The contract zeroes no-op payloads while preserving the entry key, keeping ZII behavior explicit.
+- Updated `GbaMachineArm7tdmiPreparedBlockMemoryEntryImport` to wrap the common contract while preserving its GBA-facing constructor and accessors.
+- Documented the prepared-memory contract in `docs/architecture/gba-effect-execution-architecture.md`.
+
+Why:
+- Runtime analysis and machine imports now share a named contract object instead of an ad hoc bundle of fields.
+- This is the bridge shape needed for prepared-owned direct-memory/register op payloads.
+- GBA still owns ARM/Thumb ergonomics and execution, but the reusable analysis contract is now common.
+
+Verification:
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-common-effect-graph`
+- `cargo test --workspace`
+
+Next:
+- Extend the same contract idea to register-only prepared entries.
+- Add an executable prepared op payload for a narrow hot direct-memory/register case and dispatch it from the prepared entry path before falling back to cached instruction replay.

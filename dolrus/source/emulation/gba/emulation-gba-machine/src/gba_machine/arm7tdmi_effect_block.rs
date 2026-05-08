@@ -1,7 +1,8 @@
 use common_types::{Arena, ArenaHandle};
 use emulation_arm_core::ArmExecutionMode;
 use emulation_common_effect_graph::{
-    EffectGraphBulkMemoryPlan, EffectGraphMemoryEffectLayout, EffectGraphPreparedEntryKey, EffectGraphPreparedMemoryEntryKind, EffectInstructionSet,
+    EffectGraphBulkMemoryPlan, EffectGraphMemoryEffectLayout, EffectGraphPreparedEntryKey, EffectGraphPreparedMemoryEntryContract,
+    EffectGraphPreparedMemoryEntryKind, EffectInstructionSet,
 };
 
 pub(super) const GBA_ARM7TDMI_STATIC_EXECUTABLE_REGION_GENERATION: u32 = 0;
@@ -57,11 +58,8 @@ pub struct GbaMachineArm7tdmiPreparedRegisterEntryImport {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct GbaMachineArm7tdmiPreparedBlockMemoryEntryImport {
-    instruction_address: u32,
     execution_mode: ArmExecutionMode,
-    kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
-    op_count: u16,
-    memory_effect_layout: EffectGraphMemoryEffectLayout,
+    contract: EffectGraphPreparedMemoryEntryContract,
 }
 
 impl GbaMachineArm7tdmiPreparedBlockMemoryEntryImport {
@@ -107,17 +105,19 @@ impl GbaMachineArm7tdmiPreparedBlockMemoryEntryImport {
         op_count: u16,
         memory_effect_layout: EffectGraphMemoryEffectLayout,
     ) -> Self {
+        let entry_key = EffectGraphPreparedEntryKey::new(
+            instruction_address as u64,
+            effect_instruction_set_for_execution_mode(execution_mode),
+            GBA_ARM7TDMI_STATIC_EXECUTABLE_REGION_GENERATION as u64,
+        );
         Self {
-            instruction_address,
             execution_mode,
-            kind,
-            op_count,
-            memory_effect_layout,
+            contract: EffectGraphPreparedMemoryEntryContract::new(entry_key, kind, op_count, memory_effect_layout),
         }
     }
 
     pub const fn instruction_address(self) -> u32 {
-        self.instruction_address
+        self.contract.entry_key().entry_address() as u32
     }
 
     pub const fn execution_mode(self) -> ArmExecutionMode {
@@ -125,15 +125,15 @@ impl GbaMachineArm7tdmiPreparedBlockMemoryEntryImport {
     }
 
     pub const fn kind(self) -> GbaMachineArm7tdmiPreparedMemoryEntryKind {
-        self.kind
+        self.contract.kind()
     }
 
     pub const fn op_count(self) -> u16 {
-        self.op_count
+        self.contract.op_count()
     }
 
     pub const fn memory_effect_layout(self) -> EffectGraphMemoryEffectLayout {
-        self.memory_effect_layout
+        self.contract.memory_effect_layout()
     }
 }
 
