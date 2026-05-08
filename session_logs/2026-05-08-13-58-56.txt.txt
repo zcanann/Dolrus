@@ -1,0 +1,24 @@
+Debt payment checkpoint.
+
+Context:
+- Continued reducing `arm7tdmi_execution.rs` after extracting block-memory direct-safe execution and register-only active-tail runs.
+
+Changes:
+- Extracted single-instruction register-only cached execution into `arm7tdmi_register_only_cached_instruction.rs`.
+- Moved the register-only cached entry predicate, instruction outcome struct, finish helper, and ARM/Thumb register-only opcode shims into the new module.
+- Kept shared generic internal-wait calculators in `arm7tdmi_execution.rs` because the full interpreter fallback still uses them.
+- Registered the new module in `gba_machine.rs`.
+
+Why:
+- The single-instruction register-only path is separate from the active-tail run path and deserves its own future-facing home.
+- This keeps effect/block fast paths out of the central instruction stepping module while preserving the current execution behavior.
+- `arm7tdmi_execution.rs` is now roughly 1,532 lines.
+
+Verification:
+- `cargo check -p emulation-gba-machine`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next:
+- Continue splitting HLE/no-BIOS synthesis or cached fetch/fallback helpers out of `arm7tdmi_execution.rs`.
+- Keep checkpointing after each green structural win.
