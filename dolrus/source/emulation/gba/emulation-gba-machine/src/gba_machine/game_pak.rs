@@ -302,6 +302,14 @@ impl GbaMachine {
         self.arm7tdmi_next_instruction_fetch_is_sequential = false;
     }
 
+    pub(super) fn clear_machine_owned_game_pak_runtime_fetch_state_preserving_static_imports(&mut self) {
+        self.reset_arm7tdmi_rom_decode_runtime_state_preserving_shared_cache();
+        self.reset_arm7tdmi_rom_block_runtime_state_preserving_static_imports();
+        self.arm7tdmi_sequential_fetch_queue.clear();
+        self.arm7tdmi_game_pak_prefetch_state = None;
+        self.arm7tdmi_next_instruction_fetch_is_sequential = false;
+    }
+
     #[cfg(test)]
     pub(crate) fn force_cartridge_eeprom_settle_remaining_cycles_for_testing(
         &mut self,

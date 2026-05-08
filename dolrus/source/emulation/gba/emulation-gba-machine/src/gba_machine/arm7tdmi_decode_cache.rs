@@ -987,6 +987,11 @@ impl GbaMachineArm7tdmiDecodeCache {
         self.shared_rom = None;
     }
 
+    fn reset_rom_lanes_preserving_shared_cache(&mut self) {
+        self.thumb_rom.reset();
+        self.arm_rom.reset();
+    }
+
     fn set_shared_rom_decode_cache(
         &mut self,
         shared_rom: Arc<GbaMachineArm7tdmiSharedRomDecodeCache>,
@@ -1135,6 +1140,11 @@ impl GbaMachine {
 
     pub(super) fn reset_arm7tdmi_rom_decode_cache(&mut self) {
         self.arm7tdmi_decode_cache.reset_rom_lanes();
+    }
+
+    pub(super) fn reset_arm7tdmi_rom_decode_runtime_state_preserving_shared_cache(&mut self) {
+        self.arm7tdmi_decode_cache
+            .reset_rom_lanes_preserving_shared_cache();
     }
 
     pub(super) fn cached_arm7tdmi_decoded_instruction_for_execution_address(

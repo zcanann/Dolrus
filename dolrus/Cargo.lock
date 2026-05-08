@@ -308,6 +308,7 @@ name = "app-headless"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "emulation-arm-core",
  "emulation-common-effect-graph",
  "emulation-gba-input",
  "emulation-gba-loader",

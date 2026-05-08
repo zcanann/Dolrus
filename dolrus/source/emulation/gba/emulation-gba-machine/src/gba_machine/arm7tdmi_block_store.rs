@@ -1491,6 +1491,11 @@ impl GbaMachineArm7tdmiBlockStore {
         self.shared_rom = None;
     }
 
+    fn reset_rom_lanes_preserving_static_imports(&mut self) {
+        self.thumb_rom.reset();
+        self.arm_rom.reset();
+    }
+
     fn set_shared_rom_block_cache(
         &mut self,
         shared_rom: Arc<GbaMachineArm7tdmiSharedRomBlockCache>,
@@ -2239,6 +2244,12 @@ impl GbaMachine {
     pub(super) fn reset_arm7tdmi_rom_block_store(&mut self) {
         self.arm7tdmi_active_block_cursor = GbaMachineArm7tdmiActiveBlockCursor::default();
         self.arm7tdmi_block_store.reset_rom_lanes();
+    }
+
+    pub(super) fn reset_arm7tdmi_rom_block_runtime_state_preserving_static_imports(&mut self) {
+        self.arm7tdmi_active_block_cursor = GbaMachineArm7tdmiActiveBlockCursor::default();
+        self.arm7tdmi_block_store
+            .reset_rom_lanes_preserving_static_imports();
     }
 
     pub(super) fn invalidate_arm7tdmi_work_ram_block_store_write(

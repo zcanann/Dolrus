@@ -11,8 +11,9 @@ use super::{
     CachedDecodedInstruction, DecodedArmBlockDataTransferOpcode, DecodedBlockOp, DecodedHandlerKind, DecodedInstructionFlags, DecodedMemoryKind,
     DecodedThumbBlockDataTransferOpcode, DecodedTimingKind, GBA_ARM7TDMI_INITIAL_ROM_BLOCK_RESERVE_BYTE_COUNT, GBA_EWRAM_BYTE_COUNT, GBA_IWRAM_BYTE_COUNT,
     GbaMachine, GbaMachineArm7tdmiAccessRegion, GbaMachineArm7tdmiBlockMemoryPlanKind, GbaMachineArm7tdmiBlockStore, GbaMachineArm7tdmiBulkMemoryPlanImport,
-    GbaMachineArm7tdmiExecutableEffectBlockRun, GbaMachineArm7tdmiInstructionFetchTimingPlan, GbaMachineArm7tdmiRegisterOnlyInternalWaitKind,
-    GbaMachineArm7tdmiRomBlockWarmupCandidate, GbaMachineArm7tdmiSharedRomBlockCache, arm7tdmi_block_lane_selector_for_execution_address,
+    GbaMachineArm7tdmiExecutableEffectBlockRun, GbaMachineArm7tdmiInstructionFetchTimingPlan, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport,
+    GbaMachineArm7tdmiRegisterOnlyInternalWaitKind, GbaMachineArm7tdmiRomBlockWarmupCandidate, GbaMachineArm7tdmiSharedRomBlockCache,
+    arm7tdmi_block_lane_selector_for_execution_address,
 };
 
 fn build_test_cartridge_rom() -> Vec<u8> {
@@ -174,6 +175,42 @@ fn cartridge_load_reserves_bounded_rom_block_capacity() {
             .arm7tdmi_block_store
             .arm_rom
             .has_reserved_slot_capacity_for_byte_len(reserved_byte_count)
+    );
+}
+
+#[test]
+fn runtime_game_pak_fetch_clear_preserves_static_prepared_block_memory_imports() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0800_1000;
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new(
+        instruction_address,
+        ArmExecutionMode::Thumb,
+        3,
+    )]);
+
+    assert_eq!(
+        machine
+            .prepared_memory_entry_for_execution_address(instruction_address, ArmExecutionMode::Thumb)
+            .op_count(),
+        3
+    );
+
+    machine.clear_machine_owned_game_pak_runtime_fetch_state_preserving_static_imports();
+
+    assert_eq!(
+        machine
+            .prepared_memory_entry_for_execution_address(instruction_address, ArmExecutionMode::Thumb)
+            .op_count(),
+        3
+    );
+
+    machine.clear_machine_owned_game_pak_fetch_state();
+
+    assert_eq!(
+        machine
+            .prepared_memory_entry_for_execution_address(instruction_address, ArmExecutionMode::Thumb)
+            .op_count(),
+        0
     );
 }
 

@@ -35,7 +35,15 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
     }
     let mut active_executable_span_candidate = GbaMachineArm7tdmiActiveTailExecutableSpanCandidate::default();
     loop {
-        if prepared_static_instruction_execution_source_for_current_execution_without_recording_lookup(machine)?.is_some() {
+        if prepared_static_instruction_execution_source_for_instruction_address(
+            machine,
+            active_block_tail_cursor.instruction_address(),
+            active_block_tail_cursor.execution_mode(),
+            false,
+            false,
+        )
+        .is_some()
+        {
             flush_active_tail_cycles_and_runtime_window(
                 machine,
                 machine_step_outcome,
@@ -45,7 +53,13 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
                 &mut instruction_runtime_window,
                 step_collection,
             )?;
-            return prepared_static_instruction_execution_source_for_current_execution(machine);
+            return Ok(prepared_static_instruction_execution_source_for_instruction_address(
+                machine,
+                active_block_tail_cursor.instruction_address(),
+                active_block_tail_cursor.execution_mode(),
+                true,
+                true,
+            ));
         }
 
         let effect_block_runs = pending_effect_block_runs
@@ -857,6 +871,30 @@ pub(super) fn next_active_block_tail_execution_source_from_carried_cursor(
         )?;
         return Ok(None);
     };
+    if prepared_static_instruction_execution_source_for_instruction_address(
+        machine,
+        active_block_tail_cursor.instruction_address(),
+        active_block_tail_cursor.execution_mode(),
+        false,
+        false,
+    )
+    .is_some()
+    {
+        instruction_runtime_window.flush_with_proven_quiet_window(
+            machine,
+            machine_step_outcome,
+            arm7tdmi_step_summary,
+            runtime_boundary_accumulator,
+            step_collection,
+        )?;
+        return Ok(prepared_static_instruction_execution_source_for_instruction_address(
+            machine,
+            active_block_tail_cursor.instruction_address(),
+            active_block_tail_cursor.execution_mode(),
+            true,
+            true,
+        ));
+    }
     Ok(Some(active_block_tail_execution_source_from_cursor(active_block_tail_cursor)))
 }
 

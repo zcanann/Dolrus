@@ -43,7 +43,7 @@ pub(super) fn advance_machine_elapsed_cycles(
     elapsed_cycles: u32,
 ) -> Result<(), DolrusError> {
     if machine.memory_map.advance_cartridge_cycles(elapsed_cycles)? {
-        machine.clear_machine_owned_game_pak_fetch_state();
+        machine.clear_machine_owned_game_pak_runtime_fetch_state_preserving_static_imports();
     }
 
     Ok(())

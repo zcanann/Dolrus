@@ -1,0 +1,32 @@
+Session focus:
+- Continued the prepared-effect-block performance loop after the `perf_relevance` KPI checkpoint.
+- Investigated why Mario & Luigi still reported hot no-proof Thumb `POP {..., pc}` addresses even though static analysis should now import exact-address prepared block-memory rows.
+
+What changed:
+- Added seed prepared block-memory import reporting to `gba-effect-graph-audit`, including layout fields such as transfer byte count, data-register mask, ordered register slots, base registers, address mode, and writeback.
+- Audited the hot Mario & Luigi no-proof POP-PC seed addresses and confirmed static analysis imports rows for `0819A394`, `0819A638`, and `0819A43A`. This ruled out missing analyzer coverage.
+- Split destructive ROM/provision reset from runtime cartridge-cycle fetch-state clearing:
+  - ROM/provision changes still clear ROM decode lanes, block lanes, shared ROM cache pointers, static prepared entries, and bulk plans.
+  - Runtime cartridge-cycle fetch-state clearing now resets only transient ROM decode/block lanes and preserves shared ROM decode cache, static prepared block-memory imports, bulk memory plans, and the executable-effect table.
+- Kept the active-tail carried-cursor prepared-entry interception from the prior WIP so a carried cursor uses its own `{pc, mode}` for prepared lookup rather than the register-file PC.
+- Removed temporary tracing and deleted temporary captures.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` with the audit finding and the new smoke checkpoint.
+
+Metrics:
+- Audit capture: `captures/gba-effect-graph-audit-mario-luigi-pop-pc-seed-imports-2026-05-08.json`.
+- New smoke capture: `captures/gba-boot-smoke-mario-luigi-preserve-static-prepared-imports-2026-05-08.json`.
+- Result: `arm7tdmi_no_proof_tbdt_pcs=[none]`, so the sampled hot POP-PC no-proof bucket is gone.
+- Prepared block payload improved from the previous KPI noise capture to `4032` bytes / `563` runs, or `25.84B/frame` and `1344.00B/s`.
+- The copy/paste KPI still says `verdict=prepared_effects_not_performance_relevant`: prepared instruction share is `1.52%`, old-path work is still `12772.02` instructions/frame, and runtime quiet-window tax is still `4027.86` queries/frame.
+- Interpretation: this is a real prepared-coverage unblock, not a speed answer yet. The KPI is doing its job.
+
+Verification:
+- `cargo test -p emulation-gba-machine runtime_game_pak_fetch_clear_preserves_static_prepared_block_memory_imports -- --nocapture`
+- `cargo test -p emulation-gba-machine step_intercepts_carried_active_tail_with_prepared_tail_pop_program_counter_entry -- --nocapture`
+- `cargo test -p app-headless --lib gba_effect_graph_audit -- --nocapture`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 3 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-preserve-static-prepared-imports-2026-05-08.json"`
+- `cargo test --workspace`
+
+Next:
+- The obvious POP-PC lifetime bug is fixed. The next real target is not another POP-PC chase; it is increasing useful prepared payload share and cutting old-path instructions/frame.
+- Current smoke says prepared payload is still tiny relative to foreground work. Continue by moving more memory-effect execution behind prepared-owned entries and by collapsing the quiet-window/runtime-boundary tax instead of adding cursor-side probes.

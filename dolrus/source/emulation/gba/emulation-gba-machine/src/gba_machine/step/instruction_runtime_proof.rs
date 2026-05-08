@@ -40,14 +40,39 @@ pub(super) fn prepared_static_instruction_execution_source_for_current_execution
     ))
 }
 
+pub(super) fn prepared_static_instruction_execution_source_for_instruction_address(
+    machine: &mut GbaMachine,
+    instruction_address: u32,
+    execution_mode: ArmExecutionMode,
+    record_lookup: bool,
+    record_miss: bool,
+) -> Option<GbaMachineArm7tdmiInstructionExecutionSource> {
+    prepared_static_instruction_execution_source_for_address_and_mode(machine, instruction_address, execution_mode, record_lookup, record_miss)
+}
+
 fn prepared_static_instruction_execution_source_for_standard_execution_source(
     machine: &mut GbaMachine,
     standard_execution_source: GbaMachineArm7tdmiStandardExecutionSource,
     record_lookup: bool,
     record_miss: bool,
 ) -> Option<GbaMachineArm7tdmiInstructionExecutionSource> {
-    let prepared_entry_op_count = machine
-        .prepared_register_entry_op_count_for_execution_address(standard_execution_source.instruction_address(), standard_execution_source.execution_mode());
+    prepared_static_instruction_execution_source_for_address_and_mode(
+        machine,
+        standard_execution_source.instruction_address(),
+        standard_execution_source.execution_mode(),
+        record_lookup,
+        record_miss,
+    )
+}
+
+fn prepared_static_instruction_execution_source_for_address_and_mode(
+    machine: &mut GbaMachine,
+    instruction_address: u32,
+    execution_mode: ArmExecutionMode,
+    record_lookup: bool,
+    record_miss: bool,
+) -> Option<GbaMachineArm7tdmiInstructionExecutionSource> {
+    let prepared_entry_op_count = machine.prepared_register_entry_op_count_for_execution_address(instruction_address, execution_mode);
     if prepared_entry_op_count != 0 {
         if record_lookup {
             machine
@@ -55,22 +80,17 @@ fn prepared_static_instruction_execution_source_for_standard_execution_source(
                 .record_prepared_effect_block_entry_lookup(prepared_entry_op_count);
         }
         return Some(GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry {
-            instruction_address: standard_execution_source.instruction_address(),
-            execution_mode: standard_execution_source.execution_mode(),
+            instruction_address,
+            execution_mode,
             remaining_op_count: prepared_entry_op_count,
-            static_exit_program_counter: standard_execution_source.instruction_address().wrapping_add(
+            static_exit_program_counter: instruction_address.wrapping_add(
                 u32::from(prepared_entry_op_count)
                     .saturating_add(2)
-                    .saturating_mul(
-                        standard_execution_source
-                            .execution_mode()
-                            .instruction_width_bytes(),
-                    ),
+                    .saturating_mul(execution_mode.instruction_width_bytes()),
             ),
         });
     }
-    let prepared_memory_entry =
-        machine.prepared_memory_entry_for_execution_address(standard_execution_source.instruction_address(), standard_execution_source.execution_mode());
+    let prepared_memory_entry = machine.prepared_memory_entry_for_execution_address(instruction_address, execution_mode);
     let prepared_block_memory_op_count = prepared_memory_entry.op_count();
     if prepared_block_memory_op_count != 0 {
         if record_lookup {
@@ -79,18 +99,14 @@ fn prepared_static_instruction_execution_source_for_standard_execution_source(
                 .record_prepared_effect_block_entry_lookup(prepared_block_memory_op_count);
         }
         return Some(GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry {
-            instruction_address: standard_execution_source.instruction_address(),
-            execution_mode: standard_execution_source.execution_mode(),
+            instruction_address,
+            execution_mode,
             memory_entry_kind: prepared_memory_entry.kind(),
             remaining_op_count: prepared_block_memory_op_count,
-            static_exit_program_counter: standard_execution_source.instruction_address().wrapping_add(
+            static_exit_program_counter: instruction_address.wrapping_add(
                 u32::from(prepared_block_memory_op_count)
                     .saturating_add(2)
-                    .saturating_mul(
-                        standard_execution_source
-                            .execution_mode()
-                            .instruction_width_bytes(),
-                    ),
+                    .saturating_mul(execution_mode.instruction_width_bytes()),
             ),
         });
     }
