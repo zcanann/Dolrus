@@ -8,6 +8,10 @@ pub use analysis::effect_graph_builder::{EffectGraphBlock, EffectGraphBuildRepor
 pub use contracts::effect_graph_executor_contract::{
     EffectGraphDenseMemoryExecutorContract, EffectGraphDenseMemoryExecutorContracts, EffectGraphDenseMemoryExecutorKind,
 };
+pub use contracts::effect_graph_prepared_execution_contract::{
+    EffectGraphPreparedInlineDecision, EffectGraphPreparedInlineDecisionKind, EffectGraphPreparedInlineRejectionReason, EffectGraphPreparedVectorLaneKind,
+    EffectGraphPreparedVectorLanePlan,
+};
 pub use ir::effect_graph_dependency::{EffectGraphDependencyRange, EffectGraphDependencyRecord};
 pub use ir::effect_graph_instruction::{
     EffectGraphEdge, EffectGraphEdgeKind, EffectGraphInstructionClass, EffectGraphInstructionEdges, EffectGraphInstructionFacts, EffectGraphMemoryEffectKind,

@@ -1,0 +1,29 @@
+Session timestamp: 2026-05-08 15:27:35 America/Los_Angeles.
+
+Focus:
+- Answered the owner question about whether the 1% prepared-effect ceiling needs explicit machinery for future inlining and SIMD-style bulk effect blocks.
+- Stubbed the shared contracts now instead of leaving those concepts as informal architecture notes.
+
+Changes:
+- Added `EffectGraphPreparedInlineDecision` in `emulation-common-effect-graph`.
+  - Records per-callsite inline/reject decisions.
+  - Allows one caller to inline a callee while another caller rejects the same callee due to different facts.
+  - Includes stable rejection reasons: unknown target, mutable region, dynamic return, event boundary, unsupported instruction, missing memory proof, call-depth cap, and instruction-budget cap.
+- Added `EffectGraphPreparedVectorLanePlan`.
+  - Records copy/fill lane fit for explicit 16/32/64-byte lanes.
+  - Carries transfer byte count, full lane count, tail bytes, source/destination alignment, and overlap safety.
+  - Keeps host SIMD/memcpy/scalar choice out of common IR while preserving the proof shape.
+- Exported the new contract types from `emulation-common-effect-graph`.
+- Updated `docs/architecture/gba-effect-execution-architecture.md`.
+  - Added an "Escape-Hell Contracts" section explaining why these contracts exist.
+  - Documented the intended path: per-callsite facts -> inline/reject decision -> flattened effect block candidate -> alias/region proof -> vector lane plan or scalar prepared tape -> console-specific payload.
+- Updated `docs/architecture/plans/gba-performance-next-architecture-wins.md` with the new common-contract checkpoint.
+
+Verification:
+- `cargo test -p emulation-common-effect-graph`
+- `cargo test --workspace`
+
+Next:
+- Start consuming these contracts rather than only defining them.
+- First likely consumer: import callsite inline rejection/acceptance diagnostics from startup analysis so hot uninlined calls produce actionable stop reasons.
+- Second likely consumer: lower existing dense copy/fill contracts into `EffectGraphPreparedVectorLanePlan` and let GBA import a lane-shaped prepared bulk payload.

@@ -153,6 +153,31 @@ Backend priority:
 
 The legacy prepared direct-memory fallback still calls old cached/direct-safe helpers. The newer layout-aware direct-memory path and dense/block backends now live outside the ARM7TDMI execution monolith, and prepared direct-memory entries can also carry a small Thumb register prefix into a final direct-safe memory op. That first composed slice is deliberately narrow: it proves the executor shape for `register prefix -> direct-safe memory op -> static exit` without asking the old decoded-instruction loop to replay the block.
 
+## Escape-Hell Contracts
+
+The 1% prepared-instruction problem is mostly blocked by missing proof vocabulary, not by lack of isolated opcode handlers. Stub the shared machinery early so new backend work has somewhere coherent to land:
+
+- `EffectGraphPreparedInlineDecision`: a per-callsite inline/reject contract. A callee can be inlined into caller A while the same callee remains rejected from caller B because the caller-specific facts differ.
+- `EffectGraphPreparedInlineRejectionReason`: stable stop reasons for failed inlining attempts such as unknown target, mutable region, dynamic return, event boundary, unsupported instruction, missing memory proof, call-depth cap, and instruction-budget cap.
+- `EffectGraphPreparedVectorLanePlan`: a common lane-fit contract for dense prepared effects. It records copy/fill kind, 16/32/64-byte lane width, full-lane count, tail bytes, alignment requirements, and overlap safety. Console backends choose the actual scalar/SIMD/memcpy implementation later.
+
+These are contracts, not permission to JIT arbitrary ARM. The intended progression is:
+
+```text
+per-callsite facts
+  -> inline/reject decision
+  -> flattened effect block candidate
+  -> alias/region proof
+  -> vector lane plan or scalar prepared op tape
+  -> console-specific prepared payload
+```
+
+Use them to unblock high-payoff shapes:
+
+- Inline through immutable ROM leaf calls when the callsite proves target, return address, event boundaries, and memory effects.
+- Turn repeated read/write chains into copy/fill/table-init/block-memory contracts when alias and region proofs are good enough.
+- Keep rejected candidates visible by reason so the KPI story says what proof is missing instead of just reporting a tiny prepared share.
+
 ## Next Work
 
 The next agent should keep expanding the prepared-owned memory/effect executor slice, not add another counter-only or import-only change.
