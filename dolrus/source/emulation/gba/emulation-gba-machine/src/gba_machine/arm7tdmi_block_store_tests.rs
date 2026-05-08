@@ -371,7 +371,7 @@ fn shared_common_visible_rom_block_cache_reuses_conservative_block_metadata_acro
 fn rom_block_warmup_candidate_can_upgrade_existing_shared_rom_block_past_default_compile_limit() {
     let shared_rom_block_cache = Arc::new(GbaMachineArm7tdmiSharedRomBlockCache::new());
     let mut rom_bytes = build_test_cartridge_rom();
-    for instruction_offset in (0..96).step_by(2) {
+    for instruction_offset in (0..192).step_by(2) {
         rom_bytes[instruction_offset..instruction_offset + 2].copy_from_slice(&0x1C00u16.to_le_bytes());
     }
     let mut machine = GbaMachine::new().unwrap();
@@ -387,11 +387,11 @@ fn rom_block_warmup_candidate_can_upgrade_existing_shared_rom_block_past_default
     );
 
     let warmed = machine
-        .warm_arm7tdmi_rom_block_cache_for_execution_candidate(GbaMachineArm7tdmiRomBlockWarmupCandidate::new(0x0800_0000, ArmExecutionMode::Thumb, 32))
+        .warm_arm7tdmi_rom_block_cache_for_execution_candidate(GbaMachineArm7tdmiRomBlockWarmupCandidate::new(0x0800_0000, ArmExecutionMode::Thumb, 96))
         .unwrap();
 
     assert!(warmed);
-    assert_eq!(cached_rom_block_op_count(&machine, 0x0800_0000, ArmExecutionMode::Thumb), 32);
+    assert_eq!(cached_rom_block_op_count(&machine, 0x0800_0000, ArmExecutionMode::Thumb), 96);
     assert_eq!(shared_rom_block_cache.thumb_rom.cached_entry_count(), 1);
 }
 

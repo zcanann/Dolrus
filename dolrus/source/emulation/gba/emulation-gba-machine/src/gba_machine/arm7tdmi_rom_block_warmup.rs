@@ -1,7 +1,7 @@
 use emulation_arm_core::ArmExecutionMode;
 
-pub(super) const GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT: usize = 16;
-const GBA_ARM7TDMI_MAX_ROM_BLOCK_WARMUP_OP_COUNT: usize = 64;
+pub(super) const GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT: usize = 64;
+const GBA_ARM7TDMI_MAX_ROM_BLOCK_WARMUP_OP_COUNT: usize = 128;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct GbaMachineArm7tdmiRomBlockWarmupCandidate {

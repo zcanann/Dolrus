@@ -1,0 +1,51 @@
+Session: 2026-05-08 00:09:34
+
+Goal:
+- Continue the GBA effect-block performance loop, checkpointing measurable wins and rejecting changes that do not move runtime KPIs.
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-07-23-54-46.txt.txt
+- session_logs/2026-05-07-23-51-08.txt.txt
+
+Work completed:
+- Rejected a prepared-entry chaining experiment. It slightly reduced quiet-window queries, but it increased generic runtime proof rejection badly on Mario & Luigi, especially `rejected_proof` from the runtime-safe and batched paths. The experiment was backed out before this checkpoint.
+- Increased the default conservative ARM7TDMI block compile cap from 16 ops to 64 ops.
+- Increased ROM warmup's maximum upgraded block length from 64 ops to 128 ops so warmup can still build longer blocks than the normal runtime compiler.
+- Updated the ROM block warmup upgrade test to verify upgrade from the new default 64-op block to a 96-op warmed block.
+
+Why:
+- The previous accepted smoke showed `direct_safe_span_runs` maxing at 16, with `op_budget` dominating direct-safe span stop reasons. That was an artificial block-size ceiling, not an ARM proof limitation.
+- Startup and precompute costs are intentionally not treated as important for this architecture direction; runtime entries should do more useful work before falling back to lookup/proof churn.
+
+Metrics:
+- Baseline accepted checkpoint (`gba-boot-smoke-mario-luigi-static-prepared-rom-window-gate-2026-05-08.json`):
+  - `prepared_instr_share=1.09%`
+  - `old_path_instr/frame=12839.62`
+  - `runtime_quiet_queries/frame=4034.88`
+  - `direct_safe_span_runs=404839/589663/max16`
+- New 1-GBA Mario & Luigi smoke (`gba-boot-smoke-mario-luigi-conservative-block64-2026-05-08.json`):
+  - `prepared_instr_share=1.08%`
+  - `old_path_instr/frame=12777.15`
+  - `runtime_quiet_queries/frame=3859.17`
+  - `direct_safe_span_runs=405403/598449/max34`
+  - Copy/paste KPI verdict remains `prepared_effects_not_performance_relevant`.
+- New 4-GBA Mario & Luigi smoke (`gba-boot-smoke-mario-luigi-four-gba-idle-conservative-block64-2026-05-08.json`):
+  - VisibleProgress, 143 frames.
+  - `prepared_instr_share=1.10%`
+  - `old_path_instr/frame=13288.08`
+  - `runtime_quiet_queries/frame=4028.79`
+  - `direct_safe_span_runs=373832/551507/max34`
+
+Verification:
+- `cargo test -p emulation-gba-machine rom_block_warmup_candidate_can_upgrade_existing_shared_rom_block_past_default_compile_limit -- --nocapture`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 3 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-conservative-block64-2026-05-08.json"`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 3 --gba-count 4 --step-collection performance-counters --scenario idle --allow-visual-failures --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-four-gba-idle-conservative-block64-2026-05-08.json"`
+- `cargo test --workspace`
+
+Next:
+- Prepared effects are still not performance relevant: payload is only about 1.08-1.10% of instruction volume and old-path instructions remain about 12.8k-13.3k/frame.
+- Direct-safe still stops mostly on `op_budget`, but the cap is now game/control-flow limited at 34 for this smoke rather than fixed at 16. The next useful target is either:
+  - eliminate runtime proof/bookkeeping around register-only/direct-safe tail runs, or
+  - turn the hot `effect_graph` block-memory and generic memory shapes into executable memory-tail entries so prepared payload share becomes material.
