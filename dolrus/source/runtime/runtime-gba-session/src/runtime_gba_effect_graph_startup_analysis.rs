@@ -1226,8 +1226,8 @@ mod tests {
         classify_thumb_instruction,
     };
     use emulation_arm_core::ArmExecutionMode;
-    use emulation_common_effect_graph::EffectGraphPreparedMemoryEntryKind;
     use emulation_common_effect_graph::{EffectGraphBulkMemoryPlanKind, EffectGraphInstructionClass, EffectGraphMemoryEffectKind, EffectInstructionSet};
+    use emulation_common_effect_graph::{EffectGraphPreparedMemoryEntryKind, EffectGraphPreparedVectorLaneKind};
 
     #[test]
     fn arm_branch_opcode_emits_branch_edge() {
@@ -1464,9 +1464,11 @@ mod tests {
 
     #[test]
     fn startup_analysis_prepares_bulk_memory_plans_from_dense_effect_blocks() {
-        let mut rom_bytes = vec![0u8; 8];
+        let mut rom_bytes = vec![0u8; 16];
         rom_bytes[0..4].copy_from_slice(&0xE581_2000u32.to_le_bytes());
         rom_bytes[4..8].copy_from_slice(&0xE581_2004u32.to_le_bytes());
+        rom_bytes[8..12].copy_from_slice(&0xE581_2008u32.to_le_bytes());
+        rom_bytes[12..16].copy_from_slice(&0xE581_200Cu32.to_le_bytes());
 
         let analysis = build_runtime_gba_effect_graph_startup_analysis(&rom_bytes, Some(rom_bytes.len()));
         let prepared_bundle = analysis.arm_linear_prepared_bundle();
@@ -1490,7 +1492,9 @@ mod tests {
         );
         assert_eq!(analysis.arm_linear_bundle_stats().bulk_memory_plan_count(), 1);
         assert_eq!(plan.kind(), EffectGraphBulkMemoryPlanKind::Fill);
-        assert_eq!(plan.transfer_byte_count(), 8);
+        assert_eq!(plan.transfer_byte_count(), 16);
+        assert_eq!(plan.vector_lane_plan().kind(), EffectGraphPreparedVectorLaneKind::Fill);
+        assert_eq!(plan.vector_lane_plan().lane_byte_width(), 16);
     }
 
     #[test]

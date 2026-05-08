@@ -902,7 +902,7 @@ mod tests {
     use super::{effect_graph_bulk_memory_plan_imports, find_writable_published_frame_slot_index};
     use crate::build_runtime_gba_effect_graph_startup_analysis;
     use emulation_arm_core::ArmExecutionMode;
-    use emulation_common_effect_graph::EffectGraphBulkMemoryPlanKind;
+    use emulation_common_effect_graph::{EffectGraphBulkMemoryPlanKind, EffectGraphPreparedVectorLaneKind};
     use std::sync::Arc;
 
     #[test]
@@ -927,9 +927,11 @@ mod tests {
 
     #[test]
     fn effect_graph_bulk_memory_plan_imports_include_prepared_dense_plans() {
-        let mut rom_bytes = vec![0u8; 8];
+        let mut rom_bytes = vec![0u8; 16];
         rom_bytes[0..4].copy_from_slice(&0xE581_2000u32.to_le_bytes());
         rom_bytes[4..8].copy_from_slice(&0xE581_2004u32.to_le_bytes());
+        rom_bytes[8..12].copy_from_slice(&0xE581_2008u32.to_le_bytes());
+        rom_bytes[12..16].copy_from_slice(&0xE581_200Cu32.to_le_bytes());
         let analysis = build_runtime_gba_effect_graph_startup_analysis(&rom_bytes, Some(rom_bytes.len()));
 
         let imports = effect_graph_bulk_memory_plan_imports(&analysis);
@@ -938,5 +940,6 @@ mod tests {
         assert_eq!(imports[0].instruction_address(), 0x0800_0000);
         assert_eq!(imports[0].execution_mode(), ArmExecutionMode::Arm);
         assert_eq!(imports[0].plan().kind(), EffectGraphBulkMemoryPlanKind::Fill);
+        assert_eq!(imports[0].plan().vector_lane_plan().kind(), EffectGraphPreparedVectorLaneKind::Fill);
     }
 }

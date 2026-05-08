@@ -187,12 +187,16 @@ impl EffectGraphPreparedVectorLanePlan {
         if matches!(kind, EffectGraphPreparedVectorLaneKind::Noop) || transfer_byte_count == 0 || !matches!(lane_byte_width, 16 | 32 | 64) {
             return Self::default();
         }
+        let full_lane_count = transfer_byte_count / u64::from(lane_byte_width);
+        let Ok(full_lane_count) = u32::try_from(full_lane_count) else {
+            return Self::default();
+        };
         Self {
             kind,
             lane_byte_width,
             transfer_byte_count,
-            full_lane_count: (transfer_byte_count / lane_byte_width as u64) as u32,
-            tail_byte_count: (transfer_byte_count % lane_byte_width as u64) as u8,
+            full_lane_count,
+            tail_byte_count: (transfer_byte_count % u64::from(lane_byte_width)) as u8,
             required_source_alignment,
             required_destination_alignment,
             overlap_safe,

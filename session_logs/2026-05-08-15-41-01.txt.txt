@@ -1,0 +1,24 @@
+Session timestamp: 2026-05-08 15:41:01 America/Los_Angeles.
+
+Focus:
+- Started consuming the prepared execution proof contracts by lowering existing dense copy/fill bulk plans into vector lane plans.
+
+Changes:
+- `EffectGraphBulkMemoryPlan` now carries an `EffectGraphPreparedVectorLanePlan`.
+  - Dense fill/copy plans with at least 16 transfer bytes get a preferred 16/32/64-byte lane width.
+  - The plan records full lane count, tail bytes, required source/destination alignment, and overlap safety.
+  - Static copy overlap safety is only marked true when same-base ranges are exactly identical or statically non-overlapping; otherwise the plan keeps the risk visible for a future runtime guard.
+- `EffectGraphPreparedVectorLanePlan` now rejects impossible full-lane counts instead of truncating large values.
+- Startup analysis and linked-session import tests now prove that lane-shaped dense fill plans survive through prepared bundles and into GBA bulk memory plan imports.
+- Updated GBA effect execution docs and the performance architecture plan to note that bulk plans now preserve vector lane proof, not just dense memory semantics.
+
+Verification:
+- `cargo test -p emulation-common-effect-graph`
+- `cargo test -p runtime-gba-session startup_analysis_prepares_bulk_memory_plans_from_dense_effect_blocks`
+- `cargo test -p runtime-gba-session effect_graph_bulk_memory_plan_imports_include_prepared_dense_plans`
+- `cargo test --workspace`
+
+Next:
+- Add a GBA prepared bulk executor path that reads `plan.vector_lane_plan()` and uses it as the canonical chunking contract.
+- Start scalar-first: execute lane-sized chunks through existing direct-safe bulk surfaces or slice helpers, then later swap the inner chunk implementation for SIMD where worthwhile.
+- Add counters for vector-lane plan imports/hits/fallbacks so KPI output can distinguish lane-shaped prepared payloads from old bulk fallback paths.

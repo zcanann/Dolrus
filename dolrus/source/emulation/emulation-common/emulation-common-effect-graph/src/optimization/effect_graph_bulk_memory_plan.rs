@@ -1,6 +1,6 @@
 use crate::{
     EffectGraphDenseMemoryExecutorContract, EffectGraphDenseMemoryExecutorContracts, EffectGraphDenseMemoryExecutorKind,
-    EffectGraphExecutableEffectBlockHandle, EffectGraphSummaryBundle,
+    EffectGraphExecutableEffectBlockHandle, EffectGraphPreparedVectorLanePlan, EffectGraphSummaryBundle,
 };
 use common_types::{Arena, ArenaHandle};
 
@@ -60,6 +60,7 @@ pub struct EffectGraphBulkMemoryPlan {
     transfer_byte_count: u64,
     source_start_offset: u32,
     destination_start_offset: u32,
+    vector_lane_plan: EffectGraphPreparedVectorLanePlan,
 }
 
 impl EffectGraphBulkMemoryPlan {
@@ -81,6 +82,7 @@ impl EffectGraphBulkMemoryPlan {
         if transfer_byte_count == 0 {
             return None;
         }
+        let vector_lane_plan = prepared_vector_lane_plan_from_contract(kind, contract);
 
         Some(Self {
             kind,
@@ -95,6 +97,7 @@ impl EffectGraphBulkMemoryPlan {
             transfer_byte_count,
             source_start_offset: contract.source_start_offset(),
             destination_start_offset: contract.destination_start_offset(),
+            vector_lane_plan,
         })
     }
 
@@ -152,6 +155,10 @@ impl EffectGraphBulkMemoryPlan {
 
     pub const fn destination_start_offset(self) -> u32 {
         self.destination_start_offset
+    }
+
+    pub const fn vector_lane_plan(self) -> EffectGraphPreparedVectorLanePlan {
+        self.vector_lane_plan
     }
 }
 
@@ -235,13 +242,61 @@ const fn unpack_optional_register_index(register_index_plus_one: u8) -> Option<u
     }
 }
 
+fn prepared_vector_lane_plan_from_contract(
+    kind: EffectGraphBulkMemoryPlanKind,
+    contract: EffectGraphDenseMemoryExecutorContract,
+) -> EffectGraphPreparedVectorLanePlan {
+    let Some(lane_byte_width) = preferred_vector_lane_byte_width(contract.transfer_byte_count()) else {
+        return EffectGraphPreparedVectorLanePlan::default();
+    };
+    match kind {
+        EffectGraphBulkMemoryPlanKind::Fill => EffectGraphPreparedVectorLanePlan::fill(contract.transfer_byte_count(), lane_byte_width, lane_byte_width),
+        EffectGraphBulkMemoryPlanKind::Copy => EffectGraphPreparedVectorLanePlan::copy(
+            contract.transfer_byte_count(),
+            lane_byte_width,
+            lane_byte_width,
+            lane_byte_width,
+            copy_contract_has_static_overlap_safety(contract),
+        ),
+        EffectGraphBulkMemoryPlanKind::Noop => EffectGraphPreparedVectorLanePlan::default(),
+    }
+}
+
+const fn preferred_vector_lane_byte_width(transfer_byte_count: u64) -> Option<u8> {
+    if transfer_byte_count >= 64 {
+        Some(64)
+    } else if transfer_byte_count >= 32 {
+        Some(32)
+    } else if transfer_byte_count >= 16 {
+        Some(16)
+    } else {
+        None
+    }
+}
+
+fn copy_contract_has_static_overlap_safety(contract: EffectGraphDenseMemoryExecutorContract) -> bool {
+    if contract.source_base_register_index() != contract.destination_base_register_index() {
+        return false;
+    }
+    let source_start_offset = u64::from(contract.source_start_offset());
+    let destination_start_offset = u64::from(contract.destination_start_offset());
+    if source_start_offset == destination_start_offset {
+        return true;
+    }
+    let transfer_byte_count = contract.transfer_byte_count();
+    let source_end_exclusive = source_start_offset.saturating_add(transfer_byte_count);
+    let destination_end_exclusive = destination_start_offset.saturating_add(transfer_byte_count);
+    source_end_exclusive <= destination_start_offset || destination_end_exclusive <= source_start_offset
+}
+
 #[cfg(test)]
 mod tests {
     use super::{EffectGraphBulkMemoryPlanKind, EffectGraphBulkMemoryPlans};
     use crate::{
         EffectGraphDenseMemoryExecutorContracts, EffectGraphEdge, EffectGraphExecutableRegion, EffectGraphExecutableRegionMutability,
         EffectGraphInstructionClass, EffectGraphInstructionEdges, EffectGraphInstructionFacts, EffectGraphMemoryEffectKind, EffectGraphMemoryOperandShape,
-        EffectGraphNormalizedRegion, EffectInstructionSet, build_effect_graph_audit, build_effect_graph_summary_bundle_from_blocks,
+        EffectGraphNormalizedRegion, EffectGraphPreparedVectorLaneKind, EffectInstructionSet, build_effect_graph_audit,
+        build_effect_graph_summary_bundle_from_blocks,
     };
     use common_types::ArenaHandle;
 
@@ -275,6 +330,7 @@ mod tests {
         assert_eq!(plan.transfer_count(), 2);
         assert_eq!(plan.transfer_byte_count(), 8);
         assert_eq!(plan.destination_start_offset(), 0);
+        assert!(plan.vector_lane_plan().is_noop());
         assert_eq!(plan.guard_plan().address_register_mask(), 1u16 << 1);
         assert_eq!(plan.guard_plan().data_register_mask(), 1u16 << 2);
         assert_eq!(plan.guard_plan().dynamic_register_mask(), (1u16 << 1) | (1u16 << 2));
@@ -301,8 +357,89 @@ mod tests {
         assert_eq!(plan.data_register_index(), Some(3));
         assert_eq!(plan.source_start_offset(), 0);
         assert_eq!(plan.destination_start_offset(), 0);
+        assert!(plan.vector_lane_plan().is_noop());
         assert_eq!(plan.guard_plan().address_register_mask(), (1u16 << 1) | (1u16 << 2));
         assert_eq!(plan.guard_plan().data_register_mask(), 1u16 << 3);
+    }
+
+    #[test]
+    fn dense_fill_contract_builds_vector_lane_plan_for_wide_transfer() {
+        let bundle = bundle_from_instructions(vec![
+            memory_write(0x0800_0000, Some(0x0800_0002), 1, 2, 4, 0),
+            memory_write(0x0800_0002, Some(0x0800_0004), 1, 2, 4, 4),
+            memory_write(0x0800_0004, Some(0x0800_0006), 1, 2, 4, 8),
+            memory_write(0x0800_0006, None, 1, 2, 4, 12),
+        ]);
+        let effect_block_handle = bundle.executable_spans()[0]
+            .executable_effect_block_handle()
+            .expect("fill effect block");
+        let contracts = EffectGraphDenseMemoryExecutorContracts::from_bundle(&bundle);
+        let plans = EffectGraphBulkMemoryPlans::from_bundle_and_contracts(&bundle, &contracts);
+        let plan = *plans.plan(plans.plan_handle_for_effect_block(effect_block_handle));
+        let vector_lane_plan = plan.vector_lane_plan();
+
+        assert_eq!(plan.transfer_byte_count(), 16);
+        assert_eq!(vector_lane_plan.kind(), EffectGraphPreparedVectorLaneKind::Fill);
+        assert_eq!(vector_lane_plan.lane_byte_width(), 16);
+        assert_eq!(vector_lane_plan.full_lane_count(), 1);
+        assert_eq!(vector_lane_plan.tail_byte_count(), 0);
+        assert_eq!(vector_lane_plan.required_source_alignment(), 0);
+        assert_eq!(vector_lane_plan.required_destination_alignment(), 16);
+        assert!(vector_lane_plan.overlap_safe());
+    }
+
+    #[test]
+    fn dense_copy_contract_builds_vector_lane_plan_with_static_overlap_safety() {
+        let bundle = bundle_from_instructions(vec![
+            memory_read(0x0800_0000, Some(0x0800_0002), 1, 3, 4, 0),
+            memory_write(0x0800_0002, Some(0x0800_0004), 1, 3, 4, 16),
+            memory_read(0x0800_0004, Some(0x0800_0006), 1, 3, 4, 4),
+            memory_write(0x0800_0006, Some(0x0800_0008), 1, 3, 4, 20),
+            memory_read(0x0800_0008, Some(0x0800_000A), 1, 3, 4, 8),
+            memory_write(0x0800_000A, Some(0x0800_000C), 1, 3, 4, 24),
+            memory_read(0x0800_000C, Some(0x0800_000E), 1, 3, 4, 12),
+            memory_write(0x0800_000E, None, 1, 3, 4, 28),
+        ]);
+        let effect_block_handle = bundle.executable_spans()[0]
+            .executable_effect_block_handle()
+            .expect("copy effect block");
+        let contracts = EffectGraphDenseMemoryExecutorContracts::from_bundle(&bundle);
+        let plans = EffectGraphBulkMemoryPlans::from_bundle_and_contracts(&bundle, &contracts);
+        let plan = *plans.plan(plans.plan_handle_for_effect_block(effect_block_handle));
+        let vector_lane_plan = plan.vector_lane_plan();
+
+        assert_eq!(plan.kind(), EffectGraphBulkMemoryPlanKind::Copy);
+        assert_eq!(plan.transfer_byte_count(), 16);
+        assert_eq!(vector_lane_plan.kind(), EffectGraphPreparedVectorLaneKind::Copy);
+        assert_eq!(vector_lane_plan.lane_byte_width(), 16);
+        assert_eq!(vector_lane_plan.required_source_alignment(), 16);
+        assert_eq!(vector_lane_plan.required_destination_alignment(), 16);
+        assert!(vector_lane_plan.overlap_safe());
+    }
+
+    #[test]
+    fn dense_copy_vector_lane_plan_keeps_unproven_overlap_visible() {
+        let bundle = bundle_from_instructions(vec![
+            memory_read(0x0800_0000, Some(0x0800_0002), 1, 3, 4, 0),
+            memory_write(0x0800_0002, Some(0x0800_0004), 2, 3, 4, 0),
+            memory_read(0x0800_0004, Some(0x0800_0006), 1, 3, 4, 4),
+            memory_write(0x0800_0006, Some(0x0800_0008), 2, 3, 4, 4),
+            memory_read(0x0800_0008, Some(0x0800_000A), 1, 3, 4, 8),
+            memory_write(0x0800_000A, Some(0x0800_000C), 2, 3, 4, 8),
+            memory_read(0x0800_000C, Some(0x0800_000E), 1, 3, 4, 12),
+            memory_write(0x0800_000E, None, 2, 3, 4, 12),
+        ]);
+        let effect_block_handle = bundle.executable_spans()[0]
+            .executable_effect_block_handle()
+            .expect("copy effect block");
+        let contracts = EffectGraphDenseMemoryExecutorContracts::from_bundle(&bundle);
+        let plans = EffectGraphBulkMemoryPlans::from_bundle_and_contracts(&bundle, &contracts);
+        let vector_lane_plan = plans
+            .plan(plans.plan_handle_for_effect_block(effect_block_handle))
+            .vector_lane_plan();
+
+        assert_eq!(vector_lane_plan.kind(), EffectGraphPreparedVectorLaneKind::Copy);
+        assert!(!vector_lane_plan.overlap_safe());
     }
 
     #[test]

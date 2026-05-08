@@ -160,6 +160,7 @@ The 1% prepared-instruction problem is mostly blocked by missing proof vocabular
 - `EffectGraphPreparedInlineDecision`: a per-callsite inline/reject contract. A callee can be inlined into caller A while the same callee remains rejected from caller B because the caller-specific facts differ.
 - `EffectGraphPreparedInlineRejectionReason`: stable stop reasons for failed inlining attempts such as unknown target, mutable region, dynamic return, event boundary, unsupported instruction, missing memory proof, call-depth cap, and instruction-budget cap.
 - `EffectGraphPreparedVectorLanePlan`: a common lane-fit contract for dense prepared effects. It records copy/fill kind, 16/32/64-byte lane width, full-lane count, tail bytes, alignment requirements, and overlap safety. Console backends choose the actual scalar/SIMD/memcpy implementation later.
+- `EffectGraphBulkMemoryPlan` now carries the vector lane plan for dense copy/fill blocks, so startup/runtime imports preserve lane-fit proof alongside the existing bulk semantics.
 
 These are contracts, not permission to JIT arbitrary ARM. The intended progression is:
 
