@@ -1,0 +1,25 @@
+Session timestamp: 2026-05-08 16:57:08 America/Los_Angeles.
+
+Focus:
+- Moved prepared-effect grouping closer to a real executor-facing payload by storing bounded group members in common code.
+
+Changes:
+- Added `EFFECT_GRAPH_PREPARED_EFFECT_GROUP_MEMBER_CAPACITY`.
+- Extended `EffectGraphPreparedEffectGroupPlan` to retain each accepted member's footprint set, not only the last footprint set.
+  - `member_footprints(member_ordinal)` exposes the stored footprints for accepted members.
+  - Default/ZII state remains an inert empty group.
+  - Rejected members do not mutate the existing payload tail.
+- Added `RejectedGroupCapacity` to `EffectGraphPreparedEffectGroupAppendOutcomeKind`.
+  - This distinguishes "the candidate was valid but the bounded group payload is full" from footprint-capacity and barrier failures.
+  - The append summary includes group-capacity rejection in rejected totals.
+- Updated `app-headless` `bulk_group=[...]` output to include all seven common append outcomes.
+- Updated the effect execution architecture doc to include group-capacity rejection in the shared grouping vocabulary.
+
+Verification:
+- `cargo test -p emulation-common-effect-graph serial_group`
+- `cargo test -p app-headless performance_relevance_kpis_call_out_noise_payload`
+- `cargo test --workspace`
+
+Next:
+- Introduce an explicit immutable prepared-effect group snapshot type, separate from the mutable builder/plan, so lowering can hand a finished group to a serial executor or future parallel-region planner.
+- Keep this snapshot CPU-neutral and footprint-based; GBA/ARM and future PowerPC/GC should attach console-specific payload handles outside the common dependency/grouping contract.

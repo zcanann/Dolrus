@@ -2521,7 +2521,7 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             ),
             top_named_counter_summary(
                 &runtime_diagnostics.arm7tdmi_runtime_safe_active_block_tail_bulk_memory_plan_group_append_outcome_counts,
-                6,
+                7,
             ),
             runtime_diagnostics.arm7tdmi_runtime_safe_active_block_tail_preproved_runtime_safe_cursor_hit_count,
             runtime_diagnostics.arm7tdmi_runtime_safe_active_block_tail_preproved_runtime_safe_cursor_instruction_count,

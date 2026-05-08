@@ -1,7 +1,8 @@
 use crate::{EffectGraphEffectFootprint, EffectGraphEffectFootprintCompositionDecision, EffectGraphEffectFootprintCompositionDecisionKind};
 
 pub const EFFECT_GRAPH_PREPARED_EFFECT_GROUP_FOOTPRINT_CAPACITY: usize = 8;
-pub const EFFECT_GRAPH_PREPARED_EFFECT_GROUP_APPEND_OUTCOME_KIND_COUNT: usize = 6;
+pub const EFFECT_GRAPH_PREPARED_EFFECT_GROUP_MEMBER_CAPACITY: usize = 8;
+pub const EFFECT_GRAPH_PREPARED_EFFECT_GROUP_APPEND_OUTCOME_KIND_COUNT: usize = 7;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum EffectGraphPreparedEffectGroupAppendOutcomeKind {
@@ -12,6 +13,7 @@ pub enum EffectGraphPreparedEffectGroupAppendOutcomeKind {
     AppendedOrderedDependency,
     RejectedBarrierDependency,
     RejectedFootprintCapacity,
+    RejectedGroupCapacity,
 }
 
 impl EffectGraphPreparedEffectGroupAppendOutcomeKind {
@@ -22,6 +24,7 @@ impl EffectGraphPreparedEffectGroupAppendOutcomeKind {
         Self::AppendedOrderedDependency,
         Self::RejectedBarrierDependency,
         Self::RejectedFootprintCapacity,
+        Self::RejectedGroupCapacity,
     ];
 
     pub const fn count_index(self) -> usize {
@@ -32,6 +35,7 @@ impl EffectGraphPreparedEffectGroupAppendOutcomeKind {
             Self::AppendedOrderedDependency => 3,
             Self::RejectedBarrierDependency => 4,
             Self::RejectedFootprintCapacity => 5,
+            Self::RejectedGroupCapacity => 6,
         }
     }
 
@@ -43,6 +47,7 @@ impl EffectGraphPreparedEffectGroupAppendOutcomeKind {
             Self::AppendedOrderedDependency => "appended_ordered_dependency",
             Self::RejectedBarrierDependency => "rejected_barrier_dependency",
             Self::RejectedFootprintCapacity => "rejected_footprint_capacity",
+            Self::RejectedGroupCapacity => "rejected_group_capacity",
         }
     }
 }
@@ -82,6 +87,7 @@ impl EffectGraphPreparedEffectGroupAppendOutcome {
             self.kind,
             EffectGraphPreparedEffectGroupAppendOutcomeKind::RejectedBarrierDependency
                 | EffectGraphPreparedEffectGroupAppendOutcomeKind::RejectedFootprintCapacity
+                | EffectGraphPreparedEffectGroupAppendOutcomeKind::RejectedGroupCapacity
         )
     }
 }
@@ -135,6 +141,7 @@ impl EffectGraphPreparedEffectGroupAppendSummary {
             .saturating_add(self.outcome_counts[EffectGraphPreparedEffectGroupAppendOutcomeKind::AppendedOrderedDependency.count_index()])
             .saturating_add(self.outcome_counts[EffectGraphPreparedEffectGroupAppendOutcomeKind::RejectedBarrierDependency.count_index()])
             .saturating_add(self.outcome_counts[EffectGraphPreparedEffectGroupAppendOutcomeKind::RejectedFootprintCapacity.count_index()])
+            .saturating_add(self.outcome_counts[EffectGraphPreparedEffectGroupAppendOutcomeKind::RejectedGroupCapacity.count_index()])
     }
 
     pub const fn appended_count(self) -> u64 {
@@ -145,6 +152,7 @@ impl EffectGraphPreparedEffectGroupAppendSummary {
     pub const fn rejected_count(self) -> u64 {
         self.outcome_counts[EffectGraphPreparedEffectGroupAppendOutcomeKind::RejectedBarrierDependency.count_index()]
             .saturating_add(self.outcome_counts[EffectGraphPreparedEffectGroupAppendOutcomeKind::RejectedFootprintCapacity.count_index()])
+            .saturating_add(self.outcome_counts[EffectGraphPreparedEffectGroupAppendOutcomeKind::RejectedGroupCapacity.count_index()])
     }
 }
 
@@ -155,6 +163,9 @@ pub struct EffectGraphPreparedEffectGroupPlan {
     ordered_dependency_transition_count: u16,
     last_footprint_count: u8,
     last_footprints: [EffectGraphEffectFootprint; EFFECT_GRAPH_PREPARED_EFFECT_GROUP_FOOTPRINT_CAPACITY],
+    member_footprint_counts: [u8; EFFECT_GRAPH_PREPARED_EFFECT_GROUP_MEMBER_CAPACITY],
+    member_footprints:
+        [[EffectGraphEffectFootprint; EFFECT_GRAPH_PREPARED_EFFECT_GROUP_FOOTPRINT_CAPACITY]; EFFECT_GRAPH_PREPARED_EFFECT_GROUP_MEMBER_CAPACITY],
 }
 
 impl EffectGraphPreparedEffectGroupPlan {
@@ -189,6 +200,12 @@ impl EffectGraphPreparedEffectGroupPlan {
                 composition_decision,
             ),
             EffectGraphEffectFootprintCompositionDecisionKind::ParallelCandidate => {
+                if self.is_full() {
+                    return EffectGraphPreparedEffectGroupAppendOutcome::new(
+                        EffectGraphPreparedEffectGroupAppendOutcomeKind::RejectedGroupCapacity,
+                        composition_decision,
+                    );
+                }
                 self.parallel_candidate_transition_count = self.parallel_candidate_transition_count.saturating_add(1);
                 self.record_next_member(next_footprints);
                 EffectGraphPreparedEffectGroupAppendOutcome::new(
@@ -197,6 +214,12 @@ impl EffectGraphPreparedEffectGroupPlan {
                 )
             }
             EffectGraphEffectFootprintCompositionDecisionKind::OrderedDependency => {
+                if self.is_full() {
+                    return EffectGraphPreparedEffectGroupAppendOutcome::new(
+                        EffectGraphPreparedEffectGroupAppendOutcomeKind::RejectedGroupCapacity,
+                        composition_decision,
+                    );
+                }
                 self.ordered_dependency_transition_count = self.ordered_dependency_transition_count.saturating_add(1);
                 self.record_next_member(next_footprints);
                 EffectGraphPreparedEffectGroupAppendOutcome::new(
@@ -220,6 +243,7 @@ impl EffectGraphPreparedEffectGroupPlan {
             outcome.kind(),
             EffectGraphPreparedEffectGroupAppendOutcomeKind::RejectedBarrierDependency
                 | EffectGraphPreparedEffectGroupAppendOutcomeKind::RejectedFootprintCapacity
+                | EffectGraphPreparedEffectGroupAppendOutcomeKind::RejectedGroupCapacity
         ) {
             self.reset();
             return self.append_serial(footprints);
@@ -233,6 +257,10 @@ impl EffectGraphPreparedEffectGroupPlan {
 
     pub const fn is_noop(self) -> bool {
         self.member_count == 0
+    }
+
+    pub const fn is_full(self) -> bool {
+        self.member_count as usize >= EFFECT_GRAPH_PREPARED_EFFECT_GROUP_MEMBER_CAPACITY
     }
 
     pub const fn member_count(self) -> u16 {
@@ -251,10 +279,22 @@ impl EffectGraphPreparedEffectGroupPlan {
         &self.last_footprints[..usize::from(self.last_footprint_count)]
     }
 
+    pub fn member_footprints(
+        &self,
+        member_ordinal: usize,
+    ) -> &[EffectGraphEffectFootprint] {
+        if member_ordinal >= usize::from(self.member_count) || member_ordinal >= EFFECT_GRAPH_PREPARED_EFFECT_GROUP_MEMBER_CAPACITY {
+            return &[];
+        }
+        let member_footprint_count = usize::from(self.member_footprint_counts[member_ordinal]);
+        &self.member_footprints[member_ordinal][..member_footprint_count]
+    }
+
     fn record_first_member(
         &mut self,
         footprints: PreparedEffectGroupFootprintSet,
     ) {
+        self.store_member_footprints(0, footprints);
         self.member_count = 1;
         self.store_last_footprints(footprints);
     }
@@ -263,8 +303,21 @@ impl EffectGraphPreparedEffectGroupPlan {
         &mut self,
         footprints: PreparedEffectGroupFootprintSet,
     ) {
+        self.store_member_footprints(usize::from(self.member_count), footprints);
         self.member_count = self.member_count.saturating_add(1);
         self.store_last_footprints(footprints);
+    }
+
+    fn store_member_footprints(
+        &mut self,
+        member_ordinal: usize,
+        footprints: PreparedEffectGroupFootprintSet,
+    ) {
+        if member_ordinal >= EFFECT_GRAPH_PREPARED_EFFECT_GROUP_MEMBER_CAPACITY {
+            return;
+        }
+        self.member_footprint_counts[member_ordinal] = footprints.footprint_count;
+        self.member_footprints[member_ordinal] = footprints.footprints;
     }
 
     fn store_last_footprints(
@@ -317,7 +370,10 @@ enum PreparedEffectGroupFootprintSetBuildResult {
 
 #[cfg(test)]
 mod tests {
-    use super::{EffectGraphPreparedEffectGroupAppendOutcomeKind, EffectGraphPreparedEffectGroupAppendSummary, EffectGraphPreparedEffectGroupPlan};
+    use super::{
+        EFFECT_GRAPH_PREPARED_EFFECT_GROUP_MEMBER_CAPACITY, EffectGraphPreparedEffectGroupAppendOutcomeKind, EffectGraphPreparedEffectGroupAppendSummary,
+        EffectGraphPreparedEffectGroupPlan,
+    };
     use crate::{EffectGraphEffectBarrierKind, EffectGraphEffectFootprint, EffectGraphEffectFootprintCompositionDecisionKind};
 
     #[test]
@@ -333,6 +389,7 @@ mod tests {
         assert_eq!(outcome.kind(), EffectGraphPreparedEffectGroupAppendOutcomeKind::Started);
         assert_eq!(group.member_count(), 1);
         assert_eq!(group.last_footprints().len(), 1);
+        assert_eq!(group.member_footprints(0), &[EffectGraphEffectFootprint::memory_write(0x0200_0000, 16)]);
     }
 
     #[test]
@@ -355,6 +412,8 @@ mod tests {
         assert_eq!(group.member_count(), 2);
         assert_eq!(group.parallel_candidate_transition_count(), 1);
         assert_eq!(group.ordered_dependency_transition_count(), 0);
+        assert_eq!(group.member_footprints(0), &left_footprints);
+        assert_eq!(group.member_footprints(1), &right_footprints);
     }
 
     #[test]
@@ -415,6 +474,46 @@ mod tests {
     }
 
     #[test]
+    fn serial_group_rejects_member_capacity_without_mutating_existing_group() {
+        let mut group = EffectGraphPreparedEffectGroupPlan::default();
+        for member_ordinal in 0..EFFECT_GRAPH_PREPARED_EFFECT_GROUP_MEMBER_CAPACITY {
+            let member_address = 0x0200_0000 + (member_ordinal as u64 * 0x20);
+            let append_outcome = group.append_serial(&[EffectGraphEffectFootprint::memory_write(member_address, 16)]);
+            assert!(!append_outcome.is_rejected());
+        }
+        let overflowing_footprints = [EffectGraphEffectFootprint::memory_write(0x0200_1000, 16)];
+
+        let outcome = group.append_serial(&overflowing_footprints);
+
+        assert_eq!(outcome.kind(), EffectGraphPreparedEffectGroupAppendOutcomeKind::RejectedGroupCapacity);
+        assert!(outcome.is_rejected());
+        assert!(group.is_full());
+        assert_eq!(group.member_count(), EFFECT_GRAPH_PREPARED_EFFECT_GROUP_MEMBER_CAPACITY as u16);
+        assert_eq!(group.member_footprints(EFFECT_GRAPH_PREPARED_EFFECT_GROUP_MEMBER_CAPACITY), &[]);
+        assert_ne!(
+            group.last_footprints(),
+            &overflowing_footprints,
+            "Rejected members must not replace the payload tail."
+        );
+    }
+
+    #[test]
+    fn serial_group_restart_starts_new_group_after_member_capacity_rejection() {
+        let mut group = EffectGraphPreparedEffectGroupPlan::default();
+        for member_ordinal in 0..EFFECT_GRAPH_PREPARED_EFFECT_GROUP_MEMBER_CAPACITY {
+            let member_address = 0x0200_0000 + (member_ordinal as u64 * 0x20);
+            group.append_serial(&[EffectGraphEffectFootprint::memory_write(member_address, 16)]);
+        }
+        let overflowing_footprints = [EffectGraphEffectFootprint::memory_write(0x0200_1000, 16)];
+
+        let outcome = group.append_serial_or_restart(&overflowing_footprints);
+
+        assert_eq!(outcome.kind(), EffectGraphPreparedEffectGroupAppendOutcomeKind::Started);
+        assert_eq!(group.member_count(), 1);
+        assert_eq!(group.member_footprints(0), &overflowing_footprints);
+    }
+
+    #[test]
     fn append_summary_records_group_outcomes() {
         let mut group = EffectGraphPreparedEffectGroupPlan::default();
         let mut summary = EffectGraphPreparedEffectGroupAppendSummary::default();
@@ -458,6 +557,7 @@ mod tests {
         summary.record_append_outcome_kind(EffectGraphPreparedEffectGroupAppendOutcomeKind::Started);
         other_summary.record_append_outcome_kind(EffectGraphPreparedEffectGroupAppendOutcomeKind::Started);
         other_summary.record_append_outcome_kind(EffectGraphPreparedEffectGroupAppendOutcomeKind::RejectedFootprintCapacity);
+        other_summary.record_append_outcome_kind(EffectGraphPreparedEffectGroupAppendOutcomeKind::RejectedGroupCapacity);
         summary.merge(other_summary);
 
         assert_eq!(summary.outcome_count(EffectGraphPreparedEffectGroupAppendOutcomeKind::Started), 2);
@@ -465,5 +565,7 @@ mod tests {
             summary.outcome_count(EffectGraphPreparedEffectGroupAppendOutcomeKind::RejectedFootprintCapacity),
             1
         );
+        assert_eq!(summary.outcome_count(EffectGraphPreparedEffectGroupAppendOutcomeKind::RejectedGroupCapacity), 1);
+        assert_eq!(summary.rejected_count(), 2);
     }
 }
