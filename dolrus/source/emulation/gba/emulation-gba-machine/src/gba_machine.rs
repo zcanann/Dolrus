@@ -38,6 +38,7 @@ mod arm7tdmi_prepared_dense_memory_backend;
 mod arm7tdmi_prepared_direct_memory_backend;
 mod arm7tdmi_prepared_effect_entry_backend;
 mod arm7tdmi_prepared_effect_instruction_filter;
+mod arm7tdmi_prepared_register_backend;
 mod arm7tdmi_preproved_run;
 mod arm7tdmi_register_only_cached_instruction;
 mod arm7tdmi_register_only_cached_run;
@@ -129,6 +130,8 @@ pub struct GbaMachine {
     arm7tdmi_runtime_safe_active_block_fast_execution_count: u32,
     #[cfg(test)]
     arm7tdmi_register_only_cached_execution_count: u32,
+    #[cfg(test)]
+    arm7tdmi_prepared_register_payload_execution_count: u32,
     #[cfg(test)]
     arm7tdmi_runtime_safe_active_block_loop_instruction_count: u32,
     #[cfg(test)]
@@ -252,6 +255,8 @@ impl GbaMachine {
             arm7tdmi_runtime_safe_active_block_fast_execution_count: 0,
             #[cfg(test)]
             arm7tdmi_register_only_cached_execution_count: 0,
+            #[cfg(test)]
+            arm7tdmi_prepared_register_payload_execution_count: 0,
             #[cfg(test)]
             arm7tdmi_runtime_safe_active_block_loop_instruction_count: 0,
             #[cfg(test)]

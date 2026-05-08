@@ -56,6 +56,7 @@ Useful infrastructure already exists:
 - Shared prepared-memory entry classification in `emulation-common-effect-graph` via `EffectGraphPreparedMemoryEntryKind`; runtime analysis should use this common vocabulary rather than GBA-local backend enums.
 - Shared prepared-memory entry contracts in `emulation-common-effect-graph` via `EffectGraphPreparedMemoryEntryContract`; GBA import wrappers can preserve console-specific ergonomics while carrying common contract payloads.
 - PC-keyed static prepared register entries.
+- GBA-owned prepared register payload storage for the first executable one-op Thumb address-operation slice.
 - PC-keyed static prepared block-memory/dense-memory entries.
 - Prepared backend modules for direct memory, dense/bulk memory, and several ARM/Thumb block transfer shapes.
 - Prepared payload/relevance metrics in `app-headless gba-boot-smoke --step-collection performance-counters`.
@@ -72,6 +73,7 @@ Current code locations:
 - Prepared direct-memory backend: `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_prepared_direct_memory_backend.rs`
 - Prepared dense/bulk-memory backend: `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_prepared_dense_memory_backend.rs`
 - Prepared block-memory backend: `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_prepared_block_memory_backend.rs`
+- Prepared register backend: `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_prepared_register_backend.rs`
 - Transitional direct-safe helper core: `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs`
 - Block cache and warmup: `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_block_store.rs`
 - KPI reporting: `dolrus/source/app/app-headless/src/boot_smoke_command.rs`

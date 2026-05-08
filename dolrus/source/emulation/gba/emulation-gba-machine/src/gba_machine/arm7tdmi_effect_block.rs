@@ -1,5 +1,6 @@
 use common_types::{Arena, ArenaHandle};
 use emulation_arm_core::ArmExecutionMode;
+use emulation_arm_interpreter::ThumbAddressOperationEffect;
 use emulation_common_effect_graph::{
     EffectGraphBulkMemoryPlan, EffectGraphMemoryEffectLayout, EffectGraphPreparedEntryKey, EffectGraphPreparedMemoryEntryContract,
     EffectGraphPreparedMemoryEntryKind, EffectGraphPreparedRegisterEntryContract, EffectInstructionSet,
@@ -180,6 +181,29 @@ impl GbaMachineArm7tdmiPreparedMemoryEffectPayload {
 
     pub(super) const fn memory_effect_layout(self) -> EffectGraphMemoryEffectLayout {
         self.memory_effect_layout
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) struct GbaMachineArm7tdmiPreparedRegisterEffectPayload {
+    op_count: u16,
+    thumb_address_operation: Option<ThumbAddressOperationEffect>,
+}
+
+impl GbaMachineArm7tdmiPreparedRegisterEffectPayload {
+    pub(super) const fn single_thumb_address_operation(effect: ThumbAddressOperationEffect) -> Self {
+        Self {
+            op_count: 1,
+            thumb_address_operation: Some(effect),
+        }
+    }
+
+    pub(super) const fn op_count(self) -> u16 {
+        self.op_count
+    }
+
+    pub(super) const fn thumb_address_operation(self) -> Option<ThumbAddressOperationEffect> {
+        self.thumb_address_operation
     }
 }
 
@@ -374,6 +398,9 @@ pub(super) struct GbaMachineArm7tdmiExecutableEffectBlockTable {
     keys: Vec<GbaMachineArm7tdmiExecutableEffectBlockKey>,
     backend_handles: Vec<ArenaHandle>,
     backend_arena: Arena<GbaMachineArm7tdmiExecutableEffectBlockBackend>,
+    prepared_register_payload_keys: Vec<GbaMachineArm7tdmiExecutableEffectBlockKey>,
+    prepared_register_payload_handles: Vec<ArenaHandle>,
+    prepared_register_payload_arena: Arena<GbaMachineArm7tdmiPreparedRegisterEffectPayload>,
     prepared_memory_payload_keys: Vec<GbaMachineArm7tdmiExecutableEffectBlockKey>,
     prepared_memory_payload_handles: Vec<ArenaHandle>,
     prepared_memory_payload_arena: Arena<GbaMachineArm7tdmiPreparedMemoryEffectPayload>,
@@ -388,6 +415,9 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         self.keys.clear();
         self.backend_handles.clear();
         self.backend_arena.reset();
+        self.prepared_register_payload_keys.clear();
+        self.prepared_register_payload_handles.clear();
+        self.prepared_register_payload_arena.reset();
         self.prepared_memory_payload_keys.clear();
         self.prepared_memory_payload_handles.clear();
         self.prepared_memory_payload_arena.reset();
@@ -465,6 +495,45 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             .and_then(Option::as_ref)
             .map(|page| page[slot_index])
             .unwrap_or_default()
+    }
+
+    pub(super) fn prepared_register_effect_payload(
+        &self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) -> GbaMachineArm7tdmiPreparedRegisterEffectPayload {
+        let key = GbaMachineArm7tdmiExecutableEffectBlockKey::for_static_region(instruction_address, execution_mode);
+        self.prepared_register_payload_keys
+            .binary_search(&key)
+            .ok()
+            .and_then(|payload_index| self.prepared_register_payload_handles.get(payload_index))
+            .map(|payload_handle| *self.prepared_register_payload_arena.get(*payload_handle))
+            .unwrap_or_default()
+    }
+
+    pub(super) fn record_static_prepared_register_effect_payload(
+        &mut self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        payload: GbaMachineArm7tdmiPreparedRegisterEffectPayload,
+    ) {
+        if payload.op_count() == 0 {
+            return;
+        }
+        let key = GbaMachineArm7tdmiExecutableEffectBlockKey::for_static_region(instruction_address, execution_mode);
+        match self.prepared_register_payload_keys.binary_search(&key) {
+            Ok(payload_index) => {
+                *self
+                    .prepared_register_payload_arena
+                    .get_mut(self.prepared_register_payload_handles[payload_index]) = payload;
+            }
+            Err(payload_index) => {
+                let payload_handle = self.prepared_register_payload_arena.insert(payload);
+                self.prepared_register_payload_keys.insert(payload_index, key);
+                self.prepared_register_payload_handles
+                    .insert(payload_index, payload_handle);
+            }
+        }
     }
 
     pub(super) fn prepared_memory_entry(

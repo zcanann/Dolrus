@@ -1,0 +1,32 @@
+Prepared register payload executor checkpoint.
+
+Context:
+- Prepared register entries had a shared contract and static PC-keyed op count.
+- They still executed by replaying cached decoded instructions through the old per-instruction path.
+- The next unblocker was a first prepared-owned register payload, even if deliberately tiny.
+
+Changes:
+- Added GBA-owned prepared register payload storage to `GbaMachineArm7tdmiExecutableEffectBlockTable`.
+- Lowered one-op Thumb address-operation imports from immutable visible ROM into a prepared register payload during `import_static_arm7tdmi_prepared_register_entries`.
+- Added `arm7tdmi_prepared_register_backend.rs`.
+- The prepared-register entry backend now tries the prepared-owned payload before falling back to old cached replay.
+- The first supported executable slice is a single Thumb address operation with no PC write, no branch, no memory side effects, static exit PC, and normal register-only timing.
+- Added a regression test proving payload import and execution for a Thumb stack-pointer adjust.
+- Updated the GBA effect execution architecture doc with the new prepared register backend/payload storage.
+
+Why:
+- This is the first prepared-register path that actually owns and executes an effect payload instead of only selecting old dispatch.
+- It creates the storage and backend seam needed to grow toward multi-op register blocks and richer IR lowering.
+- The slice is intentionally conservative so future broadening has a working, verified pattern.
+
+Verification:
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine prepared_register_payload_executes_single_thumb_address_operation`
+- `cargo test -p emulation-gba-machine`
+- `git diff --check`
+- `cargo test --workspace`
+
+Next:
+- Generalize prepared register payloads from one Thumb address op to compact multi-op Thumb register blocks.
+- Reuse the existing active-tail register-only effect enum/timing facts where possible, but keep static prepared payloads PC-keyed and independent from cached decoded replay.
+- Add coverage for Thumb data-processing immediates next because they should be common and still avoid memory/PC hazards.

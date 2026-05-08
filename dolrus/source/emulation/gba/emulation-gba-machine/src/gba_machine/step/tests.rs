@@ -153,6 +153,70 @@ fn prepared_effect_block_source_executes_and_advances_pc() {
 }
 
 #[test]
+fn prepared_register_payload_executes_single_thumb_address_operation() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const STACK_POINTER_VALUE: u32 = 0x0300_2000;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0xB003u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    machine.import_static_arm7tdmi_prepared_register_entries(&[GbaMachineArm7tdmiPreparedRegisterEntryImport::new(
+        ENTRY_ADDRESS,
+        ArmExecutionMode::Thumb,
+        1,
+    )]);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| register_file.write_register(ARM_STACK_POINTER_REGISTER_INDEX, STACK_POINTER_VALUE))
+        .unwrap();
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    assert_eq!(
+        machine
+            .prepared_register_effect_payload_for_execution_address(ENTRY_ADDRESS, ArmExecutionMode::Thumb)
+            .op_count(),
+        1
+    );
+    let GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry {
+        instruction_address,
+        execution_mode,
+        remaining_op_count,
+        static_exit_program_counter,
+    } = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap()
+    else {
+        panic!("expected PC-keyed prepared register source");
+    };
+    let prepared_run_step = machine
+        .execute_prepared_static_register_only_effect_block_entry_run(instruction_address, execution_mode, 64, remaining_op_count, static_exit_program_counter)
+        .unwrap()
+        .expect("expected prepared register payload run to execute");
+
+    assert_eq!(prepared_run_step.executed_instruction_count(), 1);
+    assert_eq!(machine.arm7tdmi_prepared_register_payload_execution_count(), 1);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
+            .unwrap(),
+        STACK_POINTER_VALUE + 12
+    );
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        ENTRY_ADDRESS + 6
+    );
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_entry_execution_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
+}
+
+#[test]
 fn prepared_effect_block_entry_returns_partial_run_on_mid_block_unsupported_instruction() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     const ARM_MOV_R0_R0_OPCODE: u32 = 0xE1A0_0000;

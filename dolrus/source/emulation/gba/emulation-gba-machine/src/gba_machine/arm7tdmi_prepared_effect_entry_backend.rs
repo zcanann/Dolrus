@@ -24,6 +24,18 @@ impl GbaMachine {
             return Ok(None);
         }
 
+        let prepared_register_payload = self.prepared_register_effect_payload_for_execution_address(instruction_address, execution_mode);
+        if let Some(prepared_run_step) = self.try_execute_prepared_static_register_payload_effect_block_entry_run(
+            instruction_address,
+            execution_mode,
+            max_cycle_count,
+            prepared_register_run_op_count,
+            static_exit_program_counter,
+            prepared_register_payload,
+        )? {
+            return Ok(Some(prepared_run_step));
+        }
+
         let mut total_cycle_count = 0u32;
         let mut executed_instruction_count = 0u32;
         for op_index in 0..prepared_register_run_op_count {

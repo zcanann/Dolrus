@@ -35,7 +35,7 @@ use super::arm7tdmi_decode_cache::{
 use super::arm7tdmi_effect_block::{
     GbaMachineArm7tdmiActiveTailExecutableEffectBlockRuns, GbaMachineArm7tdmiExecutableEffectBlockBackend, GbaMachineArm7tdmiExecutableEffectBlockRun,
     GbaMachineArm7tdmiExecutableEffectBlockTable, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedMemoryEffectPayload,
-    GbaMachineArm7tdmiPreparedMemoryEntry, GbaMachineArm7tdmiPreparedRegisterEntryImport,
+    GbaMachineArm7tdmiPreparedMemoryEntry, GbaMachineArm7tdmiPreparedRegisterEffectPayload, GbaMachineArm7tdmiPreparedRegisterEntryImport,
 };
 use super::arm7tdmi_preproved_run::mark_preproved_memory_tail_direct_safe_run_op_counts;
 use super::arm7tdmi_rom_block_warmup::{
@@ -2598,7 +2598,30 @@ impl GbaMachine {
                 entry_import.execution_mode(),
                 GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(entry_import.op_count()),
             );
+            let register_effect_payload = self.static_prepared_register_effect_payload(entry_import);
+            self.arm7tdmi_block_store
+                .executable_effect_blocks
+                .record_static_prepared_register_effect_payload(entry_import.instruction_address(), entry_import.execution_mode(), register_effect_payload);
         }
+    }
+
+    fn static_prepared_register_effect_payload(
+        &self,
+        entry_import: GbaMachineArm7tdmiPreparedRegisterEntryImport,
+    ) -> GbaMachineArm7tdmiPreparedRegisterEffectPayload {
+        if entry_import.execution_mode() != ArmExecutionMode::Thumb || entry_import.op_count() != 1 {
+            return GbaMachineArm7tdmiPreparedRegisterEffectPayload::default();
+        }
+        let Ok(opcode_bits) = self
+            .memory_map
+            .load_common_visible_rom_opcode_bits(entry_import.instruction_address(), Arm7tdmiMemoryAccessWidth::Halfword)
+        else {
+            return GbaMachineArm7tdmiPreparedRegisterEffectPayload::default();
+        };
+        let Some(effect) = ThumbAddressOperationEffect::from_opcode_bits(opcode_bits as u16) else {
+            return GbaMachineArm7tdmiPreparedRegisterEffectPayload::default();
+        };
+        GbaMachineArm7tdmiPreparedRegisterEffectPayload::single_thumb_address_operation(effect)
     }
 
     pub fn import_static_arm7tdmi_prepared_block_memory_entries(
@@ -2700,6 +2723,16 @@ impl GbaMachine {
         self.arm7tdmi_block_store
             .executable_effect_blocks
             .prepared_memory_effect_payload(instruction_address, execution_mode)
+    }
+
+    pub(super) fn prepared_register_effect_payload_for_execution_address(
+        &self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) -> GbaMachineArm7tdmiPreparedRegisterEffectPayload {
+        self.arm7tdmi_block_store
+            .executable_effect_blocks
+            .prepared_register_effect_payload(instruction_address, execution_mode)
     }
 
     pub(super) fn executable_effect_block_runs_for_active_tail_cursor(

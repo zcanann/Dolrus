@@ -975,6 +975,11 @@ impl GbaMachine {
     }
 
     #[cfg(test)]
+    pub(crate) const fn arm7tdmi_prepared_register_payload_execution_count(&self) -> u32 {
+        self.arm7tdmi_prepared_register_payload_execution_count
+    }
+
+    #[cfg(test)]
     pub(crate) const fn arm7tdmi_runtime_safe_active_block_loop_instruction_count(&self) -> u32 {
         self.arm7tdmi_runtime_safe_active_block_loop_instruction_count
     }
