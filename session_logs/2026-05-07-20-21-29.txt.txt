@@ -1,0 +1,28 @@
+Goal:
+- Consume the newly imported prepared memory-effect layout for the first opcode-free prepared memory executor.
+
+Changes:
+- Added a prepared static table-init runner in `emulation-gba-machine`.
+- The runner recognizes dense prepared memory payloads whose layout has:
+  - destination base register
+  - no source base
+  - no single repeated data register
+  - ordered data-register slots
+  - transfer count matching the prepared entry op count
+- It computes timing from the static instruction addresses, proves direct-safe store surfaces up front, writes the ordered register values directly, advances PC to the static exit, refreshes prefetch state, and records prepared-entry execution.
+- Added focused coverage proving a prepared dense memory entry can execute table-init stores from an imported `EffectGraphMemoryEffectLayout`.
+
+Why:
+- This is the first prepared memory path that uses analyzed layout as executable payload instead of cached decoded opcode shape.
+- It is intentionally conservative: diagnostics mode, unsupported widths, PC as base/data, source-base/copy layouts, missing direct-safe stores, bad alignment, and over-budget timing all fall back.
+- This starts turning effect blocks into "execute effects" instead of "select an entry, then replay scalar opcode dispatch."
+
+Verification:
+- `cargo test -p emulation-gba-machine prepared_dense_memory_entry_executes_table_init_from_imported_layout -- --nocapture`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+
+Next:
+- Add deterministic prepared payload-work counters for table-init/fill/copy/block-transfer bytes or words.
+- Extend layout-driven execution to block-transfer candidates using ordered register slots and base layout.
+- Consider folding dense fill/copy through the same payload table so imported bulk plans become an optimization of the prepared payload executor rather than a separate side path.
