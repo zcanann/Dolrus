@@ -1,0 +1,27 @@
+Session: 2026-05-08 12:26:15
+
+Focus:
+- Continue organizing the GBA effect execution path by moving direct-safe memory-plan miss diagnostics out of `arm7tdmi_execution.rs`.
+
+Changes:
+- Added `arm7tdmi_direct_safe_memory_plan_miss_diagnostic.rs`.
+- Moved direct-safe memory-plan miss recording into the new module.
+- Moved ARM single data transfer miss diagnostics into the new module.
+- Moved ARM halfword/signed data transfer miss diagnostics into the new module.
+- Moved Thumb load/store and Thumb block transfer miss diagnostics into the new module.
+- Moved the local diagnostic address helpers and load/store miss-reason helpers with the diagnostic code.
+- Registered the new module in `gba_machine.rs` and removed the original diagnostic block/imports from `arm7tdmi_execution.rs`.
+
+Result:
+- `arm7tdmi_execution.rs` no longer owns the large direct-safe miss diagnostic cluster.
+- Direct-safe execution, value normalization, memory operation facts, and miss diagnostics now have clearer named homes.
+- This reduces friction for splitting proof/execution routines by memory-plan family and for replacing active-tail fallback with prepared-owned effect blocks.
+
+Verification:
+- `cargo check -p emulation-gba-machine`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next:
+- Continue splitting direct-safe proof/execution routines by memory-plan family.
+- Good next candidates are Thumb load/store proof/execution and register-only cached execution support.

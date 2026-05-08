@@ -14,6 +14,7 @@ mod arm7tdmi_decode_cache;
 mod arm7tdmi_direct_safe_load_value;
 mod arm7tdmi_direct_safe_memory_operation;
 mod arm7tdmi_direct_safe_memory_plan_miss;
+mod arm7tdmi_direct_safe_memory_plan_miss_diagnostic;
 mod arm7tdmi_dma_store_target;
 mod arm7tdmi_effect_block;
 mod arm7tdmi_executable_span;
