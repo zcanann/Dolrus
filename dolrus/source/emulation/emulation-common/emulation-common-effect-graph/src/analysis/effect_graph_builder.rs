@@ -1,6 +1,6 @@
 use crate::{
     EffectGraphAuditSummary,
-    effect_graph_instruction::{
+    ir::effect_graph_instruction::{
         EffectGraphEdge, EffectGraphEdgeKind, EffectGraphInstructionClass, EffectGraphInstructionEdges, EffectGraphInstructionFacts,
         EffectGraphMemoryEffectKind, EffectGraphMemoryEffectLayout, EffectGraphMemoryEffectPattern, EffectGraphMemoryOperandShape,
     },
@@ -730,9 +730,9 @@ fn estimate_routine_candidates(
 #[cfg(test)]
 mod tests {
     use crate::{
-        EffectGraphEdge, EffectGraphInstructionClass, EffectGraphInstructionEdges, EffectGraphInstructionFacts, EffectGraphMemoryEffectKind,
-        EffectGraphMemoryEffectPattern, EffectGraphMemoryOperandShape, EffectInstructionSet, build_effect_graph_audit,
-        build_effect_graph_audit_with_seed_addresses, effect_graph_instruction::EffectGraphEdgeKind,
+        EffectGraphEdge, EffectGraphEdgeKind, EffectGraphInstructionClass, EffectGraphInstructionEdges, EffectGraphInstructionFacts,
+        EffectGraphMemoryEffectKind, EffectGraphMemoryEffectPattern, EffectGraphMemoryOperandShape, EffectInstructionSet, build_effect_graph_audit,
+        build_effect_graph_audit_with_seed_addresses,
     };
 
     #[test]

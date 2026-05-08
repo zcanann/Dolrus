@@ -1,0 +1,34 @@
+Effect execution structural rework checkpoint.
+
+Context:
+- Continued the structure-first cleanup after establishing that prepared effect execution only covers about 1% of measured fast-path instructions.
+- The owner explicitly allowed breaking current shape, so this session continued moving accidental files toward common pipeline homes and GBA-specific backend homes.
+
+Work completed:
+- Replaced `#[path = "..."]` compatibility declarations in `emulation-common-effect-graph/src/lib.rs` with normal nested modules:
+  - `analysis/mod.rs`
+  - `ir/mod.rs`
+  - `optimization/mod.rs`
+  - `contracts/mod.rs`
+- Updated internal common effect graph imports so `effect_graph_builder` now reaches instruction IR through `crate::ir::effect_graph_instruction`.
+- Kept the existing crate-level public reexports stable for downstream callers.
+- Added `gba_machine/arm7tdmi_prepared_dense_memory_backend.rs`.
+- Moved prepared static table-init execution out of `arm7tdmi_execution.rs` into the dense-memory backend.
+- Moved prepared static bulk fill/copy dispatch and execution out of `arm7tdmi_execution.rs` into the dense-memory backend.
+- Left active-tail bulk fill/copy in `arm7tdmi_execution.rs` for now because it is more tightly coupled to active cursor advancement and can be split in a later pass.
+
+Why this matters:
+- `emulation-common-effect-graph` now has real Rust module ownership that matches the folder structure documented in the README.
+- GBA prepared dense-memory execution now has a named backend file rather than living in the huge CPU execution file.
+- This keeps behavior stable while reducing the surface area future effect-block work has to touch.
+
+Verification:
+- `cargo check -p emulation-common-effect-graph -p emulation-gba-machine`
+- `cargo fmt`
+- `cargo test --workspace`
+- `git diff --check` passed with only line-ending warnings.
+
+Next useful work:
+- Continue extracting active-tail bulk fill/copy and block-transfer prepared backends out of `arm7tdmi_execution.rs`.
+- Start turning shared executor contracts into nested `contracts` module vocabulary rather than only crate-root reexports.
+- Move direct-memory prepared layout validation into common contracts so GBA lowering/import can consume a common contract instead of ad hoc checks.
