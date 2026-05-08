@@ -1,4 +1,5 @@
 mod arm7tdmi_active_block_tail;
+mod arm7tdmi_active_tail_current_execution;
 mod arm7tdmi_block_execution_region;
 mod arm7tdmi_block_lookup_lane;
 mod arm7tdmi_block_memory_plan;

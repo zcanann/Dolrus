@@ -1,0 +1,25 @@
+Session: 2026-05-08 12:28:26
+
+Focus:
+- Continue the structural cleanup after splitting direct-safe miss diagnostics.
+- Move the shared active-tail/current-execution match check out of `arm7tdmi_execution.rs`.
+
+Changes:
+- Added `arm7tdmi_active_tail_current_execution.rs`.
+- Moved `direct_safe_active_tail_cursor_matches_current_execution` into the new module.
+- Reused `instruction_address_for_execution` for the current instruction address instead of keeping local pipeline-bias math in the executor.
+- Registered the new module in `gba_machine.rs`.
+
+Result:
+- Active-tail cursor matching now has a named home instead of living inside the execution monolith.
+- Diagnostics, proofs, and active-tail execution continue to share the same check through `GbaMachine`.
+- This keeps reducing the executor toward dispatch/execution orchestration while moving reusable proof/context helpers into targeted modules.
+
+Verification:
+- `cargo check -p emulation-gba-machine`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next:
+- Continue splitting direct-safe proof/execution routines by memory-plan family.
+- The safe-IO store planning cluster and register-only cached execution support are the next likely candidates.
