@@ -1,12 +1,10 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{
     Arm7tdmiArmBlockDataTransferBaseWriteback, Arm7tdmiArmBlockDataTransferExecutionOutcome, Arm7tdmiArmBlockDataTransferOpcode,
-    Arm7tdmiArmHalfwordSignedDataTransferOffset, Arm7tdmiArmHalfwordSignedDataTransferOpcode, Arm7tdmiArmLoadStoreExecutionOutcome,
-    Arm7tdmiArmOpcodeExecutionOutcome, Arm7tdmiArmOpcodeFamily, Arm7tdmiDecodedArmBlockDataTransferOpcode, Arm7tdmiDecodedThumbBlockDataTransferOpcode,
-    Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbBlockDataTransferBaseWriteback, Arm7tdmiThumbBlockDataTransferExecutionOutcome,
-    Arm7tdmiThumbBlockDataTransferOpcode, Arm7tdmiThumbLoadStoreExecutionOutcome, Arm7tdmiThumbLoadStoreOpcode, Arm7tdmiThumbLoadStoreOperation,
-    Arm7tdmiThumbOpcodeExecutionOutcome, Arm7tdmiThumbOpcodeFamily, decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode,
-    decode_arm7tdmi_thumb_load_store_opcode, execute_decoded_arm7tdmi_arm_block_data_transfer_opcode,
+    Arm7tdmiArmLoadStoreExecutionOutcome, Arm7tdmiArmOpcodeExecutionOutcome, Arm7tdmiArmOpcodeFamily, Arm7tdmiDecodedArmBlockDataTransferOpcode,
+    Arm7tdmiDecodedThumbBlockDataTransferOpcode, Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbBlockDataTransferBaseWriteback,
+    Arm7tdmiThumbBlockDataTransferExecutionOutcome, Arm7tdmiThumbBlockDataTransferOpcode, Arm7tdmiThumbLoadStoreExecutionOutcome,
+    Arm7tdmiThumbOpcodeExecutionOutcome, Arm7tdmiThumbOpcodeFamily, execute_decoded_arm7tdmi_arm_block_data_transfer_opcode,
     execute_decoded_arm7tdmi_thumb_block_data_transfer_opcode, try_execute_arm7tdmi_arm_opcode, try_execute_arm7tdmi_arm_opcode_in_family,
     try_execute_arm7tdmi_thumb_opcode, try_execute_arm7tdmi_thumb_opcode_in_family,
 };
@@ -28,7 +26,7 @@ use super::arm7tdmi_active_block_tail::{
     GbaMachineArm7tdmiActiveBlockTailCursor, GbaMachineArm7tdmiActiveBlockTailInstructionStep, GbaMachineArm7tdmiActiveBlockTailRun,
     GbaMachineArm7tdmiActiveBlockTailRunOp, GbaMachineArm7tdmiActiveBlockTailRunStep, GbaMachineArm7tdmiConsumedActiveBlockTailCursor,
 };
-use super::arm7tdmi_block_memory_plan::{GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies, GbaMachineArm7tdmiDirectSafeBlockMemoryPlan};
+use super::arm7tdmi_block_memory_plan::GbaMachineArm7tdmiDirectSafeBlockMemoryPlan;
 use super::arm7tdmi_block_store::{
     GbaMachineArm7tdmiArmRegisterOnlyEffect, GbaMachineArm7tdmiBlockMemoryPlanKind, GbaMachineArm7tdmiRegisterOnlyInternalWaitKind,
     GbaMachineArm7tdmiThumbRegisterOnlyEffect,
@@ -39,21 +37,14 @@ use super::arm7tdmi_block_transfer_address::{
 };
 use super::arm7tdmi_block_transfer_execution_plan::{
     GbaMachineArm7tdmiDirectSafeArmBlockTransferOperation, GbaMachineArm7tdmiDirectSafeArmBlockTransferPlan,
-    GbaMachineArm7tdmiDirectSafeThumbBlockTransferOperation, GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan, GbaMachineArm7tdmiSafeIoArmBaseWriteback,
-    GbaMachineArm7tdmiSafeIoArmHalfwordStorePlan, GbaMachineArm7tdmiSafeIoThumbBlockStorePlan, GbaMachineArm7tdmiSafeIoThumbStorePlan,
-    safe_io_arm_register_mask, safe_io_thumb_register_mask,
+    GbaMachineArm7tdmiDirectSafeThumbBlockTransferOperation, GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan,
 };
 use super::arm7tdmi_block_transfer_load_proof_set::{empty_direct_safe_arm_block_transfer_load_proofs, empty_direct_safe_thumb_block_transfer_load_proofs};
 use super::arm7tdmi_condition_failed_memory_plan::active_tail_cursor_is_condition_failed_arm_memory_plan;
 use super::arm7tdmi_decode_cache::{CachedDecodedInstruction, DecodedHandlerKind, DecodedMemoryKind};
 use super::arm7tdmi_direct_safe_load_value::{direct_safe_arm_halfword_signed_load_value, direct_safe_thumb_register_offset_load_value};
-use super::arm7tdmi_direct_safe_memory_operation::{thumb_load_store_operation_access_width, thumb_load_store_operation_is_direct_safe_store};
 use super::arm7tdmi_instruction_addressing::{advance_program_counter_for_sequential_execution, instruction_address_for_execution};
 use super::arm7tdmi_performance_handler_kind::performance_handler_kind;
-use super::arm7tdmi_safe_io_store::{
-    interrupt_control_halfword_store_can_execute_in_active_tail, safe_io_thumb_store_requires_post_instruction_dma_service,
-    safe_io_thumb_store_requires_runtime_flush_after_store,
-};
 use super::arm7tdmi_sequential_fetch_queue::GbaMachineArm7tdmiPrefetchedOpcodeState;
 use super::arm7tdmi_standard_execution_source::{GbaMachineArm7tdmiStandardExecutionSource, standard_execution_source_from_consumed_active_block_tail_cursor};
 use super::arm7tdmi_store_value::direct_safe_arm_store_value;
@@ -2550,246 +2541,6 @@ impl GbaMachine {
         }
 
         Ok(true)
-    }
-
-    pub(super) fn safe_io_thumb_store_plan_for_active_tail_cursor(
-        &self,
-        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
-    ) -> Result<Option<GbaMachineArm7tdmiSafeIoThumbStorePlan>, DolrusError> {
-        if self.execution_diagnostics_enabled() || !self.direct_safe_active_tail_cursor_matches_current_execution(active_block_tail_cursor)? {
-            return Ok(None);
-        }
-        if active_block_tail_cursor.execution_mode() != ArmExecutionMode::Thumb {
-            return Ok(None);
-        }
-        if !matches!(
-            active_block_tail_cursor.memory_plan_kind(),
-            GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreImmediateOffset | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreRegisterOffset
-        ) {
-            return Ok(None);
-        }
-
-        let raw_opcode_bits = active_block_tail_cursor.decoded_instruction().raw_opcode_bits as u16;
-        let (base_register_index, offset_value, data_register_index, operation, dependencies, memory_plan_kind) =
-            match decode_arm7tdmi_thumb_load_store_opcode(raw_opcode_bits) {
-                Some(Arm7tdmiThumbLoadStoreOpcode::ImmediateOffset {
-                    base_register_index,
-                    data_register_index,
-                    immediate_offset,
-                    operation,
-                }) => (
-                    base_register_index,
-                    immediate_offset,
-                    data_register_index,
-                    operation,
-                    GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies::new(safe_io_thumb_register_mask(base_register_index), false),
-                    GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreImmediateOffset,
-                ),
-                Some(Arm7tdmiThumbLoadStoreOpcode::RegisterOffset {
-                    base_register_index,
-                    offset_register_index,
-                    data_register_index,
-                    operation,
-                }) => {
-                    let offset_value = self
-                        .arm7tdmi_register_file
-                        .read_register(offset_register_index)?;
-                    (
-                        base_register_index,
-                        offset_value,
-                        data_register_index,
-                        operation,
-                        GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies::new(
-                            safe_io_thumb_register_mask(base_register_index) | safe_io_thumb_register_mask(offset_register_index),
-                            false,
-                        ),
-                        GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreRegisterOffset,
-                    )
-                }
-                _ => return Ok(None),
-            };
-        if !thumb_load_store_operation_is_direct_safe_store(operation) || operation == Arm7tdmiThumbLoadStoreOperation::StoreByte {
-            return Ok(None);
-        }
-
-        let base_address = self.arm7tdmi_register_file.read_register(base_register_index)?;
-        let store_address = base_address.wrapping_add(offset_value);
-        let access_width = thumb_load_store_operation_access_width(operation);
-        let aligned_store_address = access_width.aligned_address(store_address);
-
-        let stored_value = self.arm7tdmi_register_file.read_register(data_register_index)?;
-        if !self.safe_io_thumb_store_can_execute_in_active_tail(aligned_store_address, access_width, stored_value)? {
-            return Ok(None);
-        }
-
-        Ok(Some(GbaMachineArm7tdmiSafeIoThumbStorePlan {
-            address: aligned_store_address,
-            access_width,
-            data_register_index,
-            dependencies,
-            memory_plan_kind,
-            requires_post_instruction_dma_service: safe_io_thumb_store_requires_post_instruction_dma_service(aligned_store_address, access_width, stored_value),
-            requires_runtime_flush_after_store: safe_io_thumb_store_requires_runtime_flush_after_store(aligned_store_address, access_width, stored_value),
-            stored_value,
-        }))
-    }
-
-    pub(super) fn safe_io_arm_halfword_store_plan_for_active_tail_cursor(
-        &self,
-        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
-    ) -> Result<Option<GbaMachineArm7tdmiSafeIoArmHalfwordStorePlan>, DolrusError> {
-        if self.execution_diagnostics_enabled() || !self.direct_safe_active_tail_cursor_matches_current_execution(active_block_tail_cursor)? {
-            return Ok(None);
-        }
-        if active_block_tail_cursor.execution_mode() != ArmExecutionMode::Arm {
-            return Ok(None);
-        }
-        if !matches!(
-            active_block_tail_cursor.memory_plan_kind(),
-            GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordStoreImmediate | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordStoreRegisterOffset
-        ) {
-            return Ok(None);
-        }
-        if !should_execute_arm_opcode(
-            active_block_tail_cursor.decoded_instruction().raw_opcode_bits,
-            self.arm7tdmi_register_file.program_status_register(),
-        ) {
-            return Ok(None);
-        }
-
-        let Some(Arm7tdmiArmHalfwordSignedDataTransferOpcode::StoreHalfword {
-            base_register_index,
-            source_register_index,
-            add_offset,
-            pre_index,
-            writeback,
-            offset,
-        }) = decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode(active_block_tail_cursor.decoded_instruction().raw_opcode_bits)
-        else {
-            return Ok(None);
-        };
-        if writeback && base_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX {
-            return Ok(None);
-        }
-
-        let base_address = self.arm7tdmi_register_file.read_register(base_register_index)?;
-        let (offset_value, dependencies, memory_plan_kind) = match offset {
-            Arm7tdmiArmHalfwordSignedDataTransferOffset::Immediate(immediate_offset) => (
-                immediate_offset,
-                GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies::new(safe_io_arm_register_mask(base_register_index), false),
-                GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordStoreImmediate,
-            ),
-            Arm7tdmiArmHalfwordSignedDataTransferOffset::Register(offset_register_index) => (
-                self.arm7tdmi_register_file
-                    .read_register(offset_register_index)?,
-                GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies::new(
-                    safe_io_arm_register_mask(base_register_index) | safe_io_arm_register_mask(offset_register_index),
-                    false,
-                ),
-                GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordStoreRegisterOffset,
-            ),
-        };
-        let indexed_address = if add_offset {
-            base_address.wrapping_add(offset_value)
-        } else {
-            base_address.wrapping_sub(offset_value)
-        };
-        let store_address = if pre_index { indexed_address } else { base_address };
-        if store_address != Arm7tdmiMemoryAccessWidth::Halfword.aligned_address(store_address) {
-            return Ok(None);
-        }
-        if !interrupt_control_halfword_store_can_execute_in_active_tail(store_address) {
-            return Ok(None);
-        }
-
-        let stored_value = direct_safe_arm_store_value(
-            source_register_index,
-            self.arm7tdmi_register_file
-                .read_register(source_register_index)?,
-        );
-        if !self.interrupt_control_halfword_store_leaves_no_serviceable_pending_irq(store_address, stored_value as u16)? {
-            return Ok(None);
-        }
-        Ok(Some(GbaMachineArm7tdmiSafeIoArmHalfwordStorePlan {
-            address: store_address,
-            base_writeback: writeback.then_some(GbaMachineArm7tdmiSafeIoArmBaseWriteback {
-                register_index: base_register_index,
-                value: indexed_address,
-            }),
-            dependencies,
-            memory_plan_kind,
-            requires_runtime_flush_after_store: false,
-            source_register_index,
-            stored_value,
-        }))
-    }
-
-    pub(super) fn safe_io_thumb_block_store_plan_for_active_tail_cursor(
-        &self,
-        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
-    ) -> Result<Option<GbaMachineArm7tdmiSafeIoThumbBlockStorePlan>, DolrusError> {
-        if self.execution_diagnostics_enabled() || !self.direct_safe_active_tail_cursor_matches_current_execution(active_block_tail_cursor)? {
-            return Ok(None);
-        }
-        if active_block_tail_cursor.execution_mode() != ArmExecutionMode::Thumb {
-            return Ok(None);
-        }
-
-        let Some(decoded_block_data_transfer_opcode) = active_block_tail_cursor
-            .decoded_instruction()
-            .thumb_block_data_transfer_opcode
-            .decoded_opcode()
-        else {
-            return Ok(None);
-        };
-        let Arm7tdmiThumbBlockDataTransferOpcode::Store {
-            base_register_index,
-            register_list,
-            increment_address: true,
-            pre_index: false,
-        } = decoded_block_data_transfer_opcode.opcode()
-        else {
-            return Ok(None);
-        };
-        if register_list == 0 {
-            return Ok(None);
-        }
-
-        let start_address = self.arm7tdmi_register_file.read_register(base_register_index)?;
-        if start_address != Arm7tdmiMemoryAccessWidth::Word.aligned_address(start_address) {
-            return Ok(None);
-        }
-        let register_walk_plan = decoded_block_data_transfer_opcode.register_walk_plan();
-
-        let mut requires_post_instruction_dma_service = false;
-        let mut requires_runtime_flush_after_store = false;
-        for transfer_index in 0..register_walk_plan.register_count() {
-            let Some(transfer_address) = checked_thumb_block_transfer_word_address(start_address, transfer_index) else {
-                return Ok(None);
-            };
-            let register_index = register_walk_plan.register_index_at(transfer_index);
-            let stored_value = self.arm7tdmi_register_file.read_register(register_index)?;
-            if !self.safe_io_thumb_store_can_execute_in_active_tail(transfer_address, Arm7tdmiMemoryAccessWidth::Word, stored_value)? {
-                return Ok(None);
-            }
-            requires_post_instruction_dma_service |=
-                safe_io_thumb_store_requires_post_instruction_dma_service(transfer_address, Arm7tdmiMemoryAccessWidth::Word, stored_value);
-            requires_runtime_flush_after_store |=
-                safe_io_thumb_store_requires_runtime_flush_after_store(transfer_address, Arm7tdmiMemoryAccessWidth::Word, stored_value);
-        }
-
-        Ok(Some(GbaMachineArm7tdmiSafeIoThumbBlockStorePlan {
-            base_writeback: Arm7tdmiThumbBlockDataTransferBaseWriteback {
-                register_index: base_register_index,
-                value: start_address.wrapping_add(decoded_block_data_transfer_opcode.transferred_bytes()),
-            },
-            register_list,
-            register_walk_plan,
-            requires_post_instruction_dma_service,
-            requires_runtime_flush_after_store,
-            start_address,
-            transfer_word_count: register_walk_plan.register_count(),
-        }))
     }
 
     pub(super) fn execute_register_only_cached_arm7tdmi_active_block_tail_run(

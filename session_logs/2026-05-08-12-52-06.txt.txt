@@ -1,0 +1,24 @@
+Session: 2026-05-08 12:52:06
+
+Focus:
+- Continue paying down arm7tdmi_execution.rs debt by moving safe-IO planning into the safe-IO module.
+
+Changes:
+- Moved Thumb single-store safe-IO plan construction into arm7tdmi_safe_io_store.rs.
+- Moved ARM halfword interrupt-control safe-IO plan construction into arm7tdmi_safe_io_store.rs.
+- Moved Thumb block-store safe-IO plan construction into arm7tdmi_safe_io_store.rs.
+- Trimmed the now-unused safe-IO decoder and plan imports from arm7tdmi_execution.rs.
+
+Result:
+- arm7tdmi_execution.rs no longer owns safe-IO store plan construction.
+- safe-IO store policy, eligibility checks, and plan building now live together.
+- The main execution file is still large, but another coherent architecture concern has been moved out.
+
+Verification:
+- cargo fmt
+- cargo check -p emulation-gba-machine
+- cargo test --workspace
+- git diff --check
+
+Next:
+- Move the safe-IO execution entry points out of arm7tdmi_execution.rs, or continue extracting register-only cached/effect-tape execution slices.
