@@ -1,0 +1,22 @@
+Session timestamp: 2026-05-08 16:08:02 America/Los_Angeles.
+
+Focus:
+- Added KPI visibility for vector-lane prepared payload execution.
+
+Changes:
+- Added prepared payload vector-lane counters to `GbaMachineArm7tdmiPerformanceCounters`.
+  - Candidate count records prepared bulk commits whose payload carries a non-noop vector lane plan.
+  - Commit count and transfer-byte counters record lane-plan commits that actually used lane-sized chunks.
+  - Fallback count records lane-plan payloads that had to use the old whole-surface bulk commit path.
+- GBA prepared bulk fill/copy commits now record those counters while preserving the scalar-first lane executor from the previous checkpoint.
+- `app-headless` runtime diagnostics now serialize the new counters.
+- The performance counter report now includes `vector_lanes=candidates/commits/fallbacks bytes:total/max` next to the prepared payload table/fill/copy/block breakdown.
+
+Verification:
+- `cargo test -p emulation-gba-machine prepared_payload_counters_reset_while_preserving_enabled_flag`
+- `cargo test -p app-headless performance_relevance_kpis_call_out_noise_payload`
+- `cargo test --workspace`
+
+Next:
+- Start stubbing shared `EffectFootprint`/barrier contracts in `emulation-common-effect-graph`.
+- Use those records as the common shape for later inlining, memcpy-vs-SIMD decisions, and long-term parallel effect-region scheduling.

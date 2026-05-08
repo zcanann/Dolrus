@@ -274,7 +274,16 @@ impl GbaMachine {
         &mut self,
         prepared_fill: GbaMachineArm7tdmiPreparedBulkFillExecution,
     ) -> Result<(), DolrusError> {
+        let vector_lane_candidate = !prepared_fill.vector_lane_plan().is_noop();
+        if vector_lane_candidate {
+            self.arm7tdmi_performance_counters
+                .record_prepared_effect_block_payload_vector_lane_candidate();
+        }
         if !prepared_bulk_fill_vector_lane_plan_is_usable(prepared_fill) || !self.prepared_bulk_fill_lane_chunks_are_direct_safe(prepared_fill) {
+            if vector_lane_candidate {
+                self.arm7tdmi_performance_counters
+                    .record_prepared_effect_block_payload_vector_lane_fallback();
+            }
             return self.memory_map.fill_direct_safe_bulk_value(
                 prepared_fill.surface(),
                 prepared_fill.access_width(),
@@ -283,20 +292,35 @@ impl GbaMachine {
             );
         }
 
-        self.execute_prepared_bulk_fill_lane_chunks(prepared_fill)
+        self.execute_prepared_bulk_fill_lane_chunks(prepared_fill)?;
+        self.arm7tdmi_performance_counters
+            .record_prepared_effect_block_payload_vector_lane_commit(prepared_fill.transfer_byte_count());
+        Ok(())
     }
 
     pub(super) fn execute_prepared_bulk_copy_memory_commit(
         &mut self,
         prepared_copy: GbaMachineArm7tdmiPreparedBulkCopyExecution,
     ) -> Result<(), DolrusError> {
+        let vector_lane_candidate = !prepared_copy.vector_lane_plan().is_noop();
+        if vector_lane_candidate {
+            self.arm7tdmi_performance_counters
+                .record_prepared_effect_block_payload_vector_lane_candidate();
+        }
         if !prepared_bulk_copy_vector_lane_plan_is_usable(prepared_copy) || !self.prepared_bulk_copy_lane_chunks_are_direct_safe(prepared_copy) {
+            if vector_lane_candidate {
+                self.arm7tdmi_performance_counters
+                    .record_prepared_effect_block_payload_vector_lane_fallback();
+            }
             return self
                 .memory_map
                 .copy_direct_safe_bulk_value(prepared_copy.surface(), prepared_copy.access_width(), prepared_copy.transfer_count());
         }
 
-        self.execute_prepared_bulk_copy_lane_chunks(prepared_copy)
+        self.execute_prepared_bulk_copy_lane_chunks(prepared_copy)?;
+        self.arm7tdmi_performance_counters
+            .record_prepared_effect_block_payload_vector_lane_commit(prepared_copy.transfer_byte_count());
+        Ok(())
     }
 
     fn prepared_bulk_fill_lane_chunks_are_direct_safe(

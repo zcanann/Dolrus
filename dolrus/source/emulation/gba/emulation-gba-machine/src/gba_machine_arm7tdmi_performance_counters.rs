@@ -1271,6 +1271,11 @@ pub struct GbaMachineArm7tdmiPerformanceCounters {
     prepared_effect_block_payload_copy_transfer_byte_count: u64,
     prepared_effect_block_payload_block_transfer_count: u64,
     prepared_effect_block_payload_block_transfer_byte_count: u64,
+    prepared_effect_block_payload_vector_lane_candidate_count: u64,
+    prepared_effect_block_payload_vector_lane_commit_count: u64,
+    prepared_effect_block_payload_vector_lane_fallback_count: u64,
+    prepared_effect_block_payload_vector_lane_transfer_byte_count: u64,
+    prepared_effect_block_payload_vector_lane_max_transfer_byte_count: u64,
     prepared_effect_block_entry_fallback_count: u64,
     prepared_effect_block_entry_fallback_reason_counts: [u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_COUNT],
     active_block_tail_generic_instruction_count: u64,
@@ -1517,6 +1522,26 @@ impl GbaMachineArm7tdmiPerformanceCounters {
 
     pub const fn prepared_effect_block_payload_block_transfer_byte_count(self) -> u64 {
         self.prepared_effect_block_payload_block_transfer_byte_count
+    }
+
+    pub const fn prepared_effect_block_payload_vector_lane_candidate_count(self) -> u64 {
+        self.prepared_effect_block_payload_vector_lane_candidate_count
+    }
+
+    pub const fn prepared_effect_block_payload_vector_lane_commit_count(self) -> u64 {
+        self.prepared_effect_block_payload_vector_lane_commit_count
+    }
+
+    pub const fn prepared_effect_block_payload_vector_lane_fallback_count(self) -> u64 {
+        self.prepared_effect_block_payload_vector_lane_fallback_count
+    }
+
+    pub const fn prepared_effect_block_payload_vector_lane_transfer_byte_count(self) -> u64 {
+        self.prepared_effect_block_payload_vector_lane_transfer_byte_count
+    }
+
+    pub const fn prepared_effect_block_payload_vector_lane_max_transfer_byte_count(self) -> u64 {
+        self.prepared_effect_block_payload_vector_lane_max_transfer_byte_count
     }
 
     pub const fn prepared_effect_block_entry_fallback_count(self) -> u64 {
@@ -2400,6 +2425,42 @@ impl GbaMachineArm7tdmiPerformanceCounters {
             self.prepared_effect_block_payload_block_transfer_byte_count = self
                 .prepared_effect_block_payload_block_transfer_byte_count
                 .saturating_add(transfer_byte_count);
+        }
+    }
+
+    #[inline]
+    pub(crate) fn record_prepared_effect_block_payload_vector_lane_candidate(&mut self) {
+        if self.enabled {
+            self.prepared_effect_block_payload_vector_lane_candidate_count = self
+                .prepared_effect_block_payload_vector_lane_candidate_count
+                .saturating_add(1);
+        }
+    }
+
+    #[inline]
+    pub(crate) fn record_prepared_effect_block_payload_vector_lane_commit(
+        &mut self,
+        transfer_byte_count: u64,
+    ) {
+        if self.enabled {
+            self.prepared_effect_block_payload_vector_lane_commit_count = self
+                .prepared_effect_block_payload_vector_lane_commit_count
+                .saturating_add(1);
+            self.prepared_effect_block_payload_vector_lane_transfer_byte_count = self
+                .prepared_effect_block_payload_vector_lane_transfer_byte_count
+                .saturating_add(transfer_byte_count);
+            self.prepared_effect_block_payload_vector_lane_max_transfer_byte_count = self
+                .prepared_effect_block_payload_vector_lane_max_transfer_byte_count
+                .max(transfer_byte_count);
+        }
+    }
+
+    #[inline]
+    pub(crate) fn record_prepared_effect_block_payload_vector_lane_fallback(&mut self) {
+        if self.enabled {
+            self.prepared_effect_block_payload_vector_lane_fallback_count = self
+                .prepared_effect_block_payload_vector_lane_fallback_count
+                .saturating_add(1);
         }
     }
 
@@ -3861,6 +3922,9 @@ mod tests {
         counters.record_prepared_effect_block_payload_fill_execution(16);
         counters.record_prepared_effect_block_payload_copy_execution(20);
         counters.record_prepared_effect_block_payload_block_transfer_execution(24);
+        counters.record_prepared_effect_block_payload_vector_lane_candidate();
+        counters.record_prepared_effect_block_payload_vector_lane_commit(32);
+        counters.record_prepared_effect_block_payload_vector_lane_fallback();
 
         assert_eq!(counters.prepared_effect_block_payload_execution_count(), 4);
         assert_eq!(counters.prepared_effect_block_payload_transfer_byte_count(), 72);
@@ -3873,6 +3937,11 @@ mod tests {
         assert_eq!(counters.prepared_effect_block_payload_copy_transfer_byte_count(), 20);
         assert_eq!(counters.prepared_effect_block_payload_block_transfer_count(), 1);
         assert_eq!(counters.prepared_effect_block_payload_block_transfer_byte_count(), 24);
+        assert_eq!(counters.prepared_effect_block_payload_vector_lane_candidate_count(), 1);
+        assert_eq!(counters.prepared_effect_block_payload_vector_lane_commit_count(), 1);
+        assert_eq!(counters.prepared_effect_block_payload_vector_lane_fallback_count(), 1);
+        assert_eq!(counters.prepared_effect_block_payload_vector_lane_transfer_byte_count(), 32);
+        assert_eq!(counters.prepared_effect_block_payload_vector_lane_max_transfer_byte_count(), 32);
 
         counters.reset_counts();
 
@@ -3888,6 +3957,11 @@ mod tests {
         assert_eq!(counters.prepared_effect_block_payload_copy_transfer_byte_count(), 0);
         assert_eq!(counters.prepared_effect_block_payload_block_transfer_count(), 0);
         assert_eq!(counters.prepared_effect_block_payload_block_transfer_byte_count(), 0);
+        assert_eq!(counters.prepared_effect_block_payload_vector_lane_candidate_count(), 0);
+        assert_eq!(counters.prepared_effect_block_payload_vector_lane_commit_count(), 0);
+        assert_eq!(counters.prepared_effect_block_payload_vector_lane_fallback_count(), 0);
+        assert_eq!(counters.prepared_effect_block_payload_vector_lane_transfer_byte_count(), 0);
+        assert_eq!(counters.prepared_effect_block_payload_vector_lane_max_transfer_byte_count(), 0);
     }
 
     #[test]
