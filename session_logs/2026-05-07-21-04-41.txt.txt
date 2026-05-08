@@ -1,0 +1,31 @@
+Goal:
+- Add opcode-free prepared Thumb load-block execution so analyzed block-transfer layouts can move payload bytes for reads as well as stores.
+
+Changes:
+- Added a conservative prepared Thumb load-multiple layout executor under the prepared static block-memory entry path.
+- The executor accepts only direct-safe, single-op Thumb block reads:
+  - LDMIA low-register loads with writeback.
+  - POP without PC loads.
+  - no PC in the register list.
+  - no base register in the loaded register list.
+  - increment-after, post-indexed, writeback-enabled layouts only.
+- The executor proves every word through existing direct-safe load proofs, materializes register writes, applies base writeback, advances PC, validates the static exit PC, and records block-transfer payload bytes.
+- Added focused tests for prepared LDMIA and POP layout execution, including loaded registers, base writeback, and block payload KPI counters.
+
+Why:
+- The prepared block-transfer path could now execute STMIA/PUSH stores, but block reads still depended on older decoded/direct-safe paths or fallback behavior.
+- LDMIA/POP are direct memory effects that fit the same layout-driven payload KPI, as long as PC loads and base-in-list writeback edge cases stay out of the first executor.
+- This moves the architecture closer to "analyzed effect layout runs effects" rather than "prepared entry finds its way back to opcode replay."
+
+Verification:
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_accepts_hot_thumb_load_multiple_layout_shape -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_accepts_hot_thumb_pop_layout_shape -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_accepts_hot_thumb_push_shape -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_accepts_hot_thumb_load_multiple_shape -- --nocapture`
+- `cargo test -p runtime-gba-session startup_analysis_imports_static_prepared_block_memory_entries -- --nocapture`
+- `cargo test --workspace`
+
+Next:
+- Mirror the layout-driven executor shape for ARM block stores/loads with condition checks and the existing ARM address/writeback helpers.
+- Keep PC-loading block transfers conservative until prepared entries can describe dynamic exits cleanly.
+- Capture a boot-smoke counter run once ARM block-transfer prepared coverage lands, because that should give the promoted `prepared_payload_bytes`/`block` KPI a better chance to move in real ROM code.
