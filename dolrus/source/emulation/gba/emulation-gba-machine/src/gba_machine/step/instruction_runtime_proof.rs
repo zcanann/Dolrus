@@ -4,7 +4,7 @@ pub(super) fn arm7tdmi_instruction_execution_source_for_current_execution(
     machine: &mut GbaMachine
 ) -> Result<GbaMachineArm7tdmiInstructionExecutionSource, DolrusError> {
     let standard_execution_source = machine.standard_arm7tdmi_execution_source_for_current_execution()?;
-    if let Some(prepared_source) = prepared_static_instruction_execution_source_for_standard_execution_source(machine, standard_execution_source, true) {
+    if let Some(prepared_source) = prepared_static_instruction_execution_source_for_standard_execution_source(machine, standard_execution_source, true, true) {
         return Ok(prepared_source);
     }
 
@@ -24,20 +24,36 @@ pub(super) fn prepared_static_instruction_execution_source_for_current_execution
         machine,
         standard_execution_source,
         true,
+        true,
+    ))
+}
+
+pub(super) fn prepared_static_instruction_execution_source_for_current_execution_without_recording_lookup(
+    machine: &mut GbaMachine
+) -> Result<Option<GbaMachineArm7tdmiInstructionExecutionSource>, DolrusError> {
+    let standard_execution_source = machine.standard_arm7tdmi_execution_source_for_current_execution()?;
+    Ok(prepared_static_instruction_execution_source_for_standard_execution_source(
+        machine,
+        standard_execution_source,
+        false,
+        false,
     ))
 }
 
 fn prepared_static_instruction_execution_source_for_standard_execution_source(
     machine: &mut GbaMachine,
     standard_execution_source: GbaMachineArm7tdmiStandardExecutionSource,
+    record_lookup: bool,
     record_miss: bool,
 ) -> Option<GbaMachineArm7tdmiInstructionExecutionSource> {
     let prepared_entry_op_count = machine
         .prepared_register_entry_op_count_for_execution_address(standard_execution_source.instruction_address(), standard_execution_source.execution_mode());
     if prepared_entry_op_count != 0 {
-        machine
-            .arm7tdmi_performance_counters
-            .record_prepared_effect_block_entry_lookup(prepared_entry_op_count);
+        if record_lookup {
+            machine
+                .arm7tdmi_performance_counters
+                .record_prepared_effect_block_entry_lookup(prepared_entry_op_count);
+        }
         return Some(GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry {
             instruction_address: standard_execution_source.instruction_address(),
             execution_mode: standard_execution_source.execution_mode(),
@@ -57,9 +73,11 @@ fn prepared_static_instruction_execution_source_for_standard_execution_source(
         machine.prepared_memory_entry_for_execution_address(standard_execution_source.instruction_address(), standard_execution_source.execution_mode());
     let prepared_block_memory_op_count = prepared_memory_entry.op_count();
     if prepared_block_memory_op_count != 0 {
-        machine
-            .arm7tdmi_performance_counters
-            .record_prepared_effect_block_entry_lookup(prepared_block_memory_op_count);
+        if record_lookup {
+            machine
+                .arm7tdmi_performance_counters
+                .record_prepared_effect_block_entry_lookup(prepared_block_memory_op_count);
+        }
         return Some(GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry {
             instruction_address: standard_execution_source.instruction_address(),
             execution_mode: standard_execution_source.execution_mode(),
@@ -76,7 +94,7 @@ fn prepared_static_instruction_execution_source_for_standard_execution_source(
             ),
         });
     }
-    if record_miss {
+    if record_lookup && record_miss {
         machine
             .arm7tdmi_performance_counters
             .record_prepared_effect_block_entry_lookup(0);

@@ -1,0 +1,39 @@
+Session: 2026-05-07 21:54:46
+
+Goal
+- Continue the prepared-effect-block architecture push from `docs/architecture/gba-performance-next-architecture-wins.md`.
+- Chase the remaining Mario & Luigi no-proof Thumb `POP pc` runtime bucket toward analyzed-layout prepared block-memory execution.
+
+Changes
+- Added exact-address static Thumb `POP {..., pc}` prepared block-memory imports in startup analysis.
+  - Full startup analysis scans aligned ROM halfwords for `BDxx` POP-PC opcodes and appends one-instruction prepared block-memory rows at the POP address.
+  - Seeded startup analysis imports exact seeded POP-PC addresses.
+  - Duplicate imports are skipped when the normal block-memory import already owns the same `{pc, mode, kind}`.
+- Added a focused startup-analysis regression proving a larger block tail sequence (`POP r3-r5`, high-register moves, `POP r4-r7, pc`) imports the tail POP-PC row at its own PC with the expected SP layout.
+- Let PC-keyed prepared entries intercept old cursor continuation:
+  - Sequential continuation in `step.rs` now probes prepared entries before carrying active-tail/runtime-safe cursors forward.
+  - Runtime-safe active-tail loop now probes for a prepared entry at the top of each cursor iteration before executing the next cursor.
+  - Added a no-counter prepared-source probe so we can detect a pending prepared row, flush batched runtime cycles only when needed, then do the real recorded lookup after the flush.
+- Added a focused machine regression proving a carried active-tail path enters a prepared `BD00` PC-only POP payload row instead of executing the tail through the old cursor path.
+
+Verification
+- `cargo test -p emulation-gba-machine step_intercepts_carried_active_tail_with_prepared_tail_pop_program_counter_entry -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_accepts_hot_thumb_pop_program_counter_layout_shape -- --nocapture`
+- `cargo test -p runtime-gba-session runtime_gba_effect_graph_startup_analysis -- --nocapture`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 3 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-tail-pop-pc-imports-2026-05-08.json"`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 3 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-prepared-tail-pop-pc-intercept-2026-05-08.json"`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 3 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-runtime-safe-tail-prepared-pop-pc-intercept-2026-05-08.json"`
+- `cargo run --release -p app-headless -- gba-effect-graph-audit --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --thumb-seed 0x0819A394 --thumb-seed 0x0819A638 --json-out "C:\Projects\Dolrus\captures\gba-effect-graph-audit-mario-luigi-pop-pc-seeds-2026-05-08.json"`
+- `cargo test --workspace`
+
+Results
+- Full workspace tests pass.
+- The focused carried-tail regression proves exact-address `BD00` prepared payload execution works through normal stepping.
+- Mario & Luigi remains `VisibleProgress`.
+- Latest smoke: `prepared_exec=10384/19733/max4`, `prepared_fallbacks=0`, `prepared_payload=94/194/max8`, `block=1/8`.
+- This raises prepared-entry work versus the previous tail-import smoke (`9232/17431`) but does not yet collapse the two main no-proof POP-PC PCs: `thumb:0819A394=137`, `thumb:0819A638=137`.
+
+Next
+- Inspect whether prepared block-memory rows for `0819A394` and `0819A638` are absent after startup import, shadowed in the prepared memory table, or bypassed by a deeper direct-safe/runtime-proof execution path.
+- If present and shadowed, make dynamic-exit block-memory layouts win over longer stale memory entries at the same `{pc, mode}`.
+- If absent, expose enough startup-analysis/import diagnostics to trace exact prepared memory rows without adding a long-lived counter family.

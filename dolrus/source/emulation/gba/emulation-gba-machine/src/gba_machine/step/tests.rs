@@ -673,7 +673,7 @@ fn prepared_block_memory_entry_accepts_hot_thumb_pop_program_counter_layout_shap
     let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
     rom_bytes[0..2].copy_from_slice(&0xBD01u16.to_le_bytes());
     rom_bytes[2..4].copy_from_slice(&0xE7FEu16.to_le_bytes());
-    rom_bytes[0x20..0x22].copy_from_slice(&0x1C00u16.to_le_bytes());
+    rom_bytes[0x20..0x22].copy_from_slice(&0xE7FEu16.to_le_bytes());
     let mut machine = GbaMachine::new().unwrap();
     machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
     machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
@@ -933,6 +933,61 @@ fn step_enters_prepared_effect_block_from_current_pc() {
     assert_eq!(counters.prepared_effect_block_entry_execution_count(), 1);
     assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 2);
     assert_eq!(counters.prepared_effect_block_entry_execution_max_instruction_count(), 2);
+    assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
+}
+
+#[test]
+fn step_intercepts_carried_active_tail_with_prepared_tail_pop_program_counter_entry() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const TAIL_ADDRESS: u32 = ENTRY_ADDRESS + 2;
+    const LOAD_ADDRESS: u32 = 0x0200_2000;
+    const TARGET_ADDRESS: u32 = 0x0800_0020;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0x1C00u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0xBD00u16.to_le_bytes());
+    rom_bytes[0x20..0x22].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout(
+            TAIL_ADDRESS,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
+            1,
+            EffectGraphMemoryEffectLayout::block_memory_with_kind_and_addressing(
+                EffectGraphMemoryEffectKind::BlockRead,
+                ARM_STACK_POINTER_REGISTER_INDEX as u8,
+                1u16 << ARM_PROGRAM_COUNTER_REGISTER_INDEX,
+                u64::from(ARM_PROGRAM_COUNTER_REGISTER_INDEX as u8),
+                4,
+                1,
+                true,
+                false,
+                true,
+            ),
+        ),
+    ]);
+    write_word(&mut machine, LOAD_ADDRESS, TARGET_ADDRESS | 1);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| register_file.write_register(ARM_STACK_POINTER_REGISTER_INDEX, LOAD_ADDRESS))
+        .unwrap();
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    machine.step(64).unwrap();
+
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        TARGET_ADDRESS + 4
+    );
+    assert_eq!(counters.prepared_effect_block_payload_block_transfer_count(), 1);
+    assert_eq!(counters.prepared_effect_block_payload_block_transfer_byte_count(), 4);
     assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
 }
 

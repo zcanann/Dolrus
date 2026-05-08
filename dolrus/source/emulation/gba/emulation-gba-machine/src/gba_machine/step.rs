@@ -1154,6 +1154,27 @@ fn execute_arm7tdmi_instruction_budget(
                 break;
             }
 
+            let prepared_instruction_source = if instruction_runtime_window.has_batched_cycles() {
+                if prepared_static_instruction_execution_source_for_current_execution_without_recording_lookup(machine)?.is_some() {
+                    instruction_runtime_window.flush_with_proven_quiet_window(
+                        machine,
+                        machine_step_outcome,
+                        &mut arm7tdmi_step_summary,
+                        &mut runtime_boundary_accumulator,
+                        step_collection,
+                    )?;
+                    prepared_static_instruction_execution_source_for_current_execution(machine)?
+                } else {
+                    None
+                }
+            } else {
+                prepared_static_instruction_execution_source_for_current_execution(machine)?
+            };
+            if let Some(prepared_instruction_source) = prepared_instruction_source {
+                current_instruction_source = prepared_instruction_source;
+                continue;
+            }
+
             if let Some(next_tail_cursor) = carried_next_tail_cursor {
                 let Some(next_instruction_source) = next_active_block_tail_execution_source_from_carried_cursor(
                     machine,
@@ -1189,11 +1210,6 @@ fn execute_arm7tdmi_instruction_budget(
                     };
                     continue;
                 }
-            }
-
-            if let Some(prepared_instruction_source) = prepared_static_instruction_execution_source_for_current_execution(machine)? {
-                current_instruction_source = prepared_instruction_source;
-                continue;
             }
 
             let Some(active_block_tail_cursor) = machine.active_arm7tdmi_block_tail_cursor_for_sequential_fallthrough(&instruction_step) else {

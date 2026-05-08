@@ -1,9 +1,10 @@
+use emulation_arm_core::ArmExecutionMode;
 use emulation_common_effect_graph::{
     EffectGraphAuditSummary, EffectGraphBuildReport, EffectGraphEdge, EffectGraphExecutableRegion, EffectGraphExecutableRegionMutability,
     EffectGraphExecutionSnapshot, EffectGraphInstructionClass, EffectGraphInstructionEdges, EffectGraphInstructionFacts, EffectGraphMemoryEffectKind,
-    EffectGraphMemoryEffectPattern, EffectGraphMemoryOperandShape, EffectGraphNormalizedRegion, EffectGraphPreparedSummaryBundle, EffectGraphSummaryBundle,
-    EffectGraphSummaryHandle, EffectGraphSummaryRecord, EffectInstructionSet, build_effect_graph_audit_with_seed_addresses,
-    build_effect_graph_summary_bundle_from_blocks,
+    EffectGraphMemoryEffectLayout, EffectGraphMemoryEffectPattern, EffectGraphMemoryOperandShape, EffectGraphNormalizedRegion,
+    EffectGraphPreparedSummaryBundle, EffectGraphSummaryBundle, EffectGraphSummaryHandle, EffectGraphSummaryRecord, EffectInstructionSet,
+    build_effect_graph_audit_with_seed_addresses, build_effect_graph_summary_bundle_from_blocks,
 };
 use emulation_gba_machine::{
     GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedMemoryEntryKind, GbaMachineArm7tdmiPreparedRegisterEntryImport,
@@ -268,7 +269,8 @@ pub fn build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses(
     let arm_bundle_stats = bundle_stats(&arm_linear_prepared_bundle, &execution_snapshot);
     let thumb_bundle_stats = bundle_stats(&thumb_linear_prepared_bundle, &execution_snapshot);
     let static_prepared_register_entry_imports = static_prepared_register_entry_imports_from_reports(&arm_report, &thumb_report);
-    let static_prepared_block_memory_entry_imports = static_prepared_block_memory_entry_imports_from_reports(&arm_report, &thumb_report);
+    let mut static_prepared_block_memory_entry_imports = static_prepared_block_memory_entry_imports_from_reports(&arm_report, &thumb_report);
+    append_static_thumb_pop_program_counter_block_memory_entry_imports(rom_region, &mut static_prepared_block_memory_entry_imports);
 
     RuntimeGbaEffectGraphStartupAnalysis {
         audited_byte_count,
@@ -309,7 +311,12 @@ pub(crate) fn build_runtime_gba_effect_graph_seeded_startup_analysis_from_seed_a
     let arm_bundle_stats = bundle_stats(&arm_linear_prepared_bundle, &execution_snapshot);
     let thumb_bundle_stats = bundle_stats(&thumb_linear_prepared_bundle, &execution_snapshot);
     let static_prepared_register_entry_imports = static_prepared_register_entry_imports_from_reports(&arm_report, &thumb_report);
-    let static_prepared_block_memory_entry_imports = static_prepared_block_memory_entry_imports_from_reports(&arm_report, &thumb_report);
+    let mut static_prepared_block_memory_entry_imports = static_prepared_block_memory_entry_imports_from_reports(&arm_report, &thumb_report);
+    append_static_thumb_seeded_pop_program_counter_block_memory_entry_imports(
+        rom_region,
+        thumb_seed_block_start_addresses,
+        &mut static_prepared_block_memory_entry_imports,
+    );
 
     RuntimeGbaEffectGraphStartupAnalysis {
         audited_byte_count,
@@ -485,6 +492,83 @@ fn collect_static_prepared_block_memory_entry_imports(
             block.memory_effect_layout(),
         ))
     }));
+}
+
+fn append_static_thumb_pop_program_counter_block_memory_entry_imports(
+    rom_region: EffectGraphExecutableRegion<'_>,
+    imports: &mut Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport>,
+) {
+    let rom_bytes = rom_region.current_values();
+    let aligned_byte_count = rom_bytes.len() & !1;
+    let mut byte_offset = 0usize;
+    while byte_offset < aligned_byte_count {
+        let opcode = u16::from_le_bytes([rom_bytes[byte_offset], rom_bytes[byte_offset + 1]]);
+        if opcode & 0xFF00 == 0xBD00 {
+            let address = rom_region.base_address() + byte_offset as u64;
+            append_static_thumb_pop_program_counter_block_memory_entry_import(address, opcode, imports);
+        }
+        byte_offset += 2;
+    }
+}
+
+fn append_static_thumb_seeded_pop_program_counter_block_memory_entry_imports(
+    rom_region: EffectGraphExecutableRegion<'_>,
+    seed_addresses: &[u64],
+    imports: &mut Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport>,
+) {
+    let rom_bytes = rom_region.current_values();
+    let aligned_byte_count = rom_bytes.len() & !1;
+    for seed_address in seed_addresses {
+        let Some(byte_offset) = local_offset_for_seed(rom_region, aligned_byte_count, *seed_address, 2) else {
+            continue;
+        };
+        let opcode = u16::from_le_bytes([rom_bytes[byte_offset], rom_bytes[byte_offset + 1]]);
+        if opcode & 0xFF00 == 0xBD00 {
+            append_static_thumb_pop_program_counter_block_memory_entry_import(*seed_address, opcode, imports);
+        }
+    }
+}
+
+fn append_static_thumb_pop_program_counter_block_memory_entry_import(
+    address: u64,
+    opcode: u16,
+    imports: &mut Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport>,
+) {
+    let instruction = classify_thumb_instruction(address, opcode);
+    let shape = instruction.memory_operand_shape();
+    let Some(base_register_index) = shape.base_register_index() else {
+        return;
+    };
+    if !shape.is_known() {
+        return;
+    }
+    let Ok(instruction_address) = u32::try_from(address) else {
+        return;
+    };
+    if imports.iter().any(|entry_import| {
+        entry_import.instruction_address() == instruction_address
+            && entry_import.execution_mode() == ArmExecutionMode::Thumb
+            && entry_import.kind() == GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory
+    }) {
+        return;
+    }
+    imports.push(GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout(
+        instruction_address,
+        ArmExecutionMode::Thumb,
+        GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
+        1,
+        EffectGraphMemoryEffectLayout::block_memory_with_kind_and_addressing(
+            instruction.memory_effect_kind(),
+            base_register_index,
+            shape.data_register_mask(),
+            shape.ordered_data_register_slots(),
+            shape.access_byte_width(),
+            u32::from(shape.access_count()),
+            shape.block_transfer_increments_address(),
+            shape.block_transfer_pre_indexes(),
+            shape.block_transfer_writes_back(),
+        ),
+    ));
 }
 
 fn static_prepared_memory_effect_entry_address(block: &emulation_common_effect_graph::EffectGraphBlock) -> Option<u32> {
@@ -1425,6 +1509,35 @@ mod tests {
         assert_eq!(layout.ordered_data_register_index(0), Some(0));
         assert_eq!(layout.ordered_data_register_index(1), Some(1));
         assert_eq!(layout.ordered_data_register_index(2), Some(15));
+        assert!(layout.block_transfer_increments_address());
+        assert!(!layout.block_transfer_pre_indexes());
+        assert!(layout.block_transfer_writes_back());
+    }
+
+    #[test]
+    fn startup_analysis_imports_tail_thumb_pop_program_counter_block_memory_entries() {
+        let mut rom_bytes = vec![0u8; 10];
+        rom_bytes[0..2].copy_from_slice(&0xBC38u16.to_le_bytes());
+        rom_bytes[2..4].copy_from_slice(&0x4698u16.to_le_bytes());
+        rom_bytes[4..6].copy_from_slice(&0x46A1u16.to_le_bytes());
+        rom_bytes[6..8].copy_from_slice(&0x46AAu16.to_le_bytes());
+        rom_bytes[8..10].copy_from_slice(&0xBDF0u16.to_le_bytes());
+
+        let analysis = build_runtime_gba_effect_graph_startup_analysis(&rom_bytes, Some(rom_bytes.len()));
+        let imports = analysis.static_prepared_block_memory_entry_imports();
+
+        let tail_import = imports
+            .iter()
+            .find(|entry_import| entry_import.instruction_address() == GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS as u32 + 8)
+            .expect("expected tail pop-PC prepared block-memory entry");
+        assert_eq!(tail_import.execution_mode(), ArmExecutionMode::Thumb);
+        assert_eq!(tail_import.kind(), GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory);
+        assert_eq!(tail_import.op_count(), 1);
+        let layout = tail_import.memory_effect_layout();
+        assert_eq!(layout.destination_base_register_index(), Some(13));
+        assert_eq!(layout.data_register_mask(), 0x80F0);
+        assert_eq!(layout.ordered_data_register_index(0), Some(4));
+        assert_eq!(layout.ordered_data_register_index(4), Some(15));
         assert!(layout.block_transfer_increments_address());
         assert!(!layout.block_transfer_pre_indexes());
         assert!(layout.block_transfer_writes_back());

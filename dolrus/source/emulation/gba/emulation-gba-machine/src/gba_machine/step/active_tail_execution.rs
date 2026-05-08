@@ -35,6 +35,19 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
     }
     let mut active_executable_span_candidate = GbaMachineArm7tdmiActiveTailExecutableSpanCandidate::default();
     loop {
+        if prepared_static_instruction_execution_source_for_current_execution_without_recording_lookup(machine)?.is_some() {
+            flush_active_tail_cycles_and_runtime_window(
+                machine,
+                machine_step_outcome,
+                arm7tdmi_step_summary,
+                runtime_boundary_accumulator,
+                &mut batched_active_cycle_count,
+                &mut instruction_runtime_window,
+                step_collection,
+            )?;
+            return prepared_static_instruction_execution_source_for_current_execution(machine);
+        }
+
         let effect_block_runs = pending_effect_block_runs
             .take()
             .unwrap_or_else(|| machine.executable_effect_block_runs_for_active_tail_cursor(active_block_tail_cursor));
