@@ -12,6 +12,8 @@ const GBA_IO_REGISTER_IE_ADDRESS: u32 = GBA_IO_START_ADDRESS + GBA_IO_REGISTER_I
 const GBA_IO_REGISTER_IF_ADDRESS: u32 = GBA_IO_START_ADDRESS + GBA_IO_REGISTER_IF_OFFSET as u32;
 const GBA_IO_REGISTER_IME_ADDRESS: u32 = GBA_IO_START_ADDRESS + GBA_IO_REGISTER_IME_OFFSET as u32;
 const GBA_IO_REGISTER_WAITCNT_ADDRESS: u32 = GBA_IO_START_ADDRESS + GBA_IO_REGISTER_WAITCNT_OFFSET as u32;
+const GBA_IO_INTERRUPT_MASK: u16 = 0x3FFF;
+const GBA_IO_IME_MASK: u16 = 0x0001;
 
 pub(super) const fn interrupt_control_halfword_store_can_execute_in_active_tail(store_address: u32) -> bool {
     matches!(
@@ -130,6 +132,26 @@ fn dma_word_store_requires_runtime_flush_after_store(
 }
 
 impl GbaMachine {
+    pub(in crate::gba_machine) fn interrupt_control_halfword_store_leaves_no_serviceable_pending_irq(
+        &self,
+        store_address: u32,
+        stored_value: u16,
+    ) -> Result<bool, DolrusError> {
+        let register_bank = self.memory_map.io_register_bank()?;
+        let mut interrupt_enable = register_bank.interrupt_enable();
+        let mut interrupt_request = register_bank.interrupt_request();
+        let mut master_interrupt_enable = register_bank.master_interrupt_enable();
+
+        match store_address {
+            GBA_IO_REGISTER_IE_ADDRESS => interrupt_enable = stored_value & GBA_IO_INTERRUPT_MASK,
+            GBA_IO_REGISTER_IF_ADDRESS => interrupt_request &= !(stored_value & GBA_IO_INTERRUPT_MASK),
+            GBA_IO_REGISTER_IME_ADDRESS => master_interrupt_enable = stored_value & GBA_IO_IME_MASK,
+            _ => return Ok(false),
+        }
+
+        Ok(master_interrupt_enable == 0 || (interrupt_enable & interrupt_request) == 0)
+    }
+
     pub(in crate::gba_machine) fn safe_io_thumb_store_can_execute_in_active_tail(
         &self,
         store_address: u32,

@@ -22,7 +22,6 @@ use emulation_arm_interpreter::{
     try_execute_thumb_register_operation_opcode,
 };
 use emulation_gba_firmware::{GBA_FIRMWARE_HLE_IRQ_HANDLER_PREFETCH_WORD, GBA_FIRMWARE_HLE_IRQ_RETURN_PREFETCH_WORD};
-use emulation_gba_io::{GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IF_OFFSET, GBA_IO_REGISTER_IME_OFFSET};
 
 use super::GbaMachine;
 use super::arm7tdmi_active_block_tail::{
@@ -90,12 +89,6 @@ const GBA_SYNTHETIC_NO_BIOS_IRQ_HANDLER_POP_LINK_REGISTER_OPCODE: u32 = 0xE8BD_4
 const GBA_SYNTHETIC_NO_BIOS_IRQ_HANDLER_RETURN_OPCODE: u32 = 0xE12F_FF1E;
 const GBA_SYNTHETIC_NO_BIOS_NOP_CALL_OPCODE: u32 = 0xE12F_FF1E;
 const GBA_SYNTHETIC_NO_BIOS_IRQ_HANDLER_CALLBACK_LITERAL_OFFSET: u32 = 24;
-const GBA_IO_START_ADDRESS: u32 = 0x0400_0000;
-const GBA_IO_REGISTER_IE_ADDRESS: u32 = GBA_IO_START_ADDRESS + GBA_IO_REGISTER_IE_OFFSET as u32;
-const GBA_IO_REGISTER_IF_ADDRESS: u32 = GBA_IO_START_ADDRESS + GBA_IO_REGISTER_IF_OFFSET as u32;
-const GBA_IO_REGISTER_IME_ADDRESS: u32 = GBA_IO_START_ADDRESS + GBA_IO_REGISTER_IME_OFFSET as u32;
-const GBA_IO_INTERRUPT_MASK: u16 = 0x3FFF;
-const GBA_IO_IME_MASK: u16 = 0x0001;
 const ARM_NO_OPERATION_OPCODE: u32 = 0xE1A0_0000;
 const ARM_BRANCH_EXCHANGE_LINK_REGISTER_OPCODE: u32 = 0xE12F_FF1E;
 const ARM_PROGRAM_STATUS_TRANSFER_READ_CLASS_MASK: u32 = 0x0FBF_0FFF;
@@ -2729,26 +2722,6 @@ impl GbaMachine {
             source_register_index,
             stored_value,
         }))
-    }
-
-    fn interrupt_control_halfword_store_leaves_no_serviceable_pending_irq(
-        &self,
-        store_address: u32,
-        stored_value: u16,
-    ) -> Result<bool, DolrusError> {
-        let register_bank = self.memory_map.io_register_bank()?;
-        let mut interrupt_enable = register_bank.interrupt_enable();
-        let mut interrupt_request = register_bank.interrupt_request();
-        let mut master_interrupt_enable = register_bank.master_interrupt_enable();
-
-        match store_address {
-            GBA_IO_REGISTER_IE_ADDRESS => interrupt_enable = stored_value & GBA_IO_INTERRUPT_MASK,
-            GBA_IO_REGISTER_IF_ADDRESS => interrupt_request &= !(stored_value & GBA_IO_INTERRUPT_MASK),
-            GBA_IO_REGISTER_IME_ADDRESS => master_interrupt_enable = stored_value & GBA_IO_IME_MASK,
-            _ => return Ok(false),
-        }
-
-        Ok(master_interrupt_enable == 0 || (interrupt_enable & interrupt_request) == 0)
     }
 
     pub(super) fn safe_io_thumb_block_store_plan_for_active_tail_cursor(

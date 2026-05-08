@@ -1,0 +1,24 @@
+Session: 2026-05-08 12:47:34
+
+Focus:
+- Continue paying down safe-IO store debt in arm7tdmi_execution.rs.
+
+Changes:
+- Moved interrupt-control halfword store pending-IRQ safety checking into arm7tdmi_safe_io_store.rs.
+- Moved interrupt-control IO masks and addresses out of arm7tdmi_execution.rs where they were only used by that safe-IO helper.
+- Left arm7tdmi_execution.rs calling the helper through GbaMachine.
+
+Result:
+- More safe-IO policy now lives with the safe-IO store module.
+- arm7tdmi_execution.rs no longer owns interrupt-control IRQ safety bookkeeping.
+- The remaining safe-IO debt is plan construction and execution methods.
+
+Verification:
+- cargo fmt
+- cargo check -p emulation-gba-machine
+- cargo test --workspace
+- git diff --check
+
+Next:
+- Move safe-IO store plan construction and execution methods into arm7tdmi_safe_io_store.rs.
+- Then continue with register-only cached/effect-tape execution.
