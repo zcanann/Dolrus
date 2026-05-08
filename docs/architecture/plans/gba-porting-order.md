@@ -1,5 +1,7 @@
 # GBA Porting Order
 
+Status: bring-up plan.
+
 This document gives agents a concrete bring-up sequence for GBA work so that ports happen in dependency order instead of by whichever file looks easiest first.
 
 ## Porting sequence

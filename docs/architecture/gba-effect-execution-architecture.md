@@ -1,5 +1,7 @@
 # GBA Effect Execution Architecture
 
+Status: durable target architecture.
+
 This is the GBA CPU performance architecture. Anything that does not move execution toward this shape is cleanup, fallback, or dead weight:
 
 ```text

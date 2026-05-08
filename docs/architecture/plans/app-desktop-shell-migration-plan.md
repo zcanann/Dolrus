@@ -1,5 +1,7 @@
 # App Desktop Shell Migration Plan
 
+Status: migration plan.
+
 Purpose: migrate `app-desktop` from the current `eframe`/`egui`/`winit` shell toward a specialized Dolrus desktop shell without burning the bridge back to the current frontend and without forcing a flag day rewrite.
 
 This plan is intentionally dual-path. The goal is not "replace egui immediately." The goal is:

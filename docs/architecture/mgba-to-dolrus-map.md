@@ -1,5 +1,7 @@
 # mGBA to Dolrus Map
 
+Status: reference map.
+
 ## Audit summary
 
 The current GBA section in [README.md](/c:/Projects/Dolrus/README.md#L248) is a strong starting skeleton for porting mGBA into Dolrus architecture rather than transliterating it. Most mGBA subsystems already have an obvious home in the proposed crate tree.

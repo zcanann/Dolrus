@@ -1,5 +1,7 @@
 # Dolphin to Dolrus Map
 
+Status: reference map.
+
 ## Audit summary
 
 The proposed GameCube and Wii tree in [README.md](/c:/Projects/Dolrus/README.md#L181) is broadly sane. Most Dolphin source areas already have a clear destination.

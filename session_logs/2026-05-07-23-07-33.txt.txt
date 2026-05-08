@@ -1,0 +1,28 @@
+Session focus:
+- Reorganized `docs/architecture` so durable architecture/reference docs are no longer mixed with living task lists and performance plans.
+
+What changed:
+- Added `docs/architecture/README.md` as the top-level architecture index.
+- Added `docs/architecture/plans/README.md` as the plan/checklist/performance-log index.
+- Moved active plan/checklist docs into `docs/architecture/plans/`:
+  - app desktop performance and shell migration plans
+  - ARM7TDMI execution and block-prefix metadata plans
+  - GBA performance checkpoint log
+  - GBA porting order
+  - GBA PPU renderer/scale-out plans
+  - GBA runtime chunk scheduler plan
+- Left durable/reference docs at `docs/architecture/`:
+  - dependency rules
+  - GBA effect execution architecture
+  - Dolphin and mGBA source maps
+- Added short `Status:` lines to existing docs to distinguish durable architecture, reference maps, execution plans, migration plans, bring-up plans, and active checkpoint logs.
+- Updated README links and tree sketch to point at `docs/architecture/plans/gba-porting-order.md`.
+- Updated companion-note references inside moved plan docs.
+
+Verification:
+- `rg` for old direct `docs/architecture/<plan>.md` paths returned no stale references.
+- `git diff --check` passed.
+
+Next:
+- Future planning/checklist/performance-log docs should go under `docs/architecture/plans/`.
+- Durable rules or target architecture should stay at `docs/architecture/` and graduate to ADRs only when a decision needs to be locked.

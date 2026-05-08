@@ -1,10 +1,12 @@
 # ARM7TDMI Execution Model Plan
 
+Status: execution plan.
+
 Purpose: turn the current ARM7TDMI interpreter path into a decode-first, allocation-stable execution model that can scale toward many concurrent GBAs without giving up hardware-visible correctness.
 
 This document is intentionally short and phase-driven. It is meant to be the checklist we update as the architecture changes, not a generic manifesto.
 
-Current companion note: `gba-performance-next-architecture-wins.md` records the latest four-GBA desktop profile read and keeps the CPU direction interpreter-first: block metadata and retirement-loop structure, not JIT or speculative runahead.
+Current companion note: `docs/architecture/plans/gba-performance-next-architecture-wins.md` records the latest four-GBA desktop profile read and keeps the CPU direction interpreter-first: block metadata and retirement-loop structure, not JIT or speculative runahead.
 
 ## Outcome We Want
 

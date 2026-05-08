@@ -1,5 +1,7 @@
 # Dependency Rules
 
+Status: durable architecture rule.
+
 These rules are the minimum guardrails for autonomous work inside Dolrus. If a change does not clearly fit these rules, the agent should stop, document the uncertainty in the session log, and add an ADR only if the decision truly needs to be locked in.
 
 ## Layer direction

@@ -1,5 +1,7 @@
 # App Desktop Render Execution Plan
 
+Status: execution plan.
+
 Purpose: define the next execution sequence for `app-desktop` based on the current native-shell profile, not on the older render-path assumptions.
 
 This plan stays intentionally narrow:

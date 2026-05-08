@@ -1,5 +1,7 @@
 # ARM7TDMI Block Prefix Metadata Plan
 
+Status: execution plan.
+
 Purpose: reduce repeated CPU-side control overhead without changing machine semantics by extending the existing decode cache and block store with cheap, invalidation-safe prefix metadata.
 
 This is intentionally a small plan. It is not a JIT plan, a superinstruction plan, or a speculative batching plan.

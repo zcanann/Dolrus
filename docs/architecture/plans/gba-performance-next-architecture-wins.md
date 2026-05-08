@@ -1,5 +1,7 @@
 # GBA Performance Architecture Wins
 
+Status: active performance plan and checkpoint log. Durable CPU architecture lives in `docs/architecture/gba-effect-execution-architecture.md`.
+
 This is the active performance and simplification plan. The last few hundred commits have not moved the owner-visible desktop profile enough. Treat that as a signal: the code is optimizing symptoms instead of changing the hot-path shape.
 
 The goal is not more caches, more counters, more clever bypasses, or more one-off fast paths. The goal is to reduce GBA execution to the few representations that let the emulator skip whole ranges of work. The focused design for the new CPU path lives in `docs/architecture/gba-effect-execution-architecture.md`.
