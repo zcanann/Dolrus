@@ -13,6 +13,7 @@ mod arm7tdmi_bulk_memory_plan_guard;
 mod arm7tdmi_condition_failed_branch;
 mod arm7tdmi_condition_failed_memory_plan;
 mod arm7tdmi_decode_cache;
+mod arm7tdmi_direct_safe_arm_block_transfer;
 mod arm7tdmi_direct_safe_load_value;
 mod arm7tdmi_direct_safe_memory_execution;
 mod arm7tdmi_direct_safe_memory_operation;

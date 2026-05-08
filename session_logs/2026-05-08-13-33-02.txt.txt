@@ -1,0 +1,24 @@
+Debt payment checkpoint.
+
+Context:
+- Continued the structural pass on GBA ARM7TDMI direct-safe block-memory execution.
+- Previous checkpoint moved direct-safe Thumb block transfer out of the monolithic execution module.
+
+Changes:
+- Extracted direct-safe ARM block-transfer proof and execution logic from `arm7tdmi_execution.rs` into `arm7tdmi_direct_safe_arm_block_transfer.rs`.
+- Registered the new module in `gba_machine.rs`.
+- Removed ARM block-transfer-only imports from `arm7tdmi_execution.rs`.
+
+Why:
+- ARM block transfer is its own effect-block-adjacent execution family, parallel to the Thumb block-transfer module.
+- Keeping ARM and Thumb block transfer in named modules makes prepared block-memory execution easier to reason about and keeps future coverage work out of the execution monolith.
+- `arm7tdmi_execution.rs` is now roughly 2,319 lines after this pass.
+
+Verification:
+- `cargo check -p emulation-gba-machine`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next:
+- Continue moving remaining direct-safe memory-plan execution helpers into responsibility-named modules.
+- Inspect whether the register-only active-tail run path is the next good extraction seam or if prepared block-memory backend should be split first.
