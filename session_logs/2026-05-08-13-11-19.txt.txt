@@ -1,0 +1,25 @@
+Session: 2026-05-08 13:11:19
+
+Focus:
+- Continue reducing arm7tdmi_execution.rs by moving single direct-safe memory execution to a named module.
+
+Changes:
+- Added arm7tdmi_direct_safe_memory_execution.rs.
+- Moved active-tail direct-safe single-memory proof/execution into the new module.
+- Moved standard cached direct-safe single-memory execution into the new module.
+- Added a local helper for identifying executable single direct-safe memory plan kinds.
+- Registered the new module and trimmed now-stale imports from arm7tdmi_execution.rs.
+
+Result:
+- Non-block direct-safe memory execution no longer lives in the ARM7TDMI execution monolith.
+- arm7tdmi_execution.rs dropped to roughly 3,501 lines.
+- Direct-safe single-memory execution now has an explicit home that matches the prepared backend direction.
+
+Verification:
+- cargo fmt
+- cargo check -p emulation-gba-machine
+- cargo test --workspace
+- git diff --check
+
+Next:
+- Continue extracting direct-safe block-transfer execution, or split register-only cached/effect-tape execution into dedicated modules.
