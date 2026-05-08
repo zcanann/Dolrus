@@ -1,0 +1,29 @@
+Request:
+- Continue the runtime-focused performance loop after removing startup/load timing from boot-smoke reporting.
+
+Change:
+- Added a static prepared-entry address gate in the ARM7TDMI instruction-source selector.
+- Static prepared rows are imported for the startup ROM0/ROM0 mirror address space (`0x08xxxxxx`/`0x09xxxxxx`), so BIOS/IWRAM/MMIO/etc. now skip prepared-entry table lookup entirely instead of recording guaranteed misses.
+- Added a focused regression proving a BIOS-address current PC does not record a prepared-entry lookup, while the normal ROM prepared-entry source test still passes.
+
+Metrics:
+- `captures/gba-boot-smoke-mario-luigi-static-prepared-rom-window-gate-2026-05-08.json`
+  - `VisibleProgress`
+  - `prepared_entries=lookups:580875,hits:11995,activation_misses:0`
+  - Prior no-load-ms counter smoke: `lookups:894535,hits:11858`
+  - `prepared_fallbacks=0`
+  - `perf_relevance verdict=prepared_effects_not_performance_relevant`
+  - `prepared_instr_share=1.09%`
+  - `old_path_instr/frame=12839.62`
+  - `runtime_quiet_queries/frame=4034.88`
+- `captures/gba-boot-smoke-mario-luigi-four-gba-live-static-prepared-rom-window-gate-2026-05-08.json`
+  - `VisibleProgress`
+  - `frames=147`
+
+Verification:
+- `cargo test -p emulation-gba-machine prepared_effect_block_source_skips_static_lookup_outside_rom_window -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_effect_block_source_is_selected_by_current_pc -- --nocapture`
+
+Result:
+- This removes impossible prepared-entry lookup work and makes the counters less noisy.
+- It does not change the speed answer; old-path instruction volume and runtime-boundary queries still dominate.

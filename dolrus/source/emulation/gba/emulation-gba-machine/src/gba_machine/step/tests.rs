@@ -85,6 +85,25 @@ fn prepared_effect_block_source_is_selected_by_current_pc() {
 }
 
 #[test]
+fn prepared_effect_block_source_skips_static_lookup_outside_rom_window() {
+    let mut machine = GbaMachine::new().unwrap();
+    initialize_arm7tdmi_instruction_execution(&mut machine, 0x0000_01A0);
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap();
+
+    assert!(matches!(
+        instruction_source,
+        GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(_)
+            | GbaMachineArm7tdmiInstructionExecutionSource::Standard
+    ));
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_entry_lookup_count(), 0);
+    assert_eq!(counters.prepared_effect_block_entry_hit_count(), 0);
+}
+
+#[test]
 fn prepared_effect_block_source_executes_and_advances_pc() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);

@@ -72,6 +72,10 @@ fn prepared_static_instruction_execution_source_for_address_and_mode(
     record_lookup: bool,
     record_miss: bool,
 ) -> Option<GbaMachineArm7tdmiInstructionExecutionSource> {
+    if !instruction_address_can_have_static_prepared_entry(instruction_address) {
+        return None;
+    }
+
     let prepared_entry_op_count = machine.prepared_register_entry_op_count_for_execution_address(instruction_address, execution_mode);
     if prepared_entry_op_count != 0 {
         if record_lookup {
@@ -116,6 +120,10 @@ fn prepared_static_instruction_execution_source_for_address_and_mode(
             .record_prepared_effect_block_entry_lookup(0);
     }
     None
+}
+
+const fn instruction_address_can_have_static_prepared_entry(instruction_address: u32) -> bool {
+    matches!(instruction_address >> 24, 0x08 | 0x09)
 }
 
 pub(super) fn active_block_tail_execution_source_from_cursor(
