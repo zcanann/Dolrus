@@ -1,0 +1,43 @@
+Session: 2026-05-07 22:19:51
+
+Goal
+- Answer the owner concern that the current metrics were counters instead of useful rates/ratios.
+- Make `gba-boot-smoke --step-collection performance-counters` print a copy/paste performance relevance block that plainly says whether prepared effects are large enough to explain a speed gain.
+
+Changes
+- Added `BootSmokePerformanceRelevanceKpis` to boot-smoke reports.
+  - Normalizes prepared work into payload bytes/second, payload bytes/frame, runs/frame, average bytes/run, prepared instruction share, payload-vs-old-path ratios, old-path instructions/frame, old-path instructions per prepared payload byte, and runtime tax/frame.
+  - Emits a blunt verdict: `no_prepared_effect_payload`, `prepared_effect_payload_is_noise`, `prepared_effects_not_performance_relevant`, or `prepared_effects_may_be_performance_relevant`.
+- Added a visible terminal `perf_relevance` block plus `copy_paste_begin` / `copy_paste_end` lines so smoke output can be pasted directly into notes or chat.
+- Added the KPI object to the JSON report next to the existing raw runtime diagnostics.
+- Added a regression using the recent Mario & Luigi-style tiny prepared-payload profile to prove the KPI says `prepared_effect_payload_is_noise`.
+- Updated `docs/architecture/gba-performance-next-architecture-wins.md` measurement rules and recent checkpoints to make the new block the first answer for "are prepared effects actually performance-relevant yet?"
+
+Smoke Result
+- `captures/gba-boot-smoke-mario-luigi-performance-relevance-kpis-2026-05-08.json`
+- Mario & Luigi still reaches `VisibleProgress`.
+- New KPI verdict: `prepared_effect_payload_is_noise`.
+- Copy/paste payload from the smoke:
+
+```text
+PERF_RELEVANCE verdict=prepared_effect_payload_is_noise
+PERF_RELEVANCE why=5.89B/frame, 312.66B/s, prepared_instr_share=0.97%, old_path_instr/frame=12791.44, old_path_instr_per_payload_byte=2168.27, runtime_quiet_queries/frame=4010.22
+PERF_RELEVANCE prepared_payload bytes_per_second=312.66 bytes_per_frame=5.89 runs_per_frame=0.98 average_bytes_per_run=6.01
+PERF_RELEVANCE ratios prepared_instruction_share=0.97% payload_runs_vs_old_path_instruction_volume=0.00% payload_bytes_per_1000_old_path_instructions=0.46 old_path_instructions_per_prepared_payload_byte=2168.27
+PERF_RELEVANCE old_path instructions_per_frame=12791.44 register_only_per_frame=8868.88 direct_safe_per_frame=3885.53 residual_generic_per_frame=37.02
+PERF_RELEVANCE runtime_tax quiet_queries_per_frame=4010.22 exact_runtime_boundaries_per_frame=1757.15
+```
+
+Interpretation
+- The reason the emulator can still run about the same or worse than instruction-by-instruction emulation is now explicit: prepared payload is only `5.89B/frame`, prepared instructions are only `0.97%` of measured CPU fast-path instruction work, and the old path is still doing about `12791` instructions/frame plus thousands of runtime-window queries/frame.
+- In other words, the current prepared-entry work proves architecture plumbing, but it is not yet moving enough foreground work to create a meaningful speed gain.
+
+Verification
+- `cargo test -p app-headless performance_relevance_kpis_call_out_noise_payload -- --nocapture`
+- `cargo test -p app-headless format_decimal_ratio_reports_two_places_without_floating_point -- --nocapture`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 3 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-mario-luigi-performance-relevance-kpis-2026-05-08.json"`
+- `cargo test --workspace`
+
+Next
+- Continue the real performance work from the prior session: inspect why exact imported prepared rows for `0819A394` and `0819A638` are absent, shadowed, or bypassed.
+- Use the new `perf_relevance` block as the smoke-level north star: the next wins need to push prepared payload bytes/frame and prepared instruction share up while pushing old-path instructions/frame and runtime tax/frame down.

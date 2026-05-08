@@ -203,6 +203,7 @@ pub struct BootSmokeCaseReport {
     unique_frame_fingerprint_count: usize,
     unique_non_blank_frame_fingerprint_count: usize,
     effect_graph_refinement_projection: Option<BootSmokeEffectGraphRefinementProjection>,
+    performance_relevance_kpis: Option<BootSmokePerformanceRelevanceKpis>,
     runtime_diagnostics: Option<BootSmokeRuntimeDiagnostics>,
     startup_error_message: Option<String>,
     worker_error_message: Option<String>,
@@ -216,6 +217,37 @@ pub struct BootSmokeEffectGraphRefinementProjection {
     projected_sample_count: u64,
     projected_hit_sample_count: u64,
     projected_miss_sample_count: u64,
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct BootSmokePerformanceRelevanceKpis {
+    verdict: String,
+    why: String,
+    prepared_payload_bytes_per_second: String,
+    prepared_payload_bytes_per_frame: String,
+    prepared_payload_runs_per_frame: String,
+    prepared_average_payload_bytes_per_run: String,
+    prepared_instruction_share_of_measured_cpu_fast_paths: String,
+    prepared_payload_runs_share_of_old_path_instruction_volume: String,
+    prepared_payload_bytes_per_1000_old_path_instructions: String,
+    old_path_instructions_per_prepared_payload_byte: String,
+    old_path_instructions_per_frame: String,
+    direct_safe_instructions_per_frame: String,
+    register_only_instructions_per_frame: String,
+    residual_generic_instructions_per_frame: String,
+    runtime_quiet_queries_per_frame: String,
+    exact_runtime_boundaries_per_frame: String,
+    prepared_payload_bytes: u64,
+    prepared_payload_runs: u64,
+    prepared_instruction_count: u64,
+    old_path_instruction_count: u64,
+    direct_safe_instruction_count: u64,
+    register_only_instruction_count: u64,
+    residual_generic_instruction_count: u64,
+    runtime_quiet_query_count: u64,
+    exact_runtime_boundary_count: u64,
+    frame_count: u64,
+    duration_milliseconds: u64,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -574,6 +606,105 @@ impl From<RuntimeGbaEffectGraphRefinementProjection> for BootSmokeEffectGraphRef
             projected_hit_sample_count: projection.projected_hit_sample_count(),
             projected_miss_sample_count: projection.projected_miss_sample_count(),
         }
+    }
+}
+
+impl BootSmokePerformanceRelevanceKpis {
+    fn from_runtime_diagnostics(
+        runtime_diagnostics: &BootSmokeRuntimeDiagnostics,
+        duration_milliseconds: u64,
+        frame_count: u64,
+    ) -> Option<Self> {
+        if !runtime_diagnostics.arm7tdmi_performance_counters_enabled {
+            return None;
+        }
+
+        let prepared_payload_bytes = runtime_diagnostics.arm7tdmi_prepared_effect_block_payload_transfer_byte_count;
+        let prepared_payload_runs = runtime_diagnostics.arm7tdmi_prepared_effect_block_payload_execution_count;
+        let prepared_instruction_count = runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_execution_instruction_count;
+        let direct_safe_instruction_count = runtime_diagnostics.arm7tdmi_direct_safe_memory_plan_instruction_count;
+        let register_only_instruction_count = runtime_diagnostics.arm7tdmi_register_only_cached_instruction_count;
+        let residual_generic_instruction_count = runtime_diagnostics
+            .arm7tdmi_generic_cached_dispatch_instruction_count
+            .saturating_add(runtime_diagnostics.arm7tdmi_active_block_tail_generic_instruction_count)
+            .saturating_add(runtime_diagnostics.arm7tdmi_runtime_safe_active_block_tail_generic_instruction_count);
+        let old_path_instruction_count = direct_safe_instruction_count
+            .saturating_add(register_only_instruction_count)
+            .saturating_add(residual_generic_instruction_count);
+        let measured_cpu_fast_path_instruction_count = old_path_instruction_count.saturating_add(prepared_instruction_count);
+        let runtime_quiet_query_count = runtime_diagnostics.arm7tdmi_runtime_quiet_window_query_count;
+        let exact_runtime_boundary_count = runtime_diagnostics.arm7tdmi_exact_runtime_boundary_cycle_count;
+        let safe_frame_count = frame_count.max(1);
+        let safe_duration_milliseconds = duration_milliseconds.max(1);
+
+        let prepared_payload_bytes_per_second = format_decimal_ratio(prepared_payload_bytes.saturating_mul(1000), safe_duration_milliseconds);
+        let prepared_payload_bytes_per_frame = format_decimal_ratio(prepared_payload_bytes, safe_frame_count);
+        let prepared_payload_runs_per_frame = format_decimal_ratio(prepared_payload_runs, safe_frame_count);
+        let prepared_average_payload_bytes_per_run = format_decimal_ratio(prepared_payload_bytes, prepared_payload_runs);
+        let prepared_instruction_share_of_measured_cpu_fast_paths = format_percentage(prepared_instruction_count, measured_cpu_fast_path_instruction_count);
+        let prepared_payload_runs_share_of_old_path_instruction_volume =
+            format_percentage(prepared_payload_runs, old_path_instruction_count.saturating_add(prepared_payload_runs));
+        let prepared_payload_bytes_per_1000_old_path_instructions =
+            format_decimal_ratio(prepared_payload_bytes.saturating_mul(1000), old_path_instruction_count);
+        let old_path_instructions_per_prepared_payload_byte = format_decimal_ratio(old_path_instruction_count, prepared_payload_bytes);
+        let old_path_instructions_per_frame = format_decimal_ratio(old_path_instruction_count, safe_frame_count);
+        let direct_safe_instructions_per_frame = format_decimal_ratio(direct_safe_instruction_count, safe_frame_count);
+        let register_only_instructions_per_frame = format_decimal_ratio(register_only_instruction_count, safe_frame_count);
+        let residual_generic_instructions_per_frame = format_decimal_ratio(residual_generic_instruction_count, safe_frame_count);
+        let runtime_quiet_queries_per_frame = format_decimal_ratio(runtime_quiet_query_count, safe_frame_count);
+        let exact_runtime_boundaries_per_frame = format_decimal_ratio(exact_runtime_boundary_count, safe_frame_count);
+
+        let verdict = if prepared_payload_bytes == 0 {
+            "no_prepared_effect_payload"
+        } else if prepared_payload_bytes.saturating_mul(100) < safe_frame_count.saturating_mul(16).saturating_mul(100) {
+            "prepared_effect_payload_is_noise"
+        } else if prepared_payload_bytes.saturating_mul(100) < safe_frame_count.saturating_mul(256).saturating_mul(100)
+            || prepared_instruction_count.saturating_mul(100) < measured_cpu_fast_path_instruction_count.saturating_mul(10)
+        {
+            "prepared_effects_not_performance_relevant"
+        } else {
+            "prepared_effects_may_be_performance_relevant"
+        }
+        .to_string();
+        let why = format!(
+            "{}B/frame, {}B/s, prepared_instr_share={}, old_path_instr/frame={}, old_path_instr_per_payload_byte={}, runtime_quiet_queries/frame={}",
+            prepared_payload_bytes_per_frame,
+            prepared_payload_bytes_per_second,
+            prepared_instruction_share_of_measured_cpu_fast_paths,
+            old_path_instructions_per_frame,
+            old_path_instructions_per_prepared_payload_byte,
+            runtime_quiet_queries_per_frame
+        );
+
+        Some(Self {
+            verdict,
+            why,
+            prepared_payload_bytes_per_second,
+            prepared_payload_bytes_per_frame,
+            prepared_payload_runs_per_frame,
+            prepared_average_payload_bytes_per_run,
+            prepared_instruction_share_of_measured_cpu_fast_paths,
+            prepared_payload_runs_share_of_old_path_instruction_volume,
+            prepared_payload_bytes_per_1000_old_path_instructions,
+            old_path_instructions_per_prepared_payload_byte,
+            old_path_instructions_per_frame,
+            direct_safe_instructions_per_frame,
+            register_only_instructions_per_frame,
+            residual_generic_instructions_per_frame,
+            runtime_quiet_queries_per_frame,
+            exact_runtime_boundaries_per_frame,
+            prepared_payload_bytes,
+            prepared_payload_runs,
+            prepared_instruction_count,
+            old_path_instruction_count,
+            direct_safe_instruction_count,
+            register_only_instruction_count,
+            residual_generic_instruction_count,
+            runtime_quiet_query_count,
+            exact_runtime_boundary_count,
+            frame_count,
+            duration_milliseconds,
+        })
     }
 }
 
@@ -1736,6 +1867,9 @@ fn run_boot_smoke_case(
     let runtime_diagnostics = diagnostics_snapshot
         .as_ref()
         .map(|diagnostics_snapshot| BootSmokeRuntimeDiagnostics::from(diagnostics_snapshot.clone()));
+    let performance_relevance_kpis = runtime_diagnostics.as_ref().and_then(|runtime_diagnostics| {
+        BootSmokePerformanceRelevanceKpis::from_runtime_diagnostics(runtime_diagnostics, options.duration.as_millis() as u64, frame_serial_updates_observed)
+    });
     let effect_graph_refinement_projection = diagnostics_snapshot
         .as_ref()
         .and_then(|diagnostics_snapshot| session.publish_effect_graph_refinement_from_diagnostics_snapshot(diagnostics_snapshot))
@@ -1777,6 +1911,7 @@ fn run_boot_smoke_case(
         unique_frame_fingerprint_count: unique_frame_fingerprints.len(),
         unique_non_blank_frame_fingerprint_count: unique_non_blank_frame_fingerprints.len(),
         effect_graph_refinement_projection,
+        performance_relevance_kpis,
         runtime_diagnostics,
         startup_error_message: None,
         worker_error_message,
@@ -1810,6 +1945,7 @@ fn startup_error_boot_smoke_case_report(
         unique_frame_fingerprint_count: 0,
         unique_non_blank_frame_fingerprint_count: 0,
         effect_graph_refinement_projection: None,
+        performance_relevance_kpis: None,
         runtime_diagnostics: None,
         startup_error_message: Some(startup_error_message),
         worker_error_message: None,
@@ -2068,6 +2204,78 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
         if !runtime_diagnostics.arm7tdmi_performance_counters_enabled {
             println!("  perf: public diagnostics disabled for this step collection");
             return;
+        }
+
+        if let Some(kpis) = &case_report.performance_relevance_kpis {
+            println!("  perf_relevance:");
+            println!("    verdict: {}", kpis.verdict);
+            println!("    why: {}", kpis.why);
+            println!(
+                "    prepared_payload: {}B/s, {}B/frame, {}runs/frame, avg={}B/run",
+                kpis.prepared_payload_bytes_per_second,
+                kpis.prepared_payload_bytes_per_frame,
+                kpis.prepared_payload_runs_per_frame,
+                kpis.prepared_average_payload_bytes_per_run,
+            );
+            println!(
+                "    relevance_ratios: prepared_instr_share={}, payload_runs_vs_old_path_instr={}, payload_bytes_per_1000_old_path_instr={}, old_path_instr_per_payload_byte={}",
+                kpis.prepared_instruction_share_of_measured_cpu_fast_paths,
+                kpis.prepared_payload_runs_share_of_old_path_instruction_volume,
+                kpis.prepared_payload_bytes_per_1000_old_path_instructions,
+                kpis.old_path_instructions_per_prepared_payload_byte,
+            );
+            println!(
+                "    old_path: {}instr/frame total, {}register_only/frame, {}direct_safe/frame, {}residual_generic/frame",
+                kpis.old_path_instructions_per_frame,
+                kpis.register_only_instructions_per_frame,
+                kpis.direct_safe_instructions_per_frame,
+                kpis.residual_generic_instructions_per_frame,
+            );
+            println!(
+                "    runtime_tax: {}quiet_queries/frame, {}exact_runtime_boundaries/frame",
+                kpis.runtime_quiet_queries_per_frame, kpis.exact_runtime_boundaries_per_frame,
+            );
+            println!("    copy_paste_begin");
+            println!("PERF_RELEVANCE verdict={}", kpis.verdict);
+            println!("PERF_RELEVANCE why={}", kpis.why);
+            println!(
+                "PERF_RELEVANCE prepared_payload bytes_per_second={} bytes_per_frame={} runs_per_frame={} average_bytes_per_run={}",
+                kpis.prepared_payload_bytes_per_second,
+                kpis.prepared_payload_bytes_per_frame,
+                kpis.prepared_payload_runs_per_frame,
+                kpis.prepared_average_payload_bytes_per_run,
+            );
+            println!(
+                "PERF_RELEVANCE ratios prepared_instruction_share={} payload_runs_vs_old_path_instruction_volume={} payload_bytes_per_1000_old_path_instructions={} old_path_instructions_per_prepared_payload_byte={}",
+                kpis.prepared_instruction_share_of_measured_cpu_fast_paths,
+                kpis.prepared_payload_runs_share_of_old_path_instruction_volume,
+                kpis.prepared_payload_bytes_per_1000_old_path_instructions,
+                kpis.old_path_instructions_per_prepared_payload_byte,
+            );
+            println!(
+                "PERF_RELEVANCE old_path instructions_per_frame={} register_only_per_frame={} direct_safe_per_frame={} residual_generic_per_frame={}",
+                kpis.old_path_instructions_per_frame,
+                kpis.register_only_instructions_per_frame,
+                kpis.direct_safe_instructions_per_frame,
+                kpis.residual_generic_instructions_per_frame,
+            );
+            println!(
+                "PERF_RELEVANCE runtime_tax quiet_queries_per_frame={} exact_runtime_boundaries_per_frame={}",
+                kpis.runtime_quiet_queries_per_frame, kpis.exact_runtime_boundaries_per_frame,
+            );
+            println!("    copy_paste_end");
+            println!(
+                "    copy_paste: verdict={} why=\"{}\" prepared_payload={}B/s,{}B/frame prepared_instr_share={} old_path_instr_per_payload_byte={} old_path_instr_frame={} runtime_tax_frame=quiet:{},exact:{}",
+                kpis.verdict,
+                kpis.why,
+                kpis.prepared_payload_bytes_per_second,
+                kpis.prepared_payload_bytes_per_frame,
+                kpis.prepared_instruction_share_of_measured_cpu_fast_paths,
+                kpis.old_path_instructions_per_prepared_payload_byte,
+                kpis.old_path_instructions_per_frame,
+                kpis.runtime_quiet_queries_per_frame,
+                kpis.exact_runtime_boundaries_per_frame,
+            );
         }
 
         let prepared_one_to_one_run_count = named_counter_count(
@@ -2724,10 +2932,10 @@ mod tests {
     use crate::boot_smoke_frame_analysis::BootSmokeFrameFingerprint;
 
     use super::{
-        BootSmokeNamedCounter, BootSmokeOptions, BootSmokeRuntimeDiagnostics, BootSmokeScenario, BootSmokeStatus, BootSmokeStepCollection,
-        DEFAULT_BOOT_SMOKE_GBA_COUNT, DEFAULT_TAP_PRESS_MILLISECONDS, DEFAULT_TAP_RELEASE_MILLISECONDS, GBA_RAW_WHITE_COLOR, apply_boot_smoke_rom_sampling,
-        classify_boot_smoke_quiet_failure_bucket, classify_boot_smoke_status, format_decimal_ratio, format_percentage, named_counter_count,
-        parse_boot_smoke_options, top_named_counter_summary,
+        BootSmokeNamedCounter, BootSmokeOptions, BootSmokePerformanceRelevanceKpis, BootSmokeRuntimeDiagnostics, BootSmokeScenario, BootSmokeStatus,
+        BootSmokeStepCollection, DEFAULT_BOOT_SMOKE_GBA_COUNT, DEFAULT_TAP_PRESS_MILLISECONDS, DEFAULT_TAP_RELEASE_MILLISECONDS, GBA_RAW_WHITE_COLOR,
+        apply_boot_smoke_rom_sampling, classify_boot_smoke_quiet_failure_bucket, classify_boot_smoke_status, format_decimal_ratio, format_percentage,
+        named_counter_count, parse_boot_smoke_options, top_named_counter_summary,
     };
     use emulation_gba_input::GbaKey;
     use std::{path::PathBuf, time::Duration};
@@ -2983,6 +3191,36 @@ mod tests {
     fn format_percentage_reports_two_decimal_places() {
         assert_eq!(format_percentage(6183075, 8790596), "70.33%");
         assert_eq!(format_percentage(0, 0), "0.00%");
+    }
+
+    #[test]
+    fn performance_relevance_kpis_call_out_noise_payload() {
+        let runtime_diagnostics = BootSmokeRuntimeDiagnostics {
+            arm7tdmi_performance_counters_enabled: true,
+            arm7tdmi_prepared_effect_block_payload_transfer_byte_count: 194,
+            arm7tdmi_prepared_effect_block_payload_execution_count: 94,
+            arm7tdmi_prepared_effect_block_entry_execution_instruction_count: 19_733,
+            arm7tdmi_direct_safe_memory_plan_instruction_count: 587_589,
+            arm7tdmi_register_only_cached_instruction_count: 1_367_698,
+            arm7tdmi_generic_cached_dispatch_instruction_count: 1_854,
+            arm7tdmi_active_block_tail_generic_instruction_count: 3_699,
+            arm7tdmi_runtime_safe_active_block_tail_generic_instruction_count: 2,
+            arm7tdmi_runtime_quiet_window_query_count: 610_288,
+            arm7tdmi_exact_runtime_boundary_cycle_count: 263_351,
+            ..Default::default()
+        };
+
+        let kpis = BootSmokePerformanceRelevanceKpis::from_runtime_diagnostics(&runtime_diagnostics, 3_000, 151)
+            .expect("performance counters should produce relevance kpis");
+
+        assert_eq!(kpis.verdict, "prepared_effect_payload_is_noise");
+        assert_eq!(kpis.prepared_payload_bytes_per_second, "64.66");
+        assert_eq!(kpis.prepared_payload_bytes_per_frame, "1.28");
+        assert_eq!(kpis.prepared_payload_runs_per_frame, "0.62");
+        assert_eq!(kpis.prepared_instruction_share_of_measured_cpu_fast_paths, "0.99%");
+        assert_eq!(kpis.old_path_instructions_per_prepared_payload_byte, "10107.43");
+        assert_eq!(kpis.old_path_instructions_per_frame, "12985.70");
+        assert_eq!(kpis.runtime_quiet_queries_per_frame, "4041.64");
     }
 
     #[test]
