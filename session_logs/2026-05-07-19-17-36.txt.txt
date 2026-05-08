@@ -1,0 +1,41 @@
+Session: 2026-05-07 19:17:36
+
+Goal
+- Promote the useful KPI signal to the top of the boot-smoke performance output.
+- Keep supporting counters, but order the output around owner decision value instead of raw subsystem order.
+
+Changes
+- Added a first `perf: headline` line for performance-counter boot smokes.
+- The headline explicitly says `speedup=not_measured_yet` so dispatch compression is not mistaken for wall-clock speedup.
+- Promoted the most useful current proxy metrics:
+  - dispatches avoided by prepared/effect blocks.
+  - residual scalar dispatch count.
+  - avoided-vs-residual scalar ratio.
+  - prepared dispatch reduction.
+  - prepared-vs-generic instruction mix.
+  - direct-safe instruction count.
+  - bulk executor bytes.
+  - prepared fallback rate.
+- Moved prepared run-shape detail directly under the headline and left runtime/effect-graph/cache counters as supporting detail.
+
+Measurement
+- Brother Bear / Lion King idle 8s headline now starts with:
+  - `speedup=not_measured_yet`
+  - `dispatch_avoided=5854945`
+  - `residual_scalar_dispatch=8605`
+  - `avoided_vs_residual=680.41`
+  - `prepared_dispatch_reduction=87.45%`
+  - `prepared_vs_generic_instr=99.87%`
+  - `direct_safe_instr=8362342`
+  - `bulk_executor_bytes=4`
+  - `prepared_fallback_rate=0.00%`
+
+Interpretation
+- This makes the current state much clearer: we have strong dispatch compression and almost no prepared fallback, but no real speedup metric yet.
+- The next meaningful metric should be a forced-scalar A/B mode that can report wall-clock speedup directly.
+
+Verification
+- `cargo test -p app-headless format_percentage_reports_two_decimal_places`
+- `cargo test -p app-headless parse_boot_smoke_options_accepts_performance_counter_step_collection`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --duration-seconds 8 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-2-games-brother-bear-lion-king-headline-kpis-2026-05-08.json"`
+- `cargo test --workspace`
