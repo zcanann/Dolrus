@@ -1,0 +1,33 @@
+Request:
+- Stop reporting startup/load time as a meaningful GBA performance metric.
+- Keep working toward runtime prepared-effect-block wins, checkpoint useful results, and avoid celebrating counters that do not explain speed.
+
+Changes:
+- Removed `session_load_milliseconds` from `BootSmokeCaseReport`, including JSON output, startup-error report construction, and the console status line.
+- Updated the active GBA performance plan measurement rules to explicitly exclude startup/load time as a KPI. Pre-`T=0` work is allowed to be expensive when it buys simpler foreground execution.
+- Added a current checkpoint noting that the copy/paste `perf_relevance` block is now the primary answer for runtime speed relevance.
+
+Smoke / metrics:
+- `captures/gba-boot-smoke-mario-luigi-no-load-ms-performance-relevance-2026-05-08.json`
+  - `VisibleProgress`
+  - Console headline no longer includes `load_ms`.
+  - `perf_relevance verdict=prepared_effects_not_performance_relevant`
+  - `prepared_payload=558.69B/frame`, `29610.66B/s`
+  - `prepared_instr_share=1.08%`
+  - `old_path_instr/frame=12652.95`
+  - `runtime_quiet_queries/frame=3978.35`
+
+Rejected experiment:
+- Tried importing every profitable analyzed block-transfer instruction inside block-memory candidate summaries instead of only the first one.
+- Full import raised one-GBA prepared payload to `120592` bytes / `7163` runs, but four-GBA live dropped to `120` then `133` frames in reruns.
+- Tightening extra rows to fatter transfers gave up payload (`87596` bytes) and still did not change the relevance verdict.
+- Backed the experiment out; near-minimum prepared rows are not the next speed win.
+
+Verification:
+- `cargo test -p runtime-gba-session startup_analysis_imports_static_prepared_block_memory_entries -- --nocapture`
+- `cargo test -p emulation-common-effect-graph --lib -- --nocapture`
+- `cargo test -p app-headless boot_smoke_command -- --nocapture`
+- `cargo test --workspace`
+
+Next:
+- Attack the old-path/runtime-boundary volume directly. Current smoke still says the emulator is dominated by `~12.6k` old-path instructions/frame and `~4.0k` quiet-window queries/frame, so the next kept change should reduce those ratios rather than merely add more tiny prepared payload rows.
