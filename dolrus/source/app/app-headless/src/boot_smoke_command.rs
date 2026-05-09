@@ -378,6 +378,9 @@ pub struct BootSmokeRuntimeDiagnostics {
     arm7tdmi_standard_direct_safe_preproved_memory_tail_hit_count: u64,
     arm7tdmi_standard_direct_safe_preproved_memory_tail_instruction_count: u64,
     arm7tdmi_standard_direct_safe_preproved_memory_tail_max_instruction_count: u64,
+    arm7tdmi_prepared_static_runtime_batch_flush_count: u64,
+    arm7tdmi_prepared_static_runtime_batch_cycle_count: u64,
+    arm7tdmi_prepared_static_runtime_batch_max_cycle_count: u64,
     arm7tdmi_runtime_quiet_window_query_count: u64,
     arm7tdmi_proven_eventless_runtime_flush_count: u64,
     arm7tdmi_proven_exact_boundary_runtime_flush_count: u64,
@@ -1006,6 +1009,9 @@ impl BootSmokeRuntimeDiagnostics {
                 .standard_direct_safe_preproved_memory_tail_instruction_count(),
             arm7tdmi_standard_direct_safe_preproved_memory_tail_max_instruction_count: arm7tdmi_performance_counters
                 .standard_direct_safe_preproved_memory_tail_max_instruction_count(),
+            arm7tdmi_prepared_static_runtime_batch_flush_count: arm7tdmi_performance_counters.prepared_static_runtime_batch_flush_count(),
+            arm7tdmi_prepared_static_runtime_batch_cycle_count: arm7tdmi_performance_counters.prepared_static_runtime_batch_cycle_count(),
+            arm7tdmi_prepared_static_runtime_batch_max_cycle_count: arm7tdmi_performance_counters.prepared_static_runtime_batch_max_cycle_count(),
             arm7tdmi_runtime_quiet_window_query_count: arm7tdmi_performance_counters.runtime_quiet_window_query_count(),
             arm7tdmi_proven_eventless_runtime_flush_count: arm7tdmi_performance_counters.proven_eventless_runtime_flush_count(),
             arm7tdmi_proven_exact_boundary_runtime_flush_count: arm7tdmi_performance_counters.proven_exact_boundary_runtime_flush_count(),
@@ -2356,7 +2362,7 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             ),
         );
         println!(
-            "  perf: effect_block_kpis payload_bytes={} payload_runs={} payload_max_bytes={} table_init={}/{} fill={}/{} copy={}/{} block={}/{} prepared_instr={} prepared_runs={} useful_runs={}/{} one_to_one_runs={} run_lengths=[{}] class_runs=[{}] class_instr=[{}]",
+            "  perf: effect_block_kpis payload_bytes={} payload_runs={} payload_max_bytes={} table_init={}/{} fill={}/{} copy={}/{} block={}/{} prepared_instr={} prepared_runs={} prepared_runtime_batches={}/{}/max{} useful_runs={}/{} one_to_one_runs={} run_lengths=[{}] class_runs=[{}] class_instr=[{}]",
             runtime_diagnostics.arm7tdmi_prepared_effect_block_payload_transfer_byte_count,
             runtime_diagnostics.arm7tdmi_prepared_effect_block_payload_execution_count,
             runtime_diagnostics.arm7tdmi_prepared_effect_block_payload_max_transfer_byte_count,
@@ -2370,6 +2376,9 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             runtime_diagnostics.arm7tdmi_prepared_effect_block_payload_block_transfer_count,
             runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_execution_instruction_count,
             runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_execution_count,
+            runtime_diagnostics.arm7tdmi_prepared_static_runtime_batch_cycle_count,
+            runtime_diagnostics.arm7tdmi_prepared_static_runtime_batch_flush_count,
+            runtime_diagnostics.arm7tdmi_prepared_static_runtime_batch_max_cycle_count,
             runtime_diagnostics
                 .arm7tdmi_prepared_effect_block_entry_execution_count
                 .saturating_sub(prepared_one_to_one_run_count),

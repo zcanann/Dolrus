@@ -1,0 +1,21 @@
+Session: 2026-05-09 14:57:13
+
+Focus
+- Continued long-view ARM executable effect-block work by closing the visibility loop for prepared-static runtime-window batching.
+- The prior checkpoint added batching so adjacent prepared static entries can share one proven quiet runtime window; this checkpoint makes boot-smoke KPIs report whether those batches are happening.
+
+Changes
+- Added prepared-static runtime batch counters to `BootSmokeRuntimeDiagnostics`.
+- Mapped the new counters from `RuntimeGbaLinkedSessionDiagnosticsSnapshot`.
+- Extended the `perf: effect_block_kpis` smoke line with `prepared_runtime_batches=<cycles>/<flushes>/max<cycles>`.
+
+Validation
+- `cargo test -p app-headless boot_smoke_command::tests::performance_relevance_kpis_call_out_noise_payload -- --nocapture`
+- `cargo test -p emulation-gba-machine step_reuses_eventless_runtime_proof_across_adjacent_prepared_entries -- --nocapture`
+- `cargo test --workspace`
+
+Result
+- Prepared-static runtime batching is now both executed and visible in the smoke KPI path, so future Mario & Luigi smoke runs can distinguish "prepared count went up" from "prepared blocks actually amortized runtime-service work".
+
+Next
+- Continue pushing prepared execution toward larger old-path displacement: broaden prepared static imports where existing effect-block facts are already available, and keep removing runtime planning from hot execution when a ROM region was already proven/prepared.
