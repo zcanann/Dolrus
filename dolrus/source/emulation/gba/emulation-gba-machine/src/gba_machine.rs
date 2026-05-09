@@ -37,6 +37,7 @@ mod arm7tdmi_prepared_block_memory_layout;
 mod arm7tdmi_prepared_bulk_active_tail_backend;
 mod arm7tdmi_prepared_bulk_execution;
 mod arm7tdmi_prepared_bulk_runtime_contract;
+mod arm7tdmi_prepared_bulk_static_backend;
 mod arm7tdmi_prepared_dense_memory_backend;
 mod arm7tdmi_prepared_direct_memory_backend;
 mod arm7tdmi_prepared_effect_entry_backend;

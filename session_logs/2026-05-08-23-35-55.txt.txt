@@ -1,0 +1,23 @@
+Session log: 2026-05-08 23:35:55
+
+Focus:
+- Continue untangling prepared bulk execution into named backend homes.
+
+Changes:
+- Added `arm7tdmi_prepared_bulk_static_backend.rs` for static prepared bulk fill/copy entry execution.
+- Moved static bulk fill/copy dispatch, timing, serial commit, PC advancement, and payload accounting out of `arm7tdmi_prepared_dense_memory_backend.rs`.
+- Left `arm7tdmi_prepared_dense_memory_backend.rs` focused on table-init dense memory execution.
+- Registered the new backend module in `gba_machine.rs`.
+- Updated the active GBA performance architecture checkpoint.
+
+Result:
+- No behavior change intended.
+- Static and active-tail prepared bulk fill/copy execution now have separate named backend homes while sharing prepared bulk execution contracts and the serial bulk commit bridge.
+- This keeps moving toward prepared-owned effect execution and away from stale dense/backend catch-all ownership.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_dense_memory_entry_executes_imported_bulk_fill_plan`
+- `cargo test -p emulation-gba-machine prepared_dense_memory_entry_executes_imported_bulk_copy_plan`
+- `cargo test -p emulation-gba-machine prepared_bulk`
+- `cargo test --workspace`
