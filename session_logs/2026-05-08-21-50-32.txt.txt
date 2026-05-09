@@ -1,0 +1,18 @@
+Session log: 2026-05-08 21:50:32
+
+Focus:
+- Continue migrating prepared static memory backends onto the prepared static entry contract.
+
+Changes:
+- Routed ARM block transfer, Thumb load-multiple, and Thumb store-multiple prepared static entry backends through `GbaMachineArm7tdmiPreparedStaticEntryContract`.
+- Replaced raw source/mode/cycle/op-count/static-exit parameter passing with contract-owned validation, per-op source/timing lookup, static-exit validation, and run-step construction.
+- Updated architecture notes to mark block memory as migrated; remaining prepared static contract targets are table-init and static bulk.
+
+Result:
+- No behavior change intended.
+- Prepared block-memory entries now share the same prepared-owned runtime/proof surface as register and direct-memory entries.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_effect_block_entry`
+- `cargo test --workspace`
