@@ -1,7 +1,9 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
-use emulation_common_effect_graph::{EffectGraphBulkMemoryPlanKind, EffectGraphMemoryEffectLayout};
+use emulation_common_effect_graph::{
+    EffectGraphBulkMemoryPlanFootprints, EffectGraphBulkMemoryPlanKind, EffectGraphMemoryEffectLayout, EffectGraphPreparedEffectGroupMemberPayloadRef,
+};
 
 use super::GbaMachine;
 use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
@@ -13,6 +15,9 @@ use super::arm7tdmi_bulk_memory_plan_guard::GbaMachineArm7tdmiBulkMemoryPlanGuar
 use super::arm7tdmi_instruction_addressing::{
     advance_program_counter_for_sequential_execution, static_instruction_address_for_op, static_instruction_fetch_timing_plan,
 };
+use super::arm7tdmi_prepared_effect_group_payload::GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload;
+use super::arm7tdmi_prepared_effect_group_serial_build_plan::GbaMachineArm7tdmiPreparedEffectGroupSerialBuildPlan;
+use super::arm7tdmi_prepared_effect_group_serial_executor::GbaMachineArm7tdmiPreparedEffectGroupSerialExecutor;
 use super::arm7tdmi_timing::{
     GbaMachineArm7tdmiFetchKind, direct_safe_load_materialized_instruction_timing_outcome, direct_safe_store_materialized_instruction_timing_outcome,
 };
@@ -484,6 +489,33 @@ impl GbaMachine {
         )))
     }
 
+    fn execute_prepared_bulk_active_tail_serial_memory_commit(
+        &mut self,
+        member_payload_ref: EffectGraphPreparedEffectGroupMemberPayloadRef,
+        executable_payload: GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload,
+        footprints: EffectGraphBulkMemoryPlanFootprints,
+    ) -> Result<(), DolrusError> {
+        let mut serial_build_plan = GbaMachineArm7tdmiPreparedEffectGroupSerialBuildPlan::default();
+        let append_outcome = serial_build_plan.append_serial_member(member_payload_ref, executable_payload, &footprints.footprints());
+        if append_outcome.is_rejected() {
+            return Err(DolrusError::new(format!(
+                "gba machine prepared bulk active-tail serial commit rejected its single member group: {:?}",
+                append_outcome.kind()
+            )));
+        }
+        let serial_bulk_execution_plan = GbaMachineArm7tdmiPreparedEffectGroupSerialExecutor::try_build_bulk_execution_plan(serial_build_plan.serial_handoff())
+            .ok_or_else(|| DolrusError::new("gba machine prepared bulk active-tail serial commit failed to build a bulk execution plan"))?;
+        let execution_outcome = self.execute_prepared_effect_group_serial_bulk_memory_plan(serial_bulk_execution_plan, true)?;
+        if execution_outcome.is_rejected() {
+            return Err(DolrusError::new(format!(
+                "gba machine prepared bulk active-tail serial commit rejected execution: {:?}",
+                execution_outcome.reject_reason()
+            )));
+        }
+
+        Ok(())
+    }
+
     pub(super) fn try_execute_prepared_bulk_fill_active_block_tail_run(
         &mut self,
         run_contract: GbaMachineArm7tdmiPreparedBulkFillRunContract,
@@ -566,13 +598,25 @@ impl GbaMachine {
             return Ok(None);
         };
 
-        self.execute_prepared_bulk_fill_memory_commit(prepared_fill)?;
+        let serial_commit_invalidated_destination_range = if prepared_fill.vector_lane_plan().is_noop() {
+            self.execute_prepared_bulk_active_tail_serial_memory_commit(
+                EffectGraphPreparedEffectGroupMemberPayloadRef::bulk_memory(u64::from(first_tail_cursor.instruction_address()), consumed_op_count),
+                prepared_fill.lowered_effect_group_payload(first_tail_cursor.instruction_address()),
+                prepared_fill.footprints(),
+            )?;
+            true
+        } else {
+            self.execute_prepared_bulk_fill_memory_commit(prepared_fill)?;
+            false
+        };
         for transfer_index in 0..executed_instruction_count {
             let data_address = prepared_fill
                 .destination_start_address()
                 .checked_add(transfer_index.saturating_mul(access_byte_width))
                 .ok_or_else(|| DolrusError::new("gba machine prepared bulk fill data address overflowed during invalidation"))?;
-            self.invalidate_arm7tdmi_decode_cache_for_work_ram_write(data_address, prepared_fill.access_width());
+            if !serial_commit_invalidated_destination_range {
+                self.invalidate_arm7tdmi_decode_cache_for_work_ram_write(data_address, prepared_fill.access_width());
+            }
             advance_program_counter_for_sequential_execution(&mut self.arm7tdmi_register_file, first_tail_cursor.execution_mode())?;
         }
         self.arm7tdmi_game_pak_prefetch_state = game_pak_prefetch_state;
@@ -736,13 +780,25 @@ impl GbaMachine {
             .memory_map
             .load(final_source_address, prepared_copy.access_width())?;
 
-        self.execute_prepared_bulk_copy_memory_commit(prepared_copy)?;
+        let serial_commit_invalidated_destination_range = if prepared_copy.vector_lane_plan().is_noop() {
+            self.execute_prepared_bulk_active_tail_serial_memory_commit(
+                EffectGraphPreparedEffectGroupMemberPayloadRef::bulk_memory(u64::from(first_tail_cursor.instruction_address()), consumed_op_count),
+                prepared_copy.lowered_effect_group_payload(first_tail_cursor.instruction_address()),
+                prepared_copy.footprints(),
+            )?;
+            true
+        } else {
+            self.execute_prepared_bulk_copy_memory_commit(prepared_copy)?;
+            false
+        };
         for transfer_index in 0..prepared_copy.transfer_count() {
             let destination_address = prepared_copy
                 .destination_start_address()
                 .checked_add(transfer_index.saturating_mul(access_byte_width))
                 .ok_or_else(|| DolrusError::new("gba machine prepared bulk copy destination address overflowed during invalidation"))?;
-            self.invalidate_arm7tdmi_decode_cache_for_work_ram_write(destination_address, prepared_copy.access_width());
+            if !serial_commit_invalidated_destination_range {
+                self.invalidate_arm7tdmi_decode_cache_for_work_ram_write(destination_address, prepared_copy.access_width());
+            }
         }
         self.arm7tdmi_register_file
             .write_register(usize::from(prepared_copy.data_register_index()), final_data_value)?;

@@ -1,0 +1,15 @@
+Session focus:
+- Started moving real active-tail bulk memory mutation onto the serial bulk executor path.
+
+Changes:
+- Added an active-tail serial memory commit bridge in the prepared dense-memory backend.
+- Routed no-vector prepared bulk fill/copy active-tail runs through `execute_prepared_effect_group_serial_bulk_memory_plan(..., true)` for direct-safe memory writes.
+- Kept the old dense backend responsible for timing, PC advancement, prefetch state, and copy result register writeback while the serial executor owns the memory commit and destination invalidation.
+- Left vector-lane candidates on the old path for now so this migration changes only the narrow scalar/direct-safe commit shape.
+
+Verification:
+- cargo test -p emulation-gba-machine prepared_bulk
+- cargo test --workspace
+
+Next useful work:
+- Add commit attempt/completed/rejected counters for the active-tail serial commit bridge, then consider moving vector-lane/direct memcpy selection behind the serial executor instead of the old dense-memory commit helpers.
