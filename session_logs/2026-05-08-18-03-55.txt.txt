@@ -1,0 +1,19 @@
+Session: 2026-05-08 18:03:55
+
+Focus:
+- Continued prepared effect group executor work by turning executable serial bulk-memory handoffs into an explicit staged execution plan object.
+
+Changes:
+- Added GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionPlan, populated from serial handoff sidecar payloads only after the serial decision proves every member is executable bulk memory.
+- Updated performance counters to count staged serial bulk execution plans, planned members, source instructions, and transfer bytes.
+- Surfaced staged serial bulk plan totals in pp-headless diagnostics as serial_bulk_plan={}/{}/bytes:{}/source_instr:{}.
+- Extended tests to prove the plan preserves the expected member count, source instruction count, and transfer byte total.
+
+Verification:
+- cargo test -p emulation-gba-machine serial_handoff
+- cargo test -p emulation-gba-machine bulk_memory_group_serial_handoffs_record_completed_group_shape
+- cargo test -p app-headless --no-run
+- cargo test --workspace
+
+Next:
+- Keep separating the serial prepared-effect pipeline into named responsibilities so future work can replace dry-run diagnostics with a real bulk executor without pushing more logic into the ARM7TDMI monolith.

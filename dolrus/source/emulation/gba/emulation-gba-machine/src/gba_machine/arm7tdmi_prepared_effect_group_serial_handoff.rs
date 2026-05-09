@@ -66,6 +66,14 @@ pub(crate) struct GbaMachineArm7tdmiPreparedEffectGroupSerialDecision {
     summary: GbaMachineArm7tdmiPreparedEffectGroupSerialDispatchSummary,
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionPlan {
+    member_count: u8,
+    source_instruction_count: u32,
+    transfer_byte_count: u64,
+    member_payloads: [GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload; EFFECT_GRAPH_PREPARED_EFFECT_GROUP_MEMBER_CAPACITY],
+}
+
 pub(crate) struct GbaMachineArm7tdmiPreparedEffectGroupSerialExecutor;
 
 impl GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload {
@@ -245,9 +253,48 @@ impl GbaMachineArm7tdmiPreparedEffectGroupSerialDecision {
     }
 }
 
+impl GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionPlan {
+    pub(crate) const fn member_count(self) -> u8 {
+        self.member_count
+    }
+
+    pub(crate) const fn source_instruction_count(self) -> u32 {
+        self.source_instruction_count
+    }
+
+    pub(crate) const fn transfer_byte_count(self) -> u64 {
+        self.transfer_byte_count
+    }
+}
+
 impl GbaMachineArm7tdmiPreparedEffectGroupSerialExecutor {
     pub(crate) fn decide_handoff(handoff: GbaMachineArm7tdmiPreparedEffectGroupSerialHandoff) -> GbaMachineArm7tdmiPreparedEffectGroupSerialDecision {
         GbaMachineArm7tdmiPreparedEffectGroupSerialDecision::from_summary(Self::summarize_handoff(handoff))
+    }
+
+    pub(crate) fn try_build_bulk_execution_plan(
+        handoff: GbaMachineArm7tdmiPreparedEffectGroupSerialHandoff
+    ) -> Option<GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionPlan> {
+        let decision = Self::decide_handoff(handoff);
+        if !decision.can_execute_bulk_memory() {
+            return None;
+        }
+
+        let summary = decision.summary();
+        let mut plan = GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionPlan {
+            member_count: summary.member_count(),
+            source_instruction_count: summary.source_instruction_count(),
+            transfer_byte_count: summary.bulk_memory_transfer_byte_count(),
+            ..GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionPlan::default()
+        };
+        for member_ordinal in 0..usize::from(summary.member_count()) {
+            let GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload::BulkMemory(payload) = handoff.executable_payload(member_ordinal) else {
+                return None;
+            };
+            plan.member_payloads[member_ordinal] = payload;
+        }
+
+        Some(plan)
     }
 
     pub(crate) fn summarize_handoff(handoff: GbaMachineArm7tdmiPreparedEffectGroupSerialHandoff) -> GbaMachineArm7tdmiPreparedEffectGroupSerialDispatchSummary {
@@ -379,6 +426,8 @@ mod tests {
         let handoff = group.serial_handoff();
         let summary = GbaMachineArm7tdmiPreparedEffectGroupSerialExecutor::summarize_handoff(handoff);
         let decision = GbaMachineArm7tdmiPreparedEffectGroupSerialExecutor::decide_handoff(handoff);
+        let bulk_execution_plan =
+            GbaMachineArm7tdmiPreparedEffectGroupSerialExecutor::try_build_bulk_execution_plan(handoff).expect("expected executable bulk memory handoff");
 
         assert_eq!(summary.member_count(), 2);
         assert_eq!(summary.source_instruction_count(), 7);
@@ -393,5 +442,8 @@ mod tests {
         assert_eq!(decision.kind(), GbaMachineArm7tdmiPreparedEffectGroupSerialDecisionKind::ExecutableBulkMemory);
         assert!(decision.can_execute_bulk_memory());
         assert_eq!(decision.summary(), summary);
+        assert_eq!(bulk_execution_plan.member_count(), 2);
+        assert_eq!(bulk_execution_plan.source_instruction_count(), 7);
+        assert_eq!(bulk_execution_plan.transfer_byte_count(), 28);
     }
 }
