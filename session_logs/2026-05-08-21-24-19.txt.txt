@@ -1,0 +1,18 @@
+Session log: 2026-05-08 21:24:19
+
+Focus:
+- Continue structural debt paydown around prepared bulk execution and its active-tail bridge.
+
+Changes:
+- Moved `GbaMachineArm7tdmiPreparedBulkRuntimeContract` out of `arm7tdmi_bulk_memory_plan_execution.rs` into `arm7tdmi_prepared_bulk_runtime_contract.rs`.
+- Left bulk memory plan execution focused on prepared fill/copy shapes, guard results, and plan lowering.
+- Updated architecture notes to name the dedicated runtime-contract module as the current home for the remaining active-tail cursor bridge.
+
+Result:
+- No behavior change intended.
+- The old active-tail cursor dependency is boxed into a clearer prepared-owned module, making the next timing/proof extraction easier to reason about.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_bulk`
+- `cargo test --workspace`
