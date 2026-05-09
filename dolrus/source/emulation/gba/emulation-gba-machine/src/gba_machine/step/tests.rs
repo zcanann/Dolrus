@@ -437,11 +437,13 @@ fn prepared_block_memory_entry_accepts_single_memory_effects() {
     rom_bytes[4..6].copy_from_slice(&0xE7FEu16.to_le_bytes());
     let mut machine = GbaMachine::new().unwrap();
     machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
-    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new(
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_kind(
         ENTRY_ADDRESS,
         ArmExecutionMode::Thumb,
+        GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
         2,
     )]);
+    machine.set_execution_diagnostics_enabled(false);
     initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
     machine
         .with_arm7tdmi_register_file_mut(|register_file| {
@@ -458,7 +460,7 @@ fn prepared_block_memory_entry_accepts_single_memory_effects() {
             ENTRY_ADDRESS,
             ArmExecutionMode::Thumb,
             64,
-            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
             2,
             ENTRY_ADDRESS + 8,
         )
@@ -1410,6 +1412,16 @@ fn prepared_block_memory_entry_accepts_hot_thumb_load_multiple_shape() {
     rom_bytes[2..4].copy_from_slice(&0xE7FEu16.to_le_bytes());
     let mut machine = GbaMachine::new().unwrap();
     machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
+            1,
+            EffectGraphMemoryEffectLayout::block_memory_with_kind(EffectGraphMemoryEffectKind::BlockRead, 3, 1, 0, 4, 1),
+        ),
+    ]);
+    machine.set_execution_diagnostics_enabled(false);
     write_word(&mut machine, LOAD_ADDRESS, 0x1122_3344);
     initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
     machine

@@ -1,0 +1,51 @@
+Session: 2026-05-09 10:51
+
+Goal
+- Continue the ARM-to-executable-effect-block runtime-speed push.
+- Remove foreground planning/fallback work that made "prepared" execution still pay instruction-by-instruction taxes.
+
+What changed
+- Removed the active-tail diagnostic-only prepared bulk-memory group plan from foreground runtime execution.
+  - The active-tail loop no longer constructs `GbaMachineArm7tdmiPreparedEffectGroupSerialBuildPlan`.
+  - It no longer lowers already-executed prepared bulk members into diagnostic payloads.
+  - It no longer builds/validates a serial bulk memory plan after the individual prepared bulk operations have already committed.
+- Removed the static block-memory cached fallback runner.
+  - Static block/direct/dense/bulk/table prepared backends now either execute real prepared work or decline cheaply.
+  - Unsupported prepared block-memory misses record an unsupported fallback reason and return to normal execution instead of stepping cached decoded instructions under the prepared-entry class.
+- Allowed single-op DirectMemory imports to build real prepared direct-memory payloads.
+- Updated stale focused tests that were only passing through diagnostics-enabled cached fallback so they now use real DirectMemory payloads or real block-memory layouts.
+- Noted the checkpoint in `docs/architecture/plans/gba-performance-next-architecture-wins.md`.
+
+Verification
+- Targeted tests:
+  - `cargo test -p emulation-gba-machine prepared_effect_block_entry_returns_partial_run_on_mid_block_unsupported_instruction -- --nocapture`
+  - `cargo test -p emulation-gba-machine prepared_direct_memory_payload_accepts_full_mask_width_memory_runs -- --nocapture`
+  - `cargo test -p emulation-gba-machine prepared_ -- --nocapture`
+- Full workspace:
+  - `cargo test --workspace`
+- Four-GBA Mario & Luigi performance-counter smoke:
+  - Capture: `captures/gba-boot-smoke-mario-luigi-four-gba-no-runtime-diagnostic-fallback-2026-05-09.json`
+  - Visible progress, 100 frames, first nonblank frame 1133 ms.
+  - Prepared instruction share: 68.70%.
+  - Prepared instructions: 970,919 total.
+  - Direct-memory prepared instructions: 951,283 total.
+  - Prepared max run length: 55.
+  - Old-path instructions/frame: 4,422.03.
+  - Runtime quiet queries/frame: 3,604.19.
+  - Exact runtime boundaries/frame: 1,702.05.
+  - CachedFallback prepared executions: 0.
+  - Cheap prepared fallback declines: 639 unsupported-instruction reasons.
+- Four-GBA Mario & Luigi live smoke:
+  - Capture: `captures/gba-boot-smoke-mario-luigi-four-gba-no-runtime-diagnostic-fallback-live-2026-05-09.json`
+  - Visible progress, 98 frames in 3 seconds, first nonblank frame 1109 ms.
+
+Read
+- This is a real runtime-shape win, not a tiny clever fast path. The previous checkpoint had 62.58% prepared share, 5,467.07 old-path instructions/frame, 4,201.75 quiet queries/frame, and 1,751.99 exact runtime boundaries/frame. This checkpoint moves those to 68.70%, 4,422.03, 3,604.19, and 1,702.05 respectively.
+- The profile complaint about `finalize_prepared_bulk_memory_group_diagnostic_plan` was valid: it was explicitly diagnostic-only and still executing in the foreground. It is gone from active-tail runtime.
+- The block-memory cached fallback was masking stale tests and runtime cost. Prepared block memory now means a prepared backend ran; otherwise we decline and let the normal interpreter path own the fallback.
+- Compiler warnings now call out dead serial bulk diagnostic/counter surface. That is the next controlled-burn target unless a higher-value prepared runtime-window slice becomes clearer first.
+
+Next
+- Remove or quarantine the unused serial bulk diagnostic counter methods/types that only existed for the removed foreground diagnostic plan.
+- Continue collapsing active-tail/direct-safe fallback work behind prepared-owned entries.
+- Keep pushing runtime-window consumption down with prepared blocks; quiet queries/frame are lower but still too high.

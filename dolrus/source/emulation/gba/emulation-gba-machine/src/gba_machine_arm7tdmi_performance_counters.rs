@@ -80,6 +80,7 @@ pub enum GbaMachineArm7tdmiPreparedEffectBlockFallbackReason {
     EmptyRun,
     PendingDma,
     SourceMismatch,
+    #[allow(dead_code)]
     DecodeMiss,
     UnsupportedInstruction,
 }

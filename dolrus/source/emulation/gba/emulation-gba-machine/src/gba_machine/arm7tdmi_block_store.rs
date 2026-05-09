@@ -2734,7 +2734,7 @@ impl GbaMachine {
     ) -> GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload {
         if entry_import.execution_mode() != ArmExecutionMode::Thumb
             || entry_import.kind() != GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory
-            || entry_import.op_count() <= 1
+            || entry_import.op_count() == 0
             || usize::from(entry_import.op_count()) > GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT
         {
             return GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default();

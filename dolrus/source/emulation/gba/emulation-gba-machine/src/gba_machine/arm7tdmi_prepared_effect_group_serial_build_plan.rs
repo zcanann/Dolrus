@@ -30,10 +30,6 @@ impl GbaMachineArm7tdmiPreparedEffectGroupSerialBuildPlan {
         append_outcome
     }
 
-    pub(crate) fn reset(&mut self) {
-        *self = Self::default();
-    }
-
     pub(crate) fn serial_handoff(self) -> GbaMachineArm7tdmiPreparedEffectGroupSerialHandoff {
         GbaMachineArm7tdmiPreparedEffectGroupSerialHandoff::from_snapshot_and_payloads(self.common_plan.snapshot(), self.executable_payloads)
     }
