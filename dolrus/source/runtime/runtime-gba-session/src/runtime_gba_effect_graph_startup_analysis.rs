@@ -513,6 +513,20 @@ fn static_prepared_register_entry_imports_from_reports(
         || collect_static_prepared_register_entry_imports(rom_region, thumb_report, emulation_arm_core::ArmExecutionMode::Thumb),
     );
     imports.append(&mut thumb_imports);
+    merge_static_prepared_register_entry_imports(imports)
+}
+
+fn merge_static_prepared_register_entry_imports(
+    mut imports: Vec<GbaMachineArm7tdmiPreparedRegisterEntryImport>
+) -> Vec<GbaMachineArm7tdmiPreparedRegisterEntryImport> {
+    imports.sort_by_key(|entry_import| {
+        (
+            entry_import.instruction_address(),
+            execution_mode_rank(entry_import.execution_mode()),
+            u16::MAX.saturating_sub(entry_import.op_count()),
+        )
+    });
+    imports.dedup_by(|left, right| left.instruction_address() == right.instruction_address() && left.execution_mode() == right.execution_mode());
     imports
 }
 
@@ -602,6 +616,24 @@ fn static_prepared_block_memory_entry_imports_from_reports(
         || collect_static_prepared_block_memory_entry_imports(rom_region, thumb_report, emulation_arm_core::ArmExecutionMode::Thumb),
     );
     imports.append(&mut thumb_imports);
+    merge_static_prepared_block_memory_entry_imports(imports)
+}
+
+fn merge_static_prepared_block_memory_entry_imports(
+    mut imports: Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport>
+) -> Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport> {
+    imports.sort_by_key(|entry_import| {
+        (
+            entry_import.instruction_address(),
+            execution_mode_rank(entry_import.execution_mode()),
+            prepared_memory_entry_kind_rank(entry_import.kind()),
+            u16::MAX.saturating_sub(entry_import.op_count()),
+            u64::MAX.saturating_sub(entry_import.memory_effect_layout().transfer_byte_count()),
+        )
+    });
+    imports.dedup_by(|left, right| {
+        left.instruction_address() == right.instruction_address() && left.execution_mode() == right.execution_mode() && left.kind() == right.kind()
+    });
     imports
 }
 
@@ -693,17 +725,46 @@ fn append_static_thumb_pop_program_counter_block_memory_entry_imports(
     rom_region: EffectGraphExecutableRegion<'_>,
     imports: &mut Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport>,
 ) {
+    let mut pop_imports = collect_static_thumb_pop_program_counter_block_memory_entry_imports(rom_region);
+    imports.append(&mut pop_imports);
+    *imports = merge_static_prepared_block_memory_entry_imports(std::mem::take(imports));
+}
+
+fn collect_static_thumb_pop_program_counter_block_memory_entry_imports(
+    rom_region: EffectGraphExecutableRegion<'_>
+) -> Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport> {
     let rom_bytes = rom_region.current_values();
-    let aligned_byte_count = rom_bytes.len() & !1;
-    let mut byte_offset = 0usize;
-    while byte_offset < aligned_byte_count {
+    let ranges = linear_instruction_ranges(rom_region, 2);
+    if ranges.len() >= GBA_EFFECT_GRAPH_PARALLEL_MIN_RANGES {
+        let local_imports: Vec<_> = ranges
+            .par_iter()
+            .map(|range| collect_static_thumb_pop_program_counter_block_memory_entry_imports_from_range(rom_region.base_address(), rom_bytes, *range))
+            .collect();
+        return merge_static_prepared_block_memory_entry_imports(local_imports.into_iter().flatten().collect());
+    }
+
+    let imports = ranges
+        .iter()
+        .flat_map(|range| collect_static_thumb_pop_program_counter_block_memory_entry_imports_from_range(rom_region.base_address(), rom_bytes, *range))
+        .collect();
+    merge_static_prepared_block_memory_entry_imports(imports)
+}
+
+fn collect_static_thumb_pop_program_counter_block_memory_entry_imports_from_range(
+    base_address: u64,
+    rom_bytes: &[u8],
+    range: RuntimeGbaEffectGraphAnalysisRange,
+) -> Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport> {
+    let mut imports = Vec::new();
+    let mut byte_offset = range.start_byte_offset();
+    while byte_offset.saturating_add(2) <= range.end_byte_offset() {
         let opcode = u16::from_le_bytes([rom_bytes[byte_offset], rom_bytes[byte_offset + 1]]);
-        if opcode & 0xFF00 == 0xBD00 {
-            let address = rom_region.base_address() + byte_offset as u64;
-            append_static_thumb_pop_program_counter_block_memory_entry_import(address, opcode, imports);
+        if let Some(entry_import) = static_thumb_pop_program_counter_block_memory_entry_import(base_address + byte_offset as u64, opcode) {
+            imports.push(entry_import);
         }
         byte_offset += 2;
     }
+    imports
 }
 
 fn append_static_thumb_seeded_pop_program_counter_block_memory_entry_imports(
@@ -713,41 +774,47 @@ fn append_static_thumb_seeded_pop_program_counter_block_memory_entry_imports(
 ) {
     let rom_bytes = rom_region.current_values();
     let aligned_byte_count = rom_bytes.len() & !1;
-    for seed_address in seed_addresses {
-        let Some(byte_offset) = local_offset_for_seed(rom_region, aligned_byte_count, *seed_address, 2) else {
-            continue;
-        };
-        let opcode = u16::from_le_bytes([rom_bytes[byte_offset], rom_bytes[byte_offset + 1]]);
-        if opcode & 0xFF00 == 0xBD00 {
-            append_static_thumb_pop_program_counter_block_memory_entry_import(*seed_address, opcode, imports);
+    let mut pop_imports: Vec<_> = if seed_addresses.len() >= GBA_EFFECT_GRAPH_PARALLEL_MIN_RANGES {
+        seed_addresses
+            .par_iter()
+            .filter_map(|seed_address| {
+                let byte_offset = local_offset_for_seed(rom_region, aligned_byte_count, *seed_address, 2)?;
+                let opcode = u16::from_le_bytes([rom_bytes[byte_offset], rom_bytes[byte_offset + 1]]);
+                static_thumb_pop_program_counter_block_memory_entry_import(*seed_address, opcode)
+            })
+            .collect()
+    } else {
+        let mut local_imports = Vec::with_capacity(seed_addresses.len());
+        for seed_address in seed_addresses {
+            let Some(byte_offset) = local_offset_for_seed(rom_region, aligned_byte_count, *seed_address, 2) else {
+                continue;
+            };
+            let opcode = u16::from_le_bytes([rom_bytes[byte_offset], rom_bytes[byte_offset + 1]]);
+            if let Some(entry_import) = static_thumb_pop_program_counter_block_memory_entry_import(*seed_address, opcode) {
+                local_imports.push(entry_import);
+            }
         }
-    }
+        local_imports
+    };
+    imports.append(&mut pop_imports);
+    *imports = merge_static_prepared_block_memory_entry_imports(std::mem::take(imports));
 }
 
-fn append_static_thumb_pop_program_counter_block_memory_entry_import(
+fn static_thumb_pop_program_counter_block_memory_entry_import(
     address: u64,
     opcode: u16,
-    imports: &mut Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport>,
-) {
+) -> Option<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport> {
+    if opcode & 0xFF00 != 0xBD00 {
+        return None;
+    }
     let instruction = classify_thumb_instruction(address, opcode);
     let shape = instruction.memory_operand_shape();
-    let Some(base_register_index) = shape.base_register_index() else {
-        return;
-    };
+    let base_register_index = shape.base_register_index()?;
     if !shape.is_known() {
-        return;
+        return None;
     }
-    let Ok(instruction_address) = u32::try_from(address) else {
-        return;
-    };
-    if imports.iter().any(|entry_import| {
-        entry_import.instruction_address() == instruction_address
-            && entry_import.execution_mode() == ArmExecutionMode::Thumb
-            && entry_import.kind() == EffectGraphPreparedMemoryEntryKind::BlockMemory
-    }) {
-        return;
-    }
-    imports.push(GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout(
+    let instruction_address = u32::try_from(address).ok()?;
+    Some(GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout(
         instruction_address,
         ArmExecutionMode::Thumb,
         EffectGraphPreparedMemoryEntryKind::BlockMemory,
@@ -763,7 +830,23 @@ fn append_static_thumb_pop_program_counter_block_memory_entry_import(
             shape.block_transfer_pre_indexes(),
             shape.block_transfer_writes_back(),
         ),
-    ));
+    ))
+}
+
+const fn execution_mode_rank(execution_mode: ArmExecutionMode) -> u8 {
+    match execution_mode {
+        ArmExecutionMode::Arm => 0,
+        ArmExecutionMode::Thumb => 1,
+    }
+}
+
+const fn prepared_memory_entry_kind_rank(kind: EffectGraphPreparedMemoryEntryKind) -> u8 {
+    match kind {
+        EffectGraphPreparedMemoryEntryKind::DirectMemory => 0,
+        EffectGraphPreparedMemoryEntryKind::DenseMemory => 1,
+        EffectGraphPreparedMemoryEntryKind::BlockMemory => 2,
+        EffectGraphPreparedMemoryEntryKind::None => 3,
+    }
 }
 
 fn static_prepared_memory_effect_entry_address(block: &emulation_common_effect_graph::EffectGraphBlock) -> Option<u32> {
@@ -2114,6 +2197,33 @@ mod tests {
         assert!(layout.block_transfer_increments_address());
         assert!(!layout.block_transfer_pre_indexes());
         assert!(layout.block_transfer_writes_back());
+    }
+
+    #[test]
+    fn seeded_startup_analysis_deduplicates_duplicate_pop_program_counter_imports() {
+        let mut rom_bytes = vec![0u8; 8];
+        rom_bytes[2..4].copy_from_slice(&0xBD00u16.to_le_bytes());
+
+        let analysis = build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses(
+            &rom_bytes,
+            Some(rom_bytes.len()),
+            &[],
+            &[
+                GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 2,
+                GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 2,
+            ],
+        );
+        let imports: Vec<_> = analysis
+            .static_prepared_block_memory_entry_imports()
+            .iter()
+            .filter(|entry_import| {
+                entry_import.instruction_address() == GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS as u32 + 2
+                    && entry_import.execution_mode() == ArmExecutionMode::Thumb
+                    && entry_import.kind() == EffectGraphPreparedMemoryEntryKind::BlockMemory
+            })
+            .collect();
+
+        assert_eq!(imports.len(), 1);
     }
 
     #[test]

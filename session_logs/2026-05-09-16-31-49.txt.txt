@@ -1,0 +1,26 @@
+Session: deterministic prepared import merge for parallel producers
+
+Focus:
+- Continue reshaping GBA startup prepared-effect construction around dead-simple local producers and deterministic final merge.
+
+Changes:
+- Added deterministic merge/dedup/ranking for static prepared register imports.
+  - Producers can emit local vectors independently.
+  - Final merge sorts by `{entry_pc, mode}` and keeps the largest op-count payload for duplicate register entries.
+- Added deterministic merge/dedup/ranking for static prepared block-memory imports.
+  - Merge sorts by `{entry_pc, mode, kind}` and prefers larger op-count/transfer-byte entries for duplicates.
+  - This is intentionally simple and stable so future range workers can be noisy without coordinating.
+- Converted the supplemental Thumb `POP {..., pc}` static import pass from a shared mutable duplicate-checking scan into local vector production.
+  - Full-ROM POP-PC scan now uses the same immutable range list and can run ranges in parallel.
+  - Seeded POP-PC scan can parallelize many seed addresses.
+  - Duplicate POP-PC imports are removed by the same final merge pass instead of by an O(n) check inside every candidate append.
+- Added a regression proving duplicate seeded POP-PC candidates collapse to one prepared block-memory import.
+
+Validation:
+- `cargo test -p runtime-gba-session startup_analysis -- --nocapture` passed.
+- `cargo test --workspace` passed.
+- `git diff --check` passed.
+
+Next:
+- Move more lowering work into explicit worker-output structs so facts, summaries, prepared imports, bulk-plan imports, and rejected/non-preparable range records can be merged through one boring path.
+- Avoid splitting graph blocks at range boundaries until the builder has an explicit boundary/overlap contract; correctness beats pretending the boundary is solved.
