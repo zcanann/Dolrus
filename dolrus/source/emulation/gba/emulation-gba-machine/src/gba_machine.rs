@@ -39,6 +39,7 @@ mod arm7tdmi_prepared_direct_memory_backend;
 mod arm7tdmi_prepared_effect_entry_backend;
 pub(crate) mod arm7tdmi_prepared_effect_group_payload;
 pub(crate) mod arm7tdmi_prepared_effect_group_serial_build_plan;
+pub(crate) mod arm7tdmi_prepared_effect_group_serial_bulk_execution_outcome;
 pub(crate) mod arm7tdmi_prepared_effect_group_serial_bulk_execution_plan;
 pub(crate) mod arm7tdmi_prepared_effect_group_serial_decision;
 pub(crate) mod arm7tdmi_prepared_effect_group_serial_executor;
