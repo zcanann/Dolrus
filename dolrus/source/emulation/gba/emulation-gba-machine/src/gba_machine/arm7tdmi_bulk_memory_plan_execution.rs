@@ -9,6 +9,9 @@ use emulation_gba_memory::{GbaMemoryMapDirectSafeBulkCopySurface, GbaMemoryMapDi
 use super::GbaMachine;
 use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailCursor;
 use super::arm7tdmi_bulk_memory_plan_guard::GbaMachineArm7tdmiBulkMemoryPlanGuardSnapshot;
+use super::arm7tdmi_prepared_effect_group_payload::{
+    GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload, GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload,
+};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedBulkFillExecution {
@@ -53,6 +56,20 @@ impl GbaMachineArm7tdmiPreparedBulkFillExecution {
 
     pub(super) const fn footprints(self) -> EffectGraphBulkMemoryPlanFootprints {
         self.footprints
+    }
+
+    pub(super) fn lowered_effect_group_payload(
+        self,
+        instruction_address: u32,
+    ) -> GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload {
+        GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload::bulk_memory(GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload::lowered_fill(
+            instruction_address,
+            self.transfer_byte_count().min(u64::from(u32::MAX)) as u32,
+            self.destination_start_address(),
+            self.data_value(),
+            self.access_width().byte_count() as u8,
+            self.transfer_count(),
+        ))
     }
 
     pub(super) fn try_build_run_contract(
@@ -144,6 +161,21 @@ impl GbaMachineArm7tdmiPreparedBulkCopyExecution {
 
     pub(super) const fn footprints(self) -> EffectGraphBulkMemoryPlanFootprints {
         self.footprints
+    }
+
+    pub(super) fn lowered_effect_group_payload(
+        self,
+        instruction_address: u32,
+    ) -> GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload {
+        GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload::bulk_memory(GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload::lowered_copy(
+            instruction_address,
+            self.transfer_byte_count().min(u64::from(u32::MAX)) as u32,
+            self.source_start_address(),
+            self.destination_start_address(),
+            self.access_width().byte_count() as u8,
+            self.transfer_count(),
+            self.data_register_index(),
+        ))
     }
 
     pub(super) fn try_build_run_contract(
@@ -610,6 +642,17 @@ mod tests {
         assert_eq!(prepared_fill.footprints().destination_footprint().byte_count(), 8);
         assert!(prepared_fill.footprints().source_footprint().is_noop());
         assert!(!prepared_fill.footprints().has_barrier());
+        assert_eq!(
+            prepared_fill.lowered_effect_group_payload(0x0800_0100),
+            GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload::bulk_memory(GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload::lowered_fill(
+                0x0800_0100,
+                8,
+                0x0200_0040,
+                0x1122_3344,
+                4,
+                2
+            ))
+        );
         let counters = machine.arm7tdmi_performance_counters();
         assert_eq!(counters.runtime_safe_active_block_tail_bulk_memory_plan_execution_candidate_count(), 1);
         assert_eq!(
@@ -817,6 +860,18 @@ mod tests {
         assert_eq!(prepared_copy.footprints().source_footprint().byte_count(), 16);
         assert_eq!(prepared_copy.footprints().destination_footprint().start(), 0x0300_0040);
         assert_eq!(prepared_copy.footprints().destination_footprint().byte_count(), 16);
+        assert_eq!(
+            prepared_copy.lowered_effect_group_payload(0x0800_0100),
+            GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload::bulk_memory(GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload::lowered_copy(
+                0x0800_0100,
+                16,
+                0x0200_0080,
+                0x0300_0040,
+                4,
+                4,
+                3
+            ))
+        );
         assert!(
             !prepared_copy
                 .footprints()

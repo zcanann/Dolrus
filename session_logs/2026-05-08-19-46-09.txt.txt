@@ -1,0 +1,15 @@
+Session focus:
+- Continued separating serial prepared-effect payload lowering from the active-tail loop.
+
+Changes:
+- Moved lowered fill/copy serial payload construction onto `GbaMachineArm7tdmiPreparedBulkFillExecution` and `GbaMachineArm7tdmiPreparedBulkCopyExecution`.
+- Simplified active-tail prepared bulk group construction so it consumes serial-ready payloads from the prepared bulk execution objects.
+- Added assertions that guarded fill/copy preparation carries the exact lowered serial payload shape expected by the serial effect-group pipeline.
+
+Verification:
+- cargo test -p emulation-gba-machine guarded_bulk_plan_execution
+- cargo test -p emulation-gba-machine prepared_bulk
+- cargo test --workspace
+
+Next useful work:
+- Keep peeling memory commit ownership away from old timing/PC advancement code. The next larger target is a serial bulk active-tail commit bridge that lets the serial executor own direct-safe writes while the old dense backend temporarily provides timing and PC advancement.
