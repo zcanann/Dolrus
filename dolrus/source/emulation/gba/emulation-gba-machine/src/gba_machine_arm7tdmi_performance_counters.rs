@@ -1327,8 +1327,13 @@ pub struct GbaMachineArm7tdmiPerformanceCounters {
     runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_max_member_count: u64,
     runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_source_instruction_count: u64,
     runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_bulk_memory_member_count: u64,
+    runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_bulk_memory_fill_member_count: u64,
+    runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_bulk_memory_copy_member_count: u64,
+    runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_bulk_memory_transfer_byte_count: u64,
+    runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_bulk_memory_instruction_address_sum: u64,
     runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_noop_payload_member_count: u64,
     runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_unsupported_payload_member_count: u64,
+    runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_executable_bulk_memory_count: u64,
     runtime_safe_active_block_tail_preproved_runtime_safe_cursor_hit_count: u64,
     runtime_safe_active_block_tail_preproved_runtime_safe_cursor_instruction_count: u64,
     runtime_safe_active_block_tail_preproved_runtime_safe_cursor_max_instruction_count: u64,
@@ -1719,12 +1724,32 @@ impl GbaMachineArm7tdmiPerformanceCounters {
         self.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_bulk_memory_member_count
     }
 
+    pub const fn runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_bulk_memory_fill_member_count(self) -> u64 {
+        self.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_bulk_memory_fill_member_count
+    }
+
+    pub const fn runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_bulk_memory_copy_member_count(self) -> u64 {
+        self.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_bulk_memory_copy_member_count
+    }
+
+    pub const fn runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_bulk_memory_transfer_byte_count(self) -> u64 {
+        self.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_bulk_memory_transfer_byte_count
+    }
+
+    pub const fn runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_bulk_memory_instruction_address_sum(self) -> u64 {
+        self.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_bulk_memory_instruction_address_sum
+    }
+
     pub const fn runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_noop_payload_member_count(self) -> u64 {
         self.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_noop_payload_member_count
     }
 
     pub const fn runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_unsupported_payload_member_count(self) -> u64 {
         self.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_unsupported_payload_member_count
+    }
+
+    pub const fn runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_executable_bulk_memory_count(self) -> u64 {
+        self.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_executable_bulk_memory_count
     }
 
     pub const fn runtime_safe_active_block_tail_preproved_runtime_safe_cursor_hit_count(self) -> u64 {
@@ -2772,12 +2797,29 @@ impl GbaMachineArm7tdmiPerformanceCounters {
             self.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_bulk_memory_member_count = self
                 .runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_bulk_memory_member_count
                 .saturating_add(u64::from(dispatch_summary.bulk_memory_member_count()));
+            self.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_bulk_memory_fill_member_count = self
+                .runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_bulk_memory_fill_member_count
+                .saturating_add(u64::from(dispatch_summary.bulk_memory_fill_member_count()));
+            self.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_bulk_memory_copy_member_count = self
+                .runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_bulk_memory_copy_member_count
+                .saturating_add(u64::from(dispatch_summary.bulk_memory_copy_member_count()));
+            self.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_bulk_memory_transfer_byte_count = self
+                .runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_bulk_memory_transfer_byte_count
+                .saturating_add(dispatch_summary.bulk_memory_transfer_byte_count());
+            self.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_bulk_memory_instruction_address_sum = self
+                .runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_bulk_memory_instruction_address_sum
+                .saturating_add(dispatch_summary.bulk_memory_instruction_address_sum());
             self.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_noop_payload_member_count = self
                 .runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_noop_payload_member_count
                 .saturating_add(u64::from(dispatch_summary.noop_payload_member_count()));
             self.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_unsupported_payload_member_count = self
                 .runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_unsupported_payload_member_count
                 .saturating_add(u64::from(dispatch_summary.unsupported_payload_member_count()));
+            if dispatch_summary.all_members_are_executable_bulk_memory() {
+                self.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_executable_bulk_memory_count = self
+                    .runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_executable_bulk_memory_count
+                    .saturating_add(1);
+            }
         }
     }
 
@@ -4361,11 +4403,31 @@ mod tests {
             0
         );
         assert_eq!(
+            counters.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_bulk_memory_fill_member_count(),
+            0
+        );
+        assert_eq!(
+            counters.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_bulk_memory_copy_member_count(),
+            0
+        );
+        assert_eq!(
+            counters.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_bulk_memory_transfer_byte_count(),
+            0
+        );
+        assert_eq!(
+            counters.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_bulk_memory_instruction_address_sum(),
+            0
+        );
+        assert_eq!(
             counters.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_noop_payload_member_count(),
             0
         );
         assert_eq!(
             counters.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_unsupported_payload_member_count(),
+            0
+        );
+        assert_eq!(
+            counters.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_executable_bulk_memory_count(),
             0
         );
         assert_eq!(counters.runtime_safe_active_block_tail_preproved_direct_safe_cursor_hit_count(), 0);
@@ -4498,12 +4560,32 @@ mod tests {
             2
         );
         assert_eq!(
+            counters.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_bulk_memory_fill_member_count(),
+            1
+        );
+        assert_eq!(
+            counters.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_bulk_memory_copy_member_count(),
+            1
+        );
+        assert_eq!(
+            counters.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_bulk_memory_transfer_byte_count(),
+            28
+        );
+        assert_eq!(
+            counters.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_bulk_memory_instruction_address_sum(),
+            0x1000_0204
+        );
+        assert_eq!(
             counters.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_noop_payload_member_count(),
             0
         );
         assert_eq!(
             counters.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_unsupported_payload_member_count(),
             0
+        );
+        assert_eq!(
+            counters.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_executable_bulk_memory_count(),
+            1
         );
         assert_eq!(counters.runtime_safe_active_block_tail_bulk_memory_plan_group_snapshot_count(), 1);
         assert_eq!(

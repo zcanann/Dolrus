@@ -1,0 +1,21 @@
+Session: 2026-05-08 17:52:08
+
+Focus:
+- Continued prepared effect group executor work by making the serial dry-run consume GBA sidecar payload descriptors.
+
+Changes:
+- Extended `GbaMachineArm7tdmiPreparedEffectGroupSerialDispatchSummary` with fill/copy split, bulk transfer byte totals, sidecar instruction-address aggregation, and an `all_members_are_executable_bulk_memory` predicate.
+- Updated the serial executor dry-run to read actual GBA bulk fill/copy sidecar payload descriptors instead of only counting generic bulk-memory refs.
+- Added GBA counters for executable bulk-memory handoffs, fill/copy member counts, transfer bytes, and payload instruction-address aggregation.
+- Surfaced the important dry-run stats in `app-headless` diagnostics as `serial_dispatch=bulk:{},fill:{},copy:{},noop:{},unsupported:{},exec_bulk:{},bytes:{},source_instr:{}`.
+- Updated tests so the handoff path proves the sidecar payload fields are being consumed by the serial dispatch summary and counters.
+
+Verification:
+- `cargo test -p emulation-gba-machine serial_handoff`
+- `cargo test -p emulation-gba-machine bulk_memory_group_serial_handoffs_record_completed_group_shape`
+- `cargo test -p app-headless --no-run`
+- `cargo test --workspace`
+
+Next:
+- Turn the dry-run predicate into an explicit serial executor decision object, separating "can execute all members now" from "diagnostic-only unsupported members".
+- After that, use the decision object to stage a conservative delegated bulk execution experiment without changing current active-tail semantics.

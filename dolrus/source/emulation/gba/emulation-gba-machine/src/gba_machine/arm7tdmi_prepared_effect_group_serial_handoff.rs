@@ -44,6 +44,10 @@ pub(crate) struct GbaMachineArm7tdmiPreparedEffectGroupSerialDispatchSummary {
     member_count: u8,
     source_instruction_count: u32,
     bulk_memory_member_count: u8,
+    bulk_memory_fill_member_count: u8,
+    bulk_memory_copy_member_count: u8,
+    bulk_memory_transfer_byte_count: u64,
+    bulk_memory_instruction_address_sum: u64,
     noop_payload_member_count: u8,
     unsupported_payload_member_count: u8,
 }
@@ -160,12 +164,35 @@ impl GbaMachineArm7tdmiPreparedEffectGroupSerialDispatchSummary {
         self.bulk_memory_member_count
     }
 
+    pub(crate) const fn bulk_memory_fill_member_count(self) -> u8 {
+        self.bulk_memory_fill_member_count
+    }
+
+    pub(crate) const fn bulk_memory_copy_member_count(self) -> u8 {
+        self.bulk_memory_copy_member_count
+    }
+
+    pub(crate) const fn bulk_memory_transfer_byte_count(self) -> u64 {
+        self.bulk_memory_transfer_byte_count
+    }
+
+    pub(crate) const fn bulk_memory_instruction_address_sum(self) -> u64 {
+        self.bulk_memory_instruction_address_sum
+    }
+
     pub(crate) const fn noop_payload_member_count(self) -> u8 {
         self.noop_payload_member_count
     }
 
     pub(crate) const fn unsupported_payload_member_count(self) -> u8 {
         self.unsupported_payload_member_count
+    }
+
+    pub(crate) const fn all_members_are_executable_bulk_memory(self) -> bool {
+        self.member_count != 0
+            && self.bulk_memory_member_count == self.member_count
+            && self.noop_payload_member_count == 0
+            && self.unsupported_payload_member_count == 0
     }
 }
 
@@ -187,8 +214,25 @@ impl GbaMachineArm7tdmiPreparedEffectGroupSerialExecutor {
                 .source_instruction_count
                 .saturating_add(u32::from(payload_ref.source_instruction_count()));
             match executable_payload {
-                GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload::BulkMemory(_) => {
+                GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload::BulkMemory(payload) => {
                     summary.bulk_memory_member_count = summary.bulk_memory_member_count.saturating_add(1);
+                    summary.bulk_memory_transfer_byte_count = summary
+                        .bulk_memory_transfer_byte_count
+                        .saturating_add(u64::from(payload.transfer_byte_count));
+                    summary.bulk_memory_instruction_address_sum = summary
+                        .bulk_memory_instruction_address_sum
+                        .saturating_add(u64::from(payload.instruction_address));
+                    match payload.kind {
+                        GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayloadKind::Fill => {
+                            summary.bulk_memory_fill_member_count = summary.bulk_memory_fill_member_count.saturating_add(1);
+                        }
+                        GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayloadKind::Copy => {
+                            summary.bulk_memory_copy_member_count = summary.bulk_memory_copy_member_count.saturating_add(1);
+                        }
+                        GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayloadKind::Noop => {
+                            summary.unsupported_payload_member_count = summary.unsupported_payload_member_count.saturating_add(1);
+                        }
+                    }
                 }
                 GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload::Noop if payload_ref.kind() == EffectGraphPreparedEffectGroupMemberPayloadKind::Noop => {
                     summary.noop_payload_member_count = summary.noop_payload_member_count.saturating_add(1);
@@ -285,7 +329,12 @@ mod tests {
         assert_eq!(summary.member_count(), 2);
         assert_eq!(summary.source_instruction_count(), 7);
         assert_eq!(summary.bulk_memory_member_count(), 2);
+        assert_eq!(summary.bulk_memory_fill_member_count(), 1);
+        assert_eq!(summary.bulk_memory_copy_member_count(), 1);
+        assert_eq!(summary.bulk_memory_transfer_byte_count(), 28);
+        assert_eq!(summary.bulk_memory_instruction_address_sum(), 0x1000_0204);
         assert_eq!(summary.noop_payload_member_count(), 0);
         assert_eq!(summary.unsupported_payload_member_count(), 0);
+        assert!(summary.all_members_are_executable_bulk_memory());
     }
 }
