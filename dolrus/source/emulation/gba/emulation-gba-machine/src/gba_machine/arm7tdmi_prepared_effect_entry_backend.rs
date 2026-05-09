@@ -100,6 +100,7 @@ impl GbaMachine {
                 run_contract,
                 prepared_memory_payload.memory_effect_layout(),
                 prepared_direct_memory_payload,
+                prepared_memory_payload.exit_contract(),
             )? {
                 return Ok(Some(prepared_run_step));
             }

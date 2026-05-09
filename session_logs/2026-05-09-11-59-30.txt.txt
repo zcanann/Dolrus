@@ -1,0 +1,36 @@
+Session: 2026-05-09 11:59:30
+
+Focus:
+- Continued immediately from the prepared-exit-contract checkpoint into executable behavior.
+- First target: let a prepared direct-memory block consume a terminal Thumb conditional branch exit instead of always bouncing back to standard branch dispatch.
+
+Changes:
+- Extended the prepared direct-memory runners to accept the prepared memory payload exit contract.
+- Added terminal Thumb conditional branch execution for prepared direct-memory prefixes.
+  - Executes the prepared prefix against the existing working register file path.
+  - Evaluates the terminal branch on a clone first, so if the full run does not fit the cycle window it can still commit only the prefix as before.
+  - Handles both not-taken sequential exits and taken control-transfer exits.
+  - Includes branch timing and prefetch state update in the prepared run.
+  - Updates the sequential fetch queue for not-taken branches and clears it for taken branches, matching the existing control-transfer behavior.
+- Added a focused test where a prepared direct-memory entry executes:
+  - `mov r1,#1`
+  - `ldrh r0,[r2,#0]`
+  - `orr r1,r0`
+  - terminal `bne`
+  in one prepared run, counting 4 executed instructions and landing at the taken PC.
+
+Why:
+- This is the first concrete move from "prepared prefix then old branch path" toward "prepared block with a real exit."
+- It is intentionally narrow: Thumb conditional branch after a direct-memory prefix, because that matches the hot loop shape we have already seen and keeps the correctness surface understandable.
+
+Verification:
+- `cargo test -p emulation-gba-machine prepared_direct_memory_entry_executes_terminal_thumb_conditional_branch_exit -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_entry -- --nocapture`
+- `cargo test -p runtime-gba-session startup_analysis_imports_static_prepared_direct_memory_prefix_before_terminal_branch -- --nocapture`
+- `cargo test -p emulation-gba-machine arm7tdmi_effect_block -- --nocapture`
+- `cargo test --workspace`
+
+Next:
+- Let startup analysis/import feed this path naturally in smoke scenarios and inspect prepared execution counters, without spending time on micro-profiling.
+- Add the not-taken conditional branch test if the next edit touches branch exits again.
+- Consider supporting terminal unconditional Thumb branches as a sibling exit contract once conditional exits are stable.
