@@ -516,6 +516,35 @@ fn prepared_register_payload_executes_terminal_arm_unconditional_branch_exit() {
 }
 
 #[test]
+fn prepared_register_import_skips_unsupported_payload() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const ARM_SOFTWARE_INTERRUPT_OPCODE: u32 = 0xEF00_0000;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..4].copy_from_slice(&ARM_SOFTWARE_INTERRUPT_OPCODE.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    machine.import_static_arm7tdmi_prepared_register_entries(&[GbaMachineArm7tdmiPreparedRegisterEntryImport::new(
+        ENTRY_ADDRESS,
+        ArmExecutionMode::Arm,
+        1,
+    )]);
+    initialize_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap();
+
+    assert!(matches!(
+        instruction_source,
+        GbaMachineArm7tdmiInstructionExecutionSource::Standard | GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(_)
+    ));
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_entry_hit_count(), 0);
+    assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
+}
+
+#[test]
 fn prepared_block_memory_entry_source_executes_and_advances_pc() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     const STORE_ADDRESS: u32 = 0x0200_2000;

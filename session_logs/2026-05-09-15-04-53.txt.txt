@@ -1,0 +1,20 @@
+Session: 2026-05-09 15:04:53
+
+Focus
+- Removed a fake-prepared-entry source that could add runtime tax without executable work.
+- Static register imports now only install executable effect-block runs after a real register payload has been materialized.
+
+Changes
+- Changed static ARM7TDMI prepared register import to skip entries whose payload is empty.
+- Added a regression test proving an unsupported ARM register import remains on standard execution and does not create prepared fallback churn.
+
+Validation
+- `cargo test -p emulation-gba-machine prepared_register -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared -- --nocapture`
+- `cargo test --workspace`
+
+Result
+- Prepared register-entry counts should better reflect executable payloads instead of analysis optimism, and unsupported imported register blocks no longer pay a prepared lookup/hit/fallback path at runtime.
+
+Next
+- Continue applying this rule across prepared memory/direct-memory imports: if an entry cannot run as an effect block, keep it out of the prepared table unless it has a proven executable fallback with block-sized value.

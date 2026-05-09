@@ -2791,12 +2791,15 @@ impl GbaMachine {
             .executable_effect_blocks
             .reserve_static_run_capacity(entry_imports.len());
         for entry_import in entry_imports.iter().copied() {
+            let register_effect_payload = self.static_prepared_register_effect_payload(entry_import);
+            if register_effect_payload.op_count() == 0 {
+                continue;
+            }
             self.arm7tdmi_block_store.record_executable_effect_block_run(
                 entry_import.instruction_address(),
                 entry_import.execution_mode(),
                 GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(entry_import.op_count()),
             );
-            let register_effect_payload = self.static_prepared_register_effect_payload(entry_import);
             self.arm7tdmi_block_store
                 .executable_effect_blocks
                 .record_static_prepared_register_effect_payload(entry_import.instruction_address(), entry_import.execution_mode(), register_effect_payload);
