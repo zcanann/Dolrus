@@ -1,14 +1,14 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
 use emulation_arm_core::ARM_PROGRAM_COUNTER_REGISTER_INDEX;
-use emulation_common_effect_graph::{EffectGraphBulkMemoryPlanKind, EffectGraphMemoryEffectLayout, EffectGraphPreparedEffectGroupMemberPayloadRef};
+use emulation_common_effect_graph::{EffectGraphBulkMemoryPlanKind, EffectGraphMemoryEffectLayout};
 
 use super::GbaMachine;
 use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
 use super::arm7tdmi_bulk_memory_plan_execution::GbaMachineArm7tdmiBulkMemoryPlanExecutionResult;
 use super::arm7tdmi_bulk_memory_plan_guard::GbaMachineArm7tdmiBulkMemoryPlanGuardResult;
 use super::arm7tdmi_instruction_addressing::advance_program_counter_for_sequential_execution;
-use super::arm7tdmi_prepared_bulk_execution::{GbaMachineArm7tdmiPreparedBulkCopyExecution, GbaMachineArm7tdmiPreparedBulkFillExecution};
+use super::arm7tdmi_prepared_bulk_execution::{GbaMachineArm7tdmiPreparedStaticBulkCopyRunContract, GbaMachineArm7tdmiPreparedStaticBulkFillRunContract};
 use super::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticEntryContract;
 use super::arm7tdmi_timing::{
     GbaMachineArm7tdmiFetchKind, direct_safe_load_materialized_instruction_timing_outcome, direct_safe_store_materialized_instruction_timing_outcome,
@@ -186,16 +186,16 @@ impl GbaMachine {
 
         match self.try_execute_guarded_active_tail_bulk_memory_plan(bulk_memory_plan, guard_snapshot) {
             GbaMachineArm7tdmiBulkMemoryPlanExecutionResult::PreparedFill(prepared_fill) => {
-                if u32::from(run_contract.op_count()) != prepared_fill.transfer_count() {
+                let Some(static_bulk_run_contract) = prepared_fill.try_build_static_run_contract(run_contract) else {
                     return Ok(None);
-                }
-                self.try_execute_prepared_static_bulk_fill_execution(run_contract, prepared_fill)
+                };
+                self.try_execute_prepared_static_bulk_fill_execution(static_bulk_run_contract)
             }
             GbaMachineArm7tdmiBulkMemoryPlanExecutionResult::PreparedCopy(prepared_copy) => {
-                if u32::from(run_contract.op_count()) != prepared_copy.transfer_count().saturating_mul(2) {
+                let Some(static_bulk_run_contract) = prepared_copy.try_build_static_run_contract(run_contract) else {
                     return Ok(None);
-                }
-                self.try_execute_prepared_static_bulk_copy_execution(run_contract, prepared_copy)
+                };
+                self.try_execute_prepared_static_bulk_copy_execution(static_bulk_run_contract)
             }
             GbaMachineArm7tdmiBulkMemoryPlanExecutionResult::Fallback => Ok(None),
         }
@@ -203,13 +203,11 @@ impl GbaMachine {
 
     fn try_execute_prepared_static_bulk_fill_execution(
         &mut self,
-        run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
-        prepared_fill: GbaMachineArm7tdmiPreparedBulkFillExecution,
+        static_bulk_run_contract: GbaMachineArm7tdmiPreparedStaticBulkFillRunContract,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
-        let executed_instruction_count = prepared_fill.transfer_count();
-        if run_contract.max_cycle_count() == 0 || executed_instruction_count == 0 {
-            return Ok(None);
-        }
+        let run_contract = static_bulk_run_contract.static_contract();
+        let prepared_fill = static_bulk_run_contract.prepared_fill();
+        let executed_instruction_count = static_bulk_run_contract.executed_instruction_count();
 
         if !self.arm7tdmi_instruction_runtime_state.is_idle() {
             self.arm7tdmi_instruction_runtime_state.reset();
@@ -265,10 +263,8 @@ impl GbaMachine {
             return Ok(None);
         };
 
-        let source_instruction_count = u16::try_from(executed_instruction_count)
-            .map_err(|_| DolrusError::new("gba machine prepared static bulk fill source instruction count exceeded u16"))?;
         self.execute_prepared_bulk_serial_memory_commit(
-            EffectGraphPreparedEffectGroupMemberPayloadRef::bulk_memory(u64::from(run_contract.instruction_address()), source_instruction_count),
+            static_bulk_run_contract.member_payload_ref()?,
             prepared_fill.lowered_effect_group_payload(run_contract.instruction_address()),
             prepared_fill.footprints(),
             false,
@@ -292,13 +288,11 @@ impl GbaMachine {
 
     fn try_execute_prepared_static_bulk_copy_execution(
         &mut self,
-        run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
-        prepared_copy: GbaMachineArm7tdmiPreparedBulkCopyExecution,
+        static_bulk_run_contract: GbaMachineArm7tdmiPreparedStaticBulkCopyRunContract,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
-        let executed_instruction_count = prepared_copy.transfer_count().saturating_mul(2);
-        if run_contract.max_cycle_count() == 0 || executed_instruction_count == 0 {
-            return Ok(None);
-        }
+        let run_contract = static_bulk_run_contract.static_contract();
+        let prepared_copy = static_bulk_run_contract.prepared_copy();
+        let executed_instruction_count = static_bulk_run_contract.executed_instruction_count();
 
         if !self.arm7tdmi_instruction_runtime_state.is_idle() {
             self.arm7tdmi_instruction_runtime_state.reset();
@@ -400,10 +394,8 @@ impl GbaMachine {
             .memory_map
             .load(final_source_address, prepared_copy.access_width())?;
 
-        let source_instruction_count = u16::try_from(executed_instruction_count)
-            .map_err(|_| DolrusError::new("gba machine prepared static bulk copy source instruction count exceeded u16"))?;
         self.execute_prepared_bulk_serial_memory_commit(
-            EffectGraphPreparedEffectGroupMemberPayloadRef::bulk_memory(u64::from(run_contract.instruction_address()), source_instruction_count),
+            static_bulk_run_contract.member_payload_ref()?,
             prepared_copy.lowered_effect_group_payload(run_contract.instruction_address()),
             prepared_copy.footprints(),
             false,
