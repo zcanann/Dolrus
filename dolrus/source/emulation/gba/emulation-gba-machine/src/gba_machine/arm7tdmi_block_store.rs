@@ -159,6 +159,43 @@ fn prepared_arm_direct_memory_opcode_shape(opcode_bits: u32) -> Option<(usize, u
     if opcode_bits >> 28 != 0xE {
         return None;
     }
+    if let Some(shape) = prepared_arm_single_direct_memory_opcode_shape(opcode_bits) {
+        return Some(shape);
+    }
+    match decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode(opcode_bits)? {
+        Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadHalfword {
+            base_register_index,
+            destination_register_index,
+            add_offset: true,
+            pre_index: true,
+            writeback: false,
+            offset: Arm7tdmiArmHalfwordSignedDataTransferOffset::Immediate(immediate_offset),
+        } if base_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX && destination_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX => Some((
+            base_register_index,
+            destination_register_index,
+            Arm7tdmiMemoryAccessWidth::Halfword,
+            immediate_offset,
+            true,
+        )),
+        Arm7tdmiArmHalfwordSignedDataTransferOpcode::StoreHalfword {
+            base_register_index,
+            source_register_index,
+            add_offset: true,
+            pre_index: true,
+            writeback: false,
+            offset: Arm7tdmiArmHalfwordSignedDataTransferOffset::Immediate(immediate_offset),
+        } if base_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX && source_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX => Some((
+            base_register_index,
+            source_register_index,
+            Arm7tdmiMemoryAccessWidth::Halfword,
+            immediate_offset,
+            false,
+        )),
+        _ => None,
+    }
+}
+
+fn prepared_arm_single_direct_memory_opcode_shape(opcode_bits: u32) -> Option<(usize, usize, Arm7tdmiMemoryAccessWidth, u32, bool)> {
     match decode_arm7tdmi_arm_single_data_transfer_opcode(opcode_bits)? {
         Arm7tdmiArmSingleDataTransferOpcode::Load {
             base_register_index,

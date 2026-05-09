@@ -1,7 +1,8 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{
-    Arm7tdmiArmSingleDataTransferOffset, Arm7tdmiArmSingleDataTransferOpcode, Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbLoadStoreOpcode,
-    Arm7tdmiThumbLoadStoreOperation, decode_arm7tdmi_arm_single_data_transfer_opcode, decode_arm7tdmi_thumb_load_store_opcode,
+    Arm7tdmiArmHalfwordSignedDataTransferOffset, Arm7tdmiArmHalfwordSignedDataTransferOpcode, Arm7tdmiArmSingleDataTransferOffset,
+    Arm7tdmiArmSingleDataTransferOpcode, Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbLoadStoreOpcode, Arm7tdmiThumbLoadStoreOperation,
+    decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode, decode_arm7tdmi_arm_single_data_transfer_opcode, decode_arm7tdmi_thumb_load_store_opcode,
 };
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
 use emulation_arm_interpreter::ThumbRegisterOperationExecutionOutcome;
@@ -52,6 +53,47 @@ fn prepared_arm_direct_memory_opcode(opcode_bits: u32) -> Option<PreparedArmDire
     if opcode_bits >> 28 != 0xE {
         return None;
     }
+    if let Some(opcode) = prepared_arm_single_direct_memory_opcode(opcode_bits) {
+        return Some(opcode);
+    }
+    match decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode(opcode_bits)? {
+        Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadHalfword {
+            base_register_index,
+            destination_register_index,
+            add_offset: true,
+            pre_index: true,
+            writeback: false,
+            offset: Arm7tdmiArmHalfwordSignedDataTransferOffset::Immediate(immediate_offset),
+        } if base_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX && destination_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX => {
+            Some(PreparedArmDirectMemoryOpcode {
+                base_register_index,
+                data_register_index: destination_register_index,
+                access_width: Arm7tdmiMemoryAccessWidth::Halfword,
+                immediate_offset,
+                is_read_effect: true,
+            })
+        }
+        Arm7tdmiArmHalfwordSignedDataTransferOpcode::StoreHalfword {
+            base_register_index,
+            source_register_index,
+            add_offset: true,
+            pre_index: true,
+            writeback: false,
+            offset: Arm7tdmiArmHalfwordSignedDataTransferOffset::Immediate(immediate_offset),
+        } if base_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX && source_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX => {
+            Some(PreparedArmDirectMemoryOpcode {
+                base_register_index,
+                data_register_index: source_register_index,
+                access_width: Arm7tdmiMemoryAccessWidth::Halfword,
+                immediate_offset,
+                is_read_effect: false,
+            })
+        }
+        _ => None,
+    }
+}
+
+fn prepared_arm_single_direct_memory_opcode(opcode_bits: u32) -> Option<PreparedArmDirectMemoryOpcode> {
     match decode_arm7tdmi_arm_single_data_transfer_opcode(opcode_bits)? {
         Arm7tdmiArmSingleDataTransferOpcode::Load {
             base_register_index,

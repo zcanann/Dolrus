@@ -1,0 +1,22 @@
+Session: 2026-05-09 12:47:12
+
+Goal
+- Continue widening executable direct-memory effect blocks with simple high-value ARM memory forms.
+
+Changes
+- Added ARM unsigned halfword immediate transfers to the prepared direct-memory payload shape.
+- Supported:
+  - `LDRH` immediate, AL condition, pre-indexed positive offset, no writeback
+  - `STRH` immediate, AL condition, pre-indexed positive offset, no writeback
+- Explicitly did not include signed byte/halfword loads yet because those need sign-extension semantics rather than a direct raw halfword load.
+- Added coverage proving a prepared ARM direct-memory payload can execute an `LDRH` followed by `STRH` without falling back.
+
+Verification
+- `cargo test -p emulation-gba-machine prepared_direct_memory_entry_executes_multiple_arm -- --nocapture`
+- `cargo test --workspace`
+
+Result
+- The ARM direct-memory payload path now covers simple byte/word single-data transfers plus unsigned halfword transfers. This catches more real GBA memory traffic while staying in a plain, understandable execution shape.
+
+Next
+- Next high-value target is likely ARM register-prefix support for direct-memory payloads, or block-memory sequence uplift into bigger copy/fill/vector-lane payloads.
