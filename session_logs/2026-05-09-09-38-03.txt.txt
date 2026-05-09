@@ -90,3 +90,24 @@ Next Work
 - Increase import coverage from the hottest startup summary misses, especially large straight-line memory read/write effects that do not fit the current single-direct-memory-op payload.
 - Add richer prepared payloads for multiple direct memory ops or split hot generic memory read/write blocks into executable sub-blocks with honest static exits.
 - Start reducing runtime-boundary tax as a first-class KPI: quiet queries/frame remains around 4k in the Mario & Luigi four-GBA smoke.
+
+Follow-up Work In Same Session
+- Added a startup-analysis import split for static-preparable direct-memory blocks whose full suffix is too long:
+  - If the whole block does not fit the current prepared direct-memory payload limit, but the first single direct-memory op is within the limit, import the prefix through that memory op and exit mid-block.
+  - Added test: startup_analysis_imports_static_prepared_direct_memory_prefix_when_suffix_is_too_long.
+- Re-ran:
+  - cargo fmt --all
+  - cargo test --workspace
+- Four-GBA Mario & Luigi prefix-split smoke:
+  - capture: captures/gba-boot-smoke-mario-luigi-four-gba-direct-memory-prefix-split-2026-05-09.json
+  - prepared instruction share: 41.69%
+  - prepared instructions: 767,721
+  - old-path instructions/frame: 7,834.74
+  - runtime quiet queries/frame: 4,010.04
+  - class instructions:
+    - direct_memory=746,129
+    - register_payload=15,842
+    - block_memory=4,647
+    - bulk_copy=544
+    - cached_fallback=559
+- Read: the split is correct and slightly increases raw direct-memory coverage, but it does not materially move Mario & Luigi. The hottest remaining shape is still a 54-instruction straight-line memory read/write block at thumb:08017FDC-08018048, which points to multi-memory-op prepared payloads as the next real count-up move.

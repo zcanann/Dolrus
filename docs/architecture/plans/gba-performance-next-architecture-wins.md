@@ -35,6 +35,8 @@ Do not celebrate counters that do not remove these buckets or improve four-GBA w
   - Current old-path instruction rate is 7,780.74/frame and runtime quiet queries are still about 4,029.68/frame, so the next architecture win must reduce runtime-boundary/query tax while broadening prepared imports.
 - Read: the current prepared share is mostly executable direct-memory/register work, not cached-fallback noise. The next count-up target is import coverage: hot summary misses still dominate startup summary probes, and the top prepared shape is one 11-instruction direct-memory read block at `thumb:081DA828-081DA83E`.
 
+Follow-up same checkpoint: `captures/gba-boot-smoke-mario-luigi-four-gba-direct-memory-prefix-split-2026-05-09.json` allows startup analysis to import a direct-memory prefix through the first memory op when a static-preparable single-memory-op block has a too-long suffix. This is valid and covered by tests, but Mario & Luigi did not materially move: prepared share stayed in the same noisy low-40% band and the hottest remaining summary shape is still `thumb:08017FDC-08018048`, a 54-instruction straight-line memory read/write block. That points at multi-memory-op prepared payloads, not more single-memory-op prefix splitting, as the next coverage jump.
+
 ## Current Architecture Failure
 
 The current implementation is not yet the architecture described here. It still spends foreground time in an old execution shape:

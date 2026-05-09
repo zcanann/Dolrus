@@ -482,13 +482,22 @@ fn collect_static_prepared_block_memory_entry_imports(
         if is_block_memory_candidate && block.memory_effect_layout().transfer_byte_count() < 16 {
             return None;
         }
-        let is_direct_memory_candidate = block.memory_effect_pattern() == EffectGraphMemoryEffectPattern::GenericMemoryEffect
-            && instruction_count_from_entry <= GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT
-            && direct_memory_effect_layout_is_static_preparable(block.memory_effect_layout());
+        let direct_memory_instruction_count_from_entry = if block.memory_effect_pattern() == EffectGraphMemoryEffectPattern::GenericMemoryEffect
+            && direct_memory_effect_layout_is_static_preparable(block.memory_effect_layout())
+        {
+            if instruction_count_from_entry <= GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT {
+                Some(instruction_count_from_entry)
+            } else {
+                static_prepared_direct_memory_instruction_count_through_first_memory_effect(block, instruction_address, instruction_width)
+            }
+        } else {
+            None
+        };
+        let is_direct_memory_candidate = direct_memory_instruction_count_from_entry.is_some();
         let op_count = if is_block_memory_candidate {
             1
         } else if is_direct_memory_candidate {
-            u16::try_from(instruction_count_from_entry).ok()?
+            u16::try_from(direct_memory_instruction_count_from_entry?).ok()?
         } else {
             u16::try_from(instruction_count_from_entry).ok()?
         };
@@ -625,6 +634,21 @@ fn static_prepared_memory_effect_instruction_count_from_entry(
         }
     }
     (instruction_count_from_entry != 0).then_some(instruction_count_from_entry)
+}
+
+fn static_prepared_direct_memory_instruction_count_through_first_memory_effect(
+    block: &emulation_common_effect_graph::EffectGraphBlock,
+    instruction_address: u32,
+    instruction_width: u64,
+) -> Option<usize> {
+    let first_memory_effect_address = block.first_memory_effect_address()?;
+    if first_memory_effect_address < u64::from(instruction_address) || instruction_width == 0 {
+        return None;
+    }
+    let instruction_count = usize::try_from(first_memory_effect_address.saturating_sub(u64::from(instruction_address)) / instruction_width)
+        .ok()?
+        .checked_add(1)?;
+    (instruction_count != 0 && instruction_count <= GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT).then_some(instruction_count)
 }
 
 const fn static_prepared_memory_effect_entry_kind(block: &emulation_common_effect_graph::EffectGraphBlock) -> EffectGraphPreparedMemoryEntryKind {
@@ -1659,6 +1683,31 @@ mod tests {
         assert_eq!(layout.data_register_index(), Some(0));
         assert_eq!(layout.access_byte_width(), 2);
         assert_eq!(layout.source_start_offset(), 0);
+    }
+
+    #[test]
+    fn startup_analysis_imports_static_prepared_direct_memory_prefix_when_suffix_is_too_long() {
+        let mut rom_bytes = vec![0u8; 40];
+        rom_bytes[0..2].copy_from_slice(&0x1C00u16.to_le_bytes());
+        rom_bytes[2..4].copy_from_slice(&0x6851u16.to_le_bytes());
+        for byte_offset in (4..rom_bytes.len()).step_by(2) {
+            rom_bytes[byte_offset..byte_offset + 2].copy_from_slice(&0x1C00u16.to_le_bytes());
+        }
+
+        let analysis = build_runtime_gba_effect_graph_startup_analysis(&rom_bytes, Some(rom_bytes.len()));
+        let imports = analysis.static_prepared_block_memory_entry_imports();
+
+        assert_eq!(imports.len(), 1);
+        assert_eq!(imports[0].instruction_address(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS as u32);
+        assert_eq!(imports[0].execution_mode(), ArmExecutionMode::Thumb);
+        assert_eq!(imports[0].kind(), EffectGraphPreparedMemoryEntryKind::DirectMemory);
+        assert_eq!(imports[0].op_count(), 2);
+        let layout = imports[0].memory_effect_layout();
+        assert!(layout.is_read_effect());
+        assert_eq!(layout.source_base_register_index(), Some(2));
+        assert_eq!(layout.data_register_index(), Some(1));
+        assert_eq!(layout.access_byte_width(), 4);
+        assert_eq!(layout.source_start_offset(), 4);
     }
 
     #[test]
