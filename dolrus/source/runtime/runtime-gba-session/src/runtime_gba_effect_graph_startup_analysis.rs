@@ -1087,6 +1087,29 @@ fn classify_arm_instruction(
         );
     }
 
+    if arm_halfword_signed_transfer_opcode_is_memory_effect(opcode) {
+        let loads_program_counter = opcode & (1 << 20) != 0 && ((opcode >> 12) & 0xF) == 15;
+        let class = if loads_program_counter {
+            EffectGraphInstructionClass::Branch
+        } else if opcode & (1 << 20) != 0 {
+            EffectGraphInstructionClass::MemoryRead
+        } else {
+            EffectGraphInstructionClass::MemoryWrite
+        };
+        return arm_instruction_with_memory_effect_operand(
+            address,
+            class,
+            EffectGraphMemoryEffectKind::from_instruction_class(class),
+            arm_halfword_signed_transfer_operand_shape(opcode),
+            (!loads_program_counter).then_some(address + 4),
+            if loads_program_counter {
+                EffectGraphInstructionEdges::one(EffectGraphEdge::indirect_branch())
+            } else {
+                EffectGraphInstructionEdges::empty()
+            },
+        );
+    }
+
     if arm_data_processing_writes_program_counter(opcode) {
         return arm_instruction(
             address,
@@ -1322,6 +1345,28 @@ fn arm_single_transfer_operand_shape(opcode: u32) -> EffectGraphMemoryOperandSha
     let access_byte_width = if opcode & (1 << 22) != 0 { 1 } else { 4 };
     if opcode & (1 << 25) == 0 {
         EffectGraphMemoryOperandShape::with_immediate_offset(base_register_index, data_register_index, access_byte_width, opcode & 0x0FFF)
+    } else {
+        EffectGraphMemoryOperandShape::register_offset(base_register_index, data_register_index, (opcode & 0xF) as u8, access_byte_width)
+    }
+}
+
+fn arm_halfword_signed_transfer_opcode_is_memory_effect(opcode: u32) -> bool {
+    if opcode & 0x0E00_0090 != 0x0000_0090 {
+        return false;
+    }
+    let transfer_opcode_bits = (opcode >> 5) & 0x3;
+    let load = opcode & (1 << 20) != 0;
+    matches!((load, transfer_opcode_bits), (false, 0b01) | (true, 0b01 | 0b10 | 0b11))
+}
+
+fn arm_halfword_signed_transfer_operand_shape(opcode: u32) -> EffectGraphMemoryOperandShape {
+    let base_register_index = ((opcode >> 16) & 0xF) as u8;
+    let data_register_index = ((opcode >> 12) & 0xF) as u8;
+    let transfer_opcode_bits = (opcode >> 5) & 0x3;
+    let access_byte_width = if transfer_opcode_bits == 0b10 { 1 } else { 2 };
+    if opcode & (1 << 22) != 0 {
+        let immediate_offset = ((opcode & 0x0000_0F00) >> 4) | (opcode & 0x0000_000F);
+        EffectGraphMemoryOperandShape::with_immediate_offset(base_register_index, data_register_index, access_byte_width, immediate_offset)
     } else {
         EffectGraphMemoryOperandShape::register_offset(base_register_index, data_register_index, (opcode & 0xF) as u8, access_byte_width)
     }
@@ -1582,6 +1627,25 @@ mod tests {
                 .access_byte_width(),
             1
         );
+    }
+
+    #[test]
+    fn arm_halfword_transfer_opcode_records_operand_shape() {
+        let load_halfword = classify_arm_instruction(GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS, 0xE1D2_10B4);
+        let store_halfword = classify_arm_instruction(GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 4, 0xE1C2_30B8);
+
+        assert_eq!(load_halfword.class(), EffectGraphInstructionClass::MemoryRead);
+        assert_eq!(load_halfword.memory_effect_kind(), EffectGraphMemoryEffectKind::Read);
+        assert_eq!(load_halfword.memory_operand_shape().base_register_index(), Some(2));
+        assert_eq!(load_halfword.memory_operand_shape().data_register_index(), Some(1));
+        assert_eq!(load_halfword.memory_operand_shape().access_byte_width(), 2);
+        assert_eq!(load_halfword.memory_operand_shape().immediate_offset(), 4);
+        assert_eq!(store_halfword.class(), EffectGraphInstructionClass::MemoryWrite);
+        assert_eq!(store_halfword.memory_effect_kind(), EffectGraphMemoryEffectKind::Write);
+        assert_eq!(store_halfword.memory_operand_shape().base_register_index(), Some(2));
+        assert_eq!(store_halfword.memory_operand_shape().data_register_index(), Some(3));
+        assert_eq!(store_halfword.memory_operand_shape().access_byte_width(), 2);
+        assert_eq!(store_halfword.memory_operand_shape().immediate_offset(), 8);
     }
 
     #[test]
@@ -1971,6 +2035,52 @@ mod tests {
         assert_eq!(imports.len(), 1);
         assert_eq!(imports[0].instruction_address(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS as u32);
         assert_eq!(imports[0].execution_mode(), ArmExecutionMode::Thumb);
+        assert_eq!(imports[0].kind(), EffectGraphPreparedMemoryEntryKind::DirectMemory);
+        assert_eq!(imports[0].op_count(), 3);
+        assert!(!imports[0].memory_effect_layout().is_known());
+    }
+
+    #[test]
+    fn startup_analysis_imports_generic_multi_arm_direct_memory_prefixes() {
+        let mut rom_bytes = vec![0u8; 12];
+        rom_bytes[0..4].copy_from_slice(&0xE592_1004u32.to_le_bytes());
+        rom_bytes[4..8].copy_from_slice(&0xE592_3008u32.to_le_bytes());
+        rom_bytes[8..12].copy_from_slice(&0xE1A0_0000u32.to_le_bytes());
+
+        let analysis = build_runtime_gba_effect_graph_startup_analysis(&rom_bytes, Some(rom_bytes.len()));
+        let imports: Vec<_> = analysis
+            .static_prepared_block_memory_entry_imports()
+            .iter()
+            .copied()
+            .filter(|entry_import| entry_import.execution_mode() == ArmExecutionMode::Arm)
+            .collect();
+
+        assert_eq!(imports.len(), 1);
+        assert_eq!(imports[0].instruction_address(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS as u32);
+        assert_eq!(imports[0].execution_mode(), ArmExecutionMode::Arm);
+        assert_eq!(imports[0].kind(), EffectGraphPreparedMemoryEntryKind::DirectMemory);
+        assert_eq!(imports[0].op_count(), 3);
+        assert!(!imports[0].memory_effect_layout().is_known());
+    }
+
+    #[test]
+    fn startup_analysis_imports_generic_multi_arm_halfword_direct_memory_prefixes() {
+        let mut rom_bytes = vec![0u8; 12];
+        rom_bytes[0..4].copy_from_slice(&0xE1D2_10B4u32.to_le_bytes());
+        rom_bytes[4..8].copy_from_slice(&0xE1C2_30B8u32.to_le_bytes());
+        rom_bytes[8..12].copy_from_slice(&0xE1A0_0000u32.to_le_bytes());
+
+        let analysis = build_runtime_gba_effect_graph_startup_analysis(&rom_bytes, Some(rom_bytes.len()));
+        let imports: Vec<_> = analysis
+            .static_prepared_block_memory_entry_imports()
+            .iter()
+            .copied()
+            .filter(|entry_import| entry_import.execution_mode() == ArmExecutionMode::Arm)
+            .collect();
+
+        assert_eq!(imports.len(), 1);
+        assert_eq!(imports[0].instruction_address(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS as u32);
+        assert_eq!(imports[0].execution_mode(), ArmExecutionMode::Arm);
         assert_eq!(imports[0].kind(), EffectGraphPreparedMemoryEntryKind::DirectMemory);
         assert_eq!(imports[0].op_count(), 3);
         assert!(!imports[0].memory_effect_layout().is_known());

@@ -1,0 +1,24 @@
+Session: 2026-05-09 12:50:45
+
+Goal
+- Ensure the newly executable ARM direct-memory payload shapes are actually reachable from startup analysis.
+
+Changes
+- Added ARM halfword/signed-transfer memory-effect classification to startup analysis.
+- ARM `LDRH`/`STRH` now record memory operand shape facts instead of being treated like register-only instructions.
+- Added startup-analysis tests proving:
+  - ARM halfword transfer operand shapes are recorded.
+  - generic multi ARM direct-memory prefixes import.
+  - generic multi ARM halfword direct-memory prefixes import.
+
+Verification
+- `cargo test -p runtime-gba-session arm_halfword_transfer_opcode_records_operand_shape -- --nocapture`
+- `cargo test -p runtime-gba-session startup_analysis_imports_generic_multi_arm -- --nocapture`
+- `cargo test --workspace`
+
+Result
+- The direct-memory effect-block pipeline is connected end-to-end for simple ARM word/byte and unsigned halfword memory prefixes: analysis classifies them, import creates prepared direct-memory entries, and execution runs them as payloads.
+
+Next
+- Register-prefix ARM payload support remains a high-value widening target.
+- Block-memory copy/fill uplift is still the likely path to larger runtime wins once direct-memory coverage is no longer starved.
