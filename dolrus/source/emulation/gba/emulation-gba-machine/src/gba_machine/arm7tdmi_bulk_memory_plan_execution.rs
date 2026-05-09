@@ -62,14 +62,17 @@ impl GbaMachineArm7tdmiPreparedBulkFillExecution {
         self,
         instruction_address: u32,
     ) -> GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload {
-        GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload::bulk_memory(GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload::lowered_fill(
-            instruction_address,
-            self.transfer_byte_count().min(u64::from(u32::MAX)) as u32,
-            self.destination_start_address(),
-            self.data_value(),
-            self.access_width().byte_count() as u8,
-            self.transfer_count(),
-        ))
+        GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload::bulk_memory(
+            GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload::lowered_fill(
+                instruction_address,
+                self.transfer_byte_count().min(u64::from(u32::MAX)) as u32,
+                self.destination_start_address(),
+                self.data_value(),
+                self.access_width().byte_count() as u8,
+                self.transfer_count(),
+            )
+            .with_vector_lane_plan(self.vector_lane_plan()),
+        )
     }
 
     pub(super) fn try_build_run_contract(
@@ -167,15 +170,18 @@ impl GbaMachineArm7tdmiPreparedBulkCopyExecution {
         self,
         instruction_address: u32,
     ) -> GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload {
-        GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload::bulk_memory(GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload::lowered_copy(
-            instruction_address,
-            self.transfer_byte_count().min(u64::from(u32::MAX)) as u32,
-            self.source_start_address(),
-            self.destination_start_address(),
-            self.access_width().byte_count() as u8,
-            self.transfer_count(),
-            self.data_register_index(),
-        ))
+        GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload::bulk_memory(
+            GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload::lowered_copy(
+                instruction_address,
+                self.transfer_byte_count().min(u64::from(u32::MAX)) as u32,
+                self.source_start_address(),
+                self.destination_start_address(),
+                self.access_width().byte_count() as u8,
+                self.transfer_count(),
+                self.data_register_index(),
+            )
+            .with_vector_lane_plan(self.vector_lane_plan()),
+        )
     }
 
     pub(super) fn try_build_run_contract(
@@ -880,15 +886,10 @@ mod tests {
         assert_eq!(prepared_copy.footprints().destination_footprint().byte_count(), 16);
         assert_eq!(
             prepared_copy.lowered_effect_group_payload(0x0800_0100),
-            GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload::bulk_memory(GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload::lowered_copy(
-                0x0800_0100,
-                16,
-                0x0200_0080,
-                0x0300_0040,
-                4,
-                4,
-                3
-            ))
+            GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload::bulk_memory(
+                GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload::lowered_copy(0x0800_0100, 16, 0x0200_0080, 0x0300_0040, 4, 4, 3)
+                    .with_vector_lane_plan(vector_lane_plan)
+            )
         );
         assert!(
             !prepared_copy
@@ -1008,24 +1009,36 @@ mod tests {
                 .runtime_safe_active_block_tail_bulk_memory_plan_execution_fallback_count(),
             0
         );
-        let expected_serial_commit_count = if prepared_fill.vector_lane_plan().is_noop() { 1 } else { 0 };
         assert_eq!(
             machine
                 .arm7tdmi_performance_counters()
                 .runtime_safe_active_block_tail_serial_bulk_memory_commit_attempt_count(),
-            expected_serial_commit_count
+            1
         );
         assert_eq!(
             machine
                 .arm7tdmi_performance_counters()
                 .runtime_safe_active_block_tail_serial_bulk_memory_commit_completed_count(),
-            expected_serial_commit_count
+            1
         );
         assert_eq!(
             machine
                 .arm7tdmi_performance_counters()
                 .runtime_safe_active_block_tail_serial_bulk_memory_commit_reject_count(),
             0
+        );
+        let expected_vector_lane_commit_count = if prepared_fill.vector_lane_plan().is_noop() { 0 } else { 1 };
+        assert_eq!(
+            machine
+                .arm7tdmi_performance_counters()
+                .prepared_effect_block_payload_vector_lane_candidate_count(),
+            expected_vector_lane_commit_count
+        );
+        assert_eq!(
+            machine
+                .arm7tdmi_performance_counters()
+                .prepared_effect_block_payload_vector_lane_commit_count(),
+            expected_vector_lane_commit_count
         );
     }
 

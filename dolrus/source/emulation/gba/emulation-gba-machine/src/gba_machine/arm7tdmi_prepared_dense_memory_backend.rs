@@ -604,25 +604,12 @@ impl GbaMachine {
             return Ok(None);
         };
 
-        let serial_commit_invalidated_destination_range = if prepared_fill.vector_lane_plan().is_noop() {
-            self.execute_prepared_bulk_active_tail_serial_memory_commit(
-                EffectGraphPreparedEffectGroupMemberPayloadRef::bulk_memory(u64::from(first_tail_cursor.instruction_address()), consumed_op_count),
-                prepared_fill.lowered_effect_group_payload(first_tail_cursor.instruction_address()),
-                prepared_fill.footprints(),
-            )?;
-            true
-        } else {
-            self.execute_prepared_bulk_fill_memory_commit(prepared_fill)?;
-            false
-        };
-        for transfer_index in 0..executed_instruction_count {
-            let data_address = prepared_fill
-                .destination_start_address()
-                .checked_add(transfer_index.saturating_mul(access_byte_width))
-                .ok_or_else(|| DolrusError::new("gba machine prepared bulk fill data address overflowed during invalidation"))?;
-            if !serial_commit_invalidated_destination_range {
-                self.invalidate_arm7tdmi_decode_cache_for_work_ram_write(data_address, prepared_fill.access_width());
-            }
+        self.execute_prepared_bulk_active_tail_serial_memory_commit(
+            EffectGraphPreparedEffectGroupMemberPayloadRef::bulk_memory(u64::from(first_tail_cursor.instruction_address()), consumed_op_count),
+            prepared_fill.lowered_effect_group_payload(first_tail_cursor.instruction_address()),
+            prepared_fill.footprints(),
+        )?;
+        for _ in 0..executed_instruction_count {
             advance_program_counter_for_sequential_execution(&mut self.arm7tdmi_register_file, first_tail_cursor.execution_mode())?;
         }
         self.arm7tdmi_game_pak_prefetch_state = game_pak_prefetch_state;
@@ -786,26 +773,11 @@ impl GbaMachine {
             .memory_map
             .load(final_source_address, prepared_copy.access_width())?;
 
-        let serial_commit_invalidated_destination_range = if prepared_copy.vector_lane_plan().is_noop() {
-            self.execute_prepared_bulk_active_tail_serial_memory_commit(
-                EffectGraphPreparedEffectGroupMemberPayloadRef::bulk_memory(u64::from(first_tail_cursor.instruction_address()), consumed_op_count),
-                prepared_copy.lowered_effect_group_payload(first_tail_cursor.instruction_address()),
-                prepared_copy.footprints(),
-            )?;
-            true
-        } else {
-            self.execute_prepared_bulk_copy_memory_commit(prepared_copy)?;
-            false
-        };
-        for transfer_index in 0..prepared_copy.transfer_count() {
-            let destination_address = prepared_copy
-                .destination_start_address()
-                .checked_add(transfer_index.saturating_mul(access_byte_width))
-                .ok_or_else(|| DolrusError::new("gba machine prepared bulk copy destination address overflowed during invalidation"))?;
-            if !serial_commit_invalidated_destination_range {
-                self.invalidate_arm7tdmi_decode_cache_for_work_ram_write(destination_address, prepared_copy.access_width());
-            }
-        }
+        self.execute_prepared_bulk_active_tail_serial_memory_commit(
+            EffectGraphPreparedEffectGroupMemberPayloadRef::bulk_memory(u64::from(first_tail_cursor.instruction_address()), consumed_op_count),
+            prepared_copy.lowered_effect_group_payload(first_tail_cursor.instruction_address()),
+            prepared_copy.footprints(),
+        )?;
         self.arm7tdmi_register_file
             .write_register(usize::from(prepared_copy.data_register_index()), final_data_value)?;
         for _ in 0..executed_instruction_count {

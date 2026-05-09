@@ -144,6 +144,19 @@ pub struct EffectGraphPreparedVectorLanePlan {
 }
 
 impl EffectGraphPreparedVectorLanePlan {
+    pub const fn noop() -> Self {
+        Self {
+            kind: EffectGraphPreparedVectorLaneKind::Noop,
+            lane_byte_width: 0,
+            transfer_byte_count: 0,
+            full_lane_count: 0,
+            tail_byte_count: 0,
+            required_source_alignment: 0,
+            required_destination_alignment: 0,
+            overlap_safe: false,
+        }
+    }
+
     pub fn copy(
         transfer_byte_count: u64,
         lane_byte_width: u8,

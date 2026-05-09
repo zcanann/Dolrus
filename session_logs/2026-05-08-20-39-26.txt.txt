@@ -1,0 +1,20 @@
+Session focus:
+- Moved active-tail vector-lane bulk memory commit policy behind the serial bulk executor.
+
+Changes:
+- Added a const `EffectGraphPreparedVectorLanePlan::noop()` constructor for payload defaults.
+- Extended GBA serial bulk memory payloads to carry the prepared vector-lane plan.
+- Threaded fill/copy vector-lane plans from prepared bulk executions into serial bulk payloads.
+- Moved vector-lane chunk selection, scalar fallback, and vector-lane candidate/commit/fallback counters into the serial bulk memory commit path.
+- Changed active-tail prepared bulk fill/copy runs to always use the serial commit bridge for memory mutation; the dense backend now only keeps timing, PC advancement, prefetch state, and copy register writeback for that path.
+- Updated prepared bulk tests so vector fill now proves a serial commit bridge hit and vector-lane commit behind the serial executor.
+
+Verification:
+- cargo test -p emulation-gba-machine prepared_bulk
+- cargo test -p emulation-gba-machine serial_bulk_memory_commit
+- cargo test -p emulation-gba-machine guarded_bulk_plan_execution
+- cargo test -p app-headless --no-run
+- cargo test --workspace
+
+Next useful work:
+- Migrate static prepared bulk fill/copy commits through the same serial bulk executor path, then delete or shrink the old dense-memory commit helpers once no callers need them.

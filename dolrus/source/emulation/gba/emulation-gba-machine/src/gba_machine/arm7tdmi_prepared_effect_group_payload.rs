@@ -1,4 +1,5 @@
 use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
+use emulation_common_effect_graph::EffectGraphPreparedVectorLanePlan;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) enum GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayloadKind {
@@ -19,6 +20,7 @@ pub(crate) struct GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload {
     access_byte_width: u8,
     transfer_count: u32,
     data_register_index_plus_one: u8,
+    vector_lane_plan: EffectGraphPreparedVectorLanePlan,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -47,6 +49,7 @@ impl GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload {
             access_byte_width,
             transfer_count,
             data_register_index_plus_one: 0,
+            vector_lane_plan: EffectGraphPreparedVectorLanePlan::noop(),
         }
     }
 
@@ -69,7 +72,16 @@ impl GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload {
             access_byte_width,
             transfer_count,
             data_register_index_plus_one: data_register_index.saturating_add(1),
+            vector_lane_plan: EffectGraphPreparedVectorLanePlan::noop(),
         }
+    }
+
+    pub(crate) const fn with_vector_lane_plan(
+        mut self,
+        vector_lane_plan: EffectGraphPreparedVectorLanePlan,
+    ) -> Self {
+        self.vector_lane_plan = vector_lane_plan;
+        self
     }
 
     pub(crate) const fn kind(self) -> GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayloadKind {
@@ -119,6 +131,10 @@ impl GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload {
         } else {
             Some(self.data_register_index_plus_one - 1)
         }
+    }
+
+    pub(crate) const fn vector_lane_plan(self) -> EffectGraphPreparedVectorLanePlan {
+        self.vector_lane_plan
     }
 
     pub(crate) const fn has_lowered_operands(self) -> bool {
