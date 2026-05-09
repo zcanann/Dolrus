@@ -1,0 +1,38 @@
+Session: 2026-05-09 12:44:26
+
+Goal
+- Continue the long-view ARM-to-executable-effect-block work.
+- Prefer simple architecture that moves real instruction work out of the instruction-by-instruction path.
+
+Context
+- Previous checkpoint added ARM terminal branch exits for single direct-memory prepared entries.
+- The next obvious gap was that direct-memory payload import was still Thumb-only, so ARM multi-op direct-memory entries could be counted by analysis but would not become executable direct-memory payloads.
+
+Changes
+- Extended static direct-memory payload import to support ARM immediate single-data-transfer LDR/STR opcodes.
+- Kept the ARM shape intentionally conservative:
+  - condition AL only
+  - pre-indexed
+  - positive immediate offset
+  - no writeback
+  - non-PC base/data registers
+- Extended the prepared direct-memory payload executor to decode and execute ARM immediate LDR/STR memory ops in the same opcode-driven path that Thumb uses.
+- Removed Thumb-only gates from composed/opcode direct-memory payload runners where the payload shape is now execution-mode aware.
+- Generalized composed/opcode terminal branch handling so ARM multi-op direct-memory payloads can consume a terminal ARM branch exit.
+- Added tests for:
+  - multiple ARM immediate loads executing as one prepared direct-memory entry
+  - multiple ARM immediate stores executing as one prepared direct-memory entry
+  - multiple ARM immediate loads plus terminal ARM branch executing as one prepared direct-memory entry
+
+Verification
+- `cargo test -p emulation-gba-machine prepared_direct_memory_entry_executes_multiple_arm -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_entry_executes_terminal_arm -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_entry_executes_imported_arm_load_layout -- --nocapture`
+- `cargo test --workspace`
+
+Result
+- ARM direct-memory runs are no longer limited to one layout-only op. Simple ARM LDR/STR sequences can now import into direct-memory payloads and execute as prepared blocks, including terminal branch exits.
+
+Next
+- Widen ARM payload import/execution to simple halfword transfers or post-index/writeback only after proving they matter.
+- More valuable near-term: use this same pattern for ARM register-prefix plus memory runs, or for block-memory patterns that can become memcpy/fill/vector-lane payloads.

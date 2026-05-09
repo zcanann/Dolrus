@@ -127,6 +127,65 @@ fn prepared_thumb_direct_memory_opcode_is_static_preparable(opcode_bits: u16) ->
     )
 }
 
+fn prepared_arm_direct_memory_opcode_matches_layout(
+    opcode_bits: u32,
+    memory_effect_layout: EffectGraphMemoryEffectLayout,
+) -> bool {
+    let Some((base_register_index, data_register_index, access_width, immediate_offset, is_read_effect)) = prepared_arm_direct_memory_opcode_shape(opcode_bits)
+    else {
+        return false;
+    };
+    if u32::from(memory_effect_layout.access_byte_width()) != access_width.byte_count()
+        || memory_effect_layout.data_register_index() != Some(data_register_index as u8)
+    {
+        return false;
+    }
+    if memory_effect_layout.is_read_effect() {
+        is_read_effect
+            && memory_effect_layout.source_base_register_index() == Some(base_register_index as u8)
+            && memory_effect_layout.source_start_offset() == immediate_offset
+    } else {
+        !is_read_effect
+            && memory_effect_layout.destination_base_register_index() == Some(base_register_index as u8)
+            && memory_effect_layout.destination_start_offset() == immediate_offset
+    }
+}
+
+fn prepared_arm_direct_memory_opcode_is_static_preparable(opcode_bits: u32) -> bool {
+    prepared_arm_direct_memory_opcode_shape(opcode_bits).is_some()
+}
+
+fn prepared_arm_direct_memory_opcode_shape(opcode_bits: u32) -> Option<(usize, usize, Arm7tdmiMemoryAccessWidth, u32, bool)> {
+    if opcode_bits >> 28 != 0xE {
+        return None;
+    }
+    match decode_arm7tdmi_arm_single_data_transfer_opcode(opcode_bits)? {
+        Arm7tdmiArmSingleDataTransferOpcode::Load {
+            base_register_index,
+            destination_register_index,
+            access_width,
+            add_offset: true,
+            pre_index: true,
+            writeback: false,
+            offset: Arm7tdmiArmSingleDataTransferOffset::Immediate(immediate_offset),
+        } if base_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX && destination_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX => {
+            Some((base_register_index, destination_register_index, access_width, immediate_offset, true))
+        }
+        Arm7tdmiArmSingleDataTransferOpcode::Store {
+            base_register_index,
+            source_register_index,
+            access_width,
+            add_offset: true,
+            pre_index: true,
+            writeback: false,
+            offset: Arm7tdmiArmSingleDataTransferOffset::Immediate(immediate_offset),
+        } if base_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX && source_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX => {
+            Some((base_register_index, source_register_index, access_width, immediate_offset, false))
+        }
+        _ => None,
+    }
+}
+
 const fn direct_memory_effect_layout_is_static_preparable(memory_effect_layout: EffectGraphMemoryEffectLayout) -> bool {
     memory_effect_layout.is_known()
         && !memory_effect_layout.is_block_effect()
@@ -2733,8 +2792,7 @@ impl GbaMachine {
         &self,
         entry_import: GbaMachineArm7tdmiPreparedBlockMemoryEntryImport,
     ) -> GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload {
-        if entry_import.execution_mode() != ArmExecutionMode::Thumb
-            || entry_import.kind() != GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory
+        if entry_import.kind() != GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory
             || entry_import.op_count() == 0
             || usize::from(entry_import.op_count()) > GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT
         {
@@ -2751,18 +2809,35 @@ impl GbaMachine {
         for op_offset in 0..usize::from(entry_import.op_count()) {
             let current_instruction_address = entry_import
                 .instruction_address()
-                .wrapping_add((op_offset as u32).saturating_mul(ArmExecutionMode::Thumb.instruction_width_bytes()));
-            let Ok(opcode_bits) = self
-                .memory_map
-                .load_common_visible_rom_opcode_bits(current_instruction_address, Arm7tdmiMemoryAccessWidth::Halfword)
-            else {
-                return GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default();
-            };
-            let opcode_bits = opcode_bits as u16;
-            let opcode_is_static_direct_memory = if memory_effect_layout_is_static_preparable {
-                prepared_thumb_direct_memory_opcode_matches_layout(opcode_bits, memory_effect_layout)
-            } else {
-                prepared_thumb_direct_memory_opcode_is_static_preparable(opcode_bits)
+                .wrapping_add((op_offset as u32).saturating_mul(entry_import.execution_mode().instruction_width_bytes()));
+            let opcode_is_static_direct_memory = match entry_import.execution_mode() {
+                ArmExecutionMode::Arm => {
+                    let Ok(opcode_bits) = self
+                        .memory_map
+                        .load_common_visible_rom_opcode_bits(current_instruction_address, Arm7tdmiMemoryAccessWidth::Word)
+                    else {
+                        return GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default();
+                    };
+                    if memory_effect_layout_is_static_preparable {
+                        prepared_arm_direct_memory_opcode_matches_layout(opcode_bits, memory_effect_layout)
+                    } else {
+                        prepared_arm_direct_memory_opcode_is_static_preparable(opcode_bits)
+                    }
+                }
+                ArmExecutionMode::Thumb => {
+                    let Ok(opcode_bits) = self
+                        .memory_map
+                        .load_common_visible_rom_opcode_bits(current_instruction_address, Arm7tdmiMemoryAccessWidth::Halfword)
+                    else {
+                        return GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default();
+                    };
+                    let opcode_bits = opcode_bits as u16;
+                    if memory_effect_layout_is_static_preparable {
+                        prepared_thumb_direct_memory_opcode_matches_layout(opcode_bits, memory_effect_layout)
+                    } else {
+                        prepared_thumb_direct_memory_opcode_is_static_preparable(opcode_bits)
+                    }
+                }
             };
             if opcode_is_static_direct_memory {
                 let Ok(op_offset) = u16::try_from(op_offset) else {
@@ -2772,12 +2847,22 @@ impl GbaMachine {
                     return GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default();
                 }
                 memory_op_mask |= 1u64 << op_offset;
-            } else if let Some(op) = prepared_thumb_register_effect_op_from_opcode_bits(opcode_bits) {
-                if register_op_count >= GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT {
+            } else if entry_import.execution_mode() == ArmExecutionMode::Thumb {
+                let Ok(opcode_bits) = self
+                    .memory_map
+                    .load_common_visible_rom_opcode_bits(current_instruction_address, Arm7tdmiMemoryAccessWidth::Halfword)
+                else {
+                    return GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default();
+                };
+                if let Some(op) = prepared_thumb_register_effect_op_from_opcode_bits(opcode_bits as u16) {
+                    if register_op_count >= GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT {
+                        return GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default();
+                    }
+                    register_ops[register_op_count] = op;
+                    register_op_count = register_op_count.saturating_add(1);
+                } else {
                     return GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default();
                 }
-                register_ops[register_op_count] = op;
-                register_op_count = register_op_count.saturating_add(1);
             } else {
                 return GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default();
             }

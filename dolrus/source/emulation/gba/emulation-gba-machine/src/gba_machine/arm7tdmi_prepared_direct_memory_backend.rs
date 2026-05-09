@@ -1,6 +1,7 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{
-    Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbLoadStoreOpcode, Arm7tdmiThumbLoadStoreOperation, decode_arm7tdmi_thumb_load_store_opcode,
+    Arm7tdmiArmSingleDataTransferOffset, Arm7tdmiArmSingleDataTransferOpcode, Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbLoadStoreOpcode,
+    Arm7tdmiThumbLoadStoreOperation, decode_arm7tdmi_arm_single_data_transfer_opcode, decode_arm7tdmi_thumb_load_store_opcode,
 };
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
 use emulation_arm_interpreter::ThumbRegisterOperationExecutionOutcome;
@@ -36,6 +37,58 @@ const fn prepared_direct_memory_load_surface_is_runtime_quiet(load_surface: GbaM
             | GbaMemoryMapDirectSafeLoadSurface::IoVcountHalfword
             | GbaMemoryMapDirectSafeLoadSurface::IoWaitcntHalfword
     )
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct PreparedArmDirectMemoryOpcode {
+    base_register_index: usize,
+    data_register_index: usize,
+    access_width: Arm7tdmiMemoryAccessWidth,
+    immediate_offset: u32,
+    is_read_effect: bool,
+}
+
+fn prepared_arm_direct_memory_opcode(opcode_bits: u32) -> Option<PreparedArmDirectMemoryOpcode> {
+    if opcode_bits >> 28 != 0xE {
+        return None;
+    }
+    match decode_arm7tdmi_arm_single_data_transfer_opcode(opcode_bits)? {
+        Arm7tdmiArmSingleDataTransferOpcode::Load {
+            base_register_index,
+            destination_register_index,
+            access_width,
+            add_offset: true,
+            pre_index: true,
+            writeback: false,
+            offset: Arm7tdmiArmSingleDataTransferOffset::Immediate(immediate_offset),
+        } if base_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX && destination_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX => {
+            Some(PreparedArmDirectMemoryOpcode {
+                base_register_index,
+                data_register_index: destination_register_index,
+                access_width,
+                immediate_offset,
+                is_read_effect: true,
+            })
+        }
+        Arm7tdmiArmSingleDataTransferOpcode::Store {
+            base_register_index,
+            source_register_index,
+            access_width,
+            add_offset: true,
+            pre_index: true,
+            writeback: false,
+            offset: Arm7tdmiArmSingleDataTransferOffset::Immediate(immediate_offset),
+        } if base_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX && source_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX => {
+            Some(PreparedArmDirectMemoryOpcode {
+                base_register_index,
+                data_register_index: source_register_index,
+                access_width,
+                immediate_offset,
+                is_read_effect: false,
+            })
+        }
+        _ => None,
+    }
 }
 
 impl GbaMachine {
@@ -155,7 +208,6 @@ impl GbaMachine {
             return self.try_execute_prepared_static_opcode_direct_memory_effect_block_entry_run(run_contract, direct_memory_payload, exit_contract);
         }
         if self.execution_diagnostics_enabled()
-            || run_contract.execution_mode() != ArmExecutionMode::Thumb
             || run_contract.max_cycle_count() == 0
             || direct_memory_payload.op_count() == 0
             || direct_memory_payload.op_count() != run_contract.op_count()
@@ -365,14 +417,24 @@ impl GbaMachine {
             )));
         }
         let mut executed_instruction_count = u32::from(direct_memory_payload.op_count());
-        let terminal_branch_exit = self.try_execute_prepared_thumb_terminal_branch_exit(
-            run_contract,
-            exit_contract,
-            &mut working_register_file,
-            game_pak_prefetch_state,
-            timing_surface,
-            total_cycle_count,
-        )?;
+        let terminal_branch_exit = match run_contract.execution_mode() {
+            ArmExecutionMode::Arm => self.try_execute_prepared_arm_terminal_branch_exit(
+                run_contract,
+                exit_contract,
+                &mut working_register_file,
+                game_pak_prefetch_state,
+                timing_surface,
+                total_cycle_count,
+            )?,
+            ArmExecutionMode::Thumb => self.try_execute_prepared_thumb_terminal_branch_exit(
+                run_contract,
+                exit_contract,
+                &mut working_register_file,
+                game_pak_prefetch_state,
+                timing_surface,
+                total_cycle_count,
+            )?,
+        };
         if let Some(terminal_branch_exit) = terminal_branch_exit {
             total_cycle_count = total_cycle_count
                 .checked_add(terminal_branch_exit.cycle_count)
@@ -581,7 +643,6 @@ impl GbaMachine {
         exit_contract: EffectGraphPreparedExitContract,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
         if self.execution_diagnostics_enabled()
-            || run_contract.execution_mode() != ArmExecutionMode::Thumb
             || run_contract.max_cycle_count() == 0
             || direct_memory_payload.op_count() == 0
             || direct_memory_payload.op_count() != run_contract.op_count()
@@ -625,26 +686,47 @@ impl GbaMachine {
             };
 
             if direct_memory_payload.is_memory_op_offset(op_index) {
-                let opcode_bits =
-                    self.memory_map
-                        .load_common_visible_rom_opcode_bits(current_instruction_address, Arm7tdmiMemoryAccessWidth::Halfword)? as u16;
-                let Some(Arm7tdmiThumbLoadStoreOpcode::ImmediateOffset {
-                    base_register_index,
-                    data_register_index,
-                    immediate_offset,
-                    operation,
-                }) = decode_arm7tdmi_thumb_load_store_opcode(opcode_bits)
-                else {
-                    return Ok(None);
-                };
-                let (access_width, is_read_effect) = match operation {
-                    Arm7tdmiThumbLoadStoreOperation::LoadByte => (Arm7tdmiMemoryAccessWidth::Byte, true),
-                    Arm7tdmiThumbLoadStoreOperation::LoadHalfword => (Arm7tdmiMemoryAccessWidth::Halfword, true),
-                    Arm7tdmiThumbLoadStoreOperation::LoadWord => (Arm7tdmiMemoryAccessWidth::Word, true),
-                    Arm7tdmiThumbLoadStoreOperation::StoreByte => (Arm7tdmiMemoryAccessWidth::Byte, false),
-                    Arm7tdmiThumbLoadStoreOperation::StoreHalfword => (Arm7tdmiMemoryAccessWidth::Halfword, false),
-                    Arm7tdmiThumbLoadStoreOperation::StoreWord => (Arm7tdmiMemoryAccessWidth::Word, false),
-                    Arm7tdmiThumbLoadStoreOperation::LoadSignedByte | Arm7tdmiThumbLoadStoreOperation::LoadSignedHalfword => return Ok(None),
+                let (base_register_index, data_register_index, immediate_offset, access_width, is_read_effect) = match run_contract.execution_mode() {
+                    ArmExecutionMode::Arm => {
+                        let opcode_bits = self
+                            .memory_map
+                            .load_common_visible_rom_opcode_bits(current_instruction_address, Arm7tdmiMemoryAccessWidth::Word)?;
+                        let Some(opcode) = prepared_arm_direct_memory_opcode(opcode_bits) else {
+                            return Ok(None);
+                        };
+                        (
+                            opcode.base_register_index,
+                            opcode.data_register_index,
+                            opcode.immediate_offset,
+                            opcode.access_width,
+                            opcode.is_read_effect,
+                        )
+                    }
+                    ArmExecutionMode::Thumb => {
+                        let opcode_bits = self
+                            .memory_map
+                            .load_common_visible_rom_opcode_bits(current_instruction_address, Arm7tdmiMemoryAccessWidth::Halfword)?
+                            as u16;
+                        let Some(Arm7tdmiThumbLoadStoreOpcode::ImmediateOffset {
+                            base_register_index,
+                            data_register_index,
+                            immediate_offset,
+                            operation,
+                        }) = decode_arm7tdmi_thumb_load_store_opcode(opcode_bits)
+                        else {
+                            return Ok(None);
+                        };
+                        let (access_width, is_read_effect) = match operation {
+                            Arm7tdmiThumbLoadStoreOperation::LoadByte => (Arm7tdmiMemoryAccessWidth::Byte, true),
+                            Arm7tdmiThumbLoadStoreOperation::LoadHalfword => (Arm7tdmiMemoryAccessWidth::Halfword, true),
+                            Arm7tdmiThumbLoadStoreOperation::LoadWord => (Arm7tdmiMemoryAccessWidth::Word, true),
+                            Arm7tdmiThumbLoadStoreOperation::StoreByte => (Arm7tdmiMemoryAccessWidth::Byte, false),
+                            Arm7tdmiThumbLoadStoreOperation::StoreHalfword => (Arm7tdmiMemoryAccessWidth::Halfword, false),
+                            Arm7tdmiThumbLoadStoreOperation::StoreWord => (Arm7tdmiMemoryAccessWidth::Word, false),
+                            Arm7tdmiThumbLoadStoreOperation::LoadSignedByte | Arm7tdmiThumbLoadStoreOperation::LoadSignedHalfword => return Ok(None),
+                        };
+                        (base_register_index, data_register_index, immediate_offset, access_width, is_read_effect)
+                    }
                 };
                 let base_address = working_register_file.read_register(base_register_index)?;
                 let data_address = base_address.wrapping_add(immediate_offset);
@@ -773,14 +855,24 @@ impl GbaMachine {
             )));
         }
         let mut executed_instruction_count = u32::from(direct_memory_payload.op_count());
-        let terminal_branch_exit = self.try_execute_prepared_thumb_terminal_branch_exit(
-            run_contract,
-            exit_contract,
-            &mut working_register_file,
-            game_pak_prefetch_state,
-            timing_surface,
-            total_cycle_count,
-        )?;
+        let terminal_branch_exit = match run_contract.execution_mode() {
+            ArmExecutionMode::Arm => self.try_execute_prepared_arm_terminal_branch_exit(
+                run_contract,
+                exit_contract,
+                &mut working_register_file,
+                game_pak_prefetch_state,
+                timing_surface,
+                total_cycle_count,
+            )?,
+            ArmExecutionMode::Thumb => self.try_execute_prepared_thumb_terminal_branch_exit(
+                run_contract,
+                exit_contract,
+                &mut working_register_file,
+                game_pak_prefetch_state,
+                timing_surface,
+                total_cycle_count,
+            )?,
+        };
         if let Some(terminal_branch_exit) = terminal_branch_exit {
             total_cycle_count = total_cycle_count
                 .checked_add(terminal_branch_exit.cycle_count)
