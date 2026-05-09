@@ -7,9 +7,6 @@ use super::GbaMachine;
 use super::arm7tdmi_prepared_effect_group_payload::{
     GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload, GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayloadKind,
 };
-use super::arm7tdmi_prepared_effect_group_serial_bulk_execution_outcome::GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionOutcome;
-use super::arm7tdmi_prepared_effect_group_serial_bulk_execution_plan::GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionPlan;
-use super::arm7tdmi_prepared_effect_group_serial_bulk_execution_sink::GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionSink;
 use crate::gba_machine_arm7tdmi_performance_counters::GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionRejectReason;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -19,52 +16,50 @@ enum GbaMachineArm7tdmiPreparedEffectGroupSerialBulkMemoryCommitSurface {
 }
 
 impl GbaMachine {
-    pub(super) fn execute_prepared_effect_group_serial_bulk_memory_plan(
+    pub(super) fn prepared_effect_group_single_bulk_memory_payload_reject_reason(
+        &self,
+        member_payload: GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload,
+    ) -> Option<GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionRejectReason> {
+        if member_payload.access_width().is_none() {
+            return Some(GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionRejectReason::UnsupportedAccessWidth);
+        }
+        if self
+            .commit_surface_for_serial_bulk_member(member_payload)
+            .is_none()
+        {
+            return Some(serial_bulk_member_unavailable_surface_reject_reason(member_payload.kind()));
+        }
+
+        None
+    }
+
+    pub(super) fn execute_prepared_effect_group_single_bulk_memory_payload(
         &mut self,
-        plan: GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionPlan,
-        commit_writes: bool,
-    ) -> Result<GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionOutcome, DolrusError> {
-        let validation_outcome = GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionSink::execute_plan(plan);
-        if !validation_outcome.is_completed() {
-            return Ok(validation_outcome);
-        }
-
-        for member_ordinal in 0..usize::from(plan.member_count()) {
-            if self
-                .commit_surface_for_serial_bulk_member(plan.member_payload(member_ordinal))
-                .is_none()
-            {
-                return Ok(GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionOutcome::rejected(
-                    serial_bulk_member_unavailable_surface_reject_reason(plan.member_payload(member_ordinal).kind()),
-                ));
+        member_payload: GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload,
+    ) -> Result<(), DolrusError> {
+        let commit_surface = self
+            .commit_surface_for_serial_bulk_member(member_payload)
+            .ok_or_else(|| {
+                DolrusError::new(format!(
+                    "gba machine single bulk memory commit rejected execution: {:?}",
+                    serial_bulk_member_unavailable_surface_reject_reason(member_payload.kind())
+                ))
+            })?;
+        let access_width = member_payload
+            .access_width()
+            .ok_or_else(|| DolrusError::new("gba machine single bulk memory commit had invalid access width"))?;
+        match commit_surface {
+            GbaMachineArm7tdmiPreparedEffectGroupSerialBulkMemoryCommitSurface::Fill(surface) => {
+                self.execute_serial_bulk_fill_member(member_payload, surface, access_width)?;
+                self.invalidate_serial_bulk_destination_range(member_payload.destination_start_address(), access_width, member_payload.transfer_count())?;
+            }
+            GbaMachineArm7tdmiPreparedEffectGroupSerialBulkMemoryCommitSurface::Copy(surface) => {
+                self.execute_serial_bulk_copy_member(member_payload, surface, access_width)?;
+                self.invalidate_serial_bulk_destination_range(member_payload.destination_start_address(), access_width, member_payload.transfer_count())?;
             }
         }
 
-        if !commit_writes {
-            return Ok(validation_outcome);
-        }
-
-        for member_ordinal in 0..usize::from(plan.member_count()) {
-            let member_payload = plan.member_payload(member_ordinal);
-            let commit_surface = self
-                .commit_surface_for_serial_bulk_member(member_payload)
-                .ok_or_else(|| DolrusError::new("gba machine serial bulk memory commit surface became unavailable"))?;
-            let access_width = member_payload
-                .access_width()
-                .ok_or_else(|| DolrusError::new("gba machine serial bulk memory commit had invalid access width after validation"))?;
-            match commit_surface {
-                GbaMachineArm7tdmiPreparedEffectGroupSerialBulkMemoryCommitSurface::Fill(surface) => {
-                    self.execute_serial_bulk_fill_member(member_payload, surface, access_width)?;
-                    self.invalidate_serial_bulk_destination_range(member_payload.destination_start_address(), access_width, member_payload.transfer_count())?;
-                }
-                GbaMachineArm7tdmiPreparedEffectGroupSerialBulkMemoryCommitSurface::Copy(surface) => {
-                    self.execute_serial_bulk_copy_member(member_payload, surface, access_width)?;
-                    self.invalidate_serial_bulk_destination_range(member_payload.destination_start_address(), access_width, member_payload.transfer_count())?;
-                }
-            }
-        }
-
-        Ok(validation_outcome)
+        Ok(())
     }
 
     fn commit_surface_for_serial_bulk_member(
@@ -403,18 +398,26 @@ const fn serial_bulk_member_unavailable_surface_reject_reason(
 #[cfg(test)]
 mod tests {
     use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
-    use emulation_common_effect_graph::{EffectGraphEffectFootprint, EffectGraphPreparedEffectGroupMemberPayloadRef};
 
     use super::GbaMachine;
-    use crate::gba_machine::arm7tdmi_prepared_effect_group_payload::{
-        GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload, GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload,
-    };
-    use crate::gba_machine::arm7tdmi_prepared_effect_group_serial_build_plan::GbaMachineArm7tdmiPreparedEffectGroupSerialBuildPlan;
-    use crate::gba_machine::arm7tdmi_prepared_effect_group_serial_executor::GbaMachineArm7tdmiPreparedEffectGroupSerialExecutor;
+    use crate::gba_machine::arm7tdmi_prepared_effect_group_payload::GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload;
     use crate::gba_machine_arm7tdmi_performance_counters::GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionRejectReason;
 
     #[test]
-    fn serial_bulk_memory_commit_executes_fill_and_copy_members_in_order() {
+    fn single_bulk_memory_commit_executes_fill_payload() {
+        let mut machine = GbaMachine::new().expect("machine should initialize");
+        let payload = GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload::lowered_fill(0x0800_0100, 8, 0x0200_0000, 0xAABB_CCDD, 4, 2);
+
+        machine
+            .execute_prepared_effect_group_single_bulk_memory_payload(payload)
+            .expect("single bulk fill commit should not error");
+
+        assert_eq!(machine.memory_map.read_word(0x0200_0000).unwrap(), 0xAABB_CCDD);
+        assert_eq!(machine.memory_map.read_word(0x0200_0004).unwrap(), 0xAABB_CCDD);
+    }
+
+    #[test]
+    fn single_bulk_memory_commit_executes_copy_payload() {
         let mut machine = GbaMachine::new().expect("machine should initialize");
         machine
             .memory_map
@@ -424,56 +427,24 @@ mod tests {
             .memory_map
             .store_common_mapped_value(0x0200_0044, Arm7tdmiMemoryAccessWidth::Word, 0x5566_7788)
             .expect("source word write should succeed");
-        let plan = test_serial_bulk_plan([
-            GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload::lowered_fill(0x0800_0100, 8, 0x0200_0000, 0xAABB_CCDD, 4, 2),
-            GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload::lowered_copy(0x0800_0104, 8, 0x0200_0040, 0x0300_0000, 4, 2, 2),
-        ]);
+        let payload = GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload::lowered_copy(0x0800_0104, 8, 0x0200_0040, 0x0300_0000, 4, 2, 2);
 
-        let outcome = machine
-            .execute_prepared_effect_group_serial_bulk_memory_plan(plan, true)
-            .expect("serial bulk commit should not error");
+        machine
+            .execute_prepared_effect_group_single_bulk_memory_payload(payload)
+            .expect("single bulk copy commit should not error");
 
-        assert!(outcome.is_completed());
-        assert_eq!(outcome.member_count(), 2);
-        assert_eq!(machine.memory_map.read_word(0x0200_0000).unwrap(), 0xAABB_CCDD);
-        assert_eq!(machine.memory_map.read_word(0x0200_0004).unwrap(), 0xAABB_CCDD);
         assert_eq!(machine.memory_map.read_word(0x0300_0000).unwrap(), 0x1122_3344);
         assert_eq!(machine.memory_map.read_word(0x0300_0004).unwrap(), 0x5566_7788);
     }
 
     #[test]
-    fn serial_bulk_memory_commit_rejects_unavailable_fill_surface_without_writing() {
-        let mut machine = GbaMachine::new().expect("machine should initialize");
-        let plan =
-            test_serial_bulk_plan([GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload::lowered_fill(0x0800_0100, 8, 0x0500_0000, 0xAABB_CCDD, 4, 2)]);
+    fn single_bulk_memory_commit_reports_unavailable_fill_surface() {
+        let machine = GbaMachine::new().expect("machine should initialize");
+        let payload = GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload::lowered_fill(0x0800_0100, 8, 0x0500_0000, 0xAABB_CCDD, 4, 2);
 
-        let outcome = machine
-            .execute_prepared_effect_group_serial_bulk_memory_plan(plan, true)
-            .expect("serial bulk commit should not error");
-
-        assert!(outcome.is_rejected());
         assert_eq!(
-            outcome.reject_reason(),
-            GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionRejectReason::UnavailableFillSurface
+            machine.prepared_effect_group_single_bulk_memory_payload_reject_reason(payload),
+            Some(GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionRejectReason::UnavailableFillSurface)
         );
-        assert_eq!(machine.memory_map.read_word(0x0200_0000).unwrap(), 0);
-    }
-
-    fn test_serial_bulk_plan<const MEMBER_COUNT: usize>(
-        payloads: [GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload; MEMBER_COUNT]
-    ) -> crate::gba_machine::arm7tdmi_prepared_effect_group_serial_bulk_execution_plan::GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionPlan {
-        let mut group = GbaMachineArm7tdmiPreparedEffectGroupSerialBuildPlan::default();
-        for payload in payloads {
-            group.append_serial_member(
-                EffectGraphPreparedEffectGroupMemberPayloadRef::bulk_memory(u64::from(payload.instruction_address()), 1),
-                GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload::bulk_memory(payload),
-                &[EffectGraphEffectFootprint::memory_write(
-                    u64::from(payload.destination_start_address()),
-                    u64::from(payload.transfer_byte_count()),
-                )],
-            );
-        }
-
-        GbaMachineArm7tdmiPreparedEffectGroupSerialExecutor::try_build_bulk_execution_plan(group.serial_handoff()).expect("serial bulk plan should build")
     }
 }

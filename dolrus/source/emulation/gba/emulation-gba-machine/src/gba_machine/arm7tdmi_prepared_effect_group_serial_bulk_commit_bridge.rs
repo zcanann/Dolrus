@@ -1,10 +1,10 @@
 use common_errors::DolrusError;
-use emulation_common_effect_graph::{EffectGraphBulkMemoryPlanFootprints, EffectGraphPreparedEffectGroupMemberPayloadRef};
+use emulation_common_effect_graph::{
+    EffectGraphBulkMemoryPlanFootprints, EffectGraphPreparedEffectGroupMemberPayloadKind, EffectGraphPreparedEffectGroupMemberPayloadRef,
+};
 
 use super::GbaMachine;
 use super::arm7tdmi_prepared_effect_group_payload::GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload;
-use super::arm7tdmi_prepared_effect_group_serial_build_plan::GbaMachineArm7tdmiPreparedEffectGroupSerialBuildPlan;
-use super::arm7tdmi_prepared_effect_group_serial_executor::GbaMachineArm7tdmiPreparedEffectGroupSerialExecutor;
 
 impl GbaMachine {
     pub(super) fn execute_prepared_bulk_serial_memory_commit(
@@ -18,27 +18,28 @@ impl GbaMachine {
             self.arm7tdmi_performance_counters
                 .record_runtime_safe_active_block_tail_serial_bulk_memory_commit_attempt();
         }
-        let mut serial_build_plan = GbaMachineArm7tdmiPreparedEffectGroupSerialBuildPlan::default();
-        let append_outcome = serial_build_plan.append_serial_member(member_payload_ref, executable_payload, &footprints.footprints());
-        if append_outcome.is_rejected() {
-            return Err(DolrusError::new(format!(
-                "gba machine prepared bulk serial commit rejected its single member group: {:?}",
-                append_outcome.kind()
-            )));
+        if member_payload_ref.kind() != EffectGraphPreparedEffectGroupMemberPayloadKind::BulkMemory
+            || member_payload_ref.source_instruction_count() == 0
+            || footprints.has_barrier()
+        {
+            return Err(DolrusError::new(
+                "gba machine prepared bulk direct commit received an invalid single member contract",
+            ));
         }
-        let serial_bulk_execution_plan = GbaMachineArm7tdmiPreparedEffectGroupSerialExecutor::try_build_bulk_execution_plan(serial_build_plan.serial_handoff())
-            .ok_or_else(|| DolrusError::new("gba machine prepared bulk serial commit failed to build a bulk execution plan"))?;
-        let execution_outcome = self.execute_prepared_effect_group_serial_bulk_memory_plan(serial_bulk_execution_plan, true)?;
-        if execution_outcome.is_rejected() {
+        let GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload::BulkMemory(member_payload) = executable_payload else {
+            return Err(DolrusError::new("gba machine prepared bulk direct commit received a non-bulk payload"));
+        };
+        if let Some(reject_reason) = self.prepared_effect_group_single_bulk_memory_payload_reject_reason(member_payload) {
             if record_active_tail_bridge_counters {
                 self.arm7tdmi_performance_counters
-                    .record_runtime_safe_active_block_tail_serial_bulk_memory_commit_reject(execution_outcome.reject_reason());
+                    .record_runtime_safe_active_block_tail_serial_bulk_memory_commit_reject(reject_reason);
             }
             return Err(DolrusError::new(format!(
-                "gba machine prepared bulk serial commit rejected execution: {:?}",
-                execution_outcome.reject_reason()
+                "gba machine prepared bulk direct commit rejected execution: {:?}",
+                reject_reason
             )));
         }
+        self.execute_prepared_effect_group_single_bulk_memory_payload(member_payload)?;
         if record_active_tail_bridge_counters {
             self.arm7tdmi_performance_counters
                 .record_runtime_safe_active_block_tail_serial_bulk_memory_commit_completed();

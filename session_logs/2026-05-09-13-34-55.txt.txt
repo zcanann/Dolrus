@@ -1,0 +1,34 @@
+Continued the executable effect-block work with a focus on removing runtime planning from bulk memory payload execution.
+
+Context:
+- Previous checkpoint imported ARM register prefixes into prepared direct-memory entries.
+- The next high-value issue was not another small opcode family. The bulk fill/copy path already had lowered single-member payloads, but still rebuilt a serial effect-group plan at runtime for each static or active-tail bulk commit.
+- This was exactly the kind of runtime tax we want to avoid while moving toward executable blocks.
+
+Changes:
+- Replaced the single-member bulk commit bridge with direct bulk payload validation and commit.
+- Added direct single-payload fill/copy commit helpers that reuse the existing direct-safe bulk fill/copy surfaces and vector-lane commit logic.
+- Preserved active-tail bridge counters for attempt/completed/rejected outcomes.
+- Deleted the now-unused serial effect-group planner stack:
+  - serial build plan
+  - serial handoff
+  - serial decision/summary/executor
+  - serial bulk execution plan/outcome/sink
+- Removed dead payload accessors that only existed for that deleted planner path.
+- Kept coverage for direct single bulk fill/copy payload commits and unavailable-surface rejection.
+
+Verification:
+- `cargo test -p emulation-gba-machine single_bulk_memory_commit -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_dense_memory_entry_executes_imported_bulk -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_bulk_copy_run_copies_once_and_advances_over_original_load_store_pairs -- --nocapture`
+- `cargo test --workspace`
+
+Result:
+- Workspace tests pass.
+- The hot prepared bulk fill/copy path no longer constructs serial group plans for one lowered payload.
+- Removed 8 stale serial-planner modules and a few unused payload helpers.
+
+Next high-value targets:
+- Widen bulk plan import/execution coverage for ARM dense fill/copy sequences and block-transfer-heavy code.
+- Keep pushing useful chunk work: repeated stores, load/store copies, and block transfers should become direct payloads, not just prepared instruction islands.
+- Continue cutting runtime planning or proof-building that can be moved to startup/refinement analysis.

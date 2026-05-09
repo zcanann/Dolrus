@@ -88,10 +88,6 @@ impl GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload {
         self.kind
     }
 
-    pub(crate) const fn instruction_address(self) -> u32 {
-        self.instruction_address
-    }
-
     pub(crate) const fn transfer_byte_count(self) -> u32 {
         self.transfer_byte_count
     }
@@ -108,10 +104,6 @@ impl GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload {
         self.fill_value
     }
 
-    pub(crate) const fn access_byte_width(self) -> u8 {
-        self.access_byte_width
-    }
-
     pub(crate) const fn access_width(self) -> Option<Arm7tdmiMemoryAccessWidth> {
         match self.access_byte_width {
             1 => Some(Arm7tdmiMemoryAccessWidth::Byte),
@@ -125,27 +117,8 @@ impl GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload {
         self.transfer_count
     }
 
-    pub(crate) const fn data_register_index(self) -> Option<u8> {
-        if self.data_register_index_plus_one == 0 {
-            None
-        } else {
-            Some(self.data_register_index_plus_one - 1)
-        }
-    }
-
     pub(crate) const fn vector_lane_plan(self) -> EffectGraphPreparedVectorLanePlan {
         self.vector_lane_plan
-    }
-
-    pub(crate) const fn has_lowered_operands(self) -> bool {
-        self.access_byte_width != 0 && self.transfer_count != 0
-    }
-
-    pub(crate) const fn has_valid_transfer_shape(self) -> bool {
-        self.transfer_byte_count
-            == self
-                .transfer_count
-                .saturating_mul(self.access_byte_width as u32)
     }
 }
 
