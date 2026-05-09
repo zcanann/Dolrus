@@ -41,6 +41,7 @@ impl GbaMachine {
         };
         let mut game_pak_prefetch_state = self.arm7tdmi_game_pak_prefetch_state;
         let mut total_cycle_count = 0u32;
+        let mut executed_instruction_count = u32::from(payload.op_count());
         let mut last_instruction_address = run_contract.instruction_address();
 
         for op_offset in 0..usize::from(payload.op_count()) {
@@ -98,11 +99,32 @@ impl GbaMachine {
         }
 
         run_contract.validate_static_exit(self, "prepared static Thumb register payload")?;
+        let mut branch_register_file = self.arm7tdmi_register_file.clone();
+        let terminal_branch_exit = self.try_execute_prepared_thumb_conditional_branch_exit(
+            run_contract,
+            payload.exit_contract(),
+            &mut branch_register_file,
+            game_pak_prefetch_state,
+            timing_surface,
+            total_cycle_count,
+        )?;
+        if let Some(terminal_branch_exit) = terminal_branch_exit {
+            total_cycle_count = total_cycle_count
+                .checked_add(terminal_branch_exit.cycle_count)
+                .ok_or_else(|| DolrusError::new("gba machine prepared static Thumb register terminal branch cycle count overflowed"))?;
+            self.arm7tdmi_register_file = branch_register_file;
+            game_pak_prefetch_state = terminal_branch_exit.game_pak_prefetch_state;
+            executed_instruction_count = executed_instruction_count.saturating_add(1);
+        }
 
         self.arm7tdmi_game_pak_prefetch_state = game_pak_prefetch_state;
         self.arm7tdmi_next_instruction_fetch_is_sequential = true;
-        self.arm7tdmi_sequential_fetch_queue
-            .prime_prefetched_future_window(&mut self.memory_map, run_contract.execution_mode(), last_instruction_address);
+        if let Some(terminal_branch_exit) = terminal_branch_exit {
+            self.apply_prepared_terminal_branch_queue_action(terminal_branch_exit.queue_action)?;
+        } else {
+            self.arm7tdmi_sequential_fetch_queue
+                .prime_prefetched_future_window(&mut self.memory_map, run_contract.execution_mode(), last_instruction_address);
+        }
         #[cfg(test)]
         {
             self.arm7tdmi_prepared_register_payload_execution_count = self
@@ -111,10 +133,10 @@ impl GbaMachine {
         }
         self.arm7tdmi_performance_counters
             .record_prepared_effect_block_entry_execution_with_class(
-                u32::from(payload.op_count()),
+                executed_instruction_count,
                 GbaMachineArm7tdmiPreparedEffectBlockEntryClass::RegisterPayload,
             );
 
-        Ok(Some(run_contract.run_step(total_cycle_count, u32::from(payload.op_count()))))
+        Ok(Some(run_contract.run_step(total_cycle_count, executed_instruction_count)))
     }
 }

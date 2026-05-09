@@ -2699,13 +2699,14 @@ impl GbaMachine {
         if entry_import.execution_mode() != ArmExecutionMode::Thumb {
             return GbaMachineArm7tdmiPreparedRegisterEffectPayload::default();
         }
-        self.static_prepared_thumb_register_effect_payload_for_range(entry_import.instruction_address(), entry_import.op_count())
+        self.static_prepared_thumb_register_effect_payload_for_range(entry_import.instruction_address(), entry_import.op_count(), entry_import.exit_contract())
     }
 
     fn static_prepared_thumb_register_effect_payload_for_range(
         &self,
         instruction_address: u32,
         op_count: u16,
+        exit_contract: emulation_common_effect_graph::EffectGraphPreparedExitContract,
     ) -> GbaMachineArm7tdmiPreparedRegisterEffectPayload {
         if op_count == 0 || usize::from(op_count) > GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT {
             return GbaMachineArm7tdmiPreparedRegisterEffectPayload::default();
@@ -2725,7 +2726,7 @@ impl GbaMachine {
             };
             ops[op_offset] = op;
         }
-        GbaMachineArm7tdmiPreparedRegisterEffectPayload::from_ops(&ops[..usize::from(op_count)])
+        GbaMachineArm7tdmiPreparedRegisterEffectPayload::from_ops_with_exit_contract(&ops[..usize::from(op_count)], exit_contract)
     }
 
     fn static_prepared_direct_memory_effect_payload(

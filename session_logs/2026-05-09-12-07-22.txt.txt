@@ -1,0 +1,35 @@
+Session: 2026-05-09 12:07:22
+
+Focus:
+- Picked the next long-view target after direct-memory terminal branches: register-only prepared prefixes with terminal conditional branches.
+- Kept the design centered on executable effect blocks, not profiling or tiny lookup tricks.
+
+Changes:
+- Split terminal Thumb conditional branch execution into `arm7tdmi_prepared_terminal_branch_backend.rs`.
+  - Direct-memory and register-only prepared backends now share the same branch-exit execution helper.
+  - This avoids making direct-memory the accidental owner of prepared branch behavior.
+- Threaded prepared exit contracts through register entry imports and register payloads.
+- Register prepared source lookup now reads the static fallthrough PC from the stored register payload exit contract when applicable, with the old computed PC as fallback.
+- Startup analysis now imports register-only prefixes before terminal Thumb conditional branches.
+- Register prepared execution can now consume a terminal Thumb conditional branch exit and count the branch as part of the prepared run.
+
+Tests added:
+- Startup analysis records a register-only prefix before terminal `bne` with a conditional-branch exit contract.
+- Register prepared payload executes:
+  - `mov r1,#1`
+  - `cmp r1,#0`
+  - terminal `bne`
+  as one prepared run, counts 3 instructions, and lands at the taken PC.
+
+Verification:
+- `cargo test -p emulation-gba-machine prepared_register_payload_executes_terminal_thumb_conditional_branch_exit -- --nocapture`
+- `cargo test -p runtime-gba-session startup_analysis_imports_static_prepared_register_prefix_before_terminal_branch -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_register -- --nocapture`
+- `cargo test -p runtime-gba-session startup_analysis_imports_static_prepared -- --nocapture`
+- `cargo test -p emulation-gba-machine arm7tdmi_effect_block -- --nocapture`
+- `cargo test --workspace`
+
+Next:
+- Exercise this naturally through a short smoke/counter run to see if prepared register branch exits appear in real ROM paths.
+- Add a not-taken branch test for the shared terminal branch helper.
+- Consider unconditional Thumb terminal branches next, using the same exit-contract path.

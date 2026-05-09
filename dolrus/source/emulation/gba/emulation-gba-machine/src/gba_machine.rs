@@ -55,6 +55,7 @@ pub(crate) mod arm7tdmi_prepared_effect_group_serial_summary;
 mod arm7tdmi_prepared_effect_instruction_filter;
 mod arm7tdmi_prepared_register_backend;
 mod arm7tdmi_prepared_static_entry_contract;
+mod arm7tdmi_prepared_terminal_branch_backend;
 mod arm7tdmi_preproved_run;
 mod arm7tdmi_register_only_cached_instruction;
 mod arm7tdmi_register_only_cached_run;

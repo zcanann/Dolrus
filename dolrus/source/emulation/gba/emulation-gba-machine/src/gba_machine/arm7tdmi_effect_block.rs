@@ -223,6 +223,7 @@ impl GbaMachineArm7tdmiPreparedMemoryEffectPayload {
 pub(super) struct GbaMachineArm7tdmiPreparedRegisterEffectPayload {
     op_count: u16,
     ops: [GbaMachineArm7tdmiPreparedRegisterEffectOp; GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT],
+    exit_contract: EffectGraphPreparedExitContract,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -236,6 +237,13 @@ pub(super) enum GbaMachineArm7tdmiPreparedRegisterEffectOp {
 
 impl GbaMachineArm7tdmiPreparedRegisterEffectPayload {
     pub(super) fn from_ops(ops: &[GbaMachineArm7tdmiPreparedRegisterEffectOp]) -> Self {
+        Self::from_ops_with_exit_contract(ops, EffectGraphPreparedExitContract::none())
+    }
+
+    pub(super) fn from_ops_with_exit_contract(
+        ops: &[GbaMachineArm7tdmiPreparedRegisterEffectOp],
+        exit_contract: EffectGraphPreparedExitContract,
+    ) -> Self {
         if ops.is_empty() || ops.len() > GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT {
             return Self::default();
         }
@@ -249,6 +257,7 @@ impl GbaMachineArm7tdmiPreparedRegisterEffectPayload {
         Self {
             op_count: ops.len() as u16,
             ops: payload_ops,
+            exit_contract,
         }
     }
 
@@ -265,6 +274,10 @@ impl GbaMachineArm7tdmiPreparedRegisterEffectPayload {
         }
         self.ops[op_offset]
     }
+
+    pub(super) const fn exit_contract(self) -> EffectGraphPreparedExitContract {
+        self.exit_contract
+    }
 }
 
 impl Default for GbaMachineArm7tdmiPreparedRegisterEffectPayload {
@@ -272,6 +285,7 @@ impl Default for GbaMachineArm7tdmiPreparedRegisterEffectPayload {
         Self {
             op_count: 0,
             ops: [GbaMachineArm7tdmiPreparedRegisterEffectOp::None; GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT],
+            exit_contract: EffectGraphPreparedExitContract::none(),
         }
     }
 }
@@ -379,6 +393,20 @@ impl GbaMachineArm7tdmiPreparedRegisterEntryImport {
         execution_mode: ArmExecutionMode,
         op_count: u16,
     ) -> Self {
+        Self::new_with_exit_contract(
+            instruction_address,
+            execution_mode,
+            op_count,
+            static_fallthrough_exit_contract_for_prepared_entry(instruction_address, execution_mode, op_count),
+        )
+    }
+
+    pub const fn new_with_exit_contract(
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        op_count: u16,
+        exit_contract: EffectGraphPreparedExitContract,
+    ) -> Self {
         let entry_key = EffectGraphPreparedEntryKey::new(
             instruction_address as u64,
             effect_instruction_set_for_execution_mode(execution_mode),
@@ -386,7 +414,7 @@ impl GbaMachineArm7tdmiPreparedRegisterEntryImport {
         );
         Self {
             execution_mode,
-            contract: EffectGraphPreparedRegisterEntryContract::new(entry_key, op_count),
+            contract: EffectGraphPreparedRegisterEntryContract::new_with_exit_contract(entry_key, op_count, exit_contract),
         }
     }
 
@@ -400,6 +428,10 @@ impl GbaMachineArm7tdmiPreparedRegisterEntryImport {
 
     pub const fn op_count(self) -> u16 {
         self.contract.op_count()
+    }
+
+    pub const fn exit_contract(self) -> EffectGraphPreparedExitContract {
+        self.contract.exit_contract()
     }
 }
 
