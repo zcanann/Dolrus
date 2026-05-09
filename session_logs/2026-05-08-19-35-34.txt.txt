@@ -1,0 +1,18 @@
+Session focus:
+- Added a live machine-side serial bulk memory executor so prepared effect groups can move beyond KPI accounting toward actual fill/copy commits.
+
+Changes:
+- Added `arm7tdmi_prepared_effect_group_serial_bulk_memory_commit.rs`.
+- Implemented serial bulk plan execution with validation-only and commit modes.
+- Commit mode validates the whole plan first, checks direct-safe fill/copy surfaces, executes lowered fill/copy operands against the memory map, and invalidates destination WRAM decode-cache ranges.
+- Runtime active-tail group finalization now calls the executor in validation-only mode so the path stays compiled and exercised without double-writing memory while the old dense/bulk backend still owns commits.
+- Added unavailable fill/copy surface rejection reasons.
+- Added tests proving ordered fill+copy commits and unavailable-fill rejection without writes.
+
+Verification:
+- cargo test -p emulation-gba-machine serial_bulk_memory_commit
+- cargo test -p app-headless --no-run
+- cargo test --workspace
+
+Next useful work:
+- Add counters/KPI visibility for validation-only surface rejection outcomes, then swap active-tail bulk run commits over to the serial bulk executor once timing/PC advancement is represented cleanly.

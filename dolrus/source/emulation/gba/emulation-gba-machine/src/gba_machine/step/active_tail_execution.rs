@@ -9,6 +9,7 @@ use super::super::arm7tdmi_prepared_effect_group_payload::{
     GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload, GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload,
 };
 use super::super::arm7tdmi_prepared_effect_group_serial_build_plan::GbaMachineArm7tdmiPreparedEffectGroupSerialBuildPlan;
+use super::super::arm7tdmi_prepared_effect_group_serial_executor::GbaMachineArm7tdmiPreparedEffectGroupSerialExecutor;
 use super::*;
 
 enum GbaMachineArm7tdmiActiveTailEffectRunDispatch {
@@ -726,6 +727,9 @@ fn finalize_prepared_bulk_memory_group_plan(
     prepared_bulk_memory_group_plan: &mut GbaMachineArm7tdmiPreparedEffectGroupSerialBuildPlan,
 ) {
     let serial_handoff = prepared_bulk_memory_group_plan.serial_handoff();
+    if let Some(serial_bulk_memory_plan) = GbaMachineArm7tdmiPreparedEffectGroupSerialExecutor::try_build_bulk_execution_plan(serial_handoff) {
+        let _serial_bulk_memory_commit_validation_outcome = machine.execute_prepared_effect_group_serial_bulk_memory_plan(serial_bulk_memory_plan, false);
+    }
     machine
         .arm7tdmi_performance_counters
         .record_runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff(serial_handoff);

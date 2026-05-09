@@ -42,6 +42,7 @@ pub(crate) mod arm7tdmi_prepared_effect_group_serial_build_plan;
 pub(crate) mod arm7tdmi_prepared_effect_group_serial_bulk_execution_outcome;
 pub(crate) mod arm7tdmi_prepared_effect_group_serial_bulk_execution_plan;
 pub(crate) mod arm7tdmi_prepared_effect_group_serial_bulk_execution_sink;
+mod arm7tdmi_prepared_effect_group_serial_bulk_memory_commit;
 pub(crate) mod arm7tdmi_prepared_effect_group_serial_decision;
 pub(crate) mod arm7tdmi_prepared_effect_group_serial_executor;
 pub(crate) mod arm7tdmi_prepared_effect_group_serial_handoff;

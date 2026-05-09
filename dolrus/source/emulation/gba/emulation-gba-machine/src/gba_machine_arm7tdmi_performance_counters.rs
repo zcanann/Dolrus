@@ -29,7 +29,7 @@ pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_STORE_FENCE_CLASS_CO
 pub const GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT: usize = 18;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_COUNT: usize = 5;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_RUN_LENGTH_BUCKET_COUNT: usize = 6;
-pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_GROUP_SERIAL_BULK_EXECUTION_REJECT_REASON_COUNT: usize = 8;
+pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_GROUP_SERIAL_BULK_EXECUTION_REJECT_REASON_COUNT: usize = 10;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_GROUP_SERIAL_DECISION_KIND_COUNT: usize = 3;
 pub const GBA_MACHINE_ARM7TDMI_REJECTED_PROOF_RUNTIME_FLUSH_REASON_COUNT: usize = 6;
 pub const GBA_MACHINE_ARM7TDMI_REJECTED_PROOF_RUNTIME_FLUSH_SOURCE_COUNT: usize = 8;
@@ -94,6 +94,8 @@ pub enum GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionRejectReason {
     MissingCopyDataRegister,
     UnsupportedNoopMember,
     TransferByteCountMismatch,
+    UnavailableFillSurface,
+    UnavailableCopySurface,
 }
 
 impl GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionRejectReason {
@@ -106,6 +108,8 @@ impl GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionRejectReason {
         Self::MissingCopyDataRegister,
         Self::UnsupportedNoopMember,
         Self::TransferByteCountMismatch,
+        Self::UnavailableFillSurface,
+        Self::UnavailableCopySurface,
     ];
 
     pub const fn index(self) -> usize {
@@ -118,6 +122,8 @@ impl GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionRejectReason {
             Self::MissingCopyDataRegister => 5,
             Self::UnsupportedNoopMember => 6,
             Self::TransferByteCountMismatch => 7,
+            Self::UnavailableFillSurface => 8,
+            Self::UnavailableCopySurface => 9,
         }
     }
 
@@ -131,6 +137,8 @@ impl GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionRejectReason {
             Self::MissingCopyDataRegister => "missing_copy_data_register",
             Self::UnsupportedNoopMember => "unsupported_noop_member",
             Self::TransferByteCountMismatch => "transfer_byte_count_mismatch",
+            Self::UnavailableFillSurface => "unavailable_fill_surface",
+            Self::UnavailableCopySurface => "unavailable_copy_surface",
         }
     }
 }
