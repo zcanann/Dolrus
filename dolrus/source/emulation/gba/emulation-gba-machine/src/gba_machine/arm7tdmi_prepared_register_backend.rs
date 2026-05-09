@@ -1,36 +1,29 @@
 use common_errors::DolrusError;
-use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
+use emulation_arm_core::ArmExecutionMode;
 
 use super::GbaMachine;
 use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
 use super::arm7tdmi_effect_block::{GbaMachineArm7tdmiPreparedRegisterEffectOp, GbaMachineArm7tdmiPreparedRegisterEffectPayload};
 use super::arm7tdmi_instruction_addressing::advance_program_counter_for_sequential_execution;
-use super::arm7tdmi_timing::{
-    GbaMachineArm7tdmiAccessRegion, GbaMachineArm7tdmiFetchKind, GbaMachineArm7tdmiInstructionFetchTimingPlan,
-    register_only_materialized_instruction_timing_outcome,
-};
+use super::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticEntryContract;
+use super::arm7tdmi_timing::{GbaMachineArm7tdmiFetchKind, register_only_materialized_instruction_timing_outcome};
 
 impl GbaMachine {
     pub(super) fn try_execute_prepared_static_register_payload_effect_block_entry_run(
         &mut self,
-        instruction_address: u32,
-        execution_mode: ArmExecutionMode,
-        max_cycle_count: u32,
-        prepared_register_run_op_count: u16,
-        static_exit_program_counter: u32,
+        run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
         payload: GbaMachineArm7tdmiPreparedRegisterEffectPayload,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
-        if max_cycle_count == 0
-            || execution_mode != ArmExecutionMode::Thumb
+        if run_contract.max_cycle_count() == 0
+            || run_contract.execution_mode() != ArmExecutionMode::Thumb
             || payload.op_count() == 0
-            || payload.op_count() != prepared_register_run_op_count
+            || payload.op_count() != run_contract.op_count()
             || self.execution_diagnostics_enabled()
         {
             return Ok(None);
         }
 
-        let standard_execution_source = self.standard_arm7tdmi_execution_source_for_current_execution()?;
-        if standard_execution_source.instruction_address() != instruction_address || standard_execution_source.execution_mode() != execution_mode {
+        if !run_contract.validate_current_execution(self)? {
             return Ok(None);
         }
 
@@ -46,14 +39,16 @@ impl GbaMachine {
         };
         let mut game_pak_prefetch_state = self.arm7tdmi_game_pak_prefetch_state;
         let mut total_cycle_count = 0u32;
-        let mut last_instruction_address = instruction_address;
+        let mut last_instruction_address = run_contract.instruction_address();
 
         for op_offset in 0..usize::from(payload.op_count()) {
             let op = payload.op(op_offset);
             if matches!(op, GbaMachineArm7tdmiPreparedRegisterEffectOp::None) {
                 return Ok(None);
             }
-            let current_instruction_address = instruction_address.wrapping_add((op_offset as u32).saturating_mul(execution_mode.instruction_width_bytes()));
+            let op_index =
+                u16::try_from(op_offset).map_err(|_| DolrusError::new("gba machine prepared static Thumb register payload op offset exceeded u16"))?;
+            let current_instruction_address = run_contract.instruction_address_for_op_index(op_index)?;
             match op {
                 GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbAddressOperation(effect) => {
                     effect.apply(&mut self.arm7tdmi_register_file)?;
@@ -63,10 +58,9 @@ impl GbaMachine {
                 }
                 GbaMachineArm7tdmiPreparedRegisterEffectOp::None => return Ok(None),
             }
-            advance_program_counter_for_sequential_execution(&mut self.arm7tdmi_register_file, execution_mode)?;
+            advance_program_counter_for_sequential_execution(&mut self.arm7tdmi_register_file, run_contract.execution_mode())?;
 
-            let instruction_fetch_timing_plan =
-                GbaMachineArm7tdmiInstructionFetchTimingPlan::new(GbaMachineArm7tdmiAccessRegion::from_address(current_instruction_address), execution_mode);
+            let instruction_fetch_timing_plan = run_contract.instruction_fetch_timing_plan_for_op_index(op_index)?;
             let timing_outcome = register_only_materialized_instruction_timing_outcome(
                 if op_offset == 0 {
                     fetch_kind
@@ -92,19 +86,12 @@ impl GbaMachine {
             last_instruction_address = current_instruction_address;
         }
 
-        let actual_exit_address = self
-            .arm7tdmi_register_file
-            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)?;
-        if actual_exit_address != static_exit_program_counter {
-            return Err(DolrusError::new(format!(
-                "gba machine prepared static Thumb register payload exited at {actual_exit_address:08X} instead of static exit {static_exit_program_counter:08X}"
-            )));
-        }
+        run_contract.validate_static_exit(self, "prepared static Thumb register payload")?;
 
         self.arm7tdmi_game_pak_prefetch_state = game_pak_prefetch_state;
         self.arm7tdmi_next_instruction_fetch_is_sequential = true;
         self.arm7tdmi_sequential_fetch_queue
-            .prime_prefetched_future_window(&mut self.memory_map, execution_mode, last_instruction_address);
+            .prime_prefetched_future_window(&mut self.memory_map, run_contract.execution_mode(), last_instruction_address);
         #[cfg(test)]
         {
             self.arm7tdmi_prepared_register_payload_execution_count = self
@@ -114,10 +101,6 @@ impl GbaMachine {
         self.arm7tdmi_performance_counters
             .record_prepared_effect_block_entry_execution(u32::from(payload.op_count()));
 
-        Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new(
-            total_cycle_count,
-            u32::from(payload.op_count()),
-            None,
-        )))
+        Ok(Some(run_contract.run_step(total_cycle_count, u32::from(payload.op_count()))))
     }
 }

@@ -1,0 +1,108 @@
+use common_errors::DolrusError;
+use emulation_arm_core::ArmExecutionMode;
+
+use super::GbaMachine;
+use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
+use super::arm7tdmi_instruction_addressing::{static_instruction_address_for_op, static_instruction_fetch_timing_plan};
+use super::arm7tdmi_standard_execution_source::GbaMachineArm7tdmiStandardExecutionSource;
+use super::arm7tdmi_timing::GbaMachineArm7tdmiInstructionFetchTimingPlan;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct GbaMachineArm7tdmiPreparedStaticEntryContract {
+    source: GbaMachineArm7tdmiStandardExecutionSource,
+    max_cycle_count: u32,
+    op_count: u16,
+    static_exit_program_counter: u32,
+}
+
+impl GbaMachineArm7tdmiPreparedStaticEntryContract {
+    pub(super) const fn new(
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        max_cycle_count: u32,
+        op_count: u16,
+        static_exit_program_counter: u32,
+    ) -> Self {
+        Self {
+            source: GbaMachineArm7tdmiStandardExecutionSource::new(instruction_address, execution_mode),
+            max_cycle_count,
+            op_count,
+            static_exit_program_counter,
+        }
+    }
+
+    pub(super) const fn instruction_address(self) -> u32 {
+        self.source.instruction_address()
+    }
+
+    pub(super) const fn execution_mode(self) -> ArmExecutionMode {
+        self.source.execution_mode()
+    }
+
+    pub(super) const fn max_cycle_count(self) -> u32 {
+        self.max_cycle_count
+    }
+
+    pub(super) const fn op_count(self) -> u16 {
+        self.op_count
+    }
+
+    pub(super) fn validate_current_execution(
+        self,
+        machine: &GbaMachine,
+    ) -> Result<bool, DolrusError> {
+        Ok(machine.standard_arm7tdmi_execution_source_for_current_execution()? == self.source)
+    }
+
+    pub(super) fn source_for_op_index(
+        self,
+        op_index: u16,
+    ) -> Result<GbaMachineArm7tdmiStandardExecutionSource, DolrusError> {
+        Ok(GbaMachineArm7tdmiStandardExecutionSource::new(
+            self.instruction_address_for_op_index(op_index)?,
+            self.execution_mode(),
+        ))
+    }
+
+    pub(super) fn instruction_address_for_op_index(
+        self,
+        op_index: u16,
+    ) -> Result<u32, DolrusError> {
+        static_instruction_address_for_op(self.instruction_address(), self.execution_mode(), u32::from(op_index))
+    }
+
+    pub(super) fn instruction_fetch_timing_plan_for_op_index(
+        self,
+        op_index: u16,
+    ) -> Result<GbaMachineArm7tdmiInstructionFetchTimingPlan, DolrusError> {
+        Ok(static_instruction_fetch_timing_plan(
+            self.instruction_address_for_op_index(op_index)?,
+            self.execution_mode(),
+        ))
+    }
+
+    pub(super) fn validate_static_exit(
+        self,
+        machine: &GbaMachine,
+        context: &str,
+    ) -> Result<(), DolrusError> {
+        let actual_exit_address = machine
+            .arm7tdmi_register_file
+            .read_register(emulation_arm_core::ARM_PROGRAM_COUNTER_REGISTER_INDEX)?;
+        if actual_exit_address != self.static_exit_program_counter {
+            return Err(DolrusError::new(format!(
+                "gba machine {context} exited at {actual_exit_address:08X} instead of static exit {expected_exit_address:08X}",
+                expected_exit_address = self.static_exit_program_counter
+            )));
+        }
+        Ok(())
+    }
+
+    pub(super) const fn run_step(
+        self,
+        total_cycle_count: u32,
+        executed_instruction_count: u32,
+    ) -> GbaMachineArm7tdmiActiveBlockTailRunStep {
+        GbaMachineArm7tdmiActiveBlockTailRunStep::new(total_cycle_count, executed_instruction_count, None)
+    }
+}

@@ -1,0 +1,20 @@
+Session log: 2026-05-08 21:38:21
+
+Focus:
+- Start replacing loose prepared-entry runtime tuples with a prepared-owned static entry contract.
+
+Changes:
+- Added `GbaMachineArm7tdmiPreparedStaticEntryContract` to carry entry source, execution mode, max-cycle budget, source op count, and static exit PC together.
+- Routed static prepared register payload execution through the contract for current-source validation, per-op static source/timing lookup, exit validation, and run-step construction.
+- Updated the register-only prepared entry dispatcher to create and reuse the contract on both the payload fast path and fallback supported-instruction path.
+- Updated architecture notes to mark direct memory, block memory, table-init, and static bulk as the next contract migration targets.
+
+Result:
+- No behavior change intended.
+- Prepared register execution now has a named proof/runtime surface instead of passing around separate raw parameters.
+- This is the first shared static prepared-entry contract and should make the remaining memory-effect backend migrations less awkward.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_effect_block_entry`
+- `cargo test --workspace`
