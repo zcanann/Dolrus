@@ -1,0 +1,34 @@
+Session timestamp: 2026-05-08 17:11:17 America/Los_Angeles.
+
+Focus:
+- Added abstract prepared-effect group member payload references so common snapshots can name members without owning console backend handles.
+
+Changes:
+- Added `EffectGraphPreparedEffectGroupMemberPayloadKind`.
+  - Current common kinds: noop, bulk memory, direct memory, block memory, register-only, scalar instruction, and console-specific.
+- Added `EffectGraphPreparedEffectGroupMemberPayloadRef`.
+  - Records payload kind, opaque payload identity, and source-instruction count.
+  - Defaults to an inert no-op reference under ZII.
+- Extended `EffectGraphPreparedEffectGroupPlan` and `EffectGraphPreparedEffectGroupSnapshot`.
+  - Accepted members now retain both footprints and payload refs.
+  - Added `append_serial_member` and `append_serial_member_or_restart`.
+  - Existing `append_serial` APIs remain as no-op payload-ref convenience paths.
+- GBA prepared bulk active-tail appends now attach a common bulk-memory payload ref.
+  - Identity is the active-tail instruction address.
+  - Source-instruction count comes from the executed prepared bulk run.
+  - The common layer still receives only abstract identity and footprints, not GBA backend handles.
+- Updated the architecture doc with the new member payload-ref contract.
+
+Verification:
+- `cargo test -p emulation-common-effect-graph serial_group_snapshot_preserves_member_payload_refs`
+- `cargo test -p emulation-gba-machine bulk_memory_group_snapshots_record_completed_group_shape`
+- `cargo test -p app-headless performance_relevance_kpis_call_out_noise_payload`
+- `cargo test --workspace`
+
+Next:
+- Build a small common prepared-group backend-choice classifier over snapshots:
+  - single member,
+  - serial ordered chain,
+  - parallel candidate region,
+  - mixed/unknown.
+- Keep backend choice as a common classification contract, while actual execution remains in GBA/PowerPC-specific machine crates.

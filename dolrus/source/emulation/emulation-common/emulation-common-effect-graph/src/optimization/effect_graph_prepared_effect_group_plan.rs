@@ -5,6 +5,66 @@ pub const EFFECT_GRAPH_PREPARED_EFFECT_GROUP_MEMBER_CAPACITY: usize = 8;
 pub const EFFECT_GRAPH_PREPARED_EFFECT_GROUP_APPEND_OUTCOME_KIND_COUNT: usize = 7;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum EffectGraphPreparedEffectGroupMemberPayloadKind {
+    #[default]
+    Noop,
+    BulkMemory,
+    DirectMemory,
+    BlockMemory,
+    RegisterOnly,
+    ScalarInstruction,
+    ConsoleSpecific,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct EffectGraphPreparedEffectGroupMemberPayloadRef {
+    kind: EffectGraphPreparedEffectGroupMemberPayloadKind,
+    payload_identity: u64,
+    source_instruction_count: u16,
+}
+
+impl EffectGraphPreparedEffectGroupMemberPayloadRef {
+    pub const fn new(
+        kind: EffectGraphPreparedEffectGroupMemberPayloadKind,
+        payload_identity: u64,
+        source_instruction_count: u16,
+    ) -> Self {
+        Self {
+            kind,
+            payload_identity,
+            source_instruction_count,
+        }
+    }
+
+    pub const fn bulk_memory(
+        payload_identity: u64,
+        source_instruction_count: u16,
+    ) -> Self {
+        Self::new(
+            EffectGraphPreparedEffectGroupMemberPayloadKind::BulkMemory,
+            payload_identity,
+            source_instruction_count,
+        )
+    }
+
+    pub const fn kind(self) -> EffectGraphPreparedEffectGroupMemberPayloadKind {
+        self.kind
+    }
+
+    pub const fn payload_identity(self) -> u64 {
+        self.payload_identity
+    }
+
+    pub const fn source_instruction_count(self) -> u16 {
+        self.source_instruction_count
+    }
+
+    pub const fn is_noop(self) -> bool {
+        matches!(self.kind, EffectGraphPreparedEffectGroupMemberPayloadKind::Noop)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum EffectGraphPreparedEffectGroupAppendOutcomeKind {
     #[default]
     Noop,
@@ -164,6 +224,7 @@ pub struct EffectGraphPreparedEffectGroupSnapshot {
     member_footprint_counts: [u8; EFFECT_GRAPH_PREPARED_EFFECT_GROUP_MEMBER_CAPACITY],
     member_footprints:
         [[EffectGraphEffectFootprint; EFFECT_GRAPH_PREPARED_EFFECT_GROUP_FOOTPRINT_CAPACITY]; EFFECT_GRAPH_PREPARED_EFFECT_GROUP_MEMBER_CAPACITY],
+    member_payload_refs: [EffectGraphPreparedEffectGroupMemberPayloadRef; EFFECT_GRAPH_PREPARED_EFFECT_GROUP_MEMBER_CAPACITY],
 }
 
 impl EffectGraphPreparedEffectGroupSnapshot {
@@ -193,6 +254,16 @@ impl EffectGraphPreparedEffectGroupSnapshot {
         let member_footprint_count = usize::from(self.member_footprint_counts[member_ordinal]);
         &self.member_footprints[member_ordinal][..member_footprint_count]
     }
+
+    pub fn member_payload_ref(
+        &self,
+        member_ordinal: usize,
+    ) -> EffectGraphPreparedEffectGroupMemberPayloadRef {
+        if member_ordinal >= usize::from(self.member_count) || member_ordinal >= EFFECT_GRAPH_PREPARED_EFFECT_GROUP_MEMBER_CAPACITY {
+            return EffectGraphPreparedEffectGroupMemberPayloadRef::default();
+        }
+        self.member_payload_refs[member_ordinal]
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -205,11 +276,20 @@ pub struct EffectGraphPreparedEffectGroupPlan {
     member_footprint_counts: [u8; EFFECT_GRAPH_PREPARED_EFFECT_GROUP_MEMBER_CAPACITY],
     member_footprints:
         [[EffectGraphEffectFootprint; EFFECT_GRAPH_PREPARED_EFFECT_GROUP_FOOTPRINT_CAPACITY]; EFFECT_GRAPH_PREPARED_EFFECT_GROUP_MEMBER_CAPACITY],
+    member_payload_refs: [EffectGraphPreparedEffectGroupMemberPayloadRef; EFFECT_GRAPH_PREPARED_EFFECT_GROUP_MEMBER_CAPACITY],
 }
 
 impl EffectGraphPreparedEffectGroupPlan {
     pub fn append_serial(
         &mut self,
+        footprints: &[EffectGraphEffectFootprint],
+    ) -> EffectGraphPreparedEffectGroupAppendOutcome {
+        self.append_serial_member(EffectGraphPreparedEffectGroupMemberPayloadRef::default(), footprints)
+    }
+
+    pub fn append_serial_member(
+        &mut self,
+        payload_ref: EffectGraphPreparedEffectGroupMemberPayloadRef,
         footprints: &[EffectGraphEffectFootprint],
     ) -> EffectGraphPreparedEffectGroupAppendOutcome {
         let next_footprints = match PreparedEffectGroupFootprintSet::from_footprints(footprints) {
@@ -225,7 +305,7 @@ impl EffectGraphPreparedEffectGroupPlan {
             }
         };
         if self.is_noop() {
-            self.record_first_member(next_footprints);
+            self.record_first_member(payload_ref, next_footprints);
             return EffectGraphPreparedEffectGroupAppendOutcome::new(
                 EffectGraphPreparedEffectGroupAppendOutcomeKind::Started,
                 EffectGraphEffectFootprintCompositionDecision::default(),
@@ -246,7 +326,7 @@ impl EffectGraphPreparedEffectGroupPlan {
                     );
                 }
                 self.parallel_candidate_transition_count = self.parallel_candidate_transition_count.saturating_add(1);
-                self.record_next_member(next_footprints);
+                self.record_next_member(payload_ref, next_footprints);
                 EffectGraphPreparedEffectGroupAppendOutcome::new(
                     EffectGraphPreparedEffectGroupAppendOutcomeKind::AppendedParallelCandidate,
                     composition_decision,
@@ -260,14 +340,14 @@ impl EffectGraphPreparedEffectGroupPlan {
                     );
                 }
                 self.ordered_dependency_transition_count = self.ordered_dependency_transition_count.saturating_add(1);
-                self.record_next_member(next_footprints);
+                self.record_next_member(payload_ref, next_footprints);
                 EffectGraphPreparedEffectGroupAppendOutcome::new(
                     EffectGraphPreparedEffectGroupAppendOutcomeKind::AppendedOrderedDependency,
                     composition_decision,
                 )
             }
             EffectGraphEffectFootprintCompositionDecisionKind::Noop => {
-                self.record_next_member(next_footprints);
+                self.record_next_member(payload_ref, next_footprints);
                 EffectGraphPreparedEffectGroupAppendOutcome::new(EffectGraphPreparedEffectGroupAppendOutcomeKind::Started, composition_decision)
             }
         }
@@ -277,7 +357,15 @@ impl EffectGraphPreparedEffectGroupPlan {
         &mut self,
         footprints: &[EffectGraphEffectFootprint],
     ) -> EffectGraphPreparedEffectGroupAppendOutcome {
-        let outcome = self.append_serial(footprints);
+        self.append_serial_member_or_restart(EffectGraphPreparedEffectGroupMemberPayloadRef::default(), footprints)
+    }
+
+    pub fn append_serial_member_or_restart(
+        &mut self,
+        payload_ref: EffectGraphPreparedEffectGroupMemberPayloadRef,
+        footprints: &[EffectGraphEffectFootprint],
+    ) -> EffectGraphPreparedEffectGroupAppendOutcome {
+        let outcome = self.append_serial_member(payload_ref, footprints);
         if matches!(
             outcome.kind(),
             EffectGraphPreparedEffectGroupAppendOutcomeKind::RejectedBarrierDependency
@@ -285,7 +373,7 @@ impl EffectGraphPreparedEffectGroupPlan {
                 | EffectGraphPreparedEffectGroupAppendOutcomeKind::RejectedGroupCapacity
         ) {
             self.reset();
-            return self.append_serial(footprints);
+            return self.append_serial_member(payload_ref, footprints);
         }
         outcome
     }
@@ -338,30 +426,34 @@ impl EffectGraphPreparedEffectGroupPlan {
             ordered_dependency_transition_count: self.ordered_dependency_transition_count,
             member_footprint_counts: self.member_footprint_counts,
             member_footprints: self.member_footprints,
+            member_payload_refs: self.member_payload_refs,
         }
     }
 
     fn record_first_member(
         &mut self,
+        payload_ref: EffectGraphPreparedEffectGroupMemberPayloadRef,
         footprints: PreparedEffectGroupFootprintSet,
     ) {
-        self.store_member_footprints(0, footprints);
+        self.store_member(0, payload_ref, footprints);
         self.member_count = 1;
         self.store_last_footprints(footprints);
     }
 
     fn record_next_member(
         &mut self,
+        payload_ref: EffectGraphPreparedEffectGroupMemberPayloadRef,
         footprints: PreparedEffectGroupFootprintSet,
     ) {
-        self.store_member_footprints(usize::from(self.member_count), footprints);
+        self.store_member(usize::from(self.member_count), payload_ref, footprints);
         self.member_count = self.member_count.saturating_add(1);
         self.store_last_footprints(footprints);
     }
 
-    fn store_member_footprints(
+    fn store_member(
         &mut self,
         member_ordinal: usize,
+        payload_ref: EffectGraphPreparedEffectGroupMemberPayloadRef,
         footprints: PreparedEffectGroupFootprintSet,
     ) {
         if member_ordinal >= EFFECT_GRAPH_PREPARED_EFFECT_GROUP_MEMBER_CAPACITY {
@@ -369,6 +461,7 @@ impl EffectGraphPreparedEffectGroupPlan {
         }
         self.member_footprint_counts[member_ordinal] = footprints.footprint_count;
         self.member_footprints[member_ordinal] = footprints.footprints;
+        self.member_payload_refs[member_ordinal] = payload_ref;
     }
 
     fn store_last_footprints(
@@ -423,7 +516,7 @@ enum PreparedEffectGroupFootprintSetBuildResult {
 mod tests {
     use super::{
         EFFECT_GRAPH_PREPARED_EFFECT_GROUP_MEMBER_CAPACITY, EffectGraphPreparedEffectGroupAppendOutcomeKind, EffectGraphPreparedEffectGroupAppendSummary,
-        EffectGraphPreparedEffectGroupPlan,
+        EffectGraphPreparedEffectGroupMemberPayloadKind, EffectGraphPreparedEffectGroupMemberPayloadRef, EffectGraphPreparedEffectGroupPlan,
     };
     use crate::{EffectGraphEffectBarrierKind, EffectGraphEffectFootprint, EffectGraphEffectFootprintCompositionDecisionKind};
 
@@ -583,6 +676,30 @@ mod tests {
         assert_eq!(snapshot.member_footprints(1), &right_footprints);
         assert_eq!(snapshot.member_footprints(2), &[]);
         assert!(group.is_noop());
+    }
+
+    #[test]
+    fn serial_group_snapshot_preserves_member_payload_refs() {
+        let mut group = EffectGraphPreparedEffectGroupPlan::default();
+        let first_payload_ref = EffectGraphPreparedEffectGroupMemberPayloadRef::bulk_memory(0x4000, 2);
+        let second_payload_ref =
+            EffectGraphPreparedEffectGroupMemberPayloadRef::new(EffectGraphPreparedEffectGroupMemberPayloadKind::ConsoleSpecific, 0x5000, 1);
+        let first_footprints = [EffectGraphEffectFootprint::memory_write(0x0200_0000, 16)];
+        let second_footprints = [EffectGraphEffectFootprint::memory_write(0x0200_0020, 16)];
+
+        group.append_serial_member(first_payload_ref, &first_footprints);
+        group.append_serial_member(second_payload_ref, &second_footprints);
+        let snapshot = group.snapshot();
+
+        assert_eq!(snapshot.member_payload_ref(0), first_payload_ref);
+        assert_eq!(
+            snapshot.member_payload_ref(0).kind(),
+            EffectGraphPreparedEffectGroupMemberPayloadKind::BulkMemory
+        );
+        assert_eq!(snapshot.member_payload_ref(0).payload_identity(), 0x4000);
+        assert_eq!(snapshot.member_payload_ref(0).source_instruction_count(), 2);
+        assert_eq!(snapshot.member_payload_ref(1), second_payload_ref);
+        assert!(snapshot.member_payload_ref(2).is_noop());
     }
 
     #[test]

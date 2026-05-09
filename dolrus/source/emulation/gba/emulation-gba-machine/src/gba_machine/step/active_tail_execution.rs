@@ -1,4 +1,4 @@
-use emulation_common_effect_graph::{EffectGraphBulkMemoryPlanFootprints, EffectGraphPreparedEffectGroupPlan};
+use emulation_common_effect_graph::{EffectGraphBulkMemoryPlanFootprints, EffectGraphPreparedEffectGroupMemberPayloadRef, EffectGraphPreparedEffectGroupPlan};
 
 use super::super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
 use super::super::arm7tdmi_bulk_memory_plan_execution::GbaMachineArm7tdmiBulkMemoryPlanExecutionResult;
@@ -211,13 +211,25 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
             if executed_prepared_bulk_memory_plan_footprints.is_noop() {
                 finalize_prepared_bulk_memory_group_plan(machine, &mut prepared_bulk_memory_group_plan);
             } else {
-                let append_outcome = prepared_bulk_memory_group_plan.append_serial(&executed_prepared_bulk_memory_plan_footprints.footprints());
+                let prepared_bulk_group_member_payload_ref = EffectGraphPreparedEffectGroupMemberPayloadRef::bulk_memory(
+                    u64::from(active_block_tail_cursor.instruction_address()),
+                    runtime_safe_tail_run_step
+                        .executed_instruction_count()
+                        .min(u32::from(u16::MAX)) as u16,
+                );
+                let append_outcome = prepared_bulk_memory_group_plan.append_serial_member(
+                    prepared_bulk_group_member_payload_ref,
+                    &executed_prepared_bulk_memory_plan_footprints.footprints(),
+                );
                 machine
                     .arm7tdmi_performance_counters
                     .record_runtime_safe_active_block_tail_bulk_memory_plan_group_append_outcome(append_outcome);
                 if append_outcome.is_rejected() {
                     finalize_prepared_bulk_memory_group_plan(machine, &mut prepared_bulk_memory_group_plan);
-                    let restart_outcome = prepared_bulk_memory_group_plan.append_serial(&executed_prepared_bulk_memory_plan_footprints.footprints());
+                    let restart_outcome = prepared_bulk_memory_group_plan.append_serial_member(
+                        prepared_bulk_group_member_payload_ref,
+                        &executed_prepared_bulk_memory_plan_footprints.footprints(),
+                    );
                     machine
                         .arm7tdmi_performance_counters
                         .record_runtime_safe_active_block_tail_bulk_memory_plan_group_append_outcome(restart_outcome);
