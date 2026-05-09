@@ -1,0 +1,21 @@
+Session: unify prepared import worker outputs
+
+Focus:
+- Continue the long-view ARM-to-executable-effect-block work by making startup prepared import lowering more like a Squalr-style local-output pass: range workers gather simple vectors locally, then the caller merges deterministically.
+
+Changes:
+- Added RuntimeGbaEffectGraphPreparedImportOutput as the local output type for static prepared imports.
+- Unified static prepared register import and static prepared block-memory import lowering into one block-chunk pass.
+- Large ARM/Thumb reports still split with rayon par_chunks, but each chunk now emits both import vectors instead of requiring separate full scans.
+- ARM and Thumb report lowering still run through rayon::join, then feed the same deterministic merge/dedup/ranking path.
+- Removed the separate register-only and block-memory-only report collectors that were duplicating traversal work.
+
+Validation:
+- cargo test -p runtime-gba-session startup_analysis -- --nocapture
+- cargo test --workspace
+- git diff --check
+
+Next:
+- Keep moving the remaining startup summary/bulk-plan/import emission toward explicit worker-output structs.
+- Preserve deterministic merges at range boundaries.
+- Be careful when range-parallel graph analysis crosses block boundaries; cross-boundary proof should be a handoff record, not hidden shared mutation.

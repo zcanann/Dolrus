@@ -94,6 +94,31 @@ impl RuntimeGbaEffectGraphAnalysisRange {
     }
 }
 
+#[derive(Debug, Default)]
+struct RuntimeGbaEffectGraphPreparedImportOutput {
+    static_prepared_register_entry_imports: Vec<GbaMachineArm7tdmiPreparedRegisterEntryImport>,
+    static_prepared_block_memory_entry_imports: Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport>,
+}
+
+impl RuntimeGbaEffectGraphPreparedImportOutput {
+    fn append(
+        &mut self,
+        mut other: Self,
+    ) {
+        self.static_prepared_register_entry_imports
+            .append(&mut other.static_prepared_register_entry_imports);
+        self.static_prepared_block_memory_entry_imports
+            .append(&mut other.static_prepared_block_memory_entry_imports);
+    }
+
+    fn merged(self) -> Self {
+        Self {
+            static_prepared_register_entry_imports: merge_static_prepared_register_entry_imports(self.static_prepared_register_entry_imports),
+            static_prepared_block_memory_entry_imports: merge_static_prepared_block_memory_entry_imports(self.static_prepared_block_memory_entry_imports),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct RuntimeGbaEffectGraphBundleStats {
     generation: u64,
@@ -349,9 +374,8 @@ pub fn build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses(
     let thumb_linear_prepared_bundle = EffectGraphPreparedSummaryBundle::new(thumb_bundle);
     let arm_bundle_stats = bundle_stats(&arm_linear_prepared_bundle, &execution_snapshot);
     let thumb_bundle_stats = bundle_stats(&thumb_linear_prepared_bundle, &execution_snapshot);
-    let static_prepared_register_entry_imports = static_prepared_register_entry_imports_from_reports(rom_region, &arm_report, &thumb_report);
-    let mut static_prepared_block_memory_entry_imports = static_prepared_block_memory_entry_imports_from_reports(rom_region, &arm_report, &thumb_report);
-    append_static_thumb_pop_program_counter_block_memory_entry_imports(rom_region, &mut static_prepared_block_memory_entry_imports);
+    let mut prepared_imports = static_prepared_entry_imports_from_reports(rom_region, &arm_report, &thumb_report);
+    append_static_thumb_pop_program_counter_block_memory_entry_imports(rom_region, &mut prepared_imports.static_prepared_block_memory_entry_imports);
 
     RuntimeGbaEffectGraphStartupAnalysis {
         audited_byte_count,
@@ -362,8 +386,8 @@ pub fn build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses(
         thumb_linear_summary: thumb_report.summary().clone(),
         thumb_linear_prepared_bundle,
         thumb_linear_bundle_stats: thumb_bundle_stats,
-        static_prepared_register_entry_imports,
-        static_prepared_block_memory_entry_imports,
+        static_prepared_register_entry_imports: prepared_imports.static_prepared_register_entry_imports,
+        static_prepared_block_memory_entry_imports: prepared_imports.static_prepared_block_memory_entry_imports,
     }
 }
 
@@ -393,12 +417,11 @@ pub(crate) fn build_runtime_gba_effect_graph_seeded_startup_analysis_from_seed_a
     let thumb_linear_prepared_bundle = EffectGraphPreparedSummaryBundle::new(thumb_bundle);
     let arm_bundle_stats = bundle_stats(&arm_linear_prepared_bundle, &execution_snapshot);
     let thumb_bundle_stats = bundle_stats(&thumb_linear_prepared_bundle, &execution_snapshot);
-    let static_prepared_register_entry_imports = static_prepared_register_entry_imports_from_reports(rom_region, &arm_report, &thumb_report);
-    let mut static_prepared_block_memory_entry_imports = static_prepared_block_memory_entry_imports_from_reports(rom_region, &arm_report, &thumb_report);
+    let mut prepared_imports = static_prepared_entry_imports_from_reports(rom_region, &arm_report, &thumb_report);
     append_static_thumb_seeded_pop_program_counter_block_memory_entry_imports(
         rom_region,
         thumb_seed_block_start_addresses,
-        &mut static_prepared_block_memory_entry_imports,
+        &mut prepared_imports.static_prepared_block_memory_entry_imports,
     );
 
     RuntimeGbaEffectGraphStartupAnalysis {
@@ -410,8 +433,8 @@ pub(crate) fn build_runtime_gba_effect_graph_seeded_startup_analysis_from_seed_a
         thumb_linear_summary: thumb_report.summary().clone(),
         thumb_linear_prepared_bundle,
         thumb_linear_bundle_stats: thumb_bundle_stats,
-        static_prepared_register_entry_imports,
-        static_prepared_block_memory_entry_imports,
+        static_prepared_register_entry_imports: prepared_imports.static_prepared_register_entry_imports,
+        static_prepared_block_memory_entry_imports: prepared_imports.static_prepared_block_memory_entry_imports,
     }
 }
 
@@ -503,17 +526,17 @@ fn empty_runtime_gba_effect_graph_startup_analysis(audited_byte_count: usize) ->
     }
 }
 
-fn static_prepared_register_entry_imports_from_reports(
+fn static_prepared_entry_imports_from_reports(
     rom_region: EffectGraphExecutableRegion<'_>,
     arm_report: &EffectGraphBuildReport,
     thumb_report: &EffectGraphBuildReport,
-) -> Vec<GbaMachineArm7tdmiPreparedRegisterEntryImport> {
-    let (mut imports, mut thumb_imports) = rayon::join(
-        || collect_static_prepared_register_entry_imports(rom_region, arm_report, emulation_arm_core::ArmExecutionMode::Arm),
-        || collect_static_prepared_register_entry_imports(rom_region, thumb_report, emulation_arm_core::ArmExecutionMode::Thumb),
+) -> RuntimeGbaEffectGraphPreparedImportOutput {
+    let (mut imports, thumb_imports) = rayon::join(
+        || collect_static_prepared_entry_imports(rom_region, arm_report, emulation_arm_core::ArmExecutionMode::Arm),
+        || collect_static_prepared_entry_imports(rom_region, thumb_report, emulation_arm_core::ArmExecutionMode::Thumb),
     );
-    imports.append(&mut thumb_imports);
-    merge_static_prepared_register_entry_imports(imports)
+    imports.append(thumb_imports);
+    imports.merged()
 }
 
 fn merge_static_prepared_register_entry_imports(
@@ -530,32 +553,47 @@ fn merge_static_prepared_register_entry_imports(
     imports
 }
 
-fn collect_static_prepared_register_entry_imports(
+fn collect_static_prepared_entry_imports(
     rom_region: EffectGraphExecutableRegion<'_>,
     report: &EffectGraphBuildReport,
     execution_mode: emulation_arm_core::ArmExecutionMode,
-) -> Vec<GbaMachineArm7tdmiPreparedRegisterEntryImport> {
+) -> RuntimeGbaEffectGraphPreparedImportOutput {
     let blocks = report.blocks();
     if blocks.len() >= GBA_EFFECT_GRAPH_IMPORT_RANGE_TARGET_BLOCKS.saturating_mul(GBA_EFFECT_GRAPH_PARALLEL_MIN_RANGES) {
         let local_imports: Vec<_> = blocks
             .par_chunks(GBA_EFFECT_GRAPH_IMPORT_RANGE_TARGET_BLOCKS)
-            .map(|block_range| collect_static_prepared_register_entry_imports_from_blocks(rom_region, block_range, execution_mode))
+            .map(|block_range| collect_static_prepared_entry_imports_from_blocks(rom_region, block_range, execution_mode))
             .collect();
-        return local_imports.into_iter().flatten().collect();
+        let mut imports = RuntimeGbaEffectGraphPreparedImportOutput::default();
+        for local_import in local_imports {
+            imports.append(local_import);
+        }
+        return imports;
     }
 
-    collect_static_prepared_register_entry_imports_from_blocks(rom_region, blocks, execution_mode)
+    collect_static_prepared_entry_imports_from_blocks(rom_region, blocks, execution_mode)
 }
 
-fn collect_static_prepared_register_entry_imports_from_blocks(
+fn collect_static_prepared_entry_imports_from_blocks(
     rom_region: EffectGraphExecutableRegion<'_>,
     blocks: &[emulation_common_effect_graph::EffectGraphBlock],
     execution_mode: emulation_arm_core::ArmExecutionMode,
-) -> Vec<GbaMachineArm7tdmiPreparedRegisterEntryImport> {
-    blocks
-        .iter()
-        .filter_map(|block| static_prepared_register_entry_import_from_block(rom_region, block, execution_mode))
-        .collect()
+) -> RuntimeGbaEffectGraphPreparedImportOutput {
+    let mut imports = RuntimeGbaEffectGraphPreparedImportOutput::default();
+    for block in blocks {
+        if block.has_memory_effect() {
+            if let Some(entry_import) = static_prepared_block_memory_entry_import_from_block(rom_region, block, execution_mode) {
+                imports
+                    .static_prepared_block_memory_entry_imports
+                    .push(entry_import);
+            }
+        } else if let Some(entry_import) = static_prepared_register_entry_import_from_block(rom_region, block, execution_mode) {
+            imports
+                .static_prepared_register_entry_imports
+                .push(entry_import);
+        }
+    }
+    imports
 }
 
 fn static_prepared_register_entry_import_from_block(
@@ -606,19 +644,6 @@ fn static_prepared_register_exit_contract(
     EffectGraphPreparedExitContract::static_fallthrough(static_prepared_entry_fallthrough_program_counter(instruction_address, execution_mode, op_count))
 }
 
-fn static_prepared_block_memory_entry_imports_from_reports(
-    rom_region: EffectGraphExecutableRegion<'_>,
-    arm_report: &EffectGraphBuildReport,
-    thumb_report: &EffectGraphBuildReport,
-) -> Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport> {
-    let (mut imports, mut thumb_imports) = rayon::join(
-        || collect_static_prepared_block_memory_entry_imports(rom_region, arm_report, emulation_arm_core::ArmExecutionMode::Arm),
-        || collect_static_prepared_block_memory_entry_imports(rom_region, thumb_report, emulation_arm_core::ArmExecutionMode::Thumb),
-    );
-    imports.append(&mut thumb_imports);
-    merge_static_prepared_block_memory_entry_imports(imports)
-}
-
 fn merge_static_prepared_block_memory_entry_imports(
     mut imports: Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport>
 ) -> Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport> {
@@ -635,34 +660,6 @@ fn merge_static_prepared_block_memory_entry_imports(
         left.instruction_address() == right.instruction_address() && left.execution_mode() == right.execution_mode() && left.kind() == right.kind()
     });
     imports
-}
-
-fn collect_static_prepared_block_memory_entry_imports(
-    rom_region: EffectGraphExecutableRegion<'_>,
-    report: &EffectGraphBuildReport,
-    execution_mode: emulation_arm_core::ArmExecutionMode,
-) -> Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport> {
-    let blocks = report.blocks();
-    if blocks.len() >= GBA_EFFECT_GRAPH_IMPORT_RANGE_TARGET_BLOCKS.saturating_mul(GBA_EFFECT_GRAPH_PARALLEL_MIN_RANGES) {
-        let local_imports: Vec<_> = blocks
-            .par_chunks(GBA_EFFECT_GRAPH_IMPORT_RANGE_TARGET_BLOCKS)
-            .map(|block_range| collect_static_prepared_block_memory_entry_imports_from_blocks(rom_region, block_range, execution_mode))
-            .collect();
-        return local_imports.into_iter().flatten().collect();
-    }
-
-    collect_static_prepared_block_memory_entry_imports_from_blocks(rom_region, blocks, execution_mode)
-}
-
-fn collect_static_prepared_block_memory_entry_imports_from_blocks(
-    rom_region: EffectGraphExecutableRegion<'_>,
-    blocks: &[emulation_common_effect_graph::EffectGraphBlock],
-    execution_mode: emulation_arm_core::ArmExecutionMode,
-) -> Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport> {
-    blocks
-        .iter()
-        .filter_map(|block| static_prepared_block_memory_entry_import_from_block(rom_region, block, execution_mode))
-        .collect()
 }
 
 fn static_prepared_block_memory_entry_import_from_block(
