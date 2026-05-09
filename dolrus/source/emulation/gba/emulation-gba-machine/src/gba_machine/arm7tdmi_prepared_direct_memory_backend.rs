@@ -1,6 +1,7 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
+use emulation_arm_interpreter::ThumbRegisterOperationExecutionOutcome;
 use emulation_common_effect_graph::EffectGraphMemoryEffectLayout;
 use emulation_gba_memory::GbaMemoryMapDirectSafeLoadSurface;
 
@@ -149,7 +150,6 @@ impl GbaMachine {
             || direct_memory_payload.op_count() == 0
             || direct_memory_payload.op_count() != run_contract.op_count()
             || direct_memory_payload.memory_op_offset() >= direct_memory_payload.op_count()
-            || (direct_memory_payload.memory_op_offset() != 0 && direct_memory_payload.memory_op_offset().saturating_add(1) != direct_memory_payload.op_count())
             || !memory_effect_layout.is_known()
             || memory_effect_layout.is_block_effect()
             || memory_effect_layout.transfer_count() != 1
@@ -157,11 +157,8 @@ impl GbaMachine {
         {
             return Ok(None);
         }
-        let expected_register_op_start_offset = if direct_memory_payload.memory_op_offset() == 0 { 1 } else { 0 };
         let register_ops = direct_memory_payload.register_ops();
-        if direct_memory_payload.register_op_start_offset() != expected_register_op_start_offset
-            || register_ops.op_count().saturating_add(1) != direct_memory_payload.op_count()
-        {
+        if direct_memory_payload.register_op_start_offset() != 0 || register_ops.op_count().saturating_add(1) != direct_memory_payload.op_count() {
             return Ok(None);
         }
         let Some(data_register_index) = memory_effect_layout.data_register_index() else {
@@ -297,10 +294,11 @@ impl GbaMachine {
                 continue;
             }
 
-            let register_op_index = op_index
-                .checked_sub(direct_memory_payload.register_op_start_offset())
-                .map(usize::from)
-                .ok_or_else(|| DolrusError::new("gba machine prepared composed direct-memory register op index underflowed"))?;
+            let register_op_index = if op_index < direct_memory_payload.memory_op_offset() {
+                usize::from(op_index)
+            } else {
+                usize::from(op_index.saturating_sub(1))
+            };
             let op = register_ops.op(register_op_index);
             match op {
                 GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbAddressOperation(effect) => {
@@ -308,6 +306,15 @@ impl GbaMachine {
                 }
                 GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbDataProcessing(effect) => {
                     effect.apply(&mut working_register_file)?;
+                }
+                GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbRegisterOperation(effect) => {
+                    let outcome = effect.apply(&mut working_register_file)?;
+                    if matches!(
+                        outcome,
+                        ThumbRegisterOperationExecutionOutcome::ProgramCounterWrite { .. } | ThumbRegisterOperationExecutionOutcome::BranchTaken { .. }
+                    ) {
+                        return Ok(None);
+                    }
                 }
                 GbaMachineArm7tdmiPreparedRegisterEffectOp::None => return Ok(None),
             }

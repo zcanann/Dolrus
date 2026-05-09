@@ -1,6 +1,6 @@
 use common_types::{Arena, ArenaHandle};
 use emulation_arm_core::ArmExecutionMode;
-use emulation_arm_interpreter::{ThumbAddressOperationEffect, ThumbDataProcessingEffect};
+use emulation_arm_interpreter::{ThumbAddressOperationEffect, ThumbDataProcessingEffect, ThumbRegisterOperationEffect};
 use emulation_common_effect_graph::{
     EffectGraphBulkMemoryPlan, EffectGraphMemoryEffectLayout, EffectGraphPreparedEntryKey, EffectGraphPreparedMemoryEntryContract,
     EffectGraphPreparedMemoryEntryKind, EffectGraphPreparedRegisterEntryContract, EffectInstructionSet,
@@ -12,7 +12,7 @@ const GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_BYTE_COUNT: usize = 4096;
 const GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT: usize = GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_BYTE_COUNT / 2;
 const GBA_ARM7TDMI_PREPARED_MEMORY_ENTRY_KIND_SHIFT: u16 = 14;
 const GBA_ARM7TDMI_PREPARED_MEMORY_ENTRY_OP_COUNT_MASK: u16 = 0x3FFF;
-pub(super) const GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT: usize = 4;
+pub(super) const GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT: usize = 12;
 pub const GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT: usize = GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT + 1;
 
 type GbaMachineArm7tdmiPreparedRegisterEntryPage = Box<[u16; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]>;
@@ -198,6 +198,7 @@ pub(super) enum GbaMachineArm7tdmiPreparedRegisterEffectOp {
     None,
     ThumbAddressOperation(ThumbAddressOperationEffect),
     ThumbDataProcessing(ThumbDataProcessingEffect),
+    ThumbRegisterOperation(ThumbRegisterOperationEffect),
 }
 
 impl GbaMachineArm7tdmiPreparedRegisterEffectPayload {
@@ -247,18 +248,13 @@ impl GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload {
         memory_op_offset: u16,
         register_ops: GbaMachineArm7tdmiPreparedRegisterEffectPayload,
     ) -> Self {
-        if op_count == 0
-            || memory_op_offset >= op_count
-            || register_ops.op_count().saturating_add(1) != op_count
-            || (memory_op_offset != 0 && memory_op_offset.saturating_add(1) != op_count)
-        {
+        if op_count == 0 || memory_op_offset >= op_count || register_ops.op_count().saturating_add(1) != op_count {
             return Self::default();
         }
-        let register_op_start_offset = if memory_op_offset == 0 { 1 } else { 0 };
         Self {
             op_count,
             memory_op_offset,
-            register_op_start_offset,
+            register_op_start_offset: 0,
             register_ops,
         }
     }

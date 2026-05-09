@@ -1,0 +1,41 @@
+Goal
+- Continue the ARM-to-executable-effect-block push by feeding prepared-owned execution with larger mixed Thumb direct-memory blocks, focused on the hot Mario & Luigi loop `081DA828-081DA83E`.
+
+Context
+- Previous checkpoint had prepared instruction share around `2.22%` one-GBA / `2.20%` four-GBA after direct-memory suffix support and eventless runtime-proof reuse.
+- The hot summary shape was still the dominant observed block: `baseline:thumb:081DA828-081DA83E`, `straight_line_memory_read_effect`, `generic_memory_effect`, 11 Thumb instructions.
+- Auditing the ROM bytes showed the shape is a loop body with a register prefix, one `LDRH`, register-operation suffix work, and a terminal conditional branch back to the prefix. The old direct-memory importer admitted only the memory op (`op_count=1`) and underfed the composed prepared executor.
+
+Changes
+- Static direct-memory imports now use the executable mixed prefix for generic one-memory layouts instead of collapsing to the single memory instruction.
+- Generic direct-memory imports trim a terminal branch/call edge out of the prepared static run while ensuring the memory effect remains inside the prepared prefix.
+- The prepared direct-memory payload now supports its one memory op at any offset, not only first or last.
+- The compact prepared register payload capacity increased from 4 to 12 ops, giving direct-memory entries enough room for the hot loop body.
+- Prepared register payloads now include non-PC-writing `ThumbRegisterOperationEffect` ops, which covers hot suffix ops such as `ANDS` and `ORRS`; branch exchange and high-register PC writes are rejected.
+- Added focused tests for startup import of a direct-memory prefix before a terminal branch and execution of a mixed prefix/memory/register-operation suffix direct-memory entry.
+- Updated `docs/architecture/plans/gba-performance-next-architecture-wins.md` with the checkpoint and next direction.
+
+Verification
+- `cargo test --workspace` from `dolrus/`: passed.
+- Seed audit:
+  - `captures/gba-effect-graph-audit-mario-luigi-hot-read-seed-mixed-prefix-2026-05-09.json`
+  - Reports `thumb:0x081DA828 kind=DirectMemory ops=10`.
+- One-GBA Mario & Luigi smoke:
+  - `captures/gba-boot-smoke-mario-luigi-mixed-direct-memory-prefix-2026-05-09.json`
+  - `VisibleProgress`
+  - `prepared_instr_share=38.26%`
+  - `old_path_instr/frame=7876.96`
+  - `runtime_quiet_queries/frame=3826.73`
+  - Verdict moved to `prepared_effects_may_be_performance_relevant`.
+- Four-GBA Mario & Luigi smoke:
+  - `captures/gba-boot-smoke-mario-luigi-four-gba-mixed-direct-memory-prefix-2026-05-09.json`
+  - `VisibleProgress`
+  - `prepared_instr_share=43.57%`
+  - `old_path_instr/frame=7751.60`
+  - `runtime_quiet_queries/frame=4058.59`
+  - Verdict stayed `prepared_effects_may_be_performance_relevant`.
+
+Notes
+- This is the first KPI jump that looks like the prepared path is doing real foreground work rather than carrying measurement noise.
+- Prepared fallback rate is still low but nonzero (`0.18%` one-GBA, `0.46%` four-GBA), mostly `unsupported_instruction`; the next loop should inspect whether those are terminal-branch-adjacent mixed entries or broader generic read/write spans.
+- The terminal branch of `081DA828-081DA83E` still runs outside the prepared prefix. A useful next step is adding a prepared dynamic-exit conditional-branch tail for loop bodies, or applying the same mixed-prefix lowering to the next hot generic read/write spans (`081DA7E2-081DA7F6`, `081DA92C-081DA940`, and the `0819xxxx` hot shapes).

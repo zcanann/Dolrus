@@ -10,7 +10,7 @@ use emulation_arm_arm7tdmi::{
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode};
 use emulation_arm_interpreter::{
     ArmDataProcessingImmediateEffect, ArmDataProcessingRegisterEffect, ArmMultiplyEffect, ArmProgramStatusTransferEffect, ThumbAddressOperationEffect,
-    ThumbDataProcessingEffect, ThumbRegisterOperationEffect,
+    ThumbDataProcessingEffect, ThumbHighRegisterEffectOperation, ThumbRegisterOperationEffect,
 };
 use emulation_common_effect_graph::{EffectGraphBulkMemoryPlan, EffectGraphMemoryEffectLayout};
 use emulation_gba_cartridge::GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT;
@@ -110,6 +110,30 @@ fn prepared_thumb_direct_memory_opcode_matches_layout(
         ) && memory_effect_layout.destination_base_register_index() == Some(base_register_index as u8)
             && memory_effect_layout.destination_start_offset() == immediate_offset
     }
+}
+
+fn prepared_thumb_register_operation_effect_is_static_register_only(effect: ThumbRegisterOperationEffect) -> bool {
+    !matches!(
+        effect,
+        ThumbRegisterOperationEffect::BranchExchange { .. }
+            | ThumbRegisterOperationEffect::HighRegister {
+                destination_register_index: ARM_PROGRAM_COUNTER_REGISTER_INDEX,
+                operation: ThumbHighRegisterEffectOperation::Add | ThumbHighRegisterEffectOperation::Move,
+                ..
+            }
+    )
+}
+
+fn prepared_thumb_register_effect_op_from_opcode_bits(opcode_bits: u16) -> Option<GbaMachineArm7tdmiPreparedRegisterEffectOp> {
+    if let Some(effect) = ThumbAddressOperationEffect::from_opcode_bits(opcode_bits) {
+        return Some(GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbAddressOperation(effect));
+    }
+    if let Some(effect) = ThumbDataProcessingEffect::from_opcode_bits(opcode_bits) {
+        return Some(GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbDataProcessing(effect));
+    }
+    let effect = ThumbRegisterOperationEffect::from_opcode_bits(opcode_bits)?;
+    prepared_thumb_register_operation_effect_is_static_register_only(effect)
+        .then_some(GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbRegisterOperation(effect))
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -2672,13 +2696,10 @@ impl GbaMachine {
             else {
                 return GbaMachineArm7tdmiPreparedRegisterEffectPayload::default();
             };
-            if let Some(effect) = ThumbAddressOperationEffect::from_opcode_bits(opcode_bits as u16) {
-                ops[op_offset] = GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbAddressOperation(effect);
-            } else if let Some(effect) = ThumbDataProcessingEffect::from_opcode_bits(opcode_bits as u16) {
-                ops[op_offset] = GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbDataProcessing(effect);
-            } else {
+            let Some(op) = prepared_thumb_register_effect_op_from_opcode_bits(opcode_bits as u16) else {
                 return GbaMachineArm7tdmiPreparedRegisterEffectPayload::default();
-            }
+            };
+            ops[op_offset] = op;
         }
         GbaMachineArm7tdmiPreparedRegisterEffectPayload::from_ops(&ops[..usize::from(op_count)])
     }
@@ -2723,23 +2744,17 @@ impl GbaMachine {
                     return GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default();
                 };
                 memory_op_offset = op_offset;
-            } else if let Some(effect) = ThumbAddressOperationEffect::from_opcode_bits(opcode_bits as u16) {
+            } else if let Some(op) = prepared_thumb_register_effect_op_from_opcode_bits(opcode_bits as u16) {
                 if register_op_count >= GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT {
                     return GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default();
                 }
-                register_ops[register_op_count] = GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbAddressOperation(effect);
-                register_op_count = register_op_count.saturating_add(1);
-            } else if let Some(effect) = ThumbDataProcessingEffect::from_opcode_bits(opcode_bits as u16) {
-                if register_op_count >= GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT {
-                    return GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default();
-                }
-                register_ops[register_op_count] = GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbDataProcessing(effect);
+                register_ops[register_op_count] = op;
                 register_op_count = register_op_count.saturating_add(1);
             } else {
                 return GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default();
             }
         }
-        if memory_op_offset != 0 && memory_op_offset.saturating_add(1) != entry_import.op_count() {
+        if memory_op_offset == GBA_ARM7TDMI_NO_BLOCK_OP_OFFSET {
             return GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default();
         }
         let register_ops = GbaMachineArm7tdmiPreparedRegisterEffectPayload::from_ops(&register_ops[..register_op_count]);

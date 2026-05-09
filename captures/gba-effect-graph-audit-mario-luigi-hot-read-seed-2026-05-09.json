@@ -1,0 +1,327 @@
+{
+  "rom_path": "C:\\Projects\\Dolrus\\game_library\\gba\\Mario & Luigi - Superstar Saga (USA).gba",
+  "rom_byte_count": 16777216,
+  "audited_byte_count": 16777216,
+  "arm_seed_block_start_address_count": 0,
+  "thumb_seed_block_start_address_count": 1,
+  "note": "Static linear ROM code-shape upper bound. Code/data separation, mode switching, and indirect targets require execution-seeded facts.",
+  "seed_prepared_block_memory_imports": [],
+  "arm_linear": {
+    "instruction_count": 4194304,
+    "block_count": 330485,
+    "routine_candidate_count": 50867,
+    "call_like_edge_count": 73642,
+    "return_like_terminal_count": 74,
+    "indirect_or_unknown_exit_count": 54816,
+    "back_edge_count": 68584,
+    "loop_candidate_count": 68584,
+    "unknown_instruction_count": 0,
+    "system_instruction_count": 185553,
+    "register_only_instruction_count": 2691841,
+    "memory_read_instruction_count": 221866,
+    "memory_write_instruction_count": 370531,
+    "block_memory_instruction_count": 343460,
+    "block_memory_read_instruction_count": 158602,
+    "block_memory_write_instruction_count": 240104,
+    "memory_effect_block_count": 158770,
+    "straight_line_optimizable_block_count": 127625,
+    "routine_optimizable_candidate_count": 18990
+  },
+  "arm_linear_bundle": {
+    "generation": 1,
+    "summary_count": 330485,
+    "dependency_count": 330485,
+    "lookup_record_count": 330485,
+    "executable_span_count": 172846,
+    "executable_effect_block_count": 49758,
+    "dense_executable_effect_block_count": 3068,
+    "mixed_executable_effect_block_count": 46690,
+    "dense_memory_executor_contract_count": 3068,
+    "bulk_memory_plan_count": 18,
+    "executable_span_lowering_classes": [
+      {
+        "label": "straight_line_block_memory_effect",
+        "span_count": 49651,
+        "instruction_count": 615718
+      },
+      {
+        "label": "straight_line_memory_read_write_effect",
+        "span_count": 9503,
+        "instruction_count": 156465
+      },
+      {
+        "label": "straight_line_memory_write_effect",
+        "span_count": 18214,
+        "instruction_count": 134017
+      },
+      {
+        "label": "straight_line_memory_read_effect",
+        "span_count": 9801,
+        "instruction_count": 59108
+      },
+      {
+        "label": "straight_line_memory_effect",
+        "span_count": 0,
+        "instruction_count": 0
+      },
+      {
+        "label": "first_memory_effect_tail",
+        "span_count": 45221,
+        "instruction_count": 445828
+      },
+      {
+        "label": "straight_line_register_only",
+        "span_count": 40456,
+        "instruction_count": 949635
+      }
+    ],
+    "executable_span_memory_effect_patterns": [
+      {
+        "label": "fill_candidate",
+        "span_count": 4,
+        "instruction_count": 21
+      },
+      {
+        "label": "table_init_candidate",
+        "span_count": 0,
+        "instruction_count": 0
+      },
+      {
+        "label": "copy_candidate",
+        "span_count": 158,
+        "instruction_count": 832
+      },
+      {
+        "label": "block_memory_candidate",
+        "span_count": 75241,
+        "instruction_count": 899252
+      },
+      {
+        "label": "generic_memory_effect",
+        "span_count": 56987,
+        "instruction_count": 511031
+      },
+      {
+        "label": "none",
+        "span_count": 40456,
+        "instruction_count": 949635
+      }
+    ],
+    "executable_effect_block_memory_effect_patterns": [
+      {
+        "label": "fill_candidate",
+        "span_count": 2,
+        "instruction_count": 9
+      },
+      {
+        "label": "table_init_candidate",
+        "span_count": 0,
+        "instruction_count": 0
+      },
+      {
+        "label": "copy_candidate",
+        "span_count": 105,
+        "instruction_count": 484
+      },
+      {
+        "label": "block_memory_candidate",
+        "span_count": 49651,
+        "instruction_count": 540872
+      }
+    ],
+    "dense_memory_executor_contract_kinds": [
+      {
+        "label": "fill",
+        "contract_count": 1,
+        "instruction_count": 3
+      },
+      {
+        "label": "table_init",
+        "contract_count": 0,
+        "instruction_count": 0
+      },
+      {
+        "label": "copy",
+        "contract_count": 17,
+        "instruction_count": 34
+      },
+      {
+        "label": "block_memory",
+        "contract_count": 3050,
+        "instruction_count": 33088
+      }
+    ],
+    "bulk_memory_plan_kinds": [
+      {
+        "label": "fill",
+        "plan_count": 1,
+        "byte_count": 12
+      },
+      {
+        "label": "copy",
+        "plan_count": 17,
+        "byte_count": 29
+      }
+    ],
+    "first_summary_usable": true
+  },
+  "thumb_linear": {
+    "instruction_count": 8388608,
+    "block_count": 761587,
+    "routine_candidate_count": 1,
+    "call_like_edge_count": 371416,
+    "return_like_terminal_count": 3145,
+    "indirect_or_unknown_exit_count": 8553,
+    "back_edge_count": 58575,
+    "loop_candidate_count": 58575,
+    "unknown_instruction_count": 0,
+    "system_instruction_count": 96378,
+    "register_only_instruction_count": 4991250,
+    "memory_read_instruction_count": 998952,
+    "memory_write_instruction_count": 1382609,
+    "block_memory_instruction_count": 230037,
+    "block_memory_read_instruction_count": 91972,
+    "block_memory_write_instruction_count": 138065,
+    "memory_effect_block_count": 323868,
+    "straight_line_optimizable_block_count": 238827,
+    "routine_optimizable_candidate_count": 0
+  },
+  "thumb_linear_bundle": {
+    "generation": 1,
+    "summary_count": 761587,
+    "dependency_count": 761587,
+    "lookup_record_count": 761587,
+    "executable_span_count": 319555,
+    "executable_effect_block_count": 57053,
+    "dense_executable_effect_block_count": 6513,
+    "mixed_executable_effect_block_count": 50540,
+    "dense_memory_executor_contract_count": 6513,
+    "bulk_memory_plan_count": 932,
+    "executable_span_lowering_classes": [
+      {
+        "label": "straight_line_block_memory_effect",
+        "span_count": 54304,
+        "instruction_count": 1222298
+      },
+      {
+        "label": "straight_line_memory_read_write_effect",
+        "span_count": 36594,
+        "instruction_count": 746522
+      },
+      {
+        "label": "straight_line_memory_write_effect",
+        "span_count": 36292,
+        "instruction_count": 278876
+      },
+      {
+        "label": "straight_line_memory_read_effect",
+        "span_count": 41894,
+        "instruction_count": 273511
+      },
+      {
+        "label": "straight_line_memory_effect",
+        "span_count": 0,
+        "instruction_count": 0
+      },
+      {
+        "label": "first_memory_effect_tail",
+        "span_count": 80728,
+        "instruction_count": 1132463
+      },
+      {
+        "label": "straight_line_register_only",
+        "span_count": 69743,
+        "instruction_count": 1751862
+      }
+    ],
+    "executable_span_memory_effect_patterns": [
+      {
+        "label": "fill_candidate",
+        "span_count": 247,
+        "instruction_count": 2021
+      },
+      {
+        "label": "table_init_candidate",
+        "span_count": 317,
+        "instruction_count": 2739
+      },
+      {
+        "label": "copy_candidate",
+        "span_count": 3027,
+        "instruction_count": 14254
+      },
+      {
+        "label": "block_memory_candidate",
+        "span_count": 78246,
+        "instruction_count": 1739114
+      },
+      {
+        "label": "generic_memory_effect",
+        "span_count": 167975,
+        "instruction_count": 1895542
+      },
+      {
+        "label": "none",
+        "span_count": 69743,
+        "instruction_count": 1751862
+      }
+    ],
+    "executable_effect_block_memory_effect_patterns": [
+      {
+        "label": "fill_candidate",
+        "span_count": 147,
+        "instruction_count": 952
+      },
+      {
+        "label": "table_init_candidate",
+        "span_count": 178,
+        "instruction_count": 1295
+      },
+      {
+        "label": "copy_candidate",
+        "span_count": 2424,
+        "instruction_count": 9460
+      },
+      {
+        "label": "block_memory_candidate",
+        "span_count": 54304,
+        "instruction_count": 1128679
+      }
+    ],
+    "dense_memory_executor_contract_kinds": [
+      {
+        "label": "fill",
+        "contract_count": 17,
+        "instruction_count": 39
+      },
+      {
+        "label": "table_init",
+        "contract_count": 16,
+        "instruction_count": 36
+      },
+      {
+        "label": "copy",
+        "contract_count": 915,
+        "instruction_count": 1830
+      },
+      {
+        "label": "block_memory",
+        "contract_count": 5565,
+        "instruction_count": 16405
+      }
+    ],
+    "bulk_memory_plan_kinds": [
+      {
+        "label": "fill",
+        "plan_count": 17,
+        "byte_count": 143
+      },
+      {
+        "label": "copy",
+        "plan_count": 915,
+        "byte_count": 3551
+      }
+    ],
+    "first_summary_usable": true
+  }
+}

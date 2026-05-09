@@ -1,5 +1,6 @@
 use common_errors::DolrusError;
 use emulation_arm_core::ArmExecutionMode;
+use emulation_arm_interpreter::ThumbRegisterOperationExecutionOutcome;
 
 use super::GbaMachine;
 use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
@@ -55,6 +56,15 @@ impl GbaMachine {
                 }
                 GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbDataProcessing(effect) => {
                     effect.apply(&mut self.arm7tdmi_register_file)?;
+                }
+                GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbRegisterOperation(effect) => {
+                    let outcome = effect.apply(&mut self.arm7tdmi_register_file)?;
+                    if matches!(
+                        outcome,
+                        ThumbRegisterOperationExecutionOutcome::ProgramCounterWrite { .. } | ThumbRegisterOperationExecutionOutcome::BranchTaken { .. }
+                    ) {
+                        return Ok(None);
+                    }
                 }
                 GbaMachineArm7tdmiPreparedRegisterEffectOp::None => return Ok(None),
             }
