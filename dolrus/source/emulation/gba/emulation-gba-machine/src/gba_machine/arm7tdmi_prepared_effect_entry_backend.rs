@@ -34,7 +34,9 @@ impl GbaMachine {
             return Ok(Some(prepared_run_step));
         }
 
-        self.try_execute_prepared_static_register_cached_fallback_entry_run(run_contract)
+        self.arm7tdmi_performance_counters
+            .record_prepared_effect_block_entry_fallback_reason(GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::UnsupportedInstruction);
+        Ok(None)
     }
 
     pub(super) fn execute_prepared_static_block_memory_effect_block_entry_run(

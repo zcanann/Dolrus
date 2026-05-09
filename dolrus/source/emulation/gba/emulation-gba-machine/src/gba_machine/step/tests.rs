@@ -60,6 +60,11 @@ fn prepared_effect_block_source_is_selected_by_current_pc() {
     machine
         .warm_arm7tdmi_rom_block_cache_for_execution_candidate(GbaMachineArm7tdmiRomBlockWarmupCandidate::new(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 2))
         .unwrap();
+    machine.import_static_arm7tdmi_prepared_register_entries(&[GbaMachineArm7tdmiPreparedRegisterEntryImport::new(
+        ENTRY_ADDRESS,
+        ArmExecutionMode::Thumb,
+        2,
+    )]);
     machine.clear_active_arm7tdmi_block_cursor();
     initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
     machine.set_arm7tdmi_performance_counters_enabled(true);
@@ -117,6 +122,11 @@ fn prepared_effect_block_source_executes_and_advances_pc() {
     machine
         .warm_arm7tdmi_rom_block_cache_for_execution_candidate(GbaMachineArm7tdmiRomBlockWarmupCandidate::new(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 2))
         .unwrap();
+    machine.import_static_arm7tdmi_prepared_register_entries(&[GbaMachineArm7tdmiPreparedRegisterEntryImport::new(
+        ENTRY_ADDRESS,
+        ArmExecutionMode::Thumb,
+        2,
+    )]);
     machine.clear_active_arm7tdmi_block_cursor();
     initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
     machine.set_arm7tdmi_performance_counters_enabled(true);
@@ -322,7 +332,7 @@ fn prepared_register_payload_executes_multi_op_thumb_data_processing_block() {
 }
 
 #[test]
-fn prepared_effect_block_entry_returns_partial_run_on_mid_block_unsupported_instruction() {
+fn prepared_register_entry_declines_when_no_payload_was_imported() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     const ARM_MOV_R0_R0_OPCODE: u32 = 0xE1A0_0000;
     const ARM_SOFTWARE_INTERRUPT_OPCODE: u32 = 0xEF00_0000;
@@ -343,21 +353,20 @@ fn prepared_effect_block_entry_returns_partial_run_on_mid_block_unsupported_inst
 
     let prepared_run_step = machine
         .execute_prepared_static_register_only_effect_block_entry_run(ENTRY_ADDRESS, ArmExecutionMode::Arm, 64, 2, ENTRY_ADDRESS + 16)
-        .unwrap()
-        .expect("expected prepared register-only run to execute the supported prefix");
+        .unwrap();
 
-    assert_eq!(prepared_run_step.executed_instruction_count(), 1);
+    assert!(prepared_run_step.is_none());
     assert_eq!(
         machine
             .arm7tdmi_register_file()
             .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
             .unwrap(),
-        ENTRY_ADDRESS + 12
+        ENTRY_ADDRESS + 8
     );
     let counters = machine.arm7tdmi_performance_counters();
-    assert_eq!(counters.prepared_effect_block_entry_execution_count(), 1);
-    assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 1);
-    assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
+    assert_eq!(counters.prepared_effect_block_entry_execution_count(), 0);
+    assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 0);
+    assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 1);
 }
 
 #[test]
@@ -1465,6 +1474,11 @@ fn step_enters_prepared_effect_block_from_current_pc() {
     machine
         .warm_arm7tdmi_rom_block_cache_for_execution_candidate(GbaMachineArm7tdmiRomBlockWarmupCandidate::new(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 2))
         .unwrap();
+    machine.import_static_arm7tdmi_prepared_register_entries(&[GbaMachineArm7tdmiPreparedRegisterEntryImport::new(
+        ENTRY_ADDRESS,
+        ArmExecutionMode::Thumb,
+        2,
+    )]);
     machine.clear_active_arm7tdmi_block_cursor();
     initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
     machine.set_arm7tdmi_performance_counters_enabled(true);

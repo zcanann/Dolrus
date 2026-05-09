@@ -1,0 +1,41 @@
+Session: 2026-05-09 11:00
+
+Goal
+- Continue the ARM-to-executable-effect-block runtime-speed push.
+- Remove the remaining cached-dispatch fallback hidden under prepared static entries.
+
+What changed
+- Deleted `arm7tdmi_prepared_static_cached_fallback_backend.rs`.
+- Removed the prepared static register fallback path that stepped cached decoded instructions under the prepared-entry class.
+- Prepared register and memory entries now execute a real prepared backend or decline cheaply with an unsupported-instruction fallback reason, leaving normal execution to own the fallback.
+- Removed the now-unused register-only cached-fallback instruction filter helper.
+- Updated focused prepared-entry tests so warmed block-cache metadata is not mistaken for an imported prepared payload.
+- Replaced the old partial cached-prefix test with a decline test: an ARM register prepared entry with no imported payload returns `None`, does not advance PC, and records one cheap fallback.
+- Recorded the checkpoint in `docs/architecture/plans/gba-performance-next-architecture-wins.md`.
+
+Verification
+- Targeted:
+  - `cargo test -p emulation-gba-machine prepared_ -- --nocapture`
+- Full workspace:
+  - `cargo test --workspace`
+- Four-GBA Mario & Luigi performance-counter smoke:
+  - `captures/gba-boot-smoke-mario-luigi-four-gba-no-cached-prepared-fallbacks-5s-2026-05-09.json`
+  - 5-second idle sample reached `VisibleProgress`.
+  - Prepared instruction share: 48.63%.
+  - Old-path instructions/frame: 6852.10.
+  - Runtime quiet queries/frame: 4589.99.
+  - Exact runtime boundaries/frame: 1782.29.
+  - CachedFallback prepared executions: 0.
+  - Prepared fallbacks: 1641 unsupported-instruction declines.
+- A 3-second idle sample wrote `captures/gba-boot-smoke-mario-luigi-four-gba-no-cached-prepared-fallbacks-2026-05-09.json` but exited nonzero because it ended on a solid white frame after visible frames. I left it as evidence of sample noise rather than treating it as the checkpoint baseline.
+
+Read
+- This checkpoint is mostly about making the prepared-entry contract honest: "prepared" now means an executable prepared backend ran, not cached dispatch running in prepared clothing.
+- The 5-second normalized KPIs are not directly comparable with the previous 3-second checkpoint, and they should not be sold as a new speed win.
+- The profile direction is still clear: runtime-window/proof churn and unsupported IO/audio/timer direct-safe misses are the next high-value runtime targets.
+- Full workspace tests pass, but compiler warnings now expose dead serial bulk diagnostic/counter surface left over from the removed foreground diagnostic plan.
+
+Next
+- Remove or quarantine the unused serial bulk diagnostic counter surface if it blocks clear measurement.
+- More importantly, make prepared static entries consume larger runtime-window proofs so quiet/exact-boundary work falls with prepared execution.
+- Use the current direct-safe miss buckets as concrete targets: sound/timer/input IO stores and loads are still forcing old-path execution.

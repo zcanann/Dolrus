@@ -54,7 +54,6 @@ pub(crate) mod arm7tdmi_prepared_effect_group_serial_handoff;
 pub(crate) mod arm7tdmi_prepared_effect_group_serial_summary;
 mod arm7tdmi_prepared_effect_instruction_filter;
 mod arm7tdmi_prepared_register_backend;
-mod arm7tdmi_prepared_static_cached_fallback_backend;
 mod arm7tdmi_prepared_static_entry_contract;
 mod arm7tdmi_preproved_run;
 mod arm7tdmi_register_only_cached_instruction;
