@@ -196,6 +196,7 @@ The 1% prepared-instruction problem is mostly blocked by missing proof vocabular
 - `SerialBulkExecutionPlan` copies executable fill/copy member payloads into a bounded plan, exposes ZII-style default no-op payload access for out-of-range members, and derives fill/copy/byte counts from copied payloads rather than duplicate aggregates.
 - `SerialBulkExecutionOutcome` is the validation/execution result consumed by counters. The GBA serial bulk memory commit path now revalidates direct-safe fill/copy surfaces, commits scalar or vector-lane chunks, invalidates destination ranges, and reports rejected outcomes through the same vocabulary.
 - Static prepared bulk fill/copy runs and active-tail prepared bulk fill/copy runs both lower into a one-member serial bulk plan before committing memory. The old dense-memory commit helpers were removed so prepared bulk mutation has one executor owner.
+- The one-member serial bulk commit bridge now lives with the prepared-effect serial bulk modules instead of inside the dense-memory backend. Dense-memory execution remains responsible for timing, PC advancement, and register writeback, while commit-plan construction and outcome handling stay with the serial bulk pipeline.
 - `app-headless` diagnostics now expose `serial_decisions=[...]` and `serial_bulk_plan={}/{}/fill:{}/copy:{}/bytes:{}/source_instr:{}`. These are readiness signals, not speed wins by themselves.
 
 These are contracts, not permission to JIT arbitrary ARM. The intended progression is:
@@ -241,9 +242,9 @@ The next agent should continue the serial prepared-effect pipeline until it can 
 
 Recommended next bundle:
 
-1. Move serial bulk commit bridging out of the prepared dense backend into a dedicated prepared-effect commit module so static, active-tail, and future whole-block executors call the same API.
-2. Add prepared-owned runtime contracts for the remaining memory-effect paths that still depend on active-tail cursor probing or generic runtime-window service on the hit path.
-3. Broaden lowered bulk/table-init/block-memory payloads only where the payload can replace old-path instructions, not merely increase imported row counts.
+1. Add prepared-owned runtime contracts for the remaining memory-effect paths that still depend on active-tail cursor probing or generic runtime-window service on the hit path.
+2. Broaden lowered bulk/table-init/block-memory payloads only where the payload can replace old-path instructions, not merely increase imported row counts.
+3. Promote executable multi-member serial bulk groups from diagnostics to a real prepared-owned commit target once timing/PC accounting can preserve ARM-visible order.
 4. Attach or reference the guard/proof that made each member safe: executable-region generation, direct-safe memory region, DMA/audio/timer/serial boundary status, alias/overlap proof, and self-modifying-code rejection.
 5. Keep rejected candidates visible by reason: missing lowering, guard failed, unsupported member, stale proof, barrier dependency, and completed.
 6. Smoke with `performance-counters` after each new prepared-owned executor slice and judge wins by reduced old-path instructions/runtime-boundary queries, not only prepared payload bytes.

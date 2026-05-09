@@ -1,0 +1,20 @@
+Session: 2026-05-08 20:51:54
+
+Focus:
+- Continue the serial bulk structural cleanup by moving shared commit bridging out of the prepared dense-memory backend.
+
+Changes:
+- Added `arm7tdmi_prepared_effect_group_serial_bulk_commit_bridge.rs` as the home for one-member serial bulk commit construction and outcome handling.
+- Removed the bridge helper and related serial-build imports from `arm7tdmi_prepared_dense_memory_backend.rs`.
+- Kept dense-memory execution focused on timing, PC advancement, and copy-register writeback while the serial bulk modules own commit-plan construction.
+- Updated architecture/performance docs to mark the bridge extraction complete and point next work at prepared-owned runtime contracts and larger executable groups.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_bulk`
+- `cargo test -p emulation-gba-machine serial_bulk`
+- `cargo test -p app-headless --no-run`
+- `cargo test --workspace`
+
+Result:
+- Static and active-tail prepared bulk callers still use the same commit helper, but that helper now lives with the serial bulk execution pipeline instead of the dense backend.

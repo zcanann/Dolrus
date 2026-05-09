@@ -1,9 +1,7 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
-use emulation_common_effect_graph::{
-    EffectGraphBulkMemoryPlanFootprints, EffectGraphBulkMemoryPlanKind, EffectGraphMemoryEffectLayout, EffectGraphPreparedEffectGroupMemberPayloadRef,
-};
+use emulation_common_effect_graph::{EffectGraphBulkMemoryPlanKind, EffectGraphMemoryEffectLayout, EffectGraphPreparedEffectGroupMemberPayloadRef};
 
 use super::GbaMachine;
 use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
@@ -15,9 +13,6 @@ use super::arm7tdmi_bulk_memory_plan_guard::GbaMachineArm7tdmiBulkMemoryPlanGuar
 use super::arm7tdmi_instruction_addressing::{
     advance_program_counter_for_sequential_execution, static_instruction_address_for_op, static_instruction_fetch_timing_plan,
 };
-use super::arm7tdmi_prepared_effect_group_payload::GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload;
-use super::arm7tdmi_prepared_effect_group_serial_build_plan::GbaMachineArm7tdmiPreparedEffectGroupSerialBuildPlan;
-use super::arm7tdmi_prepared_effect_group_serial_executor::GbaMachineArm7tdmiPreparedEffectGroupSerialExecutor;
 use super::arm7tdmi_timing::{
     GbaMachineArm7tdmiFetchKind, direct_safe_load_materialized_instruction_timing_outcome, direct_safe_store_materialized_instruction_timing_outcome,
 };
@@ -489,46 +484,6 @@ impl GbaMachine {
             executed_instruction_count,
             None,
         )))
-    }
-
-    fn execute_prepared_bulk_serial_memory_commit(
-        &mut self,
-        member_payload_ref: EffectGraphPreparedEffectGroupMemberPayloadRef,
-        executable_payload: GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload,
-        footprints: EffectGraphBulkMemoryPlanFootprints,
-        record_active_tail_bridge_counters: bool,
-    ) -> Result<(), DolrusError> {
-        if record_active_tail_bridge_counters {
-            self.arm7tdmi_performance_counters
-                .record_runtime_safe_active_block_tail_serial_bulk_memory_commit_attempt();
-        }
-        let mut serial_build_plan = GbaMachineArm7tdmiPreparedEffectGroupSerialBuildPlan::default();
-        let append_outcome = serial_build_plan.append_serial_member(member_payload_ref, executable_payload, &footprints.footprints());
-        if append_outcome.is_rejected() {
-            return Err(DolrusError::new(format!(
-                "gba machine prepared bulk serial commit rejected its single member group: {:?}",
-                append_outcome.kind()
-            )));
-        }
-        let serial_bulk_execution_plan = GbaMachineArm7tdmiPreparedEffectGroupSerialExecutor::try_build_bulk_execution_plan(serial_build_plan.serial_handoff())
-            .ok_or_else(|| DolrusError::new("gba machine prepared bulk serial commit failed to build a bulk execution plan"))?;
-        let execution_outcome = self.execute_prepared_effect_group_serial_bulk_memory_plan(serial_bulk_execution_plan, true)?;
-        if execution_outcome.is_rejected() {
-            if record_active_tail_bridge_counters {
-                self.arm7tdmi_performance_counters
-                    .record_runtime_safe_active_block_tail_serial_bulk_memory_commit_reject(execution_outcome.reject_reason());
-            }
-            return Err(DolrusError::new(format!(
-                "gba machine prepared bulk serial commit rejected execution: {:?}",
-                execution_outcome.reject_reason()
-            )));
-        }
-        if record_active_tail_bridge_counters {
-            self.arm7tdmi_performance_counters
-                .record_runtime_safe_active_block_tail_serial_bulk_memory_commit_completed();
-        }
-
-        Ok(())
     }
 
     pub(super) fn try_execute_prepared_bulk_fill_active_block_tail_run(
