@@ -209,14 +209,14 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
         };
         if let Some(runtime_safe_tail_run_step) = runtime_safe_tail_run_step {
             if executed_prepared_bulk_memory_plan_footprints.is_noop() {
-                prepared_bulk_memory_group_plan.reset();
+                finalize_prepared_bulk_memory_group_plan(machine, &mut prepared_bulk_memory_group_plan);
             } else {
                 let append_outcome = prepared_bulk_memory_group_plan.append_serial(&executed_prepared_bulk_memory_plan_footprints.footprints());
                 machine
                     .arm7tdmi_performance_counters
                     .record_runtime_safe_active_block_tail_bulk_memory_plan_group_append_outcome(append_outcome);
                 if append_outcome.is_rejected() {
-                    prepared_bulk_memory_group_plan.reset();
+                    finalize_prepared_bulk_memory_group_plan(machine, &mut prepared_bulk_memory_group_plan);
                     let restart_outcome = prepared_bulk_memory_group_plan.append_serial(&executed_prepared_bulk_memory_plan_footprints.footprints());
                     machine
                         .arm7tdmi_performance_counters
@@ -444,7 +444,7 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
             continue;
         }
 
-        prepared_bulk_memory_group_plan.reset();
+        finalize_prepared_bulk_memory_group_plan(machine, &mut prepared_bulk_memory_group_plan);
         let runtime_safe_tail_step_used_direct_safe_memory_plan = active_block_tail_cursor.memory_plan_kind() != GbaMachineArm7tdmiBlockMemoryPlanKind::None;
         let runtime_safe_tail_step = if runtime_safe_tail_step_used_direct_safe_memory_plan {
             active_executable_span_candidate.observe_direct_safe_cursor(machine, active_block_tail_cursor)?;
@@ -677,6 +677,16 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
             step_collection,
         );
     }
+}
+
+fn finalize_prepared_bulk_memory_group_plan(
+    machine: &mut GbaMachine,
+    prepared_bulk_memory_group_plan: &mut EffectGraphPreparedEffectGroupPlan,
+) {
+    machine
+        .arm7tdmi_performance_counters
+        .record_runtime_safe_active_block_tail_bulk_memory_plan_group_snapshot(prepared_bulk_memory_group_plan.snapshot());
+    prepared_bulk_memory_group_plan.reset();
 }
 
 fn execute_active_tail_effect_block_run(

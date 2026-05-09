@@ -1,0 +1,28 @@
+Session timestamp: 2026-05-08 17:07:57 America/Los_Angeles.
+
+Focus:
+- Started consuming prepared-effect group snapshots at a real GBA runtime boundary.
+
+Changes:
+- Added GBA performance counters for finalized prepared bulk group snapshots.
+  - Counts finalized snapshots.
+  - Tracks total and max snapshot member counts.
+  - Tracks parallel-candidate and ordered-dependency transition totals inside finalized snapshots.
+- Added `finalize_prepared_bulk_memory_group_plan` in the GBA active-tail loop.
+  - Non-bulk prepared work now records the current group snapshot before reset.
+  - Rejected prepared-bulk appends now record the prior group snapshot before restarting the group.
+  - This is still diagnostic-only, but it creates the first concrete runtime handoff point for completed common group snapshots.
+- Extended `app-headless` performance output with:
+  - `bulk_group_snapshots={count}/{members}/max{max_member_count}`
+  - `transitions=parallel:{count},ordered:{count}`
+- Updated `docs/architecture/gba-effect-execution-architecture.md` to note the diagnostic snapshot boundary.
+
+Verification:
+- `cargo test -p emulation-gba-machine bulk_memory_group_snapshots_record_completed_group_shape`
+- `cargo test -p emulation-gba-machine runtime_safe_active_tail_stitch_counters_reset_while_preserving_enabled_flag`
+- `cargo test -p app-headless performance_relevance_kpis_call_out_noise_payload`
+- `cargo test --workspace`
+
+Next:
+- Add a CPU-neutral prepared-group member reference/payload descriptor so snapshots can point at member payloads without embedding GBA-specific backend handles.
+- Keep actual execution payloads in console machine crates; common should own grouping, footprints, dependency shape, and abstract member identity only.

@@ -6,6 +6,7 @@ use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_I
 use emulation_common_effect_graph::{
     EFFECT_GRAPH_PREPARED_EFFECT_GROUP_APPEND_OUTCOME_KIND_COUNT, EffectGraphBulkMemoryPlan, EffectGraphBulkMemoryPlanKind,
     EffectGraphEffectFootprintCompositionDecisionKind, EffectGraphPreparedEffectGroupAppendOutcome, EffectGraphPreparedEffectGroupAppendSummary,
+    EffectGraphPreparedEffectGroupSnapshot,
 };
 use emulation_gba_dma::{GbaDmaChannelId, GbaDmaControl, GbaDmaTransferTiming};
 
@@ -1310,6 +1311,11 @@ pub struct GbaMachineArm7tdmiPerformanceCounters {
     runtime_safe_active_block_tail_bulk_memory_plan_execution_fallback_count: u64,
     runtime_safe_active_block_tail_bulk_memory_plan_composition_decision_counts: [u64; GBA_MACHINE_ARM7TDMI_EFFECT_FOOTPRINT_COMPOSITION_DECISION_KIND_COUNT],
     runtime_safe_active_block_tail_bulk_memory_plan_group_append_summary: EffectGraphPreparedEffectGroupAppendSummary,
+    runtime_safe_active_block_tail_bulk_memory_plan_group_snapshot_count: u64,
+    runtime_safe_active_block_tail_bulk_memory_plan_group_snapshot_member_count: u64,
+    runtime_safe_active_block_tail_bulk_memory_plan_group_snapshot_max_member_count: u64,
+    runtime_safe_active_block_tail_bulk_memory_plan_group_snapshot_parallel_candidate_transition_count: u64,
+    runtime_safe_active_block_tail_bulk_memory_plan_group_snapshot_ordered_dependency_transition_count: u64,
     runtime_safe_active_block_tail_preproved_runtime_safe_cursor_hit_count: u64,
     runtime_safe_active_block_tail_preproved_runtime_safe_cursor_instruction_count: u64,
     runtime_safe_active_block_tail_preproved_runtime_safe_cursor_max_instruction_count: u64,
@@ -1652,6 +1658,26 @@ impl GbaMachineArm7tdmiPerformanceCounters {
     ) -> [u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_GROUP_APPEND_OUTCOME_KIND_COUNT] {
         self.runtime_safe_active_block_tail_bulk_memory_plan_group_append_summary
             .outcome_counts()
+    }
+
+    pub const fn runtime_safe_active_block_tail_bulk_memory_plan_group_snapshot_count(self) -> u64 {
+        self.runtime_safe_active_block_tail_bulk_memory_plan_group_snapshot_count
+    }
+
+    pub const fn runtime_safe_active_block_tail_bulk_memory_plan_group_snapshot_member_count(self) -> u64 {
+        self.runtime_safe_active_block_tail_bulk_memory_plan_group_snapshot_member_count
+    }
+
+    pub const fn runtime_safe_active_block_tail_bulk_memory_plan_group_snapshot_max_member_count(self) -> u64 {
+        self.runtime_safe_active_block_tail_bulk_memory_plan_group_snapshot_max_member_count
+    }
+
+    pub const fn runtime_safe_active_block_tail_bulk_memory_plan_group_snapshot_parallel_candidate_transition_count(self) -> u64 {
+        self.runtime_safe_active_block_tail_bulk_memory_plan_group_snapshot_parallel_candidate_transition_count
+    }
+
+    pub const fn runtime_safe_active_block_tail_bulk_memory_plan_group_snapshot_ordered_dependency_transition_count(self) -> u64 {
+        self.runtime_safe_active_block_tail_bulk_memory_plan_group_snapshot_ordered_dependency_transition_count
     }
 
     pub const fn runtime_safe_active_block_tail_preproved_runtime_safe_cursor_hit_count(self) -> u64 {
@@ -2643,6 +2669,31 @@ impl GbaMachineArm7tdmiPerformanceCounters {
             if !append_outcome.composition_decision().is_noop() {
                 self.record_runtime_safe_active_block_tail_bulk_memory_plan_composition_decision(append_outcome.composition_decision().kind());
             }
+        }
+    }
+
+    #[inline]
+    pub(crate) fn record_runtime_safe_active_block_tail_bulk_memory_plan_group_snapshot(
+        &mut self,
+        snapshot: EffectGraphPreparedEffectGroupSnapshot,
+    ) {
+        if self.enabled && !snapshot.is_noop() {
+            let snapshot_member_count = u64::from(snapshot.member_count());
+            self.runtime_safe_active_block_tail_bulk_memory_plan_group_snapshot_count = self
+                .runtime_safe_active_block_tail_bulk_memory_plan_group_snapshot_count
+                .saturating_add(1);
+            self.runtime_safe_active_block_tail_bulk_memory_plan_group_snapshot_member_count = self
+                .runtime_safe_active_block_tail_bulk_memory_plan_group_snapshot_member_count
+                .saturating_add(snapshot_member_count);
+            self.runtime_safe_active_block_tail_bulk_memory_plan_group_snapshot_max_member_count = self
+                .runtime_safe_active_block_tail_bulk_memory_plan_group_snapshot_max_member_count
+                .max(snapshot_member_count);
+            self.runtime_safe_active_block_tail_bulk_memory_plan_group_snapshot_parallel_candidate_transition_count = self
+                .runtime_safe_active_block_tail_bulk_memory_plan_group_snapshot_parallel_candidate_transition_count
+                .saturating_add(u64::from(snapshot.parallel_candidate_transition_count()));
+            self.runtime_safe_active_block_tail_bulk_memory_plan_group_snapshot_ordered_dependency_transition_count = self
+                .runtime_safe_active_block_tail_bulk_memory_plan_group_snapshot_ordered_dependency_transition_count
+                .saturating_add(u64::from(snapshot.ordered_dependency_transition_count()));
         }
     }
 
@@ -4191,6 +4242,17 @@ mod tests {
             counters.runtime_safe_active_block_tail_bulk_memory_plan_group_append_outcome_counts(),
             [0; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_GROUP_APPEND_OUTCOME_KIND_COUNT]
         );
+        assert_eq!(counters.runtime_safe_active_block_tail_bulk_memory_plan_group_snapshot_count(), 0);
+        assert_eq!(counters.runtime_safe_active_block_tail_bulk_memory_plan_group_snapshot_member_count(), 0);
+        assert_eq!(counters.runtime_safe_active_block_tail_bulk_memory_plan_group_snapshot_max_member_count(), 0);
+        assert_eq!(
+            counters.runtime_safe_active_block_tail_bulk_memory_plan_group_snapshot_parallel_candidate_transition_count(),
+            0
+        );
+        assert_eq!(
+            counters.runtime_safe_active_block_tail_bulk_memory_plan_group_snapshot_ordered_dependency_transition_count(),
+            0
+        );
         assert_eq!(counters.runtime_safe_active_block_tail_preproved_direct_safe_cursor_hit_count(), 0);
         assert_eq!(counters.runtime_safe_active_block_tail_preproved_direct_safe_cursor_instruction_count(), 0);
         assert_eq!(counters.runtime_safe_active_block_tail_preproved_direct_safe_cursor_max_instruction_count(), 0);
@@ -4249,6 +4311,33 @@ mod tests {
         assert_eq!(
             counters.runtime_safe_active_block_tail_bulk_memory_plan_composition_decision_counts()
                 [effect_footprint_composition_decision_kind_index(EffectGraphEffectFootprintCompositionDecisionKind::ParallelCandidate)],
+            1
+        );
+    }
+
+    #[test]
+    fn bulk_memory_group_snapshots_record_completed_group_shape() {
+        let mut counters = GbaMachineArm7tdmiPerformanceCounters::default();
+        let mut group = EffectGraphPreparedEffectGroupPlan::default();
+        let first_footprints = [EffectGraphEffectFootprint::memory_write(0x0200_0000, 16)];
+        let second_footprints = [EffectGraphEffectFootprint::memory_write(0x0200_0020, 16)];
+        let third_footprints = [EffectGraphEffectFootprint::memory_read(0x0200_0020, 16)];
+        counters.set_enabled(true);
+
+        group.append_serial(&first_footprints);
+        group.append_serial(&second_footprints);
+        group.append_serial(&third_footprints);
+        counters.record_runtime_safe_active_block_tail_bulk_memory_plan_group_snapshot(group.snapshot());
+
+        assert_eq!(counters.runtime_safe_active_block_tail_bulk_memory_plan_group_snapshot_count(), 1);
+        assert_eq!(counters.runtime_safe_active_block_tail_bulk_memory_plan_group_snapshot_member_count(), 3);
+        assert_eq!(counters.runtime_safe_active_block_tail_bulk_memory_plan_group_snapshot_max_member_count(), 3);
+        assert_eq!(
+            counters.runtime_safe_active_block_tail_bulk_memory_plan_group_snapshot_parallel_candidate_transition_count(),
+            1
+        );
+        assert_eq!(
+            counters.runtime_safe_active_block_tail_bulk_memory_plan_group_snapshot_ordered_dependency_transition_count(),
             1
         );
     }
