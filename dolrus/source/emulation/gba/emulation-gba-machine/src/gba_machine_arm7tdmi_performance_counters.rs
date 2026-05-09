@@ -1471,6 +1471,9 @@ pub struct GbaMachineArm7tdmiPerformanceCounters {
     standard_direct_safe_preproved_memory_tail_hit_count: u64,
     standard_direct_safe_preproved_memory_tail_instruction_count: u64,
     standard_direct_safe_preproved_memory_tail_max_instruction_count: u64,
+    prepared_static_runtime_batch_flush_count: u64,
+    prepared_static_runtime_batch_cycle_count: u64,
+    prepared_static_runtime_batch_max_cycle_count: u64,
     runtime_quiet_window_query_count: u64,
     proven_eventless_runtime_flush_count: u64,
     proven_exact_boundary_runtime_flush_count: u64,
@@ -1918,6 +1921,18 @@ impl GbaMachineArm7tdmiPerformanceCounters {
 
     pub const fn standard_direct_safe_preproved_memory_tail_max_instruction_count(self) -> u64 {
         self.standard_direct_safe_preproved_memory_tail_max_instruction_count
+    }
+
+    pub const fn prepared_static_runtime_batch_flush_count(self) -> u64 {
+        self.prepared_static_runtime_batch_flush_count
+    }
+
+    pub const fn prepared_static_runtime_batch_cycle_count(self) -> u64 {
+        self.prepared_static_runtime_batch_cycle_count
+    }
+
+    pub const fn prepared_static_runtime_batch_max_cycle_count(self) -> u64 {
+        self.prepared_static_runtime_batch_max_cycle_count
     }
 
     pub const fn runtime_quiet_window_query_count(self) -> u64 {
@@ -3005,6 +3020,23 @@ impl GbaMachineArm7tdmiPerformanceCounters {
     pub(crate) fn record_runtime_quiet_window_query(&mut self) {
         if self.enabled {
             self.runtime_quiet_window_query_count = self.runtime_quiet_window_query_count.saturating_add(1);
+        }
+    }
+
+    #[inline]
+    pub(crate) fn record_prepared_static_runtime_batch_flush(
+        &mut self,
+        cycle_count: u32,
+    ) {
+        if self.enabled && cycle_count != 0 {
+            let cycle_count = u64::from(cycle_count);
+            self.prepared_static_runtime_batch_flush_count = self.prepared_static_runtime_batch_flush_count.saturating_add(1);
+            self.prepared_static_runtime_batch_cycle_count = self
+                .prepared_static_runtime_batch_cycle_count
+                .saturating_add(cycle_count);
+            self.prepared_static_runtime_batch_max_cycle_count = self
+                .prepared_static_runtime_batch_max_cycle_count
+                .max(cycle_count);
         }
     }
 

@@ -1,0 +1,26 @@
+Session: 2026-05-09 14:54:01
+
+Focus:
+- Added minimal observability for the prepared-static runtime-window batching path.
+- This supports the owner goal of measuring whether prepared blocks are good, not just whether they exist.
+
+Changes:
+- Added prepared-static runtime batch counters:
+  - flush count
+  - total batched cycle count
+  - max batched cycle count
+- Recorded those counters when a prepared-static runtime batch is consumed and flushed.
+- Extended the adjacent prepared-entry step test to prove one prepared-static runtime batch flush covers both prepared entries.
+
+Validation:
+- cargo test -p emulation-gba-machine step_reuses_eventless_runtime_proof_across_adjacent_prepared_entries -- --nocapture
+- cargo test -p emulation-gba-machine gba_machine_arm7tdmi_performance_counters -- --nocapture
+- cargo test --workspace
+
+Result:
+- Workspace tests pass.
+- Future diagnostics can now separate prepared-entry execution count from prepared-entry runtime batching quality.
+
+Next useful targets:
+- Surface the new prepared-static runtime batch counters through boot-smoke diagnostics.
+- Continue reducing prepared-static fallback into old instruction runtime where a prepared entry has already proven a block-sized effect.

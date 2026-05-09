@@ -2405,6 +2405,12 @@ fn step_reuses_eventless_runtime_proof_across_adjacent_prepared_entries() {
     assert_eq!(counters.prepared_effect_block_entry_execution_count(), 2);
     assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 4);
     assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
+    assert_eq!(counters.prepared_static_runtime_batch_flush_count(), 1);
+    assert_eq!(
+        counters.prepared_static_runtime_batch_cycle_count(),
+        counters.prepared_static_runtime_batch_max_cycle_count()
+    );
+    assert!(counters.prepared_static_runtime_batch_cycle_count() != 0);
     assert_eq!(machine.arm7tdmi_prepared_static_runtime_quiet_window_reuse_count(), 1);
 }
 

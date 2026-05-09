@@ -900,6 +900,9 @@ fn execute_arm7tdmi_instruction_budget(
                         }
                     }
                     let batched_prepared_static_cycle_count = prepared_static_runtime_window.batched_cycle_count();
+                    machine
+                        .arm7tdmi_performance_counters
+                        .record_prepared_static_runtime_batch_flush(batched_prepared_static_cycle_count);
                     consume_machine_active_cycles(machine, &mut arm7tdmi_step_summary, batched_prepared_static_cycle_count)?;
                     prepared_static_runtime_window.flush_with_proven_quiet_window(
                         machine,
@@ -912,6 +915,9 @@ fn execute_arm7tdmi_instruction_budget(
                 } else {
                     if prepared_static_runtime_window.has_batched_cycles() {
                         let batched_prepared_static_cycle_count = prepared_static_runtime_window.batched_cycle_count();
+                        machine
+                            .arm7tdmi_performance_counters
+                            .record_prepared_static_runtime_batch_flush(batched_prepared_static_cycle_count);
                         consume_machine_active_cycles(machine, &mut arm7tdmi_step_summary, batched_prepared_static_cycle_count)?;
                         prepared_static_runtime_window.flush_with_proven_quiet_window(
                             machine,
