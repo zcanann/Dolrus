@@ -1,0 +1,21 @@
+Session: 2026-05-09 15:17:53
+
+Focus
+- Continued the "prepared means executable" cleanup across memory prepared imports.
+- Tightened memory import eligibility so prepared tables do not absorb entries that the static memory backends cannot actually run.
+
+Changes
+- Restricted direct-memory layout-only imports to the same single read/write layout shape accepted by the direct-memory layout backend.
+- Restricted dense-memory imports without a bulk plan to table-init layouts that the dense backend can execute directly.
+- Added regression tests for unsupported direct-memory layout-only imports and dense entries without a table-init layout or bulk plan.
+
+Validation
+- `cargo test -p emulation-gba-machine prepared -- --nocapture`
+- `cargo test --workspace`
+
+Result
+- Prepared memory entry hits should be less polluted by entries that only discover unsupported work at runtime.
+- Valid direct-memory payloads, direct read/write layout-only entries, dense table-init, and dense bulk copy/fill entries are still covered by the prepared test slice.
+
+Next
+- Keep moving toward runtime wins: reduce per-prepared-entry runtime boundary service and continue broadening only executable prepared blocks, not speculative metadata.

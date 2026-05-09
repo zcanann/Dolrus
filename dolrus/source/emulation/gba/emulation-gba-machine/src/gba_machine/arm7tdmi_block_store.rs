@@ -2976,17 +2976,79 @@ impl GbaMachine {
         GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::new(entry_import.op_count(), memory_op_mask, register_ops)
     }
 
+    fn prepared_direct_memory_layout_entry_can_execute(
+        memory_effect_layout: EffectGraphMemoryEffectLayout,
+        op_count: u16,
+    ) -> bool {
+        if op_count != 1
+            || !memory_effect_layout.is_known()
+            || memory_effect_layout.is_block_effect()
+            || memory_effect_layout.transfer_count() != 1
+            || memory_effect_layout.is_read_effect() == memory_effect_layout.is_write_effect()
+            || !matches!(memory_effect_layout.access_byte_width(), 1 | 2 | 4)
+        {
+            return false;
+        }
+        let Some(data_register_index) = memory_effect_layout.data_register_index() else {
+            return false;
+        };
+        if data_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX as u8 {
+            return false;
+        }
+        if memory_effect_layout.is_read_effect() {
+            memory_effect_layout.source_base_register_index().is_some()
+        } else {
+            memory_effect_layout
+                .destination_base_register_index()
+                .is_some_and(|destination_base_register_index| destination_base_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX as u8)
+        }
+    }
+
+    fn prepared_dense_memory_layout_entry_can_execute_as_table_init(
+        memory_effect_layout: EffectGraphMemoryEffectLayout,
+        op_count: u16,
+    ) -> bool {
+        if op_count == 0
+            || memory_effect_layout.source_base_register_index().is_some()
+            || memory_effect_layout.data_register_index().is_some()
+            || memory_effect_layout.destination_base_register_index().is_none()
+            || memory_effect_layout.ordered_data_register_slots() == 0
+            || memory_effect_layout.transfer_count() != u32::from(op_count)
+            || memory_effect_layout.transfer_count() > 16
+            || !matches!(memory_effect_layout.access_byte_width(), 1 | 2 | 4)
+        {
+            return false;
+        }
+        for transfer_index in 0..memory_effect_layout.transfer_count() {
+            let Some(data_register_index) = memory_effect_layout.ordered_data_register_index(transfer_index) else {
+                return false;
+            };
+            if data_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX as u8 {
+                return false;
+            }
+        }
+        true
+    }
+
     pub fn import_static_arm7tdmi_prepared_block_memory_entries(
         &mut self,
         entry_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
     ) {
         for entry_import in entry_imports.iter().copied() {
             let direct_memory_payload = self.static_prepared_direct_memory_effect_payload(entry_import);
-            let direct_memory_layout_only_entry =
-                entry_import.memory_effect_layout().is_known() && !entry_import.memory_effect_layout().is_block_effect() && entry_import.op_count() == 1;
+            let memory_effect_layout = entry_import.memory_effect_layout();
+            let direct_memory_layout_only_entry = Self::prepared_direct_memory_layout_entry_can_execute(memory_effect_layout, entry_import.op_count());
             if entry_import.kind() == GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory
                 && direct_memory_payload.op_count() == 0
                 && !direct_memory_layout_only_entry
+            {
+                continue;
+            }
+            if entry_import.kind() == GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory
+                && !Self::prepared_dense_memory_layout_entry_can_execute_as_table_init(memory_effect_layout, entry_import.op_count())
+                && self
+                    .static_arm7tdmi_bulk_memory_plan_for_execution_address(entry_import.instruction_address(), entry_import.execution_mode())
+                    .is_noop()
             {
                 continue;
             }
