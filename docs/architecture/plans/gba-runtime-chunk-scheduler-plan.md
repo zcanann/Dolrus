@@ -1,12 +1,12 @@
 # GBA Runtime Chunk Scheduler Plan
 
-Status: execution plan.
+Status: supporting runtime-window plan.
 
 Purpose: turn the current GBA runtime chunk path into a deadline-driven scheduler that scales toward many simultaneous GBAs without repeatedly polling every subsystem on every chunk candidate.
 
 This document is intentionally short and phase-driven. It is meant to be the checklist we update as the scheduler architecture changes, not a generic manifesto.
 
-Current companion note: `docs/architecture/plans/gba-performance-next-architecture-wins.md` records the four-GBA desktop profile read and the decision to replace the fixed desktop `4096` cycle session cap with a synchronization-window policy, not a larger magic number.
+Current companion note: `docs/architecture/plans/gba-performance-next-architecture-wins.md` records the four-GBA desktop profile read. Runtime-window tax is still a real KPI, but the current priority is to first build more executable prepared blocks through `docs/architecture/plans/gba-effect-block-parallel-build-plan.md`; resume scheduler work when prepared coverage is high enough that runtime-window consumption is the limiting foreground cost.
 
 ## Outcome We Want
 
@@ -20,7 +20,7 @@ Current companion note: `docs/architecture/plans/gba-performance-next-architectu
 ## Non-Negotiable Rules
 
 - [ ] Preserve current visible timing, IRQ delay behavior, DMA trigger timing, audio MMIO replay timing, and PPU-visible frame publication behavior.
-- [ ] Keep interpreter-first execution. This is a scheduler plan, not a threaded subsystem plan.
+- [ ] Keep interpreter fallback and prepared effect execution deterministic. This is a scheduler plan, not a threaded subsystem plan.
 - [ ] Keep the machine step deterministic and single-owner.
 - [ ] Do not add per-chunk owned `Vec`s, boxed callbacks, trait-object schedulers, or small heap objects to the hot path.
 - [ ] Keep exact-boundary behavior explicit. "Almost the same boundary" is not good enough for emulation timing.

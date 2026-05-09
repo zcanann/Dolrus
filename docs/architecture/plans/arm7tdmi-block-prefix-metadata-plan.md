@@ -1,10 +1,12 @@
 # ARM7TDMI Block Prefix Metadata Plan
 
-Status: execution plan.
+Status: paused supporting plan.
 
-Purpose: reduce repeated CPU-side control overhead without changing machine semantics by extending the existing decode cache and block store with cheap, invalidation-safe prefix metadata.
+Purpose: preserve the old block-prefix metadata idea as a possible supporting detail for prepared effect-block construction, not as the current performance direction.
 
-This is intentionally a small plan. It is not a JIT plan, a superinstruction plan, or a speculative batching plan.
+This plan is no longer a primary next step. The active CPU plan is `gba-effect-block-parallel-build-plan.md`: partition immutable ROM into independent ranges, build worker-local prepared imports, merge deterministically, and let foreground execution consume PC-keyed executable effect blocks.
+
+Only resume this document when the metadata is needed by one of those build workers to produce an executable prepared entry or a rejected/non-preparable range summary. Do not use it to add another foreground active-tail probe.
 
 ## Outcome We Want
 
@@ -14,6 +16,8 @@ This is intentionally a small plan. It is not a JIT plan, a superinstruction pla
 - [ ] Executable writes still invalidate cached decode and block metadata correctly.
 
 ## Why This Plan
+
+Historical note: this plan was written when the practical target was still making the old block-tail interpreter-shaped path less expensive. That was useful scaffolding, but it is not enough for the current goal. Runtime wins now need larger prepared-owned blocks that reduce old-path instructions and runtime-window queries, not better bookkeeping around instruction-by-instruction fallback.
 
 Recent profiling says the remaining CPU tax is still dominated by control overhead around ordinary execution:
 
@@ -68,7 +72,7 @@ These are cached facts about decoded code shape, not cached execution outcomes.
 
 ## Non-Negotiable Safety Rules
 
-- [ ] Keep interpreter-first semantics.
+- [ ] Keep exact interpreter fallback semantics.
 - [ ] Still retire instructions in program order.
 - [ ] Do not fuse multiple instructions into one semantic handler.
 - [ ] Do not assume code is immutable.

@@ -1,12 +1,12 @@
 # ARM7TDMI Execution Model Plan
 
-Status: execution plan.
+Status: supporting execution model plan.
 
 Purpose: turn the current ARM7TDMI interpreter path into a decode-first, allocation-stable execution model that can scale toward many concurrent GBAs without giving up hardware-visible correctness.
 
 This document is intentionally short and phase-driven. It is meant to be the checklist we update as the architecture changes, not a generic manifesto.
 
-Current companion note: `docs/architecture/plans/gba-performance-next-architecture-wins.md` records the latest four-GBA desktop profile read and keeps the CPU direction interpreter-first: block metadata and retirement-loop structure, not JIT or speculative runahead.
+Current companion note: `docs/architecture/plans/gba-performance-next-architecture-wins.md` records the latest four-GBA desktop profile read. The active CPU direction is now prepared effect-block execution built through the parallel range pipeline in `docs/architecture/plans/gba-effect-block-parallel-build-plan.md`. This document remains useful where decoded/block storage supports that pipeline or exact fallback execution.
 
 ## Outcome We Want
 
@@ -18,7 +18,7 @@ Current companion note: `docs/architecture/plans/gba-performance-next-architectu
 
 ## Non-Negotiable Rules
 
-- [ ] Keep interpreter-first semantics. This is not a JIT plan.
+- [ ] Keep the exact interpreter fallback correct. This is not a JIT plan.
 - [ ] Preserve visible timing, prefetch, BIOS-visible fetch behavior, open-bus behavior, IRQ timing, and DMA-visible invalidation.
 - [ ] Keep IO-sensitive and odd-region behavior on slow paths until explicitly proven safe.
 - [ ] Do not add per-block owned `Vec`s, hash maps, trait-object dispatch, or small heap objects to the hot path.
@@ -81,12 +81,12 @@ These are real properties of the current codebase, not aspirations.
 
 ## Architecture Thesis
 
-The next win is not another tiny cache. The next win is to make decode/build time do more of the work so normal execution stops rediscovering instruction shape, common memory behavior, and exit conditions on every step.
+The next win is not another tiny cache. The next win is to make build time do more of the work so prepared effect blocks can skip whole ranges of foreground instruction handling. Decode/block storage is the substrate for that, not the end state.
 
-The target execution stack is:
+The supporting execution stack is:
 
 - [x] decoded instruction lanes for cheap per-address lookup.
-- [ ] execution-grade decoded block storage for straight-line runs.
+- [ ] execution-grade decoded block storage for straight-line runs and prepared-block lowering.
 - [ ] explicit slow paths for correctness fences.
 
 ## Hot-Path Design Rules

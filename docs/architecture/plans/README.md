@@ -7,9 +7,13 @@ Durable rules and target architecture belong one directory up in `docs/architect
 ## Active Performance And Execution Plans
 
 - `gba-performance-next-architecture-wins.md`: current GBA performance plan, measurement rules, and checkpoint log.
-- `arm7tdmi-execution-model-plan.md`: ARM7TDMI execution-model cleanup plan.
-- `arm7tdmi-block-prefix-metadata-plan.md`: block-prefix metadata plan.
-- `gba-runtime-chunk-scheduler-plan.md`: runtime chunk/window scheduler plan.
+- `gba-effect-block-parallel-build-plan.md`: current Squalr-inspired plan for parallel prepared effect-block construction.
+
+## Supporting Or Paused CPU Plans
+
+- `arm7tdmi-execution-model-plan.md`: supporting decoded/block storage plan. Keep it as substrate for prepared effect blocks, not as the primary performance bet.
+- `gba-runtime-chunk-scheduler-plan.md`: supporting runtime-window scheduler plan. Resume after prepared blocks cover enough foreground work for runtime-window tax to be the limiting cost.
+- `arm7tdmi-block-prefix-metadata-plan.md`: paused legacy metadata plan. Do not resume unless it directly feeds prepared effect-block construction or a non-preparable range summary.
 
 ## GBA Bring-Up And Rendering Plans
 
@@ -21,4 +25,3 @@ Durable rules and target architecture belong one directory up in `docs/architect
 
 - `app-desktop-performance-execution-plan.md`: desktop render performance execution plan.
 - `app-desktop-shell-migration-plan.md`: desktop shell migration plan.
-

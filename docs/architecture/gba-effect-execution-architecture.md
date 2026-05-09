@@ -20,9 +20,9 @@ The speed gain must come from doing less foreground work per guest instruction. 
 
 ## Current Reality
 
-As of the latest recorded performance capture, the emulator still runs about the same or worse than instruction-by-instruction emulation for the tested GBA path. The metrics make that obvious.
+As of the latest recorded performance captures, prepared execution is no longer only a 1% curiosity, but the emulator is still not getting the runtime win the architecture is meant to deliver. The important remaining signals are still old-path instructions/frame, runtime quiet-window queries/frame, exact runtime boundaries/frame, and whether prepared entries execute real payloads instead of hidden interpreter work.
 
-The last performance capture still showed the 1% prepared-instruction problem:
+Earlier captures showed the original 1% prepared-instruction problem:
 
 ```text
 commit 5ce1959b Raise conservative GBA block span cap
@@ -38,7 +38,7 @@ PERF_RELEVANCE old_path instructions_per_frame=12777.15 register_only_per_frame=
 PERF_RELEVANCE runtime_tax quiet_queries_per_frame=3859.17 exact_runtime_boundaries_per_frame=1763.06
 ```
 
-Interpretation:
+Original interpretation:
 
 - Prepared effects are being entered, but they are only about 1% of instruction volume.
 - Old-path execution still handles about 12.8k instructions/frame.
@@ -46,7 +46,9 @@ Interpretation:
 - Most old-path work is register-only and direct-safe active-tail execution.
 - Prepared block payload exists, but the backend is still too old-shaped to pay off.
 
-Since that capture, the repo has moved structurally rather than by claiming a new speed win. The latest effect-execution checkpoints through `660590ad Add serial bulk execution outcomes` built an explicit serial prepared-effect pipeline:
+Since that capture, the repo has moved structurally and has also raised prepared coverage with real prepared register, direct-memory, block-memory, and bulk-memory payloads. Cached prepared interpreter fallbacks and diagnostic-only foreground prepared side paths have been removed. The current build-priority plan is now `docs/architecture/plans/gba-effect-block-parallel-build-plan.md`: make prepared-block construction a partitioned, worker-local, deterministic-merge pipeline before spending more effort on tiny runtime probes.
+
+The serial prepared-effect pipeline established this shape:
 
 ```text
 completed common effect group snapshot
@@ -56,7 +58,7 @@ completed common effect group snapshot
   -> serial bulk execution outcome
 ```
 
-That pipeline is deliberately non-mutating today. It lets counters and diagnostics prove which grouped bulk-memory chains are executable before the machine starts committing memory through that path. The next performance capture should not be expected to improve until the payloads carry real lowered operands and the outcome is produced by an execution sink that can replace old active-tail work.
+That pipeline is now architecture substrate, not the headline plan. Future work should use it to build larger prepared-owned effect groups, but the immediate scaling gap is that startup/refinement construction is still too serial and too coarse.
 
 ## What Exists
 
@@ -200,7 +202,7 @@ The 1% prepared-instruction problem is mostly blocked by missing proof vocabular
 - Prepared bulk fill/copy executable payload contracts now live in `arm7tdmi_prepared_bulk_execution.rs`, separate from guarded bulk-plan preparation and the active-tail executor. `arm7tdmi_bulk_memory_plan_execution.rs` should decide whether a guarded plan can become a prepared fill/copy; prepared execution modules should consume the resulting contracts.
 - Prepared active-tail bulk fill/copy runs now share `GbaMachineArm7tdmiPreparedBulkRuntimeContract` in `arm7tdmi_prepared_bulk_runtime_contract.rs` for the first cursor, source-instruction count proof, execution mode, source address, max-cycle budget, serial member payload reference, current-execution validation, prepared instruction timing lookup, cursor advancement, and run-step construction. It still wraps the old active-tail cursor, but it gives the next timing/proof extraction one prepared-owned contract to replace instead of shape-local fields and side-channel budget arguments.
 - Active-tail prepared bulk fill/copy execution now lives in `arm7tdmi_prepared_bulk_active_tail_backend.rs`, separate from static dense-memory entry execution. Static dense runs and runtime active-tail runs still share prepared fill/copy shapes and serial bulk commits, but their scheduling/proof responsibilities are no longer mixed in one backend file.
-- Static prepared register, direct-memory, block-memory, table-init, and static bulk entries now use `GbaMachineArm7tdmiPreparedStaticEntryContract` for the entry source, max-cycle budget, source op count, per-op static instruction source, per-op timing lookup, exit validation, and run-step construction. This is the common prepared-static contract surface. The remaining fallback debt is behavioral: `arm7tdmi_prepared_static_cached_fallback_backend.rs` still replays supported instructions through the cached-dispatch loop when no prepared-owned backend accepts the entry, although its source/exit/run-step checks now use the same contract and no longer live in the entry dispatcher.
+- Static prepared register, direct-memory, block-memory, table-init, and static bulk entries now use `GbaMachineArm7tdmiPreparedStaticEntryContract` for the entry source, max-cycle budget, source op count, per-op static instruction source, per-op timing lookup, exit validation, and run-step construction. Cached prepared interpreter fallbacks have been removed: a prepared entry must execute a real prepared-owned backend or decline cheaply to normal execution without counting hidden instruction replay as prepared work.
 - `app-headless` diagnostics now expose `serial_decisions=[...]` and `serial_bulk_plan={}/{}/fill:{}/copy:{}/bytes:{}/source_instr:{}`. These are readiness signals, not speed wins by themselves.
 
 These are contracts, not permission to JIT arbitrary ARM. The intended progression is:
@@ -242,18 +244,18 @@ The initial implementation should keep these regions serial while preserving the
 
 ## Next Work
 
-The next agent should continue the serial prepared-effect pipeline until it can replace old active-tail work. Do not add another counter-only/import-only change unless it unlocks one of these execution gates.
+The next agent should follow `docs/architecture/plans/gba-effect-block-parallel-build-plan.md`. Do not add another counter-only/import-only change unless it makes prepared-block construction more parallel, produces a larger real executable payload, or removes foreground old-path/runtime-window work.
 
 Recommended next bundle:
 
-1. Add prepared-owned runtime contracts for the remaining memory-effect paths that still depend on active-tail cursor probing or generic runtime-window service on the hit path.
-2. Broaden lowered bulk/table-init/block-memory payloads only where the payload can replace old-path instructions, not merely increase imported row counts.
-3. Promote executable multi-member serial bulk groups from diagnostics to a real prepared-owned commit target once timing/PC accounting can preserve ARM-visible order.
-4. Attach or reference the guard/proof that made each member safe: executable-region generation, direct-safe memory region, DMA/audio/timer/serial boundary status, alias/overlap proof, and self-modifying-code rejection.
-5. Keep rejected candidates visible by reason: missing lowering, guard failed, unsupported member, stale proof, barrier dependency, and completed.
-6. Smoke with `performance-counters` after each new prepared-owned executor slice and judge wins by reduced old-path instructions/runtime-boundary queries, not only prepared payload bytes.
+1. Partition immutable ROM startup/refinement work into deterministic ARM/Thumb range jobs.
+2. Move instruction facts, block summaries, prepared imports, bulk-plan imports, and rejected/non-preparable range summaries into worker-local buffers.
+3. Merge worker outputs deterministically by `{generation, mode, entry_pc}`, ranking larger real payloads above weaker prefixes and dropping no-op/stale rows.
+4. Publish/import the merged prepared tables once per immutable ROM analysis generation, without foreground waits.
+5. Keep rejected candidates visible by reason: missing lowering, guard failed, unsupported member, stale proof, barrier dependency, code/data ambiguity, and completed.
+6. Smoke with `performance-counters` after each complete build-pipeline slice and judge wins by reduced old-path instructions/runtime-boundary queries, not only prepared payload bytes or imported-row count.
 
-The older direct-memory composition work is still useful, but it is second priority until the serial bulk pipeline has a real execution sink. When returning to direct-memory composition, keep the same rule: prepared-owned execution only, no active-tail cursor probing or per-instruction cached dispatch on the hit path.
+Prepared-owned runtime contracts, direct-memory composition, bulk/table-init/block-memory payloads, memcpy/SIMD selection, and host-parallel regions all remain useful, but they should be fed by the same range-worker/merge/publication pipeline instead of growing as isolated foreground probes.
 
 Minimal acceptable first mutating serial bulk executor:
 

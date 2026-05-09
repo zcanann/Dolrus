@@ -45,19 +45,19 @@ This document gives agents a concrete bring-up sequence for GBA work so that por
 
 ## Current CPU Execution Focus
 
-The active GBA CPU task is no longer "make the ARM interpreter increment PC faster." It is:
+The active GBA CPU task is no longer "make the ARM interpreter increment PC faster" or "add one more prepared special case." It is:
 
 ```text
-prove effects -> publish prepared effect entries -> run those entries from {pc, mode}
+ROM ranges -> parallel effect analysis/lowering -> deterministic prepared imports -> run those entries from {pc, mode}
 ```
 
 Immediate work:
 
-- Cut monolithic ARM7TDMI machine files apart.
-- Add the prepared-effect-block entry path keyed by real guest `{pc, mode}`.
-- Lower one straight-line ROM block that commits a static exit PC.
-- Move register-only and direct-safe memory runs behind that effect-block lookup only after the entry path exists.
-- Treat hotness/prewarm as cache fill only.
-- Delete sidecar graph machinery when it does not lead to a prepared effect entry.
+- Follow `docs/architecture/plans/gba-effect-block-parallel-build-plan.md`.
+- Split ROM startup/refinement work into independent ARM/Thumb executable ranges.
+- Build instruction facts, block summaries, prepared imports, and bulk-plan imports in worker-local buffers.
+- Merge results deterministically by `{generation, mode, entry_pc}`.
+- Treat hotness/prewarm as scheduling priority only, not semantic eligibility.
+- Delete sidecar graph machinery when it does not lead to a prepared effect entry or a non-preparable range summary.
 - Do not add foreground active-tail metadata probes as a substitute for prepared effect execution.
 - Keep interpreter execution as the exact fallback effect, not the primary architecture.

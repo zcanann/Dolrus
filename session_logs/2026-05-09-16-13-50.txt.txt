@@ -1,0 +1,27 @@
+Session: refresh GBA effect-block plan docs after Squalr review
+
+User request:
+- Study the Squalr reference direction and update Dolrus plan docs to remove finished/stale work, steal the useful range/chunk ideas, and reprioritize the remaining CPU effect-block work.
+
+What changed:
+- Added `docs/architecture/plans/gba-effect-block-parallel-build-plan.md`.
+  - Makes the active CPU preparation plan explicit: immutable ROM ranges -> worker-local analysis/lowering -> deterministic merge -> prepared machine tables.
+  - Captures the Squalr lessons to apply here: merged regions, independent range jobs, local result buffers, range compression, rules-first kernel selection, and scalar correctness oracles.
+  - Defines the new priority order: range partitioning, many ARM/Thumb range jobs, worker-local prepared imports, stable merge/dedup/ranking, seeded refinement through the same path, diagnostics, non-preparable range summaries, and only later host-parallel effect execution.
+- Updated `docs/architecture/plans/README.md` so the active CPU plan is now the performance checkpoint log plus the new parallel effect-block build plan.
+- Demoted older CPU plans:
+  - `arm7tdmi-block-prefix-metadata-plan.md` is now paused/supporting and should not be resumed as another active-tail metadata-probe effort.
+  - `arm7tdmi-execution-model-plan.md` is now supporting substrate for prepared effect blocks and exact fallback, not the primary performance bet.
+  - `gba-runtime-chunk-scheduler-plan.md` is now supporting runtime-window work to resume after prepared coverage makes runtime-window tax the limiting cost.
+- Updated `docs/architecture/plans/gba-porting-order.md` to point CPU work at parallel effect analysis/lowering, worker-local buffers, deterministic prepared imports, and prepared `{pc, mode}` execution.
+- Updated `docs/architecture/plans/gba-performance-next-architecture-wins.md` to mark completed prepared-entry/backends/fallback-deletion work as done and replace stale refactor/near-term orders with the Squalr-style range-worker build pipeline.
+- Updated `docs/architecture/gba-effect-execution-architecture.md` so the durable handoff no longer claims the cached prepared fallback still exists or that the serial bulk pipeline is the immediate headline plan.
+
+Validation:
+- `git diff --check` passed.
+- No Rust tests run; this was documentation-only.
+
+Next:
+- Implement the range-partition model for startup analysis.
+- Convert ARM/Thumb startup fact collection from two broad lanes into many deterministic range jobs.
+- Move prepared register/memory/bulk imports into worker-local buffers and add stable merge/dedup/ranking by `{generation, mode, entry_pc}`.
