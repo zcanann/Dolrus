@@ -1,0 +1,28 @@
+Session: 2026-05-09 13:24:44
+
+Goal
+- Continue widening executable ARM direct-memory effect blocks toward real prepared spans rather than single-instruction emulation.
+
+Changes
+- Added ARM data-processing immediate/register operations to the prepared register-effect payload vocabulary.
+- Let static direct-memory payload import include conservative ARM register ops around memory ops.
+- Supported only AL-condition, non-PC-destination ARM data-processing effects at import time.
+- For ARM register data-processing, rejected register-shift forms for now so the first slice does not hide internal-wait timing debt.
+- Extended prepared direct-memory payload execution to apply ARM register ops in both composed layout and opcode direct-memory paths.
+- Added tests proving:
+  - ARM register prefix plus direct-memory layout executes as one prepared direct-memory run.
+  - ARM direct-memory plus register suffix executes as one prepared direct-memory run.
+  - Startup analysis imports ARM register-prefix direct-memory entries.
+
+Verification
+- `cargo test -p emulation-gba-machine prepared_direct_memory_entry_executes_arm_register -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_entry_executes_multiple_arm -- --nocapture`
+- `cargo test -p runtime-gba-session startup_analysis_imports_static_prepared_arm_register_prefix_direct_memory_entry -- --nocapture`
+- `cargo test --workspace`
+
+Result
+- ARM prepared direct-memory payloads now cover simple register setup/cleanup around memory ops, not just bare memory-only runs.
+- This improves the chance that startup-prepared ARM spans do useful work at runtime instead of being counted but rejected.
+
+Next
+- High-value follow-up: either support ARM register-shift data-processing with correct internal wait timing, or move to block-memory copy/fill uplift where larger wins are likely.

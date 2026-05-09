@@ -5,7 +5,7 @@ use emulation_arm_arm7tdmi::{
     decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode, decode_arm7tdmi_arm_single_data_transfer_opcode, decode_arm7tdmi_thumb_load_store_opcode,
 };
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
-use emulation_arm_interpreter::ThumbRegisterOperationExecutionOutcome;
+use emulation_arm_interpreter::{ArmDataProcessingExecutionOutcome, ThumbRegisterOperationExecutionOutcome};
 use emulation_common_effect_graph::{EffectGraphMemoryEffectLayout, EffectGraphPreparedExitContract};
 use emulation_gba_memory::GbaMemoryMapDirectSafeLoadSurface;
 
@@ -410,6 +410,22 @@ impl GbaMachine {
             };
             let op = register_ops.op(register_op_index);
             match op {
+                GbaMachineArm7tdmiPreparedRegisterEffectOp::ArmDataProcessingImmediate(effect) => {
+                    if matches!(
+                        effect.apply(&mut working_register_file)?,
+                        ArmDataProcessingExecutionOutcome::ProgramCounterWrite { .. }
+                    ) {
+                        return Ok(None);
+                    }
+                }
+                GbaMachineArm7tdmiPreparedRegisterEffectOp::ArmDataProcessingRegister(effect) => {
+                    if matches!(
+                        effect.apply(&mut working_register_file)?,
+                        ArmDataProcessingExecutionOutcome::ProgramCounterWrite { .. }
+                    ) {
+                        return Ok(None);
+                    }
+                }
                 GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbAddressOperation(effect) => {
                     effect.apply(&mut working_register_file)?;
                 }
@@ -847,6 +863,22 @@ impl GbaMachine {
             let op = direct_memory_payload.register_ops().op(register_op_offset);
             register_op_offset = register_op_offset.saturating_add(1);
             match op {
+                GbaMachineArm7tdmiPreparedRegisterEffectOp::ArmDataProcessingImmediate(effect) => {
+                    if matches!(
+                        effect.apply(&mut working_register_file)?,
+                        ArmDataProcessingExecutionOutcome::ProgramCounterWrite { .. }
+                    ) {
+                        return Ok(None);
+                    }
+                }
+                GbaMachineArm7tdmiPreparedRegisterEffectOp::ArmDataProcessingRegister(effect) => {
+                    if matches!(
+                        effect.apply(&mut working_register_file)?,
+                        ArmDataProcessingExecutionOutcome::ProgramCounterWrite { .. }
+                    ) {
+                        return Ok(None);
+                    }
+                }
                 GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbAddressOperation(effect) => {
                     effect.apply(&mut working_register_file)?;
                 }

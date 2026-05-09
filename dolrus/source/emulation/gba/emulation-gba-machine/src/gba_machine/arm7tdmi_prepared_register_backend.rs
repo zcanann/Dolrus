@@ -1,6 +1,6 @@
 use common_errors::DolrusError;
 use emulation_arm_core::ArmExecutionMode;
-use emulation_arm_interpreter::ThumbRegisterOperationExecutionOutcome;
+use emulation_arm_interpreter::{ArmDataProcessingExecutionOutcome, ThumbRegisterOperationExecutionOutcome};
 
 use super::GbaMachine;
 use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
@@ -53,6 +53,22 @@ impl GbaMachine {
                 u16::try_from(op_offset).map_err(|_| DolrusError::new("gba machine prepared static Thumb register payload op offset exceeded u16"))?;
             let current_instruction_address = run_contract.instruction_address_for_op_index(op_index)?;
             match op {
+                GbaMachineArm7tdmiPreparedRegisterEffectOp::ArmDataProcessingImmediate(effect) => {
+                    if matches!(
+                        effect.apply(&mut self.arm7tdmi_register_file)?,
+                        ArmDataProcessingExecutionOutcome::ProgramCounterWrite { .. }
+                    ) {
+                        return Ok(None);
+                    }
+                }
+                GbaMachineArm7tdmiPreparedRegisterEffectOp::ArmDataProcessingRegister(effect) => {
+                    if matches!(
+                        effect.apply(&mut self.arm7tdmi_register_file)?,
+                        ArmDataProcessingExecutionOutcome::ProgramCounterWrite { .. }
+                    ) {
+                        return Ok(None);
+                    }
+                }
                 GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbAddressOperation(effect) => {
                     effect.apply(&mut self.arm7tdmi_register_file)?;
                 }

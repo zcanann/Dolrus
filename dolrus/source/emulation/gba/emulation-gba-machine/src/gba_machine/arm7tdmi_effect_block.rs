@@ -1,6 +1,8 @@
 use common_types::{Arena, ArenaHandle};
 use emulation_arm_core::ArmExecutionMode;
-use emulation_arm_interpreter::{ThumbAddressOperationEffect, ThumbDataProcessingEffect, ThumbRegisterOperationEffect};
+use emulation_arm_interpreter::{
+    ArmDataProcessingImmediateEffect, ArmDataProcessingRegisterEffect, ThumbAddressOperationEffect, ThumbDataProcessingEffect, ThumbRegisterOperationEffect,
+};
 use emulation_common_effect_graph::{
     EffectGraphBulkMemoryPlan, EffectGraphMemoryEffectLayout, EffectGraphPreparedEntryKey, EffectGraphPreparedExitContract,
     EffectGraphPreparedMemoryEntryContract, EffectGraphPreparedMemoryEntryKind, EffectGraphPreparedRegisterEntryContract, EffectInstructionSet,
@@ -230,6 +232,8 @@ pub(super) struct GbaMachineArm7tdmiPreparedRegisterEffectPayload {
 pub(super) enum GbaMachineArm7tdmiPreparedRegisterEffectOp {
     #[default]
     None,
+    ArmDataProcessingImmediate(ArmDataProcessingImmediateEffect),
+    ArmDataProcessingRegister(ArmDataProcessingRegisterEffect),
     ThumbAddressOperation(ThumbAddressOperationEffect),
     ThumbDataProcessing(ThumbDataProcessingEffect),
     ThumbRegisterOperation(ThumbRegisterOperationEffect),

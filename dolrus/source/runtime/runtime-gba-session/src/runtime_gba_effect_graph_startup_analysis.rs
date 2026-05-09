@@ -2087,6 +2087,33 @@ mod tests {
     }
 
     #[test]
+    fn startup_analysis_imports_static_prepared_arm_register_prefix_direct_memory_entry() {
+        let mut rom_bytes = vec![0u8; 8];
+        rom_bytes[0..4].copy_from_slice(&0xE282_2004u32.to_le_bytes());
+        rom_bytes[4..8].copy_from_slice(&0xE592_1000u32.to_le_bytes());
+
+        let analysis = build_runtime_gba_effect_graph_startup_analysis(&rom_bytes, Some(rom_bytes.len()));
+        let imports: Vec<_> = analysis
+            .static_prepared_block_memory_entry_imports()
+            .iter()
+            .copied()
+            .filter(|entry_import| entry_import.execution_mode() == ArmExecutionMode::Arm)
+            .collect();
+
+        assert_eq!(imports.len(), 1);
+        assert_eq!(imports[0].instruction_address(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS as u32);
+        assert_eq!(imports[0].execution_mode(), ArmExecutionMode::Arm);
+        assert_eq!(imports[0].kind(), EffectGraphPreparedMemoryEntryKind::DirectMemory);
+        assert_eq!(imports[0].op_count(), 2);
+        let layout = imports[0].memory_effect_layout();
+        assert!(layout.is_read_effect());
+        assert_eq!(layout.source_base_register_index(), Some(2));
+        assert_eq!(layout.data_register_index(), Some(1));
+        assert_eq!(layout.access_byte_width(), 4);
+        assert_eq!(layout.source_start_offset(), 0);
+    }
+
+    #[test]
     fn startup_analysis_imports_static_prepared_direct_memory_prefix_before_terminal_branch() {
         let mut rom_bytes = vec![0u8; 8];
         rom_bytes[0..2].copy_from_slice(&0x2101u16.to_le_bytes());
