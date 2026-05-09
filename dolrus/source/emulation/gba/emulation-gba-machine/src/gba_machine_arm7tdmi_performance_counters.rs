@@ -3760,10 +3760,13 @@ mod tests {
         GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_GROUP_BACKEND_CHOICE_KIND_COUNT, GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_IO_ADDRESS_BUCKET_COUNT,
         GbaMachineArm7tdmiBulkMemoryPlanGuardFailReason, GbaMachineArm7tdmiDirectSafeMemoryPlanMissAccessWidth,
         GbaMachineArm7tdmiDirectSafeMemoryPlanMissEffectKind, GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason, GbaMachineArm7tdmiDirectSafeSpanRunStopReason,
-        GbaMachineArm7tdmiPerformanceCounters, GbaMachineArm7tdmiPreparedEffectGroupSerialHandoff, GbaMachineArm7tdmiThumbBlockDataTransferShape,
-        GbaMachineArm7tdmiThumbLoadStoreDmaAlignmentBucket, GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket, GbaMachineArm7tdmiThumbLoadStoreDmaPendingBucket,
-        GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket, GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket, GbaMachineArm7tdmiThumbLoadStoreShape,
-        effect_footprint_composition_decision_kind_index,
+        GbaMachineArm7tdmiPerformanceCounters, GbaMachineArm7tdmiThumbBlockDataTransferShape, GbaMachineArm7tdmiThumbLoadStoreDmaAlignmentBucket,
+        GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket, GbaMachineArm7tdmiThumbLoadStoreDmaPendingBucket, GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket,
+        GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket, GbaMachineArm7tdmiThumbLoadStoreShape, effect_footprint_composition_decision_kind_index,
+    };
+    use crate::gba_machine::arm7tdmi_prepared_effect_group_serial_handoff::{
+        GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload, GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload,
+        GbaMachineArm7tdmiPreparedEffectGroupSerialBuildPlan,
     };
     use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
     use emulation_common_effect_graph::{
@@ -4462,14 +4465,22 @@ mod tests {
     #[test]
     fn bulk_memory_group_serial_handoffs_record_completed_group_shape() {
         let mut counters = GbaMachineArm7tdmiPerformanceCounters::default();
-        let mut group = EffectGraphPreparedEffectGroupPlan::default();
+        let mut group = GbaMachineArm7tdmiPreparedEffectGroupSerialBuildPlan::default();
         let first_footprints = [EffectGraphEffectFootprint::memory_write(0x0200_0000, 16)];
         let second_footprints = [EffectGraphEffectFootprint::memory_write(0x0200_0020, 16)];
         counters.set_enabled(true);
 
-        group.append_serial_member(EffectGraphPreparedEffectGroupMemberPayloadRef::bulk_memory(0x0800_0100, 3), &first_footprints);
-        group.append_serial_member(EffectGraphPreparedEffectGroupMemberPayloadRef::bulk_memory(0x0800_0104, 4), &second_footprints);
-        let serial_handoff = GbaMachineArm7tdmiPreparedEffectGroupSerialHandoff::from_snapshot(group.snapshot());
+        group.append_serial_member(
+            EffectGraphPreparedEffectGroupMemberPayloadRef::bulk_memory(0x0800_0100, 3),
+            GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload::bulk_memory(GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload::fill(0x0800_0100, 12)),
+            &first_footprints,
+        );
+        group.append_serial_member(
+            EffectGraphPreparedEffectGroupMemberPayloadRef::bulk_memory(0x0800_0104, 4),
+            GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload::bulk_memory(GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload::copy(0x0800_0104, 16)),
+            &second_footprints,
+        );
+        let serial_handoff = group.serial_handoff();
         counters.record_runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff(serial_handoff);
 
         assert_eq!(counters.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_count(), 1);

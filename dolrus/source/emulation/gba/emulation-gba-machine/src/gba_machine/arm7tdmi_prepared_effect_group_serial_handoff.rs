@@ -1,11 +1,42 @@
 use emulation_common_effect_graph::{
-    EffectGraphPreparedEffectGroupBackendChoice, EffectGraphPreparedEffectGroupMemberPayloadKind, EffectGraphPreparedEffectGroupSnapshot,
+    EFFECT_GRAPH_PREPARED_EFFECT_GROUP_MEMBER_CAPACITY, EffectGraphEffectFootprint, EffectGraphPreparedEffectGroupAppendOutcome,
+    EffectGraphPreparedEffectGroupAppendOutcomeKind, EffectGraphPreparedEffectGroupBackendChoice, EffectGraphPreparedEffectGroupMemberPayloadKind,
+    EffectGraphPreparedEffectGroupMemberPayloadRef, EffectGraphPreparedEffectGroupPlan, EffectGraphPreparedEffectGroupSnapshot,
 };
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) enum GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayloadKind {
+    #[default]
+    Noop,
+    Fill,
+    Copy,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload {
+    kind: GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayloadKind,
+    instruction_address: u32,
+    transfer_byte_count: u32,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) enum GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload {
+    #[default]
+    Noop,
+    BulkMemory(GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload),
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct GbaMachineArm7tdmiPreparedEffectGroupSerialBuildPlan {
+    common_plan: EffectGraphPreparedEffectGroupPlan,
+    executable_payloads: [GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload; EFFECT_GRAPH_PREPARED_EFFECT_GROUP_MEMBER_CAPACITY],
+}
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) struct GbaMachineArm7tdmiPreparedEffectGroupSerialHandoff {
     snapshot: EffectGraphPreparedEffectGroupSnapshot,
     backend_choice: EffectGraphPreparedEffectGroupBackendChoice,
+    executable_payloads: [GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload; EFFECT_GRAPH_PREPARED_EFFECT_GROUP_MEMBER_CAPACITY],
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -19,10 +50,74 @@ pub(crate) struct GbaMachineArm7tdmiPreparedEffectGroupSerialDispatchSummary {
 
 pub(crate) struct GbaMachineArm7tdmiPreparedEffectGroupSerialExecutor;
 
+impl GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload {
+    pub(crate) const fn fill(
+        instruction_address: u32,
+        transfer_byte_count: u32,
+    ) -> Self {
+        Self {
+            kind: GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayloadKind::Fill,
+            instruction_address,
+            transfer_byte_count,
+        }
+    }
+
+    pub(crate) const fn copy(
+        instruction_address: u32,
+        transfer_byte_count: u32,
+    ) -> Self {
+        Self {
+            kind: GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayloadKind::Copy,
+            instruction_address,
+            transfer_byte_count,
+        }
+    }
+}
+
+impl GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload {
+    pub(crate) const fn bulk_memory(payload: GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload) -> Self {
+        Self::BulkMemory(payload)
+    }
+}
+
+impl GbaMachineArm7tdmiPreparedEffectGroupSerialBuildPlan {
+    pub(crate) fn append_serial_member(
+        &mut self,
+        payload_ref: EffectGraphPreparedEffectGroupMemberPayloadRef,
+        executable_payload: GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload,
+        footprints: &[EffectGraphEffectFootprint],
+    ) -> EffectGraphPreparedEffectGroupAppendOutcome {
+        let append_outcome = self.common_plan.append_serial_member(payload_ref, footprints);
+        if prepared_group_append_outcome_records_member(append_outcome) {
+            let member_ordinal = usize::from(self.common_plan.member_count().saturating_sub(1));
+            if member_ordinal < self.executable_payloads.len() {
+                self.executable_payloads[member_ordinal] = executable_payload;
+            }
+        }
+
+        append_outcome
+    }
+
+    pub(crate) fn reset(&mut self) {
+        *self = Self::default();
+    }
+
+    pub(crate) fn serial_handoff(self) -> GbaMachineArm7tdmiPreparedEffectGroupSerialHandoff {
+        GbaMachineArm7tdmiPreparedEffectGroupSerialHandoff::from_snapshot_and_payloads(self.common_plan.snapshot(), self.executable_payloads)
+    }
+}
+
 impl GbaMachineArm7tdmiPreparedEffectGroupSerialHandoff {
-    pub(crate) fn from_snapshot(snapshot: EffectGraphPreparedEffectGroupSnapshot) -> Self {
+    pub(crate) fn from_snapshot_and_payloads(
+        snapshot: EffectGraphPreparedEffectGroupSnapshot,
+        executable_payloads: [GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload; EFFECT_GRAPH_PREPARED_EFFECT_GROUP_MEMBER_CAPACITY],
+    ) -> Self {
         let backend_choice = EffectGraphPreparedEffectGroupBackendChoice::from_snapshot(snapshot);
-        Self { snapshot, backend_choice }
+        Self {
+            snapshot,
+            backend_choice,
+            executable_payloads,
+        }
     }
 
     pub(crate) const fn is_noop(self) -> bool {
@@ -35,6 +130,16 @@ impl GbaMachineArm7tdmiPreparedEffectGroupSerialHandoff {
 
     pub(crate) const fn member_count(self) -> u8 {
         self.backend_choice.member_count()
+    }
+
+    pub(crate) fn executable_payload(
+        &self,
+        member_ordinal: usize,
+    ) -> GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload {
+        if member_ordinal >= usize::from(self.member_count()) || member_ordinal >= self.executable_payloads.len() {
+            return GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload::Noop;
+        }
+        self.executable_payloads[member_ordinal]
     }
 
     pub(crate) const fn can_execute_serially(self) -> bool {
@@ -77,21 +182,18 @@ impl GbaMachineArm7tdmiPreparedEffectGroupSerialExecutor {
         };
         for member_ordinal in 0..usize::from(summary.member_count) {
             let payload_ref = snapshot.member_payload_ref(member_ordinal);
+            let executable_payload = handoff.executable_payload(member_ordinal);
             summary.source_instruction_count = summary
                 .source_instruction_count
                 .saturating_add(u32::from(payload_ref.source_instruction_count()));
-            match payload_ref.kind() {
-                EffectGraphPreparedEffectGroupMemberPayloadKind::BulkMemory => {
+            match executable_payload {
+                GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload::BulkMemory(_) => {
                     summary.bulk_memory_member_count = summary.bulk_memory_member_count.saturating_add(1);
                 }
-                EffectGraphPreparedEffectGroupMemberPayloadKind::Noop => {
+                GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload::Noop if payload_ref.kind() == EffectGraphPreparedEffectGroupMemberPayloadKind::Noop => {
                     summary.noop_payload_member_count = summary.noop_payload_member_count.saturating_add(1);
                 }
-                EffectGraphPreparedEffectGroupMemberPayloadKind::DirectMemory
-                | EffectGraphPreparedEffectGroupMemberPayloadKind::BlockMemory
-                | EffectGraphPreparedEffectGroupMemberPayloadKind::RegisterOnly
-                | EffectGraphPreparedEffectGroupMemberPayloadKind::ScalarInstruction
-                | EffectGraphPreparedEffectGroupMemberPayloadKind::ConsoleSpecific => {
+                GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload::Noop => {
                     summary.unsupported_payload_member_count = summary.unsupported_payload_member_count.saturating_add(1);
                 }
             }
@@ -101,12 +203,25 @@ impl GbaMachineArm7tdmiPreparedEffectGroupSerialExecutor {
     }
 }
 
+const fn prepared_group_append_outcome_records_member(append_outcome: EffectGraphPreparedEffectGroupAppendOutcome) -> bool {
+    matches!(
+        append_outcome.kind(),
+        EffectGraphPreparedEffectGroupAppendOutcomeKind::Started
+            | EffectGraphPreparedEffectGroupAppendOutcomeKind::AppendedParallelCandidate
+            | EffectGraphPreparedEffectGroupAppendOutcomeKind::AppendedOrderedDependency
+    )
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{GbaMachineArm7tdmiPreparedEffectGroupSerialExecutor, GbaMachineArm7tdmiPreparedEffectGroupSerialHandoff};
+    use super::{
+        GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload, GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload,
+        GbaMachineArm7tdmiPreparedEffectGroupSerialBuildPlan, GbaMachineArm7tdmiPreparedEffectGroupSerialExecutor,
+        GbaMachineArm7tdmiPreparedEffectGroupSerialHandoff,
+    };
     use emulation_common_effect_graph::{
         EffectGraphEffectFootprint, EffectGraphPreparedEffectGroupBackendChoice, EffectGraphPreparedEffectGroupBackendChoiceKind,
-        EffectGraphPreparedEffectGroupMemberPayloadKind, EffectGraphPreparedEffectGroupMemberPayloadRef, EffectGraphPreparedEffectGroupPlan,
+        EffectGraphPreparedEffectGroupMemberPayloadKind, EffectGraphPreparedEffectGroupMemberPayloadRef,
     };
 
     #[test]
@@ -124,17 +239,19 @@ mod tests {
 
     #[test]
     fn serial_handoff_preserves_snapshot_payloads_and_backend_choice() {
-        let mut group = EffectGraphPreparedEffectGroupPlan::default();
+        let mut group = GbaMachineArm7tdmiPreparedEffectGroupSerialBuildPlan::default();
         group.append_serial_member(
             EffectGraphPreparedEffectGroupMemberPayloadRef::bulk_memory(0x0800_0100, 2),
+            GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload::Noop,
             &[EffectGraphEffectFootprint::memory_write(0x0200_0000, 16)],
         );
         group.append_serial_member(
             EffectGraphPreparedEffectGroupMemberPayloadRef::bulk_memory(0x0800_0104, 2),
+            GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload::Noop,
             &[EffectGraphEffectFootprint::memory_write(0x0200_0020, 16)],
         );
 
-        let handoff = GbaMachineArm7tdmiPreparedEffectGroupSerialHandoff::from_snapshot(group.snapshot());
+        let handoff = group.serial_handoff();
         let second_member_payload_ref = handoff.snapshot().member_payload_ref(1);
 
         assert!(handoff.can_execute_serially());
@@ -150,17 +267,19 @@ mod tests {
 
     #[test]
     fn serial_executor_summary_walks_handoff_members_in_order() {
-        let mut group = EffectGraphPreparedEffectGroupPlan::default();
+        let mut group = GbaMachineArm7tdmiPreparedEffectGroupSerialBuildPlan::default();
         group.append_serial_member(
             EffectGraphPreparedEffectGroupMemberPayloadRef::bulk_memory(0x0800_0100, 3),
+            GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload::bulk_memory(GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload::fill(0x0800_0100, 12)),
             &[EffectGraphEffectFootprint::memory_write(0x0200_0000, 16)],
         );
         group.append_serial_member(
             EffectGraphPreparedEffectGroupMemberPayloadRef::bulk_memory(0x0800_0104, 4),
+            GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload::bulk_memory(GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload::copy(0x0800_0104, 16)),
             &[EffectGraphEffectFootprint::memory_write(0x0200_0020, 16)],
         );
 
-        let handoff = GbaMachineArm7tdmiPreparedEffectGroupSerialHandoff::from_snapshot(group.snapshot());
+        let handoff = group.serial_handoff();
         let summary = GbaMachineArm7tdmiPreparedEffectGroupSerialExecutor::summarize_handoff(handoff);
 
         assert_eq!(summary.member_count(), 2);

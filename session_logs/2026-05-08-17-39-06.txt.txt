@@ -1,0 +1,21 @@
+Session: 2026-05-08 17:39:06
+
+Focus:
+- Continued turning prepared group diagnostics into an executor-shaped path by adding GBA-local executable payload sidecars.
+
+Changes:
+- Added `GbaMachineArm7tdmiPreparedEffectGroupSerialBuildPlan`, a GBA-local wrapper around the common prepared effect group plan.
+- The build plan preserves common snapshot/backend-choice data while also recording fixed-capacity executable payload descriptors for each accepted member.
+- Added GBA executable payload descriptors for prepared bulk fill/copy members.
+- Updated runtime-safe active-tail execution to record fill/copy sidecar payloads when prepared bulk execution succeeds, then append them with the common payload refs and footprints.
+- Updated serial dispatch summary and tests so bulk-member counts now come from the executable sidecar, not merely the common opaque payload ref.
+
+Verification:
+- `cargo test -p emulation-gba-machine serial_handoff`
+- `cargo test -p emulation-gba-machine bulk_memory_group_serial_handoffs_record_completed_group_shape`
+- `cargo test -p app-headless --no-run`
+- `cargo test --workspace`
+
+Next:
+- Let the serial executor actually consume the sidecar payload descriptors for a conservative delegated execution experiment, likely behind a diagnostic-only/non-semantic-changing path first.
+- Add fill/copy sidecar detail counters only when the executor consumes those fields, to avoid carrying speculative public surface.
