@@ -1,0 +1,15 @@
+Session: 2026-05-08 20:49:06
+
+Focus:
+- Keep the effect-execution roadmap aligned after the serial bulk commit migration.
+
+Changes:
+- Updated `docs/architecture/gba-effect-execution-architecture.md` to record that serial bulk execution now owns validation and mutation for prepared fill/copy commits.
+- Replaced completed serial-bulk sink/operand work items with the next migration targets: move the commit bridge out of the dense backend, add prepared-owned runtime contracts, and judge wins by old-path instruction/runtime-query reduction.
+- Updated `docs/architecture/plans/gba-performance-next-architecture-wins.md` with the latest checkpoint: active-tail and static prepared bulk fill/copy now share the serial bulk execution path, and duplicate dense commit/vector-lane helpers are gone.
+
+Verification:
+- Documentation-only change after a fully passing `cargo test --workspace` from the preceding code checkpoint.
+
+Result:
+- The plan no longer points future agents at already-completed serial bulk sink work, and it names the next structural debt target directly.

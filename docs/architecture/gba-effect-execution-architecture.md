@@ -194,7 +194,8 @@ The 1% prepared-instruction problem is mostly blocked by missing proof vocabular
 - GBA serial prepared-effect groups now have console-specific pipeline stages after common grouping: `SerialHandoff`, `SerialDecision`, `SerialBulkExecutionPlan`, and `SerialBulkExecutionOutcome`.
 - `SerialDecision` separates no-op groups, executable bulk-memory groups, and unsupported payload groups before any executor path is considered.
 - `SerialBulkExecutionPlan` copies executable fill/copy member payloads into a bounded plan, exposes ZII-style default no-op payload access for out-of-range members, and derives fill/copy/byte counts from copied payloads rather than duplicate aggregates.
-- `SerialBulkExecutionOutcome` is the current non-mutating executor result. Counters consume the outcome, not raw plan internals, so the eventual mutating executor can replace the outcome producer without rewriting diagnostics.
+- `SerialBulkExecutionOutcome` is the validation/execution result consumed by counters. The GBA serial bulk memory commit path now revalidates direct-safe fill/copy surfaces, commits scalar or vector-lane chunks, invalidates destination ranges, and reports rejected outcomes through the same vocabulary.
+- Static prepared bulk fill/copy runs and active-tail prepared bulk fill/copy runs both lower into a one-member serial bulk plan before committing memory. The old dense-memory commit helpers were removed so prepared bulk mutation has one executor owner.
 - `app-headless` diagnostics now expose `serial_decisions=[...]` and `serial_bulk_plan={}/{}/fill:{}/copy:{}/bytes:{}/source_instr:{}`. These are readiness signals, not speed wins by themselves.
 
 These are contracts, not permission to JIT arbitrary ARM. The intended progression is:
@@ -240,12 +241,12 @@ The next agent should continue the serial prepared-effect pipeline until it can 
 
 Recommended next bundle:
 
-1. Add a no-op-safe serial bulk execution sink that consumes `SerialBulkExecutionPlan` members and produces `SerialBulkExecutionOutcome`. The first version may still be non-mutating, but it must walk the same member loop the mutating executor will use.
-2. Extend GBA bulk-memory payloads with real lowered operands: destination address, source address or fill value, transfer width/alignment, byte count, memory region/proof handle, and enough cycle/static-exit information to commit one run.
-3. Split generic bulk payloads into concrete fill/copy member contracts or an enum with concrete variants. The executor should dispatch from plan member shape, not re-infer from diagnostics.
+1. Move serial bulk commit bridging out of the prepared dense backend into a dedicated prepared-effect commit module so static, active-tail, and future whole-block executors call the same API.
+2. Add prepared-owned runtime contracts for the remaining memory-effect paths that still depend on active-tail cursor probing or generic runtime-window service on the hit path.
+3. Broaden lowered bulk/table-init/block-memory payloads only where the payload can replace old-path instructions, not merely increase imported row counts.
 4. Attach or reference the guard/proof that made each member safe: executable-region generation, direct-safe memory region, DMA/audio/timer/serial boundary status, alias/overlap proof, and self-modifying-code rejection.
-5. Add attempt/completed/rejected counters around the executor outcome: missing lowering, guard failed, unsupported member, stale proof, and completed. The KPI story should say why groups fail to execute.
-6. Once the sink and operands exist, switch one narrow fill or copy shape from accounting-only to real memory mutation, then smoke with `performance-counters`.
+5. Keep rejected candidates visible by reason: missing lowering, guard failed, unsupported member, stale proof, barrier dependency, and completed.
+6. Smoke with `performance-counters` after each new prepared-owned executor slice and judge wins by reduced old-path instructions/runtime-boundary queries, not only prepared payload bytes.
 
 The older direct-memory composition work is still useful, but it is second priority until the serial bulk pipeline has a real execution sink. When returning to direct-memory composition, keep the same rule: prepared-owned execution only, no active-tail cursor probing or per-instruction cached dispatch on the hit path.
 
