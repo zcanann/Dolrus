@@ -1,0 +1,19 @@
+Session log: 2026-05-08 21:30:50
+
+Focus:
+- Continue organizing prepared bulk execution around future effect-block runtime contracts.
+
+Changes:
+- Moved active-tail prepared bulk fill/copy execution from `arm7tdmi_prepared_dense_memory_backend.rs` into `arm7tdmi_prepared_bulk_active_tail_backend.rs`.
+- Kept static dense prepared entry execution in the dense backend.
+- Updated architecture notes to record the backend split.
+
+Result:
+- No behavior change intended.
+- Runtime active-tail prepared bulk scheduling/proof code now has its own backend home, separate from static dense prepared entry execution.
+- This makes it easier to replace the active-tail runtime source with analyzed effect-block timing/proof contracts later.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_bulk`
+- `cargo test --workspace`
