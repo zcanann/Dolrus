@@ -25,11 +25,25 @@ impl GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionSink {
 
         for member_ordinal in 0..usize::from(plan.member_count()) {
             let member_payload = plan.member_payload(member_ordinal);
+            if !member_payload.has_lowered_operands() {
+                return GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionOutcome::default();
+            }
+            let lowered_transfer_byte_count = u64::from(member_payload.access_byte_width()).saturating_mul(u64::from(member_payload.transfer_count()));
+            if lowered_transfer_byte_count != u64::from(member_payload.transfer_byte_count()) {
+                return GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionOutcome::default();
+            }
             match member_payload.kind() {
                 GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayloadKind::Fill => {
+                    let _destination_start_address = member_payload.destination_start_address();
+                    let _fill_value = member_payload.fill_value();
                     fill_member_count = fill_member_count.saturating_add(1);
                 }
                 GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayloadKind::Copy => {
+                    let _source_start_address = member_payload.source_start_address();
+                    let _destination_start_address = member_payload.destination_start_address();
+                    if member_payload.data_register_index().is_none() {
+                        return GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionOutcome::default();
+                    }
                     copy_member_count = copy_member_count.saturating_add(1);
                 }
                 GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayloadKind::Noop => {

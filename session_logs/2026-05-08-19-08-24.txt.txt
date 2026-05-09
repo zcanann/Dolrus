@@ -1,0 +1,18 @@
+Session focus:
+- Continued the GBA effect execution architecture migration by carrying concrete lowered bulk-memory operands into prepared effect group payloads.
+
+Changes:
+- Replaced diagnostic-only prepared bulk-memory fill/copy constructors with lowered fill/copy constructors that carry source/destination addresses, fill values, access byte width, transfer count, and copy data register identity.
+- Updated active-tail bulk execution staging to preserve the lowered operands that were already proven by the live executor.
+- Tightened the serial bulk execution sink so it rejects prepared members that do not carry lowered operands or whose access width/count shape disagrees with transfer bytes.
+- Expanded serial handoff and performance counter tests to assert that lowered fill/copy metadata survives into the prepared payloads.
+
+Verification:
+- cargo test -p emulation-gba-machine serial_handoff
+- cargo test -p emulation-gba-machine bulk_memory_group_serial_handoffs_record_completed_group_shape
+- cargo test -p app-headless --no-run
+- cargo test --workspace
+
+Next useful work:
+- Add explicit rejection reasons/counters for serial bulk sink failures so KPI reports can distinguish "not prepared" from "prepared but rejected".
+- Split the bulk-memory payload contract toward concrete fill/copy lowered operation variants when the current shared shape starts fighting us.

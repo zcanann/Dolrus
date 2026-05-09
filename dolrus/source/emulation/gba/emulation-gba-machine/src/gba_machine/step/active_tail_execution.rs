@@ -125,11 +125,16 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
                 .map(|prepared_bulk_fill_run_step| {
                     let prepared_fill = prepared_bulk_fill_run_contract.prepared_fill();
                     executed_prepared_bulk_memory_plan_footprints = prepared_fill.footprints();
-                    executed_prepared_bulk_memory_payload =
-                        GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload::bulk_memory(GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload::fill(
+                    executed_prepared_bulk_memory_payload = GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload::bulk_memory(
+                        GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload::lowered_fill(
                             active_block_tail_cursor.instruction_address(),
                             prepared_fill.transfer_byte_count().min(u64::from(u32::MAX)) as u32,
-                        ));
+                            prepared_fill.destination_start_address(),
+                            prepared_fill.data_value(),
+                            prepared_fill.access_width().byte_count() as u8,
+                            prepared_fill.transfer_count(),
+                        ),
+                    );
                     GbaMachineArm7tdmiActiveTailEffectRunDispatch::Run {
                         step: Some(prepared_bulk_fill_run_step),
                         direct_memory_plan_was_active: false,
@@ -145,11 +150,17 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
                     .map(|prepared_bulk_copy_run_step| {
                         let prepared_copy = prepared_bulk_copy_run_contract.prepared_copy();
                         executed_prepared_bulk_memory_plan_footprints = prepared_copy.footprints();
-                        executed_prepared_bulk_memory_payload =
-                            GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload::bulk_memory(GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload::copy(
+                        executed_prepared_bulk_memory_payload = GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload::bulk_memory(
+                            GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload::lowered_copy(
                                 active_block_tail_cursor.instruction_address(),
                                 prepared_copy.transfer_byte_count().min(u64::from(u32::MAX)) as u32,
-                            ));
+                                prepared_copy.source_start_address(),
+                                prepared_copy.destination_start_address(),
+                                prepared_copy.access_width().byte_count() as u8,
+                                prepared_copy.transfer_count(),
+                                prepared_copy.data_register_index(),
+                            ),
+                        );
                         GbaMachineArm7tdmiActiveTailEffectRunDispatch::Run {
                             step: Some(prepared_bulk_copy_run_step),
                             direct_memory_plan_was_active: false,

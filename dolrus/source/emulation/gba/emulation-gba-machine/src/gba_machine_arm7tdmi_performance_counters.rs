@@ -4629,12 +4629,27 @@ mod tests {
 
         group.append_serial_member(
             EffectGraphPreparedEffectGroupMemberPayloadRef::bulk_memory(0x0800_0100, 3),
-            GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload::bulk_memory(GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload::fill(0x0800_0100, 12)),
+            GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload::bulk_memory(GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload::lowered_fill(
+                0x0800_0100,
+                12,
+                0x0200_0000,
+                0x0000_00ab,
+                4,
+                3,
+            )),
             &first_footprints,
         );
         group.append_serial_member(
             EffectGraphPreparedEffectGroupMemberPayloadRef::bulk_memory(0x0800_0104, 4),
-            GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload::bulk_memory(GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload::copy(0x0800_0104, 16)),
+            GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload::bulk_memory(GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload::lowered_copy(
+                0x0800_0104,
+                16,
+                0x0200_0040,
+                0x0200_0080,
+                4,
+                4,
+                2,
+            )),
             &second_footprints,
         );
         let serial_handoff = group.serial_handoff();

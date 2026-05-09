@@ -138,12 +138,27 @@ mod tests {
         let mut group = GbaMachineArm7tdmiPreparedEffectGroupSerialBuildPlan::default();
         group.append_serial_member(
             EffectGraphPreparedEffectGroupMemberPayloadRef::bulk_memory(0x0800_0100, 3),
-            GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload::bulk_memory(GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload::fill(0x0800_0100, 12)),
+            GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload::bulk_memory(GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload::lowered_fill(
+                0x0800_0100,
+                12,
+                0x0200_0000,
+                0x0000_00ab,
+                4,
+                3,
+            )),
             &[EffectGraphEffectFootprint::memory_write(0x0200_0000, 16)],
         );
         group.append_serial_member(
             EffectGraphPreparedEffectGroupMemberPayloadRef::bulk_memory(0x0800_0104, 4),
-            GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload::bulk_memory(GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload::copy(0x0800_0104, 16)),
+            GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload::bulk_memory(GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload::lowered_copy(
+                0x0800_0104,
+                16,
+                0x0200_0040,
+                0x0200_0080,
+                4,
+                4,
+                2,
+            )),
             &[EffectGraphEffectFootprint::memory_write(0x0200_0020, 16)],
         );
 
@@ -178,12 +193,33 @@ mod tests {
         );
         assert_eq!(bulk_execution_plan.member_payload(0).instruction_address(), 0x0800_0100);
         assert_eq!(bulk_execution_plan.member_payload(0).transfer_byte_count(), 12);
+        assert!(bulk_execution_plan.member_payload(0).has_lowered_operands());
+        assert_eq!(
+            bulk_execution_plan
+                .member_payload(0)
+                .destination_start_address(),
+            0x0200_0000
+        );
+        assert_eq!(bulk_execution_plan.member_payload(0).fill_value(), 0x0000_00ab);
+        assert_eq!(bulk_execution_plan.member_payload(0).access_byte_width(), 4);
+        assert_eq!(bulk_execution_plan.member_payload(0).transfer_count(), 3);
         assert_eq!(
             bulk_execution_plan.member_payload(1).kind(),
             GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayloadKind::Copy
         );
         assert_eq!(bulk_execution_plan.member_payload(1).instruction_address(), 0x0800_0104);
         assert_eq!(bulk_execution_plan.member_payload(1).transfer_byte_count(), 16);
+        assert!(bulk_execution_plan.member_payload(1).has_lowered_operands());
+        assert_eq!(bulk_execution_plan.member_payload(1).source_start_address(), 0x0200_0040);
+        assert_eq!(
+            bulk_execution_plan
+                .member_payload(1)
+                .destination_start_address(),
+            0x0200_0080
+        );
+        assert_eq!(bulk_execution_plan.member_payload(1).access_byte_width(), 4);
+        assert_eq!(bulk_execution_plan.member_payload(1).transfer_count(), 4);
+        assert_eq!(bulk_execution_plan.member_payload(1).data_register_index(), Some(2));
         assert_eq!(
             bulk_execution_plan.member_payload(2),
             GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload::default()
