@@ -102,16 +102,14 @@ fn prepared_static_instruction_execution_source_for_address_and_mode(
                 .arm7tdmi_performance_counters
                 .record_prepared_effect_block_entry_lookup(prepared_block_memory_op_count);
         }
+        let static_exit_program_counter =
+            prepared_static_memory_entry_fallthrough_program_counter(machine, instruction_address, execution_mode, prepared_block_memory_op_count);
         return Some(GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry {
             instruction_address,
             execution_mode,
             memory_entry_kind: prepared_memory_entry.kind(),
             remaining_op_count: prepared_block_memory_op_count,
-            static_exit_program_counter: instruction_address.wrapping_add(
-                u32::from(prepared_block_memory_op_count)
-                    .saturating_add(2)
-                    .saturating_mul(execution_mode.instruction_width_bytes()),
-            ),
+            static_exit_program_counter,
         });
     }
     if record_lookup && record_miss {
@@ -120,6 +118,26 @@ fn prepared_static_instruction_execution_source_for_address_and_mode(
             .record_prepared_effect_block_entry_lookup(0);
     }
     None
+}
+
+fn prepared_static_memory_entry_fallthrough_program_counter(
+    machine: &GbaMachine,
+    instruction_address: u32,
+    execution_mode: ArmExecutionMode,
+    op_count: u16,
+) -> u32 {
+    let fallback = instruction_address.wrapping_add(
+        u32::from(op_count)
+            .saturating_add(2)
+            .saturating_mul(execution_mode.instruction_width_bytes()),
+    );
+    let exit_contract = machine
+        .prepared_memory_effect_payload_for_execution_address(instruction_address, execution_mode)
+        .exit_contract();
+    if !exit_contract.is_static_fallthrough() {
+        return fallback;
+    }
+    u32::try_from(exit_contract.fallthrough_program_counter()).unwrap_or(fallback)
 }
 
 const fn instruction_address_can_have_static_prepared_entry(instruction_address: u32) -> bool {

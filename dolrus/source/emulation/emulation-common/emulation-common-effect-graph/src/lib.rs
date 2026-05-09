@@ -22,7 +22,8 @@ pub use ir::effect_graph_instruction::{
     EffectGraphMemoryEffectLayout, EffectGraphMemoryEffectPattern, EffectGraphMemoryOperandShape, EffectInstructionSet,
 };
 pub use ir::effect_graph_prepared_entry::{
-    EffectGraphPreparedEntryKey, EffectGraphPreparedMemoryEntryContract, EffectGraphPreparedMemoryEntryKind, EffectGraphPreparedRegisterEntryContract,
+    EffectGraphPreparedEntryKey, EffectGraphPreparedExitContract, EffectGraphPreparedExitKind, EffectGraphPreparedMemoryEntryContract,
+    EffectGraphPreparedMemoryEntryKind, EffectGraphPreparedRegisterEntryContract,
 };
 pub use ir::effect_graph_prepared_summary_bundle::EffectGraphPreparedSummaryBundle;
 pub use ir::effect_graph_region::{EffectGraphExecutableRegion, EffectGraphExecutableRegionMutability, EffectGraphNormalizedRegion, EffectGraphRegionIndex};

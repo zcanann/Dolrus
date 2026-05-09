@@ -1,0 +1,31 @@
+Session: 2026-05-09 11:53:32
+
+Focus:
+- Continued the ARM-to-executable-effect-block direction without spending this slice on profiling or lookup shaving.
+- Added an explicit prepared-exit contract so prepared entries can describe how a block exits instead of only carrying an op count and relying on ad hoc static fallthrough PC math.
+
+Changes:
+- Added `EffectGraphPreparedExitContract` and `EffectGraphPreparedExitKind` to `emulation-common-effect-graph`.
+  - ZII default is `None` with zero fields.
+  - Supports `StaticFallthrough` and `ConditionalBranch`.
+  - Carries terminal instruction address/opcode plus fallthrough and taken program-counter outcomes.
+- Threaded exit contracts through prepared register/memory entry contracts.
+- Threaded prepared memory exit contracts through GBA prepared memory imports and prepared memory payload storage.
+- Runtime lookup for prepared static memory entries now reads a static fallthrough PC from the stored exit contract when present, falling back to the old computed PC if the contract is absent or dynamic.
+- Startup analysis now stamps generic Thumb direct-memory prefixes that stop before a terminal conditional branch with a conditional-branch exit contract.
+  - The prepared payload still executes conservatively today; this records the real block shape for the next executor step.
+  - Test coverage now asserts that the direct-memory-prefix-before-branch case records terminal opcode `0xD9FB` and both PC outcomes.
+
+Why:
+- The current prepared system was acting like blocks were just straight-line fragments. That keeps handing control back to the old per-instruction branch/runtime path and makes prepared execution structurally weak.
+- This checkpoint creates the representation needed to fold simple terminal branches into executable blocks in a controlled way.
+
+Verification:
+- `cargo test -p emulation-common-effect-graph effect_graph_prepared_entry -- --nocapture`
+- `cargo test -p runtime-gba-session startup_analysis_imports_static_prepared_direct_memory_prefix_before_terminal_branch -- --nocapture`
+- `cargo test -p emulation-gba-machine arm7tdmi_effect_block -- --nocapture`
+- `cargo test --workspace`
+
+Next:
+- Teach the direct-memory prepared runner to consume a conditional-branch exit contract for Thumb terminal branches.
+- Keep the first execution slice narrow: execute the prepared memory/register prefix, evaluate the branch condition, then exit with the correct prepared PC/timing path instead of bouncing through standard branch dispatch.

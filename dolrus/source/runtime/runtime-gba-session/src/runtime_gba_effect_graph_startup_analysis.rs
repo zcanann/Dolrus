@@ -1,8 +1,8 @@
 use emulation_arm_core::ArmExecutionMode;
 use emulation_common_effect_graph::{
-    EffectGraphAuditSummary, EffectGraphBuildReport, EffectGraphEdge, EffectGraphExecutableRegion, EffectGraphExecutableRegionMutability,
+    EffectGraphAuditSummary, EffectGraphBuildReport, EffectGraphEdge, EffectGraphEdgeKind, EffectGraphExecutableRegion, EffectGraphExecutableRegionMutability,
     EffectGraphExecutionSnapshot, EffectGraphInstructionClass, EffectGraphInstructionEdges, EffectGraphInstructionFacts, EffectGraphMemoryEffectKind,
-    EffectGraphMemoryEffectLayout, EffectGraphMemoryEffectPattern, EffectGraphMemoryOperandShape, EffectGraphNormalizedRegion,
+    EffectGraphMemoryEffectLayout, EffectGraphMemoryEffectPattern, EffectGraphMemoryOperandShape, EffectGraphNormalizedRegion, EffectGraphPreparedExitContract,
     EffectGraphPreparedMemoryEntryKind, EffectGraphPreparedSummaryBundle, EffectGraphSummaryBundle, EffectGraphSummaryHandle, EffectGraphSummaryRecord,
     EffectInstructionSet, build_effect_graph_audit_with_seed_addresses, build_effect_graph_summary_bundle_from_blocks,
 };
@@ -269,7 +269,7 @@ pub fn build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses(
     let arm_bundle_stats = bundle_stats(&arm_linear_prepared_bundle, &execution_snapshot);
     let thumb_bundle_stats = bundle_stats(&thumb_linear_prepared_bundle, &execution_snapshot);
     let static_prepared_register_entry_imports = static_prepared_register_entry_imports_from_reports(&arm_report, &thumb_report);
-    let mut static_prepared_block_memory_entry_imports = static_prepared_block_memory_entry_imports_from_reports(&arm_report, &thumb_report);
+    let mut static_prepared_block_memory_entry_imports = static_prepared_block_memory_entry_imports_from_reports(rom_region, &arm_report, &thumb_report);
     append_static_thumb_pop_program_counter_block_memory_entry_imports(rom_region, &mut static_prepared_block_memory_entry_imports);
 
     RuntimeGbaEffectGraphStartupAnalysis {
@@ -311,7 +311,7 @@ pub(crate) fn build_runtime_gba_effect_graph_seeded_startup_analysis_from_seed_a
     let arm_bundle_stats = bundle_stats(&arm_linear_prepared_bundle, &execution_snapshot);
     let thumb_bundle_stats = bundle_stats(&thumb_linear_prepared_bundle, &execution_snapshot);
     let static_prepared_register_entry_imports = static_prepared_register_entry_imports_from_reports(&arm_report, &thumb_report);
-    let mut static_prepared_block_memory_entry_imports = static_prepared_block_memory_entry_imports_from_reports(&arm_report, &thumb_report);
+    let mut static_prepared_block_memory_entry_imports = static_prepared_block_memory_entry_imports_from_reports(rom_region, &arm_report, &thumb_report);
     append_static_thumb_seeded_pop_program_counter_block_memory_entry_imports(
         rom_region,
         thumb_seed_block_start_addresses,
@@ -448,16 +448,18 @@ fn collect_static_prepared_register_entry_imports(
 }
 
 fn static_prepared_block_memory_entry_imports_from_reports(
+    rom_region: EffectGraphExecutableRegion<'_>,
     arm_report: &EffectGraphBuildReport,
     thumb_report: &EffectGraphBuildReport,
 ) -> Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport> {
     let mut imports = Vec::new();
-    collect_static_prepared_block_memory_entry_imports(arm_report, emulation_arm_core::ArmExecutionMode::Arm, &mut imports);
-    collect_static_prepared_block_memory_entry_imports(thumb_report, emulation_arm_core::ArmExecutionMode::Thumb, &mut imports);
+    collect_static_prepared_block_memory_entry_imports(rom_region, arm_report, emulation_arm_core::ArmExecutionMode::Arm, &mut imports);
+    collect_static_prepared_block_memory_entry_imports(rom_region, thumb_report, emulation_arm_core::ArmExecutionMode::Thumb, &mut imports);
     imports
 }
 
 fn collect_static_prepared_block_memory_entry_imports(
+    rom_region: EffectGraphExecutableRegion<'_>,
     report: &EffectGraphBuildReport,
     execution_mode: emulation_arm_core::ArmExecutionMode,
     imports: &mut Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport>,
@@ -498,12 +500,14 @@ fn collect_static_prepared_block_memory_entry_imports(
         if block.memory_effect_pattern() == EffectGraphMemoryEffectPattern::GenericMemoryEffect && !is_direct_memory_candidate {
             return None;
         }
-        Some(GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout(
+        let exit_contract = static_prepared_memory_effect_exit_contract(rom_region, block, instruction_address, execution_mode, op_count, instruction_width);
+        Some(GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout_and_exit_contract(
             instruction_address,
             execution_mode,
             static_prepared_memory_effect_entry_kind(block),
             op_count,
             block.memory_effect_layout(),
+            exit_contract,
         ))
     }));
 }
@@ -635,6 +639,86 @@ fn static_prepared_direct_memory_instruction_count_from_generic_block(
         return None;
     }
     (capped_instruction_count != 0).then_some(capped_instruction_count)
+}
+
+fn static_prepared_memory_effect_exit_contract(
+    rom_region: EffectGraphExecutableRegion<'_>,
+    block: &emulation_common_effect_graph::EffectGraphBlock,
+    instruction_address: u32,
+    execution_mode: emulation_arm_core::ArmExecutionMode,
+    op_count: u16,
+    instruction_width: u64,
+) -> EffectGraphPreparedExitContract {
+    if let Some(exit_contract) =
+        static_prepared_thumb_conditional_branch_exit_contract(rom_region, block, instruction_address, execution_mode, op_count, instruction_width)
+    {
+        return exit_contract;
+    }
+    EffectGraphPreparedExitContract::static_fallthrough(static_prepared_entry_fallthrough_program_counter(instruction_address, execution_mode, op_count))
+}
+
+fn static_prepared_thumb_conditional_branch_exit_contract(
+    rom_region: EffectGraphExecutableRegion<'_>,
+    block: &emulation_common_effect_graph::EffectGraphBlock,
+    instruction_address: u32,
+    execution_mode: emulation_arm_core::ArmExecutionMode,
+    op_count: u16,
+    instruction_width: u64,
+) -> Option<EffectGraphPreparedExitContract> {
+    if execution_mode != emulation_arm_core::ArmExecutionMode::Thumb
+        || block.memory_effect_pattern() != EffectGraphMemoryEffectPattern::GenericMemoryEffect
+        || instruction_width != 2
+    {
+        return None;
+    }
+    let terminal_instruction_address = u64::from(instruction_address).checked_add(u64::from(op_count).checked_mul(instruction_width)?)?;
+    let expected_fallthrough_address = terminal_instruction_address.checked_add(instruction_width)?;
+    if block.end_address_exclusive() != expected_fallthrough_address {
+        return None;
+    }
+    let taken_address = block
+        .outgoing_edges()
+        .iter()
+        .find(|edge| matches!(edge.kind(), EffectGraphEdgeKind::ConditionalBranch))
+        .and_then(|edge| edge.target_address())?;
+    let fallthrough_address = block
+        .outgoing_edges()
+        .iter()
+        .find(|edge| matches!(edge.kind(), EffectGraphEdgeKind::Fallthrough))
+        .and_then(|edge| edge.target_address())?;
+    if fallthrough_address != expected_fallthrough_address {
+        return None;
+    }
+    let opcode_bits = u32::from(thumb_opcode_bits_at_address(rom_region, terminal_instruction_address)?);
+    Some(EffectGraphPreparedExitContract::conditional_branch(
+        terminal_instruction_address,
+        opcode_bits,
+        fallthrough_address.checked_add(4)?,
+        taken_address.checked_add(4)?,
+    ))
+}
+
+fn static_prepared_entry_fallthrough_program_counter(
+    instruction_address: u32,
+    execution_mode: emulation_arm_core::ArmExecutionMode,
+    op_count: u16,
+) -> u64 {
+    let instruction_width = u64::from(execution_mode.instruction_width_bytes());
+    u64::from(instruction_address).wrapping_add(
+        u64::from(op_count)
+            .saturating_add(2)
+            .saturating_mul(instruction_width),
+    )
+}
+
+fn thumb_opcode_bits_at_address(
+    rom_region: EffectGraphExecutableRegion<'_>,
+    instruction_address: u64,
+) -> Option<u16> {
+    let rom_bytes = rom_region.current_values();
+    let aligned_byte_count = rom_bytes.len() & !1;
+    let byte_offset = local_offset_for_seed(rom_region, aligned_byte_count, instruction_address, 2)?;
+    Some(u16::from_le_bytes([rom_bytes[byte_offset], rom_bytes[byte_offset + 1]]))
 }
 
 const fn static_prepared_memory_effect_entry_kind(block: &emulation_common_effect_graph::EffectGraphBlock) -> EffectGraphPreparedMemoryEntryKind {
@@ -1255,7 +1339,7 @@ mod tests {
     };
     use emulation_arm_core::ArmExecutionMode;
     use emulation_common_effect_graph::{EffectGraphBulkMemoryPlanKind, EffectGraphInstructionClass, EffectGraphMemoryEffectKind, EffectInstructionSet};
-    use emulation_common_effect_graph::{EffectGraphPreparedMemoryEntryKind, EffectGraphPreparedVectorLaneKind};
+    use emulation_common_effect_graph::{EffectGraphPreparedExitKind, EffectGraphPreparedMemoryEntryKind, EffectGraphPreparedVectorLaneKind};
 
     #[test]
     fn arm_branch_opcode_emits_branch_edge() {
@@ -1702,6 +1786,12 @@ mod tests {
         assert_eq!(layout.data_register_index(), Some(0));
         assert_eq!(layout.access_byte_width(), 2);
         assert_eq!(layout.source_start_offset(), 0);
+        let exit_contract = imports[0].exit_contract();
+        assert_eq!(exit_contract.kind(), EffectGraphPreparedExitKind::ConditionalBranch);
+        assert_eq!(exit_contract.terminal_instruction_address(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 6);
+        assert_eq!(exit_contract.terminal_opcode_bits(), 0xD9FB);
+        assert_eq!(exit_contract.fallthrough_program_counter(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 12);
+        assert_eq!(exit_contract.taken_program_counter(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 4);
     }
 
     #[test]

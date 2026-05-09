@@ -2,8 +2,8 @@ use common_types::{Arena, ArenaHandle};
 use emulation_arm_core::ArmExecutionMode;
 use emulation_arm_interpreter::{ThumbAddressOperationEffect, ThumbDataProcessingEffect, ThumbRegisterOperationEffect};
 use emulation_common_effect_graph::{
-    EffectGraphBulkMemoryPlan, EffectGraphMemoryEffectLayout, EffectGraphPreparedEntryKey, EffectGraphPreparedMemoryEntryContract,
-    EffectGraphPreparedMemoryEntryKind, EffectGraphPreparedRegisterEntryContract, EffectInstructionSet,
+    EffectGraphBulkMemoryPlan, EffectGraphMemoryEffectLayout, EffectGraphPreparedEntryKey, EffectGraphPreparedExitContract,
+    EffectGraphPreparedMemoryEntryContract, EffectGraphPreparedMemoryEntryKind, EffectGraphPreparedRegisterEntryContract, EffectInstructionSet,
 };
 
 pub(super) const GBA_ARM7TDMI_STATIC_EXECUTABLE_REGION_GENERATION: u32 = 0;
@@ -110,6 +110,24 @@ impl GbaMachineArm7tdmiPreparedBlockMemoryEntryImport {
         op_count: u16,
         memory_effect_layout: EffectGraphMemoryEffectLayout,
     ) -> Self {
+        Self::new_with_layout_and_exit_contract(
+            instruction_address,
+            execution_mode,
+            kind,
+            op_count,
+            memory_effect_layout,
+            static_fallthrough_exit_contract_for_prepared_entry(instruction_address, execution_mode, op_count),
+        )
+    }
+
+    pub const fn new_with_layout_and_exit_contract(
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
+        op_count: u16,
+        memory_effect_layout: EffectGraphMemoryEffectLayout,
+        exit_contract: EffectGraphPreparedExitContract,
+    ) -> Self {
         let entry_key = EffectGraphPreparedEntryKey::new(
             instruction_address as u64,
             effect_instruction_set_for_execution_mode(execution_mode),
@@ -117,7 +135,7 @@ impl GbaMachineArm7tdmiPreparedBlockMemoryEntryImport {
         );
         Self {
             execution_mode,
-            contract: EffectGraphPreparedMemoryEntryContract::new(entry_key, kind, op_count, memory_effect_layout),
+            contract: EffectGraphPreparedMemoryEntryContract::new_with_exit_contract(entry_key, kind, op_count, memory_effect_layout, exit_contract),
         }
     }
 
@@ -140,6 +158,10 @@ impl GbaMachineArm7tdmiPreparedBlockMemoryEntryImport {
     pub const fn memory_effect_layout(self) -> EffectGraphMemoryEffectLayout {
         self.contract.memory_effect_layout()
     }
+
+    pub const fn exit_contract(self) -> EffectGraphPreparedExitContract {
+        self.contract.exit_contract()
+    }
 }
 
 pub type GbaMachineArm7tdmiPreparedMemoryEntryKind = EffectGraphPreparedMemoryEntryKind;
@@ -154,6 +176,7 @@ pub(super) struct GbaMachineArm7tdmiPreparedMemoryEffectPayload {
     kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
     op_count: u16,
     memory_effect_layout: EffectGraphMemoryEffectLayout,
+    exit_contract: EffectGraphPreparedExitContract,
 }
 
 impl GbaMachineArm7tdmiPreparedMemoryEffectPayload {
@@ -161,18 +184,21 @@ impl GbaMachineArm7tdmiPreparedMemoryEffectPayload {
         kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
         op_count: u16,
         memory_effect_layout: EffectGraphMemoryEffectLayout,
+        exit_contract: EffectGraphPreparedExitContract,
     ) -> Self {
         if matches!(kind, GbaMachineArm7tdmiPreparedMemoryEntryKind::None) || op_count == 0 {
             return Self {
                 kind: GbaMachineArm7tdmiPreparedMemoryEntryKind::None,
                 op_count: 0,
                 memory_effect_layout: EffectGraphMemoryEffectLayout::none(),
+                exit_contract: EffectGraphPreparedExitContract::none(),
             };
         }
         Self {
             kind,
             op_count,
             memory_effect_layout,
+            exit_contract,
         }
     }
 
@@ -186,6 +212,10 @@ impl GbaMachineArm7tdmiPreparedMemoryEffectPayload {
 
     pub(super) const fn memory_effect_layout(self) -> EffectGraphMemoryEffectLayout {
         self.memory_effect_layout
+    }
+
+    pub(super) const fn exit_contract(self) -> EffectGraphPreparedExitContract {
+        self.exit_contract
     }
 }
 
@@ -829,6 +859,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             .unwrap_or_default()
     }
 
+    #[cfg(test)]
     pub(super) fn record_static_prepared_memory_entry_with_layout(
         &mut self,
         instruction_address: u32,
@@ -836,6 +867,25 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
         op_count: u16,
         memory_effect_layout: EffectGraphMemoryEffectLayout,
+    ) {
+        self.record_static_prepared_memory_entry_with_layout_and_exit_contract(
+            instruction_address,
+            execution_mode,
+            kind,
+            op_count,
+            memory_effect_layout,
+            static_fallthrough_exit_contract_for_prepared_entry(instruction_address, execution_mode, op_count),
+        );
+    }
+
+    pub(super) fn record_static_prepared_memory_entry_with_layout_and_exit_contract(
+        &mut self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
+        op_count: u16,
+        memory_effect_layout: EffectGraphMemoryEffectLayout,
+        exit_contract: EffectGraphPreparedExitContract,
     ) {
         let Some((page_index, slot_index)) = prepared_register_entry_page_slot(instruction_address, execution_mode) else {
             return;
@@ -853,7 +903,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             self.record_static_prepared_memory_effect_payload(
                 instruction_address,
                 execution_mode,
-                GbaMachineArm7tdmiPreparedMemoryEffectPayload::new(kind, op_count, memory_effect_layout),
+                GbaMachineArm7tdmiPreparedMemoryEffectPayload::new(kind, op_count, memory_effect_layout, exit_contract),
             );
         }
     }
@@ -1055,6 +1105,34 @@ const fn effect_instruction_set_for_execution_mode(execution_mode: ArmExecutionM
     }
 }
 
+pub(super) const fn static_fallthrough_exit_contract_for_prepared_entry(
+    instruction_address: u32,
+    execution_mode: ArmExecutionMode,
+    op_count: u16,
+) -> EffectGraphPreparedExitContract {
+    EffectGraphPreparedExitContract::static_fallthrough(static_fallthrough_program_counter_for_prepared_entry(
+        instruction_address,
+        execution_mode,
+        op_count,
+    ))
+}
+
+pub(super) const fn static_fallthrough_program_counter_for_prepared_entry(
+    instruction_address: u32,
+    execution_mode: ArmExecutionMode,
+    op_count: u16,
+) -> u64 {
+    let instruction_width = match execution_mode {
+        ArmExecutionMode::Arm => 4,
+        ArmExecutionMode::Thumb => 2,
+    };
+    (instruction_address as u64).wrapping_add(
+        (op_count as u64)
+            .saturating_add(2)
+            .saturating_mul(instruction_width),
+    )
+}
+
 fn prepared_register_entry_page_slot(
     instruction_address: u32,
     execution_mode: ArmExecutionMode,
@@ -1250,6 +1328,10 @@ mod tests {
         assert_eq!(memory_payload.kind(), GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory);
         assert_eq!(memory_payload.op_count(), 2);
         assert_eq!(memory_payload.memory_effect_layout(), memory_layout);
+        assert_eq!(
+            memory_payload.exit_contract(),
+            static_fallthrough_exit_contract_for_prepared_entry(0x0800_0008, ArmExecutionMode::Thumb, 2)
+        );
     }
 
     #[test]
@@ -1335,6 +1417,10 @@ mod tests {
         assert_eq!(payload.kind(), GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory);
         assert_eq!(payload.op_count(), 4);
         assert_eq!(payload.memory_effect_layout(), long_layout);
+        assert_eq!(
+            payload.exit_contract(),
+            static_fallthrough_exit_contract_for_prepared_entry(0x0800_0000, ArmExecutionMode::Thumb, 4)
+        );
         assert_eq!(payload.memory_effect_layout().ordered_data_register_index(0), Some(1));
         assert_eq!(payload.memory_effect_layout().ordered_data_register_index(3), Some(7));
     }

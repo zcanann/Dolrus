@@ -48,9 +48,102 @@ impl EffectGraphPreparedEntryKey {
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum EffectGraphPreparedExitKind {
+    #[default]
+    None,
+    StaticFallthrough,
+    ConditionalBranch,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct EffectGraphPreparedExitContract {
+    kind: EffectGraphPreparedExitKind,
+    terminal_instruction_address: u64,
+    terminal_opcode_bits: u32,
+    fallthrough_program_counter: u64,
+    taken_program_counter: u64,
+}
+
+impl EffectGraphPreparedExitContract {
+    pub const fn none() -> Self {
+        Self {
+            kind: EffectGraphPreparedExitKind::None,
+            terminal_instruction_address: 0,
+            terminal_opcode_bits: 0,
+            fallthrough_program_counter: 0,
+            taken_program_counter: 0,
+        }
+    }
+
+    pub const fn static_fallthrough(fallthrough_program_counter: u64) -> Self {
+        if fallthrough_program_counter == 0 {
+            return Self::none();
+        }
+        Self {
+            kind: EffectGraphPreparedExitKind::StaticFallthrough,
+            terminal_instruction_address: 0,
+            terminal_opcode_bits: 0,
+            fallthrough_program_counter,
+            taken_program_counter: 0,
+        }
+    }
+
+    pub const fn conditional_branch(
+        terminal_instruction_address: u64,
+        terminal_opcode_bits: u32,
+        fallthrough_program_counter: u64,
+        taken_program_counter: u64,
+    ) -> Self {
+        if terminal_instruction_address == 0 || terminal_opcode_bits == 0 || fallthrough_program_counter == 0 || taken_program_counter == 0 {
+            return Self::none();
+        }
+        Self {
+            kind: EffectGraphPreparedExitKind::ConditionalBranch,
+            terminal_instruction_address,
+            terminal_opcode_bits,
+            fallthrough_program_counter,
+            taken_program_counter,
+        }
+    }
+
+    pub const fn kind(self) -> EffectGraphPreparedExitKind {
+        self.kind
+    }
+
+    pub const fn terminal_instruction_address(self) -> u64 {
+        self.terminal_instruction_address
+    }
+
+    pub const fn terminal_opcode_bits(self) -> u32 {
+        self.terminal_opcode_bits
+    }
+
+    pub const fn fallthrough_program_counter(self) -> u64 {
+        self.fallthrough_program_counter
+    }
+
+    pub const fn taken_program_counter(self) -> u64 {
+        self.taken_program_counter
+    }
+
+    pub const fn is_noop(self) -> bool {
+        matches!(self.kind, EffectGraphPreparedExitKind::None)
+    }
+
+    pub const fn is_static_fallthrough(self) -> bool {
+        matches!(self.kind, EffectGraphPreparedExitKind::StaticFallthrough)
+    }
+
+    pub const fn has_dynamic_exit(self) -> bool {
+        matches!(self.kind, EffectGraphPreparedExitKind::ConditionalBranch)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct EffectGraphPreparedRegisterEntryContract {
     entry_key: EffectGraphPreparedEntryKey,
     op_count: u16,
+    exit_contract: EffectGraphPreparedExitContract,
 }
 
 impl EffectGraphPreparedRegisterEntryContract {
@@ -58,7 +151,26 @@ impl EffectGraphPreparedRegisterEntryContract {
         entry_key: EffectGraphPreparedEntryKey,
         op_count: u16,
     ) -> Self {
-        Self { entry_key, op_count }
+        Self::new_with_exit_contract(entry_key, op_count, EffectGraphPreparedExitContract::none())
+    }
+
+    pub const fn new_with_exit_contract(
+        entry_key: EffectGraphPreparedEntryKey,
+        op_count: u16,
+        exit_contract: EffectGraphPreparedExitContract,
+    ) -> Self {
+        if op_count == 0 {
+            return Self {
+                entry_key,
+                op_count: 0,
+                exit_contract: EffectGraphPreparedExitContract::none(),
+            };
+        }
+        Self {
+            entry_key,
+            op_count,
+            exit_contract,
+        }
     }
 
     pub const fn entry_key(self) -> EffectGraphPreparedEntryKey {
@@ -67,6 +179,10 @@ impl EffectGraphPreparedRegisterEntryContract {
 
     pub const fn op_count(self) -> u16 {
         self.op_count
+    }
+
+    pub const fn exit_contract(self) -> EffectGraphPreparedExitContract {
+        self.exit_contract
     }
 
     pub const fn is_noop(self) -> bool {
@@ -89,6 +205,7 @@ pub struct EffectGraphPreparedMemoryEntryContract {
     kind: EffectGraphPreparedMemoryEntryKind,
     op_count: u16,
     memory_effect_layout: EffectGraphMemoryEffectLayout,
+    exit_contract: EffectGraphPreparedExitContract,
 }
 
 impl EffectGraphPreparedMemoryEntryContract {
@@ -98,12 +215,23 @@ impl EffectGraphPreparedMemoryEntryContract {
         op_count: u16,
         memory_effect_layout: EffectGraphMemoryEffectLayout,
     ) -> Self {
+        Self::new_with_exit_contract(entry_key, kind, op_count, memory_effect_layout, EffectGraphPreparedExitContract::none())
+    }
+
+    pub const fn new_with_exit_contract(
+        entry_key: EffectGraphPreparedEntryKey,
+        kind: EffectGraphPreparedMemoryEntryKind,
+        op_count: u16,
+        memory_effect_layout: EffectGraphMemoryEffectLayout,
+        exit_contract: EffectGraphPreparedExitContract,
+    ) -> Self {
         if matches!(kind, EffectGraphPreparedMemoryEntryKind::None) || op_count == 0 {
             return Self {
                 entry_key,
                 kind: EffectGraphPreparedMemoryEntryKind::None,
                 op_count: 0,
                 memory_effect_layout: EffectGraphMemoryEffectLayout::none(),
+                exit_contract: EffectGraphPreparedExitContract::none(),
             };
         }
         Self {
@@ -111,6 +239,7 @@ impl EffectGraphPreparedMemoryEntryContract {
             kind,
             op_count,
             memory_effect_layout,
+            exit_contract,
         }
     }
 
@@ -128,6 +257,10 @@ impl EffectGraphPreparedMemoryEntryContract {
 
     pub const fn memory_effect_layout(self) -> EffectGraphMemoryEffectLayout {
         self.memory_effect_layout
+    }
+
+    pub const fn exit_contract(self) -> EffectGraphPreparedExitContract {
+        self.exit_contract
     }
 
     pub const fn is_noop(self) -> bool {
@@ -161,7 +294,7 @@ impl EffectGraphPreparedMemoryEntryKind {
 
 #[cfg(test)]
 mod tests {
-    use super::{EffectGraphPreparedEntryKey, EffectGraphPreparedMemoryEntryKind};
+    use super::{EffectGraphPreparedEntryKey, EffectGraphPreparedExitContract, EffectGraphPreparedExitKind, EffectGraphPreparedMemoryEntryKind};
     use crate::{EffectGraphMemoryEffectLayout, EffectInstructionSet};
 
     #[test]
@@ -195,6 +328,23 @@ mod tests {
     }
 
     #[test]
+    fn prepared_exit_contract_uses_zero_as_noop() {
+        let none = EffectGraphPreparedExitContract::none();
+        let static_exit = EffectGraphPreparedExitContract::static_fallthrough(0x0800_0008);
+        let dynamic_exit = EffectGraphPreparedExitContract::conditional_branch(0x0800_0004, 0xD101, 0x0800_0008, 0x0800_0010);
+
+        assert!(none.is_noop());
+        assert_eq!(none.kind(), EffectGraphPreparedExitKind::None);
+        assert!(static_exit.is_static_fallthrough());
+        assert_eq!(static_exit.fallthrough_program_counter(), 0x0800_0008);
+        assert!(dynamic_exit.has_dynamic_exit());
+        assert_eq!(dynamic_exit.terminal_instruction_address(), 0x0800_0004);
+        assert_eq!(dynamic_exit.terminal_opcode_bits(), 0xD101);
+        assert_eq!(dynamic_exit.fallthrough_program_counter(), 0x0800_0008);
+        assert_eq!(dynamic_exit.taken_program_counter(), 0x0800_0010);
+    }
+
+    #[test]
     fn prepared_memory_entry_contract_zeroes_noop_payloads() {
         let entry_key = EffectGraphPreparedEntryKey::new(0x0800_0000, EffectInstructionSet::ARM7TDMI_THUMB, 1);
         let contract = super::EffectGraphPreparedMemoryEntryContract::new(
@@ -208,19 +358,28 @@ mod tests {
         assert_eq!(contract.entry_key(), entry_key);
         assert_eq!(contract.op_count(), 0);
         assert_eq!(contract.memory_effect_layout(), EffectGraphMemoryEffectLayout::none());
+        assert!(contract.exit_contract().is_noop());
     }
 
     #[test]
     fn prepared_memory_entry_contract_keeps_effect_payload() {
         let entry_key = EffectGraphPreparedEntryKey::new(0x0800_0000, EffectInstructionSet::ARM7TDMI_THUMB, 1);
         let layout = EffectGraphMemoryEffectLayout::direct_read(1, 2, 4, 0);
-        let contract = super::EffectGraphPreparedMemoryEntryContract::new(entry_key, EffectGraphPreparedMemoryEntryKind::DirectMemory, 1, layout);
+        let exit_contract = EffectGraphPreparedExitContract::static_fallthrough(0x0800_0006);
+        let contract = super::EffectGraphPreparedMemoryEntryContract::new_with_exit_contract(
+            entry_key,
+            EffectGraphPreparedMemoryEntryKind::DirectMemory,
+            1,
+            layout,
+            exit_contract,
+        );
 
         assert!(!contract.is_noop());
         assert_eq!(contract.entry_key(), entry_key);
         assert_eq!(contract.kind(), EffectGraphPreparedMemoryEntryKind::DirectMemory);
         assert_eq!(contract.op_count(), 1);
         assert_eq!(contract.memory_effect_layout(), layout);
+        assert_eq!(contract.exit_contract(), exit_contract);
     }
 
     #[test]

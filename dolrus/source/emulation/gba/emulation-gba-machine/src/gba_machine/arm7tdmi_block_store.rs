@@ -2799,12 +2799,13 @@ impl GbaMachine {
             }
             self.arm7tdmi_block_store
                 .executable_effect_blocks
-                .record_static_prepared_memory_entry_with_layout(
+                .record_static_prepared_memory_entry_with_layout_and_exit_contract(
                     entry_import.instruction_address(),
                     entry_import.execution_mode(),
                     entry_import.kind(),
                     entry_import.op_count(),
                     entry_import.memory_effect_layout(),
+                    entry_import.exit_contract(),
                 );
             self.arm7tdmi_block_store
                 .executable_effect_blocks
