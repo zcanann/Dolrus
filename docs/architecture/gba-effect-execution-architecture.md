@@ -20,9 +20,9 @@ The speed gain must come from doing less foreground work per guest instruction. 
 
 ## Current Reality
 
-As of the latest checkpoint, the emulator still runs about the same or worse than instruction-by-instruction emulation for the tested GBA path. The metrics now make that obvious.
+As of the latest recorded performance capture, the emulator still runs about the same or worse than instruction-by-instruction emulation for the tested GBA path. The metrics make that obvious.
 
-The latest landed checkpoint is:
+The last performance capture still showed the 1% prepared-instruction problem:
 
 ```text
 commit 5ce1959b Raise conservative GBA block span cap
@@ -45,6 +45,18 @@ Interpretation:
 - Runtime-window/quiet-query tax is still thousands of queries/frame.
 - Most old-path work is register-only and direct-safe active-tail execution.
 - Prepared block payload exists, but the backend is still too old-shaped to pay off.
+
+Since that capture, the repo has moved structurally rather than by claiming a new speed win. The latest effect-execution checkpoints through `660590ad Add serial bulk execution outcomes` built an explicit serial prepared-effect pipeline:
+
+```text
+completed common effect group snapshot
+  -> GBA serial handoff
+  -> serial executor decision
+  -> serial bulk execution plan
+  -> serial bulk execution outcome
+```
+
+That pipeline is deliberately non-mutating today. It lets counters and diagnostics prove which grouped bulk-memory chains are executable before the machine starts committing memory through that path. The next performance capture should not be expected to improve until the payloads carry real lowered operands and the outcome is produced by an execution sink that can replace old active-tail work.
 
 ## What Exists
 
@@ -74,6 +86,13 @@ Current code locations:
 - Prepared dense/bulk-memory backend: `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_prepared_dense_memory_backend.rs`
 - Prepared block-memory backend: `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_prepared_block_memory_backend.rs`
 - Prepared register backend: `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_prepared_register_backend.rs`
+- Prepared effect group GBA payload vocabulary: `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_prepared_effect_group_payload.rs`
+- Prepared effect group serial build plan: `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_prepared_effect_group_serial_build_plan.rs`
+- Prepared effect group serial handoff: `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_prepared_effect_group_serial_handoff.rs`
+- Prepared effect group serial decision: `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_prepared_effect_group_serial_decision.rs`
+- Prepared effect group serial bulk execution plan: `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_prepared_effect_group_serial_bulk_execution_plan.rs`
+- Prepared effect group serial bulk execution outcome: `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_prepared_effect_group_serial_bulk_execution_outcome.rs`
+- Prepared effect group serial executor: `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_prepared_effect_group_serial_executor.rs`
 - Transitional direct-safe helper core: `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs`
 - Block cache and warmup: `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_block_store.rs`
 - KPI reporting: `dolrus/source/app/app-headless/src/boot_smoke_command.rs`
@@ -172,6 +191,11 @@ The 1% prepared-instruction problem is mostly blocked by missing proof vocabular
 - `EffectGraphPreparedEffectGroupAppendSummary` records the CPU-neutral grouping outcomes: no-op, group start, parallel append, ordered append, barrier rejection, footprint-capacity rejection, and group-capacity rejection. Console runtimes may surface this as diagnostics, but the vocabulary stays shared so future PowerPC/GC lowering can ask the same "what stopped this from becoming a larger executable region?" question.
 - GBA active-tail prepared bulk execution now finalizes common group snapshots when a prepared bulk group is broken by non-bulk work or by a rejected append. This is still diagnostic-only, but it establishes the boundary where a later executor can consume a completed serial/parallel candidate region.
 - GBA diagnostics classify each finalized prepared bulk group snapshot with the common backend-choice vocabulary so the KPI stream can show whether groups are singletons, serial chains, parallel candidates, or mixed regions.
+- GBA serial prepared-effect groups now have console-specific pipeline stages after common grouping: `SerialHandoff`, `SerialDecision`, `SerialBulkExecutionPlan`, and `SerialBulkExecutionOutcome`.
+- `SerialDecision` separates no-op groups, executable bulk-memory groups, and unsupported payload groups before any executor path is considered.
+- `SerialBulkExecutionPlan` copies executable fill/copy member payloads into a bounded plan, exposes ZII-style default no-op payload access for out-of-range members, and derives fill/copy/byte counts from copied payloads rather than duplicate aggregates.
+- `SerialBulkExecutionOutcome` is the current non-mutating executor result. Counters consume the outcome, not raw plan internals, so the eventual mutating executor can replace the outcome producer without rewriting diagnostics.
+- `app-headless` diagnostics now expose `serial_decisions=[...]` and `serial_bulk_plan={}/{}/fill:{}/copy:{}/bytes:{}/source_instr:{}`. These are readiness signals, not speed wins by themselves.
 
 These are contracts, not permission to JIT arbitrary ARM. The intended progression is:
 
@@ -183,8 +207,10 @@ per-callsite facts
   -> effect footprints and barrier records
   -> footprint composition decisions
   -> serial prepared-effect group plan
+  -> console-specific handoff and execution decision
   -> memcpy, vector lane plan, scalar prepared op tape, or parallel region plan
   -> console-specific prepared payload
+  -> console-specific execution outcome
 ```
 
 Use them to unblock high-payoff shapes:
@@ -210,19 +236,20 @@ The initial implementation should keep these regions serial while preserving the
 
 ## Next Work
 
-The next agent should keep expanding the prepared-owned memory/effect executor slice, not add another counter-only or import-only change.
+The next agent should continue the serial prepared-effect pipeline until it can replace old active-tail work. Do not add another counter-only/import-only change unless it unlocks one of these execution gates.
 
-Recommended next slice:
+Recommended next bundle:
 
-1. Broaden the composed direct-memory payload beyond prefix-only `Thumb register op(s) + one immediate-offset direct memory op`.
-2. Add suffix support so `register prefix -> direct-safe memory op -> register suffix -> static exit` can represent common address/data cleanup.
-3. Promote load/store payload metadata from "memory op is last" to an explicit small op tape when a hot shape needs more than one memory op.
-4. Keep runtime execution prepared-owned: no active-tail cursor probing and no per-instruction cached dispatch on the hit path.
-5. Use a single runtime-window/cycle commit for the run when safe.
-6. Fall back before mutation if any guard fails.
-7. Smoke with `performance-counters` and keep the change only if old-path instructions/frame or runtime quiet queries/frame moves in the right direction.
+1. Add a no-op-safe serial bulk execution sink that consumes `SerialBulkExecutionPlan` members and produces `SerialBulkExecutionOutcome`. The first version may still be non-mutating, but it must walk the same member loop the mutating executor will use.
+2. Extend GBA bulk-memory payloads with real lowered operands: destination address, source address or fill value, transfer width/alignment, byte count, memory region/proof handle, and enough cycle/static-exit information to commit one run.
+3. Split generic bulk payloads into concrete fill/copy member contracts or an enum with concrete variants. The executor should dispatch from plan member shape, not re-infer from diagnostics.
+4. Attach or reference the guard/proof that made each member safe: executable-region generation, direct-safe memory region, DMA/audio/timer/serial boundary status, alias/overlap proof, and self-modifying-code rejection.
+5. Add attempt/completed/rejected counters around the executor outcome: missing lowering, guard failed, unsupported member, stale proof, and completed. The KPI story should say why groups fail to execute.
+6. Once the sink and operands exist, switch one narrow fill or copy shape from accounting-only to real memory mutation, then smoke with `performance-counters`.
 
-Minimal acceptable first executor:
+The older direct-memory composition work is still useful, but it is second priority until the serial bulk pipeline has a real execution sink. When returning to direct-memory composition, keep the same rule: prepared-owned execution only, no active-tail cursor probing or per-instruction cached dispatch on the hit path.
+
+Minimal acceptable first mutating serial bulk executor:
 
 - immutable ROM Thumb entry.
 - straight-line only.
@@ -230,6 +257,8 @@ Minimal acceptable first executor:
 - no branch.
 - no MMIO side effects.
 - direct-safe WRAM/VRAM/palette/OAM reads or writes only where existing direct-safe surfaces can cheaply prove safety.
+- fill or copy member carries explicit lowered operands; no hidden decode in the executor.
+- serial group outcome commits a single source-instruction count/cycle/static-exit shape.
 - static exit PC.
 
 Do not start by supporting every ARM/Thumb memory shape. Start with one hot shape and make the foreground execution shape right.

@@ -1,0 +1,17 @@
+Session: 2026-05-08 18:43:11
+
+Focus:
+- Updated the GBA effect execution architecture planning doc to match the current serial prepared-effect pipeline.
+
+Changes:
+- Clarified that the most recent KPI capture still represents the 1% prepared-instruction problem, while newer commits were structural rather than a claimed speed win.
+- Documented the current non-mutating pipeline: common group snapshot -> GBA serial handoff -> serial decision -> serial bulk execution plan -> serial bulk execution outcome.
+- Added the new serial prepared-effect group files to the code-location map.
+- Updated escape-hell contracts with SerialDecision, SerialBulkExecutionPlan, SerialBulkExecutionOutcome, and the current headless diagnostics.
+- Replaced the stale next-work list with the current executor gates: no-op-safe sink, real lowered operands, concrete fill/copy member contracts, guard/proof attachment, rejection counters, then one narrow mutating fill/copy shape.
+
+Verification:
+- Doc-only change; workspace tests were not run.
+
+Next:
+- Implement the serial bulk execution sink and lowered payload operands described in docs/architecture/gba-effect-execution-architecture.md.
