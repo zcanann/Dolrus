@@ -1,7 +1,8 @@
 use emulation_common_effect_graph::EFFECT_GRAPH_PREPARED_EFFECT_GROUP_MEMBER_CAPACITY;
 
 use super::arm7tdmi_prepared_effect_group_payload::{
-    GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload, GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload,
+    GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload, GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayloadKind,
+    GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload,
 };
 use super::arm7tdmi_prepared_effect_group_serial_handoff::GbaMachineArm7tdmiPreparedEffectGroupSerialHandoff;
 use super::arm7tdmi_prepared_effect_group_serial_summary::GbaMachineArm7tdmiPreparedEffectGroupSerialDispatchSummary;
@@ -57,5 +58,26 @@ impl GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionPlan {
             transfer_byte_count = transfer_byte_count.saturating_add(u64::from(self.member_payload(member_ordinal).transfer_byte_count()));
         }
         transfer_byte_count
+    }
+
+    pub(crate) fn fill_member_count(self) -> u8 {
+        self.payload_kind_member_count(GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayloadKind::Fill)
+    }
+
+    pub(crate) fn copy_member_count(self) -> u8 {
+        self.payload_kind_member_count(GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayloadKind::Copy)
+    }
+
+    fn payload_kind_member_count(
+        self,
+        payload_kind: GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayloadKind,
+    ) -> u8 {
+        let mut member_count = 0u8;
+        for member_ordinal in 0..usize::from(self.member_count) {
+            if self.member_payload(member_ordinal).kind() == payload_kind {
+                member_count = member_count.saturating_add(1);
+            }
+        }
+        member_count
     }
 }

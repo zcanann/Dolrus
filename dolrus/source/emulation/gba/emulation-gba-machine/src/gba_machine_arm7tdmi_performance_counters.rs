@@ -1337,6 +1337,8 @@ pub struct GbaMachineArm7tdmiPerformanceCounters {
     runtime_safe_active_block_tail_bulk_memory_plan_group_serial_decision_counts: [u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_GROUP_SERIAL_DECISION_KIND_COUNT],
     runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_execution_plan_count: u64,
     runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_execution_plan_member_count: u64,
+    runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_execution_plan_fill_member_count: u64,
+    runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_execution_plan_copy_member_count: u64,
     runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_execution_plan_source_instruction_count: u64,
     runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_execution_plan_transfer_byte_count: u64,
     runtime_safe_active_block_tail_preproved_runtime_safe_cursor_hit_count: u64,
@@ -1769,6 +1771,14 @@ impl GbaMachineArm7tdmiPerformanceCounters {
 
     pub const fn runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_execution_plan_member_count(self) -> u64 {
         self.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_execution_plan_member_count
+    }
+
+    pub const fn runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_execution_plan_fill_member_count(self) -> u64 {
+        self.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_execution_plan_fill_member_count
+    }
+
+    pub const fn runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_execution_plan_copy_member_count(self) -> u64 {
+        self.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_execution_plan_copy_member_count
     }
 
     pub const fn runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_execution_plan_source_instruction_count(self) -> u64 {
@@ -2856,6 +2866,12 @@ impl GbaMachineArm7tdmiPerformanceCounters {
                     self.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_execution_plan_member_count = self
                         .runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_execution_plan_member_count
                         .saturating_add(u64::from(bulk_execution_plan.member_count()));
+                    self.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_execution_plan_fill_member_count = self
+                        .runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_execution_plan_fill_member_count
+                        .saturating_add(u64::from(bulk_execution_plan.fill_member_count()));
+                    self.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_execution_plan_copy_member_count = self
+                        .runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_execution_plan_copy_member_count
+                        .saturating_add(u64::from(bulk_execution_plan.copy_member_count()));
                     self.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_execution_plan_source_instruction_count = self
                         .runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_execution_plan_source_instruction_count
                         .saturating_add(u64::from(bulk_execution_plan.source_instruction_count()));
@@ -4489,6 +4505,14 @@ mod tests {
             0
         );
         assert_eq!(
+            counters.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_execution_plan_fill_member_count(),
+            0
+        );
+        assert_eq!(
+            counters.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_execution_plan_copy_member_count(),
+            0
+        );
+        assert_eq!(
             counters.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_execution_plan_source_instruction_count(),
             0
         );
@@ -4665,6 +4689,14 @@ mod tests {
         assert_eq!(
             counters.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_execution_plan_member_count(),
             2
+        );
+        assert_eq!(
+            counters.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_execution_plan_fill_member_count(),
+            1
+        );
+        assert_eq!(
+            counters.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_execution_plan_copy_member_count(),
+            1
         );
         assert_eq!(
             counters.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_execution_plan_source_instruction_count(),

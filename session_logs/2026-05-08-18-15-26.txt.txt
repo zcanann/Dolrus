@@ -1,0 +1,19 @@
+Session: 2026-05-08 18:15:26
+
+Focus:
+- Extended the staged serial bulk execution plan with plan-owned fill/copy classification.
+
+Changes:
+- Added fill and copy member counting on GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionPlan, derived from copied member payloads.
+- Added performance counters for staged serial bulk execution plan fill/copy members.
+- Surfaced plan-level fill/copy counts in pp-headless diagnostics as part of serial_bulk_plan.
+- Extended serial executor and performance counter tests to prove plan-level fill/copy counts match the copied payloads.
+
+Verification:
+- cargo test -p emulation-gba-machine serial_handoff
+- cargo test -p emulation-gba-machine bulk_memory_group_serial_handoffs_record_completed_group_shape
+- cargo test -p app-headless --no-run
+- cargo test --workspace
+
+Next:
+- Continue toward executable effect blocks by adding a non-mutating execution outcome/sink for serial bulk plans, then wire counters around attempted vs completed plan execution before any machine-state mutation changes.

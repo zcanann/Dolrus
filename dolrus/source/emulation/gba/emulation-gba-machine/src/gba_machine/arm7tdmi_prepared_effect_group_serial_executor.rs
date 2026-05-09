@@ -166,6 +166,8 @@ mod tests {
         assert!(decision.can_execute_bulk_memory());
         assert_eq!(decision.summary(), summary);
         assert_eq!(bulk_execution_plan.member_count(), 2);
+        assert_eq!(bulk_execution_plan.fill_member_count(), 1);
+        assert_eq!(bulk_execution_plan.copy_member_count(), 1);
         assert_eq!(bulk_execution_plan.source_instruction_count(), 7);
         assert_eq!(bulk_execution_plan.payload_transfer_byte_count(), 28);
         assert_eq!(
