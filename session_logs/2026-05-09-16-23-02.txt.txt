@@ -1,0 +1,28 @@
+Session: start embarrassingly parallel GBA effect-block startup build
+
+Focus:
+- Begin converting static GBA effect-block preparation from broad ARM/Thumb lanes and mutable collectors into deterministic range/chunk jobs.
+
+Changes:
+- Added `RuntimeGbaEffectGraphBuildRangeStats` to `runtime-gba-session` startup analysis.
+  - Exposes ARM range count, Thumb range count, seeded ARM range count, seeded Thumb range count, and bytes per range.
+  - `app-headless gba-effect-graph-audit` now prints and serializes those build-range stats.
+- Replaced per-instruction Rayon collection in startup analysis with explicit immutable ROM analysis ranges.
+  - Full-ROM ARM and Thumb scans are partitioned into aligned 16 KiB byte ranges.
+  - Seeded refinement scans use one bounded range per valid seed address.
+  - Each range produces a local instruction-fact vector and the final collector flattens ranges in deterministic order.
+- Changed static prepared register and block-memory import construction to local block chunks.
+  - ARM and Thumb import construction now run independently through `rayon::join`.
+  - Large reports are split with `par_chunks(...)`, each chunk emits a local import vector, and results are merged in source order.
+  - This removes the single shared mutable import collector shape and sets up the next step where range workers emit imports directly.
+- Added startup-analysis regressions for range stats and full-ROM partitioning.
+
+Validation:
+- `cargo test -p runtime-gba-session startup_analysis -- --nocapture` passed.
+- `cargo test -p app-headless --no-run` passed.
+- `cargo test --workspace` passed.
+- `git diff --check` passed.
+
+Next:
+- Push prepared import construction down into the actual ROM range workers so instruction facts, block summaries, prepared imports, and rejected/non-preparable range summaries are emitted together.
+- Add deterministic merge/dedup/ranking for worker-produced imports by `{generation, mode, entry_pc}`.

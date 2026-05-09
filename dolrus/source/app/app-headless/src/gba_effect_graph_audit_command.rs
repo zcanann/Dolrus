@@ -6,7 +6,9 @@ use emulation_common_effect_graph::{
     EffectGraphPreparedSummaryBundle, EffectGraphSummaryBundle,
 };
 use emulation_gba_machine::GbaMachineArm7tdmiPreparedBlockMemoryEntryImport;
-use runtime_gba_session::{RuntimeGbaEffectGraphBundleStats, build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses};
+use runtime_gba_session::{
+    RuntimeGbaEffectGraphBuildRangeStats, RuntimeGbaEffectGraphBundleStats, build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses,
+};
 use serde::Serialize;
 use std::{
     fs,
@@ -30,12 +32,22 @@ struct GbaEffectGraphAuditReport {
     audited_byte_count: usize,
     arm_seed_block_start_address_count: usize,
     thumb_seed_block_start_address_count: usize,
+    build_ranges: SerializableRuntimeGbaEffectGraphBuildRangeStats,
     note: &'static str,
     seed_prepared_block_memory_imports: Vec<SerializablePreparedBlockMemoryImport>,
     arm_linear: SerializableEffectGraphAuditSummary,
     arm_linear_bundle: SerializableEffectGraphBundleSummary,
     thumb_linear: SerializableEffectGraphAuditSummary,
     thumb_linear_bundle: SerializableEffectGraphBundleSummary,
+}
+
+#[derive(Clone, Debug, Serialize)]
+struct SerializableRuntimeGbaEffectGraphBuildRangeStats {
+    arm_range_count: usize,
+    thumb_range_count: usize,
+    arm_seeded_range_count: usize,
+    thumb_seeded_range_count: usize,
+    bytes_per_range: usize,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -467,6 +479,18 @@ fn executable_span_lowering_class_summaries(bundle: &EffectGraphSummaryBundle) -
     ]
 }
 
+impl From<RuntimeGbaEffectGraphBuildRangeStats> for SerializableRuntimeGbaEffectGraphBuildRangeStats {
+    fn from(stats: RuntimeGbaEffectGraphBuildRangeStats) -> Self {
+        Self {
+            arm_range_count: stats.arm_range_count(),
+            thumb_range_count: stats.thumb_range_count(),
+            arm_seeded_range_count: stats.arm_seeded_range_count(),
+            thumb_seeded_range_count: stats.thumb_seeded_range_count(),
+            bytes_per_range: stats.bytes_per_range(),
+        }
+    }
+}
+
 impl From<&EffectGraphAuditSummary> for SerializableEffectGraphAuditSummary {
     fn from(summary: &EffectGraphAuditSummary) -> Self {
         Self {
@@ -512,6 +536,7 @@ pub fn run_gba_effect_graph_audit_command(arguments: impl IntoIterator<Item = St
         audited_byte_count,
         arm_seed_block_start_address_count: options.arm_seed_block_start_addresses.len(),
         thumb_seed_block_start_address_count: options.thumb_seed_block_start_addresses.len(),
+        build_ranges: SerializableRuntimeGbaEffectGraphBuildRangeStats::from(startup_analysis.build_range_stats()),
         note: "Static linear ROM code-shape upper bound. Code/data separation, mode switching, and indirect targets require execution-seeded facts.",
         seed_prepared_block_memory_imports: seed_prepared_block_memory_imports(
             &startup_analysis,
@@ -606,6 +631,14 @@ fn print_gba_effect_graph_audit_report(report: &GbaEffectGraphAuditReport) {
             report.arm_seed_block_start_address_count, report.thumb_seed_block_start_address_count
         );
     }
+    println!(
+        "Build ranges: arm={} thumb={} seeded_arm={} seeded_thumb={} bytes_per_range={}",
+        report.build_ranges.arm_range_count,
+        report.build_ranges.thumb_range_count,
+        report.build_ranges.arm_seeded_range_count,
+        report.build_ranges.thumb_seeded_range_count,
+        report.build_ranges.bytes_per_range
+    );
     println!("Note: {}", report.note);
     if !report.seed_prepared_block_memory_imports.is_empty() {
         println!(
