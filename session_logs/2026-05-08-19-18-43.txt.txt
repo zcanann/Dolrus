@@ -1,0 +1,16 @@
+Session focus:
+- Tightened the serial bulk payload contract so the future executor sees typed access widths instead of raw byte-width guesses.
+
+Changes:
+- Added a typed `Arm7tdmiMemoryAccessWidth` view to prepared bulk-memory payloads.
+- Added an explicit serial bulk execution rejection bucket for unsupported access widths.
+- Updated the serial bulk sink to reject non-ARM access widths before transfer-shape validation.
+- Expanded serial handoff and performance counter coverage for typed access widths and unsupported-width rejection.
+
+Verification:
+- cargo test -p emulation-gba-machine bulk_memory_group_serial_handoffs
+- cargo test -p app-headless --no-run
+- cargo test --workspace
+
+Next useful work:
+- Use the typed access width and lowered addresses to build/directly execute fill/copy memory commits in the serial bulk path.

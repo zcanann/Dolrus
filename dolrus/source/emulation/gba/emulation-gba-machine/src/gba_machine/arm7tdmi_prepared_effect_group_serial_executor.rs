@@ -87,6 +87,7 @@ mod tests {
     use crate::gba_machine::arm7tdmi_prepared_effect_group_serial_bulk_execution_sink::GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionSink;
     use crate::gba_machine::arm7tdmi_prepared_effect_group_serial_decision::GbaMachineArm7tdmiPreparedEffectGroupSerialDecisionKind;
     use crate::gba_machine::arm7tdmi_prepared_effect_group_serial_handoff::GbaMachineArm7tdmiPreparedEffectGroupSerialHandoff;
+    use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
     use emulation_common_effect_graph::{
         EffectGraphEffectFootprint, EffectGraphPreparedEffectGroupBackendChoice, EffectGraphPreparedEffectGroupBackendChoiceKind,
         EffectGraphPreparedEffectGroupMemberPayloadKind, EffectGraphPreparedEffectGroupMemberPayloadRef,
@@ -202,6 +203,7 @@ mod tests {
         );
         assert_eq!(bulk_execution_plan.member_payload(0).fill_value(), 0x0000_00ab);
         assert_eq!(bulk_execution_plan.member_payload(0).access_byte_width(), 4);
+        assert_eq!(bulk_execution_plan.member_payload(0).access_width(), Some(Arm7tdmiMemoryAccessWidth::Word));
         assert_eq!(bulk_execution_plan.member_payload(0).transfer_count(), 3);
         assert_eq!(
             bulk_execution_plan.member_payload(1).kind(),
@@ -218,6 +220,7 @@ mod tests {
             0x0200_0080
         );
         assert_eq!(bulk_execution_plan.member_payload(1).access_byte_width(), 4);
+        assert_eq!(bulk_execution_plan.member_payload(1).access_width(), Some(Arm7tdmiMemoryAccessWidth::Word));
         assert_eq!(bulk_execution_plan.member_payload(1).transfer_count(), 4);
         assert_eq!(bulk_execution_plan.member_payload(1).data_register_index(), Some(2));
         assert_eq!(

@@ -1,3 +1,5 @@
+use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
+
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) enum GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayloadKind {
     #[default]
@@ -96,6 +98,15 @@ impl GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload {
 
     pub(crate) const fn access_byte_width(self) -> u8 {
         self.access_byte_width
+    }
+
+    pub(crate) const fn access_width(self) -> Option<Arm7tdmiMemoryAccessWidth> {
+        match self.access_byte_width {
+            1 => Some(Arm7tdmiMemoryAccessWidth::Byte),
+            2 => Some(Arm7tdmiMemoryAccessWidth::Halfword),
+            4 => Some(Arm7tdmiMemoryAccessWidth::Word),
+            _ => None,
+        }
     }
 
     pub(crate) const fn transfer_count(self) -> u32 {

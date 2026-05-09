@@ -35,6 +35,11 @@ impl GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionSink {
                     GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionRejectReason::MissingLoweredOperands,
                 );
             }
+            let Some(_access_width) = member_payload.access_width() else {
+                return GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionOutcome::rejected(
+                    GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionRejectReason::UnsupportedAccessWidth,
+                );
+            };
             if !member_payload.has_valid_transfer_shape() {
                 return GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionOutcome::rejected(
                     GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionRejectReason::InvalidTransferShape,

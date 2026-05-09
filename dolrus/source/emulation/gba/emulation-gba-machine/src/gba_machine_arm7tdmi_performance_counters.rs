@@ -29,7 +29,7 @@ pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_STORE_FENCE_CLASS_CO
 pub const GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT: usize = 18;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_COUNT: usize = 5;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_RUN_LENGTH_BUCKET_COUNT: usize = 6;
-pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_GROUP_SERIAL_BULK_EXECUTION_REJECT_REASON_COUNT: usize = 7;
+pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_GROUP_SERIAL_BULK_EXECUTION_REJECT_REASON_COUNT: usize = 8;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_GROUP_SERIAL_DECISION_KIND_COUNT: usize = 3;
 pub const GBA_MACHINE_ARM7TDMI_REJECTED_PROOF_RUNTIME_FLUSH_REASON_COUNT: usize = 6;
 pub const GBA_MACHINE_ARM7TDMI_REJECTED_PROOF_RUNTIME_FLUSH_SOURCE_COUNT: usize = 8;
@@ -89,6 +89,7 @@ pub enum GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionRejectReason {
     EmptyPlan,
     PayloadMemberCountMismatch,
     MissingLoweredOperands,
+    UnsupportedAccessWidth,
     InvalidTransferShape,
     MissingCopyDataRegister,
     UnsupportedNoopMember,
@@ -100,6 +101,7 @@ impl GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionRejectReason {
         Self::EmptyPlan,
         Self::PayloadMemberCountMismatch,
         Self::MissingLoweredOperands,
+        Self::UnsupportedAccessWidth,
         Self::InvalidTransferShape,
         Self::MissingCopyDataRegister,
         Self::UnsupportedNoopMember,
@@ -111,10 +113,11 @@ impl GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionRejectReason {
             Self::EmptyPlan => 0,
             Self::PayloadMemberCountMismatch => 1,
             Self::MissingLoweredOperands => 2,
-            Self::InvalidTransferShape => 3,
-            Self::MissingCopyDataRegister => 4,
-            Self::UnsupportedNoopMember => 5,
-            Self::TransferByteCountMismatch => 6,
+            Self::UnsupportedAccessWidth => 3,
+            Self::InvalidTransferShape => 4,
+            Self::MissingCopyDataRegister => 5,
+            Self::UnsupportedNoopMember => 6,
+            Self::TransferByteCountMismatch => 7,
         }
     }
 
@@ -123,6 +126,7 @@ impl GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionRejectReason {
             Self::EmptyPlan => "empty_plan",
             Self::PayloadMemberCountMismatch => "payload_member_count_mismatch",
             Self::MissingLoweredOperands => "missing_lowered_operands",
+            Self::UnsupportedAccessWidth => "unsupported_access_width",
             Self::InvalidTransferShape => "invalid_transfer_shape",
             Self::MissingCopyDataRegister => "missing_copy_data_register",
             Self::UnsupportedNoopMember => "unsupported_noop_member",
@@ -4860,6 +4864,39 @@ mod tests {
         assert_eq!(
             counters.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_execution_reject_reason_counts()
                 [GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionRejectReason::InvalidTransferShape.index()],
+            1
+        );
+    }
+
+    #[test]
+    fn bulk_memory_group_serial_handoffs_reject_unsupported_access_widths() {
+        let mut counters = GbaMachineArm7tdmiPerformanceCounters::default();
+        let mut group = GbaMachineArm7tdmiPreparedEffectGroupSerialBuildPlan::default();
+        let footprints = [EffectGraphEffectFootprint::memory_write(0x0200_0000, 9)];
+        counters.set_enabled(true);
+
+        group.append_serial_member(
+            EffectGraphPreparedEffectGroupMemberPayloadRef::bulk_memory(0x0800_0100, 3),
+            GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload::bulk_memory(GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload::lowered_fill(
+                0x0800_0100,
+                9,
+                0x0200_0000,
+                0x0000_00ab,
+                3,
+                3,
+            )),
+            &footprints,
+        );
+
+        counters.record_runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff(group.serial_handoff());
+
+        assert_eq!(
+            counters.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_execution_reject_count(),
+            1
+        );
+        assert_eq!(
+            counters.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_execution_reject_reason_counts()
+                [GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionRejectReason::UnsupportedAccessWidth.index()],
             1
         );
     }
