@@ -19,6 +19,8 @@ use emulation_gba_io::{
 use emulation_gba_serial::{GbaSerialStepOutcome, GbaSerialTransferRequest};
 use emulation_gba_timers::GbaTimerId;
 
+use crate::gba_machine_arm7tdmi_performance_counters::GbaMachineArm7tdmiPreparedEffectBlockEntryClass;
+
 use super::super::{
     GbaMachine, GbaMachineArm7tdmiBulkMemoryPlanImport, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedMemoryEntryKind,
     GbaMachineArm7tdmiPreparedRegisterEntryImport, GbaMachineArm7tdmiRomBlockWarmupCandidate,
@@ -304,6 +306,18 @@ fn prepared_register_payload_executes_multi_op_thumb_data_processing_block() {
     let counters = machine.arm7tdmi_performance_counters();
     assert_eq!(counters.prepared_effect_block_entry_execution_count(), 1);
     assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 2);
+    assert_eq!(
+        counters.prepared_effect_block_entry_execution_class_counts()[GbaMachineArm7tdmiPreparedEffectBlockEntryClass::RegisterPayload.index()],
+        1
+    );
+    assert_eq!(
+        counters.prepared_effect_block_entry_execution_class_instruction_counts()[GbaMachineArm7tdmiPreparedEffectBlockEntryClass::RegisterPayload.index()],
+        2
+    );
+    assert_eq!(
+        counters.prepared_effect_block_entry_execution_class_counts()[GbaMachineArm7tdmiPreparedEffectBlockEntryClass::CachedFallback.index()],
+        0
+    );
     assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
 }
 
@@ -563,6 +577,18 @@ fn prepared_direct_memory_entry_executes_multiple_thumb_immediate_loads_without_
     let counters = machine.arm7tdmi_performance_counters();
     assert_eq!(counters.prepared_effect_block_entry_execution_count(), 1);
     assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 2);
+    assert_eq!(
+        counters.prepared_effect_block_entry_execution_class_counts()[GbaMachineArm7tdmiPreparedEffectBlockEntryClass::DirectMemory.index()],
+        1
+    );
+    assert_eq!(
+        counters.prepared_effect_block_entry_execution_class_instruction_counts()[GbaMachineArm7tdmiPreparedEffectBlockEntryClass::DirectMemory.index()],
+        2
+    );
+    assert_eq!(
+        counters.prepared_effect_block_entry_execution_class_counts()[GbaMachineArm7tdmiPreparedEffectBlockEntryClass::CachedFallback.index()],
+        0
+    );
     assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
 }
 

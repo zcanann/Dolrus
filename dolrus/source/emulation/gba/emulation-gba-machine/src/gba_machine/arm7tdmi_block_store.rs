@@ -2740,14 +2740,10 @@ impl GbaMachine {
             return GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default();
         }
         let memory_effect_layout = entry_import.memory_effect_layout();
-        if !memory_effect_layout.is_known()
-            || memory_effect_layout.is_block_effect()
-            || memory_effect_layout.transfer_count() != 1
-            || memory_effect_layout.is_read_effect() == memory_effect_layout.is_write_effect()
-        {
+        let memory_effect_layout_is_static_preparable = direct_memory_effect_layout_is_static_preparable(memory_effect_layout);
+        if memory_effect_layout.is_known() && !memory_effect_layout_is_static_preparable {
             return GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default();
         }
-        let memory_effect_layout_is_static_preparable = direct_memory_effect_layout_is_static_preparable(memory_effect_layout);
         let mut memory_op_mask = 0u16;
         let mut register_ops = [GbaMachineArm7tdmiPreparedRegisterEffectOp::None; GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT];
         let mut register_op_count = 0usize;

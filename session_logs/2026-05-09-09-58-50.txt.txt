@@ -1,0 +1,37 @@
+Session: 2026-05-09 09:58
+
+Goal
+- Continue the prepared effect-block coverage push after the multi-direct-memory checkpoint.
+- Specifically, check whether the opcode-driven direct-memory backend was actually able to consume generic unknown-layout memory summaries.
+
+What changed
+- Relaxed machine-side direct-memory payload import validation:
+  - Known aggregate layouts still must be a static-preparable single transfer.
+  - Unknown aggregate layouts may now be accepted when the actual Thumb opcodes decode as supported immediate load/store or supported compact register effects.
+- Strengthened the multi-load no-layout prepared-direct-memory test so it asserts the DirectMemory class bucket and rejects silent cached-fallback execution.
+- Corrected the nearby register-payload test to assert the RegisterPayload class bucket explicitly instead of relying on a fragile class index assumption.
+
+Verification
+- Targeted tests:
+  - `cargo test -p emulation-gba-machine prepared_register_payload_executes_multi_op_thumb_data_processing_block -- --nocapture`
+  - `cargo test -p emulation-gba-machine prepared_direct_memory_entry_executes_multiple_thumb_immediate_loads_without_aggregate_layout -- --nocapture`
+- Full workspace:
+  - `cargo test --workspace`
+- Four-GBA Mario & Luigi idle/performance smoke:
+  - Capture: `captures/gba-boot-smoke-mario-luigi-four-gba-unknown-layout-direct-memory-2026-05-09.json`
+  - Visible progress, 129 frames, first nonblank frame 653 ms.
+  - Prepared instruction share: 55.37%.
+  - Prepared instructions: 971,643 total, about 7,532/frame.
+  - Old-path instructions/frame: 6,070.62.
+  - Direct-memory prepared instructions: 950,107 total.
+  - Cached-fallback prepared instructions: 804 total.
+  - Runtime tax remains high: quiet queries/frame 4,037.79, exact runtime boundaries/frame 1,724.81.
+
+Read
+- This was the missing gate from the previous checkpoint. The payload and backend could represent unknown-layout multi-memory blocks, but import validation still rejected them before opcode validation.
+- The KPI movement is substantial: prepared share rose from 43.56% to 55.37%, and old-path instructions/frame dropped by roughly 24% from the previous four-GBA multi-direct-memory smoke.
+- The hot `thumb:08017FDC-08018048` shape is still visible in summary diagnostics, so we are not consuming the whole 54-instruction region yet. The prepared backend reports max 13 instructions/run, which matches the current direct-memory payload cap.
+- Runtime-window tax is now the obvious next architectural target; prepared coverage improved sharply while quiet/exact boundary queries barely moved.
+
+Next
+- Either raise/reshape the direct-memory payload cap with a wider memory-op descriptor, or start threading a prepared-entry runtime window so prepared blocks consume one proven boundary span instead of paying old-path boundary discovery pressure around the remaining instructions.
