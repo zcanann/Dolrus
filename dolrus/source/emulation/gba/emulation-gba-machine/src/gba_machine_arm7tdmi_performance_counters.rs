@@ -2861,7 +2861,7 @@ impl GbaMachineArm7tdmiPerformanceCounters {
                         .saturating_add(u64::from(bulk_execution_plan.source_instruction_count()));
                     self.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_execution_plan_transfer_byte_count = self
                         .runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_execution_plan_transfer_byte_count
-                        .saturating_add(bulk_execution_plan.transfer_byte_count());
+                        .saturating_add(bulk_execution_plan.payload_transfer_byte_count());
                 }
             }
         }

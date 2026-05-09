@@ -80,7 +80,8 @@ impl GbaMachineArm7tdmiPreparedEffectGroupSerialExecutor {
 mod tests {
     use super::GbaMachineArm7tdmiPreparedEffectGroupSerialExecutor;
     use crate::gba_machine::arm7tdmi_prepared_effect_group_payload::{
-        GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload, GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload,
+        GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload, GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayloadKind,
+        GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload,
     };
     use crate::gba_machine::arm7tdmi_prepared_effect_group_serial_build_plan::GbaMachineArm7tdmiPreparedEffectGroupSerialBuildPlan;
     use crate::gba_machine::arm7tdmi_prepared_effect_group_serial_decision::GbaMachineArm7tdmiPreparedEffectGroupSerialDecisionKind;
@@ -166,6 +167,22 @@ mod tests {
         assert_eq!(decision.summary(), summary);
         assert_eq!(bulk_execution_plan.member_count(), 2);
         assert_eq!(bulk_execution_plan.source_instruction_count(), 7);
-        assert_eq!(bulk_execution_plan.transfer_byte_count(), 28);
+        assert_eq!(bulk_execution_plan.payload_transfer_byte_count(), 28);
+        assert_eq!(
+            bulk_execution_plan.member_payload(0).kind(),
+            GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayloadKind::Fill
+        );
+        assert_eq!(bulk_execution_plan.member_payload(0).instruction_address(), 0x0800_0100);
+        assert_eq!(bulk_execution_plan.member_payload(0).transfer_byte_count(), 12);
+        assert_eq!(
+            bulk_execution_plan.member_payload(1).kind(),
+            GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayloadKind::Copy
+        );
+        assert_eq!(bulk_execution_plan.member_payload(1).instruction_address(), 0x0800_0104);
+        assert_eq!(bulk_execution_plan.member_payload(1).transfer_byte_count(), 16);
+        assert_eq!(
+            bulk_execution_plan.member_payload(2),
+            GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload::default()
+        );
     }
 }

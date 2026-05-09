@@ -10,7 +10,6 @@ use super::arm7tdmi_prepared_effect_group_serial_summary::GbaMachineArm7tdmiPrep
 pub(crate) struct GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionPlan {
     member_count: u8,
     source_instruction_count: u32,
-    transfer_byte_count: u64,
     member_payloads: [GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload; EFFECT_GRAPH_PREPARED_EFFECT_GROUP_MEMBER_CAPACITY],
 }
 
@@ -22,7 +21,6 @@ impl GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionPlan {
         let mut plan = Self {
             member_count: summary.member_count(),
             source_instruction_count: summary.source_instruction_count(),
-            transfer_byte_count: summary.bulk_memory_transfer_byte_count(),
             ..Self::default()
         };
         for member_ordinal in 0..usize::from(summary.member_count()) {
@@ -43,7 +41,21 @@ impl GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionPlan {
         self.source_instruction_count
     }
 
-    pub(crate) const fn transfer_byte_count(self) -> u64 {
-        self.transfer_byte_count
+    pub(crate) fn member_payload(
+        self,
+        member_ordinal: usize,
+    ) -> GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload {
+        if member_ordinal >= usize::from(self.member_count) || member_ordinal >= self.member_payloads.len() {
+            return GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload::default();
+        }
+        self.member_payloads[member_ordinal]
+    }
+
+    pub(crate) fn payload_transfer_byte_count(self) -> u64 {
+        let mut transfer_byte_count = 0u64;
+        for member_ordinal in 0..usize::from(self.member_count) {
+            transfer_byte_count = transfer_byte_count.saturating_add(u64::from(self.member_payload(member_ordinal).transfer_byte_count()));
+        }
+        transfer_byte_count
     }
 }

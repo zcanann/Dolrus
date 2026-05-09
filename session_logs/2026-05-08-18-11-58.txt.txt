@@ -1,0 +1,19 @@
+Session: 2026-05-08 18:11:58
+
+Focus:
+- Tightened the staged serial bulk execution plan contract so future executor code can consume copied member payloads directly.
+
+Changes:
+- Added ZII-style member_payload access on GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionPlan, returning a default no-op payload for out-of-range ordinals.
+- Added payload_transfer_byte_count so diagnostics can derive planned bytes from the copied payload sidecar data rather than a duplicate aggregate field.
+- Removed the redundant stored plan transfer-byte aggregate to reduce drift risk between summary data and executor-facing payloads.
+- Extended serial executor tests to assert payload kind, instruction address, transfer bytes, aggregate payload bytes, and out-of-range default behavior.
+
+Verification:
+- cargo test -p emulation-gba-machine serial_handoff
+- cargo test -p emulation-gba-machine bulk_memory_group_serial_handoffs_record_completed_group_shape
+- cargo test -p app-headless --no-run
+- cargo test --workspace
+
+Next:
+- Add the next non-mutating executor contract slice: distinguish planned fill/copy members from generic bulk payloads so later real execution can dispatch without reclassifying payloads ad hoc.
