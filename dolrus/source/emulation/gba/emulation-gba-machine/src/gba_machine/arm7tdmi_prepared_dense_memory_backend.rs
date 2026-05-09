@@ -570,18 +570,18 @@ impl GbaMachine {
         };
 
         self.execute_prepared_bulk_serial_memory_commit(
-            EffectGraphPreparedEffectGroupMemberPayloadRef::bulk_memory(u64::from(first_tail_cursor.instruction_address()), consumed_op_count),
-            prepared_fill.lowered_effect_group_payload(first_tail_cursor.instruction_address()),
+            runtime_contract.member_payload_ref(),
+            prepared_fill.lowered_effect_group_payload(runtime_contract.instruction_address()),
             prepared_fill.footprints(),
             true,
         )?;
         for _ in 0..executed_instruction_count {
-            advance_program_counter_for_sequential_execution(&mut self.arm7tdmi_register_file, first_tail_cursor.execution_mode())?;
+            advance_program_counter_for_sequential_execution(&mut self.arm7tdmi_register_file, runtime_contract.execution_mode())?;
         }
         self.arm7tdmi_game_pak_prefetch_state = game_pak_prefetch_state;
         self.arm7tdmi_next_instruction_fetch_is_sequential = true;
         self.arm7tdmi_sequential_fetch_queue
-            .prime_prefetched_future_window(&mut self.memory_map, first_tail_cursor.execution_mode(), last_instruction_address);
+            .prime_prefetched_future_window(&mut self.memory_map, runtime_contract.execution_mode(), last_instruction_address);
 
         let executed_instruction_count_usize = usize::try_from(executed_instruction_count)
             .map_err(|_| DolrusError::new("gba machine prepared bulk fill executed instruction count exceeded host usize"))?;
@@ -625,7 +625,6 @@ impl GbaMachine {
         }
 
         let prepared_copy = run_contract.prepared_copy();
-        let consumed_op_count = runtime_contract.consumed_op_count();
         let executed_instruction_count = runtime_contract.executed_instruction_count();
         if executed_instruction_count == 0 {
             return Ok(None);
@@ -741,20 +740,20 @@ impl GbaMachine {
             .load(final_source_address, prepared_copy.access_width())?;
 
         self.execute_prepared_bulk_serial_memory_commit(
-            EffectGraphPreparedEffectGroupMemberPayloadRef::bulk_memory(u64::from(first_tail_cursor.instruction_address()), consumed_op_count),
-            prepared_copy.lowered_effect_group_payload(first_tail_cursor.instruction_address()),
+            runtime_contract.member_payload_ref(),
+            prepared_copy.lowered_effect_group_payload(runtime_contract.instruction_address()),
             prepared_copy.footprints(),
             true,
         )?;
         self.arm7tdmi_register_file
             .write_register(usize::from(prepared_copy.data_register_index()), final_data_value)?;
         for _ in 0..executed_instruction_count {
-            advance_program_counter_for_sequential_execution(&mut self.arm7tdmi_register_file, first_tail_cursor.execution_mode())?;
+            advance_program_counter_for_sequential_execution(&mut self.arm7tdmi_register_file, runtime_contract.execution_mode())?;
         }
         self.arm7tdmi_game_pak_prefetch_state = game_pak_prefetch_state;
         self.arm7tdmi_next_instruction_fetch_is_sequential = true;
         self.arm7tdmi_sequential_fetch_queue
-            .prime_prefetched_future_window(&mut self.memory_map, first_tail_cursor.execution_mode(), last_instruction_address);
+            .prime_prefetched_future_window(&mut self.memory_map, runtime_contract.execution_mode(), last_instruction_address);
 
         let executed_instruction_count_usize = usize::try_from(executed_instruction_count)
             .map_err(|_| DolrusError::new("gba machine prepared bulk copy executed instruction count exceeded host usize"))?;

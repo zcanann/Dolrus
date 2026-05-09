@@ -1,0 +1,18 @@
+Session: 2026-05-08 21:05:51
+
+Focus:
+- Push a little more prepared-owned identity into the active-tail prepared bulk runtime contract.
+
+Changes:
+- Added instruction address, execution mode, and serial member payload reference helpers to `GbaMachineArm7tdmiPreparedBulkRuntimeContract`.
+- Updated active-tail prepared fill/copy execution to ask the runtime contract for serial member identity and execution mode instead of rebuilding those from the tail cursor in the dense backend.
+- Updated architecture/performance docs to reflect that the runtime contract now owns serial member payload identity as well as cursor/op-count proof.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_bulk`
+- `cargo test -p app-headless --no-run`
+- `cargo test --workspace`
+
+Result:
+- No behavior change intended. The dense backend now knows a little less about how prepared bulk serial members are identified, giving the future timing/proof extraction a cleaner contract surface.

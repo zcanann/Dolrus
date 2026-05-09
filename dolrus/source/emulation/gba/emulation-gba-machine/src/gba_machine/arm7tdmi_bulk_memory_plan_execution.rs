@@ -1,6 +1,8 @@
 use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
+use emulation_arm_core::ArmExecutionMode;
 use emulation_common_effect_graph::{
-    EffectGraphBulkMemoryPlan, EffectGraphBulkMemoryPlanFootprints, EffectGraphBulkMemoryPlanKind, EffectGraphPreparedVectorLanePlan,
+    EffectGraphBulkMemoryPlan, EffectGraphBulkMemoryPlanFootprints, EffectGraphBulkMemoryPlanKind, EffectGraphPreparedEffectGroupMemberPayloadRef,
+    EffectGraphPreparedVectorLanePlan,
 };
 
 use super::GbaMachine;
@@ -209,6 +211,18 @@ impl GbaMachineArm7tdmiPreparedBulkRuntimeContract {
 
     pub(super) const fn first_tail_cursor(self) -> GbaMachineArm7tdmiActiveBlockTailCursor {
         self.first_tail_cursor
+    }
+
+    pub(super) const fn instruction_address(self) -> u32 {
+        self.first_tail_cursor.instruction_address()
+    }
+
+    pub(super) const fn execution_mode(self) -> ArmExecutionMode {
+        self.first_tail_cursor.execution_mode()
+    }
+
+    pub(super) fn member_payload_ref(self) -> EffectGraphPreparedEffectGroupMemberPayloadRef {
+        EffectGraphPreparedEffectGroupMemberPayloadRef::bulk_memory(u64::from(self.instruction_address()), self.consumed_op_count())
     }
 
     pub(super) const fn executed_instruction_count(self) -> u32 {
