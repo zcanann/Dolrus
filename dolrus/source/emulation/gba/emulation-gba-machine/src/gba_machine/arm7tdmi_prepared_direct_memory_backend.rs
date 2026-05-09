@@ -406,7 +406,6 @@ impl GbaMachine {
         memory_effect_layout: EffectGraphMemoryEffectLayout,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
         if self.execution_diagnostics_enabled()
-            || run_contract.execution_mode() != ArmExecutionMode::Thumb
             || run_contract.max_cycle_count() == 0
             || run_contract.op_count() != 1
             || !memory_effect_layout.is_known()

@@ -2795,7 +2795,12 @@ impl GbaMachine {
     ) {
         for entry_import in entry_imports.iter().copied() {
             let direct_memory_payload = self.static_prepared_direct_memory_effect_payload(entry_import);
-            if entry_import.kind() == GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory && direct_memory_payload.op_count() == 0 {
+            let direct_memory_layout_only_entry =
+                entry_import.memory_effect_layout().is_known() && !entry_import.memory_effect_layout().is_block_effect() && entry_import.op_count() == 1;
+            if entry_import.kind() == GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory
+                && direct_memory_payload.op_count() == 0
+                && !direct_memory_layout_only_entry
+            {
                 continue;
             }
             self.arm7tdmi_block_store

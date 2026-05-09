@@ -1,0 +1,18 @@
+Session checkpoint: ARM single direct-memory effect blocks
+
+Owner direction:
+- Keep broadening executable effect blocks with simple, real primitives.
+- Prefer architectural coverage that reduces instruction-by-instruction fallback over small local tricks.
+
+What changed:
+- Single-instruction direct memory effects now keep known direct read/write layouts in the effect graph instead of being downgraded to layoutless generic memory.
+- Startup analysis now admits known generic direct-memory layouts even when the block is a single instruction.
+- The GBA block-store importer now accepts layout-only one-op direct-memory entries instead of requiring a Thumb direct-memory opcode payload.
+- The prepared direct-memory layout executor now runs ARM-mode one-op direct loads/stores as well as Thumb.
+- Added coverage for an analyzed ARM `ldr r1, [r2, #4]` becoming a prepared DirectMemory import and executing as a prepared block.
+
+Verification:
+- `cargo test --workspace` from `dolrus/` passed.
+
+Notes / next useful target:
+- The next natural step is ARM terminal branch exits for prepared direct-memory prefixes, now that ARM direct-memory entries can exist and execute.

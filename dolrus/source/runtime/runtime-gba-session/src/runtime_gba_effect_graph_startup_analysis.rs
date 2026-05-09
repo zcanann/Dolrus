@@ -501,7 +501,12 @@ fn collect_static_prepared_block_memory_entry_imports(
         if !block.has_memory_effect() {
             return None;
         }
-        if block.memory_effect_pattern() != EffectGraphMemoryEffectPattern::BlockMemoryCandidate && !block.is_straight_line_optimizable_candidate() {
+        let has_known_generic_direct_memory_layout =
+            block.memory_effect_pattern() == EffectGraphMemoryEffectPattern::GenericMemoryEffect && block.memory_effect_layout().is_known();
+        if block.memory_effect_pattern() != EffectGraphMemoryEffectPattern::BlockMemoryCandidate
+            && !block.is_straight_line_optimizable_candidate()
+            && !has_known_generic_direct_memory_layout
+        {
             return None;
         }
         let instruction_address = static_prepared_memory_effect_entry_address(block)?;
@@ -1827,6 +1832,29 @@ mod tests {
         assert_eq!(imports[0].execution_mode(), ArmExecutionMode::Thumb);
         assert_eq!(imports[0].kind(), EffectGraphPreparedMemoryEntryKind::DirectMemory);
         assert_eq!(imports[0].op_count(), 2);
+        let layout = imports[0].memory_effect_layout();
+        assert!(layout.is_read_effect());
+        assert!(!layout.is_write_effect());
+        assert_eq!(layout.source_base_register_index(), Some(2));
+        assert_eq!(layout.data_register_index(), Some(1));
+        assert_eq!(layout.access_byte_width(), 4);
+        assert_eq!(layout.source_start_offset(), 4);
+    }
+
+    #[test]
+    fn startup_analysis_imports_static_prepared_arm_direct_memory_entry() {
+        let mut rom_bytes = vec![0u8; 8];
+        rom_bytes[0..4].copy_from_slice(&0xE592_1004u32.to_le_bytes());
+        rom_bytes[4..8].copy_from_slice(&0xEAFF_FFFEu32.to_le_bytes());
+
+        let analysis = build_runtime_gba_effect_graph_startup_analysis(&rom_bytes, Some(rom_bytes.len()));
+        let imports = analysis.static_prepared_block_memory_entry_imports();
+
+        assert_eq!(imports.len(), 1);
+        assert_eq!(imports[0].instruction_address(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS as u32);
+        assert_eq!(imports[0].execution_mode(), ArmExecutionMode::Arm);
+        assert_eq!(imports[0].kind(), EffectGraphPreparedMemoryEntryKind::DirectMemory);
+        assert_eq!(imports[0].op_count(), 1);
         let layout = imports[0].memory_effect_layout();
         assert!(layout.is_read_effect());
         assert!(!layout.is_write_effect());
