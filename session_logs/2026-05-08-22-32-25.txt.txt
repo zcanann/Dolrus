@@ -1,0 +1,19 @@
+Session log: 2026-05-08 22:32:25
+
+Focus:
+- Split prepared bulk executable contracts out of guarded bulk-plan preparation.
+
+Changes:
+- Added `arm7tdmi_prepared_bulk_execution.rs` for prepared bulk fill/copy executable payload contracts and their run-contract builders.
+- Left `arm7tdmi_bulk_memory_plan_execution.rs` focused on turning guarded bulk plans into prepared fill/copy executions.
+- Updated active-tail and static dense prepared bulk executors to import the prepared bulk contracts from their new home.
+- Updated architecture notes to record the new module boundary.
+
+Result:
+- No behavior change intended.
+- Prepared bulk execution data now has a named prepared-owned home instead of living inside the guarded plan-preparation module.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_bulk`
+- `cargo test --workspace`
