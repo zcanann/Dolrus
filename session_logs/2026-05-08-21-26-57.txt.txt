@@ -1,0 +1,19 @@
+Session log: 2026-05-08 21:26:57
+
+Focus:
+- Keep prepared bulk execution moving away from direct active-tail cursor coupling.
+
+Changes:
+- Added `GbaMachineArm7tdmiPreparedBulkInstructionTiming` as the prepared bulk timing view returned by the runtime contract.
+- Replaced dense backend direct reads of active-tail cursor instruction address and fetch timing fields with contract-owned prepared instruction timing lookup.
+- Updated the architecture notes to describe prepared instruction timing lookup as part of the runtime contract surface.
+
+Result:
+- No behavior change intended.
+- The dense backend still performs the fill/copy timing loops, but it no longer needs to know that the timing facts came from an active-tail cursor.
+- This makes the next replacement target clearer: the runtime contract can eventually source instruction timing from analyzed effect blocks instead of active-tail block-store cursors.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_bulk`
+- `cargo test --workspace`

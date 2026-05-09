@@ -4,7 +4,31 @@ use emulation_common_effect_graph::EffectGraphPreparedEffectGroupMemberPayloadRe
 
 use super::GbaMachine;
 use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailCursor;
+use super::arm7tdmi_timing::GbaMachineArm7tdmiInstructionFetchTimingPlan;
 use crate::gba_machine_arm7tdmi_performance_counters::GbaMachineArm7tdmiBlockFallbackReason;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct GbaMachineArm7tdmiPreparedBulkInstructionTiming {
+    instruction_address: u32,
+    instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
+}
+
+impl GbaMachineArm7tdmiPreparedBulkInstructionTiming {
+    const fn from_tail_cursor(tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor) -> Self {
+        Self {
+            instruction_address: tail_cursor.instruction_address(),
+            instruction_fetch_timing_plan: tail_cursor.instruction_fetch_timing_plan,
+        }
+    }
+
+    pub(super) const fn instruction_address(self) -> u32 {
+        self.instruction_address
+    }
+
+    pub(super) const fn instruction_fetch_timing_plan(self) -> GbaMachineArm7tdmiInstructionFetchTimingPlan {
+        self.instruction_fetch_timing_plan
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedBulkRuntimeContract {
@@ -56,14 +80,15 @@ impl GbaMachineArm7tdmiPreparedBulkRuntimeContract {
         Ok(false)
     }
 
-    pub(super) fn trusted_tail_cursor_after_op_count(
+    pub(super) fn trusted_instruction_timing_after_op_count(
         self,
         machine: &GbaMachine,
         trusted_op_count: u16,
-    ) -> Option<GbaMachineArm7tdmiActiveBlockTailCursor> {
+    ) -> Option<GbaMachineArm7tdmiPreparedBulkInstructionTiming> {
         machine
             .trusted_active_arm7tdmi_block_tail_cursor_after_op_count(self.first_tail_cursor(), trusted_op_count)
             .and_then(|cursor| cursor)
+            .map(GbaMachineArm7tdmiPreparedBulkInstructionTiming::from_tail_cursor)
     }
 
     pub(super) fn advance_after_trusted_run(

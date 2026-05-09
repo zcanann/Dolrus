@@ -522,7 +522,7 @@ impl GbaMachine {
         let access_byte_width = prepared_fill.access_width().byte_count();
 
         for transfer_index in 0..consumed_op_count {
-            let Some(tail_cursor) = runtime_contract.trusted_tail_cursor_after_op_count(self, transfer_index) else {
+            let Some(instruction_timing) = runtime_contract.trusted_instruction_timing_after_op_count(self, transfer_index) else {
                 return Ok(None);
             };
             let transfer_index = u32::from(transfer_index);
@@ -530,10 +530,10 @@ impl GbaMachine {
                 .destination_start_address()
                 .checked_add(transfer_index.saturating_mul(access_byte_width))
                 .ok_or_else(|| DolrusError::new("gba machine prepared bulk fill data address overflowed during timing"))?;
-            let instruction_fetch_timing_plan = tail_cursor.instruction_fetch_timing_plan;
+            let instruction_fetch_timing_plan = instruction_timing.instruction_fetch_timing_plan();
             let timing_outcome = direct_safe_store_materialized_instruction_timing_outcome(
                 fetch_kind,
-                tail_cursor.instruction_address(),
+                instruction_timing.instruction_address(),
                 instruction_fetch_timing_plan,
                 instruction_fetch_timing_plan.access_width(),
                 data_address,
@@ -553,7 +553,7 @@ impl GbaMachine {
                 return Ok(None);
             }
             game_pak_prefetch_state = timing_outcome.game_pak_prefetch_state();
-            last_instruction_address = Some(tail_cursor.instruction_address());
+            last_instruction_address = Some(instruction_timing.instruction_address());
             fetch_kind = GbaMachineArm7tdmiFetchKind::Sequential;
         }
 
@@ -627,10 +627,10 @@ impl GbaMachine {
             let store_op_offset = load_op_offset
                 .checked_add(1)
                 .ok_or_else(|| DolrusError::new("gba machine prepared bulk copy store op offset overflowed"))?;
-            let Some(load_tail_cursor) = runtime_contract.trusted_tail_cursor_after_op_count(self, load_op_offset) else {
+            let Some(load_instruction_timing) = runtime_contract.trusted_instruction_timing_after_op_count(self, load_op_offset) else {
                 return Ok(None);
             };
-            let Some(store_tail_cursor) = runtime_contract.trusted_tail_cursor_after_op_count(self, store_op_offset) else {
+            let Some(store_instruction_timing) = runtime_contract.trusted_instruction_timing_after_op_count(self, store_op_offset) else {
                 return Ok(None);
             };
             let source_address = prepared_copy
@@ -642,10 +642,10 @@ impl GbaMachine {
                 .checked_add(transfer_index.saturating_mul(access_byte_width))
                 .ok_or_else(|| DolrusError::new("gba machine prepared bulk copy destination address overflowed during timing"))?;
 
-            let load_fetch_timing_plan = load_tail_cursor.instruction_fetch_timing_plan;
+            let load_fetch_timing_plan = load_instruction_timing.instruction_fetch_timing_plan();
             let load_timing_outcome = direct_safe_load_materialized_instruction_timing_outcome(
                 fetch_kind,
-                load_tail_cursor.instruction_address(),
+                load_instruction_timing.instruction_address(),
                 load_fetch_timing_plan,
                 load_fetch_timing_plan.access_width(),
                 source_address,
@@ -667,10 +667,10 @@ impl GbaMachine {
             game_pak_prefetch_state = load_timing_outcome.game_pak_prefetch_state();
             fetch_kind = GbaMachineArm7tdmiFetchKind::Sequential;
 
-            let store_fetch_timing_plan = store_tail_cursor.instruction_fetch_timing_plan;
+            let store_fetch_timing_plan = store_instruction_timing.instruction_fetch_timing_plan();
             let store_timing_outcome = direct_safe_store_materialized_instruction_timing_outcome(
                 fetch_kind,
-                store_tail_cursor.instruction_address(),
+                store_instruction_timing.instruction_address(),
                 store_fetch_timing_plan,
                 store_fetch_timing_plan.access_width(),
                 destination_address,
@@ -690,7 +690,7 @@ impl GbaMachine {
                 return Ok(None);
             }
             game_pak_prefetch_state = store_timing_outcome.game_pak_prefetch_state();
-            last_instruction_address = Some(store_tail_cursor.instruction_address());
+            last_instruction_address = Some(store_instruction_timing.instruction_address());
         }
 
         let Some(last_instruction_address) = last_instruction_address else {
