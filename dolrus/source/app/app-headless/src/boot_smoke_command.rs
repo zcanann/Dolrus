@@ -10,10 +10,11 @@ use emulation_gba_machine::{
     GBA_MACHINE_ARM7TDMI_GENERIC_RUNTIME_FLUSH_NO_PROOF_THUMB_BLOCK_PC_SAMPLE_COUNT, GbaMachineArm7tdmiBlockFallbackReason,
     GbaMachineArm7tdmiBulkMemoryPlanGuardFailReason, GbaMachineArm7tdmiDirectSafeMemoryPlanMissAccessWidth, GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason,
     GbaMachineArm7tdmiDirectSafeMemoryPlanMissStoreFenceClass, GbaMachineArm7tdmiDirectSafeSpanRunStopReason, GbaMachineArm7tdmiPerformanceHandlerKind,
-    GbaMachineArm7tdmiRejectedProofRuntimeFlushReason, GbaMachineArm7tdmiRejectedProofRuntimeFlushSource, GbaMachineArm7tdmiRuntimeBoundaryLiveReconcileSource,
-    GbaMachineArm7tdmiThumbBlockDataTransferShape, GbaMachineArm7tdmiThumbLoadStoreDmaAlignmentBucket, GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket,
-    GbaMachineArm7tdmiThumbLoadStoreDmaPendingBucket, GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket, GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket,
-    GbaMachineArm7tdmiThumbLoadStoreShape, GbaMachineStepCollection,
+    GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionRejectReason, GbaMachineArm7tdmiRejectedProofRuntimeFlushReason,
+    GbaMachineArm7tdmiRejectedProofRuntimeFlushSource, GbaMachineArm7tdmiRuntimeBoundaryLiveReconcileSource, GbaMachineArm7tdmiThumbBlockDataTransferShape,
+    GbaMachineArm7tdmiThumbLoadStoreDmaAlignmentBucket, GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket, GbaMachineArm7tdmiThumbLoadStoreDmaPendingBucket,
+    GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket, GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket, GbaMachineArm7tdmiThumbLoadStoreShape,
+    GbaMachineStepCollection,
 };
 use runtime_gba_session::{
     RuntimeGbaEffectGraphRefinementProjection, RuntimeGbaEffectGraphStartupSummarySample, RuntimeGbaEffectGraphStartupSummaryShapeSample,
@@ -370,6 +371,8 @@ pub struct BootSmokeRuntimeDiagnostics {
     arm7tdmi_runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_execution_plan_copy_member_count: u64,
     arm7tdmi_runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_execution_plan_source_instruction_count: u64,
     arm7tdmi_runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_execution_plan_transfer_byte_count: u64,
+    arm7tdmi_runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_execution_reject_count: u64,
+    arm7tdmi_runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_execution_reject_reason_counts: Vec<BootSmokeNamedCounter>,
     arm7tdmi_runtime_safe_active_block_tail_preproved_runtime_safe_cursor_hit_count: u64,
     arm7tdmi_runtime_safe_active_block_tail_preproved_runtime_safe_cursor_instruction_count: u64,
     arm7tdmi_runtime_safe_active_block_tail_preproved_runtime_safe_cursor_max_instruction_count: u64,
@@ -765,6 +768,9 @@ impl BootSmokeRuntimeDiagnostics {
         let arm7tdmi_bulk_memory_plan_group_backend_choice_labels =
             EffectGraphPreparedEffectGroupBackendChoiceKind::ALL.map(EffectGraphPreparedEffectGroupBackendChoiceKind::label);
         let arm7tdmi_bulk_memory_plan_group_serial_decision_labels = ["noop", "executable_bulk_memory", "unsupported_payloads"];
+        let arm7tdmi_bulk_memory_plan_group_serial_bulk_execution_reject_reason_labels =
+            GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionRejectReason::ALL
+                .map(GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionRejectReason::label);
         let arm7tdmi_direct_safe_miss_access_width_labels =
             GbaMachineArm7tdmiDirectSafeMemoryPlanMissAccessWidth::ALL.map(GbaMachineArm7tdmiDirectSafeMemoryPlanMissAccessWidth::label);
         let arm7tdmi_direct_safe_miss_reason_labels =
@@ -1021,6 +1027,12 @@ impl BootSmokeRuntimeDiagnostics {
                 .runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_execution_plan_source_instruction_count(),
             arm7tdmi_runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_execution_plan_transfer_byte_count: arm7tdmi_performance_counters
                 .runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_execution_plan_transfer_byte_count(),
+            arm7tdmi_runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_execution_reject_count: arm7tdmi_performance_counters
+                .runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_execution_reject_count(),
+            arm7tdmi_runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_execution_reject_reason_counts: named_counter_vec(
+                &arm7tdmi_bulk_memory_plan_group_serial_bulk_execution_reject_reason_labels,
+                &arm7tdmi_performance_counters.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_execution_reject_reason_counts(),
+            ),
             arm7tdmi_runtime_safe_active_block_tail_preproved_runtime_safe_cursor_hit_count: arm7tdmi_performance_counters
                 .runtime_safe_active_block_tail_preproved_runtime_safe_cursor_hit_count(),
             arm7tdmi_runtime_safe_active_block_tail_preproved_runtime_safe_cursor_instruction_count: arm7tdmi_performance_counters
@@ -2537,7 +2549,7 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             runtime_diagnostics.effect_graph_refinement_publication_prewarm_candidate_instruction_count,
         );
         println!(
-            "  perf: arm7tdmi_counters={} prepared_entries=lookups:{},hits:{},activation_misses:{} prepared_exec={}/{}/max{} prepared_payload={}/{}/max{} table_init={}/{} fill={}/{} copy={}/{} block={}/{} vector_lanes={}/{}/{} bytes:{}/max{} prepared_fallbacks={} prepared_fallback_reasons=[{}] generic={} generic_handlers=[{}] thumb_load_store_shapes=[{}] thumb_block_shapes=[{}] active_tail_generic={} runtime_safe_generic={} runtime_safe_stitches={} (register_run={}, instruction={}, direct_safe_instruction={}, generic_instruction={}) direct_safe_run_candidates={}/{}/max{} bulk_plan_probes={}/{} fill:{} copy:{} bytes:{}/max{} guards=pass:{},fail:{} guard_fails=[{}] exec_candidates={}/{}/max{} exec_prepared_fill={} exec_prepared_copy={} exec_fallbacks={} bulk_composition=[{}] bulk_group=[{}] bulk_group_snapshots={}/{}/max{} transitions=parallel:{},ordered:{} choices=[{}] bulk_group_serial_handoffs={}/{}/max{} serial_dispatch=bulk:{},fill:{},copy:{},noop:{},unsupported:{},exec_bulk:{},bytes:{},source_instr:{} serial_decisions=[{}] serial_bulk_plan={}/{}/fill:{}/copy:{}/bytes:{}/source_instr:{} preproved_runtime_safe_cursors={}/{}/max{} preproved_runtime_safe_runs={}/{}/max{} preproved_direct_safe_cursors={}/{}/max{} proof_miss={} preproved_direct_safe_candidates={}/{}/max{} direct_safe_successors=prepared:{},hit:{},miss:{} direct_safe_span_runs={}/{}/max{} preproved_direct_safe_span_runs={}/{}/max{} stops=[{}] register_only={} register_only_runs={}/{} register_only_miss_handlers=[{}] register_only_tls_miss_shapes=[{}] register_only_tbdt_miss_shapes=[{}] direct_safe={} standard_preproved_tail={}/{}/max{} direct_safe_missing_handlers=[{}] direct_safe_tls_missing_shapes=[{}] direct_safe_tls_shape_reasons=[{}] direct_safe_tls_shape_regions=[{}] direct_safe_tls_io=[{}] direct_safe_tbdt_missing_shapes=[{}] direct_safe_tbdt_shape_reasons=[{}] direct_safe_tbdt_shape_regions=[{}] direct_safe_miss_reasons=[{}] direct_safe_miss_regions=[{}] direct_safe_miss_io=[{}] direct_safe_miss_io_offsets=[{}] direct_safe_miss_io_offsets_load=[{}] direct_safe_miss_io_offsets_store=[{}] direct_safe_store_fences=[{}] direct_safe_miss_widths=[{}] quiet_queries={} proven_flushes={}/{} generic_runtime={} generic_sources=no_proof:{},rejected_proof:{},post_dma:{},audio_unsafe:{} post_dma_proof=with:{},without:{} post_dma_dma_effective=[{}] post_dma_dma_aligned=[{}] post_dma_dma_alignment=[{}] post_dma_dma_pending=[{}] post_dma_dma_control=[{}] no_proof_handlers=[{}] no_proof_tls_shapes=[{}] no_proof_tls_shape_regions=[{}] no_proof_tls_io=[{}] no_proof_dma_effective=[{}] no_proof_dma_aligned=[{}] no_proof_dma_alignment=[{}] no_proof_dma_pending=[{}] no_proof_dma_control=[{}] rejected_proof_handlers=[{}] rejected_proof_reasons=[{}] rejected_proof_sources=[{}] exact_runtime={} scheduler_only={} live_reconcile={} live_sources=[{}] decode_cache={}/{} rom_decode_cache={}/{} shared_rom_decode_pages=hit:{},publish:{} block_cache={}/{} rom_block_cache={}/{} block_compile={}/{}/{} rom_block_compile={}/{}/{} tail_cursor={}/{} fallbacks=[{}]",
+            "  perf: arm7tdmi_counters={} prepared_entries=lookups:{},hits:{},activation_misses:{} prepared_exec={}/{}/max{} prepared_payload={}/{}/max{} table_init={}/{} fill={}/{} copy={}/{} block={}/{} vector_lanes={}/{}/{} bytes:{}/max{} prepared_fallbacks={} prepared_fallback_reasons=[{}] generic={} generic_handlers=[{}] thumb_load_store_shapes=[{}] thumb_block_shapes=[{}] active_tail_generic={} runtime_safe_generic={} runtime_safe_stitches={} (register_run={}, instruction={}, direct_safe_instruction={}, generic_instruction={}) direct_safe_run_candidates={}/{}/max{} bulk_plan_probes={}/{} fill:{} copy:{} bytes:{}/max{} guards=pass:{},fail:{} guard_fails=[{}] exec_candidates={}/{}/max{} exec_prepared_fill={} exec_prepared_copy={} exec_fallbacks={} bulk_composition=[{}] bulk_group=[{}] bulk_group_snapshots={}/{}/max{} transitions=parallel:{},ordered:{} choices=[{}] bulk_group_serial_handoffs={}/{}/max{} serial_dispatch=bulk:{},fill:{},copy:{},noop:{},unsupported:{},exec_bulk:{},bytes:{},source_instr:{} serial_decisions=[{}] serial_bulk_plan={}/{}/fill:{}/copy:{}/bytes:{}/source_instr:{} serial_bulk_rejects={} reasons=[{}] preproved_runtime_safe_cursors={}/{}/max{} preproved_runtime_safe_runs={}/{}/max{} preproved_direct_safe_cursors={}/{}/max{} proof_miss={} preproved_direct_safe_candidates={}/{}/max{} direct_safe_successors=prepared:{},hit:{},miss:{} direct_safe_span_runs={}/{}/max{} preproved_direct_safe_span_runs={}/{}/max{} stops=[{}] register_only={} register_only_runs={}/{} register_only_miss_handlers=[{}] register_only_tls_miss_shapes=[{}] register_only_tbdt_miss_shapes=[{}] direct_safe={} standard_preproved_tail={}/{}/max{} direct_safe_missing_handlers=[{}] direct_safe_tls_missing_shapes=[{}] direct_safe_tls_shape_reasons=[{}] direct_safe_tls_shape_regions=[{}] direct_safe_tls_io=[{}] direct_safe_tbdt_missing_shapes=[{}] direct_safe_tbdt_shape_reasons=[{}] direct_safe_tbdt_shape_regions=[{}] direct_safe_miss_reasons=[{}] direct_safe_miss_regions=[{}] direct_safe_miss_io=[{}] direct_safe_miss_io_offsets=[{}] direct_safe_miss_io_offsets_load=[{}] direct_safe_miss_io_offsets_store=[{}] direct_safe_store_fences=[{}] direct_safe_miss_widths=[{}] quiet_queries={} proven_flushes={}/{} generic_runtime={} generic_sources=no_proof:{},rejected_proof:{},post_dma:{},audio_unsafe:{} post_dma_proof=with:{},without:{} post_dma_dma_effective=[{}] post_dma_dma_aligned=[{}] post_dma_dma_alignment=[{}] post_dma_dma_pending=[{}] post_dma_dma_control=[{}] no_proof_handlers=[{}] no_proof_tls_shapes=[{}] no_proof_tls_shape_regions=[{}] no_proof_tls_io=[{}] no_proof_dma_effective=[{}] no_proof_dma_aligned=[{}] no_proof_dma_alignment=[{}] no_proof_dma_pending=[{}] no_proof_dma_control=[{}] rejected_proof_handlers=[{}] rejected_proof_reasons=[{}] rejected_proof_sources=[{}] exact_runtime={} scheduler_only={} live_reconcile={} live_sources=[{}] decode_cache={}/{} rom_decode_cache={}/{} shared_rom_decode_pages=hit:{},publish:{} block_cache={}/{} rom_block_cache={}/{} block_compile={}/{}/{} rom_block_compile={}/{}/{} tail_cursor={}/{} fallbacks=[{}]",
             runtime_diagnostics.arm7tdmi_performance_counters_enabled,
             runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_lookup_count,
             runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_hit_count,
@@ -2633,6 +2645,11 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             runtime_diagnostics.arm7tdmi_runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_execution_plan_copy_member_count,
             runtime_diagnostics.arm7tdmi_runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_execution_plan_transfer_byte_count,
             runtime_diagnostics.arm7tdmi_runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_execution_plan_source_instruction_count,
+            runtime_diagnostics.arm7tdmi_runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_execution_reject_count,
+            top_named_counter_summary(
+                &runtime_diagnostics.arm7tdmi_runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_execution_reject_reason_counts,
+                4,
+            ),
             runtime_diagnostics.arm7tdmi_runtime_safe_active_block_tail_preproved_runtime_safe_cursor_hit_count,
             runtime_diagnostics.arm7tdmi_runtime_safe_active_block_tail_preproved_runtime_safe_cursor_instruction_count,
             runtime_diagnostics.arm7tdmi_runtime_safe_active_block_tail_preproved_runtime_safe_cursor_max_instruction_count,

@@ -1,0 +1,19 @@
+Session focus:
+- Continued the prepared effect-group execution migration by making serial bulk execution failures visible instead of collapsing them into default no-op outcomes.
+
+Changes:
+- Added explicit serial bulk execution rejection reasons for empty plans, payload member mismatches, missing lowered operands, invalid transfer shapes, missing copy data registers, unsupported noop members, and aggregate byte mismatches.
+- Extended serial bulk outcomes with rejected state and rejection reason accessors.
+- Updated the serial bulk sink to return precise rejection outcomes while keeping completed-plan aggregation unchanged.
+- Added performance counters and headless boot-smoke reporting for serial bulk execution reject counts and per-reason buckets.
+- Added regression coverage for completed serial bulk execution and invalid lowered transfer-shape rejection.
+
+Verification:
+- cargo test -p emulation-gba-machine bulk_memory_group_serial_handoffs
+- cargo test -p emulation-gba-machine serial_handoff
+- cargo test -p app-headless --no-run
+- cargo test --workspace
+
+Next useful work:
+- Start moving the serial bulk sink from "validated accounting" toward actual fill/copy execution against the lowered operands.
+- Split fill/copy payload handling if the shared bulk-memory payload continues to accumulate operation-specific fields.

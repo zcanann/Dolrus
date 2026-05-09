@@ -111,12 +111,14 @@ impl GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload {
     }
 
     pub(crate) const fn has_lowered_operands(self) -> bool {
-        self.access_byte_width != 0
-            && self.transfer_count != 0
-            && self.transfer_byte_count
-                == self
-                    .transfer_count
-                    .saturating_mul(self.access_byte_width as u32)
+        self.access_byte_width != 0 && self.transfer_count != 0
+    }
+
+    pub(crate) const fn has_valid_transfer_shape(self) -> bool {
+        self.transfer_byte_count
+            == self
+                .transfer_count
+                .saturating_mul(self.access_byte_width as u32)
     }
 }
 
