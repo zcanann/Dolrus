@@ -470,7 +470,7 @@ fn static_prepared_register_exit_contract(
     instruction_width: u64,
 ) -> EffectGraphPreparedExitContract {
     if let Some(exit_contract) =
-        static_prepared_thumb_conditional_branch_exit_contract(rom_region, block, instruction_address, execution_mode, op_count, instruction_width)
+        static_prepared_thumb_terminal_branch_exit_contract(rom_region, block, instruction_address, execution_mode, op_count, instruction_width)
     {
         return exit_contract;
     }
@@ -683,14 +683,14 @@ fn static_prepared_memory_effect_exit_contract(
     instruction_width: u64,
 ) -> EffectGraphPreparedExitContract {
     if let Some(exit_contract) =
-        static_prepared_thumb_conditional_branch_exit_contract(rom_region, block, instruction_address, execution_mode, op_count, instruction_width)
+        static_prepared_thumb_terminal_branch_exit_contract(rom_region, block, instruction_address, execution_mode, op_count, instruction_width)
     {
         return exit_contract;
     }
     EffectGraphPreparedExitContract::static_fallthrough(static_prepared_entry_fallthrough_program_counter(instruction_address, execution_mode, op_count))
 }
 
-fn static_prepared_thumb_conditional_branch_exit_contract(
+fn static_prepared_thumb_terminal_branch_exit_contract(
     rom_region: EffectGraphExecutableRegion<'_>,
     block: &emulation_common_effect_graph::EffectGraphBlock,
     instruction_address: u32,
@@ -706,24 +706,36 @@ fn static_prepared_thumb_conditional_branch_exit_contract(
     if block.end_address_exclusive() != expected_fallthrough_address {
         return None;
     }
-    let taken_address = block
+    let opcode_bits = u32::from(thumb_opcode_bits_at_address(rom_region, terminal_instruction_address)?);
+    if let Some(taken_address) = block
         .outgoing_edges()
         .iter()
         .find(|edge| matches!(edge.kind(), EffectGraphEdgeKind::ConditionalBranch))
-        .and_then(|edge| edge.target_address())?;
-    let fallthrough_address = block
+        .and_then(|edge| edge.target_address())
+    {
+        let fallthrough_address = block
+            .outgoing_edges()
+            .iter()
+            .find(|edge| matches!(edge.kind(), EffectGraphEdgeKind::Fallthrough))
+            .and_then(|edge| edge.target_address())?;
+        if fallthrough_address != expected_fallthrough_address {
+            return None;
+        }
+        return Some(EffectGraphPreparedExitContract::conditional_branch(
+            terminal_instruction_address,
+            opcode_bits,
+            fallthrough_address.checked_add(4)?,
+            taken_address.checked_add(4)?,
+        ));
+    }
+    let taken_address = block
         .outgoing_edges()
         .iter()
-        .find(|edge| matches!(edge.kind(), EffectGraphEdgeKind::Fallthrough))
+        .find(|edge| matches!(edge.kind(), EffectGraphEdgeKind::Branch))
         .and_then(|edge| edge.target_address())?;
-    if fallthrough_address != expected_fallthrough_address {
-        return None;
-    }
-    let opcode_bits = u32::from(thumb_opcode_bits_at_address(rom_region, terminal_instruction_address)?);
-    Some(EffectGraphPreparedExitContract::conditional_branch(
+    Some(EffectGraphPreparedExitContract::unconditional_branch(
         terminal_instruction_address,
         opcode_bits,
-        fallthrough_address.checked_add(4)?,
         taken_address.checked_add(4)?,
     ))
 }
@@ -1663,6 +1675,32 @@ mod tests {
         assert_eq!(exit_contract.terminal_instruction_address(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 4);
         assert_eq!(exit_contract.terminal_opcode_bits(), 0xD1FC);
         assert_eq!(exit_contract.fallthrough_program_counter(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 10);
+        assert_eq!(exit_contract.taken_program_counter(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 4);
+    }
+
+    #[test]
+    fn startup_analysis_imports_static_prepared_register_prefix_before_terminal_unconditional_branch() {
+        let mut rom_bytes = vec![0u8; 6];
+        rom_bytes[0..2].copy_from_slice(&0x2101u16.to_le_bytes());
+        rom_bytes[2..4].copy_from_slice(&0x2900u16.to_le_bytes());
+        rom_bytes[4..6].copy_from_slice(&0xE7FCu16.to_le_bytes());
+
+        let analysis = build_runtime_gba_effect_graph_startup_analysis(&rom_bytes, Some(rom_bytes.len()));
+        let imports: Vec<_> = analysis
+            .static_prepared_register_entry_imports()
+            .iter()
+            .copied()
+            .filter(|entry_import| entry_import.execution_mode() == ArmExecutionMode::Thumb)
+            .collect();
+
+        assert_eq!(imports.len(), 1);
+        assert_eq!(imports[0].instruction_address(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS as u32);
+        assert_eq!(imports[0].execution_mode(), ArmExecutionMode::Thumb);
+        assert_eq!(imports[0].op_count(), 2);
+        let exit_contract = imports[0].exit_contract();
+        assert_eq!(exit_contract.kind(), EffectGraphPreparedExitKind::UnconditionalBranch);
+        assert_eq!(exit_contract.terminal_instruction_address(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 4);
+        assert_eq!(exit_contract.terminal_opcode_bits(), 0xE7FC);
         assert_eq!(exit_contract.taken_program_counter(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 4);
     }
 

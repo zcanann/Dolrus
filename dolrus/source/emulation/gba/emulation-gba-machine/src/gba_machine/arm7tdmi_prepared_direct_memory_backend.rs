@@ -365,7 +365,7 @@ impl GbaMachine {
             )));
         }
         let mut executed_instruction_count = u32::from(direct_memory_payload.op_count());
-        let terminal_branch_exit = self.try_execute_prepared_thumb_conditional_branch_exit(
+        let terminal_branch_exit = self.try_execute_prepared_thumb_terminal_branch_exit(
             run_contract,
             exit_contract,
             &mut working_register_file,
@@ -742,7 +742,7 @@ impl GbaMachine {
             )));
         }
         let mut executed_instruction_count = u32::from(direct_memory_payload.op_count());
-        let terminal_branch_exit = self.try_execute_prepared_thumb_conditional_branch_exit(
+        let terminal_branch_exit = self.try_execute_prepared_thumb_terminal_branch_exit(
             run_contract,
             exit_contract,
             &mut working_register_file,

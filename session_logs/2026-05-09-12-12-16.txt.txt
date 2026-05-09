@@ -1,0 +1,21 @@
+Session checkpoint: prepared terminal unconditional Thumb branch exits
+
+Owner direction:
+- Keep moving toward executable ARM effect blocks that do real work instead of paying instruction-by-instruction runtime overhead.
+- Favor long-view architecture over profiling-driven micro-optimizations.
+- Continue expanding prepared execution coverage for common ROM control-flow shapes.
+
+What changed:
+- Added `EffectGraphPreparedExitKind::UnconditionalBranch` and an `EffectGraphPreparedExitContract::unconditional_branch(...)` constructor.
+- Generalized the prepared exit contract from "conditional branch only" to "terminal Thumb branch" where appropriate.
+- Startup analysis now imports static prepared direct-memory/register prefixes that end immediately before terminal Thumb unconditional branches.
+- The shared prepared terminal branch backend now executes both conditional and unconditional Thumb terminal branch exits.
+- Register prepared execution has a regression test proving a two-op prefix plus terminal `b` executes as one prepared run and lands on the taken target.
+
+Verification:
+- `cargo test --workspace` from `dolrus/` passed.
+
+Notes / next useful targets:
+- Add direct-memory-specific coverage for terminal unconditional branch exits, even though the backend is shared.
+- Continue widening terminal exit contracts into the high-frequency simple branch families before trying anything clever.
+- The long-view win remains reducing fallbacks and making prepared spans own their control flow, especially tight ROM loops.

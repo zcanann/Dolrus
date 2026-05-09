@@ -100,7 +100,7 @@ impl GbaMachine {
 
         run_contract.validate_static_exit(self, "prepared static Thumb register payload")?;
         let mut branch_register_file = self.arm7tdmi_register_file.clone();
-        let terminal_branch_exit = self.try_execute_prepared_thumb_conditional_branch_exit(
+        let terminal_branch_exit = self.try_execute_prepared_thumb_terminal_branch_exit(
             run_contract,
             payload.exit_contract(),
             &mut branch_register_file,

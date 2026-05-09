@@ -380,6 +380,49 @@ fn prepared_register_payload_executes_terminal_thumb_conditional_branch_exit() {
 }
 
 #[test]
+fn prepared_register_payload_executes_terminal_thumb_unconditional_branch_exit() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0x2101u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0x2900u16.to_le_bytes());
+    rom_bytes[4..6].copy_from_slice(&0xE7FCu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    machine.import_static_arm7tdmi_prepared_register_entries(&[
+        GbaMachineArm7tdmiPreparedRegisterEntryImport::new_with_exit_contract(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            2,
+            EffectGraphPreparedExitContract::unconditional_branch(u64::from(ENTRY_ADDRESS + 4), 0xE7FC, u64::from(ENTRY_ADDRESS + 4)),
+        ),
+    ]);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let prepared_run_step = machine
+        .execute_prepared_static_register_only_effect_block_entry_run(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 64, 2, ENTRY_ADDRESS + 8)
+        .unwrap()
+        .expect("expected prepared register unconditional branch run to execute");
+
+    assert_eq!(prepared_run_step.executed_instruction_count(), 3);
+    assert_eq!(machine.arm7tdmi_prepared_register_payload_execution_count(), 1);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 1);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        ENTRY_ADDRESS + 4
+    );
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_entry_execution_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 3);
+    assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
+}
+
+#[test]
 fn prepared_register_entry_declines_when_no_payload_was_imported() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     const ARM_MOV_R0_R0_OPCODE: u32 = 0xE1A0_0000;

@@ -25,7 +25,7 @@ pub(super) struct GbaMachinePreparedTerminalBranchExit {
 }
 
 impl GbaMachine {
-    pub(super) fn try_execute_prepared_thumb_conditional_branch_exit(
+    pub(super) fn try_execute_prepared_thumb_terminal_branch_exit(
         &mut self,
         run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
         exit_contract: EffectGraphPreparedExitContract,
@@ -34,7 +34,7 @@ impl GbaMachine {
         timing_surface: GbaMachineArm7tdmiTimingSurface,
         prefix_cycle_count: u32,
     ) -> Result<Option<GbaMachinePreparedTerminalBranchExit>, DolrusError> {
-        if run_contract.execution_mode() != ArmExecutionMode::Thumb || exit_contract.kind() != EffectGraphPreparedExitKind::ConditionalBranch {
+        if run_contract.execution_mode() != ArmExecutionMode::Thumb || !exit_contract.has_dynamic_exit() {
             return Ok(None);
         }
         let terminal_instruction_address = u32::try_from(exit_contract.terminal_instruction_address())
@@ -55,6 +55,9 @@ impl GbaMachine {
         };
         let branch_exit = match branch_outcome {
             ThumbBranchExecutionOutcome::ConditionFailed => {
+                if exit_contract.kind() != EffectGraphPreparedExitKind::ConditionalBranch {
+                    return Ok(None);
+                }
                 advance_program_counter_for_sequential_execution(&mut branch_register_file, ArmExecutionMode::Thumb)?;
                 if branch_register_file.read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)?
                     != u32::try_from(exit_contract.fallthrough_program_counter()).unwrap_or(0)
