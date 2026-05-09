@@ -1,0 +1,24 @@
+Session timestamp: 2026-05-08 17:13:51 America/Los_Angeles.
+
+Focus:
+- Added a CPU-neutral backend-choice classifier for completed prepared-effect group snapshots.
+
+Changes:
+- Added `effect_graph_prepared_effect_group_backend_choice.rs` in `emulation-common-effect-graph`.
+- Added `EffectGraphPreparedEffectGroupBackendChoiceKind`.
+  - Classifies snapshots as no-op, single member, serial ordered chain, parallel candidate region, or mixed dependency region.
+- Added `EffectGraphPreparedEffectGroupBackendChoice`.
+  - Built from `EffectGraphPreparedEffectGroupSnapshot`.
+  - Carries member count, parallel transition count, and ordered transition count.
+  - Exposes `is_parallel_candidate()` for the future thread-pool/SIMD/memcpy backend choice split.
+- Exported the backend-choice types from `emulation-common-effect-graph`.
+- Updated the architecture doc to make backend choice a common planning contract while keeping actual execution backend selection console-local.
+
+Verification:
+- `cargo test -p emulation-common-effect-graph backend_choice`
+- `cargo test -p emulation-common-effect-graph serial_group_snapshot_preserves_member_payload_refs`
+- `cargo test --workspace`
+
+Next:
+- Consume `EffectGraphPreparedEffectGroupBackendChoice` from the GBA finalized-snapshot path and surface choice counts beside `bulk_group_snapshots`.
+- After diagnostics prove useful, start replacing diagnostic-only snapshot finalization with a tiny serial executor handoff.
