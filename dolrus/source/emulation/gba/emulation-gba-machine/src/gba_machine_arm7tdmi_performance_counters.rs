@@ -10,7 +10,7 @@ use emulation_common_effect_graph::{
 };
 use emulation_gba_dma::{GbaDmaChannelId, GbaDmaControl, GbaDmaTransferTiming};
 
-use crate::gba_machine::arm7tdmi_prepared_effect_group_serial_bulk_execution_outcome::GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionOutcome;
+use crate::gba_machine::arm7tdmi_prepared_effect_group_serial_bulk_execution_sink::GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionSink;
 use crate::gba_machine::arm7tdmi_prepared_effect_group_serial_executor::GbaMachineArm7tdmiPreparedEffectGroupSerialExecutor;
 use crate::gba_machine::arm7tdmi_prepared_effect_group_serial_handoff::GbaMachineArm7tdmiPreparedEffectGroupSerialHandoff;
 
@@ -2861,7 +2861,7 @@ impl GbaMachineArm7tdmiPerformanceCounters {
                     .runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_executable_bulk_memory_count
                     .saturating_add(1);
                 if let Some(bulk_execution_plan) = GbaMachineArm7tdmiPreparedEffectGroupSerialExecutor::try_build_bulk_execution_plan(serial_handoff) {
-                    let bulk_execution_outcome = GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionOutcome::completed_from_plan(bulk_execution_plan);
+                    let bulk_execution_outcome = GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionSink::execute_plan(bulk_execution_plan);
                     if !bulk_execution_outcome.is_completed() {
                         return;
                     }

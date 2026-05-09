@@ -1,0 +1,19 @@
+Session: 2026-05-08 19:02:12
+
+Focus:
+- Added a no-op-safe serial bulk execution sink for the staged prepared-effect pipeline.
+
+Changes:
+- Added GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionSink with an explicit execute_plan member loop over staged bulk plan payloads.
+- Moved outcome creation behind a counts-based constructor so the sink, not aggregate shortcuts, produces completed outcomes.
+- Routed performance counters through the sink before recording completed serial bulk execution plan totals.
+- Kept the sink non-mutating for now, but made it validate fill/copy member counts and transfer bytes against the staged plan before reporting completion.
+
+Verification:
+- cargo test -p emulation-gba-machine serial_handoff
+- cargo test -p emulation-gba-machine bulk_memory_group_serial_handoffs_record_completed_group_shape
+- cargo test -p app-headless --no-run
+- cargo test --workspace
+
+Next:
+- Extend bulk-memory payloads with lowered operands so the sink can evolve from accounting to guarded fill/copy execution.

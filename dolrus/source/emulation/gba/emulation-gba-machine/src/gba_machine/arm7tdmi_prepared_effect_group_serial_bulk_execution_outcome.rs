@@ -1,5 +1,3 @@
-use super::arm7tdmi_prepared_effect_group_serial_bulk_execution_plan::GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionPlan;
-
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) enum GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionOutcomeKind {
     #[default]
@@ -18,18 +16,24 @@ pub(crate) struct GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionOutcom
 }
 
 impl GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionOutcome {
-    pub(crate) fn completed_from_plan(plan: GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionPlan) -> Self {
-        if plan.member_count() == 0 {
+    pub(super) fn completed(
+        member_count: u8,
+        fill_member_count: u8,
+        copy_member_count: u8,
+        source_instruction_count: u32,
+        transfer_byte_count: u64,
+    ) -> Self {
+        if member_count == 0 {
             return Self::default();
         }
 
         Self {
             kind: GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionOutcomeKind::Completed,
-            member_count: plan.member_count(),
-            fill_member_count: plan.fill_member_count(),
-            copy_member_count: plan.copy_member_count(),
-            source_instruction_count: plan.source_instruction_count(),
-            transfer_byte_count: plan.payload_transfer_byte_count(),
+            member_count,
+            fill_member_count,
+            copy_member_count,
+            source_instruction_count,
+            transfer_byte_count,
         }
     }
 

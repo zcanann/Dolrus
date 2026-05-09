@@ -84,7 +84,7 @@ mod tests {
         GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload,
     };
     use crate::gba_machine::arm7tdmi_prepared_effect_group_serial_build_plan::GbaMachineArm7tdmiPreparedEffectGroupSerialBuildPlan;
-    use crate::gba_machine::arm7tdmi_prepared_effect_group_serial_bulk_execution_outcome::GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionOutcome;
+    use crate::gba_machine::arm7tdmi_prepared_effect_group_serial_bulk_execution_sink::GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionSink;
     use crate::gba_machine::arm7tdmi_prepared_effect_group_serial_decision::GbaMachineArm7tdmiPreparedEffectGroupSerialDecisionKind;
     use crate::gba_machine::arm7tdmi_prepared_effect_group_serial_handoff::GbaMachineArm7tdmiPreparedEffectGroupSerialHandoff;
     use emulation_common_effect_graph::{
@@ -152,7 +152,7 @@ mod tests {
         let decision = GbaMachineArm7tdmiPreparedEffectGroupSerialExecutor::decide_handoff(handoff);
         let bulk_execution_plan =
             GbaMachineArm7tdmiPreparedEffectGroupSerialExecutor::try_build_bulk_execution_plan(handoff).expect("expected executable bulk memory handoff");
-        let bulk_execution_outcome = GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionOutcome::completed_from_plan(bulk_execution_plan);
+        let bulk_execution_outcome = GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionSink::execute_plan(bulk_execution_plan);
 
         assert_eq!(summary.member_count(), 2);
         assert_eq!(summary.source_instruction_count(), 7);
