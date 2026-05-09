@@ -29,6 +29,7 @@ pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_STORE_FENCE_CLASS_CO
 pub const GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT: usize = 18;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_COUNT: usize = 5;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_RUN_LENGTH_BUCKET_COUNT: usize = 6;
+pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_GROUP_SERIAL_DECISION_KIND_COUNT: usize = 3;
 pub const GBA_MACHINE_ARM7TDMI_REJECTED_PROOF_RUNTIME_FLUSH_REASON_COUNT: usize = 6;
 pub const GBA_MACHINE_ARM7TDMI_REJECTED_PROOF_RUNTIME_FLUSH_SOURCE_COUNT: usize = 8;
 pub const GBA_MACHINE_ARM7TDMI_RUNTIME_BOUNDARY_LIVE_RECONCILE_SOURCE_COUNT: usize = 4;
@@ -1334,6 +1335,7 @@ pub struct GbaMachineArm7tdmiPerformanceCounters {
     runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_noop_payload_member_count: u64,
     runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_unsupported_payload_member_count: u64,
     runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_executable_bulk_memory_count: u64,
+    runtime_safe_active_block_tail_bulk_memory_plan_group_serial_decision_counts: [u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_GROUP_SERIAL_DECISION_KIND_COUNT],
     runtime_safe_active_block_tail_preproved_runtime_safe_cursor_hit_count: u64,
     runtime_safe_active_block_tail_preproved_runtime_safe_cursor_instruction_count: u64,
     runtime_safe_active_block_tail_preproved_runtime_safe_cursor_max_instruction_count: u64,
@@ -1750,6 +1752,12 @@ impl GbaMachineArm7tdmiPerformanceCounters {
 
     pub const fn runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_executable_bulk_memory_count(self) -> u64 {
         self.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_executable_bulk_memory_count
+    }
+
+    pub const fn runtime_safe_active_block_tail_bulk_memory_plan_group_serial_decision_counts(
+        self
+    ) -> [u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_GROUP_SERIAL_DECISION_KIND_COUNT] {
+        self.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_decision_counts
     }
 
     pub const fn runtime_safe_active_block_tail_preproved_runtime_safe_cursor_hit_count(self) -> u64 {
@@ -2779,7 +2787,10 @@ impl GbaMachineArm7tdmiPerformanceCounters {
         serial_handoff: GbaMachineArm7tdmiPreparedEffectGroupSerialHandoff,
     ) {
         if self.enabled && serial_handoff.can_execute_serially() {
-            let dispatch_summary = GbaMachineArm7tdmiPreparedEffectGroupSerialExecutor::summarize_handoff(serial_handoff);
+            let serial_decision = GbaMachineArm7tdmiPreparedEffectGroupSerialExecutor::decide_handoff(serial_handoff);
+            let dispatch_summary = serial_decision.summary();
+            self.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_decision_counts[serial_decision.kind().count_ordinal()] =
+                self.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_decision_counts[serial_decision.kind().count_ordinal()].saturating_add(1);
             let handoff_member_count = u64::from(dispatch_summary.member_count());
             self.record_runtime_safe_active_block_tail_bulk_memory_plan_group_snapshot(serial_handoff.snapshot());
             self.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_count = self
@@ -2815,7 +2826,7 @@ impl GbaMachineArm7tdmiPerformanceCounters {
             self.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_unsupported_payload_member_count = self
                 .runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_unsupported_payload_member_count
                 .saturating_add(u64::from(dispatch_summary.unsupported_payload_member_count()));
-            if dispatch_summary.all_members_are_executable_bulk_memory() {
+            if serial_decision.can_execute_bulk_memory() {
                 self.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_executable_bulk_memory_count = self
                     .runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_executable_bulk_memory_count
                     .saturating_add(1);
@@ -3799,16 +3810,17 @@ mod tests {
         GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ADDRESS_REGION_COUNT, GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_IO_HALFWORD_ADDRESS_COUNT,
         GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT, GBA_MACHINE_ARM7TDMI_EFFECT_FOOTPRINT_COMPOSITION_DECISION_KIND_COUNT,
         GBA_MACHINE_ARM7TDMI_GENERIC_RUNTIME_FLUSH_NO_PROOF_THUMB_BLOCK_PC_SAMPLE_COUNT, GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_GROUP_APPEND_OUTCOME_KIND_COUNT,
-        GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_GROUP_BACKEND_CHOICE_KIND_COUNT, GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_IO_ADDRESS_BUCKET_COUNT,
-        GbaMachineArm7tdmiBulkMemoryPlanGuardFailReason, GbaMachineArm7tdmiDirectSafeMemoryPlanMissAccessWidth,
-        GbaMachineArm7tdmiDirectSafeMemoryPlanMissEffectKind, GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason, GbaMachineArm7tdmiDirectSafeSpanRunStopReason,
-        GbaMachineArm7tdmiPerformanceCounters, GbaMachineArm7tdmiThumbBlockDataTransferShape, GbaMachineArm7tdmiThumbLoadStoreDmaAlignmentBucket,
-        GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket, GbaMachineArm7tdmiThumbLoadStoreDmaPendingBucket, GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket,
-        GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket, GbaMachineArm7tdmiThumbLoadStoreShape, effect_footprint_composition_decision_kind_index,
+        GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_GROUP_BACKEND_CHOICE_KIND_COUNT, GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_GROUP_SERIAL_DECISION_KIND_COUNT,
+        GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_IO_ADDRESS_BUCKET_COUNT, GbaMachineArm7tdmiBulkMemoryPlanGuardFailReason,
+        GbaMachineArm7tdmiDirectSafeMemoryPlanMissAccessWidth, GbaMachineArm7tdmiDirectSafeMemoryPlanMissEffectKind,
+        GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason, GbaMachineArm7tdmiDirectSafeSpanRunStopReason, GbaMachineArm7tdmiPerformanceCounters,
+        GbaMachineArm7tdmiThumbBlockDataTransferShape, GbaMachineArm7tdmiThumbLoadStoreDmaAlignmentBucket, GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket,
+        GbaMachineArm7tdmiThumbLoadStoreDmaPendingBucket, GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket, GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket,
+        GbaMachineArm7tdmiThumbLoadStoreShape, effect_footprint_composition_decision_kind_index,
     };
     use crate::gba_machine::arm7tdmi_prepared_effect_group_serial_handoff::{
         GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload, GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload,
-        GbaMachineArm7tdmiPreparedEffectGroupSerialBuildPlan,
+        GbaMachineArm7tdmiPreparedEffectGroupSerialBuildPlan, GbaMachineArm7tdmiPreparedEffectGroupSerialDecisionKind,
     };
     use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
     use emulation_common_effect_graph::{
@@ -4430,6 +4442,10 @@ mod tests {
             counters.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_executable_bulk_memory_count(),
             0
         );
+        assert_eq!(
+            counters.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_decision_counts(),
+            [0; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_GROUP_SERIAL_DECISION_KIND_COUNT]
+        );
         assert_eq!(counters.runtime_safe_active_block_tail_preproved_direct_safe_cursor_hit_count(), 0);
         assert_eq!(counters.runtime_safe_active_block_tail_preproved_direct_safe_cursor_instruction_count(), 0);
         assert_eq!(counters.runtime_safe_active_block_tail_preproved_direct_safe_cursor_max_instruction_count(), 0);
@@ -4585,6 +4601,11 @@ mod tests {
         );
         assert_eq!(
             counters.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff_executable_bulk_memory_count(),
+            1
+        );
+        assert_eq!(
+            counters.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_decision_counts()
+                [GbaMachineArm7tdmiPreparedEffectGroupSerialDecisionKind::ExecutableBulkMemory.count_ordinal()],
             1
         );
         assert_eq!(counters.runtime_safe_active_block_tail_bulk_memory_plan_group_snapshot_count(), 1);

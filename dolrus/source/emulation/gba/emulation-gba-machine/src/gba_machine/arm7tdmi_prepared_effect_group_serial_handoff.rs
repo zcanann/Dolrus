@@ -52,6 +52,20 @@ pub(crate) struct GbaMachineArm7tdmiPreparedEffectGroupSerialDispatchSummary {
     unsupported_payload_member_count: u8,
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) enum GbaMachineArm7tdmiPreparedEffectGroupSerialDecisionKind {
+    #[default]
+    Noop,
+    ExecutableBulkMemory,
+    UnsupportedPayloads,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) struct GbaMachineArm7tdmiPreparedEffectGroupSerialDecision {
+    kind: GbaMachineArm7tdmiPreparedEffectGroupSerialDecisionKind,
+    summary: GbaMachineArm7tdmiPreparedEffectGroupSerialDispatchSummary,
+}
+
 pub(crate) struct GbaMachineArm7tdmiPreparedEffectGroupSerialExecutor;
 
 impl GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload {
@@ -196,7 +210,46 @@ impl GbaMachineArm7tdmiPreparedEffectGroupSerialDispatchSummary {
     }
 }
 
+impl GbaMachineArm7tdmiPreparedEffectGroupSerialDecisionKind {
+    pub(crate) const fn count_ordinal(self) -> usize {
+        match self {
+            Self::Noop => 0,
+            Self::ExecutableBulkMemory => 1,
+            Self::UnsupportedPayloads => 2,
+        }
+    }
+}
+
+impl GbaMachineArm7tdmiPreparedEffectGroupSerialDecision {
+    pub(crate) const fn from_summary(summary: GbaMachineArm7tdmiPreparedEffectGroupSerialDispatchSummary) -> Self {
+        let kind = if summary.member_count == 0 {
+            GbaMachineArm7tdmiPreparedEffectGroupSerialDecisionKind::Noop
+        } else if summary.all_members_are_executable_bulk_memory() {
+            GbaMachineArm7tdmiPreparedEffectGroupSerialDecisionKind::ExecutableBulkMemory
+        } else {
+            GbaMachineArm7tdmiPreparedEffectGroupSerialDecisionKind::UnsupportedPayloads
+        };
+        Self { kind, summary }
+    }
+
+    pub(crate) const fn kind(self) -> GbaMachineArm7tdmiPreparedEffectGroupSerialDecisionKind {
+        self.kind
+    }
+
+    pub(crate) const fn summary(self) -> GbaMachineArm7tdmiPreparedEffectGroupSerialDispatchSummary {
+        self.summary
+    }
+
+    pub(crate) const fn can_execute_bulk_memory(self) -> bool {
+        matches!(self.kind, GbaMachineArm7tdmiPreparedEffectGroupSerialDecisionKind::ExecutableBulkMemory)
+    }
+}
+
 impl GbaMachineArm7tdmiPreparedEffectGroupSerialExecutor {
+    pub(crate) fn decide_handoff(handoff: GbaMachineArm7tdmiPreparedEffectGroupSerialHandoff) -> GbaMachineArm7tdmiPreparedEffectGroupSerialDecision {
+        GbaMachineArm7tdmiPreparedEffectGroupSerialDecision::from_summary(Self::summarize_handoff(handoff))
+    }
+
     pub(crate) fn summarize_handoff(handoff: GbaMachineArm7tdmiPreparedEffectGroupSerialHandoff) -> GbaMachineArm7tdmiPreparedEffectGroupSerialDispatchSummary {
         if !handoff.can_execute_serially() {
             return GbaMachineArm7tdmiPreparedEffectGroupSerialDispatchSummary::default();
@@ -260,8 +313,8 @@ const fn prepared_group_append_outcome_records_member(append_outcome: EffectGrap
 mod tests {
     use super::{
         GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload, GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload,
-        GbaMachineArm7tdmiPreparedEffectGroupSerialBuildPlan, GbaMachineArm7tdmiPreparedEffectGroupSerialExecutor,
-        GbaMachineArm7tdmiPreparedEffectGroupSerialHandoff,
+        GbaMachineArm7tdmiPreparedEffectGroupSerialBuildPlan, GbaMachineArm7tdmiPreparedEffectGroupSerialDecisionKind,
+        GbaMachineArm7tdmiPreparedEffectGroupSerialExecutor, GbaMachineArm7tdmiPreparedEffectGroupSerialHandoff,
     };
     use emulation_common_effect_graph::{
         EffectGraphEffectFootprint, EffectGraphPreparedEffectGroupBackendChoice, EffectGraphPreparedEffectGroupBackendChoiceKind,
@@ -325,6 +378,7 @@ mod tests {
 
         let handoff = group.serial_handoff();
         let summary = GbaMachineArm7tdmiPreparedEffectGroupSerialExecutor::summarize_handoff(handoff);
+        let decision = GbaMachineArm7tdmiPreparedEffectGroupSerialExecutor::decide_handoff(handoff);
 
         assert_eq!(summary.member_count(), 2);
         assert_eq!(summary.source_instruction_count(), 7);
@@ -336,5 +390,8 @@ mod tests {
         assert_eq!(summary.noop_payload_member_count(), 0);
         assert_eq!(summary.unsupported_payload_member_count(), 0);
         assert!(summary.all_members_are_executable_bulk_memory());
+        assert_eq!(decision.kind(), GbaMachineArm7tdmiPreparedEffectGroupSerialDecisionKind::ExecutableBulkMemory);
+        assert!(decision.can_execute_bulk_memory());
+        assert_eq!(decision.summary(), summary);
     }
 }

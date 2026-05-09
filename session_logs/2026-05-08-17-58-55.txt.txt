@@ -1,0 +1,20 @@
+Session: 2026-05-08 17:58:55
+
+Focus:
+- Continued prepared effect group executor work by separating serial dry-run summaries from explicit executor decisions.
+
+Changes:
+- Added `GbaMachineArm7tdmiPreparedEffectGroupSerialDecision` and decision kinds for noop, executable bulk memory, and unsupported payloads.
+- Updated the serial executor to produce a decision from the handoff summary, keeping the future execution branch separate from diagnostics.
+- Updated GBA performance counters to count serial executor decisions alongside the existing handoff and dispatch-shape totals.
+- Surfaced decision counts in `app-headless` diagnostics as `serial_decisions=[...]`.
+- Extended focused tests to assert the executable-bulk-memory decision and counter bucket.
+
+Verification:
+- `cargo test -p emulation-gba-machine serial_handoff`
+- `cargo test -p emulation-gba-machine bulk_memory_group_serial_handoffs_record_completed_group_shape`
+- `cargo test -p app-headless --no-run`
+- `cargo test --workspace`
+
+Next:
+- Use the decision object to stage a conservative delegated bulk execution experiment, keeping the existing active-tail execution semantics as the source of truth until equivalence is proven.
