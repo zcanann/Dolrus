@@ -1,0 +1,24 @@
+Session: 2026-05-08 20:47:31
+
+Focus:
+- Continue the GBA effect execution structural cleanup by migrating static prepared bulk fill/copy commits onto the same serial bulk executor path used by active-tail prepared bulk commits.
+
+Changes:
+- Routed prepared static bulk fill and copy memory mutations through `execute_prepared_bulk_serial_memory_commit`.
+- Generalized the active-tail serial commit bridge so static callers can use it without recording active-tail bridge counters.
+- Deleted the old dense prepared bulk fill/copy commit helpers and their duplicate vector-lane chunk planner.
+- Removed stale direct-safe surface fields/getters from prepared bulk fill/copy execution structs; preparation now proves a direct-safe surface exists, while the serial executor owns commit-time surface lookup and validation.
+- Updated the guarded bulk plan test to assert the prepared destination address instead of the removed cached surface handle.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_bulk`
+- `cargo test -p emulation-gba-machine static_bulk`
+- `cargo test -p emulation-gba-machine serial_bulk`
+- `cargo test -p emulation-gba-machine guarded_bulk_plan_execution_records_candidate_then_prepared_fill`
+- `cargo test -p app-headless --no-run`
+- `cargo test --workspace`
+
+Result:
+- Static and active-tail prepared bulk memory commits now share the serial bulk executor as the single memory mutation path.
+- The old dense-memory bulk commit vector machinery is gone, reducing duplicate ownership before larger effect-block work.
