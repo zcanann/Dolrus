@@ -1,0 +1,28 @@
+Session: 2026-05-09 14:51:28
+
+Focus:
+- Continued the long-view prepared-effect-block/runtime-window work.
+- Chose the next target from the active performance plan: make prepared static entries consume runtime as a span instead of servicing runtime after each prepared block.
+
+Changes:
+- Added prepared-static runtime batching inside `execute_arm7tdmi_instruction_budget`.
+  - Consecutive prepared static register/block-memory entries now share a `GbaMachineInstructionRuntimeWindow`.
+  - Prepared execution is capped by the current proven quiet-window cycle budget.
+  - Prepared cycles are accumulated, machine active cycles are consumed once, and runtime is serviced once when the prepared chain ends or falls back.
+- Exposed small runtime-window accessors for the current batched cycle count and eventless-cap continuation check.
+- Kept the existing prepared quiet-window reuse behavior and existing fallback semantics.
+
+Validation:
+- cargo test -p emulation-gba-machine step_reuses_eventless_runtime_proof_across_adjacent_prepared_entries -- --nocapture
+- cargo test -p emulation-gba-machine prepared_arm_dense_memory_entry_executes_imported_bulk -- --nocapture
+- cargo test -p emulation-gba-machine active_tail -- --nocapture
+- cargo test --workspace
+
+Result:
+- Workspace tests pass.
+- Prepared static execution now has a first span-level runtime-window consumption path rather than always paying a runtime service after each prepared block.
+
+Next useful targets:
+- Continue moving prepared static entries toward a single `{pc, mode} -> prepared block -> runtime window -> exit` shape.
+- Add a direct metric for prepared-static runtime batch flushes so future smoke KPIs can distinguish prepared block execution quality from old instruction/runtime churn.
+- Inspect whether static prepared block exits can carry enough runtime-window metadata to avoid reopening quiet windows for immediately adjacent prepared entries.

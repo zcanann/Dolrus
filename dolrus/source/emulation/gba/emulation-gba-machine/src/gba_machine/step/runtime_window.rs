@@ -268,6 +268,14 @@ impl<'window> GbaMachineInstructionRuntimeWindow<'window> {
         *self.batched_cycle_count != 0
     }
 
+    pub(super) fn batched_cycle_count(&self) -> u32 {
+        *self.batched_cycle_count
+    }
+
+    pub(super) fn quiet_window_is_eventless_cap_with_remaining_cycles(&self) -> bool {
+        self.quiet_window.is_eventless_cap_with_remaining_cycles()
+    }
+
     pub(super) fn open_quiet_window(
         &mut self,
         machine: &mut GbaMachine,
