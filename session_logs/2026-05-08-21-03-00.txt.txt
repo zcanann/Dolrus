@@ -1,0 +1,18 @@
+Session: 2026-05-08 21:03:00
+
+Focus:
+- Remove a misleading naming trap around active-tail prepared bulk serial groups.
+
+Changes:
+- Renamed the active-tail prepared bulk group builder/finalizer to make it clear the current grouped handoff is diagnostic-only.
+- Added a short code comment explaining that active-tail prepared bulk members have already committed individually, so the grouped validation path must not become a second commit path until timing/PC accounting executes the group before member-level mutation.
+- Updated the architecture doc to call this out explicitly.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_bulk`
+- `cargo test -p emulation-gba-machine serial_bulk`
+- `cargo test --workspace`
+
+Result:
+- No behavior change intended. The code now makes the current grouped serial bulk path less likely to be mistaken for a ready-to-commit multi-member executor.

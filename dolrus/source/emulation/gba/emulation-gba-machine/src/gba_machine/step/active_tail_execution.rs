@@ -35,7 +35,7 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
     let initial_effect_block_runs = machine.executable_effect_block_runs_for_active_tail_cursor(active_block_tail_cursor);
     let mut pending_effect_block_runs = Some(initial_effect_block_runs);
     let mut register_only_run_setup_is_trusted = initial_effect_block_runs.register_tape().is_some();
-    let mut prepared_bulk_memory_group_plan = GbaMachineArm7tdmiPreparedEffectGroupSerialBuildPlan::default();
+    let mut prepared_bulk_memory_group_diagnostic_plan = GbaMachineArm7tdmiPreparedEffectGroupSerialBuildPlan::default();
     if initial_effect_block_runs.runtime_safe_op_count() != 0 {
         remaining_op_count = remaining_op_count.min(initial_effect_block_runs.runtime_safe_op_count());
     }
@@ -213,7 +213,7 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
         };
         if let Some(runtime_safe_tail_run_step) = runtime_safe_tail_run_step {
             if executed_prepared_bulk_memory_plan_footprints.is_noop() {
-                finalize_prepared_bulk_memory_group_plan(machine, &mut prepared_bulk_memory_group_plan);
+                finalize_prepared_bulk_memory_group_diagnostic_plan(machine, &mut prepared_bulk_memory_group_diagnostic_plan);
             } else {
                 let prepared_bulk_group_member_payload_ref = EffectGraphPreparedEffectGroupMemberPayloadRef::bulk_memory(
                     u64::from(active_block_tail_cursor.instruction_address()),
@@ -221,7 +221,7 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
                         .executed_instruction_count()
                         .min(u32::from(u16::MAX)) as u16,
                 );
-                let append_outcome = prepared_bulk_memory_group_plan.append_serial_member(
+                let append_outcome = prepared_bulk_memory_group_diagnostic_plan.append_serial_member(
                     prepared_bulk_group_member_payload_ref,
                     executed_prepared_bulk_memory_payload,
                     &executed_prepared_bulk_memory_plan_footprints.footprints(),
@@ -230,8 +230,8 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
                     .arm7tdmi_performance_counters
                     .record_runtime_safe_active_block_tail_bulk_memory_plan_group_append_outcome(append_outcome);
                 if append_outcome.is_rejected() {
-                    finalize_prepared_bulk_memory_group_plan(machine, &mut prepared_bulk_memory_group_plan);
-                    let restart_outcome = prepared_bulk_memory_group_plan.append_serial_member(
+                    finalize_prepared_bulk_memory_group_diagnostic_plan(machine, &mut prepared_bulk_memory_group_diagnostic_plan);
+                    let restart_outcome = prepared_bulk_memory_group_diagnostic_plan.append_serial_member(
                         prepared_bulk_group_member_payload_ref,
                         executed_prepared_bulk_memory_payload,
                         &executed_prepared_bulk_memory_plan_footprints.footprints(),
@@ -462,7 +462,7 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
             continue;
         }
 
-        finalize_prepared_bulk_memory_group_plan(machine, &mut prepared_bulk_memory_group_plan);
+        finalize_prepared_bulk_memory_group_diagnostic_plan(machine, &mut prepared_bulk_memory_group_diagnostic_plan);
         let runtime_safe_tail_step_used_direct_safe_memory_plan = active_block_tail_cursor.memory_plan_kind() != GbaMachineArm7tdmiBlockMemoryPlanKind::None;
         let runtime_safe_tail_step = if runtime_safe_tail_step_used_direct_safe_memory_plan {
             active_executable_span_candidate.observe_direct_safe_cursor(machine, active_block_tail_cursor)?;
@@ -697,11 +697,13 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
     }
 }
 
-fn finalize_prepared_bulk_memory_group_plan(
+fn finalize_prepared_bulk_memory_group_diagnostic_plan(
     machine: &mut GbaMachine,
-    prepared_bulk_memory_group_plan: &mut GbaMachineArm7tdmiPreparedEffectGroupSerialBuildPlan,
+    prepared_bulk_memory_group_diagnostic_plan: &mut GbaMachineArm7tdmiPreparedEffectGroupSerialBuildPlan,
 ) {
-    let serial_handoff = prepared_bulk_memory_group_plan.serial_handoff();
+    // The active-tail prepared bulk members have already committed individually.
+    // This grouped handoff is diagnostic-only until timing/PC accounting can execute the whole group in one prepared-owned pass.
+    let serial_handoff = prepared_bulk_memory_group_diagnostic_plan.serial_handoff();
     if let Some(serial_bulk_memory_plan) = GbaMachineArm7tdmiPreparedEffectGroupSerialExecutor::try_build_bulk_execution_plan(serial_handoff) {
         if let Ok(serial_bulk_memory_commit_validation_outcome) = machine.execute_prepared_effect_group_serial_bulk_memory_plan(serial_bulk_memory_plan, false)
         {
@@ -717,7 +719,7 @@ fn finalize_prepared_bulk_memory_group_plan(
     machine
         .arm7tdmi_performance_counters
         .record_runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff(serial_handoff);
-    prepared_bulk_memory_group_plan.reset();
+    prepared_bulk_memory_group_diagnostic_plan.reset();
 }
 
 fn execute_active_tail_effect_block_run(
