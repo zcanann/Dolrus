@@ -1,0 +1,21 @@
+Session: 2026-05-08 17:32:53
+
+Focus:
+- Continued the prepared effect group executor boundary by adding a conservative serial dispatch walk over handoff member payload refs.
+
+Changes:
+- Added `GbaMachineArm7tdmiPreparedEffectGroupSerialDispatchSummary` and `GbaMachineArm7tdmiPreparedEffectGroupSerialExecutor`.
+- The serial executor now walks each handoff member in order, classifying payload refs as bulk memory, noop payload, or unsupported payload and summing source instruction counts.
+- Updated GBA performance counters to record serial dispatch payload composition and source instruction totals.
+- Extended `app-headless` diagnostics with `serial_dispatch=bulk:{},noop:{},unsupported:{},source_instr:{}` next to the prepared group handoff stats.
+- Updated tests to verify member walking, payload classification, and counter recording through the serial handoff path.
+
+Verification:
+- `cargo test -p emulation-gba-machine serial_handoff`
+- `cargo test -p emulation-gba-machine bulk_memory_group_serial_handoffs_record_completed_group_shape`
+- `cargo test -p app-headless --no-run`
+- `cargo test --workspace`
+
+Next:
+- Replace opaque payload refs with enough GBA-local executable payload handles for the serial executor to delegate bulk-memory members to existing prepared bulk-memory execution without re-decoding.
+- Keep unsupported payload counters visible so direct/block/register payload migrations show up as the executor surface expands.
