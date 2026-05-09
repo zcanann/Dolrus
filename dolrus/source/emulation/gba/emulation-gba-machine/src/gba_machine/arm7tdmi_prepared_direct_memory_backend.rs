@@ -404,6 +404,7 @@ impl GbaMachine {
         &mut self,
         run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
         memory_effect_layout: EffectGraphMemoryEffectLayout,
+        exit_contract: EffectGraphPreparedExitContract,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
         if self.execution_diagnostics_enabled()
             || run_contract.max_cycle_count() == 0
@@ -530,16 +531,47 @@ impl GbaMachine {
                 .store_direct_safe_value(store_surface, access_width, stored_value)?;
         }
         advance_program_counter_for_sequential_execution(&mut self.arm7tdmi_register_file, run_contract.execution_mode())?;
-        self.arm7tdmi_game_pak_prefetch_state = timing_outcome.game_pak_prefetch_state();
+        let mut game_pak_prefetch_state = timing_outcome.game_pak_prefetch_state();
         self.arm7tdmi_next_instruction_fetch_is_sequential = true;
         self.arm7tdmi_sequential_fetch_queue
             .advance_after_sequential_execution(&mut self.memory_map, run_contract.execution_mode(), run_contract.instruction_address());
 
         run_contract.validate_static_exit(self, "prepared direct-memory")?;
+        let mut total_cycle_count = timing_outcome.total_cycle_count();
+        let mut executed_instruction_count = 1u32;
+        let mut branch_register_file = self.arm7tdmi_register_file.clone();
+        let terminal_branch_exit = match run_contract.execution_mode() {
+            ArmExecutionMode::Arm => self.try_execute_prepared_arm_terminal_branch_exit(
+                run_contract,
+                exit_contract,
+                &mut branch_register_file,
+                game_pak_prefetch_state,
+                timing_surface,
+                total_cycle_count,
+            )?,
+            ArmExecutionMode::Thumb => self.try_execute_prepared_thumb_terminal_branch_exit(
+                run_contract,
+                exit_contract,
+                &mut branch_register_file,
+                game_pak_prefetch_state,
+                timing_surface,
+                total_cycle_count,
+            )?,
+        };
+        if let Some(terminal_branch_exit) = terminal_branch_exit {
+            total_cycle_count = total_cycle_count
+                .checked_add(terminal_branch_exit.cycle_count)
+                .ok_or_else(|| DolrusError::new("gba machine prepared direct-memory terminal branch cycle count overflowed"))?;
+            self.arm7tdmi_register_file = branch_register_file;
+            game_pak_prefetch_state = terminal_branch_exit.game_pak_prefetch_state;
+            executed_instruction_count = executed_instruction_count.saturating_add(1);
+            self.apply_prepared_terminal_branch_queue_action(terminal_branch_exit.queue_action)?;
+        }
+        self.arm7tdmi_game_pak_prefetch_state = game_pak_prefetch_state;
 
         self.arm7tdmi_performance_counters
-            .record_prepared_effect_block_entry_execution_with_class(1, GbaMachineArm7tdmiPreparedEffectBlockEntryClass::DirectMemory);
-        Ok(Some(run_contract.run_step(timing_outcome.total_cycle_count(), 1)))
+            .record_prepared_effect_block_entry_execution_with_class(executed_instruction_count, GbaMachineArm7tdmiPreparedEffectBlockEntryClass::DirectMemory);
+        Ok(Some(run_contract.run_step(total_cycle_count, executed_instruction_count)))
     }
 
     fn try_execute_prepared_static_opcode_direct_memory_effect_block_entry_run(

@@ -91,9 +91,11 @@ impl GbaMachine {
             {
                 return Ok(Some(prepared_run_step));
             }
-            if let Some(prepared_run_step) =
-                self.try_execute_prepared_static_direct_memory_layout_effect_block_entry_run(run_contract, prepared_memory_payload.memory_effect_layout())?
-            {
+            if let Some(prepared_run_step) = self.try_execute_prepared_static_direct_memory_layout_effect_block_entry_run(
+                run_contract,
+                prepared_memory_payload.memory_effect_layout(),
+                prepared_memory_payload.exit_contract(),
+            )? {
                 return Ok(Some(prepared_run_step));
             }
             if let Some(prepared_run_step) = self.try_execute_prepared_static_composed_direct_memory_layout_effect_block_entry_run(

@@ -1,0 +1,20 @@
+Session checkpoint: ARM terminal branch exits for prepared direct-memory blocks
+
+Owner direction:
+- Keep expanding executable effect blocks with simple, real program shapes.
+- Prefer prepared execution owning control flow over falling back to instruction-by-instruction execution.
+
+What changed:
+- Startup analysis now builds terminal branch exit contracts for ARM direct-memory prefixes as well as Thumb.
+- Prepared terminal branch execution now supports ARM branch and conditional branch opcodes, rejecting link/exchange forms for this path.
+- The one-op prepared direct-memory layout runner now consumes exit contracts and can execute the terminal branch as part of the prepared run.
+- Sequential terminal-branch queue handling now carries the execution mode instead of assuming Thumb.
+- Added machine coverage for ARM direct-memory plus terminal unconditional branch and terminal conditional branch.
+- Added startup-analysis coverage for ARM direct-memory prefixes before terminal unconditional and conditional branches.
+
+Verification:
+- `cargo test --workspace` from `dolrus/` passed.
+
+Next useful targets:
+- Extend this from one-op direct-memory layouts to longer ARM direct-memory/register-prefix runs, so more loop bodies stay prepared.
+- Add ARM store variants and condition-failed ARM branch coverage if the next run wants to harden the edge cases before widening.
