@@ -44,7 +44,6 @@ mod arm7tdmi_prepared_effect_entry_backend;
 pub(crate) mod arm7tdmi_prepared_effect_group_payload;
 mod arm7tdmi_prepared_effect_group_serial_bulk_commit_bridge;
 mod arm7tdmi_prepared_effect_group_serial_bulk_memory_commit;
-mod arm7tdmi_prepared_effect_instruction_filter;
 mod arm7tdmi_prepared_register_backend;
 mod arm7tdmi_prepared_static_entry_contract;
 mod arm7tdmi_prepared_terminal_branch_backend;

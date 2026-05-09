@@ -11,17 +11,14 @@ use emulation_gba_memory::GbaMemoryMapDirectSafeLoadSurface;
 
 use super::GbaMachine;
 use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
-use super::arm7tdmi_decode_cache::CachedDecodedInstruction;
 use super::arm7tdmi_effect_block::{GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload, GbaMachineArm7tdmiPreparedRegisterEffectOp};
 use super::arm7tdmi_instruction_addressing::advance_program_counter_for_sequential_execution;
-use super::arm7tdmi_prepared_effect_instruction_filter::prepared_static_block_memory_decoded_instruction_is_supported;
 use super::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticEntryContract;
 use super::arm7tdmi_timing::{
     GbaMachineArm7tdmiAccessRegion, GbaMachineArm7tdmiFetchKind, GbaMachineArm7tdmiInstructionFetchTimingPlan,
     direct_safe_load_materialized_instruction_timing_outcome, direct_safe_store_materialized_instruction_timing_outcome,
     register_only_materialized_instruction_timing_outcome,
 };
-use crate::gba_machine_arm7tdmi_instruction_step::GbaMachineArm7tdmiInstructionStep;
 use crate::gba_machine_arm7tdmi_performance_counters::GbaMachineArm7tdmiPreparedEffectBlockEntryClass;
 
 const fn prepared_direct_memory_load_surface_is_runtime_quiet(load_surface: GbaMemoryMapDirectSafeLoadSurface) -> bool {
@@ -130,111 +127,6 @@ fn prepared_arm_single_direct_memory_opcode(opcode_bits: u32) -> Option<Prepared
             })
         }
         _ => None,
-    }
-}
-
-impl GbaMachine {
-    pub(in crate::gba_machine) fn try_execute_prepared_static_direct_memory_effect_block_entry_run(
-        &mut self,
-        run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
-    ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
-        if self.execution_diagnostics_enabled() {
-            return Ok(None);
-        }
-        if !run_contract.validate_current_execution(self)? {
-            return Ok(None);
-        }
-
-        let mut total_cycle_count = 0u32;
-        let mut executed_instruction_count = 0u32;
-        for op_index in 0..run_contract.op_count() {
-            let standard_execution_source = run_contract.source_for_op_index(op_index)?;
-            let expected_instruction_address = standard_execution_source.instruction_address();
-            let Some(cached_decoded_instruction) = self.peek_cached_arm7tdmi_decoded_instruction_for_standard_execution_source(standard_execution_source)?
-            else {
-                break;
-            };
-            if !prepared_static_block_memory_decoded_instruction_is_supported(cached_decoded_instruction) {
-                break;
-            }
-
-            let instruction_fetch_timing_plan = run_contract.instruction_fetch_timing_plan_for_op_index(op_index)?;
-            let Some(instruction_step) = self.try_execute_prepared_static_direct_memory_instruction(
-                cached_decoded_instruction,
-                expected_instruction_address,
-                instruction_fetch_timing_plan,
-                run_contract.execution_mode(),
-            )?
-            else {
-                break;
-            };
-            if instruction_step.writes_program_counter() {
-                executed_instruction_count = executed_instruction_count.saturating_add(1);
-                total_cycle_count = total_cycle_count.saturating_add(instruction_step.cycle_count());
-                self.arm7tdmi_performance_counters
-                    .record_prepared_effect_block_entry_execution_with_class(
-                        executed_instruction_count,
-                        GbaMachineArm7tdmiPreparedEffectBlockEntryClass::DirectMemory,
-                    );
-                return Ok(Some(run_contract.run_step(total_cycle_count, executed_instruction_count)));
-            }
-            total_cycle_count = total_cycle_count
-                .checked_add(instruction_step.cycle_count())
-                .ok_or_else(|| DolrusError::new("gba machine prepared static direct-memory effect block cycle count overflowed"))?;
-            executed_instruction_count = executed_instruction_count.saturating_add(1);
-        }
-
-        if executed_instruction_count == 0 {
-            return Ok(None);
-        }
-        if executed_instruction_count == u32::from(run_contract.op_count()) {
-            run_contract.validate_static_exit(self, "prepared static direct-memory effect block")?;
-        }
-
-        self.arm7tdmi_performance_counters
-            .record_prepared_effect_block_entry_execution_with_class(executed_instruction_count, GbaMachineArm7tdmiPreparedEffectBlockEntryClass::DirectMemory);
-        Ok(Some(run_contract.run_step(total_cycle_count, executed_instruction_count)))
-    }
-
-    fn try_execute_prepared_static_direct_memory_instruction(
-        &mut self,
-        cached_decoded_instruction: CachedDecodedInstruction,
-        instruction_address: u32,
-        instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
-        execution_mode: ArmExecutionMode,
-    ) -> Result<Option<GbaMachineArm7tdmiInstructionStep>, DolrusError> {
-        if let Some(instruction_step) = self.execute_condition_failed_arm_memory_plan_from_cached_instruction(
-            cached_decoded_instruction,
-            instruction_address,
-            instruction_fetch_timing_plan,
-            execution_mode,
-        )? {
-            self.arm7tdmi_performance_counters
-                .record_direct_safe_memory_plan_instruction();
-            return Ok(Some(instruction_step));
-        }
-        if let Some(instruction_step) = self.execute_direct_safe_arm7tdmi_memory_plan_from_standard_cached_instruction(
-            cached_decoded_instruction,
-            instruction_address,
-            instruction_fetch_timing_plan,
-            execution_mode,
-        )? {
-            return Ok(Some(instruction_step));
-        }
-        if let Some(instruction_step) = self.execute_direct_safe_arm_block_transfer_from_standard_cached_instruction(
-            cached_decoded_instruction,
-            instruction_address,
-            instruction_fetch_timing_plan,
-            execution_mode,
-        )? {
-            return Ok(Some(instruction_step));
-        }
-        self.execute_direct_safe_thumb_block_transfer_from_standard_cached_instruction(
-            cached_decoded_instruction,
-            instruction_address,
-            instruction_fetch_timing_plan,
-            execution_mode,
-        )
     }
 }
 

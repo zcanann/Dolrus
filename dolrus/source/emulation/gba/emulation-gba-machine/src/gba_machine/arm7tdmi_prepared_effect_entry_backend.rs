@@ -114,11 +114,6 @@ impl GbaMachine {
             if let Some(prepared_run_step) = self.try_execute_prepared_static_bulk_memory_effect_block_entry_run(run_contract)? {
                 return Ok(Some(prepared_run_step));
             }
-            if memory_entry_kind != GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory
-                && let Some(prepared_run_step) = self.try_execute_prepared_static_direct_memory_effect_block_entry_run(run_contract)?
-            {
-                return Ok(Some(prepared_run_step));
-            }
         }
 
         self.arm7tdmi_performance_counters

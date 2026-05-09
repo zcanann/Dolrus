@@ -1,0 +1,27 @@
+Session: fix Brother Bear/Lion King prepared static runtime-window failure
+
+User report:
+- `2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba` produced a live session failure after running for a bit.
+- Runtime failure report: `session_logs/runtime_failures/gba-session-failure-1778365438990.txt`.
+- Failure text: `gba machine prepared static effect block exceeded its runtime window budget`.
+
+What changed:
+- Made prepared register payload execution transactional.
+  - Register effects now apply to a cloned ARM register file first.
+  - The executor proves cycle budget and static exit before committing register state.
+  - A too-small prepared run now declines cleanly instead of mutating state and then tripping the runtime-window check.
+- Removed the stale prepared static direct-memory fallback that executed cached instructions one-by-one.
+  - This fallback could not prove the whole prepared run fit its runtime window before mutating CPU/memory state.
+  - Prepared memory entries now stay on the bounded layout/payload backends or fall back to normal execution.
+- Updated the block-memory source test to use an explicit bounded block-memory layout instead of relying on the deleted fallback.
+- Added a regression test for the too-small prepared register budget case.
+
+Validation:
+- `cargo run -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 30 --step-collection performance-counters --stop-after-worker-errors 1 --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-2-games-brother-bear-lion-king-runtime-window-fixed2-2026-05-09.json"` passed with `VisibleProgress`.
+- `cargo run -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 30 --step-collection live --stop-after-worker-errors 1 --json-out "C:\Projects\Dolrus\captures\gba-boot-smoke-2-games-brother-bear-lion-king-runtime-window-live-fixed-2026-05-09.json"` passed with `VisibleProgress`.
+- `cargo test --workspace` passed from `dolrus/`.
+
+Notes:
+- This intentionally favors the long-term architecture over preserving an old prepared-looking path that was really a mini interpreter loop.
+- Current KPI from the fixed performance smoke is still not good enough for the broader vision: prepared payload remains classified as noise, with `prepared_instr_share=19.09%`, `prepared_payload=78.93B/s`, and `runtime_quiet_queries/frame=15987.98`.
+- Next high-value target remains reducing runtime quiet-window query tax and turning block-memory candidates into larger real payloads rather than many tiny prepared entries.

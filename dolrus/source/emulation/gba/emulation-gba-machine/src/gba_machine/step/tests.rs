@@ -274,6 +274,47 @@ fn prepared_register_payload_executes_single_thumb_data_processing_operation() {
 }
 
 #[test]
+fn prepared_register_payload_declines_without_mutating_when_cycle_budget_is_too_small() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0x21ABu16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    machine.import_static_arm7tdmi_prepared_register_entries(&[GbaMachineArm7tdmiPreparedRegisterEntryImport::new(
+        ENTRY_ADDRESS,
+        ArmExecutionMode::Thumb,
+        1,
+    )]);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    let initial_r1 = machine.arm7tdmi_register_file().read_register(1).unwrap();
+    let initial_pc = machine
+        .arm7tdmi_register_file()
+        .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+        .unwrap();
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let prepared_run_step = machine
+        .execute_prepared_static_register_only_effect_block_entry_run(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 1, 1, ENTRY_ADDRESS + 6)
+        .unwrap();
+
+    assert!(prepared_run_step.is_none());
+    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), initial_r1);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        initial_pc
+    );
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_entry_execution_count(), 0);
+    assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 1);
+}
+
+#[test]
 fn prepared_register_payload_executes_multi_op_thumb_data_processing_block() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
@@ -613,11 +654,15 @@ fn prepared_block_memory_entry_source_executes_and_advances_pc() {
     let mut machine = GbaMachine::new().unwrap();
     machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
     machine.set_execution_diagnostics_enabled(false);
-    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new(
-        ENTRY_ADDRESS,
-        ArmExecutionMode::Thumb,
-        1,
-    )]);
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
+            1,
+            EffectGraphMemoryEffectLayout::block_memory_with_kind(EffectGraphMemoryEffectKind::BlockWrite, 3, (1u16 << 1) | (1u16 << 2), 1 | (2 << 4), 4, 2),
+        ),
+    ]);
     initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
     machine
         .with_arm7tdmi_register_file_mut(|register_file| {
