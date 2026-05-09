@@ -12,6 +12,7 @@ use super::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedSt
 use super::arm7tdmi_timing::{
     GbaMachineArm7tdmiFetchKind, direct_safe_load_materialized_instruction_timing_outcome, direct_safe_store_materialized_instruction_timing_outcome,
 };
+use crate::gba_machine_arm7tdmi_performance_counters::GbaMachineArm7tdmiPreparedEffectBlockEntryClass;
 
 impl GbaMachine {
     pub(in crate::gba_machine) fn try_execute_prepared_static_bulk_memory_effect_block_entry_run(
@@ -137,7 +138,7 @@ impl GbaMachine {
         run_contract.validate_static_exit(self, "prepared static bulk fill")?;
 
         self.arm7tdmi_performance_counters
-            .record_prepared_effect_block_entry_execution(executed_instruction_count);
+            .record_prepared_effect_block_entry_execution_with_class(executed_instruction_count, GbaMachineArm7tdmiPreparedEffectBlockEntryClass::BulkFill);
         self.arm7tdmi_performance_counters
             .record_prepared_effect_block_payload_fill_execution(prepared_fill.transfer_byte_count());
         Ok(Some(run_contract.run_step(total_cycle_count, executed_instruction_count)))
@@ -270,7 +271,7 @@ impl GbaMachine {
         run_contract.validate_static_exit(self, "prepared static bulk copy")?;
 
         self.arm7tdmi_performance_counters
-            .record_prepared_effect_block_entry_execution(executed_instruction_count);
+            .record_prepared_effect_block_entry_execution_with_class(executed_instruction_count, GbaMachineArm7tdmiPreparedEffectBlockEntryClass::BulkCopy);
         self.arm7tdmi_performance_counters
             .record_prepared_effect_block_payload_copy_execution(prepared_copy.transfer_byte_count());
         Ok(Some(run_contract.run_step(total_cycle_count, executed_instruction_count)))

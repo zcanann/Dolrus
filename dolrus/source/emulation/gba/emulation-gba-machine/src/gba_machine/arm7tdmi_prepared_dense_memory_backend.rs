@@ -8,6 +8,7 @@ use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
 use super::arm7tdmi_instruction_addressing::advance_program_counter_for_sequential_execution;
 use super::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticEntryContract;
 use super::arm7tdmi_timing::{GbaMachineArm7tdmiFetchKind, direct_safe_store_materialized_instruction_timing_outcome};
+use crate::gba_machine_arm7tdmi_performance_counters::GbaMachineArm7tdmiPreparedEffectBlockEntryClass;
 
 impl GbaMachine {
     pub(in crate::gba_machine) fn try_execute_prepared_static_table_init_effect_block_entry_run(
@@ -146,7 +147,7 @@ impl GbaMachine {
         let executed_instruction_count = memory_effect_layout.transfer_count();
         let transfer_byte_count = u64::from(executed_instruction_count).saturating_mul(u64::from(access_byte_width));
         self.arm7tdmi_performance_counters
-            .record_prepared_effect_block_entry_execution(executed_instruction_count);
+            .record_prepared_effect_block_entry_execution_with_class(executed_instruction_count, GbaMachineArm7tdmiPreparedEffectBlockEntryClass::TableInit);
         self.arm7tdmi_performance_counters
             .record_prepared_effect_block_payload_table_init_execution(transfer_byte_count);
         Ok(Some(run_contract.run_step(total_cycle_count, executed_instruction_count)))

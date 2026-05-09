@@ -6,7 +6,7 @@ use super::arm7tdmi_prepared_effect_instruction_filter::{
     prepared_static_block_memory_decoded_instruction_is_supported, prepared_static_register_only_decoded_instruction_is_supported,
 };
 use super::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticEntryContract;
-use crate::gba_machine_arm7tdmi_performance_counters::GbaMachineArm7tdmiPreparedEffectBlockFallbackReason;
+use crate::gba_machine_arm7tdmi_performance_counters::{GbaMachineArm7tdmiPreparedEffectBlockEntryClass, GbaMachineArm7tdmiPreparedEffectBlockFallbackReason};
 
 impl GbaMachine {
     pub(in crate::gba_machine) fn try_execute_prepared_static_register_cached_fallback_entry_run(
@@ -25,7 +25,10 @@ impl GbaMachine {
                     return Ok(None);
                 }
                 self.arm7tdmi_performance_counters
-                    .record_prepared_effect_block_entry_execution(executed_instruction_count);
+                    .record_prepared_effect_block_entry_execution_with_class(
+                        executed_instruction_count,
+                        GbaMachineArm7tdmiPreparedEffectBlockEntryClass::CachedFallback,
+                    );
                 return Ok(Some(run_contract.run_step(total_cycle_count, executed_instruction_count)));
             }
 
@@ -37,7 +40,10 @@ impl GbaMachine {
                     return Ok(None);
                 }
                 self.arm7tdmi_performance_counters
-                    .record_prepared_effect_block_entry_execution(executed_instruction_count);
+                    .record_prepared_effect_block_entry_execution_with_class(
+                        executed_instruction_count,
+                        GbaMachineArm7tdmiPreparedEffectBlockEntryClass::CachedFallback,
+                    );
                 return Ok(Some(run_contract.run_step(total_cycle_count, executed_instruction_count)));
             }
 
@@ -47,7 +53,10 @@ impl GbaMachine {
             )?;
             if instruction_step.writes_program_counter() {
                 self.arm7tdmi_performance_counters
-                    .record_prepared_effect_block_entry_execution(executed_instruction_count.saturating_add(1));
+                    .record_prepared_effect_block_entry_execution_with_class(
+                        executed_instruction_count.saturating_add(1),
+                        GbaMachineArm7tdmiPreparedEffectBlockEntryClass::CachedFallback,
+                    );
                 return Ok(Some(run_contract.run_step(
                     total_cycle_count.saturating_add(instruction_step.cycle_count()),
                     executed_instruction_count.saturating_add(1),
@@ -64,7 +73,10 @@ impl GbaMachine {
         }
 
         self.arm7tdmi_performance_counters
-            .record_prepared_effect_block_entry_execution(executed_instruction_count);
+            .record_prepared_effect_block_entry_execution_with_class(
+                executed_instruction_count,
+                GbaMachineArm7tdmiPreparedEffectBlockEntryClass::CachedFallback,
+            );
         Ok(Some(run_contract.run_step(total_cycle_count, executed_instruction_count)))
     }
 
@@ -84,7 +96,10 @@ impl GbaMachine {
                     return Ok(None);
                 }
                 self.arm7tdmi_performance_counters
-                    .record_prepared_effect_block_entry_execution(executed_instruction_count);
+                    .record_prepared_effect_block_entry_execution_with_class(
+                        executed_instruction_count,
+                        GbaMachineArm7tdmiPreparedEffectBlockEntryClass::CachedFallback,
+                    );
                 return Ok(Some(run_contract.run_step(total_cycle_count, executed_instruction_count)));
             }
 
@@ -96,7 +111,10 @@ impl GbaMachine {
                     return Ok(None);
                 }
                 self.arm7tdmi_performance_counters
-                    .record_prepared_effect_block_entry_execution(executed_instruction_count);
+                    .record_prepared_effect_block_entry_execution_with_class(
+                        executed_instruction_count,
+                        GbaMachineArm7tdmiPreparedEffectBlockEntryClass::CachedFallback,
+                    );
                 return Ok(Some(run_contract.run_step(total_cycle_count, executed_instruction_count)));
             };
             if !prepared_static_block_memory_decoded_instruction_is_supported(cached_decoded_instruction) {
@@ -106,7 +124,10 @@ impl GbaMachine {
                     return Ok(None);
                 }
                 self.arm7tdmi_performance_counters
-                    .record_prepared_effect_block_entry_execution(executed_instruction_count);
+                    .record_prepared_effect_block_entry_execution_with_class(
+                        executed_instruction_count,
+                        GbaMachineArm7tdmiPreparedEffectBlockEntryClass::CachedFallback,
+                    );
                 return Ok(Some(run_contract.run_step(total_cycle_count, executed_instruction_count)));
             }
 
@@ -116,7 +137,10 @@ impl GbaMachine {
             )?;
             if instruction_step.writes_program_counter() {
                 self.arm7tdmi_performance_counters
-                    .record_prepared_effect_block_entry_execution(executed_instruction_count.saturating_add(1));
+                    .record_prepared_effect_block_entry_execution_with_class(
+                        executed_instruction_count.saturating_add(1),
+                        GbaMachineArm7tdmiPreparedEffectBlockEntryClass::CachedFallback,
+                    );
                 return Ok(Some(run_contract.run_step(
                     total_cycle_count.saturating_add(instruction_step.cycle_count()),
                     executed_instruction_count.saturating_add(1),
@@ -133,7 +157,10 @@ impl GbaMachine {
         }
 
         self.arm7tdmi_performance_counters
-            .record_prepared_effect_block_entry_execution(executed_instruction_count);
+            .record_prepared_effect_block_entry_execution_with_class(
+                executed_instruction_count,
+                GbaMachineArm7tdmiPreparedEffectBlockEntryClass::CachedFallback,
+            );
         Ok(Some(run_contract.run_step(total_cycle_count, executed_instruction_count)))
     }
 }

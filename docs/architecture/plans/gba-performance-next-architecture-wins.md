@@ -21,6 +21,20 @@ The profile is still dominated by live GBA CPU execution:
 
 Do not celebrate counters that do not remove these buckets or improve four-GBA wall-clock behavior.
 
+2026-05-09 checkpoint: prepared execution now has backend-class accounting, so the prepared count can be read as a quality metric instead of a single blended number.
+
+- One-GBA Mario & Luigi idle/performance smoke: `captures/gba-boot-smoke-mario-luigi-prepared-class-impact-2026-05-09.json`.
+  - Prepared instruction share: 38.41%.
+  - Prepared classes by instruction: direct-memory 762,695, register-payload 16,619, block-memory 4,971, bulk-copy 544, cached-fallback 672.
+  - Prepared classes by run: direct-memory 93,646, register-payload 6,674, block-memory 4,971, bulk-copy 272, cached-fallback 528.
+- Four-GBA Mario & Luigi idle/performance smoke: `captures/gba-boot-smoke-mario-luigi-four-gba-prepared-class-impact-2026-05-09.json`.
+  - Prepared instruction share: 42.65%.
+  - Earlier same-day four-GBA KPI baseline `captures/gba-boot-smoke-mario-luigi-current-four-gba-kpis-2026-05-09.json` was 1.19% prepared share, 21,282 prepared instructions, and 13,446.89 old-path instructions/frame.
+  - Prepared classes by instruction: direct-memory 742,460, register-payload 15,740, block-memory 4,580, bulk-copy 544, cached-fallback 534.
+  - Prepared classes by run: direct-memory 88,267, register-payload 6,448, block-memory 4,580, bulk-copy 272, cached-fallback 419.
+  - Current old-path instruction rate is 7,780.74/frame and runtime quiet queries are still about 4,029.68/frame, so the next architecture win must reduce runtime-boundary/query tax while broadening prepared imports.
+- Read: the current prepared share is mostly executable direct-memory/register work, not cached-fallback noise. The next count-up target is import coverage: hot summary misses still dominate startup summary probes, and the top prepared shape is one 11-instruction direct-memory read block at `thumb:081DA828-081DA83E`.
+
 ## Current Architecture Failure
 
 The current implementation is not yet the architecture described here. It still spends foreground time in an old execution shape:

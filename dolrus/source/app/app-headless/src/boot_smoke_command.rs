@@ -7,14 +7,14 @@ use emulation_common_effect_graph::{
 use emulation_gba_input::GbaKey;
 use emulation_gba_machine::{
     GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_IO_HALFWORD_ADDRESS_COUNT,
-    GBA_MACHINE_ARM7TDMI_GENERIC_RUNTIME_FLUSH_NO_PROOF_THUMB_BLOCK_PC_SAMPLE_COUNT, GbaMachineArm7tdmiBlockFallbackReason,
-    GbaMachineArm7tdmiBulkMemoryPlanGuardFailReason, GbaMachineArm7tdmiDirectSafeMemoryPlanMissAccessWidth, GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason,
-    GbaMachineArm7tdmiDirectSafeMemoryPlanMissStoreFenceClass, GbaMachineArm7tdmiDirectSafeSpanRunStopReason, GbaMachineArm7tdmiPerformanceHandlerKind,
-    GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionRejectReason, GbaMachineArm7tdmiRejectedProofRuntimeFlushReason,
-    GbaMachineArm7tdmiRejectedProofRuntimeFlushSource, GbaMachineArm7tdmiRuntimeBoundaryLiveReconcileSource, GbaMachineArm7tdmiThumbBlockDataTransferShape,
-    GbaMachineArm7tdmiThumbLoadStoreDmaAlignmentBucket, GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket, GbaMachineArm7tdmiThumbLoadStoreDmaPendingBucket,
-    GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket, GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket, GbaMachineArm7tdmiThumbLoadStoreShape,
-    GbaMachineStepCollection,
+    GBA_MACHINE_ARM7TDMI_GENERIC_RUNTIME_FLUSH_NO_PROOF_THUMB_BLOCK_PC_SAMPLE_COUNT, GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ENTRY_CLASS_LABELS,
+    GbaMachineArm7tdmiBlockFallbackReason, GbaMachineArm7tdmiBulkMemoryPlanGuardFailReason, GbaMachineArm7tdmiDirectSafeMemoryPlanMissAccessWidth,
+    GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason, GbaMachineArm7tdmiDirectSafeMemoryPlanMissStoreFenceClass, GbaMachineArm7tdmiDirectSafeSpanRunStopReason,
+    GbaMachineArm7tdmiPerformanceHandlerKind, GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionRejectReason,
+    GbaMachineArm7tdmiRejectedProofRuntimeFlushReason, GbaMachineArm7tdmiRejectedProofRuntimeFlushSource, GbaMachineArm7tdmiRuntimeBoundaryLiveReconcileSource,
+    GbaMachineArm7tdmiThumbBlockDataTransferShape, GbaMachineArm7tdmiThumbLoadStoreDmaAlignmentBucket, GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket,
+    GbaMachineArm7tdmiThumbLoadStoreDmaPendingBucket, GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket, GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket,
+    GbaMachineArm7tdmiThumbLoadStoreShape, GbaMachineStepCollection,
 };
 use runtime_gba_session::{
     RuntimeGbaEffectGraphRefinementProjection, RuntimeGbaEffectGraphStartupSummarySample, RuntimeGbaEffectGraphStartupSummaryShapeSample,
@@ -301,6 +301,8 @@ pub struct BootSmokeRuntimeDiagnostics {
     arm7tdmi_prepared_effect_block_entry_execution_instruction_count: u64,
     arm7tdmi_prepared_effect_block_entry_execution_max_instruction_count: u64,
     arm7tdmi_prepared_effect_block_entry_execution_instruction_bucket_counts: Vec<BootSmokeNamedCounter>,
+    arm7tdmi_prepared_effect_block_entry_execution_class_counts: Vec<BootSmokeNamedCounter>,
+    arm7tdmi_prepared_effect_block_entry_execution_class_instruction_counts: Vec<BootSmokeNamedCounter>,
     arm7tdmi_prepared_effect_block_payload_execution_count: u64,
     arm7tdmi_prepared_effect_block_payload_transfer_byte_count: u64,
     arm7tdmi_prepared_effect_block_payload_max_transfer_byte_count: u64,
@@ -884,6 +886,14 @@ impl BootSmokeRuntimeDiagnostics {
             arm7tdmi_prepared_effect_block_entry_execution_instruction_bucket_counts: named_counter_vec(
                 &["1", "2", "3-4", "5-8", "9-16", "17+"],
                 arm7tdmi_performance_counters.prepared_effect_block_entry_execution_instruction_bucket_counts(),
+            ),
+            arm7tdmi_prepared_effect_block_entry_execution_class_counts: named_counter_vec(
+                &GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ENTRY_CLASS_LABELS,
+                arm7tdmi_performance_counters.prepared_effect_block_entry_execution_class_counts(),
+            ),
+            arm7tdmi_prepared_effect_block_entry_execution_class_instruction_counts: named_counter_vec(
+                &GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ENTRY_CLASS_LABELS,
+                arm7tdmi_performance_counters.prepared_effect_block_entry_execution_class_instruction_counts(),
             ),
             arm7tdmi_prepared_effect_block_payload_execution_count: arm7tdmi_performance_counters.prepared_effect_block_payload_execution_count(),
             arm7tdmi_prepared_effect_block_payload_transfer_byte_count: arm7tdmi_performance_counters.prepared_effect_block_payload_transfer_byte_count(),
@@ -2463,7 +2473,7 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             ),
         );
         println!(
-            "  perf: effect_block_kpis payload_bytes={} payload_runs={} payload_max_bytes={} table_init={}/{} fill={}/{} copy={}/{} block={}/{} prepared_instr={} prepared_runs={} useful_runs={}/{} one_to_one_runs={} run_lengths=[{}]",
+            "  perf: effect_block_kpis payload_bytes={} payload_runs={} payload_max_bytes={} table_init={}/{} fill={}/{} copy={}/{} block={}/{} prepared_instr={} prepared_runs={} useful_runs={}/{} one_to_one_runs={} run_lengths=[{}] class_runs=[{}] class_instr=[{}]",
             runtime_diagnostics.arm7tdmi_prepared_effect_block_payload_transfer_byte_count,
             runtime_diagnostics.arm7tdmi_prepared_effect_block_payload_execution_count,
             runtime_diagnostics.arm7tdmi_prepared_effect_block_payload_max_transfer_byte_count,
@@ -2483,6 +2493,8 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_execution_count,
             prepared_one_to_one_run_count,
             top_named_counter_summary(&runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_execution_instruction_bucket_counts, 6,),
+            top_named_counter_summary(&runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_execution_class_counts, 8,),
+            top_named_counter_summary(&runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_execution_class_instruction_counts, 8,),
         );
         println!(
             "  perf: runtime exact={} failed_eventless={} hw_chunks={} eventless={} reasons=[{}] spans=[{}] stepper serial_batches={} parallel_batches={} serial_machines={} parallel_machines={} worker_dispatches={} timing_ns=serial:{},parallel_batch:{},dispatch:{},coordinator:{},wait:{},workers:{}",
@@ -2862,7 +2874,7 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             ),
         );
         println!(
-            "  perf: prepared_compression payload_bytes={} payload_runs={} fill_bytes={} copy_bytes={} block_bytes={} avg_instr_per_run={} useful_runs={}/{} one_to_one_runs={} saved_dispatches={} run_lengths=[{}]",
+            "  perf: prepared_compression payload_bytes={} payload_runs={} fill_bytes={} copy_bytes={} block_bytes={} avg_instr_per_run={} useful_runs={}/{} one_to_one_runs={} saved_dispatches={} run_lengths=[{}] class_runs=[{}] class_instr=[{}]",
             runtime_diagnostics.arm7tdmi_prepared_effect_block_payload_transfer_byte_count,
             runtime_diagnostics.arm7tdmi_prepared_effect_block_payload_execution_count,
             runtime_diagnostics.arm7tdmi_prepared_effect_block_payload_fill_transfer_byte_count,
@@ -2879,6 +2891,8 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             prepared_one_to_one_run_count,
             prepared_saved_dispatches,
             top_named_counter_summary(&runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_execution_instruction_bucket_counts, 6,),
+            top_named_counter_summary(&runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_execution_class_counts, 8,),
+            top_named_counter_summary(&runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_execution_class_instruction_counts, 8,),
         );
         println!(
             "  perf: all_machine_cache decode={}/{} rom_decode={}/{} shared_rom_decode_pages=hit:{},publish:{} block={}/{} rom_block={}/{} block_compile={}/{}/{} rom_block_compile={}/{}/{}",

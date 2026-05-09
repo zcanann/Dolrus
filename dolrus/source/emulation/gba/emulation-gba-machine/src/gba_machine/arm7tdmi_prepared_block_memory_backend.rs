@@ -20,6 +20,7 @@ use super::arm7tdmi_timing::{
     GbaMachineArm7tdmiFetchKind, GbaMachineArm7tdmiInstructionCycleCounter, direct_safe_load_block_transfer_materialized_instruction_timing_outcome,
     direct_safe_store_block_transfer_materialized_instruction_timing_outcome,
 };
+use crate::gba_machine_arm7tdmi_performance_counters::GbaMachineArm7tdmiPreparedEffectBlockEntryClass;
 
 const ARM_BLOCK_TRANSFER_MAX_REGISTER_COUNT: usize = 16;
 const THUMB_BLOCK_DATA_TRANSFER_TARGET_MASK: u32 = 0xFFFF_FFFE;
@@ -221,7 +222,7 @@ impl GbaMachine {
         run_contract.validate_static_exit(self, "prepared ARM block-transfer")?;
 
         self.arm7tdmi_performance_counters
-            .record_prepared_effect_block_entry_execution(1);
+            .record_prepared_effect_block_entry_execution_with_class(1, GbaMachineArm7tdmiPreparedEffectBlockEntryClass::BlockMemory);
         self.arm7tdmi_performance_counters
             .record_prepared_effect_block_payload_block_transfer_execution(u64::from(transfer_byte_count));
         Ok(Some(run_contract.run_step(total_cycle_count, 1)))
@@ -426,7 +427,7 @@ impl GbaMachine {
         }
 
         self.arm7tdmi_performance_counters
-            .record_prepared_effect_block_entry_execution(1);
+            .record_prepared_effect_block_entry_execution_with_class(1, GbaMachineArm7tdmiPreparedEffectBlockEntryClass::BlockMemory);
         self.arm7tdmi_performance_counters
             .record_prepared_effect_block_payload_block_transfer_execution(u64::from(transfer_byte_count));
         Ok(Some(run_contract.run_step(total_cycle_count, 1)))
@@ -587,7 +588,7 @@ impl GbaMachine {
         run_contract.validate_static_exit(self, "prepared Thumb store-multiple")?;
 
         self.arm7tdmi_performance_counters
-            .record_prepared_effect_block_entry_execution(1);
+            .record_prepared_effect_block_entry_execution_with_class(1, GbaMachineArm7tdmiPreparedEffectBlockEntryClass::BlockMemory);
         self.arm7tdmi_performance_counters
             .record_prepared_effect_block_payload_block_transfer_execution(u64::from(transfer_byte_count));
         Ok(Some(run_contract.run_step(total_cycle_count, 1)))

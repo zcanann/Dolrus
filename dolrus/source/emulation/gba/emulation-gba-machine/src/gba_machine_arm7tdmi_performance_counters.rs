@@ -27,6 +27,7 @@ pub const GBA_MACHINE_ARM7TDMI_GENERIC_RUNTIME_FLUSH_NO_PROOF_THUMB_BLOCK_PC_SAM
 pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT: usize = 8;
 pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_STORE_FENCE_CLASS_COUNT: usize = 13;
 pub const GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT: usize = 18;
+pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ENTRY_CLASS_COUNT: usize = 9;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_COUNT: usize = 5;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_RUN_LENGTH_BUCKET_COUNT: usize = 6;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_GROUP_SERIAL_BULK_EXECUTION_REJECT_REASON_COUNT: usize = 10;
@@ -82,6 +83,74 @@ pub enum GbaMachineArm7tdmiPreparedEffectBlockFallbackReason {
     DecodeMiss,
     UnsupportedInstruction,
 }
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum GbaMachineArm7tdmiPreparedEffectBlockEntryClass {
+    #[default]
+    Unknown,
+    RegisterPayload,
+    DirectMemory,
+    BlockMemory,
+    BulkFill,
+    BulkCopy,
+    TableInit,
+    CachedFallback,
+    ActiveTail,
+}
+
+impl GbaMachineArm7tdmiPreparedEffectBlockEntryClass {
+    pub const ALL: [Self; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ENTRY_CLASS_COUNT] = [
+        Self::Unknown,
+        Self::RegisterPayload,
+        Self::DirectMemory,
+        Self::BlockMemory,
+        Self::BulkFill,
+        Self::BulkCopy,
+        Self::TableInit,
+        Self::CachedFallback,
+        Self::ActiveTail,
+    ];
+
+    pub const fn index(self) -> usize {
+        match self {
+            Self::Unknown => 0,
+            Self::RegisterPayload => 1,
+            Self::DirectMemory => 2,
+            Self::BlockMemory => 3,
+            Self::BulkFill => 4,
+            Self::BulkCopy => 5,
+            Self::TableInit => 6,
+            Self::CachedFallback => 7,
+            Self::ActiveTail => 8,
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Unknown => "unknown",
+            Self::RegisterPayload => "register_payload",
+            Self::DirectMemory => "direct_memory",
+            Self::BlockMemory => "block_memory",
+            Self::BulkFill => "bulk_fill",
+            Self::BulkCopy => "bulk_copy",
+            Self::TableInit => "table_init",
+            Self::CachedFallback => "cached_fallback",
+            Self::ActiveTail => "active_tail",
+        }
+    }
+}
+
+pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ENTRY_CLASS_LABELS: [&str; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ENTRY_CLASS_COUNT] = [
+    GbaMachineArm7tdmiPreparedEffectBlockEntryClass::Unknown.label(),
+    GbaMachineArm7tdmiPreparedEffectBlockEntryClass::RegisterPayload.label(),
+    GbaMachineArm7tdmiPreparedEffectBlockEntryClass::DirectMemory.label(),
+    GbaMachineArm7tdmiPreparedEffectBlockEntryClass::BlockMemory.label(),
+    GbaMachineArm7tdmiPreparedEffectBlockEntryClass::BulkFill.label(),
+    GbaMachineArm7tdmiPreparedEffectBlockEntryClass::BulkCopy.label(),
+    GbaMachineArm7tdmiPreparedEffectBlockEntryClass::TableInit.label(),
+    GbaMachineArm7tdmiPreparedEffectBlockEntryClass::CachedFallback.label(),
+    GbaMachineArm7tdmiPreparedEffectBlockEntryClass::ActiveTail.label(),
+];
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionRejectReason {
@@ -1333,6 +1402,8 @@ pub struct GbaMachineArm7tdmiPerformanceCounters {
     prepared_effect_block_entry_execution_instruction_count: u64,
     prepared_effect_block_entry_execution_max_instruction_count: u64,
     prepared_effect_block_entry_execution_instruction_bucket_counts: [u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_RUN_LENGTH_BUCKET_COUNT],
+    prepared_effect_block_entry_execution_class_counts: [u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ENTRY_CLASS_COUNT],
+    prepared_effect_block_entry_execution_class_instruction_counts: [u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ENTRY_CLASS_COUNT],
     prepared_effect_block_payload_execution_count: u64,
     prepared_effect_block_payload_transfer_byte_count: u64,
     prepared_effect_block_payload_max_transfer_byte_count: u64,
@@ -1589,6 +1660,14 @@ impl GbaMachineArm7tdmiPerformanceCounters {
         &self
     ) -> &[u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_RUN_LENGTH_BUCKET_COUNT] {
         &self.prepared_effect_block_entry_execution_instruction_bucket_counts
+    }
+
+    pub const fn prepared_effect_block_entry_execution_class_counts(&self) -> &[u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ENTRY_CLASS_COUNT] {
+        &self.prepared_effect_block_entry_execution_class_counts
+    }
+
+    pub const fn prepared_effect_block_entry_execution_class_instruction_counts(&self) -> &[u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ENTRY_CLASS_COUNT] {
+        &self.prepared_effect_block_entry_execution_class_instruction_counts
     }
 
     pub const fn prepared_effect_block_payload_execution_count(self) -> u64 {
@@ -2597,9 +2676,10 @@ impl GbaMachineArm7tdmiPerformanceCounters {
     }
 
     #[inline]
-    pub(crate) fn record_prepared_effect_block_entry_execution(
+    pub(crate) fn record_prepared_effect_block_entry_execution_with_class(
         &mut self,
         instruction_count: u32,
+        entry_class: GbaMachineArm7tdmiPreparedEffectBlockEntryClass,
     ) {
         if self.enabled && instruction_count != 0 {
             let instruction_count = u64::from(instruction_count);
@@ -2615,6 +2695,11 @@ impl GbaMachineArm7tdmiPerformanceCounters {
             let bucket = GbaMachineArm7tdmiPreparedEffectBlockRunLengthBucket::from_instruction_count(instruction_count).index();
             self.prepared_effect_block_entry_execution_instruction_bucket_counts[bucket] =
                 self.prepared_effect_block_entry_execution_instruction_bucket_counts[bucket].saturating_add(1);
+            let entry_class = entry_class.index();
+            self.prepared_effect_block_entry_execution_class_counts[entry_class] =
+                self.prepared_effect_block_entry_execution_class_counts[entry_class].saturating_add(1);
+            self.prepared_effect_block_entry_execution_class_instruction_counts[entry_class] =
+                self.prepared_effect_block_entry_execution_class_instruction_counts[entry_class].saturating_add(instruction_count);
         }
     }
 
@@ -4037,10 +4122,11 @@ mod tests {
         GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_GROUP_SERIAL_DECISION_KIND_COUNT, GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_IO_ADDRESS_BUCKET_COUNT,
         GbaMachineArm7tdmiBulkMemoryPlanGuardFailReason, GbaMachineArm7tdmiDirectSafeMemoryPlanMissAccessWidth,
         GbaMachineArm7tdmiDirectSafeMemoryPlanMissEffectKind, GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason, GbaMachineArm7tdmiDirectSafeSpanRunStopReason,
-        GbaMachineArm7tdmiPerformanceCounters, GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionRejectReason,
-        GbaMachineArm7tdmiThumbBlockDataTransferShape, GbaMachineArm7tdmiThumbLoadStoreDmaAlignmentBucket, GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket,
-        GbaMachineArm7tdmiThumbLoadStoreDmaPendingBucket, GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket, GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket,
-        GbaMachineArm7tdmiThumbLoadStoreShape, effect_footprint_composition_decision_kind_index,
+        GbaMachineArm7tdmiPerformanceCounters, GbaMachineArm7tdmiPreparedEffectBlockEntryClass,
+        GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionRejectReason, GbaMachineArm7tdmiThumbBlockDataTransferShape,
+        GbaMachineArm7tdmiThumbLoadStoreDmaAlignmentBucket, GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket, GbaMachineArm7tdmiThumbLoadStoreDmaPendingBucket,
+        GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket, GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket, GbaMachineArm7tdmiThumbLoadStoreShape,
+        effect_footprint_composition_decision_kind_index,
     };
     use crate::gba_machine::arm7tdmi_prepared_effect_group_payload::{
         GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload, GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload,
@@ -4053,6 +4139,34 @@ mod tests {
         EffectGraphPreparedEffectGroupAppendOutcomeKind, EffectGraphPreparedEffectGroupBackendChoiceKind, EffectGraphPreparedEffectGroupMemberPayloadRef,
         EffectGraphPreparedEffectGroupPlan,
     };
+
+    #[test]
+    fn prepared_effect_block_execution_records_backend_class_counts() {
+        let mut counters = GbaMachineArm7tdmiPerformanceCounters::default();
+        counters.set_enabled(true);
+
+        counters.record_prepared_effect_block_entry_execution_with_class(5, GbaMachineArm7tdmiPreparedEffectBlockEntryClass::DirectMemory);
+        counters.record_prepared_effect_block_entry_execution_with_class(2, GbaMachineArm7tdmiPreparedEffectBlockEntryClass::BulkCopy);
+
+        assert_eq!(counters.prepared_effect_block_entry_execution_count(), 2);
+        assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 7);
+        assert_eq!(
+            counters.prepared_effect_block_entry_execution_class_counts()[GbaMachineArm7tdmiPreparedEffectBlockEntryClass::DirectMemory.index()],
+            1
+        );
+        assert_eq!(
+            counters.prepared_effect_block_entry_execution_class_instruction_counts()[GbaMachineArm7tdmiPreparedEffectBlockEntryClass::DirectMemory.index()],
+            5
+        );
+        assert_eq!(
+            counters.prepared_effect_block_entry_execution_class_counts()[GbaMachineArm7tdmiPreparedEffectBlockEntryClass::BulkCopy.index()],
+            1
+        );
+        assert_eq!(
+            counters.prepared_effect_block_entry_execution_class_instruction_counts()[GbaMachineArm7tdmiPreparedEffectBlockEntryClass::BulkCopy.index()],
+            2
+        );
+    }
 
     #[test]
     fn thumb_load_store_shape_classifies_load_store_opcode_shapes() {

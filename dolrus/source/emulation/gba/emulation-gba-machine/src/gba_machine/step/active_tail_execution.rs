@@ -1,5 +1,7 @@
 use emulation_common_effect_graph::{EffectGraphBulkMemoryPlanFootprints, EffectGraphPreparedEffectGroupMemberPayloadRef};
 
+use crate::gba_machine_arm7tdmi_performance_counters::GbaMachineArm7tdmiPreparedEffectBlockEntryClass;
+
 use super::super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
 use super::super::arm7tdmi_bulk_memory_plan_execution::GbaMachineArm7tdmiBulkMemoryPlanExecutionResult;
 use super::super::arm7tdmi_bulk_memory_plan_guard::GbaMachineArm7tdmiBulkMemoryPlanGuardResult;
@@ -255,7 +257,10 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
             if prepared_effect_block_entry {
                 machine
                     .arm7tdmi_performance_counters
-                    .record_prepared_effect_block_entry_execution(runtime_safe_tail_run_step.executed_instruction_count());
+                    .record_prepared_effect_block_entry_execution_with_class(
+                        runtime_safe_tail_run_step.executed_instruction_count(),
+                        GbaMachineArm7tdmiPreparedEffectBlockEntryClass::ActiveTail,
+                    );
             }
             if !direct_safe_executable_span_is_active {
                 active_executable_span_candidate.clear();

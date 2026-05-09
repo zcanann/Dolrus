@@ -1,0 +1,92 @@
+Session: 2026-05-09 09:38:03
+
+Goal
+- Continue ARM-to-executable-effect-block work.
+- Answer the owner's two immediate KPI questions:
+  - how to get prepared count up,
+  - how to measure whether prepared blocks are good instead of merely counted.
+
+Context Read
+- Read README.md, docs/architecture/dependency-rules.md, and latest session logs.
+- Previous checkpoint had raised Mario & Luigi prepared instruction share from about 1.19% to the high 30s/low 40s by importing mixed direct-memory Thumb prefixes.
+- Remaining issue: all prepared execution was blended into one counter, so direct-memory/register work and cached fallback could not be separated.
+
+Changes
+- Added prepared effect-block backend class accounting in emulation-gba-machine:
+  - unknown
+  - register_payload
+  - direct_memory
+  - block_memory
+  - bulk_fill
+  - bulk_copy
+  - table_init
+  - cached_fallback
+  - active_tail
+- Updated all prepared execution backends to record the appropriate class:
+  - register payload backend
+  - direct memory backend
+  - block memory backend
+  - static bulk fill/copy backend
+  - dense table-init backend
+  - cached fallback backend
+  - prepared active-tail bridge
+- Exposed class labels/counts through app-headless boot smoke JSON and printouts:
+  - arm7tdmi_prepared_effect_block_entry_execution_class_counts
+  - arm7tdmi_prepared_effect_block_entry_execution_class_instruction_counts
+  - class_runs=[...]
+  - class_instr=[...]
+- Added a focused counter unit test for prepared backend class counts.
+- Updated docs/architecture/plans/gba-performance-next-architecture-wins.md with the new measurement checkpoint.
+
+Verification
+- cargo fmt --all
+- cargo test --workspace
+
+Mario & Luigi KPI Captures
+- One-GBA performance smoke:
+  - capture: captures/gba-boot-smoke-mario-luigi-prepared-class-impact-2026-05-09.json
+  - prepared instruction share: 38.41%
+  - prepared instructions: 785,501
+  - old-path instructions/frame: 7,921.16
+  - runtime quiet queries/frame: 3,857.57
+  - class instructions:
+    - direct_memory=762,695
+    - register_payload=16,619
+    - block_memory=4,971
+    - bulk_copy=544
+    - cached_fallback=672
+  - class runs:
+    - direct_memory=93,646
+    - register_payload=6,674
+    - block_memory=4,971
+    - bulk_copy=272
+    - cached_fallback=528
+
+- Four-GBA performance smoke:
+  - capture: captures/gba-boot-smoke-mario-luigi-four-gba-prepared-class-impact-2026-05-09.json
+  - prepared instruction share: 42.65%
+  - prepared instructions: 763,858
+  - old-path instructions/frame: 7,780.74
+  - runtime quiet queries/frame: 4,029.68
+  - class instructions:
+    - direct_memory=742,460
+    - register_payload=15,740
+    - block_memory=4,580
+    - bulk_copy=544
+    - cached_fallback=534
+  - class runs:
+    - direct_memory=88,267
+    - register_payload=6,448
+    - block_memory=4,580
+    - bulk_copy=272
+    - cached_fallback=419
+
+Read
+- The prepared count is no longer mostly fake. Direct-memory is about 97% of prepared instructions in the current Mario & Luigi performance smoke, with cached fallback under 0.1% of prepared instructions.
+- The big remaining tax is not prepared fallback. It is still runtime-boundary/quiet-query churn plus incomplete import coverage for larger generic memory read/write blocks.
+- Earlier same-day four-GBA baseline capture had 1.19% prepared instruction share and 13,446.89 old-path instructions/frame. Current four-GBA class capture is 42.65% prepared share and 7,780.74 old-path instructions/frame.
+
+Next Work
+- Increase import coverage from the hottest startup summary misses, especially large straight-line memory read/write effects that do not fit the current single-direct-memory-op payload.
+- Add richer prepared payloads for multiple direct memory ops or split hot generic memory read/write blocks into executable sub-blocks with honest static exits.
+- Start reducing runtime-boundary tax as a first-class KPI: quiet queries/frame remains around 4k in the Mario & Luigi four-GBA smoke.

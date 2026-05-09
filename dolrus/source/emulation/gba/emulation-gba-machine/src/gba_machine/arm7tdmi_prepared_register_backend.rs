@@ -8,6 +8,7 @@ use super::arm7tdmi_effect_block::{GbaMachineArm7tdmiPreparedRegisterEffectOp, G
 use super::arm7tdmi_instruction_addressing::advance_program_counter_for_sequential_execution;
 use super::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticEntryContract;
 use super::arm7tdmi_timing::{GbaMachineArm7tdmiFetchKind, register_only_materialized_instruction_timing_outcome};
+use crate::gba_machine_arm7tdmi_performance_counters::GbaMachineArm7tdmiPreparedEffectBlockEntryClass;
 
 impl GbaMachine {
     pub(super) fn try_execute_prepared_static_register_payload_effect_block_entry_run(
@@ -109,7 +110,10 @@ impl GbaMachine {
                 .saturating_add(1);
         }
         self.arm7tdmi_performance_counters
-            .record_prepared_effect_block_entry_execution(u32::from(payload.op_count()));
+            .record_prepared_effect_block_entry_execution_with_class(
+                u32::from(payload.op_count()),
+                GbaMachineArm7tdmiPreparedEffectBlockEntryClass::RegisterPayload,
+            );
 
         Ok(Some(run_contract.run_step(total_cycle_count, u32::from(payload.op_count()))))
     }

@@ -18,6 +18,7 @@ use super::arm7tdmi_timing::{
     register_only_materialized_instruction_timing_outcome,
 };
 use crate::gba_machine_arm7tdmi_instruction_step::GbaMachineArm7tdmiInstructionStep;
+use crate::gba_machine_arm7tdmi_performance_counters::GbaMachineArm7tdmiPreparedEffectBlockEntryClass;
 
 const fn prepared_direct_memory_load_surface_is_runtime_quiet(load_surface: GbaMemoryMapDirectSafeLoadSurface) -> bool {
     !matches!(
@@ -74,7 +75,10 @@ impl GbaMachine {
                 executed_instruction_count = executed_instruction_count.saturating_add(1);
                 total_cycle_count = total_cycle_count.saturating_add(instruction_step.cycle_count());
                 self.arm7tdmi_performance_counters
-                    .record_prepared_effect_block_entry_execution(executed_instruction_count);
+                    .record_prepared_effect_block_entry_execution_with_class(
+                        executed_instruction_count,
+                        GbaMachineArm7tdmiPreparedEffectBlockEntryClass::DirectMemory,
+                    );
                 return Ok(Some(run_contract.run_step(total_cycle_count, executed_instruction_count)));
             }
             total_cycle_count = total_cycle_count
@@ -91,7 +95,7 @@ impl GbaMachine {
         }
 
         self.arm7tdmi_performance_counters
-            .record_prepared_effect_block_entry_execution(executed_instruction_count);
+            .record_prepared_effect_block_entry_execution_with_class(executed_instruction_count, GbaMachineArm7tdmiPreparedEffectBlockEntryClass::DirectMemory);
         Ok(Some(run_contract.run_step(total_cycle_count, executed_instruction_count)))
     }
 
@@ -361,7 +365,10 @@ impl GbaMachine {
         self.arm7tdmi_sequential_fetch_queue
             .prime_prefetched_future_window(&mut self.memory_map, run_contract.execution_mode(), last_instruction_address);
         self.arm7tdmi_performance_counters
-            .record_prepared_effect_block_entry_execution(u32::from(direct_memory_payload.op_count()));
+            .record_prepared_effect_block_entry_execution_with_class(
+                u32::from(direct_memory_payload.op_count()),
+                GbaMachineArm7tdmiPreparedEffectBlockEntryClass::DirectMemory,
+            );
         Ok(Some(run_contract.run_step(total_cycle_count, u32::from(direct_memory_payload.op_count()))))
     }
 
@@ -504,7 +511,7 @@ impl GbaMachine {
         run_contract.validate_static_exit(self, "prepared direct-memory")?;
 
         self.arm7tdmi_performance_counters
-            .record_prepared_effect_block_entry_execution(1);
+            .record_prepared_effect_block_entry_execution_with_class(1, GbaMachineArm7tdmiPreparedEffectBlockEntryClass::DirectMemory);
         Ok(Some(run_contract.run_step(timing_outcome.total_cycle_count(), 1)))
     }
 }
