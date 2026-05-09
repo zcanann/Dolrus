@@ -1,0 +1,38 @@
+Session: 2026-05-09 09:53
+
+Goal
+- Continue the ARM-to-executable-effect-block work, specifically raising prepared effect-block coverage and measuring whether the prepared blocks are useful rather than cached fallback noise.
+
+What changed
+- Broadened `GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload` from a single memory-op offset to a compact memory-op mask.
+- Kept the old single-memory-op known-layout fast path, but added an opcode-driven direct-memory prepared backend for Thumb immediate load/store blocks with multiple memory ops.
+- Moved static validation into GBA machine import so broad startup-analysis candidates that do not decode into safe Thumb immediate load/store/register-op payloads are skipped instead of becoming cached fallback entries.
+- Let runtime startup analysis import bounded generic memory-effect prefixes for direct-memory preparation instead of requiring a known single-memory aggregate layout.
+- Added GBA machine and runtime startup-analysis tests covering multi-load direct-memory prepared execution without an aggregate layout.
+- Updated `docs/architecture/plans/gba-performance-next-architecture-wins.md` with the new checkpoint and the remaining runtime-tax target.
+
+Verification
+- `cargo fmt --all`
+- `cargo test --workspace`
+- Four-GBA Mario & Luigi idle/performance smoke:
+  - Capture: `captures/gba-boot-smoke-mario-luigi-four-gba-multi-direct-memory-2026-05-09.json`
+  - Visible progress, 124 frames, first nonblank frame 391 ms.
+  - Prepared instruction share: 43.56%.
+  - Prepared instructions/frame: about 6,128.
+  - Prepared payload bytes/frame: 645.64.
+  - Class instructions: direct_memory 739,196, register_payload 15,655, block_memory 4,516, bulk_copy 540, cached_fallback 15.
+  - Runtime tax remains high: quiet queries/frame 4,153.66, exact runtime boundaries/frame 1,778.79.
+- One-GBA Mario & Luigi idle/performance smoke:
+  - Capture: `captures/gba-boot-smoke-mario-luigi-multi-direct-memory-2026-05-09.json`
+  - Visible progress, 160 frames, first nonblank frame 114 ms.
+  - Prepared instruction share: 38.52%.
+  - Cached fallback dropped to 10 instructions.
+
+Read
+- This is a real prepared-block quality/coverage improvement: the direct-memory class now handles multi-memory Thumb immediate load/store blocks, and cached fallback noise is nearly gone in the measured smokes.
+- It is not yet the bigger runtime-window win. Runtime quiet/exact-boundary checks per frame remain roughly where they were.
+- The hot remaining four-GBA shape is still a straight-line memory read/write block around `thumb:08017FDC-08018048`, so the next useful coverage push is either larger/direct-memory descriptors for more of that 54-instruction shape or a prepared-block runtime-window contract that stops paying boundary discovery per instruction.
+
+Next
+- Reduce runtime tax under prepared blocks by carrying a span/window proof through the prepared entry contract.
+- Alternatively, if taking another coverage slice first, import a richer compact memory-op descriptor instead of runtime-decoding Thumb load/store opcodes every prepared execution.

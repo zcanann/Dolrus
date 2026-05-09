@@ -237,7 +237,7 @@ impl GbaMachineArm7tdmiPreparedRegisterEffectPayload {
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload {
     op_count: u16,
-    memory_op_offset: u16,
+    memory_op_mask: u16,
     register_op_start_offset: u16,
     register_ops: GbaMachineArm7tdmiPreparedRegisterEffectPayload,
 }
@@ -245,15 +245,17 @@ pub(super) struct GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload {
 impl GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload {
     pub(super) fn new(
         op_count: u16,
-        memory_op_offset: u16,
+        memory_op_mask: u16,
         register_ops: GbaMachineArm7tdmiPreparedRegisterEffectPayload,
     ) -> Self {
-        if op_count == 0 || memory_op_offset >= op_count || register_ops.op_count().saturating_add(1) != op_count {
+        let valid_op_mask = if op_count >= u16::BITS as u16 { u16::MAX } else { (1u16 << op_count) - 1 };
+        let memory_op_count = memory_op_mask.count_ones() as u16;
+        if op_count == 0 || memory_op_mask == 0 || memory_op_mask & !valid_op_mask != 0 || register_ops.op_count().saturating_add(memory_op_count) != op_count {
             return Self::default();
         }
         Self {
             op_count,
-            memory_op_offset,
+            memory_op_mask,
             register_op_start_offset: 0,
             register_ops,
         }
@@ -264,7 +266,18 @@ impl GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload {
     }
 
     pub(super) const fn memory_op_offset(self) -> u16 {
-        self.memory_op_offset
+        self.memory_op_mask.trailing_zeros() as u16
+    }
+
+    pub(super) const fn memory_op_count(self) -> u16 {
+        self.memory_op_mask.count_ones() as u16
+    }
+
+    pub(super) const fn is_memory_op_offset(
+        self,
+        op_offset: u16,
+    ) -> bool {
+        op_offset < u16::BITS as u16 && self.memory_op_mask & (1u16 << op_offset) != 0
     }
 
     pub(super) const fn register_op_start_offset(self) -> u16 {

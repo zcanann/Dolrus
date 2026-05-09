@@ -1,0 +1,327 @@
+{
+  "rom_path": "C:\\Projects\\Dolrus\\game_library\\gba\\Mario & Luigi - Superstar Saga (USA).gba",
+  "rom_byte_count": 16777216,
+  "audited_byte_count": 512,
+  "arm_seed_block_start_address_count": 0,
+  "thumb_seed_block_start_address_count": 1,
+  "note": "Static linear ROM code-shape upper bound. Code/data separation, mode switching, and indirect targets require execution-seeded facts.",
+  "seed_prepared_block_memory_imports": [],
+  "arm_linear": {
+    "instruction_count": 128,
+    "block_count": 21,
+    "routine_candidate_count": 1,
+    "call_like_edge_count": 0,
+    "return_like_terminal_count": 0,
+    "indirect_or_unknown_exit_count": 2,
+    "back_edge_count": 1,
+    "loop_candidate_count": 1,
+    "unknown_instruction_count": 0,
+    "system_instruction_count": 3,
+    "register_only_instruction_count": 68,
+    "memory_read_instruction_count": 18,
+    "memory_write_instruction_count": 10,
+    "block_memory_instruction_count": 4,
+    "block_memory_read_instruction_count": 2,
+    "block_memory_write_instruction_count": 2,
+    "memory_effect_block_count": 8,
+    "straight_line_optimizable_block_count": 17,
+    "routine_optimizable_candidate_count": 0
+  },
+  "arm_linear_bundle": {
+    "generation": 1,
+    "summary_count": 21,
+    "dependency_count": 21,
+    "lookup_record_count": 21,
+    "executable_span_count": 24,
+    "executable_effect_block_count": 2,
+    "dense_executable_effect_block_count": 0,
+    "mixed_executable_effect_block_count": 2,
+    "dense_memory_executor_contract_count": 0,
+    "bulk_memory_plan_count": 0,
+    "executable_span_lowering_classes": [
+      {
+        "label": "straight_line_block_memory_effect",
+        "span_count": 2,
+        "instruction_count": 16
+      },
+      {
+        "label": "straight_line_memory_read_write_effect",
+        "span_count": 1,
+        "instruction_count": 6
+      },
+      {
+        "label": "straight_line_memory_write_effect",
+        "span_count": 1,
+        "instruction_count": 3
+      },
+      {
+        "label": "straight_line_memory_read_effect",
+        "span_count": 3,
+        "instruction_count": 20
+      },
+      {
+        "label": "straight_line_memory_effect",
+        "span_count": 0,
+        "instruction_count": 0
+      },
+      {
+        "label": "first_memory_effect_tail",
+        "span_count": 7,
+        "instruction_count": 36
+      },
+      {
+        "label": "straight_line_register_only",
+        "span_count": 10,
+        "instruction_count": 29
+      }
+    ],
+    "executable_span_memory_effect_patterns": [
+      {
+        "label": "fill_candidate",
+        "span_count": 0,
+        "instruction_count": 0
+      },
+      {
+        "label": "table_init_candidate",
+        "span_count": 0,
+        "instruction_count": 0
+      },
+      {
+        "label": "copy_candidate",
+        "span_count": 0,
+        "instruction_count": 0
+      },
+      {
+        "label": "block_memory_candidate",
+        "span_count": 4,
+        "instruction_count": 30
+      },
+      {
+        "label": "generic_memory_effect",
+        "span_count": 10,
+        "instruction_count": 51
+      },
+      {
+        "label": "none",
+        "span_count": 10,
+        "instruction_count": 29
+      }
+    ],
+    "executable_effect_block_memory_effect_patterns": [
+      {
+        "label": "fill_candidate",
+        "span_count": 0,
+        "instruction_count": 0
+      },
+      {
+        "label": "table_init_candidate",
+        "span_count": 0,
+        "instruction_count": 0
+      },
+      {
+        "label": "copy_candidate",
+        "span_count": 0,
+        "instruction_count": 0
+      },
+      {
+        "label": "block_memory_candidate",
+        "span_count": 2,
+        "instruction_count": 14
+      }
+    ],
+    "dense_memory_executor_contract_kinds": [
+      {
+        "label": "fill",
+        "contract_count": 0,
+        "instruction_count": 0
+      },
+      {
+        "label": "table_init",
+        "contract_count": 0,
+        "instruction_count": 0
+      },
+      {
+        "label": "copy",
+        "contract_count": 0,
+        "instruction_count": 0
+      },
+      {
+        "label": "block_memory",
+        "contract_count": 0,
+        "instruction_count": 0
+      }
+    ],
+    "bulk_memory_plan_kinds": [
+      {
+        "label": "fill",
+        "plan_count": 0,
+        "byte_count": 0
+      },
+      {
+        "label": "copy",
+        "plan_count": 0,
+        "byte_count": 0
+      }
+    ],
+    "first_summary_usable": true
+  },
+  "thumb_linear": {
+    "instruction_count": 256,
+    "block_count": 25,
+    "routine_candidate_count": 1,
+    "call_like_edge_count": 5,
+    "return_like_terminal_count": 0,
+    "indirect_or_unknown_exit_count": 0,
+    "back_edge_count": 7,
+    "loop_candidate_count": 7,
+    "unknown_instruction_count": 0,
+    "system_instruction_count": 3,
+    "register_only_instruction_count": 116,
+    "memory_read_instruction_count": 14,
+    "memory_write_instruction_count": 23,
+    "block_memory_instruction_count": 18,
+    "block_memory_read_instruction_count": 2,
+    "block_memory_write_instruction_count": 16,
+    "memory_effect_block_count": 10,
+    "straight_line_optimizable_block_count": 10,
+    "routine_optimizable_candidate_count": 0
+  },
+  "thumb_linear_bundle": {
+    "generation": 1,
+    "summary_count": 25,
+    "dependency_count": 25,
+    "lookup_record_count": 25,
+    "executable_span_count": 14,
+    "executable_effect_block_count": 1,
+    "dense_executable_effect_block_count": 0,
+    "mixed_executable_effect_block_count": 1,
+    "dense_memory_executor_contract_count": 0,
+    "bulk_memory_plan_count": 0,
+    "executable_span_lowering_classes": [
+      {
+        "label": "straight_line_block_memory_effect",
+        "span_count": 1,
+        "instruction_count": 4
+      },
+      {
+        "label": "straight_line_memory_read_write_effect",
+        "span_count": 4,
+        "instruction_count": 36
+      },
+      {
+        "label": "straight_line_memory_write_effect",
+        "span_count": 1,
+        "instruction_count": 2
+      },
+      {
+        "label": "straight_line_memory_read_effect",
+        "span_count": 0,
+        "instruction_count": 0
+      },
+      {
+        "label": "straight_line_memory_effect",
+        "span_count": 0,
+        "instruction_count": 0
+      },
+      {
+        "label": "first_memory_effect_tail",
+        "span_count": 4,
+        "instruction_count": 27
+      },
+      {
+        "label": "straight_line_register_only",
+        "span_count": 4,
+        "instruction_count": 10
+      }
+    ],
+    "executable_span_memory_effect_patterns": [
+      {
+        "label": "fill_candidate",
+        "span_count": 0,
+        "instruction_count": 0
+      },
+      {
+        "label": "table_init_candidate",
+        "span_count": 0,
+        "instruction_count": 0
+      },
+      {
+        "label": "copy_candidate",
+        "span_count": 0,
+        "instruction_count": 0
+      },
+      {
+        "label": "block_memory_candidate",
+        "span_count": 2,
+        "instruction_count": 6
+      },
+      {
+        "label": "generic_memory_effect",
+        "span_count": 8,
+        "instruction_count": 63
+      },
+      {
+        "label": "none",
+        "span_count": 4,
+        "instruction_count": 10
+      }
+    ],
+    "executable_effect_block_memory_effect_patterns": [
+      {
+        "label": "fill_candidate",
+        "span_count": 0,
+        "instruction_count": 0
+      },
+      {
+        "label": "table_init_candidate",
+        "span_count": 0,
+        "instruction_count": 0
+      },
+      {
+        "label": "copy_candidate",
+        "span_count": 0,
+        "instruction_count": 0
+      },
+      {
+        "label": "block_memory_candidate",
+        "span_count": 1,
+        "instruction_count": 2
+      }
+    ],
+    "dense_memory_executor_contract_kinds": [
+      {
+        "label": "fill",
+        "contract_count": 0,
+        "instruction_count": 0
+      },
+      {
+        "label": "table_init",
+        "contract_count": 0,
+        "instruction_count": 0
+      },
+      {
+        "label": "copy",
+        "contract_count": 0,
+        "instruction_count": 0
+      },
+      {
+        "label": "block_memory",
+        "contract_count": 0,
+        "instruction_count": 0
+      }
+    ],
+    "bulk_memory_plan_kinds": [
+      {
+        "label": "fill",
+        "plan_count": 0,
+        "byte_count": 0
+      },
+      {
+        "label": "copy",
+        "plan_count": 0,
+        "byte_count": 0
+      }
+    ],
+    "first_summary_usable": true
+  }
+}

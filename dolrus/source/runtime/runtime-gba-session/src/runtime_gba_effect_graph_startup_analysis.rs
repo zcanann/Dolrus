@@ -482,14 +482,8 @@ fn collect_static_prepared_block_memory_entry_imports(
         if is_block_memory_candidate && block.memory_effect_layout().transfer_byte_count() < 16 {
             return None;
         }
-        let direct_memory_instruction_count_from_entry = if block.memory_effect_pattern() == EffectGraphMemoryEffectPattern::GenericMemoryEffect
-            && direct_memory_effect_layout_is_static_preparable(block.memory_effect_layout())
-        {
-            if instruction_count_from_entry <= GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT {
-                Some(instruction_count_from_entry)
-            } else {
-                static_prepared_direct_memory_instruction_count_through_first_memory_effect(block, instruction_address, instruction_width)
-            }
+        let direct_memory_instruction_count_from_entry = if block.memory_effect_pattern() == EffectGraphMemoryEffectPattern::GenericMemoryEffect {
+            static_prepared_direct_memory_instruction_count_from_generic_block(block, instruction_address, instruction_width, instruction_count_from_entry)
         } else {
             None
         };
@@ -512,15 +506,6 @@ fn collect_static_prepared_block_memory_entry_imports(
             block.memory_effect_layout(),
         ))
     }));
-}
-
-const fn direct_memory_effect_layout_is_static_preparable(memory_effect_layout: EffectGraphMemoryEffectLayout) -> bool {
-    memory_effect_layout.is_known()
-        && !memory_effect_layout.is_block_effect()
-        && memory_effect_layout.transfer_count() == 1
-        && memory_effect_layout.data_register_index().is_some()
-        && memory_effect_layout.is_read_effect() != memory_effect_layout.is_write_effect()
-        && (memory_effect_layout.source_base_register_index().is_some() || memory_effect_layout.destination_base_register_index().is_some())
 }
 
 fn append_static_thumb_pop_program_counter_block_memory_entry_imports(
@@ -606,10 +591,8 @@ fn static_prepared_memory_effect_entry_address(block: &emulation_common_effect_g
         EffectGraphMemoryEffectPattern::CopyCandidate | EffectGraphMemoryEffectPattern::FillCandidate | EffectGraphMemoryEffectPattern::TableInitCandidate => {
             block.first_memory_effect_address()?
         }
-        EffectGraphMemoryEffectPattern::GenericMemoryEffect if direct_memory_effect_layout_is_static_preparable(block.memory_effect_layout()) => {
-            block.start_address()
-        }
-        EffectGraphMemoryEffectPattern::GenericMemoryEffect | EffectGraphMemoryEffectPattern::None => return None,
+        EffectGraphMemoryEffectPattern::GenericMemoryEffect => block.start_address(),
+        EffectGraphMemoryEffectPattern::None => return None,
     };
     u32::try_from(address).ok()
 }
@@ -636,19 +619,22 @@ fn static_prepared_memory_effect_instruction_count_from_entry(
     (instruction_count_from_entry != 0).then_some(instruction_count_from_entry)
 }
 
-fn static_prepared_direct_memory_instruction_count_through_first_memory_effect(
+fn static_prepared_direct_memory_instruction_count_from_generic_block(
     block: &emulation_common_effect_graph::EffectGraphBlock,
     instruction_address: u32,
     instruction_width: u64,
+    instruction_count_from_entry: usize,
 ) -> Option<usize> {
     let first_memory_effect_address = block.first_memory_effect_address()?;
     if first_memory_effect_address < u64::from(instruction_address) || instruction_width == 0 {
         return None;
     }
-    let instruction_count = usize::try_from(first_memory_effect_address.saturating_sub(u64::from(instruction_address)) / instruction_width)
-        .ok()?
-        .checked_add(1)?;
-    (instruction_count != 0 && instruction_count <= GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT).then_some(instruction_count)
+    let capped_instruction_count = instruction_count_from_entry.min(GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT);
+    let imported_end_address = u64::from(instruction_address).saturating_add((capped_instruction_count as u64).saturating_mul(instruction_width));
+    if first_memory_effect_address >= imported_end_address {
+        return None;
+    }
+    (capped_instruction_count != 0).then_some(capped_instruction_count)
 }
 
 const fn static_prepared_memory_effect_entry_kind(block: &emulation_common_effect_graph::EffectGraphBlock) -> EffectGraphPreparedMemoryEntryKind {
@@ -1263,9 +1249,9 @@ fn thumb_register_offset_access_byte_width(opcode: u16) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::{
-        GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS, build_runtime_gba_effect_graph_seeded_startup_analysis_from_seed_addresses,
-        build_runtime_gba_effect_graph_startup_analysis, build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses, classify_arm_instruction,
-        classify_thumb_instruction,
+        GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT, GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS,
+        build_runtime_gba_effect_graph_seeded_startup_analysis_from_seed_addresses, build_runtime_gba_effect_graph_startup_analysis,
+        build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses, classify_arm_instruction, classify_thumb_instruction,
     };
     use emulation_arm_core::ArmExecutionMode;
     use emulation_common_effect_graph::{EffectGraphBulkMemoryPlanKind, EffectGraphInstructionClass, EffectGraphMemoryEffectKind, EffectInstructionSet};
@@ -1547,7 +1533,12 @@ mod tests {
         rom_bytes[4..6].copy_from_slice(&0xC30Fu16.to_le_bytes());
 
         let analysis = build_runtime_gba_effect_graph_startup_analysis(&rom_bytes, Some(rom_bytes.len()));
-        let imports = analysis.static_prepared_block_memory_entry_imports();
+        let imports: Vec<_> = analysis
+            .static_prepared_block_memory_entry_imports()
+            .iter()
+            .copied()
+            .filter(|entry_import| entry_import.execution_mode() == ArmExecutionMode::Thumb)
+            .collect();
 
         assert_eq!(imports.len(), 1);
         assert_eq!(imports[0].instruction_address(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS as u32 + 2);
@@ -1570,7 +1561,12 @@ mod tests {
         rom_bytes[0..2].copy_from_slice(&0xBD03u16.to_le_bytes());
 
         let analysis = build_runtime_gba_effect_graph_startup_analysis(&rom_bytes, Some(rom_bytes.len()));
-        let imports = analysis.static_prepared_block_memory_entry_imports();
+        let imports: Vec<_> = analysis
+            .static_prepared_block_memory_entry_imports()
+            .iter()
+            .copied()
+            .filter(|entry_import| entry_import.execution_mode() == ArmExecutionMode::Thumb)
+            .collect();
 
         assert_eq!(imports.len(), 1);
         assert_eq!(imports[0].instruction_address(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS as u32);
@@ -1662,6 +1658,29 @@ mod tests {
     }
 
     #[test]
+    fn startup_analysis_imports_generic_multi_direct_memory_prefixes() {
+        let mut rom_bytes = vec![0u8; 6];
+        rom_bytes[0..2].copy_from_slice(&0x6851u16.to_le_bytes());
+        rom_bytes[2..4].copy_from_slice(&0x6893u16.to_le_bytes());
+        rom_bytes[4..6].copy_from_slice(&0x1C00u16.to_le_bytes());
+
+        let analysis = build_runtime_gba_effect_graph_startup_analysis(&rom_bytes, Some(rom_bytes.len()));
+        let imports: Vec<_> = analysis
+            .static_prepared_block_memory_entry_imports()
+            .iter()
+            .copied()
+            .filter(|entry_import| entry_import.execution_mode() == ArmExecutionMode::Thumb)
+            .collect();
+
+        assert_eq!(imports.len(), 1);
+        assert_eq!(imports[0].instruction_address(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS as u32);
+        assert_eq!(imports[0].execution_mode(), ArmExecutionMode::Thumb);
+        assert_eq!(imports[0].kind(), EffectGraphPreparedMemoryEntryKind::DirectMemory);
+        assert_eq!(imports[0].op_count(), 3);
+        assert!(!imports[0].memory_effect_layout().is_known());
+    }
+
+    #[test]
     fn startup_analysis_imports_static_prepared_direct_memory_prefix_before_terminal_branch() {
         let mut rom_bytes = vec![0u8; 8];
         rom_bytes[0..2].copy_from_slice(&0x2101u16.to_le_bytes());
@@ -1701,7 +1720,7 @@ mod tests {
         assert_eq!(imports[0].instruction_address(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS as u32);
         assert_eq!(imports[0].execution_mode(), ArmExecutionMode::Thumb);
         assert_eq!(imports[0].kind(), EffectGraphPreparedMemoryEntryKind::DirectMemory);
-        assert_eq!(imports[0].op_count(), 2);
+        assert_eq!(imports[0].op_count(), GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT as u16);
         let layout = imports[0].memory_effect_layout();
         assert!(layout.is_read_effect());
         assert_eq!(layout.source_base_register_index(), Some(2));
