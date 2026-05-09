@@ -13,6 +13,7 @@ const GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT: usize = GBA_ARM7TDMI
 const GBA_ARM7TDMI_PREPARED_MEMORY_ENTRY_KIND_SHIFT: u16 = 14;
 const GBA_ARM7TDMI_PREPARED_MEMORY_ENTRY_OP_COUNT_MASK: u16 = 0x3FFF;
 pub(super) const GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT: usize = 4;
+pub const GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT: usize = GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT + 1;
 
 type GbaMachineArm7tdmiPreparedRegisterEntryPage = Box<[u16; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]>;
 type GbaMachineArm7tdmiPreparedMemoryEntryPage = Box<[u16; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]>;
@@ -236,22 +237,29 @@ impl GbaMachineArm7tdmiPreparedRegisterEffectPayload {
 pub(super) struct GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload {
     op_count: u16,
     memory_op_offset: u16,
-    register_prefix: GbaMachineArm7tdmiPreparedRegisterEffectPayload,
+    register_op_start_offset: u16,
+    register_ops: GbaMachineArm7tdmiPreparedRegisterEffectPayload,
 }
 
 impl GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload {
     pub(super) fn new(
         op_count: u16,
         memory_op_offset: u16,
-        register_prefix: GbaMachineArm7tdmiPreparedRegisterEffectPayload,
+        register_ops: GbaMachineArm7tdmiPreparedRegisterEffectPayload,
     ) -> Self {
-        if op_count == 0 || memory_op_offset == 0 || memory_op_offset >= op_count || register_prefix.op_count() != memory_op_offset {
+        if op_count == 0
+            || memory_op_offset >= op_count
+            || register_ops.op_count().saturating_add(1) != op_count
+            || (memory_op_offset != 0 && memory_op_offset.saturating_add(1) != op_count)
+        {
             return Self::default();
         }
+        let register_op_start_offset = if memory_op_offset == 0 { 1 } else { 0 };
         Self {
             op_count,
             memory_op_offset,
-            register_prefix,
+            register_op_start_offset,
+            register_ops,
         }
     }
 
@@ -263,8 +271,12 @@ impl GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload {
         self.memory_op_offset
     }
 
-    pub(super) const fn register_prefix(self) -> GbaMachineArm7tdmiPreparedRegisterEffectPayload {
-        self.register_prefix
+    pub(super) const fn register_op_start_offset(self) -> u16 {
+        self.register_op_start_offset
+    }
+
+    pub(super) const fn register_ops(self) -> GbaMachineArm7tdmiPreparedRegisterEffectPayload {
+        self.register_ops
     }
 }
 

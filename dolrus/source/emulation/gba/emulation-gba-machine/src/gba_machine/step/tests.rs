@@ -571,6 +571,61 @@ fn prepared_direct_memory_entry_executes_thumb_register_prefix_store_layout() {
 }
 
 #[test]
+fn prepared_direct_memory_entry_executes_thumb_register_suffix_load_layout() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const LOAD_BASE_ADDRESS: u32 = 0x0200_2000;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0x6851u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0x3101u16.to_le_bytes());
+    rom_bytes[4..6].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+            2,
+            EffectGraphMemoryEffectLayout::direct_read(2, 1, 4, 4),
+        ),
+    ]);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    write_word(&mut machine, LOAD_BASE_ADDRESS + 4, 0x0000_0010);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| register_file.write_register(2, LOAD_BASE_ADDRESS))
+        .unwrap();
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let prepared_run_step = machine
+        .execute_prepared_static_block_memory_effect_block_entry_run(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            64,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+            2,
+            ENTRY_ADDRESS + 8,
+        )
+        .unwrap()
+        .expect("expected composed prepared direct-memory load suffix run to execute");
+
+    assert_eq!(prepared_run_step.executed_instruction_count(), 2);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 0x0000_0011);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        ENTRY_ADDRESS + 8
+    );
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_entry_execution_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 2);
+    assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
+}
+
+#[test]
 fn prepared_dense_memory_entry_executes_imported_bulk_fill_plan() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     const STORE_BASE_ADDRESS: u32 = 0x0200_2000;

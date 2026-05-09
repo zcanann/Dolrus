@@ -12,7 +12,9 @@ use super::arm7tdmi_block_store::{
 };
 use super::arm7tdmi_decode_cache::DecodedHandlerKind;
 use super::arm7tdmi_execution::unsupported_opcode_error;
-use super::arm7tdmi_instruction_addressing::{advance_program_counter_for_sequential_execution, instruction_address_for_execution};
+use super::arm7tdmi_instruction_addressing::advance_program_counter_for_sequential_execution;
+#[cfg(debug_assertions)]
+use super::arm7tdmi_instruction_addressing::instruction_address_for_execution;
 use super::arm7tdmi_performance_handler_kind::performance_handler_kind;
 use super::arm7tdmi_timing::{
     GbaMachineArm7tdmiFetchKind, GbaMachineArm7tdmiGamePakPrefetchState, GbaMachineArm7tdmiTimingSurface, arm_instruction_multiply_wait_cycle_count,

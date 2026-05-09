@@ -6,7 +6,9 @@ use emulation_common_effect_graph::{
     EffectGraphPreparedMemoryEntryKind, EffectGraphPreparedSummaryBundle, EffectGraphSummaryBundle, EffectGraphSummaryHandle, EffectGraphSummaryRecord,
     EffectInstructionSet, build_effect_graph_audit_with_seed_addresses, build_effect_graph_summary_bundle_from_blocks,
 };
-use emulation_gba_machine::{GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedRegisterEntryImport};
+use emulation_gba_machine::{
+    GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedRegisterEntryImport,
+};
 use rayon::prelude::*;
 use std::thread;
 
@@ -487,7 +489,7 @@ fn collect_static_prepared_block_memory_entry_imports(
             return None;
         }
         let is_direct_memory_candidate = block.memory_effect_pattern() == EffectGraphMemoryEffectPattern::GenericMemoryEffect
-            && instruction_count_from_entry == 1
+            && instruction_count_from_entry <= GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT
             && direct_memory_effect_layout_is_static_preparable(block.memory_effect_layout());
         let op_count = if is_block_memory_candidate {
             1

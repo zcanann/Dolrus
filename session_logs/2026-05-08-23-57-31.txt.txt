@@ -1,0 +1,49 @@
+Direct-memory suffix checkpoint
+
+Goal
+- Continue moving analyzed ARM/Thumb memory-effect blocks toward prepared-owned executable effect blocks instead of old per-instruction emulation paths.
+- Answer the Mario & Luigi KPI concern with a concrete change that should improve prepared instruction share without hiding old-path work.
+
+Changes
+- Extended `GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload` so a direct-memory prepared block can represent either:
+  - register prefix + one direct memory op, or
+  - one direct memory op + register suffix.
+- Added exported `GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT` so startup analysis and machine payload capacity agree.
+- Broadened startup static direct-memory imports from one-op-only generic memory effects to direct-memory tails up to the prepared direct-memory capacity.
+- Reworked the prepared composed direct-memory executor to run the memory op in sequence order, so a load can feed a following prepared Thumb register suffix.
+- Stopped DirectMemory entries from falling through to the older cached direct-memory sequence executor when the prepared-owned layout executor cannot take the shape. This keeps widened DirectMemory imports from inflating prepared counters through the stale path.
+- Added a regression for `ldr; adds` where the loaded register is consumed by the prepared suffix.
+- Fixed a release-only unused import warning in the register-only cached run module.
+
+Validation
+- `cargo test -p emulation-gba-machine prepared_direct_memory_entry_executes -- --nocapture`
+- `cargo check --release -p emulation-gba-machine`
+- `cargo test --workspace`
+- One-GBA Mario & Luigi performance-counter smoke:
+  - capture: `captures/gba-boot-smoke-mario-luigi-direct-memory-suffix-2026-05-09.json`
+  - status: `VisibleProgress`, frames=147
+  - verdict: `prepared_effects_not_performance_relevant`
+  - prepared payload: 586.82 B/frame, 28,754.66 B/s
+  - prepared instruction share: 2.22%
+  - old path: 12,949.61 instr/frame
+  - runtime tax: 4,177.00 quiet queries/frame, 1,767.12 exact boundaries/frame
+- Four-GBA Mario & Luigi performance-counter smoke:
+  - capture: `captures/gba-boot-smoke-mario-luigi-four-gba-direct-memory-suffix-2026-05-09.json`
+  - status: `VisibleProgress`, frames=126
+  - verdict: `prepared_effects_not_performance_relevant`
+  - prepared payload: 634.25 B/frame, 26,638.66 B/s
+  - prepared instruction share: 2.20%
+  - old path: 13,552.55 instr/frame
+  - runtime tax: 4,343.44 quiet queries/frame, 1,757.17 exact boundaries/frame
+
+KPI movement
+- Before this checkpoint, fresh Mario & Luigi smoke was about 1.15% prepared instruction share on one GBA and 1.19% on four GBA.
+- After this checkpoint, prepared instruction share is about 2.22% on one GBA and 2.20% on four GBA.
+- This is a real directional improvement, but still not performance relevant. Payload bytes per frame are roughly flat and old-path instruction volume remains dominant.
+
+Next useful work
+- The hot shape is still `baseline:thumb:081DA828-081DA83E`, 11 instructions, `straight_line_memory_read_effect`, `generic_memory_effect`.
+- The next real win is to stop limiting direct-memory composed payloads to one memory op plus four register ops. We need either:
+  - a larger prepared Thumb effect tape that can cover the whole 11-instruction read-effect family, or
+  - a prepared-owned mixed memory/register sequence format with multiple static direct memory ops.
+- Keep avoiding the old cached direct-memory sequence executor for widened DirectMemory imports; it makes counters prettier without moving us toward executable effect blocks.
