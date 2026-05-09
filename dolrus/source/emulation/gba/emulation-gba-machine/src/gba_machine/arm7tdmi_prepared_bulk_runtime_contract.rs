@@ -3,7 +3,7 @@ use emulation_arm_core::ArmExecutionMode;
 use emulation_common_effect_graph::EffectGraphPreparedEffectGroupMemberPayloadRef;
 
 use super::GbaMachine;
-use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailCursor;
+use super::arm7tdmi_active_block_tail::{GbaMachineArm7tdmiActiveBlockTailCursor, GbaMachineArm7tdmiActiveBlockTailRunStep};
 use super::arm7tdmi_timing::GbaMachineArm7tdmiInstructionFetchTimingPlan;
 use crate::gba_machine_arm7tdmi_performance_counters::GbaMachineArm7tdmiBlockFallbackReason;
 
@@ -121,5 +121,13 @@ impl GbaMachineArm7tdmiPreparedBulkRuntimeContract {
 
     pub(super) const fn max_cycle_count(self) -> u32 {
         self.max_cycle_count
+    }
+
+    pub(super) const fn run_step(
+        self,
+        total_cycle_count: u32,
+        next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
+    ) -> GbaMachineArm7tdmiActiveBlockTailRunStep {
+        GbaMachineArm7tdmiActiveBlockTailRunStep::new(total_cycle_count, self.executed_instruction_count(), next_tail_cursor)
     }
 }

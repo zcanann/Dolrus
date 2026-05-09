@@ -1,0 +1,18 @@
+Session log: 2026-05-08 22:27:07
+
+Focus:
+- Keep tightening active-tail prepared bulk runtime contract ownership.
+
+Changes:
+- Added `run_step` construction to `GbaMachineArm7tdmiPreparedBulkRuntimeContract`.
+- Updated prepared bulk fill/copy active-tail execution to return contract-built run steps instead of constructing them locally.
+- Updated architecture notes to include run-step construction in the prepared bulk runtime contract surface.
+
+Result:
+- No behavior change intended.
+- Active-tail prepared bulk execution now mirrors the static prepared-entry contract shape more closely.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_bulk`
+- `cargo test --workspace`

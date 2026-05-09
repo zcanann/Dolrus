@@ -103,11 +103,7 @@ impl GbaMachine {
 
         self.arm7tdmi_performance_counters
             .record_prepared_effect_block_payload_fill_execution(prepared_fill.transfer_byte_count());
-        Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new(
-            total_cycle_count,
-            executed_instruction_count,
-            next_tail_cursor,
-        )))
+        Ok(Some(runtime_contract.run_step(total_cycle_count, next_tail_cursor)))
     }
 
     pub(super) fn try_execute_prepared_bulk_copy_active_block_tail_run(
@@ -252,10 +248,6 @@ impl GbaMachine {
 
         self.arm7tdmi_performance_counters
             .record_prepared_effect_block_payload_copy_execution(prepared_copy.transfer_byte_count());
-        Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new(
-            total_cycle_count,
-            executed_instruction_count,
-            next_tail_cursor,
-        )))
+        Ok(Some(runtime_contract.run_step(total_cycle_count, next_tail_cursor)))
     }
 }
