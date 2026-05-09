@@ -1,5 +1,7 @@
 use crate::EffectGraphPreparedEffectGroupSnapshot;
 
+pub const EFFECT_GRAPH_PREPARED_EFFECT_GROUP_BACKEND_CHOICE_KIND_COUNT: usize = 5;
+
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum EffectGraphPreparedEffectGroupBackendChoiceKind {
     #[default]
@@ -11,6 +13,24 @@ pub enum EffectGraphPreparedEffectGroupBackendChoiceKind {
 }
 
 impl EffectGraphPreparedEffectGroupBackendChoiceKind {
+    pub const ALL: [Self; EFFECT_GRAPH_PREPARED_EFFECT_GROUP_BACKEND_CHOICE_KIND_COUNT] = [
+        Self::Noop,
+        Self::SingleMember,
+        Self::SerialOrderedChain,
+        Self::ParallelCandidateRegion,
+        Self::MixedDependencyRegion,
+    ];
+
+    pub const fn count_index(self) -> usize {
+        match self {
+            Self::Noop => 0,
+            Self::SingleMember => 1,
+            Self::SerialOrderedChain => 2,
+            Self::ParallelCandidateRegion => 3,
+            Self::MixedDependencyRegion => 4,
+        }
+    }
+
     pub const fn label(self) -> &'static str {
         match self {
             Self::Noop => "noop",

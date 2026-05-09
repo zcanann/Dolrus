@@ -36,7 +36,7 @@ pub use optimization::effect_graph_bulk_memory_plan::{
     EffectGraphBulkMemoryGuardPlan, EffectGraphBulkMemoryPlan, EffectGraphBulkMemoryPlanFootprints, EffectGraphBulkMemoryPlanKind, EffectGraphBulkMemoryPlans,
 };
 pub use optimization::effect_graph_prepared_effect_group_backend_choice::{
-    EffectGraphPreparedEffectGroupBackendChoice, EffectGraphPreparedEffectGroupBackendChoiceKind,
+    EFFECT_GRAPH_PREPARED_EFFECT_GROUP_BACKEND_CHOICE_KIND_COUNT, EffectGraphPreparedEffectGroupBackendChoice, EffectGraphPreparedEffectGroupBackendChoiceKind,
 };
 pub use optimization::effect_graph_prepared_effect_group_plan::{
     EFFECT_GRAPH_PREPARED_EFFECT_GROUP_APPEND_OUTCOME_KIND_COUNT, EFFECT_GRAPH_PREPARED_EFFECT_GROUP_FOOTPRINT_CAPACITY,

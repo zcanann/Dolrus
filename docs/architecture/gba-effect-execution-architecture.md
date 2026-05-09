@@ -171,6 +171,7 @@ The 1% prepared-instruction problem is mostly blocked by missing proof vocabular
 - `EffectGraphPreparedEffectGroupBackendChoice` classifies a completed group snapshot as no-op, single member, serial ordered chain, parallel candidate region, or mixed dependency region. This is a shared planning contract; console machine crates still choose the actual scalar, memcpy, SIMD, or thread-pool backend.
 - `EffectGraphPreparedEffectGroupAppendSummary` records the CPU-neutral grouping outcomes: no-op, group start, parallel append, ordered append, barrier rejection, footprint-capacity rejection, and group-capacity rejection. Console runtimes may surface this as diagnostics, but the vocabulary stays shared so future PowerPC/GC lowering can ask the same "what stopped this from becoming a larger executable region?" question.
 - GBA active-tail prepared bulk execution now finalizes common group snapshots when a prepared bulk group is broken by non-bulk work or by a rejected append. This is still diagnostic-only, but it establishes the boundary where a later executor can consume a completed serial/parallel candidate region.
+- GBA diagnostics classify each finalized prepared bulk group snapshot with the common backend-choice vocabulary so the KPI stream can show whether groups are singletons, serial chains, parallel candidates, or mixed regions.
 
 These are contracts, not permission to JIT arbitrary ARM. The intended progression is:
 

@@ -1,0 +1,23 @@
+Session timestamp: 2026-05-08 17:17:31 America/Los_Angeles.
+
+Focus:
+- Surfaced common prepared-group backend-choice classification through GBA diagnostics.
+
+Changes:
+- Added `EFFECT_GRAPH_PREPARED_EFFECT_GROUP_BACKEND_CHOICE_KIND_COUNT`.
+- Added `ALL`, `count_index`, and labels for `EffectGraphPreparedEffectGroupBackendChoiceKind`.
+- GBA finalized prepared bulk group snapshots now classify through `EffectGraphPreparedEffectGroupBackendChoice`.
+- Added GBA performance counters for backend-choice counts.
+- Extended `app-headless` performance output with `choices=[...]` beside `bulk_group_snapshots`.
+  - This reports common classifications such as single member, serial ordered chain, parallel candidate region, and mixed dependency region.
+- Updated the architecture doc to call out GBA diagnostics consuming the common backend-choice vocabulary.
+
+Verification:
+- `cargo test -p emulation-common-effect-graph backend_choice`
+- `cargo test -p emulation-gba-machine bulk_memory_group_snapshots_record_completed_group_shape`
+- `cargo test -p app-headless performance_relevance_kpis_call_out_noise_payload`
+- `cargo test --workspace`
+
+Next:
+- Start replacing diagnostic-only snapshot finalization with a tiny serial executor handoff object.
+- Keep the first executor handoff serial and conservative; the value is proving the grouped payload path, not changing execution semantics yet.
