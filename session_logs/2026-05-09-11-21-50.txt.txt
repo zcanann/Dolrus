@@ -1,0 +1,44 @@
+Session: 2026-05-09 11:21
+
+Goal
+- Continue the ARM-to-executable-effect-block runtime-speed push.
+- Remove stale serial bulk diagnostic counters left behind by the deleted foreground diagnostic group-plan path.
+
+What changed
+- Removed the dead runtime-safe active-tail bulk-memory group planning counter surface from `GbaMachineArm7tdmiPerformanceCounters`.
+- Removed the matching boot-smoke JSON fields and human `perf:` line sections:
+  - `bulk_composition`
+  - `bulk_group`
+  - `bulk_group_snapshots`
+  - serial handoff/dispatch/decision counters
+  - synthetic serial bulk plan/reject counters
+  - serial bulk validation reject counters
+- Kept the real active-tail serial bulk commit counters because those still describe the live prepared bulk commit path.
+- Removed tests that only validated the deleted diagnostic counter surface.
+- Marked serial bulk outcome/summary detail accessors as test-only where they are only used by focused serial-bulk tests.
+- Recorded the checkpoint in `docs/architecture/plans/gba-performance-next-architecture-wins.md`.
+
+Verification
+- Targeted:
+  - `cargo test -p emulation-gba-machine gba_machine_arm7tdmi_performance_counters -- --nocapture`
+  - `cargo test -p emulation-gba-machine serial_bulk -- --nocapture`
+  - `cargo check -p app-headless`
+- Full workspace:
+  - `cargo test --workspace`
+
+Read
+- This is measurement cleanup, not a speed claim.
+- The useful KPI surface is now less polluted by counters whose producer was already removed.
+- Future runtime work should stay aimed at live costs:
+  - old-path instructions/frame
+  - prepared payload bytes/frame and prepared instruction share
+  - runtime quiet queries/frame
+  - exact runtime boundaries/frame
+  - direct-safe miss/fence buckets
+
+Next
+- Pick a live runtime target, not another stale diagnostic surface.
+- Strong candidates:
+  - Reduce prepared-entry/runtime-window proof churn so prepared blocks stop paying per-entry quiet/exact-boundary tax.
+  - Lower the next hot mixed memory-effect summaries into prepared-owned direct-memory/block-memory entries.
+  - Attack direct-safe IO/audio/timer miss buckets only where it unlocks larger block execution, not one-register polish.

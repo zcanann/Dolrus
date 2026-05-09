@@ -14,16 +14,6 @@ pub(crate) struct GbaMachineArm7tdmiPreparedEffectGroupSerialDecision {
     summary: GbaMachineArm7tdmiPreparedEffectGroupSerialDispatchSummary,
 }
 
-impl GbaMachineArm7tdmiPreparedEffectGroupSerialDecisionKind {
-    pub(crate) const fn count_ordinal(self) -> usize {
-        match self {
-            Self::Noop => 0,
-            Self::ExecutableBulkMemory => 1,
-            Self::UnsupportedPayloads => 2,
-        }
-    }
-}
-
 impl GbaMachineArm7tdmiPreparedEffectGroupSerialDecision {
     pub(crate) const fn from_summary(summary: GbaMachineArm7tdmiPreparedEffectGroupSerialDispatchSummary) -> Self {
         let kind = if summary.member_count() == 0 {
@@ -36,6 +26,7 @@ impl GbaMachineArm7tdmiPreparedEffectGroupSerialDecision {
         Self { kind, summary }
     }
 
+    #[cfg(test)]
     pub(crate) const fn kind(self) -> GbaMachineArm7tdmiPreparedEffectGroupSerialDecisionKind {
         self.kind
     }

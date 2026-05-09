@@ -66,22 +66,27 @@ impl GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionOutcome {
         self.reject_reason
     }
 
+    #[cfg(test)]
     pub(crate) const fn member_count(self) -> u8 {
         self.member_count
     }
 
+    #[cfg(test)]
     pub(crate) const fn fill_member_count(self) -> u8 {
         self.fill_member_count
     }
 
+    #[cfg(test)]
     pub(crate) const fn copy_member_count(self) -> u8 {
         self.copy_member_count
     }
 
+    #[cfg(test)]
     pub(crate) const fn source_instruction_count(self) -> u32 {
         self.source_instruction_count
     }
 
+    #[cfg(test)]
     pub(crate) const fn transfer_byte_count(self) -> u64 {
         self.transfer_byte_count
     }

@@ -20,30 +20,37 @@ impl GbaMachineArm7tdmiPreparedEffectGroupSerialDispatchSummary {
         self.source_instruction_count
     }
 
+    #[cfg(test)]
     pub(crate) const fn bulk_memory_member_count(self) -> u8 {
         self.bulk_memory_member_count
     }
 
+    #[cfg(test)]
     pub(crate) const fn bulk_memory_fill_member_count(self) -> u8 {
         self.bulk_memory_fill_member_count
     }
 
+    #[cfg(test)]
     pub(crate) const fn bulk_memory_copy_member_count(self) -> u8 {
         self.bulk_memory_copy_member_count
     }
 
+    #[cfg(test)]
     pub(crate) const fn bulk_memory_transfer_byte_count(self) -> u64 {
         self.bulk_memory_transfer_byte_count
     }
 
+    #[cfg(test)]
     pub(crate) const fn bulk_memory_instruction_address_sum(self) -> u64 {
         self.bulk_memory_instruction_address_sum
     }
 
+    #[cfg(test)]
     pub(crate) const fn noop_payload_member_count(self) -> u8 {
         self.noop_payload_member_count
     }
 
+    #[cfg(test)]
     pub(crate) const fn unsupported_payload_member_count(self) -> u8 {
         self.unsupported_payload_member_count
     }
