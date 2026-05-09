@@ -1,6 +1,6 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
-use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
+use emulation_arm_core::ARM_PROGRAM_COUNTER_REGISTER_INDEX;
 use emulation_common_effect_graph::{EffectGraphBulkMemoryPlanKind, EffectGraphMemoryEffectLayout, EffectGraphPreparedEffectGroupMemberPayloadRef};
 
 use super::GbaMachine;
@@ -9,9 +9,8 @@ use super::arm7tdmi_bulk_memory_plan_execution::{
     GbaMachineArm7tdmiBulkMemoryPlanExecutionResult, GbaMachineArm7tdmiPreparedBulkCopyExecution, GbaMachineArm7tdmiPreparedBulkFillExecution,
 };
 use super::arm7tdmi_bulk_memory_plan_guard::GbaMachineArm7tdmiBulkMemoryPlanGuardResult;
-use super::arm7tdmi_instruction_addressing::{
-    advance_program_counter_for_sequential_execution, static_instruction_address_for_op, static_instruction_fetch_timing_plan,
-};
+use super::arm7tdmi_instruction_addressing::advance_program_counter_for_sequential_execution;
+use super::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticEntryContract;
 use super::arm7tdmi_timing::{
     GbaMachineArm7tdmiFetchKind, direct_safe_load_materialized_instruction_timing_outcome, direct_safe_store_materialized_instruction_timing_outcome,
 };
@@ -19,20 +18,16 @@ use super::arm7tdmi_timing::{
 impl GbaMachine {
     pub(in crate::gba_machine) fn try_execute_prepared_static_table_init_effect_block_entry_run(
         &mut self,
-        instruction_address: u32,
-        execution_mode: ArmExecutionMode,
-        max_cycle_count: u32,
-        prepared_block_memory_op_count: u16,
-        static_exit_program_counter: u32,
+        run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
         memory_effect_layout: EffectGraphMemoryEffectLayout,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
-        if self.execution_diagnostics_enabled() || max_cycle_count == 0 {
+        if self.execution_diagnostics_enabled() || run_contract.max_cycle_count() == 0 {
             return Ok(None);
         }
         if memory_effect_layout.source_base_register_index().is_some()
             || memory_effect_layout.data_register_index().is_some()
             || memory_effect_layout.ordered_data_register_slots() == 0
-            || memory_effect_layout.transfer_count() != u32::from(prepared_block_memory_op_count)
+            || memory_effect_layout.transfer_count() != u32::from(run_contract.op_count())
         {
             return Ok(None);
         }
@@ -49,8 +44,7 @@ impl GbaMachine {
             _ => return Ok(None),
         };
 
-        let standard_execution_source = self.standard_arm7tdmi_execution_source_for_current_execution()?;
-        if standard_execution_source.instruction_address() != instruction_address || standard_execution_source.execution_mode() != execution_mode {
+        if !run_contract.validate_current_execution(self)? {
             return Ok(None);
         }
 
@@ -95,8 +89,10 @@ impl GbaMachine {
             {
                 return Ok(None);
             }
-            let instruction_address = static_instruction_address_for_op(instruction_address, execution_mode, transfer_index)?;
-            let instruction_fetch_timing_plan = static_instruction_fetch_timing_plan(instruction_address, execution_mode);
+            let transfer_op_index =
+                u16::try_from(transfer_index).map_err(|_| DolrusError::new("gba machine prepared static table-init op index exceeded u16"))?;
+            let instruction_address = run_contract.instruction_address_for_op_index(transfer_op_index)?;
+            let instruction_fetch_timing_plan = run_contract.instruction_fetch_timing_plan_for_op_index(transfer_op_index)?;
             let timing_outcome = direct_safe_store_materialized_instruction_timing_outcome(
                 fetch_kind,
                 instruction_address,
@@ -115,7 +111,7 @@ impl GbaMachine {
             total_cycle_count = total_cycle_count
                 .checked_add(timing_outcome.total_cycle_count())
                 .ok_or_else(|| DolrusError::new("gba machine prepared static table-init run cycle count overflowed"))?;
-            if total_cycle_count > max_cycle_count {
+            if total_cycle_count > run_contract.max_cycle_count() {
                 return Ok(None);
             }
             game_pak_prefetch_state = timing_outcome.game_pak_prefetch_state();
@@ -144,21 +140,14 @@ impl GbaMachine {
             self.invalidate_arm7tdmi_decode_cache_for_work_ram_write(data_address, access_width);
             self.memory_map
                 .store_direct_safe_value(store_surface, access_width, stored_value)?;
-            advance_program_counter_for_sequential_execution(&mut self.arm7tdmi_register_file, execution_mode)?;
+            advance_program_counter_for_sequential_execution(&mut self.arm7tdmi_register_file, run_contract.execution_mode())?;
         }
         self.arm7tdmi_game_pak_prefetch_state = game_pak_prefetch_state;
         self.arm7tdmi_next_instruction_fetch_is_sequential = true;
         self.arm7tdmi_sequential_fetch_queue
-            .prime_prefetched_future_window(&mut self.memory_map, execution_mode, last_instruction_address);
+            .prime_prefetched_future_window(&mut self.memory_map, run_contract.execution_mode(), last_instruction_address);
 
-        let actual_exit_address = self
-            .arm7tdmi_register_file
-            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)?;
-        if actual_exit_address != static_exit_program_counter {
-            return Err(DolrusError::new(format!(
-                "gba machine prepared static table-init exited at {actual_exit_address:08X} instead of static exit {static_exit_program_counter:08X}"
-            )));
-        }
+        run_contract.validate_static_exit(self, "prepared static table-init")?;
 
         let executed_instruction_count = memory_effect_layout.transfer_count();
         let transfer_byte_count = u64::from(executed_instruction_count).saturating_mul(u64::from(access_byte_width));
@@ -166,34 +155,25 @@ impl GbaMachine {
             .record_prepared_effect_block_entry_execution(executed_instruction_count);
         self.arm7tdmi_performance_counters
             .record_prepared_effect_block_payload_table_init_execution(transfer_byte_count);
-        Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new(
-            total_cycle_count,
-            executed_instruction_count,
-            None,
-        )))
+        Ok(Some(run_contract.run_step(total_cycle_count, executed_instruction_count)))
     }
 
     pub(in crate::gba_machine) fn try_execute_prepared_static_bulk_memory_effect_block_entry_run(
         &mut self,
-        instruction_address: u32,
-        execution_mode: ArmExecutionMode,
-        max_cycle_count: u32,
-        prepared_block_memory_op_count: u16,
-        static_exit_program_counter: u32,
+        run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
         if self.execution_diagnostics_enabled() {
             return Ok(None);
         }
-        let standard_execution_source = self.standard_arm7tdmi_execution_source_for_current_execution()?;
-        if standard_execution_source.instruction_address() != instruction_address || standard_execution_source.execution_mode() != execution_mode {
+        if !run_contract.validate_current_execution(self)? {
             return Ok(None);
         }
 
-        let bulk_memory_plan = self.static_arm7tdmi_bulk_memory_plan_for_execution_address(instruction_address, execution_mode);
+        let bulk_memory_plan = self.static_arm7tdmi_bulk_memory_plan_for_execution_address(run_contract.instruction_address(), run_contract.execution_mode());
         if bulk_memory_plan.is_noop() {
             return Ok(None);
         }
-        let prepared_op_count = u32::from(prepared_block_memory_op_count);
+        let prepared_op_count = u32::from(run_contract.op_count());
         match bulk_memory_plan.kind() {
             EffectGraphBulkMemoryPlanKind::Fill if prepared_op_count != bulk_memory_plan.transfer_count() => return Ok(None),
             EffectGraphBulkMemoryPlanKind::Copy if prepared_op_count != bulk_memory_plan.transfer_count().saturating_mul(2) => return Ok(None),
@@ -207,28 +187,16 @@ impl GbaMachine {
 
         match self.try_execute_guarded_active_tail_bulk_memory_plan(bulk_memory_plan, guard_snapshot) {
             GbaMachineArm7tdmiBulkMemoryPlanExecutionResult::PreparedFill(prepared_fill) => {
-                if u32::from(prepared_block_memory_op_count) != prepared_fill.transfer_count() {
+                if u32::from(run_contract.op_count()) != prepared_fill.transfer_count() {
                     return Ok(None);
                 }
-                self.try_execute_prepared_static_bulk_fill_execution(
-                    instruction_address,
-                    execution_mode,
-                    max_cycle_count,
-                    prepared_fill,
-                    static_exit_program_counter,
-                )
+                self.try_execute_prepared_static_bulk_fill_execution(run_contract, prepared_fill)
             }
             GbaMachineArm7tdmiBulkMemoryPlanExecutionResult::PreparedCopy(prepared_copy) => {
-                if u32::from(prepared_block_memory_op_count) != prepared_copy.transfer_count().saturating_mul(2) {
+                if u32::from(run_contract.op_count()) != prepared_copy.transfer_count().saturating_mul(2) {
                     return Ok(None);
                 }
-                self.try_execute_prepared_static_bulk_copy_execution(
-                    instruction_address,
-                    execution_mode,
-                    max_cycle_count,
-                    prepared_copy,
-                    static_exit_program_counter,
-                )
+                self.try_execute_prepared_static_bulk_copy_execution(run_contract, prepared_copy)
             }
             GbaMachineArm7tdmiBulkMemoryPlanExecutionResult::Fallback => Ok(None),
         }
@@ -236,14 +204,11 @@ impl GbaMachine {
 
     fn try_execute_prepared_static_bulk_fill_execution(
         &mut self,
-        instruction_address: u32,
-        execution_mode: ArmExecutionMode,
-        max_cycle_count: u32,
+        run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
         prepared_fill: GbaMachineArm7tdmiPreparedBulkFillExecution,
-        static_exit_program_counter: u32,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
         let executed_instruction_count = prepared_fill.transfer_count();
-        if max_cycle_count == 0 || executed_instruction_count == 0 {
+        if run_contract.max_cycle_count() == 0 || executed_instruction_count == 0 {
             return Ok(None);
         }
 
@@ -263,12 +228,14 @@ impl GbaMachine {
         let access_byte_width = prepared_fill.access_width().byte_count();
 
         for transfer_index in 0..executed_instruction_count {
-            let instruction_address = static_instruction_address_for_op(instruction_address, execution_mode, transfer_index)?;
+            let transfer_op_index =
+                u16::try_from(transfer_index).map_err(|_| DolrusError::new("gba machine prepared static bulk fill op index exceeded u16"))?;
+            let instruction_address = run_contract.instruction_address_for_op_index(transfer_op_index)?;
             let data_address = prepared_fill
                 .destination_start_address()
                 .checked_add(transfer_index.saturating_mul(access_byte_width))
                 .ok_or_else(|| DolrusError::new("gba machine prepared static bulk fill data address overflowed during timing"))?;
-            let instruction_fetch_timing_plan = static_instruction_fetch_timing_plan(instruction_address, execution_mode);
+            let instruction_fetch_timing_plan = run_contract.instruction_fetch_timing_plan_for_op_index(transfer_op_index)?;
             let timing_outcome = direct_safe_store_materialized_instruction_timing_outcome(
                 fetch_kind,
                 instruction_address,
@@ -287,7 +254,7 @@ impl GbaMachine {
             total_cycle_count = total_cycle_count
                 .checked_add(timing_outcome.total_cycle_count())
                 .ok_or_else(|| DolrusError::new("gba machine prepared static bulk fill run cycle count overflowed"))?;
-            if total_cycle_count > max_cycle_count {
+            if total_cycle_count > run_contract.max_cycle_count() {
                 return Ok(None);
             }
             game_pak_prefetch_state = timing_outcome.game_pak_prefetch_state();
@@ -302,49 +269,35 @@ impl GbaMachine {
         let source_instruction_count = u16::try_from(executed_instruction_count)
             .map_err(|_| DolrusError::new("gba machine prepared static bulk fill source instruction count exceeded u16"))?;
         self.execute_prepared_bulk_serial_memory_commit(
-            EffectGraphPreparedEffectGroupMemberPayloadRef::bulk_memory(u64::from(instruction_address), source_instruction_count),
-            prepared_fill.lowered_effect_group_payload(instruction_address),
+            EffectGraphPreparedEffectGroupMemberPayloadRef::bulk_memory(u64::from(run_contract.instruction_address()), source_instruction_count),
+            prepared_fill.lowered_effect_group_payload(run_contract.instruction_address()),
             prepared_fill.footprints(),
             false,
         )?;
         for _ in 0..executed_instruction_count {
-            advance_program_counter_for_sequential_execution(&mut self.arm7tdmi_register_file, execution_mode)?;
+            advance_program_counter_for_sequential_execution(&mut self.arm7tdmi_register_file, run_contract.execution_mode())?;
         }
         self.arm7tdmi_game_pak_prefetch_state = game_pak_prefetch_state;
         self.arm7tdmi_next_instruction_fetch_is_sequential = true;
         self.arm7tdmi_sequential_fetch_queue
-            .prime_prefetched_future_window(&mut self.memory_map, execution_mode, last_instruction_address);
+            .prime_prefetched_future_window(&mut self.memory_map, run_contract.execution_mode(), last_instruction_address);
 
-        let actual_exit_address = self
-            .arm7tdmi_register_file
-            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)?;
-        if actual_exit_address != static_exit_program_counter {
-            return Err(DolrusError::new(format!(
-                "gba machine prepared static bulk fill exited at {actual_exit_address:08X} instead of static exit {static_exit_program_counter:08X}"
-            )));
-        }
+        run_contract.validate_static_exit(self, "prepared static bulk fill")?;
 
         self.arm7tdmi_performance_counters
             .record_prepared_effect_block_entry_execution(executed_instruction_count);
         self.arm7tdmi_performance_counters
             .record_prepared_effect_block_payload_fill_execution(prepared_fill.transfer_byte_count());
-        Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new(
-            total_cycle_count,
-            executed_instruction_count,
-            None,
-        )))
+        Ok(Some(run_contract.run_step(total_cycle_count, executed_instruction_count)))
     }
 
     fn try_execute_prepared_static_bulk_copy_execution(
         &mut self,
-        instruction_address: u32,
-        execution_mode: ArmExecutionMode,
-        max_cycle_count: u32,
+        run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
         prepared_copy: GbaMachineArm7tdmiPreparedBulkCopyExecution,
-        static_exit_program_counter: u32,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
         let executed_instruction_count = prepared_copy.transfer_count().saturating_mul(2);
-        if max_cycle_count == 0 || executed_instruction_count == 0 {
+        if run_contract.max_cycle_count() == 0 || executed_instruction_count == 0 {
             return Ok(None);
         }
 
@@ -374,8 +327,10 @@ impl GbaMachine {
                 .ok_or_else(|| DolrusError::new("gba machine prepared static bulk copy destination address overflowed during timing"))?;
 
             let load_op_index = transfer_index.saturating_mul(2);
-            let load_instruction_address = static_instruction_address_for_op(instruction_address, execution_mode, load_op_index)?;
-            let load_fetch_timing_plan = static_instruction_fetch_timing_plan(load_instruction_address, execution_mode);
+            let load_op_index =
+                u16::try_from(load_op_index).map_err(|_| DolrusError::new("gba machine prepared static bulk copy load op index exceeded u16"))?;
+            let load_instruction_address = run_contract.instruction_address_for_op_index(load_op_index)?;
+            let load_fetch_timing_plan = run_contract.instruction_fetch_timing_plan_for_op_index(load_op_index)?;
             let load_timing_outcome = direct_safe_load_materialized_instruction_timing_outcome(
                 fetch_kind,
                 load_instruction_address,
@@ -394,7 +349,7 @@ impl GbaMachine {
             total_cycle_count = total_cycle_count
                 .checked_add(load_timing_outcome.total_cycle_count())
                 .ok_or_else(|| DolrusError::new("gba machine prepared static bulk copy run cycle count overflowed"))?;
-            if total_cycle_count > max_cycle_count {
+            if total_cycle_count > run_contract.max_cycle_count() {
                 return Ok(None);
             }
             game_pak_prefetch_state = load_timing_outcome.game_pak_prefetch_state();
@@ -403,8 +358,8 @@ impl GbaMachine {
             let store_op_index = load_op_index
                 .checked_add(1)
                 .ok_or_else(|| DolrusError::new("gba machine prepared static bulk copy store op index overflowed"))?;
-            let store_instruction_address = static_instruction_address_for_op(instruction_address, execution_mode, store_op_index)?;
-            let store_fetch_timing_plan = static_instruction_fetch_timing_plan(store_instruction_address, execution_mode);
+            let store_instruction_address = run_contract.instruction_address_for_op_index(store_op_index)?;
+            let store_fetch_timing_plan = run_contract.instruction_fetch_timing_plan_for_op_index(store_op_index)?;
             let store_timing_outcome = direct_safe_store_materialized_instruction_timing_outcome(
                 fetch_kind,
                 store_instruction_address,
@@ -423,7 +378,7 @@ impl GbaMachine {
             total_cycle_count = total_cycle_count
                 .checked_add(store_timing_outcome.total_cycle_count())
                 .ok_or_else(|| DolrusError::new("gba machine prepared static bulk copy run cycle count overflowed"))?;
-            if total_cycle_count > max_cycle_count {
+            if total_cycle_count > run_contract.max_cycle_count() {
                 return Ok(None);
             }
             game_pak_prefetch_state = store_timing_outcome.game_pak_prefetch_state();
@@ -449,38 +404,27 @@ impl GbaMachine {
         let source_instruction_count = u16::try_from(executed_instruction_count)
             .map_err(|_| DolrusError::new("gba machine prepared static bulk copy source instruction count exceeded u16"))?;
         self.execute_prepared_bulk_serial_memory_commit(
-            EffectGraphPreparedEffectGroupMemberPayloadRef::bulk_memory(u64::from(instruction_address), source_instruction_count),
-            prepared_copy.lowered_effect_group_payload(instruction_address),
+            EffectGraphPreparedEffectGroupMemberPayloadRef::bulk_memory(u64::from(run_contract.instruction_address()), source_instruction_count),
+            prepared_copy.lowered_effect_group_payload(run_contract.instruction_address()),
             prepared_copy.footprints(),
             false,
         )?;
         self.arm7tdmi_register_file
             .write_register(usize::from(prepared_copy.data_register_index()), final_data_value)?;
         for _ in 0..executed_instruction_count {
-            advance_program_counter_for_sequential_execution(&mut self.arm7tdmi_register_file, execution_mode)?;
+            advance_program_counter_for_sequential_execution(&mut self.arm7tdmi_register_file, run_contract.execution_mode())?;
         }
         self.arm7tdmi_game_pak_prefetch_state = game_pak_prefetch_state;
         self.arm7tdmi_next_instruction_fetch_is_sequential = true;
         self.arm7tdmi_sequential_fetch_queue
-            .prime_prefetched_future_window(&mut self.memory_map, execution_mode, last_instruction_address);
+            .prime_prefetched_future_window(&mut self.memory_map, run_contract.execution_mode(), last_instruction_address);
 
-        let actual_exit_address = self
-            .arm7tdmi_register_file
-            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)?;
-        if actual_exit_address != static_exit_program_counter {
-            return Err(DolrusError::new(format!(
-                "gba machine prepared static bulk copy exited at {actual_exit_address:08X} instead of static exit {static_exit_program_counter:08X}"
-            )));
-        }
+        run_contract.validate_static_exit(self, "prepared static bulk copy")?;
 
         self.arm7tdmi_performance_counters
             .record_prepared_effect_block_entry_execution(executed_instruction_count);
         self.arm7tdmi_performance_counters
             .record_prepared_effect_block_payload_copy_execution(prepared_copy.transfer_byte_count());
-        Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new(
-            total_cycle_count,
-            executed_instruction_count,
-            None,
-        )))
+        Ok(Some(run_contract.run_step(total_cycle_count, executed_instruction_count)))
     }
 }

@@ -1,0 +1,19 @@
+Session log: 2026-05-08 21:54:04
+
+Focus:
+- Finish migrating prepared-owned static memory backends onto the prepared static entry contract.
+
+Changes:
+- Routed static table-init prepared entry execution through `GbaMachineArm7tdmiPreparedStaticEntryContract`.
+- Routed static bulk fill/copy entry execution and dense-memory helper timing through the same contract.
+- Replaced direct per-op static address/timing helpers in the dense backend with contract-owned per-op source/timing access.
+- Updated architecture notes to record that register, direct-memory, block-memory, table-init, and static bulk static entries now share the contract; remaining tuple-shaped debt is the legacy fallback bridge.
+
+Result:
+- No behavior change intended.
+- Prepared-owned static entry execution now has one proof/runtime surface across the current memory backends.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_effect_block_entry`
+- `cargo test --workspace`
