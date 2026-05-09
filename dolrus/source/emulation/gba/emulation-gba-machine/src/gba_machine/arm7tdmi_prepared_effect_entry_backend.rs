@@ -111,6 +111,13 @@ impl GbaMachine {
                 .record_prepared_effect_block_entry_fallback_reason(GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::PendingDma);
             return Ok(None);
         }
+        let run_contract = GbaMachineArm7tdmiPreparedStaticEntryContract::new(
+            instruction_address,
+            execution_mode,
+            max_cycle_count,
+            prepared_block_memory_op_count,
+            static_exit_program_counter,
+        );
         if !matches!(memory_entry_kind, GbaMachineArm7tdmiPreparedMemoryEntryKind::None) {
             let prepared_memory_payload = self.prepared_memory_effect_payload_for_execution_address(instruction_address, execution_mode);
             if prepared_memory_payload.op_count() != 0
@@ -152,22 +159,13 @@ impl GbaMachine {
             )? {
                 return Ok(Some(prepared_run_step));
             }
-            if let Some(prepared_run_step) = self.try_execute_prepared_static_direct_memory_layout_effect_block_entry_run(
-                instruction_address,
-                execution_mode,
-                max_cycle_count,
-                prepared_block_memory_op_count,
-                static_exit_program_counter,
-                prepared_memory_payload.memory_effect_layout(),
-            )? {
+            if let Some(prepared_run_step) =
+                self.try_execute_prepared_static_direct_memory_layout_effect_block_entry_run(run_contract, prepared_memory_payload.memory_effect_layout())?
+            {
                 return Ok(Some(prepared_run_step));
             }
             if let Some(prepared_run_step) = self.try_execute_prepared_static_composed_direct_memory_layout_effect_block_entry_run(
-                instruction_address,
-                execution_mode,
-                max_cycle_count,
-                prepared_block_memory_op_count,
-                static_exit_program_counter,
+                run_contract,
                 prepared_memory_payload.memory_effect_layout(),
                 prepared_direct_memory_payload,
             )? {
@@ -192,13 +190,7 @@ impl GbaMachine {
             )? {
                 return Ok(Some(prepared_run_step));
             }
-            if let Some(prepared_run_step) = self.try_execute_prepared_static_direct_memory_effect_block_entry_run(
-                instruction_address,
-                execution_mode,
-                max_cycle_count,
-                prepared_block_memory_op_count,
-                static_exit_program_counter,
-            )? {
+            if let Some(prepared_run_step) = self.try_execute_prepared_static_direct_memory_effect_block_entry_run(run_contract)? {
                 return Ok(Some(prepared_run_step));
             }
         }

@@ -1,0 +1,19 @@
+Session log: 2026-05-08 21:44:14
+
+Focus:
+- Continue migrating prepared static memory backends onto the prepared static entry contract.
+
+Changes:
+- Routed direct-memory prepared static entry execution through `GbaMachineArm7tdmiPreparedStaticEntryContract`.
+- Updated direct-memory layout, composed direct-memory layout, and fallback direct-memory entry paths to use the contract for current-source validation, op-count/max-cycle access, per-op instruction source/timing lookup, static-exit validation, and run-step construction.
+- Added a contract accessor for the expected static exit PC where composed direct-memory needs to validate against a cloned working register file.
+- Updated architecture notes to mark register and direct-memory entries as migrated, leaving block memory, table-init, and static bulk as the next contract targets.
+
+Result:
+- No behavior change intended.
+- Direct-memory prepared entry execution now shares the same prepared-owned runtime/proof surface as register entries instead of carrying raw entry tuples.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_effect_block_entry`
+- `cargo test --workspace`

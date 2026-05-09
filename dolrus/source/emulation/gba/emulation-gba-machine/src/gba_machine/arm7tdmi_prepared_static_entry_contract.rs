@@ -47,6 +47,10 @@ impl GbaMachineArm7tdmiPreparedStaticEntryContract {
         self.op_count
     }
 
+    pub(super) const fn static_exit_program_counter(self) -> u32 {
+        self.static_exit_program_counter
+    }
+
     pub(super) fn validate_current_execution(
         self,
         machine: &GbaMachine,
