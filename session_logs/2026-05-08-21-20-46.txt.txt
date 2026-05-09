@@ -1,0 +1,19 @@
+Session log: 2026-05-08 21:20:46
+
+Focus:
+- Continue the long-view GBA effect execution architecture cleanup by moving old active-tail prepared bulk runtime plumbing behind a prepared-owned contract.
+
+Changes:
+- Extended `GbaMachineArm7tdmiPreparedBulkRuntimeContract` so active-tail prepared bulk fill/copy runs now use the contract for current-execution validation, trusted tail cursor lookup, and cursor advancement after a trusted run.
+- Removed direct active-tail mismatch fallback handling and cursor advancement calls from the dense-memory backend fill/copy loops.
+- Updated the effect execution architecture notes and next-wins roadmap to reflect the broader runtime contract seam.
+
+Result:
+- No behavior change intended. Prepared bulk dense execution is still responsible for timing, register writeback, PC/prefetch advancement, and counter recording, but it depends less directly on old active-tail APIs.
+- This keeps prepared bulk moving toward a runtime/proof contract that can eventually be replaced by analyzed effect block scheduling instead of shape-local cursor plumbing.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_bulk`
+- `cargo test -p app-headless --no-run`
+- `cargo test --workspace`

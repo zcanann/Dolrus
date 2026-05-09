@@ -16,7 +16,6 @@ use super::arm7tdmi_instruction_addressing::{
 use super::arm7tdmi_timing::{
     GbaMachineArm7tdmiFetchKind, direct_safe_load_materialized_instruction_timing_outcome, direct_safe_store_materialized_instruction_timing_outcome,
 };
-use crate::gba_machine_arm7tdmi_performance_counters::GbaMachineArm7tdmiBlockFallbackReason;
 
 impl GbaMachine {
     pub(in crate::gba_machine) fn try_execute_prepared_static_table_init_effect_block_entry_run(
@@ -496,11 +495,7 @@ impl GbaMachine {
         }
 
         let runtime_contract = run_contract.runtime_contract();
-        let first_tail_cursor = runtime_contract.first_tail_cursor();
-        if !self.direct_safe_active_tail_cursor_matches_current_execution(first_tail_cursor)? {
-            self.clear_active_arm7tdmi_block_cursor();
-            self.arm7tdmi_performance_counters
-                .record_fallback_reason(GbaMachineArm7tdmiBlockFallbackReason::ActiveCursorMismatch);
+        if !runtime_contract.validate_current_execution(self)? {
             return Ok(None);
         }
 
@@ -527,10 +522,7 @@ impl GbaMachine {
         let access_byte_width = prepared_fill.access_width().byte_count();
 
         for transfer_index in 0..consumed_op_count {
-            let Some(tail_cursor) = self
-                .trusted_active_arm7tdmi_block_tail_cursor_after_op_count(first_tail_cursor, transfer_index)
-                .and_then(|cursor| cursor)
-            else {
+            let Some(tail_cursor) = runtime_contract.trusted_tail_cursor_after_op_count(self, transfer_index) else {
                 return Ok(None);
             };
             let transfer_index = u32::from(transfer_index);
@@ -583,19 +575,7 @@ impl GbaMachine {
         self.arm7tdmi_sequential_fetch_queue
             .prime_prefetched_future_window(&mut self.memory_map, runtime_contract.execution_mode(), last_instruction_address);
 
-        let executed_instruction_count_usize = usize::try_from(executed_instruction_count)
-            .map_err(|_| DolrusError::new("gba machine prepared bulk fill executed instruction count exceeded host usize"))?;
-        let Some(next_tail_cursor) = self.advance_active_arm7tdmi_block_tail_cursor_after_trusted_run(first_tail_cursor, executed_instruction_count_usize)
-        else {
-            return Err(DolrusError::new(
-                "gba machine prepared bulk fill could not advance active cursor after execution",
-            ));
-        };
-        let next_tail_cursor = if self.active_arm7tdmi_block_cursor_is_active() {
-            next_tail_cursor
-        } else {
-            None
-        };
+        let next_tail_cursor = runtime_contract.advance_after_trusted_run(self)?;
 
         self.arm7tdmi_performance_counters
             .record_prepared_effect_block_payload_fill_execution(prepared_fill.transfer_byte_count());
@@ -616,11 +596,7 @@ impl GbaMachine {
         }
 
         let runtime_contract = run_contract.runtime_contract();
-        let first_tail_cursor = runtime_contract.first_tail_cursor();
-        if !self.direct_safe_active_tail_cursor_matches_current_execution(first_tail_cursor)? {
-            self.clear_active_arm7tdmi_block_cursor();
-            self.arm7tdmi_performance_counters
-                .record_fallback_reason(GbaMachineArm7tdmiBlockFallbackReason::ActiveCursorMismatch);
+        if !runtime_contract.validate_current_execution(self)? {
             return Ok(None);
         }
 
@@ -651,16 +627,10 @@ impl GbaMachine {
             let store_op_offset = load_op_offset
                 .checked_add(1)
                 .ok_or_else(|| DolrusError::new("gba machine prepared bulk copy store op offset overflowed"))?;
-            let Some(load_tail_cursor) = self
-                .trusted_active_arm7tdmi_block_tail_cursor_after_op_count(first_tail_cursor, load_op_offset)
-                .and_then(|cursor| cursor)
-            else {
+            let Some(load_tail_cursor) = runtime_contract.trusted_tail_cursor_after_op_count(self, load_op_offset) else {
                 return Ok(None);
             };
-            let Some(store_tail_cursor) = self
-                .trusted_active_arm7tdmi_block_tail_cursor_after_op_count(first_tail_cursor, store_op_offset)
-                .and_then(|cursor| cursor)
-            else {
+            let Some(store_tail_cursor) = runtime_contract.trusted_tail_cursor_after_op_count(self, store_op_offset) else {
                 return Ok(None);
             };
             let source_address = prepared_copy
@@ -755,19 +725,7 @@ impl GbaMachine {
         self.arm7tdmi_sequential_fetch_queue
             .prime_prefetched_future_window(&mut self.memory_map, runtime_contract.execution_mode(), last_instruction_address);
 
-        let executed_instruction_count_usize = usize::try_from(executed_instruction_count)
-            .map_err(|_| DolrusError::new("gba machine prepared bulk copy executed instruction count exceeded host usize"))?;
-        let Some(next_tail_cursor) = self.advance_active_arm7tdmi_block_tail_cursor_after_trusted_run(first_tail_cursor, executed_instruction_count_usize)
-        else {
-            return Err(DolrusError::new(
-                "gba machine prepared bulk copy could not advance active cursor after execution",
-            ));
-        };
-        let next_tail_cursor = if self.active_arm7tdmi_block_cursor_is_active() {
-            next_tail_cursor
-        } else {
-            None
-        };
+        let next_tail_cursor = runtime_contract.advance_after_trusted_run(self)?;
 
         self.arm7tdmi_performance_counters
             .record_prepared_effect_block_payload_copy_execution(prepared_copy.transfer_byte_count());
