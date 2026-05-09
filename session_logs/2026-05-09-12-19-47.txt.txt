@@ -1,0 +1,17 @@
+Session checkpoint: direct-memory coverage for terminal unconditional Thumb branch exits
+
+Owner direction:
+- Keep widening executable effect-block coverage with simple, high-value control-flow and memory shapes.
+- Avoid clever micro-optimizations; make prepared blocks own real program behavior.
+
+What changed:
+- Added machine coverage proving a prepared direct-memory payload can execute a terminal Thumb unconditional branch exit and account for all four executed instructions.
+- Added startup-analysis coverage proving direct-memory loop bodies ending in a terminal Thumb unconditional branch import an unconditional prepared exit contract.
+- The startup-analysis test documents the useful loop behavior: a branch back into the memory-effect body produces a prepared direct-memory entry at the loop body rather than at unrelated setup code.
+
+Verification:
+- `cargo test --workspace` from `dolrus/` passed.
+
+Next useful targets:
+- Build the ARM-mode equivalent deliberately, starting with an ARM-capable prepared direct-memory runner that consumes exit contracts instead of only the older direct opcode path.
+- Continue expanding terminal-exit ownership before chasing lower-level tuning.
