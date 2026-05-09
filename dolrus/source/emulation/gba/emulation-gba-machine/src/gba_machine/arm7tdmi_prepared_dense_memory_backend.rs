@@ -495,7 +495,8 @@ impl GbaMachine {
             return Ok(None);
         }
 
-        let first_tail_cursor = run_contract.first_tail_cursor();
+        let runtime_contract = run_contract.runtime_contract();
+        let first_tail_cursor = runtime_contract.first_tail_cursor();
         if !self.direct_safe_active_tail_cursor_matches_current_execution(first_tail_cursor)? {
             self.clear_active_arm7tdmi_block_cursor();
             self.arm7tdmi_performance_counters
@@ -504,8 +505,8 @@ impl GbaMachine {
         }
 
         let prepared_fill = run_contract.prepared_fill();
-        let consumed_op_count = run_contract.consumed_op_count();
-        let executed_instruction_count = u32::from(consumed_op_count);
+        let consumed_op_count = runtime_contract.consumed_op_count();
+        let executed_instruction_count = runtime_contract.executed_instruction_count();
         if executed_instruction_count == 0 {
             return Ok(None);
         }
@@ -614,7 +615,8 @@ impl GbaMachine {
             return Ok(None);
         }
 
-        let first_tail_cursor = run_contract.first_tail_cursor();
+        let runtime_contract = run_contract.runtime_contract();
+        let first_tail_cursor = runtime_contract.first_tail_cursor();
         if !self.direct_safe_active_tail_cursor_matches_current_execution(first_tail_cursor)? {
             self.clear_active_arm7tdmi_block_cursor();
             self.arm7tdmi_performance_counters
@@ -623,8 +625,8 @@ impl GbaMachine {
         }
 
         let prepared_copy = run_contract.prepared_copy();
-        let consumed_op_count = run_contract.consumed_op_count();
-        let executed_instruction_count = u32::from(consumed_op_count);
+        let consumed_op_count = runtime_contract.consumed_op_count();
+        let executed_instruction_count = runtime_contract.executed_instruction_count();
         if executed_instruction_count == 0 {
             return Ok(None);
         }

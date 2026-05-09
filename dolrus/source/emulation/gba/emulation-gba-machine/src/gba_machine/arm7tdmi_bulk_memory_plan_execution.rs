@@ -71,40 +71,27 @@ impl GbaMachineArm7tdmiPreparedBulkFillExecution {
         self,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
     ) -> Option<GbaMachineArm7tdmiPreparedBulkFillRunContract> {
-        let consumed_op_count = u16::try_from(self.transfer_count).ok()?;
-        if consumed_op_count == 0 || consumed_op_count > active_block_tail_cursor.remaining_runtime_safe_op_count() {
-            return None;
-        }
+        let runtime_contract = GbaMachineArm7tdmiPreparedBulkRuntimeContract::try_new(active_block_tail_cursor, u16::try_from(self.transfer_count).ok()?)?;
         Some(GbaMachineArm7tdmiPreparedBulkFillRunContract {
-            first_tail_cursor: active_block_tail_cursor,
+            runtime_contract,
             prepared_fill: self,
-            consumed_op_count,
         })
     }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedBulkFillRunContract {
-    first_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    runtime_contract: GbaMachineArm7tdmiPreparedBulkRuntimeContract,
     prepared_fill: GbaMachineArm7tdmiPreparedBulkFillExecution,
-    consumed_op_count: u16,
 }
 
 impl GbaMachineArm7tdmiPreparedBulkFillRunContract {
-    pub(super) const fn first_tail_cursor(self) -> GbaMachineArm7tdmiActiveBlockTailCursor {
-        self.first_tail_cursor
+    pub(super) const fn runtime_contract(self) -> GbaMachineArm7tdmiPreparedBulkRuntimeContract {
+        self.runtime_contract
     }
 
     pub(super) const fn prepared_fill(self) -> GbaMachineArm7tdmiPreparedBulkFillExecution {
         self.prepared_fill
-    }
-
-    pub(super) const fn executed_instruction_count(self) -> u32 {
-        self.consumed_op_count as u32
-    }
-
-    pub(super) const fn consumed_op_count(self) -> u16 {
-        self.consumed_op_count
     }
 }
 
@@ -176,32 +163,52 @@ impl GbaMachineArm7tdmiPreparedBulkCopyExecution {
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
     ) -> Option<GbaMachineArm7tdmiPreparedBulkCopyRunContract> {
         let transfer_count = u16::try_from(self.transfer_count).ok()?;
-        let consumed_op_count = transfer_count.checked_mul(2)?;
-        if consumed_op_count == 0 || consumed_op_count > active_block_tail_cursor.remaining_runtime_safe_op_count() {
-            return None;
-        }
+        let runtime_contract = GbaMachineArm7tdmiPreparedBulkRuntimeContract::try_new(active_block_tail_cursor, transfer_count.checked_mul(2)?)?;
         Some(GbaMachineArm7tdmiPreparedBulkCopyRunContract {
-            first_tail_cursor: active_block_tail_cursor,
+            runtime_contract,
             prepared_copy: self,
-            consumed_op_count,
         })
     }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedBulkCopyRunContract {
-    first_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    runtime_contract: GbaMachineArm7tdmiPreparedBulkRuntimeContract,
     prepared_copy: GbaMachineArm7tdmiPreparedBulkCopyExecution,
-    consumed_op_count: u16,
 }
 
 impl GbaMachineArm7tdmiPreparedBulkCopyRunContract {
-    pub(super) const fn first_tail_cursor(self) -> GbaMachineArm7tdmiActiveBlockTailCursor {
-        self.first_tail_cursor
+    pub(super) const fn runtime_contract(self) -> GbaMachineArm7tdmiPreparedBulkRuntimeContract {
+        self.runtime_contract
     }
 
     pub(super) const fn prepared_copy(self) -> GbaMachineArm7tdmiPreparedBulkCopyExecution {
         self.prepared_copy
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct GbaMachineArm7tdmiPreparedBulkRuntimeContract {
+    first_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    consumed_op_count: u16,
+}
+
+impl GbaMachineArm7tdmiPreparedBulkRuntimeContract {
+    pub(super) fn try_new(
+        first_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+        consumed_op_count: u16,
+    ) -> Option<Self> {
+        if consumed_op_count == 0 || consumed_op_count > first_tail_cursor.remaining_runtime_safe_op_count() {
+            return None;
+        }
+        Some(Self {
+            first_tail_cursor,
+            consumed_op_count,
+        })
+    }
+
+    pub(super) const fn first_tail_cursor(self) -> GbaMachineArm7tdmiActiveBlockTailCursor {
+        self.first_tail_cursor
     }
 
     pub(super) const fn executed_instruction_count(self) -> u32 {
@@ -508,7 +515,7 @@ mod tests {
         let run_contract = prepared_copy
             .try_build_run_contract(active_tail_cursor)
             .expect("expected two-transfer copy contract to consume four original ops");
-        assert_eq!(run_contract.consumed_op_count(), 4);
+        assert_eq!(run_contract.runtime_contract().consumed_op_count(), 4);
 
         let run_step = machine
             .try_execute_prepared_bulk_copy_active_block_tail_run(run_contract, 96)
@@ -684,7 +691,7 @@ mod tests {
         let run_contract = prepared_fill
             .try_build_run_contract(active_tail_cursor)
             .expect("expected fill contract to carry the trusted operation count");
-        assert_eq!(run_contract.consumed_op_count(), transfer_count);
+        assert_eq!(run_contract.runtime_contract().consumed_op_count(), transfer_count);
 
         let run_step = machine
             .try_execute_prepared_bulk_fill_active_block_tail_run(run_contract, 64)

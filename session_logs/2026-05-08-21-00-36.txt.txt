@@ -1,0 +1,22 @@
+Session: 2026-05-08 21:00:36
+
+Focus:
+- Continue prepared bulk debt payment by introducing one runtime contract for active-tail prepared bulk fill/copy runs.
+
+Changes:
+- Added `GbaMachineArm7tdmiPreparedBulkRuntimeContract` to own the first active-tail cursor and consumed source-instruction count proof for prepared bulk runs.
+- Updated fill/copy prepared bulk run contracts to hold the shared runtime contract instead of duplicating cursor/op-count fields.
+- Updated prepared dense-memory execution to thread through `runtime_contract()` explicitly.
+- Removed stale throwaway locals in the active-tail bulk selection path.
+- Updated architecture/performance docs to record this as a foothold toward replacing active-tail cursor dependence in prepared bulk timing.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_bulk`
+- `cargo test -p emulation-gba-machine static_bulk`
+- `cargo test -p emulation-gba-machine serial_bulk`
+- `cargo test -p app-headless --no-run`
+- `cargo test --workspace`
+
+Result:
+- No behavior change intended. Prepared bulk fill/copy now share one runtime-proof shape, which gives the next timing/proof extraction a single contract to evolve instead of two shape-local fields.
