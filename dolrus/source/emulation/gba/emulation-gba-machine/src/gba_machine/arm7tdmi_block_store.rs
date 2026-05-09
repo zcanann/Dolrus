@@ -2744,7 +2744,7 @@ impl GbaMachine {
         if memory_effect_layout.is_known() && !memory_effect_layout_is_static_preparable {
             return GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default();
         }
-        let mut memory_op_mask = 0u16;
+        let mut memory_op_mask = 0u64;
         let mut register_ops = [GbaMachineArm7tdmiPreparedRegisterEffectOp::None; GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT];
         let mut register_op_count = 0usize;
         for op_offset in 0..usize::from(entry_import.op_count()) {
@@ -2767,10 +2767,10 @@ impl GbaMachine {
                 let Ok(op_offset) = u16::try_from(op_offset) else {
                     return GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default();
                 };
-                if op_offset >= u16::BITS as u16 {
+                if op_offset >= u64::BITS as u16 {
                     return GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default();
                 }
-                memory_op_mask |= 1u16 << op_offset;
+                memory_op_mask |= 1u64 << op_offset;
             } else if let Some(op) = prepared_thumb_register_effect_op_from_opcode_bits(opcode_bits) {
                 if register_op_count >= GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT {
                     return GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default();

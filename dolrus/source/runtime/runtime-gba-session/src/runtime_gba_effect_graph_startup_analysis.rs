@@ -1249,8 +1249,7 @@ fn thumb_register_offset_access_byte_width(opcode: u16) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::{
-        GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT, GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS,
-        build_runtime_gba_effect_graph_seeded_startup_analysis_from_seed_addresses, build_runtime_gba_effect_graph_startup_analysis,
+        GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS, build_runtime_gba_effect_graph_seeded_startup_analysis_from_seed_addresses, build_runtime_gba_effect_graph_startup_analysis,
         build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses, classify_arm_instruction, classify_thumb_instruction,
     };
     use emulation_arm_core::ArmExecutionMode;
@@ -1720,7 +1719,7 @@ mod tests {
         assert_eq!(imports[0].instruction_address(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS as u32);
         assert_eq!(imports[0].execution_mode(), ArmExecutionMode::Thumb);
         assert_eq!(imports[0].kind(), EffectGraphPreparedMemoryEntryKind::DirectMemory);
-        assert_eq!(imports[0].op_count(), GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT as u16);
+        assert_eq!(imports[0].op_count(), 20);
         let layout = imports[0].memory_effect_layout();
         assert!(layout.is_read_effect());
         assert_eq!(layout.source_base_register_index(), Some(2));

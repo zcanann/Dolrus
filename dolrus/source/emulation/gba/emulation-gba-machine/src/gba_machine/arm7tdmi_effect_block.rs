@@ -12,8 +12,8 @@ const GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_BYTE_COUNT: usize = 4096;
 const GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT: usize = GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_BYTE_COUNT / 2;
 const GBA_ARM7TDMI_PREPARED_MEMORY_ENTRY_KIND_SHIFT: u16 = 14;
 const GBA_ARM7TDMI_PREPARED_MEMORY_ENTRY_OP_COUNT_MASK: u16 = 0x3FFF;
-pub(super) const GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT: usize = 12;
-pub const GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT: usize = u16::BITS as usize;
+pub(super) const GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT: usize = 64;
+pub const GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT: usize = GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT;
 
 type GbaMachineArm7tdmiPreparedRegisterEntryPage = Box<[u16; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]>;
 type GbaMachineArm7tdmiPreparedMemoryEntryPage = Box<[u16; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]>;
@@ -186,7 +186,7 @@ impl GbaMachineArm7tdmiPreparedMemoryEffectPayload {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedRegisterEffectPayload {
     op_count: u16,
     ops: [GbaMachineArm7tdmiPreparedRegisterEffectOp; GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT],
@@ -234,10 +234,19 @@ impl GbaMachineArm7tdmiPreparedRegisterEffectPayload {
     }
 }
 
+impl Default for GbaMachineArm7tdmiPreparedRegisterEffectPayload {
+    fn default() -> Self {
+        Self {
+            op_count: 0,
+            ops: [GbaMachineArm7tdmiPreparedRegisterEffectOp::None; GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT],
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload {
     op_count: u16,
-    memory_op_mask: u16,
+    memory_op_mask: u64,
     register_op_start_offset: u16,
     register_ops: GbaMachineArm7tdmiPreparedRegisterEffectPayload,
 }
@@ -245,10 +254,10 @@ pub(super) struct GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload {
 impl GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload {
     pub(super) fn new(
         op_count: u16,
-        memory_op_mask: u16,
+        memory_op_mask: u64,
         register_ops: GbaMachineArm7tdmiPreparedRegisterEffectPayload,
     ) -> Self {
-        let valid_op_mask = if op_count >= u16::BITS as u16 { u16::MAX } else { (1u16 << op_count) - 1 };
+        let valid_op_mask = if op_count >= u64::BITS as u16 { u64::MAX } else { (1u64 << op_count) - 1 };
         let memory_op_count = memory_op_mask.count_ones() as u16;
         if op_count == 0 || memory_op_mask == 0 || memory_op_mask & !valid_op_mask != 0 || register_ops.op_count().saturating_add(memory_op_count) != op_count {
             return Self::default();
@@ -277,7 +286,7 @@ impl GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload {
         self,
         op_offset: u16,
     ) -> bool {
-        op_offset < u16::BITS as u16 && self.memory_op_mask & (1u16 << op_offset) != 0
+        op_offset < u64::BITS as u16 && self.memory_op_mask & (1u64 << op_offset) != 0
     }
 
     pub(super) const fn register_op_start_offset(self) -> u16 {
@@ -832,12 +841,12 @@ mod tests {
 
     #[test]
     fn prepared_direct_memory_payload_accepts_full_mask_width_memory_runs() {
-        let payload = GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::new(16, u16::MAX, GbaMachineArm7tdmiPreparedRegisterEffectPayload::default());
+        let payload = GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::new(64, u64::MAX, GbaMachineArm7tdmiPreparedRegisterEffectPayload::default());
 
-        assert_eq!(payload.op_count(), 16);
-        assert_eq!(payload.memory_op_count(), 16);
-        assert!(payload.is_memory_op_offset(15));
-        assert!(!payload.is_memory_op_offset(16));
+        assert_eq!(payload.op_count(), 64);
+        assert_eq!(payload.memory_op_count(), 64);
+        assert!(payload.is_memory_op_offset(63));
+        assert!(!payload.is_memory_op_offset(64));
     }
 
     #[test]

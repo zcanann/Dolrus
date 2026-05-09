@@ -1,0 +1,42 @@
+Session: 2026-05-09 10:28
+
+Goal
+- Keep the work focused on real runtime improvement from executable effect blocks, not clever tiny fast paths.
+- Turn the current direct-memory prepared payload from a small fragment representation into a block-sized representation that can cover the known 54-instruction Mario & Luigi read/write shape.
+
+What changed
+- Raised prepared register/direct-memory payload capacity to 64 ops.
+- Changed the direct-memory memory-op mask from `u16` to `u64` so one prepared payload can describe a full seeded-analysis-sized straight-line block.
+- Added an explicit default implementation for the 64-op register payload array.
+- Updated the startup-analysis long-suffix test expectation: the synthetic 20-instruction block is now imported as 20 ops because the cap no longer truncates it to 16.
+- Captured a 160-byte audit around `thumb:08017FDC` for the hot read/write shape.
+
+Verification
+- Targeted tests:
+  - `cargo test -p emulation-gba-machine prepared_direct_memory_payload_accepts_full_mask_width_memory_runs -- --nocapture`
+  - `cargo test -p runtime-gba-session startup_analysis_imports_static_prepared_direct_memory_prefix_when_suffix_is_too_long -- --nocapture`
+  - `cargo test -p runtime-gba-session startup_analysis_imports_generic_multi_direct_memory_prefixes -- --nocapture`
+- Full workspace:
+  - `cargo test --workspace`
+- Four-GBA Mario & Luigi performance-counter smoke:
+  - Capture: `captures/gba-boot-smoke-mario-luigi-four-gba-direct-memory-64op-2026-05-09.json`
+  - Visible progress, 110 frames, first nonblank frame 995 ms.
+  - Prepared instruction share: 62.58%.
+  - Prepared instructions: 1,005,876 total.
+  - Direct-memory prepared instructions: 985,014 total.
+  - Prepared max run length: 64.
+  - Old-path instructions/frame: 5,467.07.
+  - Runtime quiet queries/frame: 4,201.75.
+  - Exact runtime boundaries/frame: 1,751.99.
+- Four-GBA Mario & Luigi live smokes:
+  - `captures/gba-boot-smoke-mario-luigi-four-gba-direct-memory-64op-live-2026-05-09.json`: 112 frames in 3 seconds, first nonblank 962 ms, about 54.47 post-first-frame updates/s.
+  - `captures/gba-boot-smoke-mario-luigi-four-gba-direct-memory-64op-live-8s-2026-05-09.json`: 401 frames in 8 seconds, first nonblank 949 ms, about 56.73 post-first-frame updates/s.
+
+Read
+- This is not a tiny mask trick; the mask is an internal detail. The actual primitive is now a 64-op executable effect payload, large enough for the known 54-instruction straight-line read/write block.
+- The counters moved in the right direction: prepared share rose from the mid-50s to 62.58%, direct-memory instructions crossed 985k, and old-path instructions/frame dropped again.
+- Boot/first-frame cost got worse, as expected from doing heavier startup preparation. That is acceptable for now, but should stay visible in every checkpoint.
+- Runtime quiet-query tax did not fall materially. We are executing more ARM as prepared effects, but the remaining runtime-window architecture is still paying old boundary-query costs.
+
+Next
+- Stop widening payloads for now. The next meaningful runtime slice is to make prepared effect blocks consume a span/window runtime proof, reducing quiet/exact-boundary discovery around the remaining foreground work.
