@@ -50,6 +50,23 @@ pub(super) fn prepared_static_instruction_execution_source_for_instruction_addre
     prepared_static_instruction_execution_source_for_address_and_mode(machine, instruction_address, execution_mode, record_lookup, record_miss)
 }
 
+pub(super) fn record_prepared_static_instruction_execution_source_lookup(
+    machine: &mut GbaMachine,
+    instruction_source: GbaMachineArm7tdmiInstructionExecutionSource,
+) {
+    let op_count = match instruction_source {
+        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry { remaining_op_count, .. }
+        | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry { remaining_op_count, .. } => remaining_op_count,
+        _ => 0,
+    };
+    if op_count == 0 {
+        return;
+    }
+    machine
+        .arm7tdmi_performance_counters
+        .record_prepared_effect_block_entry_lookup(op_count);
+}
+
 fn prepared_static_instruction_execution_source_for_standard_execution_source(
     machine: &mut GbaMachine,
     standard_execution_source: GbaMachineArm7tdmiStandardExecutionSource,

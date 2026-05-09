@@ -1,0 +1,23 @@
+Session: 2026-05-09 14:16:43
+
+Focus:
+- Continued after the static bulk-plan lookup checkpoint.
+- Started reducing active-tail/proof churn around prepared static entries.
+
+Changes:
+- Removed duplicate prepared-static entry lookup when an active-tail cursor lands on a prepared-owned static entry.
+  - The old flow checked for a prepared source before flushing the runtime window, then repeated the same address/mode lookup after flushing just to record the prepared-entry hit.
+  - The new flow keeps the prepared source returned by the first lookup, flushes the runtime window, records the hit directly, and returns the retained source.
+- Added a small helper to record a prepared-static source lookup from an already-resolved instruction source.
+
+Validation:
+- cargo test -p emulation-gba-machine active_tail -- --nocapture
+- cargo test --workspace
+
+Result:
+- Workspace tests pass.
+- This is a small but direct removal of runtime lookup churn in the active-tail to prepared-static handoff path.
+
+Next useful targets:
+- Continue collapsing active-tail probing when prepared static entries already own the next span.
+- Inspect whether runtime-safe window boundary checks can carry more precomputed block-prefix facts instead of recomputing source predicates.
