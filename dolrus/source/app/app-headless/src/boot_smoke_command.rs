@@ -373,6 +373,8 @@ pub struct BootSmokeRuntimeDiagnostics {
     arm7tdmi_runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_execution_plan_transfer_byte_count: u64,
     arm7tdmi_runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_execution_reject_count: u64,
     arm7tdmi_runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_execution_reject_reason_counts: Vec<BootSmokeNamedCounter>,
+    arm7tdmi_runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_memory_commit_validation_reject_count: u64,
+    arm7tdmi_runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_memory_commit_validation_reject_reason_counts: Vec<BootSmokeNamedCounter>,
     arm7tdmi_runtime_safe_active_block_tail_preproved_runtime_safe_cursor_hit_count: u64,
     arm7tdmi_runtime_safe_active_block_tail_preproved_runtime_safe_cursor_instruction_count: u64,
     arm7tdmi_runtime_safe_active_block_tail_preproved_runtime_safe_cursor_max_instruction_count: u64,
@@ -1032,6 +1034,13 @@ impl BootSmokeRuntimeDiagnostics {
             arm7tdmi_runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_execution_reject_reason_counts: named_counter_vec(
                 &arm7tdmi_bulk_memory_plan_group_serial_bulk_execution_reject_reason_labels,
                 &arm7tdmi_performance_counters.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_execution_reject_reason_counts(),
+            ),
+            arm7tdmi_runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_memory_commit_validation_reject_count: arm7tdmi_performance_counters
+                .runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_memory_commit_validation_reject_count(),
+            arm7tdmi_runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_memory_commit_validation_reject_reason_counts: named_counter_vec(
+                &arm7tdmi_bulk_memory_plan_group_serial_bulk_execution_reject_reason_labels,
+                &arm7tdmi_performance_counters
+                    .runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_memory_commit_validation_reject_reason_counts(),
             ),
             arm7tdmi_runtime_safe_active_block_tail_preproved_runtime_safe_cursor_hit_count: arm7tdmi_performance_counters
                 .runtime_safe_active_block_tail_preproved_runtime_safe_cursor_hit_count(),
@@ -2815,6 +2824,14 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             runtime_diagnostics.arm7tdmi_active_block_tail_cursor_hit_count,
             runtime_diagnostics.arm7tdmi_active_block_tail_cursor_lookup_count,
             top_named_counter_summary(&runtime_diagnostics.arm7tdmi_fallback_reason_counts, 5),
+        );
+        println!(
+            "  perf: arm7tdmi_serial_bulk_commit_validation_rejects={} reasons=[{}]",
+            runtime_diagnostics.arm7tdmi_runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_memory_commit_validation_reject_count,
+            top_named_counter_summary(
+                &runtime_diagnostics.arm7tdmi_runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_memory_commit_validation_reject_reason_counts,
+                4,
+            ),
         );
         println!(
             "  perf: arm7tdmi_no_proof_tbdt_pcs=[{}]",

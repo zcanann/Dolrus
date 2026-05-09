@@ -1,0 +1,16 @@
+Session focus:
+- Made serial bulk memory commit validation failures visible in runtime counters and boot smoke output.
+
+Changes:
+- Recorded rejected validation-only serial bulk memory commit outcomes during active-tail prepared bulk group finalization.
+- Added performance counters for serial bulk memory commit validation reject totals and reject reason counts.
+- Surfaced the new KPI in headless boot smoke reports as `arm7tdmi_serial_bulk_commit_validation_rejects`.
+- Added counter tests for default zero state and unavailable-surface reason accounting.
+
+Verification:
+- cargo test -p emulation-gba-machine bulk_memory_group_serial
+- cargo test -p app-headless --no-run
+- cargo test --workspace
+
+Next useful work:
+- Use the new reject breakdown to decide whether the next blocker is memory surface exposure, timing/PC advancement representation, or swapping active-tail bulk commits over to the serial bulk executor.
