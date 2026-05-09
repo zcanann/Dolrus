@@ -1249,8 +1249,9 @@ fn thumb_register_offset_access_byte_width(opcode: u16) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::{
-        GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS, build_runtime_gba_effect_graph_seeded_startup_analysis_from_seed_addresses, build_runtime_gba_effect_graph_startup_analysis,
-        build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses, classify_arm_instruction, classify_thumb_instruction,
+        GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS, build_runtime_gba_effect_graph_seeded_startup_analysis_from_seed_addresses,
+        build_runtime_gba_effect_graph_startup_analysis, build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses, classify_arm_instruction,
+        classify_thumb_instruction,
     };
     use emulation_arm_core::ArmExecutionMode;
     use emulation_common_effect_graph::{EffectGraphBulkMemoryPlanKind, EffectGraphInstructionClass, EffectGraphMemoryEffectKind, EffectInstructionSet};

@@ -1,0 +1,42 @@
+Session: 2026-05-09 11:41
+
+Goal
+- Continue the ARM-to-executable-effect-block runtime-speed push.
+- Pick the next live runtime target after serial diagnostic cleanup.
+
+What changed
+- Added direct ROM page slots for static executable-effect run lookup in `GbaMachineArm7tdmiExecutableEffectBlockTable`.
+- Added direct ROM page slots for prepared register, prepared direct-memory, and prepared memory payload arena handles.
+- Kept the old sorted-key vectors as non-ROM/compatibility fallback storage, but ROM `{pc, mode}` foreground lookups now use page slots first.
+- The payload page slots store ZII arena handles: a missing page or zero handle returns the default no-op payload from the arena.
+- Added focused tests proving static ROM runs and payloads remain available after clearing the sorted-key lookup vectors.
+- `cargo fmt` also formatted a long test import line in `runtime_gba_effect_graph_startup_analysis.rs`.
+- Recorded the checkpoint in `docs/architecture/plans/gba-performance-next-architecture-wins.md`.
+
+Verification
+- Targeted:
+  - `cargo test -p emulation-gba-machine arm7tdmi_effect_block -- --nocapture`
+  - `cargo test -p emulation-gba-machine prepared_ -- --nocapture`
+- Full workspace:
+  - `cargo test --workspace`
+- Four-GBA Mario & Luigi performance-counter smoke:
+  - `captures/gba-boot-smoke-mario-luigi-four-gba-static-run-payload-page-lookups-8s-2026-05-09.json`
+  - 8-second sample reached `VisibleProgress`.
+  - Idle normalized KPIs:
+    - prepared instruction share: 80.04%.
+    - old-path instructions/frame: 6331.77.
+    - runtime quiet queries/frame: 7447.62.
+    - exact runtime boundaries/frame: 1480.82.
+- A shorter 5-second sample ended on a solid white frame after visible frames and was deleted instead of being used as the checkpoint.
+
+Read
+- This is lookup-tax cleanup, not a new prepared-coverage claim.
+- The change targets the live profile buckets around `static_runs`, prepared payload lookup, and binary-search comparison overhead.
+- The 8-second KPI counters are not directly comparable with earlier shorter captures; use the next desktop CPU profile to confirm whether the lookup buckets shrink.
+
+Next
+- Keep reducing runtime-tax shape, not payload counts for their own sake.
+- Strong next targets:
+  - make prepared/static execution consume larger runtime windows instead of reopening quiet/exact-boundary proof so often,
+  - cover terminal conditional branches as explicit prepared dynamic exits once the entry contract can represent dynamic exits cleanly,
+  - attack sound/timer direct-safe IO misses only where it unlocks larger prepared blocks.
