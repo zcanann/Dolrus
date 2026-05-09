@@ -17,7 +17,6 @@ impl GbaMachine {
         payload: GbaMachineArm7tdmiPreparedRegisterEffectPayload,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
         if run_contract.max_cycle_count() == 0
-            || run_contract.execution_mode() != ArmExecutionMode::Thumb
             || payload.op_count() == 0
             || payload.op_count() != run_contract.op_count()
             || self.execution_diagnostics_enabled()
@@ -49,8 +48,7 @@ impl GbaMachine {
             if matches!(op, GbaMachineArm7tdmiPreparedRegisterEffectOp::None) {
                 return Ok(None);
             }
-            let op_index =
-                u16::try_from(op_offset).map_err(|_| DolrusError::new("gba machine prepared static Thumb register payload op offset exceeded u16"))?;
+            let op_index = u16::try_from(op_offset).map_err(|_| DolrusError::new("gba machine prepared static register payload op offset exceeded u16"))?;
             let current_instruction_address = run_contract.instruction_address_for_op_index(op_index)?;
             match op {
                 GbaMachineArm7tdmiPreparedRegisterEffectOp::ArmDataProcessingImmediate(effect) => {
@@ -104,30 +102,40 @@ impl GbaMachine {
             let instruction_cycle_count = timing_outcome.total_cycle_count();
             if instruction_cycle_count == 0 {
                 return Err(DolrusError::new(
-                    "gba machine prepared static Thumb register payload recorded a zero-cycle instruction",
+                    "gba machine prepared static register payload recorded a zero-cycle instruction",
                 ));
             }
             total_cycle_count = total_cycle_count
                 .checked_add(instruction_cycle_count)
-                .ok_or_else(|| DolrusError::new("gba machine prepared static Thumb register payload cycle count overflowed"))?;
+                .ok_or_else(|| DolrusError::new("gba machine prepared static register payload cycle count overflowed"))?;
             game_pak_prefetch_state = timing_outcome.game_pak_prefetch_state();
             last_instruction_address = current_instruction_address;
         }
 
-        run_contract.validate_static_exit(self, "prepared static Thumb register payload")?;
+        run_contract.validate_static_exit(self, "prepared static register payload")?;
         let mut branch_register_file = self.arm7tdmi_register_file.clone();
-        let terminal_branch_exit = self.try_execute_prepared_thumb_terminal_branch_exit(
-            run_contract,
-            payload.exit_contract(),
-            &mut branch_register_file,
-            game_pak_prefetch_state,
-            timing_surface,
-            total_cycle_count,
-        )?;
+        let terminal_branch_exit = match run_contract.execution_mode() {
+            ArmExecutionMode::Arm => self.try_execute_prepared_arm_terminal_branch_exit(
+                run_contract,
+                payload.exit_contract(),
+                &mut branch_register_file,
+                game_pak_prefetch_state,
+                timing_surface,
+                total_cycle_count,
+            )?,
+            ArmExecutionMode::Thumb => self.try_execute_prepared_thumb_terminal_branch_exit(
+                run_contract,
+                payload.exit_contract(),
+                &mut branch_register_file,
+                game_pak_prefetch_state,
+                timing_surface,
+                total_cycle_count,
+            )?,
+        };
         if let Some(terminal_branch_exit) = terminal_branch_exit {
             total_cycle_count = total_cycle_count
                 .checked_add(terminal_branch_exit.cycle_count)
-                .ok_or_else(|| DolrusError::new("gba machine prepared static Thumb register terminal branch cycle count overflowed"))?;
+                .ok_or_else(|| DolrusError::new("gba machine prepared static register terminal branch cycle count overflowed"))?;
             self.arm7tdmi_register_file = branch_register_file;
             game_pak_prefetch_state = terminal_branch_exit.game_pak_prefetch_state;
             executed_instruction_count = executed_instruction_count.saturating_add(1);

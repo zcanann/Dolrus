@@ -2807,10 +2807,45 @@ impl GbaMachine {
         &self,
         entry_import: GbaMachineArm7tdmiPreparedRegisterEntryImport,
     ) -> GbaMachineArm7tdmiPreparedRegisterEffectPayload {
-        if entry_import.execution_mode() != ArmExecutionMode::Thumb {
+        match entry_import.execution_mode() {
+            ArmExecutionMode::Arm => self.static_prepared_arm_register_effect_payload_for_range(
+                entry_import.instruction_address(),
+                entry_import.op_count(),
+                entry_import.exit_contract(),
+            ),
+            ArmExecutionMode::Thumb => self.static_prepared_thumb_register_effect_payload_for_range(
+                entry_import.instruction_address(),
+                entry_import.op_count(),
+                entry_import.exit_contract(),
+            ),
+        }
+    }
+
+    fn static_prepared_arm_register_effect_payload_for_range(
+        &self,
+        instruction_address: u32,
+        op_count: u16,
+        exit_contract: emulation_common_effect_graph::EffectGraphPreparedExitContract,
+    ) -> GbaMachineArm7tdmiPreparedRegisterEffectPayload {
+        if op_count == 0 || usize::from(op_count) > GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT {
             return GbaMachineArm7tdmiPreparedRegisterEffectPayload::default();
         }
-        self.static_prepared_thumb_register_effect_payload_for_range(entry_import.instruction_address(), entry_import.op_count(), entry_import.exit_contract())
+        let mut ops = [GbaMachineArm7tdmiPreparedRegisterEffectOp::None; GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT];
+        for op_offset in 0..usize::from(op_count) {
+            let current_instruction_address =
+                instruction_address.wrapping_add((op_offset as u32).saturating_mul(ArmExecutionMode::Arm.instruction_width_bytes()));
+            let Ok(opcode_bits) = self
+                .memory_map
+                .load_common_visible_rom_opcode_bits(current_instruction_address, Arm7tdmiMemoryAccessWidth::Word)
+            else {
+                return GbaMachineArm7tdmiPreparedRegisterEffectPayload::default();
+            };
+            let Some(op) = prepared_arm_register_effect_op_from_opcode_bits(opcode_bits) else {
+                return GbaMachineArm7tdmiPreparedRegisterEffectPayload::default();
+            };
+            ops[op_offset] = op;
+        }
+        GbaMachineArm7tdmiPreparedRegisterEffectPayload::from_ops_with_exit_contract(&ops[..usize::from(op_count)], exit_contract)
     }
 
     fn static_prepared_thumb_register_effect_payload_for_range(

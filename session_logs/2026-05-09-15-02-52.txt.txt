@@ -1,0 +1,23 @@
+Session: 2026-05-09 15:02:52
+
+Focus
+- Continued the long-view executable ARM effect-block work by turning already-imported ARM register-only prepared entries into real executable payloads.
+- This targets prepared coverage that was previously fake/inert: startup analysis could import ARM register prefixes, but the static register payload executor only accepted Thumb.
+
+Changes
+- Added ARM register payload materialization during static prepared register import.
+- Enabled the prepared register payload backend for ARM and Thumb instead of rejecting non-Thumb upfront.
+- Routed prepared register terminal branch exits through the ARM or Thumb branch backend based on execution mode.
+- Added machine tests for ARM data-processing prepared payloads and ARM prepared register payloads with terminal branch exits.
+
+Validation
+- `cargo test -p emulation-gba-machine prepared_register_payload -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared -- --nocapture`
+- `cargo test -p runtime-gba-session startup_analysis_imports_static_prepared_arm_register_prefix_direct_memory_entry -- --nocapture`
+- `cargo test --workspace`
+
+Result
+- Static ARM register-only effect blocks now execute as prepared payloads instead of immediately falling back, including the common prefix-before-branch shape imported by startup analysis.
+
+Next
+- Continue widening prepared execution where analysis already emits facts, especially places where prepared block/direct-memory entries still fall back to cached instruction execution instead of running a block-sized payload.

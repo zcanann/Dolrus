@@ -423,13 +423,15 @@ fn prepared_register_payload_executes_terminal_thumb_unconditional_branch_exit()
 }
 
 #[test]
-fn prepared_register_entry_declines_when_no_payload_was_imported() {
+fn prepared_register_payload_executes_arm_data_processing_block() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
-    const ARM_MOV_R0_R0_OPCODE: u32 = 0xE1A0_0000;
+    const ARM_MOV_R1_IMMEDIATE_ONE_OPCODE: u32 = 0xE3A0_1001;
+    const ARM_ADD_R1_R1_IMMEDIATE_TWO_OPCODE: u32 = 0xE281_1002;
     const ARM_SOFTWARE_INTERRUPT_OPCODE: u32 = 0xEF00_0000;
     let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
-    rom_bytes[0..4].copy_from_slice(&ARM_MOV_R0_R0_OPCODE.to_le_bytes());
-    rom_bytes[4..8].copy_from_slice(&ARM_SOFTWARE_INTERRUPT_OPCODE.to_le_bytes());
+    rom_bytes[0..4].copy_from_slice(&ARM_MOV_R1_IMMEDIATE_ONE_OPCODE.to_le_bytes());
+    rom_bytes[4..8].copy_from_slice(&ARM_ADD_R1_R1_IMMEDIATE_TWO_OPCODE.to_le_bytes());
+    rom_bytes[8..12].copy_from_slice(&ARM_SOFTWARE_INTERRUPT_OPCODE.to_le_bytes());
     let mut machine = GbaMachine::new().unwrap();
     machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
     machine.set_execution_diagnostics_enabled(false);
@@ -442,11 +444,64 @@ fn prepared_register_entry_declines_when_no_payload_was_imported() {
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
+    assert_eq!(
+        machine
+            .prepared_register_effect_payload_for_execution_address(ENTRY_ADDRESS, ArmExecutionMode::Arm)
+            .op_count(),
+        2
+    );
     let prepared_run_step = machine
         .execute_prepared_static_register_only_effect_block_entry_run(ENTRY_ADDRESS, ArmExecutionMode::Arm, 64, 2, ENTRY_ADDRESS + 16)
-        .unwrap();
+        .unwrap()
+        .expect("expected prepared ARM register payload run to execute");
 
-    assert!(prepared_run_step.is_none());
+    assert_eq!(prepared_run_step.executed_instruction_count(), 2);
+    assert_eq!(machine.arm7tdmi_prepared_register_payload_execution_count(), 1);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 3);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        ENTRY_ADDRESS + 16
+    );
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_entry_execution_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 2);
+    assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
+}
+
+#[test]
+fn prepared_register_payload_executes_terminal_arm_unconditional_branch_exit() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const ARM_MOV_R1_IMMEDIATE_ONE_OPCODE: u32 = 0xE3A0_1001;
+    const ARM_BRANCH_TO_ENTRY_OPCODE: u32 = 0xEAFF_FFFD;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..4].copy_from_slice(&ARM_MOV_R1_IMMEDIATE_ONE_OPCODE.to_le_bytes());
+    rom_bytes[4..8].copy_from_slice(&ARM_BRANCH_TO_ENTRY_OPCODE.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    machine.import_static_arm7tdmi_prepared_register_entries(&[
+        GbaMachineArm7tdmiPreparedRegisterEntryImport::new_with_exit_contract(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Arm,
+            1,
+            EffectGraphPreparedExitContract::unconditional_branch(u64::from(ENTRY_ADDRESS + 4), ARM_BRANCH_TO_ENTRY_OPCODE, u64::from(ENTRY_ADDRESS + 8)),
+        ),
+    ]);
+    initialize_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let prepared_run_step = machine
+        .execute_prepared_static_register_only_effect_block_entry_run(ENTRY_ADDRESS, ArmExecutionMode::Arm, 64, 1, ENTRY_ADDRESS + 12)
+        .unwrap()
+        .expect("expected prepared ARM register branch run to execute");
+
+    assert_eq!(prepared_run_step.executed_instruction_count(), 2);
+    assert_eq!(machine.arm7tdmi_prepared_register_payload_execution_count(), 1);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 1);
     assert_eq!(
         machine
             .arm7tdmi_register_file()
@@ -455,9 +510,9 @@ fn prepared_register_entry_declines_when_no_payload_was_imported() {
         ENTRY_ADDRESS + 8
     );
     let counters = machine.arm7tdmi_performance_counters();
-    assert_eq!(counters.prepared_effect_block_entry_execution_count(), 0);
-    assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 0);
-    assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_execution_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 2);
+    assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
 }
 
 #[test]
