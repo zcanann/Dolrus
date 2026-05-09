@@ -1,0 +1,34 @@
+Session: 2026-05-09 10:01
+
+Goal
+- Continue the direct-memory prepared coverage loop after unknown-layout imports moved the prepared share past 55%.
+- Check whether the current direct-memory payload cap was clipping useful blocks.
+
+What changed
+- Raised `GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT` to the full 16-op width representable by the current `u16` memory-op mask.
+- Added a direct payload unit test proving bit 15 / offset 15 is accepted and offset 16 is rejected.
+- Left the register payload cap at 12; direct-memory imports with too many register ops still fail validation.
+
+Verification
+- Targeted tests:
+  - `cargo test -p emulation-gba-machine prepared_direct_memory_payload_accepts_full_mask_width_memory_runs -- --nocapture`
+  - `cargo test -p runtime-gba-session startup_analysis_imports_static_prepared_direct_memory_prefix_when_suffix_is_too_long -- --nocapture`
+- Full workspace:
+  - `cargo test --workspace`
+- Four-GBA Mario & Luigi idle/performance smoke:
+  - Capture: `captures/gba-boot-smoke-mario-luigi-four-gba-direct-memory-mask16-2026-05-09.json`
+  - Visible progress, 128 frames, first nonblank frame 623 ms.
+  - Prepared instruction share: 54.91%.
+  - Prepared instructions: 983,720 total.
+  - Direct-memory prepared instructions: 962,024 total.
+  - Prepared max run length: 16.
+  - Old-path instructions/frame: 6,308.92.
+  - Runtime tax remains high: quiet queries/frame 4,167.61, exact runtime boundaries/frame 1,797.23.
+
+Read
+- This is an enabling cap increase, not a headline performance win. It proves the current compact mask can use all 16 bits and picks up a little more direct-memory work, but the KPI is within smoke noise of the previous unknown-layout checkpoint.
+- The hot 54-instruction memory read/write region still needs either a wider compact descriptor or repeated prepared entries with less runtime-boundary tax between them.
+- The best next architecture slice is prepared-entry runtime windows; direct-memory width alone is now clearly not the main tax.
+
+Next
+- Start threading a runtime-window/proof contract into prepared effect-block entry execution, so prepared blocks consume a span-level quiet/exact-boundary result rather than leaving the remaining old path to rediscover boundaries around every local run.

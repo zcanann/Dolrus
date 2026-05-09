@@ -41,6 +41,8 @@ Second follow-up same checkpoint: `captures/gba-boot-smoke-mario-luigi-four-gba-
 
 Third follow-up same checkpoint: `captures/gba-boot-smoke-mario-luigi-four-gba-unknown-layout-direct-memory-2026-05-09.json` fixes machine-side import validation so unknown aggregate layouts may still become direct-memory payloads when the actual Thumb opcodes decode as static-preparable immediate load/store plus supported register ops. This moved four-GBA prepared share to 55.37%, direct-memory prepared instructions to 950,107 total, and old-path instructions/frame down to 6,070.62. Runtime quiet queries/frame are still 4,037.79, so the next target remains runtime-window consumption under prepared entries, but this checkpoint proves the opcode-driven direct-memory backend is now handling the generic read/write summaries that the graph was already finding.
 
+Fourth follow-up same checkpoint: `captures/gba-boot-smoke-mario-luigi-four-gba-direct-memory-mask16-2026-05-09.json` raises the direct-memory payload cap to the full 16-bit memory-op mask. The run proves `prepared_exec` can now reach `max16`, and direct-memory prepared instructions rose to 962,024 total. Headline share is effectively flat/noisy at 54.91% and old-path instructions/frame are 6,308.92, so widening from 13 to 16 ops is only a small enabling step. A meaningful next width jump needs a larger descriptor than a `u16` mask, and the more important architecture work remains prepared-entry runtime windows.
+
 ## Current Architecture Failure
 
 The current implementation is not yet the architecture described here. It still spends foreground time in an old execution shape:

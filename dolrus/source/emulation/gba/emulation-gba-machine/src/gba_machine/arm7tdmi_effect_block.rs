@@ -13,7 +13,7 @@ const GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT: usize = GBA_ARM7TDMI
 const GBA_ARM7TDMI_PREPARED_MEMORY_ENTRY_KIND_SHIFT: u16 = 14;
 const GBA_ARM7TDMI_PREPARED_MEMORY_ENTRY_OP_COUNT_MASK: u16 = 0x3FFF;
 pub(super) const GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT: usize = 12;
-pub const GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT: usize = GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT + 1;
+pub const GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT: usize = u16::BITS as usize;
 
 type GbaMachineArm7tdmiPreparedRegisterEntryPage = Box<[u16; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]>;
 type GbaMachineArm7tdmiPreparedMemoryEntryPage = Box<[u16; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]>;
@@ -829,6 +829,16 @@ fn prepared_register_entry_page_slot(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn prepared_direct_memory_payload_accepts_full_mask_width_memory_runs() {
+        let payload = GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::new(16, u16::MAX, GbaMachineArm7tdmiPreparedRegisterEffectPayload::default());
+
+        assert_eq!(payload.op_count(), 16);
+        assert_eq!(payload.memory_op_count(), 16);
+        assert!(payload.is_memory_op_offset(15));
+        assert!(!payload.is_memory_op_offset(16));
+    }
 
     #[test]
     fn executable_effect_block_key_orders_by_mode_address_and_generation() {
