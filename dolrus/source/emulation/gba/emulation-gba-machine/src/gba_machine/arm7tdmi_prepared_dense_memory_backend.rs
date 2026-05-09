@@ -495,6 +495,8 @@ impl GbaMachine {
         executable_payload: GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload,
         footprints: EffectGraphBulkMemoryPlanFootprints,
     ) -> Result<(), DolrusError> {
+        self.arm7tdmi_performance_counters
+            .record_runtime_safe_active_block_tail_serial_bulk_memory_commit_attempt();
         let mut serial_build_plan = GbaMachineArm7tdmiPreparedEffectGroupSerialBuildPlan::default();
         let append_outcome = serial_build_plan.append_serial_member(member_payload_ref, executable_payload, &footprints.footprints());
         if append_outcome.is_rejected() {
@@ -507,11 +509,15 @@ impl GbaMachine {
             .ok_or_else(|| DolrusError::new("gba machine prepared bulk active-tail serial commit failed to build a bulk execution plan"))?;
         let execution_outcome = self.execute_prepared_effect_group_serial_bulk_memory_plan(serial_bulk_execution_plan, true)?;
         if execution_outcome.is_rejected() {
+            self.arm7tdmi_performance_counters
+                .record_runtime_safe_active_block_tail_serial_bulk_memory_commit_reject(execution_outcome.reject_reason());
             return Err(DolrusError::new(format!(
                 "gba machine prepared bulk active-tail serial commit rejected execution: {:?}",
                 execution_outcome.reject_reason()
             )));
         }
+        self.arm7tdmi_performance_counters
+            .record_runtime_safe_active_block_tail_serial_bulk_memory_commit_completed();
 
         Ok(())
     }

@@ -1,0 +1,17 @@
+Session focus:
+- Added KPI visibility for the active-tail serial bulk memory commit bridge.
+
+Changes:
+- Added active-tail serial bulk memory commit attempt/completed/reject counters and reject reason counts.
+- Recorded bridge attempts before serial plan construction, completions after the serial executor commits, and reject reasons when the serial executor rejects a commit.
+- Surfaced the bridge KPI in headless boot smoke as `arm7tdmi_serial_bulk_commit active_tail=completed/attempt/reject`.
+- Extended prepared bulk run tests to assert scalar fill/copy runs hit the serial commit bridge while vector-lane fill stays on the old path for now.
+
+Verification:
+- cargo test -p emulation-gba-machine runtime_safe_active_tail_serial_bulk_memory_commit_counters_record_attempts_and_outcomes
+- cargo test -p emulation-gba-machine prepared_bulk
+- cargo test -p app-headless --no-run
+- cargo test --workspace
+
+Next useful work:
+- Move vector-lane/direct memcpy selection behind the serial bulk executor so the old dense-memory commit helpers stop owning memory mutation policy.

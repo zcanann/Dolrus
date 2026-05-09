@@ -821,6 +821,24 @@ mod tests {
                 .runtime_safe_active_block_tail_bulk_memory_plan_execution_fallback_count(),
             0
         );
+        assert_eq!(
+            machine
+                .arm7tdmi_performance_counters()
+                .runtime_safe_active_block_tail_serial_bulk_memory_commit_attempt_count(),
+            1
+        );
+        assert_eq!(
+            machine
+                .arm7tdmi_performance_counters()
+                .runtime_safe_active_block_tail_serial_bulk_memory_commit_completed_count(),
+            1
+        );
+        assert_eq!(
+            machine
+                .arm7tdmi_performance_counters()
+                .runtime_safe_active_block_tail_serial_bulk_memory_commit_reject_count(),
+            0
+        );
     }
 
     #[test]
@@ -988,6 +1006,25 @@ mod tests {
             machine
                 .arm7tdmi_performance_counters()
                 .runtime_safe_active_block_tail_bulk_memory_plan_execution_fallback_count(),
+            0
+        );
+        let expected_serial_commit_count = if prepared_fill.vector_lane_plan().is_noop() { 1 } else { 0 };
+        assert_eq!(
+            machine
+                .arm7tdmi_performance_counters()
+                .runtime_safe_active_block_tail_serial_bulk_memory_commit_attempt_count(),
+            expected_serial_commit_count
+        );
+        assert_eq!(
+            machine
+                .arm7tdmi_performance_counters()
+                .runtime_safe_active_block_tail_serial_bulk_memory_commit_completed_count(),
+            expected_serial_commit_count
+        );
+        assert_eq!(
+            machine
+                .arm7tdmi_performance_counters()
+                .runtime_safe_active_block_tail_serial_bulk_memory_commit_reject_count(),
             0
         );
     }

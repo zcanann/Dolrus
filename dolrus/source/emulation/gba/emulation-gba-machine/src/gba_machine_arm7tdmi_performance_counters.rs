@@ -1409,6 +1409,11 @@ pub struct GbaMachineArm7tdmiPerformanceCounters {
     runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_memory_commit_validation_reject_count: u64,
     runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_memory_commit_validation_reject_reason_counts:
         [u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_GROUP_SERIAL_BULK_EXECUTION_REJECT_REASON_COUNT],
+    runtime_safe_active_block_tail_serial_bulk_memory_commit_attempt_count: u64,
+    runtime_safe_active_block_tail_serial_bulk_memory_commit_completed_count: u64,
+    runtime_safe_active_block_tail_serial_bulk_memory_commit_reject_count: u64,
+    runtime_safe_active_block_tail_serial_bulk_memory_commit_reject_reason_counts:
+        [u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_GROUP_SERIAL_BULK_EXECUTION_REJECT_REASON_COUNT],
     runtime_safe_active_block_tail_preproved_runtime_safe_cursor_hit_count: u64,
     runtime_safe_active_block_tail_preproved_runtime_safe_cursor_instruction_count: u64,
     runtime_safe_active_block_tail_preproved_runtime_safe_cursor_max_instruction_count: u64,
@@ -1875,6 +1880,24 @@ impl GbaMachineArm7tdmiPerformanceCounters {
         self
     ) -> [u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_GROUP_SERIAL_BULK_EXECUTION_REJECT_REASON_COUNT] {
         self.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_memory_commit_validation_reject_reason_counts
+    }
+
+    pub const fn runtime_safe_active_block_tail_serial_bulk_memory_commit_attempt_count(self) -> u64 {
+        self.runtime_safe_active_block_tail_serial_bulk_memory_commit_attempt_count
+    }
+
+    pub const fn runtime_safe_active_block_tail_serial_bulk_memory_commit_completed_count(self) -> u64 {
+        self.runtime_safe_active_block_tail_serial_bulk_memory_commit_completed_count
+    }
+
+    pub const fn runtime_safe_active_block_tail_serial_bulk_memory_commit_reject_count(self) -> u64 {
+        self.runtime_safe_active_block_tail_serial_bulk_memory_commit_reject_count
+    }
+
+    pub const fn runtime_safe_active_block_tail_serial_bulk_memory_commit_reject_reason_counts(
+        self
+    ) -> [u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_GROUP_SERIAL_BULK_EXECUTION_REJECT_REASON_COUNT] {
+        self.runtime_safe_active_block_tail_serial_bulk_memory_commit_reject_reason_counts
     }
 
     pub const fn runtime_safe_active_block_tail_preproved_runtime_safe_cursor_hit_count(self) -> u64 {
@@ -2997,6 +3020,39 @@ impl GbaMachineArm7tdmiPerformanceCounters {
             self.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_memory_commit_validation_reject_reason_counts[reason_index] = self
                 .runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_memory_commit_validation_reject_reason_counts[reason_index]
                 .saturating_add(1);
+        }
+    }
+
+    #[inline]
+    pub(crate) fn record_runtime_safe_active_block_tail_serial_bulk_memory_commit_attempt(&mut self) {
+        if self.enabled {
+            self.runtime_safe_active_block_tail_serial_bulk_memory_commit_attempt_count = self
+                .runtime_safe_active_block_tail_serial_bulk_memory_commit_attempt_count
+                .saturating_add(1);
+        }
+    }
+
+    #[inline]
+    pub(crate) fn record_runtime_safe_active_block_tail_serial_bulk_memory_commit_completed(&mut self) {
+        if self.enabled {
+            self.runtime_safe_active_block_tail_serial_bulk_memory_commit_completed_count = self
+                .runtime_safe_active_block_tail_serial_bulk_memory_commit_completed_count
+                .saturating_add(1);
+        }
+    }
+
+    #[inline]
+    pub(crate) fn record_runtime_safe_active_block_tail_serial_bulk_memory_commit_reject(
+        &mut self,
+        reason: GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionRejectReason,
+    ) {
+        if self.enabled {
+            self.runtime_safe_active_block_tail_serial_bulk_memory_commit_reject_count = self
+                .runtime_safe_active_block_tail_serial_bulk_memory_commit_reject_count
+                .saturating_add(1);
+            let reason_index = reason.index();
+            self.runtime_safe_active_block_tail_serial_bulk_memory_commit_reject_reason_counts[reason_index] =
+                self.runtime_safe_active_block_tail_serial_bulk_memory_commit_reject_reason_counts[reason_index].saturating_add(1);
         }
     }
 
@@ -4655,6 +4711,13 @@ mod tests {
             counters.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_memory_commit_validation_reject_reason_counts(),
             [0; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_GROUP_SERIAL_BULK_EXECUTION_REJECT_REASON_COUNT]
         );
+        assert_eq!(counters.runtime_safe_active_block_tail_serial_bulk_memory_commit_attempt_count(), 0);
+        assert_eq!(counters.runtime_safe_active_block_tail_serial_bulk_memory_commit_completed_count(), 0);
+        assert_eq!(counters.runtime_safe_active_block_tail_serial_bulk_memory_commit_reject_count(), 0);
+        assert_eq!(
+            counters.runtime_safe_active_block_tail_serial_bulk_memory_commit_reject_reason_counts(),
+            [0; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_GROUP_SERIAL_BULK_EXECUTION_REJECT_REASON_COUNT]
+        );
         assert_eq!(counters.runtime_safe_active_block_tail_preproved_direct_safe_cursor_hit_count(), 0);
         assert_eq!(counters.runtime_safe_active_block_tail_preproved_direct_safe_cursor_instruction_count(), 0);
         assert_eq!(counters.runtime_safe_active_block_tail_preproved_direct_safe_cursor_max_instruction_count(), 0);
@@ -4872,6 +4935,13 @@ mod tests {
             counters.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_memory_commit_validation_reject_reason_counts(),
             [0; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_GROUP_SERIAL_BULK_EXECUTION_REJECT_REASON_COUNT]
         );
+        assert_eq!(counters.runtime_safe_active_block_tail_serial_bulk_memory_commit_attempt_count(), 0);
+        assert_eq!(counters.runtime_safe_active_block_tail_serial_bulk_memory_commit_completed_count(), 0);
+        assert_eq!(counters.runtime_safe_active_block_tail_serial_bulk_memory_commit_reject_count(), 0);
+        assert_eq!(
+            counters.runtime_safe_active_block_tail_serial_bulk_memory_commit_reject_reason_counts(),
+            [0; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_GROUP_SERIAL_BULK_EXECUTION_REJECT_REASON_COUNT]
+        );
         assert_eq!(counters.runtime_safe_active_block_tail_bulk_memory_plan_group_snapshot_count(), 1);
         assert_eq!(
             counters.runtime_safe_active_block_tail_bulk_memory_plan_group_backend_choice_counts()
@@ -4937,6 +5007,28 @@ mod tests {
         assert_eq!(
             counters.runtime_safe_active_block_tail_bulk_memory_plan_group_serial_bulk_memory_commit_validation_reject_reason_counts()
                 [GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionRejectReason::UnavailableFillSurface.index()],
+            1
+        );
+    }
+
+    #[test]
+    fn runtime_safe_active_tail_serial_bulk_memory_commit_counters_record_attempts_and_outcomes() {
+        let mut counters = GbaMachineArm7tdmiPerformanceCounters::default();
+        counters.set_enabled(true);
+
+        counters.record_runtime_safe_active_block_tail_serial_bulk_memory_commit_attempt();
+        counters.record_runtime_safe_active_block_tail_serial_bulk_memory_commit_completed();
+        counters.record_runtime_safe_active_block_tail_serial_bulk_memory_commit_attempt();
+        counters.record_runtime_safe_active_block_tail_serial_bulk_memory_commit_reject(
+            GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionRejectReason::UnavailableCopySurface,
+        );
+
+        assert_eq!(counters.runtime_safe_active_block_tail_serial_bulk_memory_commit_attempt_count(), 2);
+        assert_eq!(counters.runtime_safe_active_block_tail_serial_bulk_memory_commit_completed_count(), 1);
+        assert_eq!(counters.runtime_safe_active_block_tail_serial_bulk_memory_commit_reject_count(), 1);
+        assert_eq!(
+            counters.runtime_safe_active_block_tail_serial_bulk_memory_commit_reject_reason_counts()
+                [GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionRejectReason::UnavailableCopySurface.index()],
             1
         );
     }
