@@ -10,9 +10,8 @@ use emulation_common_effect_graph::{
 };
 use emulation_gba_dma::{GbaDmaChannelId, GbaDmaControl, GbaDmaTransferTiming};
 
-use crate::gba_machine::arm7tdmi_prepared_effect_group_serial_handoff::{
-    GbaMachineArm7tdmiPreparedEffectGroupSerialExecutor, GbaMachineArm7tdmiPreparedEffectGroupSerialHandoff,
-};
+use crate::gba_machine::arm7tdmi_prepared_effect_group_serial_executor::GbaMachineArm7tdmiPreparedEffectGroupSerialExecutor;
+use crate::gba_machine::arm7tdmi_prepared_effect_group_serial_handoff::GbaMachineArm7tdmiPreparedEffectGroupSerialHandoff;
 
 pub const GBA_MACHINE_ARM7TDMI_BLOCK_FALLBACK_REASON_COUNT: usize = 10;
 pub const GBA_MACHINE_ARM7TDMI_BULK_MEMORY_PLAN_GUARD_FAIL_REASON_COUNT: usize = 5;
@@ -3852,10 +3851,11 @@ mod tests {
         GbaMachineArm7tdmiThumbLoadStoreDmaPendingBucket, GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket, GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket,
         GbaMachineArm7tdmiThumbLoadStoreShape, effect_footprint_composition_decision_kind_index,
     };
-    use crate::gba_machine::arm7tdmi_prepared_effect_group_serial_handoff::{
+    use crate::gba_machine::arm7tdmi_prepared_effect_group_payload::{
         GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload, GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload,
-        GbaMachineArm7tdmiPreparedEffectGroupSerialBuildPlan, GbaMachineArm7tdmiPreparedEffectGroupSerialDecisionKind,
     };
+    use crate::gba_machine::arm7tdmi_prepared_effect_group_serial_build_plan::GbaMachineArm7tdmiPreparedEffectGroupSerialBuildPlan;
+    use crate::gba_machine::arm7tdmi_prepared_effect_group_serial_decision::GbaMachineArm7tdmiPreparedEffectGroupSerialDecisionKind;
     use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
     use emulation_common_effect_graph::{
         EffectGraphBulkMemoryPlan, EffectGraphEffectFootprint, EffectGraphEffectFootprintCompositionDecisionKind,

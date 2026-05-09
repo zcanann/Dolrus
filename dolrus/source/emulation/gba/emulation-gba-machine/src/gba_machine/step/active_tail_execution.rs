@@ -5,10 +5,10 @@ use super::super::arm7tdmi_bulk_memory_plan_execution::GbaMachineArm7tdmiBulkMem
 use super::super::arm7tdmi_bulk_memory_plan_guard::GbaMachineArm7tdmiBulkMemoryPlanGuardResult;
 use super::super::arm7tdmi_effect_block::GbaMachineArm7tdmiActiveTailExecutableEffectBlockRuns;
 use super::super::arm7tdmi_executable_span::{GbaMachineArm7tdmiActiveTailExecutableSpanCandidate, GbaMachineArm7tdmiPreRegisterDirectSafeObservation};
-use super::super::arm7tdmi_prepared_effect_group_serial_handoff::{
+use super::super::arm7tdmi_prepared_effect_group_payload::{
     GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload, GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload,
-    GbaMachineArm7tdmiPreparedEffectGroupSerialBuildPlan,
 };
+use super::super::arm7tdmi_prepared_effect_group_serial_build_plan::GbaMachineArm7tdmiPreparedEffectGroupSerialBuildPlan;
 use super::*;
 
 enum GbaMachineArm7tdmiActiveTailEffectRunDispatch {

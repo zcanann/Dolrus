@@ -1,0 +1,20 @@
+Session: 2026-05-08 18:09:17
+
+Focus:
+- Paid down prepared effect group serial pipeline debt by splitting the previous umbrella handoff file into responsibility-named modules.
+
+Changes:
+- Moved GBA prepared effect group payload vocabulary into rm7tdmi_prepared_effect_group_payload.rs.
+- Moved serial group assembly into rm7tdmi_prepared_effect_group_serial_build_plan.rs.
+- Kept serial handoff snapshot/payload transfer ownership in rm7tdmi_prepared_effect_group_serial_handoff.rs.
+- Moved dispatch summary, decision, staged bulk execution plan, and serial executor logic into separate named modules.
+- Updated active-tail execution and performance counters to import the specific modules they actually use.
+
+Verification:
+- cargo test -p emulation-gba-machine serial_handoff
+- cargo test -p emulation-gba-machine bulk_memory_group_serial_handoffs_record_completed_group_shape
+- cargo test -p app-headless --no-run
+- cargo test --workspace
+
+Next:
+- Continue turning the staged bulk execution plan from diagnostics-only payload into a real executor-facing contract, ideally adding safe accessors over member payloads before any mutating execution path consumes it.
