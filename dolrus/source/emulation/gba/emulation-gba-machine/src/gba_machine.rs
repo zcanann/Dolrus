@@ -37,6 +37,7 @@ mod arm7tdmi_prepared_block_memory_layout;
 mod arm7tdmi_prepared_dense_memory_backend;
 mod arm7tdmi_prepared_direct_memory_backend;
 mod arm7tdmi_prepared_effect_entry_backend;
+pub(crate) mod arm7tdmi_prepared_effect_group_serial_handoff;
 mod arm7tdmi_prepared_effect_instruction_filter;
 mod arm7tdmi_prepared_register_backend;
 mod arm7tdmi_preproved_run;

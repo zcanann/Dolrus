@@ -5,6 +5,7 @@ use super::super::arm7tdmi_bulk_memory_plan_execution::GbaMachineArm7tdmiBulkMem
 use super::super::arm7tdmi_bulk_memory_plan_guard::GbaMachineArm7tdmiBulkMemoryPlanGuardResult;
 use super::super::arm7tdmi_effect_block::GbaMachineArm7tdmiActiveTailExecutableEffectBlockRuns;
 use super::super::arm7tdmi_executable_span::{GbaMachineArm7tdmiActiveTailExecutableSpanCandidate, GbaMachineArm7tdmiPreRegisterDirectSafeObservation};
+use super::super::arm7tdmi_prepared_effect_group_serial_handoff::GbaMachineArm7tdmiPreparedEffectGroupSerialHandoff;
 use super::*;
 
 enum GbaMachineArm7tdmiActiveTailEffectRunDispatch {
@@ -695,9 +696,10 @@ fn finalize_prepared_bulk_memory_group_plan(
     machine: &mut GbaMachine,
     prepared_bulk_memory_group_plan: &mut EffectGraphPreparedEffectGroupPlan,
 ) {
+    let serial_handoff = GbaMachineArm7tdmiPreparedEffectGroupSerialHandoff::from_snapshot(prepared_bulk_memory_group_plan.snapshot());
     machine
         .arm7tdmi_performance_counters
-        .record_runtime_safe_active_block_tail_bulk_memory_plan_group_snapshot(prepared_bulk_memory_group_plan.snapshot());
+        .record_runtime_safe_active_block_tail_bulk_memory_plan_group_serial_handoff(serial_handoff);
     prepared_bulk_memory_group_plan.reset();
 }
 
