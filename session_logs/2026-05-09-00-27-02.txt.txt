@@ -1,0 +1,38 @@
+Prepared runtime proof reuse checkpoint
+
+Goal
+- Start reducing the runtime tax around prepared static entries without pretending tiny prepared rows are enough by themselves.
+
+Changes
+- Added `GbaMachineLocalQuietWindowProof::is_eventless_cap_with_remaining_cycles`.
+- Prepared static entry stepping now keeps a carried quiet-window proof across adjacent prepared static entries when the proof is a no-boundary eventless cap with remaining cycles.
+- Reuse is deliberately narrow: if the proof stopped at any boundary, or if the next current PC is not another prepared static entry, execution returns to the normal step loop.
+- Added a focused regression, `step_reuses_eventless_runtime_proof_across_adjacent_prepared_entries`, covering two adjacent prepared register entries.
+- Added a test-only counter to prove the reuse path is exercised without relying on noisy loop-level quiet-query counts.
+
+Validation
+- `cargo check --release -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine prepared_effect_block -- --nocapture`
+- `cargo test -p emulation-gba-machine step_reuses_eventless_runtime_proof_across_adjacent_prepared_entries -- --nocapture`
+- `cargo test -p emulation-gba-machine non_prebatchable_instruction_source_skips_runtime_quiet_window_query -- --nocapture`
+- `cargo test --workspace`
+
+Mario & Luigi KPI captures
+- One-GBA capture: `captures/gba-boot-smoke-mario-luigi-prepared-runtime-proof-reuse-2026-05-09.json`
+  - `VisibleProgress`, frames=146
+  - verdict: `prepared_effects_not_performance_relevant`
+  - prepared instruction share: `2.22%`
+  - prepared payload: `587.06B/frame`, `28570.66B/s`
+  - old path: `12909.72instr/frame`
+  - runtime tax: `4160.65quiet_queries/frame`, `1754.60exact_runtime_boundaries/frame`
+- Four-GBA capture: `captures/gba-boot-smoke-mario-luigi-four-gba-prepared-runtime-proof-reuse-2026-05-09.json`
+  - `VisibleProgress`, frames=128
+  - verdict: `prepared_effects_not_performance_relevant`
+  - prepared instruction share: `2.20%`
+  - prepared payload: `629.28B/frame`, `26849.33B/s`
+  - old path: `13505.70instr/frame`
+  - runtime tax: `4335.59quiet_queries/frame`, `1761.84exact_runtime_boundaries/frame`
+
+Read
+- The runtime-proof reuse path is real but barely visible in Mario & Luigi because current prepared entries are still too small and not adjacent enough.
+- This checkpoint validates the contract shape for amortizing runtime proof work; the next useful change should feed it with larger prepared mixed spans, especially the hot Thumb `081DA828-081DA83E` straight-line memory-read block.

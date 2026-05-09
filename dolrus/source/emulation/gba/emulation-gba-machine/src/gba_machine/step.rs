@@ -822,13 +822,16 @@ fn execute_arm7tdmi_instruction_budget(
         let mut current_instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(machine)?;
         let mut batched_instruction_runtime_cycle_count = 0;
         let mut batched_instruction_runtime_quiet_window = GbaMachineLocalQuietWindowProof::default();
+        let mut prepared_static_runtime_quiet_window = GbaMachineLocalQuietWindowProof::default();
         loop {
             if matches!(
                 current_instruction_source,
                 GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry { .. }
                     | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry { .. }
             ) {
-                let mut prepared_runtime_quiet_window = machine_local_runtime_quiet_window(machine, available_cycles)?;
+                if prepared_static_runtime_quiet_window == GbaMachineLocalQuietWindowProof::default() {
+                    prepared_static_runtime_quiet_window = machine_local_runtime_quiet_window(machine, available_cycles)?;
+                }
                 let prepared_run_step = match current_instruction_source {
                     GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry {
                         instruction_address,
@@ -878,13 +881,29 @@ fn execute_arm7tdmi_instruction_budget(
                         &mut runtime_boundary_accumulator,
                         consumed_run_cycle_count,
                         step_collection,
-                        Some(&mut prepared_runtime_quiet_window),
+                        Some(&mut prepared_static_runtime_quiet_window),
                     )?;
                     if run_cycle_count > available_cycles {
                         machine.arm7tdmi_cycle_overrun = run_cycle_count - available_cycles;
                         available_cycles = 0;
                     } else {
                         available_cycles -= run_cycle_count;
+                    }
+                    if available_cycles != 0 && prepared_static_runtime_quiet_window.is_eventless_cap_with_remaining_cycles() {
+                        current_instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(machine)?;
+                        if matches!(
+                            current_instruction_source,
+                            GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry { .. }
+                                | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry { .. }
+                        ) {
+                            #[cfg(test)]
+                            {
+                                machine.arm7tdmi_prepared_static_runtime_quiet_window_reuse_count = machine
+                                    .arm7tdmi_prepared_static_runtime_quiet_window_reuse_count
+                                    .saturating_add(1);
+                            }
+                            continue;
+                        }
                     }
                     break;
                 }

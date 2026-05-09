@@ -145,6 +145,10 @@ impl GbaMachineLocalQuietWindowProof {
         self.cycle_count == requested_cycle_count && self.stopping_reasons.is_none()
     }
 
+    pub(super) const fn is_eventless_cap_with_remaining_cycles(self) -> bool {
+        self.cycle_count != 0 && self.stopping_reasons.is_none()
+    }
+
     pub(super) const fn eventless_prefix_before_eventful_boundary(self) -> Option<u32> {
         let Some(stopping_reasons) = self.stopping_reasons else {
             return None;
