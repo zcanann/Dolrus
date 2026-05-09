@@ -1,0 +1,18 @@
+Session log: 2026-05-08 22:00:19
+
+Focus:
+- Move the legacy prepared static cached-dispatch fallback out of the entry dispatcher.
+
+Changes:
+- Added `arm7tdmi_prepared_static_cached_fallback_backend.rs` as the named home for register-only and block-memory cached fallback execution.
+- Reduced `arm7tdmi_prepared_effect_entry_backend.rs` to dispatch prepared-owned backends first, then delegate fallback behavior.
+- Updated architecture notes to name the fallback backend and record that the remaining debt is behavioral cached-dispatch replay, not dispatcher-owned proof plumbing.
+
+Result:
+- No behavior change intended.
+- Prepared static entry dispatch is now organized around backend ownership instead of embedding fallback execution loops inline.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_effect_block_entry`
+- `cargo test --workspace`
