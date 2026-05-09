@@ -74,6 +74,7 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
         let mut prepared_bulk_fill_run_contract = None;
         let mut prepared_bulk_copy_run_contract = None;
         let mut prepared_bulk_execution_was_prepared = false;
+        let runtime_safe_run_cycle_budget = instruction_runtime_window.cycle_budget(*available_cycles);
         machine
             .arm7tdmi_performance_counters
             .record_runtime_safe_active_block_tail_preproved_runtime_safe_cursor_hit(effect_block_runs.runtime_safe_op_count());
@@ -92,13 +93,17 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
                         GbaMachineArm7tdmiBulkMemoryPlanExecutionResult::Fallback => {}
                         GbaMachineArm7tdmiBulkMemoryPlanExecutionResult::PreparedFill(prepared_fill) => {
                             prepared_bulk_execution_was_prepared = true;
-                            if let Some(prepared_fill_run_contract) = prepared_fill.try_build_run_contract(active_block_tail_cursor) {
+                            if let Some(prepared_fill_run_contract) =
+                                prepared_fill.try_build_run_contract(active_block_tail_cursor, runtime_safe_run_cycle_budget)
+                            {
                                 prepared_bulk_fill_run_contract = Some(prepared_fill_run_contract);
                             }
                         }
                         GbaMachineArm7tdmiBulkMemoryPlanExecutionResult::PreparedCopy(prepared_copy) => {
                             prepared_bulk_execution_was_prepared = true;
-                            if let Some(prepared_copy_run_contract) = prepared_copy.try_build_run_contract(active_block_tail_cursor) {
+                            if let Some(prepared_copy_run_contract) =
+                                prepared_copy.try_build_run_contract(active_block_tail_cursor, runtime_safe_run_cycle_budget)
+                            {
                                 prepared_bulk_copy_run_contract = Some(prepared_copy_run_contract);
                             }
                         }
@@ -111,12 +116,11 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
                 }
             }
         }
-        let runtime_safe_run_cycle_budget = instruction_runtime_window.cycle_budget(*available_cycles);
         let mut executed_prepared_bulk_memory_plan_footprints = EffectGraphBulkMemoryPlanFootprints::default();
         let mut executed_prepared_bulk_memory_payload = GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload::default();
         let prepared_bulk_fill_effect_run_dispatch = if let Some(prepared_bulk_fill_run_contract) = prepared_bulk_fill_run_contract {
             machine
-                .try_execute_prepared_bulk_fill_active_block_tail_run(prepared_bulk_fill_run_contract, runtime_safe_run_cycle_budget)?
+                .try_execute_prepared_bulk_fill_active_block_tail_run(prepared_bulk_fill_run_contract)?
                 .map(|prepared_bulk_fill_run_step| {
                     let prepared_fill = prepared_bulk_fill_run_contract.prepared_fill();
                     executed_prepared_bulk_memory_plan_footprints = prepared_fill.footprints();
@@ -132,7 +136,7 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
         let prepared_bulk_copy_effect_run_dispatch = if prepared_bulk_fill_effect_run_dispatch.is_none() {
             if let Some(prepared_bulk_copy_run_contract) = prepared_bulk_copy_run_contract {
                 machine
-                    .try_execute_prepared_bulk_copy_active_block_tail_run(prepared_bulk_copy_run_contract, runtime_safe_run_cycle_budget)?
+                    .try_execute_prepared_bulk_copy_active_block_tail_run(prepared_bulk_copy_run_contract)?
                     .map(|prepared_bulk_copy_run_step| {
                         let prepared_copy = prepared_bulk_copy_run_contract.prepared_copy();
                         executed_prepared_bulk_memory_plan_footprints = prepared_copy.footprints();

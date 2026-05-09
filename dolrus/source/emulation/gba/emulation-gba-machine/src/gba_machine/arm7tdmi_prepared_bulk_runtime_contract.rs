@@ -34,19 +34,22 @@ impl GbaMachineArm7tdmiPreparedBulkInstructionTiming {
 pub(super) struct GbaMachineArm7tdmiPreparedBulkRuntimeContract {
     first_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
     consumed_op_count: u16,
+    max_cycle_count: u32,
 }
 
 impl GbaMachineArm7tdmiPreparedBulkRuntimeContract {
     pub(super) fn try_new(
         first_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
         consumed_op_count: u16,
+        max_cycle_count: u32,
     ) -> Option<Self> {
-        if consumed_op_count == 0 || consumed_op_count > first_tail_cursor.remaining_runtime_safe_op_count() {
+        if consumed_op_count == 0 || max_cycle_count == 0 || consumed_op_count > first_tail_cursor.remaining_runtime_safe_op_count() {
             return None;
         }
         Some(Self {
             first_tail_cursor,
             consumed_op_count,
+            max_cycle_count,
         })
     }
 
@@ -114,5 +117,9 @@ impl GbaMachineArm7tdmiPreparedBulkRuntimeContract {
 
     pub(super) const fn consumed_op_count(self) -> u16 {
         self.consumed_op_count
+    }
+
+    pub(super) const fn max_cycle_count(self) -> u32 {
+        self.max_cycle_count
     }
 }

@@ -71,8 +71,10 @@ impl GbaMachineArm7tdmiPreparedBulkFillExecution {
     pub(super) fn try_build_run_contract(
         self,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+        max_cycle_count: u32,
     ) -> Option<GbaMachineArm7tdmiPreparedBulkFillRunContract> {
-        let runtime_contract = GbaMachineArm7tdmiPreparedBulkRuntimeContract::try_new(active_block_tail_cursor, u16::try_from(self.transfer_count).ok()?)?;
+        let runtime_contract =
+            GbaMachineArm7tdmiPreparedBulkRuntimeContract::try_new(active_block_tail_cursor, u16::try_from(self.transfer_count).ok()?, max_cycle_count)?;
         Some(GbaMachineArm7tdmiPreparedBulkFillRunContract {
             runtime_contract,
             prepared_fill: self,
@@ -162,9 +164,11 @@ impl GbaMachineArm7tdmiPreparedBulkCopyExecution {
     pub(super) fn try_build_run_contract(
         self,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+        max_cycle_count: u32,
     ) -> Option<GbaMachineArm7tdmiPreparedBulkCopyRunContract> {
         let transfer_count = u16::try_from(self.transfer_count).ok()?;
-        let runtime_contract = GbaMachineArm7tdmiPreparedBulkRuntimeContract::try_new(active_block_tail_cursor, transfer_count.checked_mul(2)?)?;
+        let runtime_contract =
+            GbaMachineArm7tdmiPreparedBulkRuntimeContract::try_new(active_block_tail_cursor, transfer_count.checked_mul(2)?, max_cycle_count)?;
         Some(GbaMachineArm7tdmiPreparedBulkCopyRunContract {
             runtime_contract,
             prepared_copy: self,
@@ -481,12 +485,13 @@ mod tests {
             panic!("expected prepared copy");
         };
         let run_contract = prepared_copy
-            .try_build_run_contract(active_tail_cursor)
+            .try_build_run_contract(active_tail_cursor, 96)
             .expect("expected two-transfer copy contract to consume four original ops");
         assert_eq!(run_contract.runtime_contract().consumed_op_count(), 4);
+        assert_eq!(run_contract.runtime_contract().max_cycle_count(), 96);
 
         let run_step = machine
-            .try_execute_prepared_bulk_copy_active_block_tail_run(run_contract, 96)
+            .try_execute_prepared_bulk_copy_active_block_tail_run(run_contract)
             .unwrap()
             .expect("expected prepared copy to execute inside the runtime budget");
 
@@ -657,12 +662,13 @@ mod tests {
             assert_eq!(vector_lane_plan.tail_byte_count(), 0);
         }
         let run_contract = prepared_fill
-            .try_build_run_contract(active_tail_cursor)
+            .try_build_run_contract(active_tail_cursor, 64)
             .expect("expected fill contract to carry the trusted operation count");
         assert_eq!(run_contract.runtime_contract().consumed_op_count(), transfer_count);
+        assert_eq!(run_contract.runtime_contract().max_cycle_count(), 64);
 
         let run_step = machine
-            .try_execute_prepared_bulk_fill_active_block_tail_run(run_contract, 64)
+            .try_execute_prepared_bulk_fill_active_block_tail_run(run_contract)
             .unwrap()
             .expect("expected prepared fill to execute inside the runtime budget");
 

@@ -13,13 +13,12 @@ impl GbaMachine {
     pub(super) fn try_execute_prepared_bulk_fill_active_block_tail_run(
         &mut self,
         run_contract: GbaMachineArm7tdmiPreparedBulkFillRunContract,
-        max_cycle_count: u32,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
-        if max_cycle_count == 0 || self.execution_diagnostics_enabled() {
+        let runtime_contract = run_contract.runtime_contract();
+        if runtime_contract.max_cycle_count() == 0 || self.execution_diagnostics_enabled() {
             return Ok(None);
         }
 
-        let runtime_contract = run_contract.runtime_contract();
         if !runtime_contract.validate_current_execution(self)? {
             return Ok(None);
         }
@@ -74,7 +73,7 @@ impl GbaMachine {
             total_cycle_count = total_cycle_count
                 .checked_add(timing_outcome.total_cycle_count())
                 .ok_or_else(|| DolrusError::new("gba machine prepared bulk fill run cycle count overflowed"))?;
-            if total_cycle_count > max_cycle_count {
+            if total_cycle_count > runtime_contract.max_cycle_count() {
                 return Ok(None);
             }
             game_pak_prefetch_state = timing_outcome.game_pak_prefetch_state();
@@ -114,13 +113,12 @@ impl GbaMachine {
     pub(super) fn try_execute_prepared_bulk_copy_active_block_tail_run(
         &mut self,
         run_contract: GbaMachineArm7tdmiPreparedBulkCopyRunContract,
-        max_cycle_count: u32,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
-        if max_cycle_count == 0 || self.execution_diagnostics_enabled() {
+        let runtime_contract = run_contract.runtime_contract();
+        if runtime_contract.max_cycle_count() == 0 || self.execution_diagnostics_enabled() {
             return Ok(None);
         }
 
-        let runtime_contract = run_contract.runtime_contract();
         if !runtime_contract.validate_current_execution(self)? {
             return Ok(None);
         }
@@ -186,7 +184,7 @@ impl GbaMachine {
             total_cycle_count = total_cycle_count
                 .checked_add(load_timing_outcome.total_cycle_count())
                 .ok_or_else(|| DolrusError::new("gba machine prepared bulk copy run cycle count overflowed"))?;
-            if total_cycle_count > max_cycle_count {
+            if total_cycle_count > runtime_contract.max_cycle_count() {
                 return Ok(None);
             }
             game_pak_prefetch_state = load_timing_outcome.game_pak_prefetch_state();
@@ -211,7 +209,7 @@ impl GbaMachine {
             total_cycle_count = total_cycle_count
                 .checked_add(store_timing_outcome.total_cycle_count())
                 .ok_or_else(|| DolrusError::new("gba machine prepared bulk copy run cycle count overflowed"))?;
-            if total_cycle_count > max_cycle_count {
+            if total_cycle_count > runtime_contract.max_cycle_count() {
                 return Ok(None);
             }
             game_pak_prefetch_state = store_timing_outcome.game_pak_prefetch_state();
