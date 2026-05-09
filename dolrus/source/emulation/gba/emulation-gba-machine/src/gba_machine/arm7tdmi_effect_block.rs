@@ -11,7 +11,7 @@ use emulation_common_effect_graph::{
 pub(super) const GBA_ARM7TDMI_STATIC_EXECUTABLE_REGION_GENERATION: u32 = 0;
 const GBA_ARM7TDMI_STATIC_ROM_BASE_ADDRESS: u32 = 0x0800_0000;
 const GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_BYTE_COUNT: usize = 4096;
-const GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT: usize = GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_BYTE_COUNT / 2;
+pub(super) const GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT: usize = GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_BYTE_COUNT / 2;
 const GBA_ARM7TDMI_PREPARED_MEMORY_ENTRY_KIND_SHIFT: u16 = 14;
 const GBA_ARM7TDMI_PREPARED_MEMORY_ENTRY_OP_COUNT_MASK: u16 = 0x3FFF;
 pub(super) const GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT: usize = 64;
@@ -1169,7 +1169,7 @@ pub(super) const fn static_fallthrough_program_counter_for_prepared_entry(
     )
 }
 
-fn prepared_register_entry_page_slot(
+pub(super) fn prepared_register_entry_page_slot(
     instruction_address: u32,
     execution_mode: ArmExecutionMode,
 ) -> Option<(usize, usize)> {

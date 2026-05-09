@@ -2,7 +2,11 @@ use common_types::{Arena, ArenaHandle};
 use emulation_arm_core::ArmExecutionMode;
 use emulation_common_effect_graph::EffectGraphBulkMemoryPlan;
 
-use super::arm7tdmi_effect_block::GBA_ARM7TDMI_STATIC_EXECUTABLE_REGION_GENERATION;
+use super::arm7tdmi_effect_block::{
+    GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT, GBA_ARM7TDMI_STATIC_EXECUTABLE_REGION_GENERATION, prepared_register_entry_page_slot,
+};
+
+type GbaMachineArm7tdmiBulkMemoryPlanHandlePage = Box<[ArenaHandle; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]>;
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 struct GbaMachineArm7tdmiBulkMemoryPlanKey {
@@ -62,6 +66,8 @@ pub(super) struct GbaMachineArm7tdmiBulkMemoryPlanTable {
     keys: Vec<GbaMachineArm7tdmiBulkMemoryPlanKey>,
     plan_handles: Vec<ArenaHandle>,
     plan_arena: Arena<EffectGraphBulkMemoryPlan>,
+    arm_static_plan_pages: Vec<Option<GbaMachineArm7tdmiBulkMemoryPlanHandlePage>>,
+    thumb_static_plan_pages: Vec<Option<GbaMachineArm7tdmiBulkMemoryPlanHandlePage>>,
 }
 
 impl GbaMachineArm7tdmiBulkMemoryPlanTable {
@@ -69,6 +75,8 @@ impl GbaMachineArm7tdmiBulkMemoryPlanTable {
         self.keys.clear();
         self.plan_handles.clear();
         self.plan_arena.reset();
+        self.arm_static_plan_pages.clear();
+        self.thumb_static_plan_pages.clear();
     }
 
     pub(super) fn reserve_static_plan_capacity(
@@ -96,16 +104,20 @@ impl GbaMachineArm7tdmiBulkMemoryPlanTable {
         }
 
         let key = GbaMachineArm7tdmiBulkMemoryPlanKey::for_static_region(instruction_address, execution_mode);
-        match self.keys.binary_search(&key) {
+        let plan_handle = match self.keys.binary_search(&key) {
             Ok(plan_index) => {
-                *self.plan_arena.get_mut(self.plan_handles[plan_index]) = plan;
+                let plan_handle = self.plan_handles[plan_index];
+                *self.plan_arena.get_mut(plan_handle) = plan;
+                plan_handle
             }
             Err(plan_index) => {
                 let plan_handle = self.plan_arena.insert(plan);
                 self.keys.insert(plan_index, key);
                 self.plan_handles.insert(plan_index, plan_handle);
+                plan_handle
             }
-        }
+        };
+        self.record_static_plan_page_handle(instruction_address, execution_mode, plan_handle);
     }
 
     pub(super) fn static_plan(
@@ -113,6 +125,10 @@ impl GbaMachineArm7tdmiBulkMemoryPlanTable {
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
     ) -> EffectGraphBulkMemoryPlan {
+        if let Some(plan_handle) = self.static_plan_page_handle(instruction_address, execution_mode) {
+            return *self.plan_arena.get(plan_handle);
+        }
+
         let key = GbaMachineArm7tdmiBulkMemoryPlanKey::for_static_region(instruction_address, execution_mode);
         self.keys
             .binary_search(&key)
@@ -120,6 +136,55 @@ impl GbaMachineArm7tdmiBulkMemoryPlanTable {
             .and_then(|plan_index| self.plan_handles.get(plan_index))
             .map(|plan_handle| *self.plan_arena.get(*plan_handle))
             .unwrap_or_default()
+    }
+
+    fn static_plan_page_handle(
+        &self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) -> Option<ArenaHandle> {
+        let (page_index, slot_index) = prepared_register_entry_page_slot(instruction_address, execution_mode)?;
+        self.static_plan_pages(execution_mode)
+            .get(page_index)
+            .and_then(Option::as_ref)
+            .map(|page| page[slot_index])
+    }
+
+    fn record_static_plan_page_handle(
+        &mut self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        plan_handle: ArenaHandle,
+    ) {
+        let Some((page_index, slot_index)) = prepared_register_entry_page_slot(instruction_address, execution_mode) else {
+            return;
+        };
+        let pages = self.static_plan_pages_mut(execution_mode);
+        if pages.len() <= page_index {
+            pages.resize_with(page_index.saturating_add(1), || None);
+        }
+        let page = pages[page_index].get_or_insert_with(|| Box::new([ArenaHandle::dummy(); GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]));
+        page[slot_index] = plan_handle;
+    }
+
+    fn static_plan_pages(
+        &self,
+        execution_mode: ArmExecutionMode,
+    ) -> &[Option<GbaMachineArm7tdmiBulkMemoryPlanHandlePage>] {
+        match execution_mode {
+            ArmExecutionMode::Arm => &self.arm_static_plan_pages,
+            ArmExecutionMode::Thumb => &self.thumb_static_plan_pages,
+        }
+    }
+
+    fn static_plan_pages_mut(
+        &mut self,
+        execution_mode: ArmExecutionMode,
+    ) -> &mut Vec<Option<GbaMachineArm7tdmiBulkMemoryPlanHandlePage>> {
+        match execution_mode {
+            ArmExecutionMode::Arm => &mut self.arm_static_plan_pages,
+            ArmExecutionMode::Thumb => &mut self.thumb_static_plan_pages,
+        }
     }
 }
 
@@ -159,6 +224,24 @@ mod tests {
 
         assert_eq!(table.static_plan(0x0800_0000, ArmExecutionMode::Thumb), plan);
         assert!(table.static_plan(0x0800_0000, ArmExecutionMode::Arm).is_noop());
+    }
+
+    #[test]
+    fn static_rom_bulk_memory_plans_are_available_from_page_slots_without_sorted_lookup() {
+        let mut table = GbaMachineArm7tdmiBulkMemoryPlanTable::default();
+        let plan = bulk_fill_plan();
+
+        table.record_static_plan(0x0800_0004, ArmExecutionMode::Thumb, plan);
+        table.keys.clear();
+        table.plan_handles.clear();
+
+        assert_eq!(table.static_plan(0x0800_0004, ArmExecutionMode::Thumb), plan);
+        assert!(
+            table
+                .static_plan(0x0800_0006, ArmExecutionMode::Thumb)
+                .is_noop()
+        );
+        assert!(table.static_plan(0x0800_0004, ArmExecutionMode::Arm).is_noop());
     }
 
     fn bulk_fill_plan() -> EffectGraphBulkMemoryPlan {

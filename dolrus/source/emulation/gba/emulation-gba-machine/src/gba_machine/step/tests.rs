@@ -1653,6 +1653,146 @@ fn prepared_dense_memory_entry_executes_imported_bulk_copy_plan() {
 }
 
 #[test]
+fn prepared_arm_dense_memory_entry_executes_imported_bulk_fill_plan() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const STORE_BASE_ADDRESS: u32 = 0x0200_2000;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..4].copy_from_slice(&0xE582_1000u32.to_le_bytes());
+    rom_bytes[4..8].copy_from_slice(&0xE582_1004u32.to_le_bytes());
+    rom_bytes[8..12].copy_from_slice(&0xEAFF_FFFEu32.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_dense_memory(ENTRY_ADDRESS, ArmExecutionMode::Arm, 2),
+    ]);
+    let bulk_plan = build_test_arm_bulk_fill_plan(ENTRY_ADDRESS);
+    assert_eq!(bulk_plan.kind(), EffectGraphBulkMemoryPlanKind::Fill);
+    machine.import_static_arm7tdmi_bulk_memory_plans(&[GbaMachineArm7tdmiBulkMemoryPlanImport::new(
+        ENTRY_ADDRESS,
+        ArmExecutionMode::Arm,
+        bulk_plan,
+    )]);
+    assert_eq!(
+        machine.static_arm7tdmi_bulk_memory_plan_for_execution_address(ENTRY_ADDRESS, ArmExecutionMode::Arm),
+        bulk_plan
+    );
+    initialize_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(1, 0x1122_3344)?;
+            register_file.write_register(2, STORE_BASE_ADDRESS)
+        })
+        .unwrap();
+    assert!(matches!(
+        machine.guard_active_tail_bulk_memory_plan(bulk_plan),
+        GbaMachineArm7tdmiBulkMemoryPlanGuardResult::Pass(_)
+    ));
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let prepared_run_step = machine
+        .execute_prepared_static_block_memory_effect_block_entry_run(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Arm,
+            64,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory,
+            2,
+            ENTRY_ADDRESS + 16,
+        )
+        .unwrap()
+        .expect("expected prepared ARM dense memory run to execute through the bulk plan");
+
+    assert_eq!(prepared_run_step.executed_instruction_count(), 2);
+    assert_eq!(read_word(&machine, STORE_BASE_ADDRESS), 0x1122_3344);
+    assert_eq!(read_word(&machine, STORE_BASE_ADDRESS + 4), 0x1122_3344);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        ENTRY_ADDRESS + 16
+    );
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_entry_execution_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 2);
+    assert_eq!(counters.prepared_effect_block_payload_execution_count(), 1);
+    assert_eq!(counters.prepared_effect_block_payload_transfer_byte_count(), 8);
+    assert_eq!(counters.prepared_effect_block_payload_fill_count(), 1);
+    assert_eq!(counters.prepared_effect_block_payload_fill_transfer_byte_count(), 8);
+    assert_eq!(counters.runtime_safe_active_block_tail_bulk_memory_plan_execution_prepared_fill_count(), 1);
+    assert_eq!(
+        counters.runtime_safe_active_block_tail_bulk_memory_plan_execution_candidate_transfer_byte_count(),
+        8
+    );
+}
+
+#[test]
+fn prepared_arm_dense_memory_entry_executes_imported_bulk_copy_plan() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const SOURCE_ADDRESS: u32 = 0x0200_1000;
+    const DESTINATION_ADDRESS: u32 = 0x0200_2000;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..4].copy_from_slice(&0xE592_1000u32.to_le_bytes());
+    rom_bytes[4..8].copy_from_slice(&0xE583_1000u32.to_le_bytes());
+    rom_bytes[8..12].copy_from_slice(&0xEAFF_FFFEu32.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_dense_memory(ENTRY_ADDRESS, ArmExecutionMode::Arm, 2),
+    ]);
+    let bulk_plan = build_test_arm_bulk_copy_plan(ENTRY_ADDRESS);
+    assert_eq!(bulk_plan.kind(), EffectGraphBulkMemoryPlanKind::Copy);
+    machine.import_static_arm7tdmi_bulk_memory_plans(&[GbaMachineArm7tdmiBulkMemoryPlanImport::new(
+        ENTRY_ADDRESS,
+        ArmExecutionMode::Arm,
+        bulk_plan,
+    )]);
+    write_word(&mut machine, SOURCE_ADDRESS, 0x1122_3344);
+    initialize_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(2, SOURCE_ADDRESS)?;
+            register_file.write_register(3, DESTINATION_ADDRESS)
+        })
+        .unwrap();
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let prepared_run_step = machine
+        .execute_prepared_static_block_memory_effect_block_entry_run(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Arm,
+            64,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory,
+            2,
+            ENTRY_ADDRESS + 16,
+        )
+        .unwrap()
+        .expect("expected prepared ARM dense memory run to execute through the copy plan");
+
+    assert_eq!(prepared_run_step.executed_instruction_count(), 2);
+    assert_eq!(read_word(&machine, DESTINATION_ADDRESS), 0x1122_3344);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 0x1122_3344);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        ENTRY_ADDRESS + 16
+    );
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_entry_execution_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 2);
+    assert_eq!(counters.prepared_effect_block_payload_execution_count(), 1);
+    assert_eq!(counters.prepared_effect_block_payload_transfer_byte_count(), 4);
+    assert_eq!(counters.prepared_effect_block_payload_copy_count(), 1);
+    assert_eq!(counters.prepared_effect_block_payload_copy_transfer_byte_count(), 4);
+    assert_eq!(counters.runtime_safe_active_block_tail_bulk_memory_plan_execution_prepared_copy_count(), 1);
+}
+
+#[test]
 fn prepared_dense_memory_entry_executes_table_init_from_imported_layout() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     const STORE_ADDRESS: u32 = 0x0200_2000;
@@ -4889,6 +5029,90 @@ fn build_test_thumb_bulk_copy_plan(entry_address: u32) -> EffectGraphBulkMemoryP
         .expect("copy effect block");
 
     *plans.plan(plans.plan_handle_for_effect_block(effect_block_handle))
+}
+
+fn build_test_arm_bulk_fill_plan(entry_address: u32) -> EffectGraphBulkMemoryPlan {
+    let bytes = [0u8; 8];
+    let snapshot = emulation_common_effect_graph::EffectGraphExecutionSnapshot::new(vec![EffectGraphExecutableRegion::new(
+        EffectGraphNormalizedRegion::new(u64::from(entry_address), bytes.len() as u64),
+        &bytes,
+        EffectGraphExecutableRegionMutability::Immutable,
+        0,
+    )]);
+    let report = build_effect_graph_audit(vec![
+        build_test_arm_memory_write(entry_address, Some(entry_address + 4), 2, 1, 4, 0),
+        build_test_arm_memory_write(entry_address + 4, None, 2, 1, 4, 4),
+    ]);
+    let bundle = build_effect_graph_summary_bundle_from_blocks(&snapshot, &report, EffectInstructionSet::ARM7TDMI_ARM, 1);
+    let contracts = EffectGraphDenseMemoryExecutorContracts::from_bundle(&bundle);
+    let plans = EffectGraphBulkMemoryPlans::from_bundle_and_contracts(&bundle, &contracts);
+    let effect_block_handle = bundle.executable_spans()[0]
+        .executable_effect_block_handle()
+        .expect("ARM fill effect block");
+
+    *plans.plan(plans.plan_handle_for_effect_block(effect_block_handle))
+}
+
+fn build_test_arm_bulk_copy_plan(entry_address: u32) -> EffectGraphBulkMemoryPlan {
+    let bytes = [0u8; 8];
+    let snapshot = emulation_common_effect_graph::EffectGraphExecutionSnapshot::new(vec![EffectGraphExecutableRegion::new(
+        EffectGraphNormalizedRegion::new(u64::from(entry_address), bytes.len() as u64),
+        &bytes,
+        EffectGraphExecutableRegionMutability::Immutable,
+        0,
+    )]);
+    let report = build_effect_graph_audit(vec![
+        build_test_arm_memory_read(entry_address, Some(entry_address + 4), 2, 1, 4, 0),
+        build_test_arm_memory_write(entry_address + 4, None, 3, 1, 4, 0),
+    ]);
+    let bundle = build_effect_graph_summary_bundle_from_blocks(&snapshot, &report, EffectInstructionSet::ARM7TDMI_ARM, 1);
+    let contracts = EffectGraphDenseMemoryExecutorContracts::from_bundle(&bundle);
+    let plans = EffectGraphBulkMemoryPlans::from_bundle_and_contracts(&bundle, &contracts);
+    let effect_block_handle = bundle.executable_spans()[0]
+        .executable_effect_block_handle()
+        .expect("ARM copy effect block");
+
+    *plans.plan(plans.plan_handle_for_effect_block(effect_block_handle))
+}
+
+fn build_test_arm_memory_read(
+    address: u32,
+    next_address: Option<u32>,
+    base_register_index: u8,
+    data_register_index: u8,
+    access_byte_width: u8,
+    immediate_offset: u32,
+) -> EffectGraphInstructionFacts {
+    EffectGraphInstructionFacts::new_with_memory_effect_operand_and_edges(
+        u64::from(address),
+        4,
+        EffectInstructionSet::ARM7TDMI_ARM,
+        EffectGraphInstructionClass::MemoryRead,
+        EffectGraphMemoryEffectKind::Read,
+        EffectGraphMemoryOperandShape::with_immediate_offset(base_register_index, data_register_index, access_byte_width, immediate_offset),
+        next_address.map(u64::from),
+        EffectGraphInstructionEdges::empty(),
+    )
+}
+
+fn build_test_arm_memory_write(
+    address: u32,
+    next_address: Option<u32>,
+    base_register_index: u8,
+    data_register_index: u8,
+    access_byte_width: u8,
+    immediate_offset: u32,
+) -> EffectGraphInstructionFacts {
+    EffectGraphInstructionFacts::new_with_memory_effect_operand_and_edges(
+        u64::from(address),
+        4,
+        EffectInstructionSet::ARM7TDMI_ARM,
+        EffectGraphInstructionClass::MemoryWrite,
+        EffectGraphMemoryEffectKind::Write,
+        EffectGraphMemoryOperandShape::with_immediate_offset(base_register_index, data_register_index, access_byte_width, immediate_offset),
+        next_address.map(u64::from),
+        EffectGraphInstructionEdges::empty(),
+    )
 }
 
 fn build_test_thumb_memory_read(

@@ -1,0 +1,30 @@
+Session: 2026-05-09 14:14:19
+
+Focus:
+- Continued the executable ARM effect-block push with emphasis on simple runtime wins over instruction-by-instruction emulation.
+- Chose targets from the current architecture plans and the provided hot-path sample: prove ARM dense bulk execution, then remove a remaining static bulk-plan binary-search lookup from the common prepared execution path.
+
+Changes:
+- Added machine-level ARM dense-memory prepared execution coverage for imported bulk fill and bulk copy plans.
+  - The startup analysis already had ARM dense-memory planning coverage; these tests verify the machine can execute those imported ARM plans as prepared dense-memory entries.
+  - The tests assert memory effects, final register/PC state, and prepared payload counters.
+- Added ARM helper builders for dense bulk fill/copy plans in the GBA machine step tests.
+- Added ZII page-handle lookup for static ARM7TDMI bulk memory plans.
+  - Static ROM bulk-plan lookup now checks per-mode page slots before falling back to the sorted key table.
+  - Missing page slots use dummy arena handles, so zero/default remains a no-op lookup.
+  - Added a test that clears the sorted key/handle vectors after recording a plan and proves static ROM lookup still succeeds through page slots.
+- Exposed the existing prepared-entry page-slot helper and slot count within the gba_machine module so bulk-plan lookup can reuse the same static ROM address mapping.
+
+Validation:
+- cargo test -p emulation-gba-machine prepared_arm_dense_memory_entry_executes_imported_bulk -- --nocapture
+- cargo test -p emulation-gba-machine arm7tdmi_bulk_memory_plan -- --nocapture
+- cargo test --workspace
+
+Result:
+- Workspace tests pass.
+- This checkpoint removes one remaining sorted lookup from the static bulk plan hot path and confirms ARM dense bulk plans are executable in the machine, not just produced by startup analysis.
+
+Next useful targets:
+- Reduce active-tail cursor/proof churn around prepared-owned blocks.
+- Collapse more runtime-safe active-tail probing behind static prepared entries where the entry already owns the span.
+- Rename or retire the remaining "serial bulk" commit naming once the direct-commit path is stable enough, because it is now misleading plumbing rather than the old runtime planner.
