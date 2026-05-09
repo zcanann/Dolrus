@@ -1,0 +1,18 @@
+Session log: 2026-05-08 21:56:33
+
+Focus:
+- Tighten the remaining prepared static fallback bridge after the prepared-owned backend contract migration.
+
+Changes:
+- Updated the block-memory prepared-entry fallback loop to use `GbaMachineArm7tdmiPreparedStaticEntryContract` for expected per-op sources.
+- Replaced fallback-local static exit validation and run-step construction with the contract helpers.
+- Updated architecture notes to distinguish remaining fallback behavior debt from the now-shared contract checks.
+
+Result:
+- No behavior change intended.
+- The legacy cached-dispatch fallback still exists, but it no longer hand-rolls source, exit, or run-step proof checks.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_effect_block_entry`
+- `cargo test --workspace`

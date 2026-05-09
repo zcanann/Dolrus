@@ -1,5 +1,5 @@
 use common_errors::DolrusError;
-use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
+use emulation_arm_core::ArmExecutionMode;
 
 use super::GbaMachine;
 use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
@@ -121,7 +121,7 @@ impl GbaMachine {
         if !matches!(memory_entry_kind, GbaMachineArm7tdmiPreparedMemoryEntryKind::None) {
             let prepared_memory_payload = self.prepared_memory_effect_payload_for_execution_address(instruction_address, execution_mode);
             if prepared_memory_payload.op_count() != 0
-                && (prepared_memory_payload.kind() != memory_entry_kind || prepared_memory_payload.op_count() != prepared_block_memory_op_count)
+                && (prepared_memory_payload.kind() != memory_entry_kind || prepared_memory_payload.op_count() != run_contract.op_count())
             {
                 self.arm7tdmi_performance_counters
                     .record_prepared_effect_block_entry_fallback_reason(GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::SourceMismatch);
@@ -171,10 +171,10 @@ impl GbaMachine {
 
         let mut total_cycle_count = 0u32;
         let mut executed_instruction_count = 0u32;
-        for op_index in 0..prepared_block_memory_op_count {
+        for op_index in 0..run_contract.op_count() {
             let standard_execution_source = self.standard_arm7tdmi_execution_source_for_current_execution()?;
-            let expected_instruction_address = instruction_address.wrapping_add(u32::from(op_index).saturating_mul(execution_mode.instruction_width_bytes()));
-            if standard_execution_source.instruction_address() != expected_instruction_address || standard_execution_source.execution_mode() != execution_mode {
+            let expected_execution_source = run_contract.source_for_op_index(op_index)?;
+            if standard_execution_source != expected_execution_source {
                 if executed_instruction_count == 0 {
                     self.arm7tdmi_performance_counters
                         .record_prepared_effect_block_entry_fallback_reason(GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::SourceMismatch);
@@ -182,11 +182,7 @@ impl GbaMachine {
                 }
                 self.arm7tdmi_performance_counters
                     .record_prepared_effect_block_entry_execution(executed_instruction_count);
-                return Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new(
-                    total_cycle_count,
-                    executed_instruction_count,
-                    None,
-                )));
+                return Ok(Some(run_contract.run_step(total_cycle_count, executed_instruction_count)));
             }
 
             let cached_decoded_instruction = self.peek_cached_arm7tdmi_decoded_instruction_for_standard_execution_source(standard_execution_source)?;
@@ -198,11 +194,7 @@ impl GbaMachine {
                 }
                 self.arm7tdmi_performance_counters
                     .record_prepared_effect_block_entry_execution(executed_instruction_count);
-                return Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new(
-                    total_cycle_count,
-                    executed_instruction_count,
-                    None,
-                )));
+                return Ok(Some(run_contract.run_step(total_cycle_count, executed_instruction_count)));
             };
             if !prepared_static_block_memory_decoded_instruction_is_supported(cached_decoded_instruction) {
                 if executed_instruction_count == 0 {
@@ -212,11 +204,7 @@ impl GbaMachine {
                 }
                 self.arm7tdmi_performance_counters
                     .record_prepared_effect_block_entry_execution(executed_instruction_count);
-                return Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new(
-                    total_cycle_count,
-                    executed_instruction_count,
-                    None,
-                )));
+                return Ok(Some(run_contract.run_step(total_cycle_count, executed_instruction_count)));
             }
 
             let instruction_step = self.execute_next_arm7tdmi_instruction_with_standard_execution_source_and_cached_decoded_instruction_hint(
@@ -226,10 +214,9 @@ impl GbaMachine {
             if instruction_step.writes_program_counter() {
                 self.arm7tdmi_performance_counters
                     .record_prepared_effect_block_entry_execution(executed_instruction_count.saturating_add(1));
-                return Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new(
+                return Ok(Some(run_contract.run_step(
                     total_cycle_count.saturating_add(instruction_step.cycle_count()),
                     executed_instruction_count.saturating_add(1),
-                    None,
                 )));
             }
             total_cycle_count = total_cycle_count
@@ -238,23 +225,12 @@ impl GbaMachine {
             executed_instruction_count = executed_instruction_count.saturating_add(1);
         }
 
-        if executed_instruction_count == u32::from(prepared_block_memory_op_count) {
-            let actual_exit_address = self
-                .arm7tdmi_register_file
-                .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)?;
-            if actual_exit_address != static_exit_program_counter {
-                return Err(DolrusError::new(format!(
-                    "gba machine prepared static block-memory effect block exited at {actual_exit_address:08X} instead of static exit {static_exit_program_counter:08X}"
-                )));
-            }
+        if executed_instruction_count == u32::from(run_contract.op_count()) {
+            run_contract.validate_static_exit(self, "prepared static block-memory effect block")?;
         }
 
         self.arm7tdmi_performance_counters
             .record_prepared_effect_block_entry_execution(executed_instruction_count);
-        Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new(
-            total_cycle_count,
-            executed_instruction_count,
-            None,
-        )))
+        Ok(Some(run_contract.run_step(total_cycle_count, executed_instruction_count)))
     }
 }
