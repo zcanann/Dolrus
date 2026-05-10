@@ -3152,6 +3152,16 @@ impl GbaMachine {
             .prepared_static_entry_is_runtime_suppressed(instruction_address, execution_mode)
     }
 
+    pub(super) fn prepared_static_success_min_cycle_count_for_execution_address(
+        &self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) -> u32 {
+        self.arm7tdmi_block_store
+            .executable_effect_blocks
+            .prepared_static_success_min_cycle_count(instruction_address, execution_mode)
+    }
+
     pub(super) fn record_prepared_static_entry_runtime_reject_for_execution_address(
         &mut self,
         instruction_address: u32,
@@ -3170,10 +3180,11 @@ impl GbaMachine {
         &mut self,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
+        cycle_count: u32,
     ) {
         self.arm7tdmi_block_store
             .executable_effect_blocks
-            .record_prepared_static_entry_runtime_success(instruction_address, execution_mode);
+            .record_prepared_static_entry_runtime_success(instruction_address, execution_mode, cycle_count);
     }
 
     pub(super) fn prepared_memory_effect_payload_for_execution_address(

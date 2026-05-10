@@ -139,12 +139,32 @@ fn prepared_effect_block_source_is_suppressed_after_runtime_rejects_and_reopened
             .is_none()
     );
 
-    machine.record_prepared_static_entry_runtime_success_for_execution_address(ENTRY_ADDRESS, ArmExecutionMode::Thumb);
+    machine.record_prepared_static_entry_runtime_success_for_execution_address(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 7);
     assert!(
         super::prepared_static_instruction_execution_source_for_current_execution_without_recording_lookup(&mut machine)
             .unwrap()
             .is_some()
     );
+}
+
+#[test]
+fn prepared_static_min_cycle_budget_uses_learned_success_floor() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry {
+        instruction_address: ENTRY_ADDRESS,
+        execution_mode: ArmExecutionMode::Thumb,
+        remaining_op_count: 3,
+        static_exit_program_counter: ENTRY_ADDRESS + 10,
+    };
+
+    assert_eq!(super::prepared_static_min_cycle_budget(&machine, instruction_source), 3);
+
+    machine.record_prepared_static_entry_runtime_success_for_execution_address(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 21);
+    machine.record_prepared_static_entry_runtime_success_for_execution_address(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 18);
+    machine.record_prepared_static_entry_runtime_success_for_execution_address(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 25);
+
+    assert_eq!(super::prepared_static_min_cycle_budget(&machine, instruction_source), 18);
 }
 
 #[test]

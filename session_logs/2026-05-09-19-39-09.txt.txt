@@ -1,0 +1,31 @@
+Session: 2026-05-09 19:39:09
+
+Goal
+- Turn the prepared copy-loop cycle-budget attribution into a real runtime improvement.
+
+Changes
+- Added dense page-table storage for the minimum observed successful prepared-static cycle count per `{pc, mode}`.
+- Success recording now resets runtime-reject suppression and records the minimum nonzero successful cycle count.
+- Prepared static min-cycle budgeting now takes the max of the static cheap floor and the learned success floor before opening a prepared runtime window/backend.
+- Added regression coverage for the learned floor behavior.
+
+Validation
+- `cargo test -p emulation-gba-machine prepared_static`
+- `cargo test -p emulation-gba-machine prepared_effect_block_source_is_suppressed_after_runtime_rejects_and_reopened_after_success`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --duration-seconds 5 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures --json-out "..\captures\gba-boot-smoke-2-games-prepared-learned-cycle-floor-2026-05-09.json"`
+- `cargo test --workspace`
+
+Smoke Result
+- Capture: `captures/gba-boot-smoke-2-games-prepared-learned-cycle-floor-2026-05-09.json`
+- Verdict: `VisibleProgress`
+- Prepared instruction share: `58.94%`
+- Prepared payload: `21,408.00B/frame`
+- Copy payload: `5,242,080` bytes / `327,630` runs
+- Old path: `13,487.76` instructions/frame
+- Runtime quiet queries: `12,829.26/frame`
+- Prepared fallbacks: `344` (`0.04%`)
+- Previous attribution checkpoint had `51,571` prepared fallbacks with `30,526` cycle-budget misses.
+
+Notes
+- This was a good architecture-shaped win: no hardcoded timing trick, just learning a stable per-entry execution contract and using it to avoid impossible backend attempts.
+- Remaining speed target: runtime quiet queries are still high, so prepared blocks need broader shared-window consumption rather than only better entry gating.

@@ -428,7 +428,12 @@ fn prepared_static_min_cycle_budget(
     instruction_source: GbaMachineArm7tdmiInstructionExecutionSource,
 ) -> u32 {
     match instruction_source {
-        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry { remaining_op_count, .. } => u32::from(remaining_op_count),
+        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry {
+            instruction_address,
+            execution_mode,
+            remaining_op_count,
+            ..
+        } => u32::from(remaining_op_count).max(machine.prepared_static_success_min_cycle_count_for_execution_address(instruction_address, execution_mode)),
         GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry {
             instruction_address,
             execution_mode,
@@ -449,7 +454,9 @@ fn prepared_static_min_cycle_budget(
             } else {
                 0
             };
-            u32::from(remaining_op_count).saturating_add(memory_cycle_floor)
+            u32::from(remaining_op_count)
+                .saturating_add(memory_cycle_floor)
+                .max(machine.prepared_static_success_min_cycle_count_for_execution_address(instruction_address, execution_mode))
         }
         _ => 0,
     }
@@ -924,10 +931,10 @@ fn execute_arm7tdmi_instruction_budget(
                         }
                     };
                     if let Some(prepared_run_step) = prepared_run_step {
-                        if let Some((instruction_address, execution_mode, _)) = prepared_static_attempt {
-                            machine.record_prepared_static_entry_runtime_success_for_execution_address(instruction_address, execution_mode);
-                        }
                         let run_cycle_count = prepared_run_step.cycle_count();
+                        if let Some((instruction_address, execution_mode, _)) = prepared_static_attempt {
+                            machine.record_prepared_static_entry_runtime_success_for_execution_address(instruction_address, execution_mode, run_cycle_count);
+                        }
                         if run_cycle_count == 0 {
                             return Err(DolrusError::new(
                                 "gba machine ARM7TDMI timing recorded a zero-cycle prepared static effect block run",
