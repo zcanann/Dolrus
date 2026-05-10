@@ -84,6 +84,8 @@ Current implementation note: prepared direct-memory payloads can now explicitly 
 
 2026-05-10 continuation: prepared opcode-direct direct-memory entries now also carry conservative ARM single-transfer `pre_index`/`writeback` semantics. That lets post-indexed loads/stores and pre-indexed writeback stores/loads execute inside prepared direct-memory payloads when the base/data registers are non-PC and the load writeback does not alias the destination. This follows the existing direct-safe plan semantics but moves more of those shapes into prepared-owned block execution instead of making the foreground active-tail path rediscover them.
 
+2026-05-10 continuation: the same prepared opcode-direct writeback coverage now includes ARM halfword/signed transfer forms with conservative non-PC register requirements. Prepared direct-memory payloads can execute pre-index writeback halfword loads and post-index/register-offset halfword stores while preserving base writeback order. This rounds out the nearby ARM memory-transfer semantics that were already understood by the direct-safe plan path but not yet owned by prepared entries.
+
 ## Current Architecture Failure
 
 The current implementation is not yet the architecture described here. It still spends foreground time in an old execution shape:

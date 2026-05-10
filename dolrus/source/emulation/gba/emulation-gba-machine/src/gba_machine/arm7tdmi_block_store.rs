@@ -247,6 +247,39 @@ fn prepared_arm_direct_memory_opcode_requires_opcode_direct_execution(opcode_bit
             && destination_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
     ) || matches!(
         decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode(opcode_bits),
+        Some(Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadHalfword {
+            base_register_index,
+            destination_register_index,
+            writeback: true,
+            offset: Arm7tdmiArmHalfwordSignedDataTransferOffset::Immediate(_),
+            ..
+        }) | Some(Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadSignedByte {
+            base_register_index,
+            destination_register_index,
+            writeback: true,
+            offset: Arm7tdmiArmHalfwordSignedDataTransferOffset::Immediate(_),
+            ..
+        }) | Some(Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadSignedHalfword {
+            base_register_index,
+            destination_register_index,
+            writeback: true,
+            offset: Arm7tdmiArmHalfwordSignedDataTransferOffset::Immediate(_),
+            ..
+        }) if base_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
+            && destination_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
+            && base_register_index != destination_register_index
+    ) || matches!(
+        decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode(opcode_bits),
+        Some(Arm7tdmiArmHalfwordSignedDataTransferOpcode::StoreHalfword {
+            base_register_index,
+            source_register_index,
+            writeback: true,
+            offset: Arm7tdmiArmHalfwordSignedDataTransferOffset::Immediate(_),
+            ..
+        }) if base_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
+            && source_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
+    ) || matches!(
+        decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode(opcode_bits),
         Some(Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadSignedByte {
             base_register_index,
             destination_register_index,
@@ -377,39 +410,42 @@ fn prepared_arm_register_offset_direct_memory_opcode_is_static_preparable(opcode
             base_register_index,
             destination_register_index,
             add_offset: _,
-            pre_index: true,
-            writeback: false,
+            pre_index,
+            writeback,
             offset: Arm7tdmiArmHalfwordSignedDataTransferOffset::Register(offset_register_index),
         })
         | Some(Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadSignedByte {
             base_register_index,
             destination_register_index,
             add_offset: _,
-            pre_index: true,
-            writeback: false,
+            pre_index,
+            writeback,
             offset: Arm7tdmiArmHalfwordSignedDataTransferOffset::Register(offset_register_index),
         })
         | Some(Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadSignedHalfword {
             base_register_index,
             destination_register_index,
             add_offset: _,
-            pre_index: true,
-            writeback: false,
+            pre_index,
+            writeback,
             offset: Arm7tdmiArmHalfwordSignedDataTransferOffset::Register(offset_register_index),
         }) => {
-            base_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
+            (pre_index || writeback)
+                && base_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
                 && destination_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
+                && !(writeback && base_register_index == destination_register_index)
                 && offset_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
         }
         Some(Arm7tdmiArmHalfwordSignedDataTransferOpcode::StoreHalfword {
             base_register_index,
             source_register_index,
             add_offset: _,
-            pre_index: true,
-            writeback: false,
+            pre_index,
+            writeback,
             offset: Arm7tdmiArmHalfwordSignedDataTransferOffset::Register(offset_register_index),
         }) => {
-            base_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
+            (pre_index || writeback)
+                && base_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
                 && source_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
                 && offset_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
         }

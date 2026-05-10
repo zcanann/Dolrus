@@ -1,0 +1,17 @@
+Session: 2026-05-10 00:22:29
+
+Goal
+- Continue moving direct-safe ARM memory-transfer shapes into prepared-owned direct-memory execution.
+
+Changes
+- Extended prepared opcode-direct direct-memory execution to preserve ARM halfword/signed-transfer `pre_index` and `writeback` semantics.
+- Admitted conservative non-PC ARM halfword/signed writeback and post-index register-offset shapes into prepared direct-memory payload construction.
+- Added focused prepared direct-memory coverage for a pre-index writeback halfword load plus a post-index register-offset halfword store.
+- Updated architecture/performance docs to record that conservative ARM single and halfword writeback/post-index shapes are now prepared-owned.
+
+Verification
+- `cargo test -p emulation-gba-machine prepared_direct_memory`
+- `cargo test --workspace`
+
+Notes
+- This is still an enabling coverage step, not a new profile claim. It removes another nearby reason for foreground active-tail/direct-safe cursor rediscovery.

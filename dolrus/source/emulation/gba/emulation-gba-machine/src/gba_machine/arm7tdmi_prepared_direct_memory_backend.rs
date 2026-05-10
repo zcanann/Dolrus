@@ -82,10 +82,14 @@ fn prepared_arm_direct_memory_opcode(opcode_bits: u32) -> Option<PreparedArmDire
             base_register_index,
             destination_register_index,
             add_offset,
-            pre_index: true,
-            writeback: false,
+            pre_index,
+            writeback,
             offset: Arm7tdmiArmHalfwordSignedDataTransferOffset::Immediate(immediate_offset),
-        } if base_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX && destination_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX => {
+        } if (pre_index || writeback)
+            && base_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
+            && destination_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
+            && !(writeback && base_register_index == destination_register_index) =>
+        {
             Some(PreparedArmDirectMemoryOpcode {
                 base_register_index,
                 data_register_index: destination_register_index,
@@ -94,8 +98,8 @@ fn prepared_arm_direct_memory_opcode(opcode_bits: u32) -> Option<PreparedArmDire
                     value: immediate_offset,
                     add: add_offset,
                 },
-                pre_index: true,
-                writeback: false,
+                pre_index,
+                writeback,
                 is_read_effect: true,
                 load_transform: PreparedDirectMemoryLoadTransform::ArmHalfwordSigned,
             })
@@ -104,11 +108,13 @@ fn prepared_arm_direct_memory_opcode(opcode_bits: u32) -> Option<PreparedArmDire
             base_register_index,
             destination_register_index,
             add_offset,
-            pre_index: true,
-            writeback: false,
+            pre_index,
+            writeback,
             offset: Arm7tdmiArmHalfwordSignedDataTransferOffset::Register(offset_register_index),
-        } if base_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
+        } if (pre_index || writeback)
+            && base_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
             && destination_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
+            && !(writeback && base_register_index == destination_register_index)
             && offset_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX =>
         {
             Some(PreparedArmDirectMemoryOpcode {
@@ -119,8 +125,8 @@ fn prepared_arm_direct_memory_opcode(opcode_bits: u32) -> Option<PreparedArmDire
                     register_index: offset_register_index,
                     add: add_offset,
                 },
-                pre_index: true,
-                writeback: false,
+                pre_index,
+                writeback,
                 is_read_effect: true,
                 load_transform: PreparedDirectMemoryLoadTransform::ArmHalfwordSigned,
             })
@@ -129,15 +135,21 @@ fn prepared_arm_direct_memory_opcode(opcode_bits: u32) -> Option<PreparedArmDire
             base_register_index,
             destination_register_index,
             add_offset,
-            pre_index: true,
-            writeback: false,
+            pre_index,
+            writeback,
             offset,
-        } if base_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX && destination_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX => {
+        } if (pre_index || writeback)
+            && base_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
+            && destination_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
+            && !(writeback && base_register_index == destination_register_index) =>
+        {
             prepared_arm_halfword_signed_load_opcode(
                 base_register_index,
                 destination_register_index,
                 Arm7tdmiMemoryAccessWidth::Byte,
                 add_offset,
+                pre_index,
+                writeback,
                 offset,
             )
         }
@@ -145,15 +157,21 @@ fn prepared_arm_direct_memory_opcode(opcode_bits: u32) -> Option<PreparedArmDire
             base_register_index,
             destination_register_index,
             add_offset,
-            pre_index: true,
-            writeback: false,
+            pre_index,
+            writeback,
             offset,
-        } if base_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX && destination_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX => {
+        } if (pre_index || writeback)
+            && base_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
+            && destination_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
+            && !(writeback && base_register_index == destination_register_index) =>
+        {
             prepared_arm_halfword_signed_load_opcode(
                 base_register_index,
                 destination_register_index,
                 Arm7tdmiMemoryAccessWidth::Halfword,
                 add_offset,
+                pre_index,
+                writeback,
                 offset,
             )
         }
@@ -161,10 +179,13 @@ fn prepared_arm_direct_memory_opcode(opcode_bits: u32) -> Option<PreparedArmDire
             base_register_index,
             source_register_index,
             add_offset,
-            pre_index: true,
-            writeback: false,
+            pre_index,
+            writeback,
             offset: Arm7tdmiArmHalfwordSignedDataTransferOffset::Immediate(immediate_offset),
-        } if base_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX && source_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX => {
+        } if (pre_index || writeback)
+            && base_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
+            && source_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX =>
+        {
             Some(PreparedArmDirectMemoryOpcode {
                 base_register_index,
                 data_register_index: source_register_index,
@@ -173,8 +194,8 @@ fn prepared_arm_direct_memory_opcode(opcode_bits: u32) -> Option<PreparedArmDire
                     value: immediate_offset,
                     add: add_offset,
                 },
-                pre_index: true,
-                writeback: false,
+                pre_index,
+                writeback,
                 is_read_effect: false,
                 load_transform: PreparedDirectMemoryLoadTransform::None,
             })
@@ -183,10 +204,11 @@ fn prepared_arm_direct_memory_opcode(opcode_bits: u32) -> Option<PreparedArmDire
             base_register_index,
             source_register_index,
             add_offset,
-            pre_index: true,
-            writeback: false,
+            pre_index,
+            writeback,
             offset: Arm7tdmiArmHalfwordSignedDataTransferOffset::Register(offset_register_index),
-        } if base_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
+        } if (pre_index || writeback)
+            && base_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
             && source_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
             && offset_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX =>
         {
@@ -198,8 +220,8 @@ fn prepared_arm_direct_memory_opcode(opcode_bits: u32) -> Option<PreparedArmDire
                     register_index: offset_register_index,
                     add: add_offset,
                 },
-                pre_index: true,
-                writeback: false,
+                pre_index,
+                writeback,
                 is_read_effect: false,
                 load_transform: PreparedDirectMemoryLoadTransform::None,
             })
@@ -332,6 +354,8 @@ fn prepared_arm_halfword_signed_load_opcode(
     data_register_index: usize,
     access_width: Arm7tdmiMemoryAccessWidth,
     add_offset: bool,
+    pre_index: bool,
+    writeback: bool,
     offset: Arm7tdmiArmHalfwordSignedDataTransferOffset,
 ) -> Option<PreparedArmDirectMemoryOpcode> {
     let offset = match offset {
@@ -354,8 +378,8 @@ fn prepared_arm_halfword_signed_load_opcode(
         data_register_index,
         access_width,
         offset,
-        pre_index: true,
-        writeback: false,
+        pre_index,
+        writeback,
         is_read_effect: true,
         load_transform: PreparedDirectMemoryLoadTransform::ArmHalfwordSigned,
     })
