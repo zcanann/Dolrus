@@ -1,11 +1,10 @@
 use emulation_arm_core::ArmExecutionMode;
 use emulation_common_effect_graph::{
-    EffectGraphAuditSummary, EffectGraphBuildReport, EffectGraphDependencyRange, EffectGraphDependencyRecord, EffectGraphEdge, EffectGraphEdgeKind,
-    EffectGraphExecutableRegion, EffectGraphExecutableRegionMutability, EffectGraphExecutionSnapshot, EffectGraphInstructionClass, EffectGraphInstructionEdges,
-    EffectGraphInstructionFacts, EffectGraphMemoryEffectKind, EffectGraphMemoryEffectLayout, EffectGraphMemoryEffectPattern, EffectGraphMemoryOperandShape,
-    EffectGraphNormalizedRegion, EffectGraphPreparedExitContract, EffectGraphPreparedMemoryEntryKind, EffectGraphPreparedSummaryBundle, EffectGraphRegionIndex,
-    EffectGraphSummaryBundle, EffectGraphSummaryHandle, EffectGraphSummaryRecord, EffectGraphSummaryStatus, EffectInstructionSet,
-    build_effect_graph_audit_with_seed_addresses, build_effect_graph_summary_bundle_from_blocks,
+    EffectGraphAuditSummary, EffectGraphBuildReport, EffectGraphEdge, EffectGraphEdgeKind, EffectGraphExecutableRegion, EffectGraphExecutableRegionMutability,
+    EffectGraphExecutionSnapshot, EffectGraphInstructionClass, EffectGraphInstructionEdges, EffectGraphInstructionFacts, EffectGraphMemoryEffectKind,
+    EffectGraphMemoryEffectLayout, EffectGraphMemoryEffectPattern, EffectGraphMemoryOperandShape, EffectGraphNormalizedRegion, EffectGraphPreparedExitContract,
+    EffectGraphPreparedMemoryEntryKind, EffectGraphPreparedSummaryBundle, EffectGraphSummaryBundle, EffectGraphSummaryHandle, EffectGraphSummaryRecord,
+    EffectInstructionSet, build_effect_graph_audit_with_seed_addresses, build_effect_graph_summary_bundle_from_blocks_parallel,
 };
 use emulation_gba_machine::{
     GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedRegisterEntryImport,
@@ -118,29 +117,6 @@ impl RuntimeGbaEffectGraphPreparedImportOutput {
             static_prepared_register_entry_imports: merge_static_prepared_register_entry_imports(self.static_prepared_register_entry_imports),
             static_prepared_block_memory_entry_imports: merge_static_prepared_block_memory_entry_imports(self.static_prepared_block_memory_entry_imports),
         }
-    }
-}
-
-#[derive(Debug, Default)]
-struct RuntimeGbaEffectGraphSummaryBuildOutput {
-    summaries: Vec<EffectGraphSummaryRecord>,
-    dependencies: Vec<EffectGraphDependencyRecord>,
-}
-
-impl RuntimeGbaEffectGraphSummaryBuildOutput {
-    fn append(
-        &mut self,
-        mut other: Self,
-    ) {
-        let dependency_offset = self.dependencies.len() as u32;
-        self.summaries.extend(other.summaries.drain(..).map(|summary| {
-            let dependency_range = summary.dependency_range();
-            summary.with_dependency_range(EffectGraphDependencyRange::new(
-                dependency_range.start().saturating_add(dependency_offset),
-                dependency_range.len(),
-            ))
-        }));
-        self.dependencies.append(&mut other.dependencies);
     }
 }
 
@@ -514,110 +490,37 @@ fn build_parallel_summary_bundles(
     generation: u64,
 ) -> (EffectGraphSummaryBundle, EffectGraphSummaryBundle) {
     thread::scope(|scope| {
-        let arm_bundle_handle = scope
-            .spawn(|| build_parallel_effect_graph_summary_bundle_from_blocks(execution_snapshot, arm_report, EffectInstructionSet::ARM7TDMI_ARM, generation));
-        let thumb_bundle =
-            build_parallel_effect_graph_summary_bundle_from_blocks(execution_snapshot, thumb_report, EffectInstructionSet::ARM7TDMI_THUMB, generation);
+        let arm_bundle_handle = scope.spawn(|| {
+            build_effect_graph_summary_bundle_from_blocks_parallel(
+                execution_snapshot,
+                arm_report,
+                EffectInstructionSet::ARM7TDMI_ARM,
+                generation,
+                GBA_EFFECT_GRAPH_SUMMARY_RANGE_TARGET_BLOCKS,
+                GBA_EFFECT_GRAPH_PARALLEL_MIN_RANGES,
+            )
+        });
+        let thumb_bundle = build_effect_graph_summary_bundle_from_blocks_parallel(
+            execution_snapshot,
+            thumb_report,
+            EffectInstructionSet::ARM7TDMI_THUMB,
+            generation,
+            GBA_EFFECT_GRAPH_SUMMARY_RANGE_TARGET_BLOCKS,
+            GBA_EFFECT_GRAPH_PARALLEL_MIN_RANGES,
+        );
         let arm_bundle = match arm_bundle_handle.join() {
             Ok(arm_bundle) => arm_bundle,
-            Err(_) => build_parallel_effect_graph_summary_bundle_from_blocks(execution_snapshot, arm_report, EffectInstructionSet::ARM7TDMI_ARM, generation),
+            Err(_) => build_effect_graph_summary_bundle_from_blocks_parallel(
+                execution_snapshot,
+                arm_report,
+                EffectInstructionSet::ARM7TDMI_ARM,
+                generation,
+                GBA_EFFECT_GRAPH_SUMMARY_RANGE_TARGET_BLOCKS,
+                GBA_EFFECT_GRAPH_PARALLEL_MIN_RANGES,
+            ),
         };
         (arm_bundle, thumb_bundle)
     })
-}
-
-fn build_parallel_effect_graph_summary_bundle_from_blocks(
-    execution_snapshot: &EffectGraphExecutionSnapshot<'_>,
-    build_report: &EffectGraphBuildReport,
-    instruction_set: EffectInstructionSet,
-    generation: u64,
-) -> EffectGraphSummaryBundle {
-    let blocks = build_report.blocks();
-    if blocks.len() < GBA_EFFECT_GRAPH_SUMMARY_RANGE_TARGET_BLOCKS.saturating_mul(GBA_EFFECT_GRAPH_PARALLEL_MIN_RANGES) {
-        return build_effect_graph_summary_bundle_from_blocks(execution_snapshot, build_report, instruction_set, generation);
-    }
-
-    let local_outputs: Vec<_> = blocks
-        .par_chunks(GBA_EFFECT_GRAPH_SUMMARY_RANGE_TARGET_BLOCKS)
-        .map(|block_range| collect_summary_build_output_from_blocks(execution_snapshot, block_range, instruction_set, generation))
-        .collect();
-    let mut output = RuntimeGbaEffectGraphSummaryBuildOutput::default();
-    for local_output in local_outputs {
-        output.append(local_output);
-    }
-
-    EffectGraphSummaryBundle::new(generation, output.summaries, output.dependencies)
-}
-
-fn collect_summary_build_output_from_blocks(
-    execution_snapshot: &EffectGraphExecutionSnapshot<'_>,
-    blocks: &[emulation_common_effect_graph::EffectGraphBlock],
-    instruction_set: EffectInstructionSet,
-    generation: u64,
-) -> RuntimeGbaEffectGraphSummaryBuildOutput {
-    let mut output = RuntimeGbaEffectGraphSummaryBuildOutput {
-        summaries: Vec::with_capacity(blocks.len()),
-        dependencies: Vec::with_capacity(blocks.len()),
-    };
-    let mut region_cursor = 0usize;
-
-    for block in blocks {
-        while execution_snapshot
-            .executable_regions()
-            .get(region_cursor)
-            .is_some_and(|region| region.end_address_exclusive() <= block.start_address())
-        {
-            region_cursor = region_cursor.saturating_add(1);
-        }
-
-        let Some(region) = execution_snapshot
-            .executable_regions()
-            .get(region_cursor)
-            .copied()
-        else {
-            continue;
-        };
-        if block.start_address() < region.base_address() || block.end_address_exclusive() > region.end_address_exclusive() {
-            continue;
-        }
-
-        let start_offset = block.start_address().saturating_sub(region.base_address());
-        let byte_count = block
-            .end_address_exclusive()
-            .saturating_sub(block.start_address());
-        if start_offset > u64::from(u32::MAX) || byte_count > u64::from(u32::MAX) {
-            continue;
-        }
-
-        let dependency_start = output.dependencies.len() as u32;
-        output.dependencies.push(EffectGraphDependencyRecord::new(
-            EffectGraphRegionIndex::new(region_cursor as u32),
-            start_offset as u32,
-            byte_count as u32,
-            region.generation(),
-        ));
-        output
-            .summaries
-            .push(EffectGraphSummaryRecord::new_with_memory_effect_kind_mask(
-                block.start_address(),
-                block.end_address_exclusive(),
-                instruction_set,
-                block.instruction_count().min(u32::MAX as usize) as u32,
-                block.memory_effect_instruction_count().min(u32::MAX as usize) as u32,
-                block.has_memory_effect(),
-                block.memory_effect_kind_mask(),
-                block.memory_effect_register_mask(),
-                block.memory_effect_pattern(),
-                block.memory_effect_layout(),
-                block.first_memory_effect_address(),
-                block.is_straight_line_optimizable_candidate(),
-                generation,
-                EffectGraphSummaryStatus::Valid,
-                EffectGraphDependencyRange::new(dependency_start, 1),
-            ));
-    }
-
-    output
 }
 
 fn empty_runtime_gba_effect_graph_startup_analysis(audited_byte_count: usize) -> RuntimeGbaEffectGraphStartupAnalysis {
@@ -1864,15 +1767,15 @@ fn thumb_register_offset_access_byte_width(opcode: u16) -> u8 {
 mod tests {
     use super::{
         GBA_EFFECT_GRAPH_ANALYSIS_RANGE_TARGET_BYTES, GBA_EFFECT_GRAPH_PARALLEL_MIN_RANGES, GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS,
-        GBA_EFFECT_GRAPH_SUMMARY_RANGE_TARGET_BLOCKS, build_parallel_effect_graph_summary_bundle_from_blocks,
-        build_runtime_gba_effect_graph_seeded_startup_analysis_from_seed_addresses, build_runtime_gba_effect_graph_startup_analysis,
-        build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses, classify_arm_instruction, classify_thumb_instruction,
+        GBA_EFFECT_GRAPH_SUMMARY_RANGE_TARGET_BLOCKS, build_runtime_gba_effect_graph_seeded_startup_analysis_from_seed_addresses,
+        build_runtime_gba_effect_graph_startup_analysis, build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses, classify_arm_instruction,
+        classify_thumb_instruction,
     };
     use emulation_arm_core::ArmExecutionMode;
     use emulation_common_effect_graph::{
         EffectGraphBulkMemoryPlanKind, EffectGraphExecutableRegion, EffectGraphExecutableRegionMutability, EffectGraphExecutionSnapshot,
         EffectGraphInstructionClass, EffectGraphMemoryEffectKind, EffectGraphNormalizedRegion, EffectInstructionSet,
-        build_effect_graph_audit_with_seed_addresses, build_effect_graph_summary_bundle_from_blocks,
+        build_effect_graph_audit_with_seed_addresses, build_effect_graph_summary_bundle_from_blocks, build_effect_graph_summary_bundle_from_blocks_parallel,
     };
     use emulation_common_effect_graph::{EffectGraphPreparedExitKind, EffectGraphPreparedMemoryEntryKind, EffectGraphPreparedVectorLaneKind};
 
@@ -2022,8 +1925,14 @@ mod tests {
             7,
         )]);
         let serial_bundle = build_effect_graph_summary_bundle_from_blocks(&execution_snapshot, &build_report, EffectInstructionSet::ARM7TDMI_THUMB, 11);
-        let parallel_bundle =
-            build_parallel_effect_graph_summary_bundle_from_blocks(&execution_snapshot, &build_report, EffectInstructionSet::ARM7TDMI_THUMB, 11);
+        let parallel_bundle = build_effect_graph_summary_bundle_from_blocks_parallel(
+            &execution_snapshot,
+            &build_report,
+            EffectInstructionSet::ARM7TDMI_THUMB,
+            11,
+            GBA_EFFECT_GRAPH_SUMMARY_RANGE_TARGET_BLOCKS,
+            GBA_EFFECT_GRAPH_PARALLEL_MIN_RANGES,
+        );
 
         assert_eq!(parallel_bundle, serial_bundle);
     }

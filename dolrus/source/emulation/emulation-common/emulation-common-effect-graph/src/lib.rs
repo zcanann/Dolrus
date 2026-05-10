@@ -31,7 +31,7 @@ pub use ir::effect_graph_snapshot::EffectGraphExecutionSnapshot;
 pub use ir::effect_graph_summary_bundle::{
     EffectGraphExecutableEffectBlockHandle, EffectGraphExecutableEffectBlockRecord, EffectGraphExecutableSpanEntryKind, EffectGraphExecutableSpanLoweringClass,
     EffectGraphExecutableSpanRecord, EffectGraphSummaryBundle, EffectGraphSummaryHandle, EffectGraphSummaryLookupRecord, EffectGraphSummaryRecord,
-    EffectGraphSummaryStatus, build_effect_graph_summary_bundle_from_blocks,
+    EffectGraphSummaryStatus, build_effect_graph_summary_bundle_from_blocks, build_effect_graph_summary_bundle_from_blocks_parallel,
 };
 pub use optimization::effect_graph_bulk_memory_plan::{
     EffectGraphBulkMemoryGuardPlan, EffectGraphBulkMemoryPlan, EffectGraphBulkMemoryPlanFootprints, EffectGraphBulkMemoryPlanKind, EffectGraphBulkMemoryPlans,

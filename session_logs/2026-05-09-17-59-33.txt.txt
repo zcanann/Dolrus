@@ -1,0 +1,22 @@
+Session: promote parallel summary bundle build to common effect graph
+
+Focus:
+- Keep the Squalr-style range-worker primitives shared instead of leaving them as GBA-runtime-only glue.
+
+Changes:
+- Added rayon to emulation-common-effect-graph.
+- Promoted the parallel summary-bundle build path into emulation-common-effect-graph as build_effect_graph_summary_bundle_from_blocks_parallel.
+- The common builder splits block ranges into worker-local summary/dependency outputs, offsets dependency ranges during deterministic merge, then feeds the existing EffectGraphSummaryBundle publication constructor.
+- Runtime GBA startup analysis now calls the shared common builder instead of carrying its own duplicate worker-output type and block-summary collection logic.
+- Added a common effect-graph regression that forces the parallel builder and asserts exact equality with the serial builder.
+
+Validation:
+- cargo test -p emulation-common-effect-graph parallel_summary_bundle_matches_serial_bundle -- --nocapture
+- cargo test -p emulation-common-effect-graph
+- cargo test -p runtime-gba-session startup_analysis -- --nocapture
+- cargo test --workspace
+- git diff --check
+
+Next:
+- Continue pushing worker-local output primitives down into shared effect-graph code where they are console-neutral.
+- Continue moving runtime-specific import handoff toward simple parallel local vectors and deterministic publication.

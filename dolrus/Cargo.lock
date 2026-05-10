@@ -1415,6 +1415,7 @@ name = "emulation-common-effect-graph"
 version = "0.1.0"
 dependencies = [
  "common-types",
+ "rayon",
 ]
 
 [[package]]
