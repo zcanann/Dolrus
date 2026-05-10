@@ -1,0 +1,18 @@
+Session focus: four-GBA boot startup sharing.
+
+Implemented a shared static-prepared effect-block table artifact for planned multi-GBA cohorts. `GbaMachineArm7tdmiExecutableEffectBlockTable` now keeps machine-local executable run observations, local static run pages, and prepared-static runtime feedback per machine, while prepared register/direct-memory/memory payload tables and prepared entry pages can be shared through an `Arc` artifact. This keeps late runtime discoveries and feedback local, but lets known planned machines attach the already-built prepared startup artifact.
+
+Updated linked-session static prepared register and block-memory imports to build/import on the source machine, then attach the prepared effect-block artifact to the other machines. Bulk memory plans remain imported per machine because they live in a separate table and are not part of this artifact.
+
+Added machine APIs to export and attach the static-prepared artifact, plus a regression test proving that attached machines see shared prepared entries while later mutation forks rather than changing the source. Changed runtime/shared-ROM block metadata recording to write only local static runs so foreground stepping does not copy the shared prepared table.
+
+Verification:
+- `cargo test -p emulation-gba-machine static_prepared_artifact_can_be_shared_and_late_mutation_forks`
+- `cargo test -p runtime-gba-session effect_graph_bulk_memory_plan_imports_include_prepared_dense_plans`
+- `cargo test --workspace`
+- Four-GBA Mario & Luigi performance-counter smoke `captures/gba-boot-smoke-mario-luigi-four-gba-static-prepared-artifact-local-runs-final-hot-2026-05-09.json`: VisibleProgress, first frame 1687 ms, startup build `total=335100ns, audit=137000ns, summary=35200ns, imports=152900ns`.
+
+Notes:
+- The build/import timing is now tiny for the cached Mario & Luigi path, and targets no longer duplicate prepared payload/entry table construction.
+- The smoke first-frame number is noisy. The important architectural fix here is that the shared prepared artifact no longer contains foreground mutable run-cache state, so runtime recording should not force large `Arc::make_mut` copies.
+- Future work: consider a similar shareable artifact for bulk memory plans if per-machine bulk imports become visible, but do not fold it into this artifact accidentally.

@@ -38,7 +38,7 @@ use super::arm7tdmi_effect_block::{
     GbaMachineArm7tdmiExecutableEffectBlockTable, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport,
     GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload, GbaMachineArm7tdmiPreparedMemoryEffectPayload, GbaMachineArm7tdmiPreparedMemoryEntry,
     GbaMachineArm7tdmiPreparedMemoryEntryKind, GbaMachineArm7tdmiPreparedRegisterEffectOp, GbaMachineArm7tdmiPreparedRegisterEffectPayload,
-    GbaMachineArm7tdmiPreparedRegisterEntryImport, GbaMachineArm7tdmiPreparedRegisterPayloadImport,
+    GbaMachineArm7tdmiPreparedRegisterEntryImport, GbaMachineArm7tdmiPreparedRegisterPayloadImport, GbaMachineArm7tdmiStaticPreparedEffectBlockTableArtifact,
 };
 use super::arm7tdmi_preproved_run::mark_preproved_memory_tail_direct_safe_run_op_counts;
 use super::arm7tdmi_rom_block_warmup::{
@@ -1870,7 +1870,7 @@ impl GbaMachineArm7tdmiBlockStore {
     ) {
         if let Some(run) = run {
             self.executable_effect_blocks
-                .record_static_run(instruction_address, execution_mode, run);
+                .record_local_static_run(instruction_address, execution_mode, run);
         }
     }
 
@@ -2784,6 +2784,21 @@ impl GbaMachine {
         }
     }
 
+    pub fn static_arm7tdmi_prepared_effect_block_table_artifact(&self) -> GbaMachineArm7tdmiStaticPreparedEffectBlockTableArtifact {
+        self.arm7tdmi_block_store
+            .executable_effect_blocks
+            .static_prepared_artifact()
+    }
+
+    pub fn attach_static_arm7tdmi_prepared_effect_block_table_artifact(
+        &mut self,
+        artifact: &GbaMachineArm7tdmiStaticPreparedEffectBlockTableArtifact,
+    ) {
+        self.arm7tdmi_block_store
+            .executable_effect_blocks
+            .attach_static_prepared_artifact(artifact);
+    }
+
     pub fn import_static_arm7tdmi_prepared_register_entries(
         &mut self,
         entry_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
@@ -2816,11 +2831,11 @@ impl GbaMachine {
             .reserve_static_run_capacity(payload_imports.len());
         for payload_import in payload_imports.iter().copied() {
             let entry_import = payload_import.entry_import();
-            self.arm7tdmi_block_store.record_executable_effect_block_run(
-                entry_import.instruction_address(),
-                entry_import.execution_mode(),
-                GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(entry_import.op_count()),
-            );
+            if let Some(run) = GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(entry_import.op_count()) {
+                self.arm7tdmi_block_store
+                    .executable_effect_blocks
+                    .record_static_run(entry_import.instruction_address(), entry_import.execution_mode(), run);
+            }
             self.arm7tdmi_block_store
                 .executable_effect_blocks
                 .record_static_prepared_register_effect_payload(entry_import.instruction_address(), entry_import.execution_mode(), payload_import.payload());
