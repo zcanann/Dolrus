@@ -276,6 +276,10 @@ impl<'window> GbaMachineInstructionRuntimeWindow<'window> {
         self.quiet_window.is_eventless_cap_with_remaining_cycles()
     }
 
+    pub(super) fn quiet_window(&self) -> GbaMachineLocalQuietWindowProof {
+        *self.quiet_window
+    }
+
     pub(super) fn open_quiet_window(
         &mut self,
         machine: &mut GbaMachine,

@@ -2910,6 +2910,47 @@ fn non_prebatchable_instruction_source_skips_runtime_quiet_window_query() {
 }
 
 #[test]
+fn runtime_quiet_window_proof_can_be_carried_between_windows() {
+    let mut machine = GbaMachine::new().unwrap();
+    let mut prepared_quiet_window = GbaMachineLocalQuietWindowProof::default();
+    let mut prepared_batched_cycle_count = 0;
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let carried_quiet_window = {
+        let mut prepared_runtime_window = GbaMachineInstructionRuntimeWindow::new(&mut prepared_batched_cycle_count, 0, &mut prepared_quiet_window);
+        let queried_quiet_window = prepared_runtime_window
+            .open_quiet_window(&mut machine, 8, true)
+            .unwrap()
+            .unwrap();
+
+        assert_eq!(prepared_runtime_window.quiet_window(), queried_quiet_window);
+        prepared_runtime_window.quiet_window()
+    };
+
+    assert_eq!(
+        machine
+            .arm7tdmi_performance_counters()
+            .runtime_quiet_window_query_count(),
+        1
+    );
+
+    let mut instruction_quiet_window = carried_quiet_window;
+    let mut instruction_batched_cycle_count = 0;
+    let reused_quiet_window = GbaMachineInstructionRuntimeWindow::new(&mut instruction_batched_cycle_count, 0, &mut instruction_quiet_window)
+        .open_quiet_window(&mut machine, 8, true)
+        .unwrap();
+
+    assert_eq!(reused_quiet_window, Some(carried_quiet_window));
+    assert_eq!(
+        machine
+            .arm7tdmi_performance_counters()
+            .runtime_quiet_window_query_count(),
+        1
+    );
+}
+
+#[test]
 fn branch_sources_can_carry_runtime_proofs_without_batching_or_skipping_dma() {
     let mut machine = GbaMachine::new().unwrap();
     let instruction_address = 0x0200_1000;

@@ -998,6 +998,8 @@ fn execute_arm7tdmi_instruction_budget(
                                 &mut runtime_boundary_accumulator,
                                 step_collection,
                             )?;
+                        } else if batched_instruction_runtime_cycle_count == 0 {
+                            batched_instruction_runtime_quiet_window = prepared_static_runtime_window.quiet_window();
                         }
                     }
                 }

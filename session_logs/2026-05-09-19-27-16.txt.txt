@@ -1,0 +1,28 @@
+Session: 2026-05-09 19:27:16
+
+Goal
+- Continue the executable ARM/GBA effect-block loop with emphasis on useful prepared payloads and lower foreground runtime tax.
+
+Changes
+- Added a `GbaMachineInstructionRuntimeWindow::quiet_window()` accessor so an opened runtime quiet-window proof can be carried between local runtime windows.
+- Updated prepared static fallback handling: when a prepared attempt opens a proof but declines without consuming cycles, the normal scalar fallback path reuses that proof instead of immediately querying the runtime boundary model again.
+- Added `runtime_quiet_window_proof_can_be_carried_between_windows` regression coverage.
+- Updated `docs/architecture/plans/gba-performance-next-architecture-wins.md` with the new checkpoint and next target.
+
+Validation
+- `cargo test -p emulation-gba-machine quiet_window`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --duration-seconds 5 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures --json-out "..\captures\gba-boot-smoke-2-games-prepared-proof-carry-2026-05-09.json"`
+- `cargo test --workspace`
+
+Smoke Result
+- Capture: `captures/gba-boot-smoke-2-games-prepared-proof-carry-2026-05-09.json`
+- Verdict: `VisibleProgress`
+- Prepared instruction share: `58.98%`
+- Prepared payload: `21,484.50B/frame`
+- Copy payload: `5,411,024` bytes / `338,189` runs
+- Old path: `13,428.96` instructions/frame
+- Runtime quiet queries: `12,697.72/frame`
+- Exact runtime boundaries: `1,023.29/frame`
+
+Notes
+- This is a small but real coordination cleanup. The larger long-view target remains chunkier prepared runtime-window consumption across multiple useful prepared runs, plus lowering more whole-block memory/register shapes so old-path work drops under that shared contract.
