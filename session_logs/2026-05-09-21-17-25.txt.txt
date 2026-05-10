@@ -1,0 +1,29 @@
+Session focus: effect graph startup audit hot path after planned four-GBA sharing.
+
+Context:
+- The latest owner profile showed duplicate static prepared import cost mostly under control, with remaining CPU concentrated in `build_effect_graph_audit_with_seed_addresses`.
+- The hot symbols pointed at block start discovery, repeated `instruction_index_for_address` binary searches, and `sort_unstable` over block-start slots.
+
+Changes:
+- Added a dense instruction address index for effect graph audits.
+  - Linear ARM/Thumb ROM scans now resolve target and seed addresses with arithmetic instead of binary search.
+  - Sparse or non-uniform instruction facts fall back to the previous binary-search behavior.
+- Skipped the initial sort/dedup when incoming instruction facts are already strictly address-sorted.
+  - Sorted duplicate addresses still trigger the existing sort/dedup path.
+- Replaced block-start candidate push/sort/dedup with an instruction-index marker vector.
+  - This preserves ascending block start order while removing the hot `sort_unstable` block-start path.
+- Reused the address index for routine candidate target lookup.
+- Added regressions for sparse instruction addresses and sorted duplicate instruction addresses.
+
+Verification:
+- `cargo test -p emulation-common-effect-graph`
+- `cargo test --workspace`
+- Four-GBA Mario & Luigi performance-counter smoke:
+  - `captures/gba-boot-smoke-mario-luigi-four-gba-effect-graph-address-index-2026-05-09.json`
+  - VisibleProgress, first visible frame 738 ms.
+  - Startup build `total=479300ns, audit=169300ns, summary=65500ns, imports=238700ns`.
+  - Prepared instruction share 68.21%, runtime quiet queries/frame 1456.31.
+
+Notes:
+- The smoke remains a noisy end-to-end measure; the targeted win is removing per-edge binary search and slot sorting inside the common graph builder.
+- Future profile pass should confirm whether remaining startup samples move to instruction fact classification and summary/import construction.

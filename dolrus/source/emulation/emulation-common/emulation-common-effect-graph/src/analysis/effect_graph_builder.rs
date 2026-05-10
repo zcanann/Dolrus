@@ -155,23 +155,100 @@ pub fn build_effect_graph_audit_with_seed_addresses(
     mut instruction_facts: Vec<EffectGraphInstructionFacts>,
     seed_block_start_addresses: &[u64],
 ) -> EffectGraphBuildReport {
-    instruction_facts.sort_by_key(EffectGraphInstructionFacts::address);
-    instruction_facts.dedup_by_key(|instruction| instruction.address());
+    if !instruction_facts_are_strictly_sorted_by_address(&instruction_facts) {
+        instruction_facts.sort_by_key(EffectGraphInstructionFacts::address);
+        instruction_facts.dedup_by_key(|instruction| instruction.address());
+    }
 
     let mut summary = EffectGraphAuditSummary::default();
     summary.set_instruction_count(instruction_facts.len());
     count_instruction_classes(&instruction_facts, &mut summary);
 
-    let block_start_instruction_slots = block_start_instruction_slots(&instruction_facts, seed_block_start_addresses);
+    let address_index = EffectGraphInstructionAddressIndex::new(&instruction_facts);
+    let block_start_instruction_slots = block_start_instruction_slots(&instruction_facts, seed_block_start_addresses, &address_index);
     let blocks = build_blocks(&instruction_facts, &block_start_instruction_slots, &mut summary);
     summary.set_block_count(blocks.len());
 
-    let routine_candidate_instruction_slots = routine_candidate_instruction_slots(&instruction_facts);
+    let routine_candidate_instruction_slots = routine_candidate_instruction_slots(&instruction_facts, &address_index);
     summary.set_routine_candidate_count(routine_candidate_instruction_slots.len());
     summary.set_loop_candidate_count(summary.back_edge_count());
     estimate_routine_candidates(&routine_candidate_instruction_slots, &instruction_facts, &mut summary);
 
     EffectGraphBuildReport::new(summary, blocks)
+}
+
+fn instruction_facts_are_strictly_sorted_by_address(instruction_facts: &[EffectGraphInstructionFacts]) -> bool {
+    instruction_facts
+        .windows(2)
+        .all(|window| window[0].address() < window[1].address())
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum EffectGraphInstructionAddressIndex {
+    Dense {
+        base_address: u64,
+        instruction_byte_len: u8,
+        instruction_count: usize,
+    },
+    Sparse,
+}
+
+impl EffectGraphInstructionAddressIndex {
+    fn new(instruction_facts: &[EffectGraphInstructionFacts]) -> Self {
+        let Some(first_instruction) = instruction_facts.first() else {
+            return Self::Sparse;
+        };
+        let instruction_byte_len = first_instruction.byte_len();
+        if instruction_byte_len == 0 {
+            return Self::Sparse;
+        }
+
+        let base_address = first_instruction.address();
+        let mut next_address = base_address;
+        for instruction in instruction_facts {
+            if instruction.byte_len() != instruction_byte_len || instruction.address() != next_address {
+                return Self::Sparse;
+            }
+            let Some(address) = next_address.checked_add(instruction_byte_len as u64) else {
+                return Self::Sparse;
+            };
+            next_address = address;
+        }
+
+        Self::Dense {
+            base_address,
+            instruction_byte_len,
+            instruction_count: instruction_facts.len(),
+        }
+    }
+
+    fn instruction_index_for_address(
+        self,
+        instruction_facts: &[EffectGraphInstructionFacts],
+        address: u64,
+    ) -> Option<usize> {
+        match self {
+            Self::Dense {
+                base_address,
+                instruction_byte_len,
+                instruction_count,
+            } => {
+                let byte_offset = address.checked_sub(base_address)?;
+                let instruction_byte_len = instruction_byte_len as u64;
+                if byte_offset % instruction_byte_len != 0 {
+                    return None;
+                }
+                let instruction_index = usize::try_from(byte_offset / instruction_byte_len).ok()?;
+                if instruction_index < instruction_count {
+                    debug_assert_eq!(instruction_facts[instruction_index].address(), address);
+                    Some(instruction_index)
+                } else {
+                    None
+                }
+            }
+            Self::Sparse => instruction_index_for_address_sparse(instruction_facts, address),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -227,42 +304,46 @@ fn count_instruction_classes(
 fn block_start_instruction_slots(
     instruction_facts: &[EffectGraphInstructionFacts],
     seed_block_start_addresses: &[u64],
+    address_index: &EffectGraphInstructionAddressIndex,
 ) -> Vec<usize> {
-    let mut block_start_instruction_slots = Vec::with_capacity(seed_block_start_addresses.len().saturating_add(1));
-    if !instruction_facts.is_empty() {
-        block_start_instruction_slots.push(0);
+    if instruction_facts.is_empty() {
+        return Vec::new();
     }
+    let mut block_start_instruction_slot_markers = vec![false; instruction_facts.len()];
+    block_start_instruction_slot_markers[0] = true;
 
     for seed_address in seed_block_start_addresses {
-        if let Some(instruction_index) = instruction_index_for_address(instruction_facts, *seed_address) {
-            block_start_instruction_slots.push(instruction_index);
+        if let Some(instruction_index) = address_index.instruction_index_for_address(instruction_facts, *seed_address) {
+            block_start_instruction_slot_markers[instruction_index] = true;
         }
     }
 
     for instruction in instruction_facts {
         if starts_new_block_after_instruction(instruction) {
             if let Some(fallthrough_address) = instruction.fallthrough_address() {
-                if let Some(instruction_index) = instruction_index_for_address(instruction_facts, fallthrough_address) {
-                    block_start_instruction_slots.push(instruction_index);
+                if let Some(instruction_index) = address_index.instruction_index_for_address(instruction_facts, fallthrough_address) {
+                    block_start_instruction_slot_markers[instruction_index] = true;
                 }
             }
         }
 
         for edge in instruction.edges() {
             if let Some(target_address) = edge.target_address() {
-                if let Some(instruction_index) = instruction_index_for_address(instruction_facts, target_address) {
-                    block_start_instruction_slots.push(instruction_index);
+                if let Some(instruction_index) = address_index.instruction_index_for_address(instruction_facts, target_address) {
+                    block_start_instruction_slot_markers[instruction_index] = true;
                 }
             }
         }
     }
 
-    block_start_instruction_slots.sort_unstable();
-    block_start_instruction_slots.dedup();
-    block_start_instruction_slots
+    block_start_instruction_slot_markers
+        .into_iter()
+        .enumerate()
+        .filter_map(|(instruction_index, is_block_start)| is_block_start.then_some(instruction_index))
+        .collect()
 }
 
-fn instruction_index_for_address(
+fn instruction_index_for_address_sparse(
     instruction_facts: &[EffectGraphInstructionFacts],
     address: u64,
 ) -> Option<usize> {
@@ -711,28 +792,33 @@ fn ends_block(instruction: &EffectGraphInstructionFacts) -> bool {
             .any(|edge| !matches!(edge.kind(), EffectGraphEdgeKind::Fallthrough))
 }
 
-fn routine_candidate_instruction_slots(instruction_facts: &[EffectGraphInstructionFacts]) -> Vec<usize> {
-    let routine_candidate_capacity = if instruction_facts.is_empty() { 0 } else { 1 };
-    let mut routine_candidate_instruction_slots = Vec::with_capacity(routine_candidate_capacity);
-    if !instruction_facts.is_empty() {
-        routine_candidate_instruction_slots.push(0);
+fn routine_candidate_instruction_slots(
+    instruction_facts: &[EffectGraphInstructionFacts],
+    address_index: &EffectGraphInstructionAddressIndex,
+) -> Vec<usize> {
+    if instruction_facts.is_empty() {
+        return Vec::new();
     }
+    let mut routine_candidate_instruction_slot_markers = vec![false; instruction_facts.len()];
+    routine_candidate_instruction_slot_markers[0] = true;
 
     for instruction in instruction_facts {
         for edge in instruction.edges() {
             if edge.kind().is_call_like() {
                 if let Some(target_address) = edge.target_address() {
-                    if let Some(instruction_index) = instruction_index_for_address(instruction_facts, target_address) {
-                        routine_candidate_instruction_slots.push(instruction_index);
+                    if let Some(instruction_index) = address_index.instruction_index_for_address(instruction_facts, target_address) {
+                        routine_candidate_instruction_slot_markers[instruction_index] = true;
                     }
                 }
             }
         }
     }
 
-    routine_candidate_instruction_slots.sort_unstable();
-    routine_candidate_instruction_slots.dedup();
-    routine_candidate_instruction_slots
+    routine_candidate_instruction_slot_markers
+        .into_iter()
+        .enumerate()
+        .filter_map(|(instruction_index, is_routine_candidate)| is_routine_candidate.then_some(instruction_index))
+        .collect()
 }
 
 fn estimate_routine_candidates(
@@ -962,6 +1048,32 @@ mod tests {
         assert_eq!(report.blocks()[0].start_address(), 0x4000);
         assert_eq!(report.blocks()[0].end_address_exclusive(), 0x4002);
         assert_eq!(report.blocks()[1].start_address(), 0x4002);
+    }
+
+    #[test]
+    fn sparse_instruction_addresses_still_split_targets_and_call_candidates() {
+        let report = build_effect_graph_audit(vec![
+            register_only(0x5000, Some(0x5002), EffectGraphInstructionEdges::one(EffectGraphEdge::call(Some(0x5010)))),
+            register_only(0x5002, None, EffectGraphInstructionEdges::one(EffectGraphEdge::return_edge())),
+            register_only(0x5010, None, EffectGraphInstructionEdges::one(EffectGraphEdge::return_edge())),
+        ]);
+
+        assert_eq!(report.summary().block_count(), 3);
+        assert_eq!(report.summary().routine_candidate_count(), 2);
+        assert_eq!(report.blocks()[0].start_address(), 0x5000);
+        assert_eq!(report.blocks()[1].start_address(), 0x5002);
+        assert_eq!(report.blocks()[2].start_address(), 0x5010);
+    }
+
+    #[test]
+    fn sorted_duplicate_instruction_addresses_are_deduplicated() {
+        let report = build_effect_graph_audit(vec![
+            register_only(0x6000, None, EffectGraphInstructionEdges::one(EffectGraphEdge::return_edge())),
+            register_only(0x6000, None, EffectGraphInstructionEdges::one(EffectGraphEdge::return_edge())),
+        ]);
+
+        assert_eq!(report.summary().instruction_count(), 1);
+        assert_eq!(report.summary().block_count(), 1);
     }
 
     fn register_only(
