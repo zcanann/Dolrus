@@ -2852,7 +2852,7 @@ impl GbaMachine {
             let Some(block_handle) = block_lookup.block_handle else {
                 return Ok(None);
             };
-            self.import_static_prepared_direct_memory_entries_from_cached_block_preproved_memory_tails(block_handle);
+            self.import_static_prepared_direct_memory_entries_from_cached_block_direct_memory_runs(block_handle);
             self.import_static_prepared_register_entries_from_cached_block_prepared_register_runs(block_handle);
             block_handle
         };
@@ -2953,7 +2953,7 @@ impl GbaMachine {
             return Ok(None);
         };
 
-        self.import_static_prepared_direct_memory_entries_from_cached_block_preproved_memory_tails(compiled_block_handle);
+        self.import_static_prepared_direct_memory_entries_from_cached_block_direct_memory_runs(compiled_block_handle);
         self.import_static_prepared_register_entries_from_cached_block_prepared_register_runs(compiled_block_handle);
         let first_block_op = self
             .arm7tdmi_block_store
@@ -3444,7 +3444,7 @@ impl GbaMachine {
             );
             self.arm7tdmi_block_store
                 .record_cached_block_preproved_memory_tail_direct_safe_run_op_counts(block_handle);
-            self.import_static_prepared_direct_memory_entries_from_cached_block_preproved_memory_tails(block_handle);
+            self.import_static_prepared_direct_memory_entries_from_cached_block_direct_memory_runs(block_handle);
             self.import_static_prepared_register_entries_from_cached_block_prepared_register_runs(block_handle);
             direct_safe_memory_plan_run_op_count
         } else {
@@ -3521,7 +3521,7 @@ impl GbaMachine {
         self.import_static_arm7tdmi_prepared_register_payload_entries(&payload_imports);
     }
 
-    fn import_static_prepared_direct_memory_entries_from_cached_block_preproved_memory_tails(
+    fn import_static_prepared_direct_memory_entries_from_cached_block_direct_memory_runs(
         &mut self,
         block_handle: ArenaHandle,
     ) {
@@ -3549,11 +3549,21 @@ impl GbaMachine {
             let Some(direct_safe_memory_plan_run_op_count) = self
                 .arm7tdmi_block_store
                 .ops
-                .preproved_memory_tail_direct_safe_run_op_count(block_op_index)
+                .direct_safe_memory_plan_run_op_count(block_op_index)
             else {
                 return;
             };
             if direct_safe_memory_plan_run_op_count == 0 {
+                continue;
+            }
+            let Some(preproved_memory_tail_direct_safe_run_op_count) = self
+                .arm7tdmi_block_store
+                .ops
+                .preproved_memory_tail_direct_safe_run_op_count(block_op_index)
+            else {
+                return;
+            };
+            if direct_safe_memory_plan_run_op_count == 1 && preproved_memory_tail_direct_safe_run_op_count == 0 {
                 continue;
             }
             let Some(instruction_address) = self

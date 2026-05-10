@@ -18,7 +18,7 @@ use super::super::{
 use super::execution_test_support::{build_test_cartridge_rom, write_halfword, write_word};
 use crate::{
     GbaMachineArm7tdmiBlockFallbackReason, GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason, GbaMachineArm7tdmiDirectSafeSpanRunStopReason,
-    GbaMachineStepOutcome,
+    GbaMachineArm7tdmiPreparedEffectBlockEntryClass, GbaMachineStepOutcome,
 };
 
 const FIRST_INSTRUCTION_ADDRESS: u32 = 0x0200_0000;
@@ -3563,11 +3563,14 @@ fn direct_safe_thumb_immediate_rom_byte_load_tail_matches_generic_entry_runtime_
         .step_into(64, &mut generic_step_outcome)
         .unwrap();
     direct_machine.step_into(64, &mut direct_step_outcome).unwrap();
+    let direct_performance_counters = direct_machine.arm7tdmi_performance_counters();
+    let prepared_direct_memory_execution_count =
+        direct_performance_counters.prepared_effect_block_entry_execution_class_counts()[GbaMachineArm7tdmiPreparedEffectBlockEntryClass::DirectMemory.index()];
 
     assert_eq!(generic_machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
     assert!(
-        direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count() >= 1,
-        "expected the direct-safe machine to execute at least one ROM byte load through the direct path"
+        direct_machine.arm7tdmi_direct_safe_memory_plan_execution_count() >= 1 || prepared_direct_memory_execution_count >= 1,
+        "expected the direct-safe machine to execute at least one ROM byte load through a direct memory path"
     );
     assert_eq!(
         direct_machine

@@ -1,0 +1,30 @@
+Session focus:
+- Continued the GBA executable-effect performance loop after the memory-over-register source priority fix.
+- Targeted the remaining direct-safe old-path volume by moving compiled multi-op direct-memory runs into prepared-owned entries.
+
+Changes:
+- Renamed the cached-block prepared direct-memory importer from preproved-tail-only wording to compiled direct-memory-run wording.
+- Switched import source from only `preproved_memory_tail_direct_safe_run_op_count` to the slab's `direct_safe_memory_plan_run_op_count`.
+- Guarded the widened import so ordinary compiled single-op dynamic memory loads/stores are not imported unless that exact tail was preproved. This avoids suppressing the existing direct-safe active-tail path with prepared rows that may decline at runtime.
+- Added a compile-only ROM block test proving a two-op Thumb direct-memory run now creates a prepared direct-memory entry immediately, while its single-op interior tail is left to the old path unless preproved.
+- Updated the ROM byte-load execution equivalence test to treat either active-tail direct-safe execution or prepared direct-memory execution as the direct memory path.
+
+Verification:
+- `cargo fmt --all --check`
+- `cargo test -p emulation-gba-machine rom_block_compile_imports_prepared_direct_memory_from_compiled_runs`
+- `cargo test -p emulation-gba-machine direct_safe_thumb_immediate_rom_byte_load_tail_matches_generic_entry_runtime_state`
+- `cargo test -p emulation-gba-machine preproved_memory_tail_warmup_reports_entry_direct_safe_memory_run_count`
+- `cargo test -p emulation-gba-machine step_uses_prepared_direct_memory_imported_from_direct_safe_warmup`
+- `cargo test --workspace`
+
+Smoke:
+- Ran four-GBA Mario & Luigi idle smoke with performance counters.
+- Report: `captures/gba-boot-smoke-mario-luigi-four-gba-compiled-direct-memory-prepared-2026-05-10.json`
+- Result: visible progress, 25 frames, 7 unique nonblank frames.
+- Compared with the prior memory-priority smoke, prepared instruction share rose from 88.19% to 90.72%, old-path/frame fell from 5286.00 to 4317.28, and direct-safe/frame fell from 4222.03 to 3227.04.
+- Prepared direct-memory instruction volume rose to 855482 total.
+- Runtime quiet queries remain high at 1913.32/frame, and prepared fallbacks rose to 911, mostly direct-memory. This suggests the next improvement should filter or strengthen direct-memory prepared imports rather than widening them further.
+
+Next likely work:
+- Use the new fallback signal to avoid importing direct-memory rows that usually decline, or add prepared support for the hot decline reasons.
+- The remaining 10x path still runs through lower runtime-window tax and fewer direct-safe old-path spans, not more diagnostics.
