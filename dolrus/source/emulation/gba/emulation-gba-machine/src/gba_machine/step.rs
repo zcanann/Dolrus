@@ -862,10 +862,6 @@ fn execute_arm7tdmi_instruction_budget(
                 GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry { .. }
                     | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry { .. }
             ) {
-                let mut prepared_static_runtime_window =
-                    GbaMachineInstructionRuntimeWindow::new(&mut batched_prepared_static_runtime_cycle_count, 0, &mut prepared_static_runtime_quiet_window);
-                prepared_static_runtime_window.open_quiet_window(machine, available_cycles, true)?;
-                let prepared_static_cycle_budget = prepared_static_runtime_window.cycle_budget(available_cycles);
                 let prepared_static_attempt = match current_instruction_source {
                     GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry {
                         instruction_address,
@@ -887,102 +883,85 @@ fn execute_arm7tdmi_instruction_budget(
                     )),
                     _ => None,
                 };
-                let prepared_run_step = if prepared_static_attempt.is_some_and(|(_, _, min_cycle_budget)| prepared_static_cycle_budget < min_cycle_budget) {
-                    None
-                } else {
-                    match current_instruction_source {
-                        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry {
-                            instruction_address,
-                            execution_mode,
-                            remaining_op_count,
-                            static_exit_program_counter,
-                        } => machine.execute_prepared_static_register_only_effect_block_entry_run(
-                            instruction_address,
-                            execution_mode,
-                            prepared_static_cycle_budget,
-                            remaining_op_count,
-                            static_exit_program_counter,
-                        )?,
-                        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry {
-                            instruction_address,
-                            execution_mode,
-                            memory_entry_kind,
-                            remaining_op_count,
-                            static_exit_program_counter,
-                        } => machine.execute_prepared_static_block_memory_effect_block_entry_run(
-                            instruction_address,
-                            execution_mode,
-                            prepared_static_cycle_budget,
-                            memory_entry_kind,
-                            remaining_op_count,
-                            static_exit_program_counter,
-                        )?,
-                        _ => None,
-                    }
-                };
-                if let Some(prepared_run_step) = prepared_run_step {
-                    if let Some((instruction_address, execution_mode, _)) = prepared_static_attempt {
-                        machine.record_prepared_static_entry_runtime_success_for_execution_address(instruction_address, execution_mode);
-                    }
-                    let run_cycle_count = prepared_run_step.cycle_count();
-                    if run_cycle_count == 0 {
-                        return Err(DolrusError::new(
-                            "gba machine ARM7TDMI timing recorded a zero-cycle prepared static effect block run",
-                        ));
-                    }
-                    arm7tdmi_step_summary.executed_instruction_count = arm7tdmi_step_summary
-                        .executed_instruction_count
-                        .checked_add(prepared_run_step.executed_instruction_count())
-                        .ok_or_else(|| DolrusError::new("gba machine ARM7TDMI instruction count overflowed during prepared static effect block run"))?;
-                    if run_cycle_count > available_cycles {
-                        return Err(DolrusError::new("gba machine prepared static effect block exceeded its available cycle budget"));
-                    }
-                    if !prepared_static_runtime_window.can_batch_cycles(run_cycle_count)? {
-                        return Err(DolrusError::new("gba machine prepared static effect block exceeded its runtime window budget"));
-                    }
-                    prepared_static_runtime_window
-                        .record_batched_cycles(run_cycle_count, "gba machine batched prepared static runtime cycle count overflowed")?;
-                    available_cycles -= run_cycle_count;
-                    if available_cycles != 0 && prepared_static_runtime_window.quiet_window_is_eventless_cap_with_remaining_cycles() {
-                        current_instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(machine)?;
-                        if matches!(
-                            current_instruction_source,
-                            GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry { .. }
-                                | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry { .. }
-                        ) {
-                            #[cfg(test)]
-                            {
-                                machine.arm7tdmi_prepared_static_runtime_quiet_window_reuse_count = machine
-                                    .arm7tdmi_prepared_static_runtime_quiet_window_reuse_count
-                                    .saturating_add(1);
-                            }
-                            continue;
+                let prepared_static_budget_fits_available_cycles =
+                    prepared_static_attempt.is_none_or(|(_, _, min_cycle_budget)| available_cycles >= min_cycle_budget);
+                if prepared_static_budget_fits_available_cycles {
+                    let mut prepared_static_runtime_window =
+                        GbaMachineInstructionRuntimeWindow::new(&mut batched_prepared_static_runtime_cycle_count, 0, &mut prepared_static_runtime_quiet_window);
+                    prepared_static_runtime_window.open_quiet_window(machine, available_cycles, true)?;
+                    let prepared_static_cycle_budget = prepared_static_runtime_window.cycle_budget(available_cycles);
+                    let prepared_run_step = if prepared_static_attempt.is_some_and(|(_, _, min_cycle_budget)| prepared_static_cycle_budget < min_cycle_budget) {
+                        None
+                    } else {
+                        match current_instruction_source {
+                            GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry {
+                                instruction_address,
+                                execution_mode,
+                                remaining_op_count,
+                                static_exit_program_counter,
+                            } => machine.execute_prepared_static_register_only_effect_block_entry_run(
+                                instruction_address,
+                                execution_mode,
+                                prepared_static_cycle_budget,
+                                remaining_op_count,
+                                static_exit_program_counter,
+                            )?,
+                            GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry {
+                                instruction_address,
+                                execution_mode,
+                                memory_entry_kind,
+                                remaining_op_count,
+                                static_exit_program_counter,
+                            } => machine.execute_prepared_static_block_memory_effect_block_entry_run(
+                                instruction_address,
+                                execution_mode,
+                                prepared_static_cycle_budget,
+                                memory_entry_kind,
+                                remaining_op_count,
+                                static_exit_program_counter,
+                            )?,
+                            _ => None,
                         }
-                    }
-                    let batched_prepared_static_cycle_count = prepared_static_runtime_window.batched_cycle_count();
-                    machine
-                        .arm7tdmi_performance_counters
-                        .record_prepared_static_runtime_batch_flush(batched_prepared_static_cycle_count);
-                    consume_machine_active_cycles(machine, &mut arm7tdmi_step_summary, batched_prepared_static_cycle_count)?;
-                    prepared_static_runtime_window.flush_with_proven_quiet_window(
-                        machine,
-                        machine_step_outcome,
-                        &mut arm7tdmi_step_summary,
-                        &mut runtime_boundary_accumulator,
-                        step_collection,
-                    )?;
-                    break;
-                } else {
-                    if let Some((instruction_address, execution_mode, min_cycle_budget)) = prepared_static_attempt
-                        && prepared_static_cycle_budget >= min_cycle_budget
-                    {
-                        machine.record_prepared_static_entry_runtime_reject_for_execution_address(
-                            instruction_address,
-                            execution_mode,
-                            prepared_static_cycle_budget,
-                        );
-                    }
-                    if prepared_static_runtime_window.has_batched_cycles() {
+                    };
+                    if let Some(prepared_run_step) = prepared_run_step {
+                        if let Some((instruction_address, execution_mode, _)) = prepared_static_attempt {
+                            machine.record_prepared_static_entry_runtime_success_for_execution_address(instruction_address, execution_mode);
+                        }
+                        let run_cycle_count = prepared_run_step.cycle_count();
+                        if run_cycle_count == 0 {
+                            return Err(DolrusError::new(
+                                "gba machine ARM7TDMI timing recorded a zero-cycle prepared static effect block run",
+                            ));
+                        }
+                        arm7tdmi_step_summary.executed_instruction_count = arm7tdmi_step_summary
+                            .executed_instruction_count
+                            .checked_add(prepared_run_step.executed_instruction_count())
+                            .ok_or_else(|| DolrusError::new("gba machine ARM7TDMI instruction count overflowed during prepared static effect block run"))?;
+                        if run_cycle_count > available_cycles {
+                            return Err(DolrusError::new("gba machine prepared static effect block exceeded its available cycle budget"));
+                        }
+                        if !prepared_static_runtime_window.can_batch_cycles(run_cycle_count)? {
+                            return Err(DolrusError::new("gba machine prepared static effect block exceeded its runtime window budget"));
+                        }
+                        prepared_static_runtime_window
+                            .record_batched_cycles(run_cycle_count, "gba machine batched prepared static runtime cycle count overflowed")?;
+                        available_cycles -= run_cycle_count;
+                        if available_cycles != 0 && prepared_static_runtime_window.quiet_window_is_eventless_cap_with_remaining_cycles() {
+                            current_instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(machine)?;
+                            if matches!(
+                                current_instruction_source,
+                                GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry { .. }
+                                    | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry { .. }
+                            ) {
+                                #[cfg(test)]
+                                {
+                                    machine.arm7tdmi_prepared_static_runtime_quiet_window_reuse_count = machine
+                                        .arm7tdmi_prepared_static_runtime_quiet_window_reuse_count
+                                        .saturating_add(1);
+                                }
+                                continue;
+                            }
+                        }
                         let batched_prepared_static_cycle_count = prepared_static_runtime_window.batched_cycle_count();
                         machine
                             .arm7tdmi_performance_counters
@@ -995,6 +974,31 @@ fn execute_arm7tdmi_instruction_budget(
                             &mut runtime_boundary_accumulator,
                             step_collection,
                         )?;
+                        break;
+                    } else {
+                        if let Some((instruction_address, execution_mode, min_cycle_budget)) = prepared_static_attempt
+                            && prepared_static_cycle_budget >= min_cycle_budget
+                        {
+                            machine.record_prepared_static_entry_runtime_reject_for_execution_address(
+                                instruction_address,
+                                execution_mode,
+                                prepared_static_cycle_budget,
+                            );
+                        }
+                        if prepared_static_runtime_window.has_batched_cycles() {
+                            let batched_prepared_static_cycle_count = prepared_static_runtime_window.batched_cycle_count();
+                            machine
+                                .arm7tdmi_performance_counters
+                                .record_prepared_static_runtime_batch_flush(batched_prepared_static_cycle_count);
+                            consume_machine_active_cycles(machine, &mut arm7tdmi_step_summary, batched_prepared_static_cycle_count)?;
+                            prepared_static_runtime_window.flush_with_proven_quiet_window(
+                                machine,
+                                machine_step_outcome,
+                                &mut arm7tdmi_step_summary,
+                                &mut runtime_boundary_accumulator,
+                                step_collection,
+                            )?;
+                        }
                     }
                 }
             }

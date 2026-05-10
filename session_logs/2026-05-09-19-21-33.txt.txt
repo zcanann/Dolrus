@@ -1,0 +1,32 @@
+Session: 2026-05-09 19:21:33
+
+Focus
+- Continued after `18aa9cce`.
+- Removed another guaranteed-useless prepared runtime-window query before moving on to the larger scheduler problem.
+
+Changes
+- Prepared static dispatch now computes the prepared entry's cheap min-cycle floor before opening the prepared runtime quiet window.
+- If the caller's entire remaining cycle budget is below that floor, dispatch skips the prepared backend path immediately and lets the normal instruction path run.
+- This preserves correctness because skipping a prepared block only falls back to ordinary ARM execution.
+- Updated the active KPI plan with the kept capture.
+
+KPI Capture
+- New capture: `captures/gba-boot-smoke-2-games-prepared-prequery-budget-skip-2026-05-09.json`.
+- Smoke result: `VisibleProgress`.
+- Prepared instruction share: `58.78%`.
+- Prepared payload: `20,965.05B/frame`.
+- Copy payload: `5,028,768` bytes / `314,298` runs.
+- Old-path instructions: `13,424.96/frame`.
+- Runtime quiet queries: `13,270.34/frame`.
+- Prepared fallbacks: `54,302`.
+- Prepared fallback rate: `6.06%`.
+
+Read
+- This is a small cleanup, not the big scheduler fix.
+- It continues the direction of not paying prepared/runtime proof costs for impossible runs.
+- The next useful architectural target remains batching or carrying prepared static runtime windows across larger executable blocks, because quiet-window queries are still around 13k/frame.
+
+Validation
+- `cargo test -p emulation-gba-machine step_reuses_eventless_runtime_proof_across_adjacent_prepared_entries -- --nocapture`
+- `cargo test -p app-headless --no-run`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --duration-seconds 5 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures --json-out "..\captures\gba-boot-smoke-2-games-prepared-prequery-budget-skip-2026-05-09.json"`
