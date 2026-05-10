@@ -1,0 +1,27 @@
+Session focus: collapse nested Rayon in GBA effect graph startup into stage-level parallel work.
+
+Context:
+- The owner called out the Squalr pattern: discover bounds serially, then parallelize the expensive bounded work.
+- The current GBA startup analysis had several nested Rayon layers: ARM/Thumb joins wrapping range `par_iter`, summary joins wrapping parallel summary chunking, and import joins wrapping parallel block/import scans.
+
+Changes:
+- Reworked linear and seeded instruction fact collection to build one ARM+Thumb work queue of bounded scan ranges.
+  - A single range-level `par_iter` now classifies both ARM and Thumb ranges.
+  - Outputs are merged back into ARM and Thumb fact vectors in deterministic work-queue order.
+- Kept the final ARM/Thumb graph audit build as the only `rayon::join` in that stage, after range classification has completed.
+- Made summary bundle construction run ARM then Thumb, relying on the existing per-bundle block chunking for parallelism.
+- Made static prepared import construction run stage-by-stage instead of nesting joins around import and special Thumb scans.
+  - ARM imports, Thumb imports, Thumb block-copy scan, and Thumb POP-PC scan can each still use their own range/block chunking where appropriate.
+
+Verification:
+- `cargo test -p runtime-gba-session runtime_gba_effect_graph_startup_analysis`
+- `cargo test --workspace`
+- Four-GBA Mario & Luigi performance-counter smoke:
+  - `captures/gba-boot-smoke-mario-luigi-four-gba-stage-parallel-startup-2026-05-09.json`
+  - VisibleProgress, first visible frame 2147 ms.
+  - Startup build `total=263500ns, audit=169700ns, summary=19900ns, imports=65300ns`.
+
+Notes:
+- End-to-end first-frame timing was noisy and worse than the previous capture, so do not treat it as a win.
+- The targeted phase counters did move in the intended direction compared with the prior address-index capture: startup build `479300ns -> 263500ns`, summary `65500ns -> 19900ns`, imports `238700ns -> 65300ns`; audit stayed effectively flat.
+- Future profile should check whether Rayon wait samples drop or whether the remaining audit samples now sit mostly in instruction classification and graph block construction.
