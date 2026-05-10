@@ -3672,6 +3672,16 @@ impl GbaMachine {
             .record_prepared_static_entry_runtime_reject(instruction_address, execution_mode);
     }
 
+    pub(super) fn record_prepared_static_entry_runtime_reject_until_suppressed_for_execution_address(
+        &mut self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) {
+        self.arm7tdmi_block_store
+            .executable_effect_blocks
+            .record_prepared_static_entry_runtime_reject_until_suppressed(instruction_address, execution_mode);
+    }
+
     pub(super) fn record_prepared_static_entry_runtime_success_for_execution_address(
         &mut self,
         instruction_address: u32,

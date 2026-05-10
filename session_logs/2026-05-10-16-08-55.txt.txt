@@ -1,0 +1,53 @@
+Session: 2026-05-10 16:08:55
+
+Goal
+- Continue the executable ARM effect-block path toward a 10x-style throughput win by reducing wasted prepared-entry execution attempts and preserving the long-term route toward memcpy/SIMD/bulk/chunked effects.
+
+Context read
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-10-15-47-02.txt.txt
+- session_logs/2026-05-10-15-41-13.txt.txt
+
+What changed
+- Added a prepared-static runtime feedback operation that immediately marks a deterministic runtime reject as suppressed instead of requiring the normal repeated-reject threshold.
+- Wired the suppression helper through the GBA ARM7TDMI block store.
+- Applied immediate suppression for prepared static entries rejected for UnsupportedInstruction or SourceMismatch in the prepared-entry backend.
+- Left PendingDma on the existing incremental path because it is transient and should not poison an otherwise valid prepared entry.
+- Added a focused regression test showing an unsupported prepared direct-memory IO load falls back once and is then removed from future prepared-entry selection.
+
+Why
+- The previous smoke showed prepared direct-memory imports were now widely active, but 911 prepared fallbacks remained, mostly deterministic unsupported direct-memory attempts.
+- Paying several retries per machine before suppression was pure runtime tax and obscured the next useful perf bottleneck.
+
+Verification
+- cargo fmt --all
+- cargo fmt --all --check
+- cargo test -p emulation-gba-machine unsupported_prepared_direct_memory_runtime_reject_suppresses_future_entry_selection
+- cargo test -p emulation-gba-machine prepared_effect_block_source_is_suppressed_after_runtime_rejects_and_reopened_after_success
+- cargo test -p emulation-gba-machine rom_block_compile_imports_prepared_direct_memory_from_compiled_runs
+- cargo test -p emulation-gba-machine step_uses_prepared_direct_memory_imported_from_direct_safe_warmup
+- cargo test -p emulation-gba-machine direct_safe_thumb_immediate_rom_byte_load_tail_matches_generic_entry_runtime_state
+- cargo test --workspace
+
+Smoke
+- Ran four-GBA Mario & Luigi idle smoke with performance counters:
+  - captures/gba-boot-smoke-mario-luigi-four-gba-fast-reject-prepared-2026-05-10.json
+- Compared with previous direct-memory prepared smoke:
+  - prepared fallbacks: 911 -> 299
+  - unsupported prepared fallbacks: 878 -> 297
+  - pending DMA prepared fallbacks: 33 -> 2
+  - fallback classes: direct_memory 628 -> 216, register_payload 210 -> 69, block_memory 73 -> 14
+  - prepared instruction share: 90.72% -> 89.06%
+  - old path instructions/frame: 4317.28 -> 5499.30
+  - runtime quiet queries/frame: 1913.32 -> 2346.56
+  - prepared payload bytes: 846 -> 836
+
+Notes
+- The change does what it was meant to do: deterministic bad prepared entries stop being repeatedly retried.
+- The old-path and runtime-query increase shows the next perf win is not more retry tuning. We need better direct-safe/prepared coverage for the IO-adjacent load/store shapes that survive after bad prepared entries are suppressed.
+- The hottest next targets from this run are direct-safe missing Thumb load/store shapes around IO and BIOS regions:
+  - immediate_store_word and immediate_store_halfword to sound/timer IO
+  - immediate_load_halfword from timer/input-ish IO
+  - immediate_load_byte from BIOS/non-IO
+- For 10x progress, prefer converting these into either safe prepared effects with explicit fences or into cheap no-op/dead-store/quiet-read effects where hardware semantics allow it, rather than falling back to scalar emulation.

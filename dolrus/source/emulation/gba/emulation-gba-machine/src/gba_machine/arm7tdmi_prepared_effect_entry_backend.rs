@@ -44,6 +44,7 @@ impl GbaMachine {
             return Ok(Some(prepared_run_step));
         }
 
+        self.record_prepared_static_entry_runtime_reject_until_suppressed_for_execution_address(instruction_address, execution_mode);
         self.arm7tdmi_performance_counters
             .record_prepared_effect_block_entry_fallback_reason_with_class(
                 GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::UnsupportedInstruction,
@@ -93,6 +94,7 @@ impl GbaMachine {
             if prepared_memory_payload.op_count() != 0
                 && (prepared_memory_payload.kind() != memory_entry_kind || prepared_memory_payload.op_count() != run_contract.op_count())
             {
+                self.record_prepared_static_entry_runtime_reject_until_suppressed_for_execution_address(instruction_address, execution_mode);
                 self.arm7tdmi_performance_counters
                     .record_prepared_effect_block_entry_fallback_reason_with_class(
                         GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::SourceMismatch,
@@ -162,6 +164,7 @@ impl GbaMachine {
             }
         }
 
+        self.record_prepared_static_entry_runtime_reject_until_suppressed_for_execution_address(instruction_address, execution_mode);
         self.arm7tdmi_performance_counters
             .record_prepared_effect_block_entry_fallback_reason_with_class(
                 GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::UnsupportedInstruction,

@@ -675,6 +675,22 @@ impl GbaMachineArm7tdmiPreparedStaticRuntimeFeedbackTable {
         page[slot_index] = page[slot_index].saturating_add(1);
     }
 
+    fn record_runtime_reject_until_suppressed(
+        &mut self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) {
+        let Some((page_index, slot_index)) = prepared_register_entry_page_slot(instruction_address, execution_mode) else {
+            return;
+        };
+        let pages = self.reject_pages_mut(execution_mode);
+        if pages.len() <= page_index {
+            pages.resize_with(page_index.saturating_add(1), || None);
+        }
+        let page = pages[page_index].get_or_insert_with(|| Box::new([0; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]));
+        page[slot_index] = GBA_ARM7TDMI_PREPARED_STATIC_RUNTIME_REJECT_THRESHOLD;
+    }
+
     fn record_runtime_success(
         &mut self,
         instruction_address: u32,
@@ -1267,6 +1283,15 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
     ) {
         self.prepared_static_runtime_feedback
             .record_runtime_reject(instruction_address, execution_mode);
+    }
+
+    pub(super) fn record_prepared_static_entry_runtime_reject_until_suppressed(
+        &mut self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) {
+        self.prepared_static_runtime_feedback
+            .record_runtime_reject_until_suppressed(instruction_address, execution_mode);
     }
 
     pub(super) fn record_prepared_static_entry_runtime_success(
