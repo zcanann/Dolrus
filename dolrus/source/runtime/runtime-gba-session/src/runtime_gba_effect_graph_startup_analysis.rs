@@ -725,6 +725,9 @@ fn static_prepared_block_memory_entry_import_from_block(
     if is_block_memory_candidate && block.memory_effect_layout().transfer_byte_count() < 16 {
         return None;
     }
+    if is_block_memory_candidate && block.memory_effect_instruction_count() != 1 {
+        return None;
+    }
     let direct_memory_instruction_count_from_entry = if block.memory_effect_pattern() == EffectGraphMemoryEffectPattern::GenericMemoryEffect {
         static_prepared_direct_memory_instruction_count_from_generic_block(block, instruction_address, instruction_width, instruction_count_from_entry)
     } else {
@@ -2445,10 +2448,9 @@ mod tests {
 
     #[test]
     fn startup_analysis_imports_static_prepared_block_memory_entries() {
-        let mut rom_bytes = vec![0u8; 6];
+        let mut rom_bytes = vec![0u8; 4];
         rom_bytes[0..2].copy_from_slice(&0x1C00u16.to_le_bytes());
         rom_bytes[2..4].copy_from_slice(&0xC30Fu16.to_le_bytes());
-        rom_bytes[4..6].copy_from_slice(&0xC30Fu16.to_le_bytes());
 
         let analysis = build_runtime_gba_effect_graph_startup_analysis(&rom_bytes, Some(rom_bytes.len()));
         let imports: Vec<_> = analysis

@@ -1,0 +1,38 @@
+Session: 2026-05-09 19:03:29
+
+Focus
+- Continued after `c1edad45`.
+- Followed the remaining fallback debt exposed by the 2 Games Thumb copy-loop checkpoint.
+
+Changes
+- Added a cheap prepared-static runtime budget gate in `step.rs`.
+  - If the proven runtime-window budget is smaller than the prepared entry instruction count, the prepared backend is skipped.
+  - This is valid because each ARM7TDMI instruction costs at least one cycle, so the block cannot fit.
+  - Budget-ineligible entries no longer do expensive backend proof/timing work and no longer get counted as unsupported prepared payload failures.
+- Tightened generic effect-graph block-memory imports:
+  - broad block-memory candidates only become the old one-op prepared rows when the candidate has exactly one memory-effect instruction.
+  - Multi-instruction copy-loop bodies are now owned by the explicit Thumb copy-loop scanner instead.
+- Updated the active KPI plan with the kept budget-gate capture.
+
+KPI Capture
+- New capture: `captures/gba-boot-smoke-2-games-prepared-budget-gate-2026-05-09.json`.
+- Smoke result: `VisibleProgress`.
+- Prepared instruction share: `59.01%`.
+- Prepared payload: `21,669.95B/frame`.
+- Old-path instructions: `13,459.23/frame`.
+- Runtime quiet queries: `13,060.35/frame`.
+- Prepared fallbacks: `111,774`.
+- Prepared fallback rate: `11.31%`, down from `12.62%` in the copy-loop checkpoint.
+
+Read
+- The single-instruction block-memory import gate did not materially move the smoke on its own, so the major fallback bucket is not mostly stale broad block-memory graph imports.
+- The budget gate did move the fallback count without harming payload. It is a small architectural cleanup: impossible prepared entries should not be treated as failed prepared effects.
+- Remaining debt is likely real unsupported prepared rows plus runtime-window churn, not just obvious graph import spam.
+
+Validation
+- `cargo test -p runtime-gba-session startup_analysis_imports_static_prepared_block_memory_entries -- --nocapture`
+- `cargo test -p runtime-gba-session startup_analysis_imports_thumb_single_register_block_copy_pairs -- --nocapture`
+- `cargo test -p emulation-gba-machine step_reuses_eventless_runtime_proof_across_adjacent_prepared_entries -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_executes_thumb_single_register_block_copy_loop_body -- --nocapture`
+- `cargo test --workspace`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --duration-seconds 5 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures --json-out "..\captures\gba-boot-smoke-2-games-prepared-budget-gate-2026-05-09.json"`
