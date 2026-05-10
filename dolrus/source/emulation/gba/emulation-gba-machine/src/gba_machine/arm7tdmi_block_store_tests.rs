@@ -1273,5 +1273,8 @@ fn prepared_direct_memory_accepts_register_offset_load_store_shapes() {
     assert!(super::prepared_arm_direct_memory_opcode_is_static_preparable(0xE502_1004));
     assert!(super::prepared_arm_direct_memory_opcode_is_static_preparable(0xE702_1003));
     assert!(super::prepared_arm_direct_memory_opcode_is_static_preparable(0xE59F_1004));
+    assert!(super::prepared_arm_direct_memory_opcode_is_static_preparable(0xE492_1004));
+    assert!(super::prepared_arm_direct_memory_opcode_is_static_preparable(0xE5A2_3004));
+    assert!(super::prepared_arm_direct_memory_opcode_is_static_preparable(0xE6A2_1003));
     assert!(super::prepared_arm_direct_memory_opcode_is_static_preparable(0xE195_60D7));
 }

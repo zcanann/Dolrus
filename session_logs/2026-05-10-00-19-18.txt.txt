@@ -1,0 +1,18 @@
+Session: 2026-05-10 00:19:18
+
+Goal
+- Keep iterating on high-value GBA prepared execution coverage without taking another profile.
+
+Changes
+- Extended prepared opcode-direct direct-memory execution to carry ARM single-data-transfer `pre_index` and `writeback` semantics.
+- Admitted conservative non-PC ARM single-transfer post-index and writeback shapes into prepared direct-memory payload construction.
+- Applied base writeback in the prepared opcode-direct backend in interpreter order: before load destination write, after store value capture/store.
+- Added focused coverage for a prepared ARM post-index load followed by a pre-index writeback store.
+- Updated the execution architecture and performance plan docs with the new prepared-owned ARM writeback coverage.
+
+Verification
+- `cargo test -p emulation-gba-machine prepared_direct_memory`
+- `cargo test --workspace`
+
+Notes
+- This keeps moving work out of the foreground active-tail/direct-safe cursor path and into PC-keyed prepared direct-memory payloads.

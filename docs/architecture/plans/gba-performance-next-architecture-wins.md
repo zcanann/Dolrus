@@ -82,6 +82,8 @@ Current implementation note: prepared direct-memory payloads can now explicitly 
 
 2026-05-10 continuation: the opcode-direct route now preserves ARM pre-indexed subtract offsets and ARM PC-relative literal loads for prepared direct-memory entries. ARM immediate/register subtract-offset load/store shapes can execute as prepared opcode-direct payloads instead of falling back because the aggregate layout model cannot safely represent `base - offset`; ARM literal loads use the real pipeline-biased PC value rather than pretending PC is an ordinary layout base. This is still a coverage/enabling step, not a fresh profile claim.
 
+2026-05-10 continuation: prepared opcode-direct direct-memory entries now also carry conservative ARM single-transfer `pre_index`/`writeback` semantics. That lets post-indexed loads/stores and pre-indexed writeback stores/loads execute inside prepared direct-memory payloads when the base/data registers are non-PC and the load writeback does not alias the destination. This follows the existing direct-safe plan semantics but moves more of those shapes into prepared-owned block execution instead of making the foreground active-tail path rediscover them.
+
 ## Current Architecture Failure
 
 The current implementation is not yet the architecture described here. It still spends foreground time in an old execution shape:

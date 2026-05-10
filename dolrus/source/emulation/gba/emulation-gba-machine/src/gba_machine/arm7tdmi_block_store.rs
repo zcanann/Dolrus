@@ -190,12 +190,31 @@ fn prepared_arm_direct_memory_opcode_requires_opcode_direct_execution(opcode_bit
             Arm7tdmiArmSingleDataTransferOpcode::Load {
                 base_register_index,
                 destination_register_index,
+                pre_index: _,
+                writeback: true,
+                offset: Arm7tdmiArmSingleDataTransferOffset::Immediate(_),
+                ..
+            } => {
+                base_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
+                    && destination_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
+                    && base_register_index != destination_register_index
+            }
+            Arm7tdmiArmSingleDataTransferOpcode::Load {
+                base_register_index,
+                destination_register_index,
                 add_offset: false,
                 pre_index: true,
                 writeback: false,
                 offset: Arm7tdmiArmSingleDataTransferOffset::Immediate(_),
                 ..
             } => base_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX && destination_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX,
+            Arm7tdmiArmSingleDataTransferOpcode::Store {
+                base_register_index,
+                source_register_index,
+                writeback: true,
+                offset: Arm7tdmiArmSingleDataTransferOffset::Immediate(_),
+                ..
+            } => base_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX && source_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX,
             Arm7tdmiArmSingleDataTransferOpcode::Store {
                 base_register_index,
                 source_register_index,
@@ -325,25 +344,28 @@ fn prepared_arm_register_offset_direct_memory_opcode_is_static_preparable(opcode
                 base_register_index,
                 destination_register_index,
                 add_offset: _,
-                pre_index: true,
-                writeback: false,
+                pre_index,
+                writeback,
                 offset: Arm7tdmiArmSingleDataTransferOffset::Register(offset_operand_spec),
                 ..
             } => {
-                base_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
+                (pre_index || writeback)
+                    && base_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
                     && destination_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
+                    && !(writeback && base_register_index == destination_register_index)
                     && arm_register_offset_operand_is_static_preparable(offset_operand_spec)
             }
             Arm7tdmiArmSingleDataTransferOpcode::Store {
                 base_register_index,
                 source_register_index,
                 add_offset: _,
-                pre_index: true,
-                writeback: false,
+                pre_index,
+                writeback,
                 offset: Arm7tdmiArmSingleDataTransferOffset::Register(offset_operand_spec),
                 ..
             } => {
-                base_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
+                (pre_index || writeback)
+                    && base_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
                     && source_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
                     && arm_register_offset_operand_is_static_preparable(offset_operand_spec)
             }

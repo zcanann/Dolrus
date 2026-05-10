@@ -1408,6 +1408,63 @@ fn prepared_direct_memory_entry_executes_arm_negative_offset_stores_without_aggr
 }
 
 #[test]
+fn prepared_direct_memory_entry_executes_arm_writeback_transfers_without_aggregate_layout() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const BASE_ADDRESS: u32 = 0x0200_2000;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..4].copy_from_slice(&0xE492_1004u32.to_le_bytes());
+    rom_bytes[4..8].copy_from_slice(&0xE5A2_3004u32.to_le_bytes());
+    rom_bytes[8..12].copy_from_slice(&0xEAFF_FFFEu32.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Arm,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+            2,
+            EffectGraphMemoryEffectLayout::none(),
+        ),
+    ]);
+    initialize_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    write_word(&mut machine, BASE_ADDRESS, 0x1111_2222);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(2, BASE_ADDRESS)?;
+            register_file.write_register(3, 0x3333_4444)
+        })
+        .unwrap();
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let prepared_run_step = machine
+        .execute_prepared_static_block_memory_effect_block_entry_run(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Arm,
+            64,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+            2,
+            ENTRY_ADDRESS + 16,
+        )
+        .unwrap()
+        .expect("expected prepared ARM writeback direct-memory run to execute");
+
+    assert_eq!(prepared_run_step.executed_instruction_count(), 2);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 0x1111_2222);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), BASE_ADDRESS + 8);
+    assert_eq!(read_word(&machine, BASE_ADDRESS + 8), 0x3333_4444);
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_entry_execution_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 2);
+    assert_eq!(
+        counters.prepared_effect_block_entry_execution_class_counts()[GbaMachineArm7tdmiPreparedEffectBlockEntryClass::DirectMemory.index()],
+        1
+    );
+    assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
+}
+
+#[test]
 fn prepared_direct_memory_entry_executes_multiple_arm_immediate_stores_without_aggregate_layout() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     const STORE_BASE_ADDRESS: u32 = 0x0200_2000;
