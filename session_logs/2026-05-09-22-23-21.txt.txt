@@ -1,0 +1,12 @@
+Session summary:
+- Used one execution profile as a long-view compass rather than continuing profiling. The hot path is now clearly the runtime-safe active-tail/direct-safe executable span path: cursor proof, successor prep, runtime-window service, and prepared/direct memory execution.
+- Extended direct-safe executable span successor carry one step deeper. When three preceding effects cannot invalidate the terminal plan address/proof, the span now carries a terminal successor forward instead of reproving every other friendly op.
+- Kept the earlier startup-analysis cleanup: ARM/Thumb fact collection now dispatches to concrete classifiers per work range and merge preallocates ARM/Thumb fact buffers.
+
+Direction:
+- Continue moving execution blocks toward durable self-contained runs. The best long-term axis is to reduce repeated proof/probe/prepare/cursor machinery inside active-tail loops, not to chase individual helper percentages.
+- Next good work: expand static/prepared direct-memory payloads so more hot direct-safe spans become prepared effect block entries with fewer per-op proof transitions.
+
+Verification:
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`

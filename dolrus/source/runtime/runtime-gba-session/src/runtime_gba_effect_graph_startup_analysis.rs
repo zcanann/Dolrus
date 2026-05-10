@@ -1559,27 +1559,36 @@ fn collect_instruction_fact_output_from_work_range(
     work_range: RuntimeGbaEffectGraphInstructionFactWorkRange,
     seeded: bool,
 ) -> RuntimeGbaEffectGraphInstructionFactOutput {
-    let classify_instruction = match work_range.instruction_set {
-        EffectInstructionSet::ARM7TDMI_ARM => classify_arm_instruction_from_bytes,
-        EffectInstructionSet::ARM7TDMI_THUMB => classify_thumb_instruction_from_bytes,
+    let facts = match (work_range.instruction_set, seeded) {
+        (EffectInstructionSet::ARM7TDMI_ARM, true) => collect_seeded_instruction_facts_from_range(
+            base_address,
+            rom_bytes,
+            work_range.range,
+            work_range.instruction_byte_len,
+            classify_arm_instruction_from_bytes,
+        ),
+        (EffectInstructionSet::ARM7TDMI_ARM, false) => collect_instruction_facts_from_range(
+            base_address,
+            rom_bytes,
+            work_range.range,
+            work_range.instruction_byte_len,
+            classify_arm_instruction_from_bytes,
+        ),
+        (EffectInstructionSet::ARM7TDMI_THUMB, true) => collect_seeded_instruction_facts_from_range(
+            base_address,
+            rom_bytes,
+            work_range.range,
+            work_range.instruction_byte_len,
+            classify_thumb_instruction_from_bytes,
+        ),
+        (EffectInstructionSet::ARM7TDMI_THUMB, false) => collect_instruction_facts_from_range(
+            base_address,
+            rom_bytes,
+            work_range.range,
+            work_range.instruction_byte_len,
+            classify_thumb_instruction_from_bytes,
+        ),
         _ => unreachable!("GBA effect graph startup only schedules ARM and Thumb ranges"),
-    };
-    let facts = if seeded {
-        collect_seeded_instruction_facts_from_range(
-            base_address,
-            rom_bytes,
-            work_range.range,
-            work_range.instruction_byte_len,
-            &classify_instruction,
-        )
-    } else {
-        collect_instruction_facts_from_range(
-            base_address,
-            rom_bytes,
-            work_range.range,
-            work_range.instruction_byte_len,
-            &classify_instruction,
-        )
     };
     RuntimeGbaEffectGraphInstructionFactOutput::new(work_range.instruction_set, facts)
 }
@@ -1587,8 +1596,18 @@ fn collect_instruction_fact_output_from_work_range(
 fn merge_instruction_fact_outputs(
     outputs: Vec<RuntimeGbaEffectGraphInstructionFactOutput>
 ) -> (Vec<EffectGraphInstructionFacts>, Vec<EffectGraphInstructionFacts>) {
-    let mut arm_facts = Vec::new();
-    let mut thumb_facts = Vec::new();
+    let arm_fact_count = outputs
+        .iter()
+        .filter(|output| output.instruction_set == EffectInstructionSet::ARM7TDMI_ARM)
+        .map(|output| output.facts.len())
+        .sum();
+    let thumb_fact_count = outputs
+        .iter()
+        .filter(|output| output.instruction_set == EffectInstructionSet::ARM7TDMI_THUMB)
+        .map(|output| output.facts.len())
+        .sum();
+    let mut arm_facts = Vec::with_capacity(arm_fact_count);
+    let mut thumb_facts = Vec::with_capacity(thumb_fact_count);
     for mut output in outputs {
         match output.instruction_set {
             EffectInstructionSet::ARM7TDMI_ARM => arm_facts.append(&mut output.facts),
@@ -1604,7 +1623,7 @@ fn collect_instruction_facts_from_range(
     rom_bytes: &[u8],
     range: RuntimeGbaEffectGraphAnalysisRange,
     instruction_byte_len: usize,
-    classify_instruction: &(impl Fn(u64, &[u8]) -> EffectGraphInstructionFacts + Sync),
+    classify_instruction: impl Fn(u64, &[u8]) -> EffectGraphInstructionFacts + Copy,
 ) -> Vec<EffectGraphInstructionFacts> {
     let range_byte_count = range
         .end_byte_offset()
@@ -1624,7 +1643,7 @@ fn collect_seeded_instruction_facts_from_range(
     rom_bytes: &[u8],
     range: RuntimeGbaEffectGraphAnalysisRange,
     instruction_byte_len: usize,
-    classify_instruction: &(impl Fn(u64, &[u8]) -> EffectGraphInstructionFacts + Sync),
+    classify_instruction: impl Fn(u64, &[u8]) -> EffectGraphInstructionFacts + Copy,
 ) -> Vec<EffectGraphInstructionFacts> {
     let mut facts = Vec::with_capacity(GBA_EFFECT_GRAPH_REFINEMENT_MAX_INSTRUCTIONS_PER_SEED);
     let mut byte_offset = range.start_byte_offset();
