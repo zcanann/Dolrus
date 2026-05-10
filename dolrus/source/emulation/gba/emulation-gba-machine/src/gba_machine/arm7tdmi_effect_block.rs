@@ -633,6 +633,9 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             self.record_static_prepared_register_entry(instruction_address, execution_mode, run.op_count());
         }
         self.record_static_run_page_entry(instruction_address, execution_mode, run);
+        if prepared_register_entry_page_slot(instruction_address, execution_mode).is_some() {
+            return;
+        }
 
         let key = GbaMachineArm7tdmiExecutableEffectBlockKey::for_static_region(instruction_address, execution_mode);
         match self.keys.binary_search(&key) {
@@ -716,6 +719,21 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         if payload.op_count() == 0 {
             return;
         }
+        if prepared_register_entry_page_slot(instruction_address, execution_mode).is_some() {
+            let payload_handle = match self
+                .prepared_register_payload_page_handle(instruction_address, execution_mode)
+                .filter(|payload_handle| !payload_handle.is_dummy())
+            {
+                Some(payload_handle) => {
+                    *self.prepared_register_payload_arena.get_mut(payload_handle) = payload;
+                    payload_handle
+                }
+                None => self.prepared_register_payload_arena.insert(payload),
+            };
+            self.record_prepared_register_payload_page_handle(instruction_address, execution_mode, payload_handle);
+            return;
+        }
+
         let key = GbaMachineArm7tdmiExecutableEffectBlockKey::for_static_region(instruction_address, execution_mode);
         let payload_handle = match self.prepared_register_payload_keys.binary_search(&key) {
             Ok(payload_index) => {
@@ -810,6 +828,23 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         if payload.op_count() == 0 {
             return;
         }
+        if prepared_register_entry_page_slot(instruction_address, execution_mode).is_some() {
+            let payload_handle = match self
+                .prepared_direct_memory_payload_page_handle(instruction_address, execution_mode)
+                .filter(|payload_handle| !payload_handle.is_dummy())
+            {
+                Some(payload_handle) => {
+                    *self
+                        .prepared_direct_memory_payload_arena
+                        .get_mut(payload_handle) = payload;
+                    payload_handle
+                }
+                None => self.prepared_direct_memory_payload_arena.insert(payload),
+            };
+            self.record_prepared_direct_memory_payload_page_handle(instruction_address, execution_mode, payload_handle);
+            return;
+        }
+
         let key = GbaMachineArm7tdmiExecutableEffectBlockKey::for_static_region(instruction_address, execution_mode);
         let payload_handle = match self.prepared_direct_memory_payload_keys.binary_search(&key) {
             Ok(payload_index) => {
@@ -971,6 +1006,21 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         if payload.op_count() == 0 {
             return;
         }
+        if prepared_register_entry_page_slot(instruction_address, execution_mode).is_some() {
+            let payload_handle = match self
+                .prepared_memory_payload_page_handle(instruction_address, execution_mode)
+                .filter(|payload_handle| !payload_handle.is_dummy())
+            {
+                Some(payload_handle) => {
+                    *self.prepared_memory_payload_arena.get_mut(payload_handle) = payload;
+                    payload_handle
+                }
+                None => self.prepared_memory_payload_arena.insert(payload),
+            };
+            self.record_prepared_memory_payload_page_handle(instruction_address, execution_mode, payload_handle);
+            return;
+        }
+
         let key = GbaMachineArm7tdmiExecutableEffectBlockKey::for_static_region(instruction_address, execution_mode);
         let payload_handle = match self.prepared_memory_payload_keys.binary_search(&key) {
             Ok(payload_index) => {
@@ -1245,7 +1295,7 @@ mod tests {
         );
 
         assert_eq!(table.keys.len(), table.backend_handles.len());
-        assert_eq!(table.keys.len(), 1);
+        assert!(table.keys.is_empty());
         let stored_runs = table.static_runs(0x0800_0000, ArmExecutionMode::Thumb);
         assert_eq!(
             stored_runs.direct_memory_plan(),
@@ -1341,6 +1391,12 @@ mod tests {
             2,
             memory_layout,
         );
+        assert!(table.prepared_register_payload_keys.is_empty());
+        assert!(table.prepared_register_payload_handles.is_empty());
+        assert!(table.prepared_direct_memory_payload_keys.is_empty());
+        assert!(table.prepared_direct_memory_payload_handles.is_empty());
+        assert!(table.prepared_memory_payload_keys.is_empty());
+        assert!(table.prepared_memory_payload_handles.is_empty());
         table.prepared_register_payload_keys.clear();
         table.prepared_register_payload_handles.clear();
         table.prepared_direct_memory_payload_keys.clear();

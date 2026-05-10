@@ -103,6 +103,21 @@ impl GbaMachineArm7tdmiBulkMemoryPlanTable {
             return;
         }
 
+        if prepared_register_entry_page_slot(instruction_address, execution_mode).is_some() {
+            let plan_handle = match self
+                .static_plan_page_handle(instruction_address, execution_mode)
+                .filter(|plan_handle| !plan_handle.is_dummy())
+            {
+                Some(plan_handle) => {
+                    *self.plan_arena.get_mut(plan_handle) = plan;
+                    plan_handle
+                }
+                None => self.plan_arena.insert(plan),
+            };
+            self.record_static_plan_page_handle(instruction_address, execution_mode, plan_handle);
+            return;
+        }
+
         let key = GbaMachineArm7tdmiBulkMemoryPlanKey::for_static_region(instruction_address, execution_mode);
         let plan_handle = match self.keys.binary_search(&key) {
             Ok(plan_index) => {
@@ -222,6 +237,8 @@ mod tests {
 
         table.record_static_plan(0x0800_0000, ArmExecutionMode::Thumb, plan);
 
+        assert!(table.keys.is_empty());
+        assert!(table.plan_handles.is_empty());
         assert_eq!(table.static_plan(0x0800_0000, ArmExecutionMode::Thumb), plan);
         assert!(table.static_plan(0x0800_0000, ArmExecutionMode::Arm).is_noop());
     }

@@ -1,0 +1,23 @@
+Session: route static ROM prepared lookups through page slots
+
+Focus:
+- Remove sorted-vector work from the normal static ROM prepared-entry path.
+- Keep the architecture biased toward simple dense page/index primitives instead of clever per-lookup tricks.
+
+Changes:
+- Static ROM bulk-memory plans now record/update directly through the existing page-handle table.
+- Static ROM executable effect-block runs now record directly into static run pages and skip key insertion.
+- Static ROM prepared register, direct-memory, and memory payloads now record/update through page handles first.
+- Sorted key/handle vectors remain as fallback storage for non-pageable entries, but ROM-prepared entries no longer populate them.
+- Added regression assertions that ROM-prepared records leave sorted storage empty while page lookups still return the prepared runs/payloads.
+
+Validation:
+- `cargo test -p emulation-gba-machine arm7tdmi_effect_block -- --nocapture`
+- `cargo test -p emulation-gba-machine arm7tdmi_bulk_memory_plan -- --nocapture`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next:
+- Keep removing runtime lookup/planning tax from prepared-effect execution.
+- Look for remaining hot prepared-table binary searches and decide whether they should become page slots, cached handles, or non-preparable fallbacks.
