@@ -46,7 +46,7 @@ Original interpretation:
 - Most old-path work is register-only and direct-safe active-tail execution.
 - Prepared block payload exists, but the backend is still too old-shaped to pay off.
 
-Since that capture, the repo has moved structurally and has also raised prepared coverage with real prepared register, direct-memory, block-memory, and bulk-memory payloads. Cached prepared interpreter fallbacks and diagnostic-only foreground prepared side paths have been removed. The current build-priority plan is now `docs/architecture/plans/gba-effect-block-parallel-build-plan.md`: make prepared-block construction a partitioned, worker-local, deterministic-merge pipeline before spending more effort on tiny runtime probes.
+Since that capture, the repo has moved structurally and has also raised prepared coverage with real prepared register, direct-memory, block-memory, and bulk-memory payloads. Cached prepared interpreter fallbacks and diagnostic-only foreground prepared side paths have been removed. Startup/refinement construction still needs the partitioned, worker-local, deterministic-merge pipeline in `docs/architecture/plans/gba-effect-block-parallel-build-plan.md`, but the latest runtime profile shifts the immediate priority back to foreground execution shape. Boot time is good enough for now; the hot loop still spends too much time proving, probing, preparing, and consuming active-tail/direct-safe cursor state one op at a time.
 
 The serial prepared-effect pipeline established this shape:
 
@@ -98,6 +98,39 @@ Current code locations:
 - Transitional direct-safe helper core: `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_execution.rs`
 - Block cache and warmup: `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_block_store.rs`
 - KPI reporting: `dolrus/source/app/app-headless/src/boot_smoke_command.rs`
+
+## Current Runtime Priority
+
+The latest long-run execution profile shows prepared execution is present, but the runtime hot path is still organized around active-tail/direct-safe span helpers:
+
+```text
+active-tail cursor
+  -> optional executable span observation
+  -> direct-safe plan proof / successor prep
+  -> one or a few direct-safe steps
+  -> cursor consumption / runtime-window service
+  -> repeat
+```
+
+That is better than pure instruction-by-instruction emulation, but it is not yet the target prepared-effect model. High-value work should move this toward:
+
+```text
+EffectEntryKey { entry_pc, mode, generation }
+  -> prepared-owned run contract
+  -> one guard/runtime-window decision
+  -> execute many effects
+  -> one run-step commit
+```
+
+Current high-value tasks, in order:
+
+1. Convert hot direct-safe memory spans into prepared-owned direct-memory/block-memory payloads.
+2. Give prepared/direct-safe runs a runtime-window contract so quiet-window and exact-boundary work is a run-level cost.
+3. Cache direct-safe plan chains in prepared/block metadata rather than transient foreground successor state.
+4. Make active-tail choose one strongest metadata-backed executable candidate instead of sequentially probing several accelerators.
+5. Broaden prepared block-memory entries for hot Thumb/ARM block-transfer shapes that can retire a transfer and advance once.
+
+The important invariant is "fewer foreground questions per retired guest instruction." A counter-only or import-only change is not enough unless it removes old-path instructions or runtime-boundary work.
 
 ## What Failed
 
@@ -248,18 +281,17 @@ Startup has two different ownership modes. A known cohort, such as a TAS playbac
 
 ## Next Work
 
-The next agent should follow `docs/architecture/plans/gba-effect-block-parallel-build-plan.md`. Do not add another counter-only/import-only change unless it makes prepared-block construction more parallel, produces a larger real executable payload, or removes foreground old-path/runtime-window work.
+The next agent should start from `docs/architecture/plans/gba-performance-next-architecture-wins.md`. Do not add another counter-only/import-only change unless it produces a larger real executable payload or removes foreground old-path/runtime-window work.
 
 Recommended next bundle:
 
-1. Partition immutable ROM startup/refinement work into deterministic ARM/Thumb range jobs.
-2. Move instruction facts, block summaries, prepared imports, bulk-plan imports, and rejected/non-preparable range summaries into worker-local buffers.
-3. Merge worker outputs deterministically by `{generation, mode, entry_pc}`, ranking larger real payloads above weaker prefixes and dropping no-op/stale rows.
-4. Publish/import the merged prepared tables once per immutable ROM analysis generation, without foreground waits.
-5. Keep rejected candidates visible by reason: missing lowering, guard failed, unsupported member, stale proof, barrier dependency, code/data ambiguity, and completed.
-6. Smoke with `performance-counters` after each complete build-pipeline slice and judge wins by reduced old-path instructions/runtime-boundary queries, not only prepared payload bytes or imported-row count.
+1. Find the hottest active-tail/direct-safe shapes that still execute as transient spans even though startup analysis can see them.
+2. Lower one such shape into a PC-keyed prepared-owned payload with a single run-step commit.
+3. Make that payload decline cheaply when its runtime-window/cycle budget cannot cover the run.
+4. Preserve the startup/refinement build plan as the next build-time lane, but do not treat startup parallelism as a gate before runtime execution-block work.
+5. Judge wins by reduced old-path instructions/runtime-boundary queries and simpler foreground control flow, not only prepared payload bytes or imported-row count.
 
-Prepared-owned runtime contracts, direct-memory composition, bulk/table-init/block-memory payloads, memcpy/SIMD selection, and host-parallel regions all remain useful, but they should be fed by the same range-worker/merge/publication pipeline instead of growing as isolated foreground probes.
+Prepared-owned runtime contracts, direct-memory composition, bulk/table-init/block-memory payloads, memcpy/SIMD selection, and host-parallel regions all remain useful, but they should converge on PC-keyed prepared entries and shared range-worker publication instead of growing as isolated foreground probes.
 
 Minimal acceptable first mutating serial bulk executor:
 

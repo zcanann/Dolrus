@@ -5,12 +5,16 @@ use emulation_arm_arm7tdmi::{
     decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode, decode_arm7tdmi_arm_single_data_transfer_opcode, decode_arm7tdmi_thumb_load_store_opcode,
 };
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
-use emulation_arm_interpreter::{ArmDataProcessingExecutionOutcome, ThumbRegisterOperationExecutionOutcome};
+use emulation_arm_interpreter::{
+    ArmDataProcessingExecutionOutcome, ArmShiftAmount, ArmShiftedRegisterOperandSpec, ThumbRegisterOperationExecutionOutcome,
+    evaluate_arm_shifted_register_operand,
+};
 use emulation_common_effect_graph::{EffectGraphMemoryEffectLayout, EffectGraphPreparedExitContract};
 use emulation_gba_memory::GbaMemoryMapDirectSafeLoadSurface;
 
 use super::GbaMachine;
 use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
+use super::arm7tdmi_direct_safe_load_value::{direct_safe_arm_halfword_signed_load_value, direct_safe_thumb_register_offset_load_value};
 use super::arm7tdmi_effect_block::{GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload, GbaMachineArm7tdmiPreparedRegisterEffectOp};
 use super::arm7tdmi_instruction_addressing::advance_program_counter_for_sequential_execution;
 use super::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticEntryContract;
@@ -42,8 +46,23 @@ struct PreparedArmDirectMemoryOpcode {
     base_register_index: usize,
     data_register_index: usize,
     access_width: Arm7tdmiMemoryAccessWidth,
-    immediate_offset: u32,
+    offset: PreparedDirectMemoryAddressOffset,
     is_read_effect: bool,
+    load_transform: PreparedDirectMemoryLoadTransform,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum PreparedDirectMemoryAddressOffset {
+    Immediate(u32),
+    ArmRegister(ArmShiftedRegisterOperandSpec),
+    Register(usize),
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum PreparedDirectMemoryLoadTransform {
+    None,
+    ArmHalfwordSigned,
+    ThumbRegisterOffset,
 }
 
 fn prepared_arm_direct_memory_opcode(opcode_bits: u32) -> Option<PreparedArmDirectMemoryOpcode> {
@@ -66,9 +85,50 @@ fn prepared_arm_direct_memory_opcode(opcode_bits: u32) -> Option<PreparedArmDire
                 base_register_index,
                 data_register_index: destination_register_index,
                 access_width: Arm7tdmiMemoryAccessWidth::Halfword,
-                immediate_offset,
+                offset: PreparedDirectMemoryAddressOffset::Immediate(immediate_offset),
                 is_read_effect: true,
+                load_transform: PreparedDirectMemoryLoadTransform::ArmHalfwordSigned,
             })
+        }
+        Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadHalfword {
+            base_register_index,
+            destination_register_index,
+            add_offset: true,
+            pre_index: true,
+            writeback: false,
+            offset: Arm7tdmiArmHalfwordSignedDataTransferOffset::Register(offset_register_index),
+        } if base_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
+            && destination_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
+            && offset_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX =>
+        {
+            Some(PreparedArmDirectMemoryOpcode {
+                base_register_index,
+                data_register_index: destination_register_index,
+                access_width: Arm7tdmiMemoryAccessWidth::Halfword,
+                offset: PreparedDirectMemoryAddressOffset::Register(offset_register_index),
+                is_read_effect: true,
+                load_transform: PreparedDirectMemoryLoadTransform::ArmHalfwordSigned,
+            })
+        }
+        Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadSignedByte {
+            base_register_index,
+            destination_register_index,
+            add_offset: true,
+            pre_index: true,
+            writeback: false,
+            offset,
+        } if base_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX && destination_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX => {
+            prepared_arm_halfword_signed_load_opcode(base_register_index, destination_register_index, Arm7tdmiMemoryAccessWidth::Byte, offset)
+        }
+        Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadSignedHalfword {
+            base_register_index,
+            destination_register_index,
+            add_offset: true,
+            pre_index: true,
+            writeback: false,
+            offset,
+        } if base_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX && destination_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX => {
+            prepared_arm_halfword_signed_load_opcode(base_register_index, destination_register_index, Arm7tdmiMemoryAccessWidth::Halfword, offset)
         }
         Arm7tdmiArmHalfwordSignedDataTransferOpcode::StoreHalfword {
             base_register_index,
@@ -82,8 +142,29 @@ fn prepared_arm_direct_memory_opcode(opcode_bits: u32) -> Option<PreparedArmDire
                 base_register_index,
                 data_register_index: source_register_index,
                 access_width: Arm7tdmiMemoryAccessWidth::Halfword,
-                immediate_offset,
+                offset: PreparedDirectMemoryAddressOffset::Immediate(immediate_offset),
                 is_read_effect: false,
+                load_transform: PreparedDirectMemoryLoadTransform::None,
+            })
+        }
+        Arm7tdmiArmHalfwordSignedDataTransferOpcode::StoreHalfword {
+            base_register_index,
+            source_register_index,
+            add_offset: true,
+            pre_index: true,
+            writeback: false,
+            offset: Arm7tdmiArmHalfwordSignedDataTransferOffset::Register(offset_register_index),
+        } if base_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
+            && source_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
+            && offset_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX =>
+        {
+            Some(PreparedArmDirectMemoryOpcode {
+                base_register_index,
+                data_register_index: source_register_index,
+                access_width: Arm7tdmiMemoryAccessWidth::Halfword,
+                offset: PreparedDirectMemoryAddressOffset::Register(offset_register_index),
+                is_read_effect: false,
+                load_transform: PreparedDirectMemoryLoadTransform::None,
             })
         }
         _ => None,
@@ -105,8 +186,30 @@ fn prepared_arm_single_direct_memory_opcode(opcode_bits: u32) -> Option<Prepared
                 base_register_index,
                 data_register_index: destination_register_index,
                 access_width,
-                immediate_offset,
+                offset: PreparedDirectMemoryAddressOffset::Immediate(immediate_offset),
                 is_read_effect: true,
+                load_transform: PreparedDirectMemoryLoadTransform::None,
+            })
+        }
+        Arm7tdmiArmSingleDataTransferOpcode::Load {
+            base_register_index,
+            destination_register_index,
+            access_width,
+            add_offset: true,
+            pre_index: true,
+            writeback: false,
+            offset: Arm7tdmiArmSingleDataTransferOffset::Register(offset_operand_spec),
+        } if base_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
+            && destination_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
+            && arm_register_offset_operand_is_static_preparable(offset_operand_spec) =>
+        {
+            Some(PreparedArmDirectMemoryOpcode {
+                base_register_index,
+                data_register_index: destination_register_index,
+                access_width,
+                offset: PreparedDirectMemoryAddressOffset::ArmRegister(offset_operand_spec),
+                is_read_effect: true,
+                load_transform: PreparedDirectMemoryLoadTransform::None,
             })
         }
         Arm7tdmiArmSingleDataTransferOpcode::Store {
@@ -122,12 +225,64 @@ fn prepared_arm_single_direct_memory_opcode(opcode_bits: u32) -> Option<Prepared
                 base_register_index,
                 data_register_index: source_register_index,
                 access_width,
-                immediate_offset,
+                offset: PreparedDirectMemoryAddressOffset::Immediate(immediate_offset),
                 is_read_effect: false,
+                load_transform: PreparedDirectMemoryLoadTransform::None,
+            })
+        }
+        Arm7tdmiArmSingleDataTransferOpcode::Store {
+            base_register_index,
+            source_register_index,
+            access_width,
+            add_offset: true,
+            pre_index: true,
+            writeback: false,
+            offset: Arm7tdmiArmSingleDataTransferOffset::Register(offset_operand_spec),
+        } if base_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
+            && source_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
+            && arm_register_offset_operand_is_static_preparable(offset_operand_spec) =>
+        {
+            Some(PreparedArmDirectMemoryOpcode {
+                base_register_index,
+                data_register_index: source_register_index,
+                access_width,
+                offset: PreparedDirectMemoryAddressOffset::ArmRegister(offset_operand_spec),
+                is_read_effect: false,
+                load_transform: PreparedDirectMemoryLoadTransform::None,
             })
         }
         _ => None,
     }
+}
+
+const fn arm_register_offset_operand_is_static_preparable(offset_operand_spec: ArmShiftedRegisterOperandSpec) -> bool {
+    offset_operand_spec.source_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
+        && !matches!(offset_operand_spec.shift_amount, ArmShiftAmount::Register(ARM_PROGRAM_COUNTER_REGISTER_INDEX))
+}
+
+fn prepared_arm_halfword_signed_load_opcode(
+    base_register_index: usize,
+    data_register_index: usize,
+    access_width: Arm7tdmiMemoryAccessWidth,
+    offset: Arm7tdmiArmHalfwordSignedDataTransferOffset,
+) -> Option<PreparedArmDirectMemoryOpcode> {
+    let offset = match offset {
+        Arm7tdmiArmHalfwordSignedDataTransferOffset::Immediate(immediate_offset) => PreparedDirectMemoryAddressOffset::Immediate(immediate_offset),
+        Arm7tdmiArmHalfwordSignedDataTransferOffset::Register(offset_register_index) => {
+            if offset_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX {
+                return None;
+            }
+            PreparedDirectMemoryAddressOffset::Register(offset_register_index)
+        }
+    };
+    Some(PreparedArmDirectMemoryOpcode {
+        base_register_index,
+        data_register_index,
+        access_width,
+        offset,
+        is_read_effect: true,
+        load_transform: PreparedDirectMemoryLoadTransform::ArmHalfwordSigned,
+    })
 }
 
 impl GbaMachine {
@@ -636,50 +791,88 @@ impl GbaMachine {
             };
 
             if direct_memory_payload.is_memory_op_offset(op_index) {
-                let (base_register_index, data_register_index, immediate_offset, access_width, is_read_effect) = match run_contract.execution_mode() {
-                    ArmExecutionMode::Arm => {
-                        let opcode_bits = self
-                            .memory_map
-                            .load_common_visible_rom_opcode_bits(current_instruction_address, Arm7tdmiMemoryAccessWidth::Word)?;
-                        let Some(opcode) = prepared_arm_direct_memory_opcode(opcode_bits) else {
-                            return Ok(None);
-                        };
-                        (
-                            opcode.base_register_index,
-                            opcode.data_register_index,
-                            opcode.immediate_offset,
-                            opcode.access_width,
-                            opcode.is_read_effect,
-                        )
-                    }
-                    ArmExecutionMode::Thumb => {
-                        let opcode_bits = self
-                            .memory_map
-                            .load_common_visible_rom_opcode_bits(current_instruction_address, Arm7tdmiMemoryAccessWidth::Halfword)?
-                            as u16;
-                        let Some(Arm7tdmiThumbLoadStoreOpcode::ImmediateOffset {
-                            base_register_index,
-                            data_register_index,
-                            immediate_offset,
-                            operation,
-                        }) = decode_arm7tdmi_thumb_load_store_opcode(opcode_bits)
-                        else {
-                            return Ok(None);
-                        };
-                        let (access_width, is_read_effect) = match operation {
-                            Arm7tdmiThumbLoadStoreOperation::LoadByte => (Arm7tdmiMemoryAccessWidth::Byte, true),
-                            Arm7tdmiThumbLoadStoreOperation::LoadHalfword => (Arm7tdmiMemoryAccessWidth::Halfword, true),
-                            Arm7tdmiThumbLoadStoreOperation::LoadWord => (Arm7tdmiMemoryAccessWidth::Word, true),
-                            Arm7tdmiThumbLoadStoreOperation::StoreByte => (Arm7tdmiMemoryAccessWidth::Byte, false),
-                            Arm7tdmiThumbLoadStoreOperation::StoreHalfword => (Arm7tdmiMemoryAccessWidth::Halfword, false),
-                            Arm7tdmiThumbLoadStoreOperation::StoreWord => (Arm7tdmiMemoryAccessWidth::Word, false),
-                            Arm7tdmiThumbLoadStoreOperation::LoadSignedByte | Arm7tdmiThumbLoadStoreOperation::LoadSignedHalfword => return Ok(None),
-                        };
-                        (base_register_index, data_register_index, immediate_offset, access_width, is_read_effect)
-                    }
-                };
+                let (base_register_index, data_register_index, address_offset, access_width, is_read_effect, load_transform) =
+                    match run_contract.execution_mode() {
+                        ArmExecutionMode::Arm => {
+                            let opcode_bits = self
+                                .memory_map
+                                .load_common_visible_rom_opcode_bits(current_instruction_address, Arm7tdmiMemoryAccessWidth::Word)?;
+                            let Some(opcode) = prepared_arm_direct_memory_opcode(opcode_bits) else {
+                                return Ok(None);
+                            };
+                            (
+                                opcode.base_register_index,
+                                opcode.data_register_index,
+                                opcode.offset,
+                                opcode.access_width,
+                                opcode.is_read_effect,
+                                opcode.load_transform,
+                            )
+                        }
+                        ArmExecutionMode::Thumb => {
+                            let opcode_bits = self
+                                .memory_map
+                                .load_common_visible_rom_opcode_bits(current_instruction_address, Arm7tdmiMemoryAccessWidth::Halfword)?
+                                as u16;
+                            let Some(opcode) = decode_arm7tdmi_thumb_load_store_opcode(opcode_bits) else {
+                                return Ok(None);
+                            };
+                            let (base_register_index, data_register_index, address_offset, operation, load_transform) = match opcode {
+                                Arm7tdmiThumbLoadStoreOpcode::ImmediateOffset {
+                                    base_register_index,
+                                    data_register_index,
+                                    immediate_offset,
+                                    operation,
+                                } => (
+                                    base_register_index,
+                                    data_register_index,
+                                    PreparedDirectMemoryAddressOffset::Immediate(immediate_offset),
+                                    operation,
+                                    PreparedDirectMemoryLoadTransform::None,
+                                ),
+                                Arm7tdmiThumbLoadStoreOpcode::RegisterOffset {
+                                    base_register_index,
+                                    offset_register_index,
+                                    data_register_index,
+                                    operation,
+                                } => (
+                                    base_register_index,
+                                    data_register_index,
+                                    PreparedDirectMemoryAddressOffset::Register(offset_register_index),
+                                    operation,
+                                    PreparedDirectMemoryLoadTransform::ThumbRegisterOffset,
+                                ),
+                                Arm7tdmiThumbLoadStoreOpcode::LiteralLoad { .. } => return Ok(None),
+                            };
+                            let (access_width, is_read_effect) = match operation {
+                                Arm7tdmiThumbLoadStoreOperation::LoadByte => (Arm7tdmiMemoryAccessWidth::Byte, true),
+                                Arm7tdmiThumbLoadStoreOperation::LoadHalfword => (Arm7tdmiMemoryAccessWidth::Halfword, true),
+                                Arm7tdmiThumbLoadStoreOperation::LoadWord => (Arm7tdmiMemoryAccessWidth::Word, true),
+                                Arm7tdmiThumbLoadStoreOperation::StoreByte => (Arm7tdmiMemoryAccessWidth::Byte, false),
+                                Arm7tdmiThumbLoadStoreOperation::StoreHalfword => (Arm7tdmiMemoryAccessWidth::Halfword, false),
+                                Arm7tdmiThumbLoadStoreOperation::StoreWord => (Arm7tdmiMemoryAccessWidth::Word, false),
+                                Arm7tdmiThumbLoadStoreOperation::LoadSignedByte => (Arm7tdmiMemoryAccessWidth::Byte, true),
+                                Arm7tdmiThumbLoadStoreOperation::LoadSignedHalfword => (Arm7tdmiMemoryAccessWidth::Halfword, true),
+                            };
+                            (
+                                base_register_index,
+                                data_register_index,
+                                address_offset,
+                                access_width,
+                                is_read_effect,
+                                load_transform,
+                            )
+                        }
+                    };
                 let base_address = working_register_file.read_register(base_register_index)?;
-                let data_address = base_address.wrapping_add(immediate_offset);
+                let offset_value = match address_offset {
+                    PreparedDirectMemoryAddressOffset::Immediate(immediate_offset) => immediate_offset,
+                    PreparedDirectMemoryAddressOffset::ArmRegister(offset_operand_spec) => {
+                        evaluate_arm_shifted_register_operand(&working_register_file, offset_operand_spec)?.value
+                    }
+                    PreparedDirectMemoryAddressOffset::Register(offset_register_index) => working_register_file.read_register(offset_register_index)?,
+                };
+                let data_address = base_address.wrapping_add(offset_value);
                 if data_address != access_width.aligned_address(data_address) {
                     return Ok(None);
                 }
@@ -734,6 +927,22 @@ impl GbaMachine {
                     let loaded_value = self
                         .memory_map
                         .load_direct_safe_value(load_surface, access_width)?;
+                    let loaded_value = match load_transform {
+                        PreparedDirectMemoryLoadTransform::None => loaded_value,
+                        PreparedDirectMemoryLoadTransform::ArmHalfwordSigned => {
+                            let opcode_bits = self
+                                .memory_map
+                                .load_common_visible_rom_opcode_bits(current_instruction_address, Arm7tdmiMemoryAccessWidth::Word)?;
+                            direct_safe_arm_halfword_signed_load_value(opcode_bits, data_address, loaded_value)?
+                        }
+                        PreparedDirectMemoryLoadTransform::ThumbRegisterOffset => {
+                            let opcode_bits = self
+                                .memory_map
+                                .load_common_visible_rom_opcode_bits(current_instruction_address, Arm7tdmiMemoryAccessWidth::Halfword)?
+                                as u16;
+                            direct_safe_thumb_register_offset_load_value(opcode_bits, loaded_value)
+                        }
+                    };
                     working_register_file.write_register(data_register_index, loaded_value)?;
                 } else {
                     let Some(store_surface) = self

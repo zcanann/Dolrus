@@ -1,8 +1,8 @@
 # GBA Performance Architecture Wins
 
-Status: active performance checkpoint log. Current build-priority plan lives in `docs/architecture/plans/gba-effect-block-parallel-build-plan.md`. Durable CPU architecture lives in `docs/architecture/gba-effect-execution-architecture.md`.
+Status: active performance checkpoint log. Durable CPU architecture lives in `docs/architecture/gba-effect-execution-architecture.md`. Startup/refinement build work still lives in `docs/architecture/plans/gba-effect-block-parallel-build-plan.md`, but the current runtime priority has shifted back to foreground execution-block shape.
 
-This is the active performance and simplification plan. The last few hundred commits have not moved the owner-visible desktop profile enough. Treat that as a signal: the code is optimizing symptoms instead of changing the hot-path shape.
+This is the active performance and simplification plan. Treat profiles as direction checks, not as an invitation to chase every helper. The current signal is clear enough: prepared coverage is real, startup is tolerable, and the next wins must reduce foreground per-op proof/probe/cursor/runtime-window work.
 
 The goal is not more caches, more counters, more clever bypasses, or more one-off fast paths. The goal is to reduce GBA execution to the few representations that let the emulator skip whole ranges of work. The focused design for the new CPU path lives in `docs/architecture/gba-effect-execution-architecture.md`; the current execution plan is the Squalr-style parallel build pipeline in `docs/architecture/plans/gba-effect-block-parallel-build-plan.md`.
 
@@ -20,17 +20,17 @@ Do not restart completed work:
 
 Still active:
 
-- Prepared construction is too serial after the broad ARM/Thumb split.
-- Startup and refinement should become range-partitioned worker-pool builds.
-- Worker output should be local vectors of prepared imports, bulk plans, block summaries, and non-preparable ranges.
-- Publication/import should be a deterministic merge step, not foreground proof construction.
-- Runtime-window tax is still a foreground problem after prepared coverage improves; rejected prepared rows should be suppressed or kept out of the table, not retried forever.
+- Prepared construction still benefits from range-partitioned worker-pool builds, but startup boot time is no longer the top risk.
+- Runtime active-tail/direct-safe execution still behaves too much like a per-op proof and cursor engine.
+- Prepared direct-memory/block-memory/register payloads must own more full runs instead of leaving hot memory tails in transient executable spans.
+- Runtime-window tax is still a foreground problem: prepared/direct-safe runs must consume proven quiet windows as run-level contracts.
+- Worker output should still be local vectors of prepared imports, bulk plans, block summaries, and non-preparable ranges, merged deterministically when build work resumes.
 
-The Squalr lesson is the current priority: make chunks of immutable ROM work go fast with simple partitioning, worker-local buffers, range compression, and a stable merge.
+The Squalr lesson remains the design style: make immutable ROM work simple, bounded, and mergeable. The runtime lesson is now more important: once a block is known, the hot loop should ask fewer dynamic questions and retire more work per entry.
 
 ## Current Read
 
-Latest desktop profile: `app-desktop`, PID 24744, supplied 2026-05-03. Treat this as the current four-GBA production baseline.
+Previous desktop profile: `app-desktop`, PID 24744, supplied 2026-05-03. It established the broad prepared-effect/runtime-tax baseline.
 
 The profile is still dominated by live GBA CPU execution:
 
@@ -66,6 +66,17 @@ Third follow-up same checkpoint: `captures/gba-boot-smoke-mario-luigi-four-gba-u
 Fourth follow-up same checkpoint: `captures/gba-boot-smoke-mario-luigi-four-gba-direct-memory-mask16-2026-05-09.json` raises the direct-memory payload cap to the full 16-bit memory-op mask. The run proves `prepared_exec` can now reach `max16`, and direct-memory prepared instructions rose to 962,024 total. Headline share is effectively flat/noisy at 54.91% and old-path instructions/frame are 6,308.92, so widening from 13 to 16 ops is only a small enabling step. A meaningful next width jump needs a larger descriptor than a `u16` mask, and the more important architecture work remains prepared-entry runtime windows.
 
 Fifth follow-up same checkpoint: `captures/gba-boot-smoke-mario-luigi-four-gba-direct-memory-64op-2026-05-09.json` moves the prepared direct-memory/register payload shape to a block-sized 64-op payload, matching the seeded analysis window and covering the 54-instruction hot read/write shape without fragmenting it around a tiny representation limit. Prepared share rose to 62.58%, direct-memory prepared instructions rose to 985,014 total, prepared execution reached `max64`, and old-path instructions/frame fell to 5,467.07. The live smokes `captures/gba-boot-smoke-mario-luigi-four-gba-direct-memory-64op-live-2026-05-09.json` and `captures/gba-boot-smoke-mario-luigi-four-gba-direct-memory-64op-live-8s-2026-05-09.json` show the tradeoff clearly: boot/first-frame is now much slower at about 950 ms, but post-first-frame four-GBA live throughput is about 54.47 updates/s over 3 seconds and 56.73 updates/s over 8 seconds. Runtime quiet queries/frame still sit around 4,201.75, so this is a real block-execution coverage win, not the runtime-window win yet.
+
+Latest long-run execution profile supplied 2026-05-09 after startup became good enough to stop poking:
+
+- Machine stepping dominates: `GbaMachine::step_into_with_collection` ~93.6%, `execute_arm7tdmi_instruction_budget` ~93.4%, and `run_machine_step_worker` ~70.8%.
+- Runtime-safe active-tail execution is the central runtime shape: `execute_runtime_safe_active_block_tail_loop` ~57.7%, `execute_active_tail_effect_block_run` ~39.3%, and `execute_direct_safe_cursor_span_run` ~30.7%.
+- The current block-like path still pays per-op work: `execute_current_trusted_direct_safe_span_step` ~22.5%, `GbaMachineArm7tdmiDirectSafeExecutableSpanOp::execute_from_trusted_active_block_tail_cursor` ~14.6%, `prove_direct_safe_executable_span_plan_for_trusted_cursor` ~4.8%, `preprove_next_direct_safe_plan_before_effect` ~2.8%, and cursor continuation/consume helpers around 4-7%.
+- Prepared/direct-memory execution is visible but not yet dominant enough: `execute_prepared_static_block_memory_effect_block_entry_run` ~9.5%, `try_execute_prepared_static_thumb_single_register_block_copy_effect_block_entry_run` ~8.5%, direct-safe memory/block-transfer execution around 6%, and register-only active-tail runs around 7%.
+- Runtime-window and boundary work remain material: proven quiet-window service ~9.1%, exact runtime boundary service around 6-7%, generic runtime service/drain around 4-5%, and runtime-window flush/open helpers around 2-4%.
+- PPU/render work is visible around 5-6%, but CPU execution shape is still the higher leverage lane.
+
+2026-05-09 follow-up: commit `5ab08bc2 Carry deeper GBA direct-safe successors` extended transient direct-safe successor carry one step deeper. That is an enabling step, not the destination. The destination is to make such chains prepared-owned metadata/payloads so foreground execution stops rediscovering them.
 
 ## Current Architecture Failure
 
@@ -233,31 +244,26 @@ Completed enough to stop treating as the next plan:
 
 Current order:
 
-1. Build the Squalr-style range-partitioned startup/refinement pipeline from `gba-effect-block-parallel-build-plan.md`.
-2. Make ARM/Thumb fact collection many independent range jobs, not only two broad lanes.
-3. Move prepared register/memory import construction into worker-local buffers.
-4. Merge worker outputs deterministically by `{generation, mode, entry_pc}`.
-5. Rank/dedup imports so larger real payloads beat weaker prefixes, while no-op/stale imports disappear.
-6. Publish/import the merged result once per immutable ROM analysis generation.
-7. Record non-preparable ranges so RAM/code-data-confused regions stop re-entering prep attempts.
-8. Collapse runtime-boundary service around prepared-entry runtime windows.
-9. Add footprint/barrier records to prepared ops before attempting host-parallel execution of guest effects.
-10. Only then broaden to worker-thread execution chunks, SIMD lanes, and larger memcpy/fill scheduling.
+1. Promote hot direct-safe active-tail spans into prepared-owned direct-memory/block-memory payloads so foreground execution enters one PC-keyed prepared entry instead of proving/carrying per-op span state.
+2. Give prepared/direct-safe runs a run-level runtime-window contract: open/prove once, consume many cycles/instructions, and service exact boundaries only when the run actually reaches them.
+3. Cache compact direct-safe plan chains in block/prepared metadata, including invalidation masks and proof-lifetime facts, so successor carry is built data rather than foreground rediscovery.
+4. Make active-tail run selection choose the strongest known executable candidate from metadata instead of probing bulk, direct-safe, register-only, and fallback paths sequentially.
+5. Broaden block-memory entries for hot Thumb/ARM block-transfer shapes when they can execute a memory transfer, account timing once, and advance the cursor once.
+6. Continue startup/refinement range partitioning when build time blocks iteration or first-frame usability, using worker-local buffers and deterministic merge from `gba-effect-block-parallel-build-plan.md`.
+7. Add footprint/barrier records to prepared ops before attempting host-parallel execution of guest effects.
+8. Optimize PPU only after CPU-shape work lands or stalls.
 
 If a refactor does not make one of the four shapes easier to express, do not do it.
 
 ## Near-Term Execution Order
 
-1. Implement range partitioning for ROM startup analysis.
-2. Run range workers with thread-local vectors for instruction facts, block summaries, prepared imports, bulk plans, and rejected ranges.
-3. Add deterministic merge/dedup/ranking for worker outputs.
-4. Reuse the same partition/worker/merge path for seeded refinement publication.
-5. Add build KPIs: range count, worker count, build time, merge time, imported entries, imported payload bytes, and non-preparable ranges.
-6. Use non-preparable range summaries to avoid repeatedly trying to prepare RAM or ambiguous code/data regions.
-7. Re-check Mario & Luigi and Brother Bear/Lion King after range-parallel build to separate boot/build-time wins from runtime wins.
-8. Then attack prepared-entry runtime-window consumption so foreground execution stops paying per-instruction quiet/exact-boundary tax.
-9. Preserve per-op footprints so future executors can choose scalar, `memcpy`, SIMD, or thread-pool parallel regions from the same proof.
-10. Optimize PPU only after CPU-shape work lands or stalls.
+1. Inspect prepared direct-memory/block-memory payload import and machine-side execution limits for the hot active-tail/direct-safe shapes still falling through to span execution.
+2. Add one prepared-owned runtime shape that replaces a repeated direct-safe span with a PC-keyed entry and a single run-step commit.
+3. Thread a runtime-window contract through that prepared-owned shape so it can decline cheaply when the quiet window is too small and consume the window as a run when it fits.
+4. Move direct-safe plan-chain facts from transient span state into block/prepared metadata where the lowering pipeline can publish them.
+5. Consolidate active-tail run selection around one metadata-backed executable candidate choice.
+6. Resume startup/refinement parallel construction only where build time or publication stalls owner-visible iteration.
+7. Preserve per-op footprints so future executors can choose scalar, `memcpy`, SIMD, or thread-pool parallel regions from the same proof.
 
 ## Measurement Rules
 

@@ -9,8 +9,8 @@ use emulation_arm_arm7tdmi::{
 };
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode};
 use emulation_arm_interpreter::{
-    ArmDataProcessingImmediateEffect, ArmDataProcessingRegisterEffect, ArmMultiplyEffect, ArmProgramStatusTransferEffect, ThumbAddressOperationEffect,
-    ThumbDataProcessingEffect, ThumbHighRegisterEffectOperation, ThumbRegisterOperationEffect,
+    ArmDataProcessingImmediateEffect, ArmDataProcessingRegisterEffect, ArmMultiplyEffect, ArmProgramStatusTransferEffect, ArmShiftAmount,
+    ArmShiftedRegisterOperandSpec, ThumbAddressOperationEffect, ThumbDataProcessingEffect, ThumbHighRegisterEffectOperation, ThumbRegisterOperationEffect,
 };
 use emulation_common_effect_graph::{EffectGraphBulkMemoryPlan, EffectGraphMemoryEffectLayout};
 use emulation_gba_cartridge::GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT;
@@ -114,14 +114,20 @@ fn prepared_thumb_direct_memory_opcode_matches_layout(
 }
 
 fn prepared_thumb_direct_memory_opcode_is_static_preparable(opcode_bits: u16) -> bool {
-    let Some(Arm7tdmiThumbLoadStoreOpcode::ImmediateOffset { operation, .. }) = decode_arm7tdmi_thumb_load_store_opcode(opcode_bits) else {
+    let Some(opcode) = decode_arm7tdmi_thumb_load_store_opcode(opcode_bits) else {
         return false;
+    };
+    let operation = match opcode {
+        Arm7tdmiThumbLoadStoreOpcode::ImmediateOffset { operation, .. } | Arm7tdmiThumbLoadStoreOpcode::RegisterOffset { operation, .. } => operation,
+        Arm7tdmiThumbLoadStoreOpcode::LiteralLoad { .. } => return false,
     };
     matches!(
         operation,
         Arm7tdmiThumbLoadStoreOperation::LoadWord
             | Arm7tdmiThumbLoadStoreOperation::LoadByte
             | Arm7tdmiThumbLoadStoreOperation::LoadHalfword
+            | Arm7tdmiThumbLoadStoreOperation::LoadSignedByte
+            | Arm7tdmiThumbLoadStoreOperation::LoadSignedHalfword
             | Arm7tdmiThumbLoadStoreOperation::StoreWord
             | Arm7tdmiThumbLoadStoreOperation::StoreByte
             | Arm7tdmiThumbLoadStoreOperation::StoreHalfword
@@ -153,7 +159,7 @@ fn prepared_arm_direct_memory_opcode_matches_layout(
 }
 
 fn prepared_arm_direct_memory_opcode_is_static_preparable(opcode_bits: u32) -> bool {
-    prepared_arm_direct_memory_opcode_shape(opcode_bits).is_some()
+    prepared_arm_direct_memory_opcode_shape(opcode_bits).is_some() || prepared_arm_register_offset_direct_memory_opcode_is_static_preparable(opcode_bits)
 }
 
 fn prepared_arm_direct_memory_opcode_shape(opcode_bits: u32) -> Option<(usize, usize, Arm7tdmiMemoryAccessWidth, u32, bool)> {
@@ -222,6 +228,91 @@ fn prepared_arm_single_direct_memory_opcode_shape(opcode_bits: u32) -> Option<(u
         }
         _ => None,
     }
+}
+
+fn prepared_arm_register_offset_direct_memory_opcode_is_static_preparable(opcode_bits: u32) -> bool {
+    if opcode_bits >> 28 != 0xE {
+        return false;
+    }
+    if let Some(opcode) = decode_arm7tdmi_arm_single_data_transfer_opcode(opcode_bits) {
+        return match opcode {
+            Arm7tdmiArmSingleDataTransferOpcode::Load {
+                base_register_index,
+                destination_register_index,
+                add_offset: true,
+                pre_index: true,
+                writeback: false,
+                offset: Arm7tdmiArmSingleDataTransferOffset::Register(offset_operand_spec),
+                ..
+            } => {
+                base_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
+                    && destination_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
+                    && arm_register_offset_operand_is_static_preparable(offset_operand_spec)
+            }
+            Arm7tdmiArmSingleDataTransferOpcode::Store {
+                base_register_index,
+                source_register_index,
+                add_offset: true,
+                pre_index: true,
+                writeback: false,
+                offset: Arm7tdmiArmSingleDataTransferOffset::Register(offset_operand_spec),
+                ..
+            } => {
+                base_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
+                    && source_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
+                    && arm_register_offset_operand_is_static_preparable(offset_operand_spec)
+            }
+            _ => false,
+        };
+    }
+    match decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode(opcode_bits) {
+        Some(Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadHalfword {
+            base_register_index,
+            destination_register_index,
+            add_offset: true,
+            pre_index: true,
+            writeback: false,
+            offset: Arm7tdmiArmHalfwordSignedDataTransferOffset::Register(offset_register_index),
+        })
+        | Some(Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadSignedByte {
+            base_register_index,
+            destination_register_index,
+            add_offset: true,
+            pre_index: true,
+            writeback: false,
+            offset: Arm7tdmiArmHalfwordSignedDataTransferOffset::Register(offset_register_index),
+        })
+        | Some(Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadSignedHalfword {
+            base_register_index,
+            destination_register_index,
+            add_offset: true,
+            pre_index: true,
+            writeback: false,
+            offset: Arm7tdmiArmHalfwordSignedDataTransferOffset::Register(offset_register_index),
+        }) => {
+            base_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
+                && destination_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
+                && offset_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
+        }
+        Some(Arm7tdmiArmHalfwordSignedDataTransferOpcode::StoreHalfword {
+            base_register_index,
+            source_register_index,
+            add_offset: true,
+            pre_index: true,
+            writeback: false,
+            offset: Arm7tdmiArmHalfwordSignedDataTransferOffset::Register(offset_register_index),
+        }) => {
+            base_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
+                && source_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
+                && offset_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
+        }
+        _ => false,
+    }
+}
+
+const fn arm_register_offset_operand_is_static_preparable(offset_operand_spec: ArmShiftedRegisterOperandSpec) -> bool {
+    offset_operand_spec.source_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
+        && !matches!(offset_operand_spec.shift_amount, ArmShiftAmount::Register(ARM_PROGRAM_COUNTER_REGISTER_INDEX))
 }
 
 const fn direct_memory_effect_layout_is_static_preparable(memory_effect_layout: EffectGraphMemoryEffectLayout) -> bool {

@@ -1,0 +1,42 @@
+Session: 2026-05-09 22:42:46
+
+Goal:
+- Refresh the execution-block planning docs after the latest long-run profile.
+- Start working through the high-value CPU execution-block tasks without over-indexing on more profiling.
+
+Context read:
+- `README.md`
+- `docs/architecture/dependency-rules.md`
+- Recent session logs:
+  - `session_logs/2026-05-09-22-23-21.txt.txt`
+  - `session_logs/2026-05-09-21-28-09.txt.txt`
+
+Docs updated:
+- `docs/architecture/plans/gba-performance-next-architecture-wins.md`
+  - Reframed the plan around runtime active-tail/direct-safe execution instead of startup boot time.
+  - Recorded the latest profile signal: active-tail span execution, direct-safe cursor proof/consume, and runtime-window/boundary service are the current high-leverage costs.
+  - Updated near-term task order toward prepared-owned direct-memory/block-memory payloads, run-level runtime-window contracts, metadata-backed direct-safe plan chains, and stronger active-tail candidate selection.
+- `docs/architecture/gba-effect-execution-architecture.md`
+  - Added the current runtime-priority target shape: PC-keyed prepared entry, one guard/runtime-window decision, many effects, one run-step commit.
+  - Redirected next work away from startup parallelism as a gate and toward lowering hot transient direct-safe spans into prepared-owned payloads.
+
+Code changed:
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_block_store.rs`
+  - Extended prepared direct-memory import classification to accept Thumb register-offset load/store shapes, including signed register-offset loads.
+  - Extended ARM static-preparable detection for conservative register-offset single-data-transfer and halfword/signed-transfer shapes.
+  - Kept post-index/writeback and PC-dependent offset shapes out of the prepared path.
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_prepared_direct_memory_backend.rs`
+  - Added prepared executor support for dynamic register offsets in prepared direct-memory payloads.
+  - Supports ARM shifted-register offsets for single-data transfers and simple register offsets for halfword/signed transfers.
+  - Supports Thumb register-offset load/store execution, including signed-byte/signed-halfword load value transforms.
+  - Preserves existing fallback behavior for unsupported literal, writeback, post-index, PC-dependent, and unaligned cases.
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_block_store_tests.rs`
+  - Added classifier coverage for newly accepted ARM/Thumb register-offset direct-memory shapes.
+
+Verification:
+- `cargo test -p emulation-gba-machine prepared_direct_memory_accepts_register_offset_load_store_shapes`
+- `cargo test --workspace`
+
+Result:
+- Workspace tests passed.
+- This is the first slice of the "promote hot direct-safe active-tail spans into prepared-owned payloads" task: more direct-safe register-offset memory instructions can now become prepared direct-memory entries instead of staying in transient direct-safe span execution.
