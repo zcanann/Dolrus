@@ -1262,6 +1262,7 @@ fn memory_plan_kinds_preclassify_load_shapes_without_allocating_side_plans() {
 
 #[test]
 fn prepared_direct_memory_accepts_register_offset_load_store_shapes() {
+    assert!(super::prepared_thumb_direct_memory_opcode_is_static_preparable(0x4901));
     assert!(super::prepared_thumb_direct_memory_opcode_is_static_preparable(0x58D1));
     assert!(super::prepared_thumb_direct_memory_opcode_is_static_preparable(0x50D1));
     assert!(super::prepared_thumb_direct_memory_opcode_is_static_preparable(0x5ED1));

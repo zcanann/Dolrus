@@ -352,14 +352,16 @@ pub(super) struct GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload {
     op_count: u16,
     memory_op_mask: u64,
     register_op_start_offset: u16,
+    requires_opcode_direct_execution: bool,
     register_ops: GbaMachineArm7tdmiPreparedRegisterEffectPayload,
 }
 
 impl GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload {
-    pub(super) fn new(
+    pub(super) fn new_with_opcode_direct_requirement(
         op_count: u16,
         memory_op_mask: u64,
         register_ops: GbaMachineArm7tdmiPreparedRegisterEffectPayload,
+        requires_opcode_direct_execution: bool,
     ) -> Self {
         let valid_op_mask = if op_count >= u64::BITS as u16 { u64::MAX } else { (1u64 << op_count) - 1 };
         let memory_op_count = memory_op_mask.count_ones() as u16;
@@ -370,6 +372,7 @@ impl GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload {
             op_count,
             memory_op_mask,
             register_op_start_offset: 0,
+            requires_opcode_direct_execution,
             register_ops,
         }
     }
@@ -395,6 +398,10 @@ impl GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload {
 
     pub(super) const fn register_op_start_offset(self) -> u16 {
         self.register_op_start_offset
+    }
+
+    pub(super) const fn requires_opcode_direct_execution(self) -> bool {
+        self.requires_opcode_direct_execution
     }
 
     pub(super) const fn register_ops(self) -> GbaMachineArm7tdmiPreparedRegisterEffectPayload {
@@ -1610,7 +1617,12 @@ mod tests {
 
     #[test]
     fn prepared_direct_memory_payload_accepts_full_mask_width_memory_runs() {
-        let payload = GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::new(64, u64::MAX, GbaMachineArm7tdmiPreparedRegisterEffectPayload::default());
+        let payload = GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::new_with_opcode_direct_requirement(
+            64,
+            u64::MAX,
+            GbaMachineArm7tdmiPreparedRegisterEffectPayload::default(),
+            false,
+        );
 
         assert_eq!(payload.op_count(), 64);
         assert_eq!(payload.memory_op_count(), 64);
@@ -1750,7 +1762,12 @@ mod tests {
                 immediate_offset: 4,
             }),
         ]);
-        let direct_memory_payload = GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::new(1, 1, GbaMachineArm7tdmiPreparedRegisterEffectPayload::default());
+        let direct_memory_payload = GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::new_with_opcode_direct_requirement(
+            1,
+            1,
+            GbaMachineArm7tdmiPreparedRegisterEffectPayload::default(),
+            false,
+        );
         let memory_layout = EffectGraphMemoryEffectLayout::fill(1, 2, 4, 2, 0);
 
         table.record_static_prepared_register_effect_payload(0x0800_0008, ArmExecutionMode::Thumb, register_payload);

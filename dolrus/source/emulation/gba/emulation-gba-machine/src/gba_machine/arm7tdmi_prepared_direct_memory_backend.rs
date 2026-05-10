@@ -25,6 +25,8 @@ use super::arm7tdmi_timing::{
 };
 use crate::gba_machine_arm7tdmi_performance_counters::GbaMachineArm7tdmiPreparedEffectBlockEntryClass;
 
+const THUMB_LITERAL_LOAD_BASE_ADDRESS_MASK: u32 = 0xFFFF_FFFC;
+
 const fn prepared_direct_memory_load_surface_is_runtime_quiet(load_surface: GbaMemoryMapDirectSafeLoadSurface) -> bool {
     !matches!(
         load_surface,
@@ -56,6 +58,7 @@ enum PreparedDirectMemoryAddressOffset {
     Immediate(u32),
     ArmRegister(ArmShiftedRegisterOperandSpec),
     Register(usize),
+    ThumbLiteral(u32),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -293,7 +296,9 @@ impl GbaMachine {
         direct_memory_payload: GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload,
         exit_contract: EffectGraphPreparedExitContract,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
-        if direct_memory_payload.op_count() != 0 && (!memory_effect_layout.is_known() || direct_memory_payload.memory_op_count() != 1) {
+        if direct_memory_payload.op_count() != 0
+            && (direct_memory_payload.requires_opcode_direct_execution() || !memory_effect_layout.is_known() || direct_memory_payload.memory_op_count() != 1)
+        {
             return self.try_execute_prepared_static_opcode_direct_memory_effect_block_entry_run(run_contract, direct_memory_payload, exit_contract);
         }
         if self.execution_diagnostics_enabled()
@@ -842,7 +847,16 @@ impl GbaMachine {
                                     operation,
                                     PreparedDirectMemoryLoadTransform::ThumbRegisterOffset,
                                 ),
-                                Arm7tdmiThumbLoadStoreOpcode::LiteralLoad { .. } => return Ok(None),
+                                Arm7tdmiThumbLoadStoreOpcode::LiteralLoad {
+                                    destination_register_index,
+                                    immediate_offset,
+                                } => (
+                                    ARM_PROGRAM_COUNTER_REGISTER_INDEX,
+                                    destination_register_index,
+                                    PreparedDirectMemoryAddressOffset::ThumbLiteral(immediate_offset),
+                                    Arm7tdmiThumbLoadStoreOperation::LoadWord,
+                                    PreparedDirectMemoryLoadTransform::None,
+                                ),
                             };
                             let (access_width, is_read_effect) = match operation {
                                 Arm7tdmiThumbLoadStoreOperation::LoadByte => (Arm7tdmiMemoryAccessWidth::Byte, true),
@@ -864,13 +878,19 @@ impl GbaMachine {
                             )
                         }
                     };
-                let base_address = working_register_file.read_register(base_register_index)?;
+                let base_address = match address_offset {
+                    PreparedDirectMemoryAddressOffset::ThumbLiteral(_) => {
+                        working_register_file.read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)? & THUMB_LITERAL_LOAD_BASE_ADDRESS_MASK
+                    }
+                    _ => working_register_file.read_register(base_register_index)?,
+                };
                 let offset_value = match address_offset {
                     PreparedDirectMemoryAddressOffset::Immediate(immediate_offset) => immediate_offset,
                     PreparedDirectMemoryAddressOffset::ArmRegister(offset_operand_spec) => {
                         evaluate_arm_shifted_register_operand(&working_register_file, offset_operand_spec)?.value
                     }
                     PreparedDirectMemoryAddressOffset::Register(offset_register_index) => working_register_file.read_register(offset_register_index)?,
+                    PreparedDirectMemoryAddressOffset::ThumbLiteral(immediate_offset) => immediate_offset,
                 };
                 let data_address = base_address.wrapping_add(offset_value);
                 if data_address != access_width.aligned_address(data_address) {

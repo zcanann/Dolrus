@@ -73,6 +73,7 @@ Useful infrastructure already exists:
 - GBA-owned prepared register payload storage for the first executable small Thumb address/data-processing op tapes.
 - PC-keyed static prepared block-memory/dense-memory entries.
 - Prepared backend modules for direct memory, dense/bulk memory, and several ARM/Thumb block transfer shapes.
+- Prepared direct-memory payloads distinguish layout-executable memory ops from opcode-direct memory ops, so PC-relative, register-offset, and signed-load semantics do not get flattened into unsafe base-plus-immediate layout execution.
 - Prepared payload/relevance metrics in `app-headless gba-boot-smoke --step-collection performance-counters`.
 - Runtime quiet-window proof plumbing.
 - Shared ROM block/decode caches.
@@ -207,7 +208,7 @@ Backend priority:
 4. `RuntimeBoundaryStop`: explicit stop/service point for DMA, IRQ, PPU/APU/timer/serial/low-power boundaries.
 5. `InterpreterFallback`: exact original behavior for unsupported or eventful blocks.
 
-The legacy prepared direct-memory fallback still calls old cached/direct-safe helpers. The newer layout-aware direct-memory path and dense/block backends now live outside the ARM7TDMI execution monolith, and prepared direct-memory entries can also carry a small Thumb register prefix into a final direct-safe memory op. That first composed slice is deliberately narrow: it proves the executor shape for `register prefix -> direct-safe memory op -> static exit` without asking the old decoded-instruction loop to replay the block.
+The legacy prepared direct-memory fallback still calls old cached/direct-safe helpers. The newer layout-aware direct-memory path and dense/block backends now live outside the ARM7TDMI execution monolith, and prepared direct-memory entries can carry compact register ops plus multiple direct memory ops. Payloads now mark when a memory op must use opcode semantics instead of the aggregate layout executor; this is the route for Thumb literal loads and other shapes where PC alignment, register offsets, or signed-load transforms matter. The useful direction remains whole prepared-owned runs with static exits, not one-off foreground probes.
 
 ## Escape-Hell Contracts
 

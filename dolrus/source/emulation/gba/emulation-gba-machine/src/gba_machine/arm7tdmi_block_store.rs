@@ -119,7 +119,7 @@ fn prepared_thumb_direct_memory_opcode_is_static_preparable(opcode_bits: u16) ->
     };
     let operation = match opcode {
         Arm7tdmiThumbLoadStoreOpcode::ImmediateOffset { operation, .. } | Arm7tdmiThumbLoadStoreOpcode::RegisterOffset { operation, .. } => operation,
-        Arm7tdmiThumbLoadStoreOpcode::LiteralLoad { .. } => return false,
+        Arm7tdmiThumbLoadStoreOpcode::LiteralLoad { .. } => return true,
     };
     matches!(
         operation,
@@ -132,6 +132,17 @@ fn prepared_thumb_direct_memory_opcode_is_static_preparable(opcode_bits: u16) ->
             | Arm7tdmiThumbLoadStoreOperation::StoreByte
             | Arm7tdmiThumbLoadStoreOperation::StoreHalfword
     )
+}
+
+fn prepared_thumb_direct_memory_opcode_requires_opcode_direct_execution(opcode_bits: u16) -> bool {
+    match decode_arm7tdmi_thumb_load_store_opcode(opcode_bits) {
+        Some(Arm7tdmiThumbLoadStoreOpcode::LiteralLoad { .. }) | Some(Arm7tdmiThumbLoadStoreOpcode::RegisterOffset { .. }) => true,
+        Some(Arm7tdmiThumbLoadStoreOpcode::ImmediateOffset { operation, .. }) => matches!(
+            operation,
+            Arm7tdmiThumbLoadStoreOperation::LoadSignedByte | Arm7tdmiThumbLoadStoreOperation::LoadSignedHalfword
+        ),
+        None => false,
+    }
 }
 
 fn prepared_arm_direct_memory_opcode_matches_layout(
@@ -159,7 +170,32 @@ fn prepared_arm_direct_memory_opcode_matches_layout(
 }
 
 fn prepared_arm_direct_memory_opcode_is_static_preparable(opcode_bits: u32) -> bool {
-    prepared_arm_direct_memory_opcode_shape(opcode_bits).is_some() || prepared_arm_register_offset_direct_memory_opcode_is_static_preparable(opcode_bits)
+    prepared_arm_direct_memory_opcode_shape(opcode_bits).is_some() || prepared_arm_direct_memory_opcode_requires_opcode_direct_execution(opcode_bits)
+}
+
+fn prepared_arm_direct_memory_opcode_requires_opcode_direct_execution(opcode_bits: u32) -> bool {
+    if prepared_arm_register_offset_direct_memory_opcode_is_static_preparable(opcode_bits) {
+        return true;
+    }
+    matches!(
+        decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode(opcode_bits),
+        Some(Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadSignedByte {
+            base_register_index,
+            destination_register_index,
+            add_offset: true,
+            pre_index: true,
+            writeback: false,
+            offset: Arm7tdmiArmHalfwordSignedDataTransferOffset::Immediate(_),
+        }) | Some(Arm7tdmiArmHalfwordSignedDataTransferOpcode::LoadSignedHalfword {
+            base_register_index,
+            destination_register_index,
+            add_offset: true,
+            pre_index: true,
+            writeback: false,
+            offset: Arm7tdmiArmHalfwordSignedDataTransferOffset::Immediate(_),
+        }) if base_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
+            && destination_register_index != ARM_PROGRAM_COUNTER_REGISTER_INDEX
+    )
 }
 
 fn prepared_arm_direct_memory_opcode_shape(opcode_bits: u32) -> Option<(usize, usize, Arm7tdmiMemoryAccessWidth, u32, bool)> {
@@ -3021,6 +3057,7 @@ impl GbaMachine {
             return GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default();
         }
         let mut memory_op_mask = 0u64;
+        let mut requires_opcode_direct_execution = false;
         let mut register_ops = [GbaMachineArm7tdmiPreparedRegisterEffectOp::None; GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT];
         let mut register_op_count = 0usize;
         for op_offset in 0..usize::from(entry_import.op_count()) {
@@ -3036,9 +3073,18 @@ impl GbaMachine {
                         return GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default();
                     };
                     if memory_effect_layout_is_static_preparable {
-                        prepared_arm_direct_memory_opcode_matches_layout(opcode_bits, memory_effect_layout)
+                        if prepared_arm_direct_memory_opcode_matches_layout(opcode_bits, memory_effect_layout) {
+                            true
+                        } else if prepared_arm_direct_memory_opcode_requires_opcode_direct_execution(opcode_bits) {
+                            requires_opcode_direct_execution = true;
+                            true
+                        } else {
+                            false
+                        }
                     } else {
-                        prepared_arm_direct_memory_opcode_is_static_preparable(opcode_bits)
+                        let is_static_preparable = prepared_arm_direct_memory_opcode_is_static_preparable(opcode_bits);
+                        requires_opcode_direct_execution |= is_static_preparable;
+                        is_static_preparable
                     }
                 }
                 ArmExecutionMode::Thumb => {
@@ -3050,9 +3096,18 @@ impl GbaMachine {
                     };
                     let opcode_bits = opcode_bits as u16;
                     if memory_effect_layout_is_static_preparable {
-                        prepared_thumb_direct_memory_opcode_matches_layout(opcode_bits, memory_effect_layout)
+                        if prepared_thumb_direct_memory_opcode_matches_layout(opcode_bits, memory_effect_layout) {
+                            true
+                        } else if prepared_thumb_direct_memory_opcode_requires_opcode_direct_execution(opcode_bits) {
+                            requires_opcode_direct_execution = true;
+                            true
+                        } else {
+                            false
+                        }
                     } else {
-                        prepared_thumb_direct_memory_opcode_is_static_preparable(opcode_bits)
+                        let is_static_preparable = prepared_thumb_direct_memory_opcode_is_static_preparable(opcode_bits);
+                        requires_opcode_direct_execution |= is_static_preparable;
+                        is_static_preparable
                     }
                 }
             };
@@ -3100,7 +3155,12 @@ impl GbaMachine {
             return GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default();
         }
         let register_ops = GbaMachineArm7tdmiPreparedRegisterEffectPayload::from_ops(&register_ops[..register_op_count]);
-        GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::new(entry_import.op_count(), memory_op_mask, register_ops)
+        GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::new_with_opcode_direct_requirement(
+            entry_import.op_count(),
+            memory_op_mask,
+            register_ops,
+            requires_opcode_direct_execution,
+        )
     }
 
     fn prepared_direct_memory_layout_entry_can_execute(

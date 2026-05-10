@@ -1,0 +1,20 @@
+Session: 2026-05-09 22:55:07
+
+Goal:
+- Continue the GBA execution-block performance lane from the latest profile, focusing on prepared-owned execution rather than more profiling.
+
+Changes:
+- Added an opcode-direct requirement bit to prepared direct-memory payloads.
+- Updated direct-memory import validation so plain immediate load/store shapes can still use the tiny aggregate-layout executor, while PC-relative, register-offset, and signed-load semantics are routed to the opcode-aware prepared backend.
+- Added prepared opcode-direct execution for Thumb literal loads (`LDR Rd, [PC, #imm]`), including Thumb PC alignment semantics.
+- Extended direct-memory static-preparable classification to admit Thumb literal loads and immediate signed ARM halfword/signed loads through the opcode-direct route.
+- Added focused tests for Thumb literal prepared direct-memory execution and for the newly admitted literal-load classifier shape.
+- Updated the active GBA performance plan and durable GBA effect-execution architecture docs with the opcode-direct payload distinction.
+
+Verification:
+- `cargo test -p emulation-gba-machine prepared_direct_memory`
+- `cargo test --workspace`
+
+Notes:
+- No new smoke capture was taken; this is a narrow prepared-coverage and correctness-guardrail step.
+- The next high-value direction remains larger prepared-owned runs and runtime-window consumption, not foreground side probes.
