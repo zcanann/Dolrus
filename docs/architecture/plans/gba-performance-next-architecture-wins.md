@@ -112,6 +112,8 @@ Current implementation note: prepared direct-memory payloads can now explicitly 
 
 2026-05-10 continuation: the same prepared opcode-direct writeback coverage now includes ARM halfword/signed transfer forms with conservative non-PC register requirements. Prepared direct-memory payloads can execute pre-index writeback halfword loads and post-index/register-offset halfword stores while preserving base writeback order. This rounds out the nearby ARM memory-transfer semantics that were already understood by the direct-safe plan path but not yet owned by prepared entries.
 
+2026-05-10 continuation: prepared opcode-direct direct-memory stores now preserve the ARM `r15` source-register store value rule for word and halfword stores. Conservative non-PC-base `STR r15, ...` and `STRH r15, ...` shapes can stay prepared-owned instead of falling back to the direct-safe/interpreter path solely to materialize the PC+4 store value.
+
 ## Current Architecture Failure
 
 The current implementation is not yet the architecture described here. It still spends foreground time in an old execution shape:

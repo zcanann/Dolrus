@@ -1,0 +1,17 @@
+Session: 2026-05-10 09:45:02
+
+Goal
+- Continue moving ARM memory-transfer behavior into prepared executable direct-memory blocks.
+
+Changes
+- Admitted conservative ARM word and halfword store shapes with `r15` as the source register into prepared opcode-direct direct-memory payloads.
+- Reused the existing ARM direct-safe PC store-value rule inside the prepared direct-memory backend so prepared `STR r15, ...` and `STRH r15, ...` store the same PC+4 value as the direct-safe path.
+- Added focused prepared direct-memory coverage for a two-op ARM block that stores `r15` as both a word and a halfword without an aggregate layout.
+- Updated the active GBA performance plan with the checkpoint.
+
+Verification
+- `cargo test -p emulation-gba-machine prepared_direct_memory`
+- `cargo test --workspace`
+
+Notes
+- This is a coverage/enabling step, not a fresh performance claim. It removes another direct-safe-only ARM memory-transfer edge so prepared effect blocks own more already-understood behavior.
