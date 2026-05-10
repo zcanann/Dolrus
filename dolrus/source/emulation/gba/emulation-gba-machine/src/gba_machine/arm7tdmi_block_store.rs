@@ -3440,11 +3440,66 @@ impl GbaMachine {
             );
             self.arm7tdmi_block_store
                 .record_cached_block_preproved_memory_tail_direct_safe_run_op_counts(block_handle);
+            self.import_static_prepared_direct_memory_entries_from_cached_block_preproved_memory_tails(block_handle);
             direct_safe_memory_plan_run_op_count
         } else {
             self.arm7tdmi_block_store
                 .cached_block_direct_safe_memory_plan_run_op_count(block_handle, instruction_address)
                 .unwrap_or_default()
+        }
+    }
+
+    fn import_static_prepared_direct_memory_entries_from_cached_block_preproved_memory_tails(
+        &mut self,
+        block_handle: ArenaHandle,
+    ) {
+        if !self.arm7tdmi_block_store.headers.is_valid_handle(block_handle) {
+            return;
+        }
+
+        let header = *self.arm7tdmi_block_store.headers.get(block_handle);
+        if header.op_count == 0
+            || !self
+                .arm7tdmi_block_store
+                .execution_region_proof_is_current(header.execution_region_proof)
+        {
+            return;
+        }
+
+        let Ok(first_op_index) = usize::try_from(header.first_op_index) else {
+            return;
+        };
+        let Some(end_op_index) = first_op_index.checked_add(usize::from(header.op_count)) else {
+            return;
+        };
+        let mut tail_imports = Vec::new();
+        for block_op_index in first_op_index..end_op_index {
+            let Some(direct_safe_memory_plan_run_op_count) = self
+                .arm7tdmi_block_store
+                .ops
+                .preproved_memory_tail_direct_safe_run_op_count(block_op_index)
+            else {
+                return;
+            };
+            if direct_safe_memory_plan_run_op_count == 0 {
+                continue;
+            }
+            let Some(instruction_address) = self
+                .arm7tdmi_block_store
+                .ops
+                .instruction_address(block_op_index)
+            else {
+                return;
+            };
+            tail_imports.push((instruction_address, direct_safe_memory_plan_run_op_count));
+        }
+
+        for (instruction_address, direct_safe_memory_plan_run_op_count) in tail_imports {
+            self.import_static_prepared_direct_memory_entry_from_warmup_candidate(
+                instruction_address,
+                header.execution_mode,
+                direct_safe_memory_plan_run_op_count,
+            );
         }
     }
 

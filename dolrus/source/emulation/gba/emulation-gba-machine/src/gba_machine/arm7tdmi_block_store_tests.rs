@@ -520,6 +520,15 @@ fn preproved_memory_tail_warmup_reports_entry_direct_safe_memory_run_count() {
             .direct_memory_plan(),
         GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(1)
     );
+    let prepared_tail_entry = machine.prepared_memory_entry_for_execution_address(0x0800_0002, ArmExecutionMode::Thumb);
+    assert_eq!(prepared_tail_entry.kind(), GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory);
+    assert_eq!(prepared_tail_entry.op_count(), 1);
+    assert_eq!(
+        machine
+            .prepared_direct_memory_effect_payload_for_execution_address(0x0800_0002, ArmExecutionMode::Thumb)
+            .op_count(),
+        1
+    );
     assert_eq!(
         machine
             .arm7tdmi_block_store

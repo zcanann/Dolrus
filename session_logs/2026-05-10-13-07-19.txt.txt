@@ -1,0 +1,17 @@
+Session focus:
+- Continued moving direct-safe memory-tail execution out of active-tail fallback and into PC-keyed prepared direct-memory entries.
+
+Changes:
+- Warmup now imports prepared direct-memory entries for every preproved memory-tail PC in the warmed cached block, not only the original candidate entry PC.
+- The import remains payload-gated through the existing static prepared direct-memory builder, so unsupported tails still decline instead of recording fake prepared work.
+- Extended regression coverage so a warmed two-op Thumb memory tail records a prepared direct-memory entry/payload for the second instruction tail as well as for the original entry.
+
+Validation:
+- cargo fmt --all --check
+- cargo test -p emulation-gba-machine preproved_memory_tail_warmup_reports_entry_direct_safe_memory_run_count
+- cargo test -p emulation-gba-machine step_uses_prepared_direct_memory_imported_from_direct_safe_warmup
+- cargo test --workspace
+
+Next useful work:
+- Continue broadening prepared ownership for direct-safe/block-memory tails created from static analysis and shared ROM metadata.
+- Start reducing runtime-window tax under these prepared entries once coverage is high enough that it moves old-path/runtime-boundary KPIs.
