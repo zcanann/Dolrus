@@ -1,0 +1,39 @@
+Session: 2026-05-10 16:15:54
+
+Goal
+- Continue the executable ARM effect-block path toward the 10x architecture by moving recurring scalar IO stores into executable safe-IO effects.
+
+Context
+- Continued after checkpoint 5f743c03, which suppressed deterministic unsupported prepared entries after their first runtime reject.
+- The next smoke target was the remaining direct-safe miss bucket, especially Thumb load/store IO stores.
+
+What changed
+- Added timer halfword and timer word store recognition to the safe IO Thumb store path.
+- Timer stores now remain executable effects, but they require a runtime flush after the store so timer deadlines and IRQ state are re-evaluated immediately.
+- Updated runtime proof classification so Thumb timer stores can carry the safe-IO runtime proof instead of staying on the generic scalar path.
+- Added focused tests for Thumb timer halfword and word stores carrying safe-IO runtime proofs while remaining non-prebatchable and non-DMA-quiet.
+
+Verification
+- cargo fmt --all
+- cargo test -p emulation-gba-machine thumb_timer
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+- cargo fmt --all --check
+
+Smoke
+- Ran four-GBA Mario & Luigi idle smoke with performance counters:
+  - captures/gba-boot-smoke-mario-luigi-four-gba-timer-safe-io-2026-05-10.json
+- Compared against the immediately previous fast-reject prepared smoke:
+  - old path instructions/frame: 5499.30 -> 5126.44
+  - direct-safe instructions/frame: 3765.95 -> 3520.40
+  - runtime quiet queries/frame: 2346.56 -> 2164.68
+  - direct-safe memory-plan missing fallbacks: 164 -> 133
+  - direct-safe instruction count: 86617 -> 88010
+  - generic cached dispatch instruction count: 293 -> 290
+  - direct-safe store fences: timer_deadline 27 -> 0
+  - remaining store fences: audio_replay_deadline 83, dma_post_instruction 6, non_io 6, input_register 2, other_io 2
+
+Notes
+- This removes the timer store fence bucket cleanly without pretending timer MMIO is ordinary direct-safe memory.
+- The remaining high-value direct-safe miss bucket is now audio MMIO store replay/deadline handling, especially Thumb immediate store word/halfword to SOUNDCNT/SOUNDBIAS/Sound FIFO-adjacent registers.
+- For the next pass, the likely useful shape is a safe-IO audio store effect that records the audio MMIO replay data and forces the existing audio replay/runtime fence instead of falling back to scalar execution.

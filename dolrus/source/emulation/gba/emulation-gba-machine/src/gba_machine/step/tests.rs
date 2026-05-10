@@ -14,7 +14,7 @@ use emulation_gba_io::{
     GBA_IO_REGISTER_DMA1CNT_HI_OFFSET, GBA_IO_REGISTER_DMA3CNT_HI_OFFSET, GBA_IO_REGISTER_DMA3CNT_LO_OFFSET, GBA_IO_REGISTER_DMA3DAD_LO_OFFSET,
     GBA_IO_REGISTER_DMA3SAD_LO_OFFSET, GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IME_OFFSET, GBA_IO_REGISTER_KEYINPUT_OFFSET,
     GBA_IO_REGISTER_SOUND1CNT_HI_OFFSET, GBA_IO_REGISTER_SOUND1CNT_X_OFFSET, GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET, GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET,
-    GBA_IO_REGISTER_SOUNDCNT_X_OFFSET, GBA_IO_REGISTER_TM0CNT_LO_OFFSET, GBA_IO_REGISTER_WAITCNT_OFFSET,
+    GBA_IO_REGISTER_SOUNDCNT_X_OFFSET, GBA_IO_REGISTER_TM0CNT_HI_OFFSET, GBA_IO_REGISTER_TM0CNT_LO_OFFSET, GBA_IO_REGISTER_WAITCNT_OFFSET,
 };
 use emulation_gba_serial::{GbaSerialStepOutcome, GbaSerialTransferRequest};
 use emulation_gba_timers::GbaTimerId;
@@ -3755,6 +3755,58 @@ fn unaligned_thumb_waitcnt_store_sources_can_carry_runtime_proofs_without_batchi
     let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::Standard;
 
     assert!(instruction_source_can_carry_runtime_quiet_window_with_safe_io_store(&machine, instruction_source, cached_decoded_instruction).unwrap());
+}
+
+#[test]
+fn thumb_timer_halfword_store_sources_can_carry_runtime_proofs_with_timer_fence() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_1000;
+    let timer_control_address = GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_TM0CNT_HI_OFFSET);
+    let thumb_halfword_store = 0x8001;
+    write_halfword(&mut machine, instruction_address, thumb_halfword_store);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, instruction_address);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, timer_control_address)?;
+            register_file.write_register(1, 0x00C0)
+        })
+        .unwrap();
+
+    let cached_decoded_instruction = machine
+        .peek_cached_arm7tdmi_decoded_instruction_for_current_execution()
+        .unwrap();
+    let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::Standard;
+
+    assert!(!instruction_source_can_carry_runtime_quiet_window_with_direct_safe_store(&machine, instruction_source, cached_decoded_instruction).unwrap());
+    assert!(instruction_source_can_carry_runtime_quiet_window_with_safe_io_store(&machine, instruction_source, cached_decoded_instruction).unwrap());
+    assert!(!instruction_source_is_runtime_prebatchable(instruction_source, cached_decoded_instruction));
+    assert!(!instruction_source_is_dma_quiet(instruction_source, cached_decoded_instruction));
+}
+
+#[test]
+fn thumb_timer_word_store_sources_can_carry_runtime_proofs_with_timer_fence() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_1000;
+    let timer_reload_address = GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_TM0CNT_LO_OFFSET);
+    let thumb_word_store = 0x6001;
+    write_halfword(&mut machine, instruction_address, thumb_word_store);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, instruction_address);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, timer_reload_address)?;
+            register_file.write_register(1, 0x00C0_FFFE)
+        })
+        .unwrap();
+
+    let cached_decoded_instruction = machine
+        .peek_cached_arm7tdmi_decoded_instruction_for_current_execution()
+        .unwrap();
+    let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::Standard;
+
+    assert!(!instruction_source_can_carry_runtime_quiet_window_with_direct_safe_store(&machine, instruction_source, cached_decoded_instruction).unwrap());
+    assert!(instruction_source_can_carry_runtime_quiet_window_with_safe_io_store(&machine, instruction_source, cached_decoded_instruction).unwrap());
+    assert!(!instruction_source_is_runtime_prebatchable(instruction_source, cached_decoded_instruction));
+    assert!(!instruction_source_is_dma_quiet(instruction_source, cached_decoded_instruction));
 }
 
 #[test]

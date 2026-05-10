@@ -51,6 +51,24 @@ pub(super) const fn waitcnt_halfword_store_can_execute_in_active_tail(store_addr
     store_address == GBA_IO_REGISTER_WAITCNT_ADDRESS
 }
 
+pub(super) fn timer_halfword_store_can_execute_in_active_tail(store_address: u32) -> bool {
+    matches!(machine_owned_mmio_halfword_kind(store_address), Some(GbaMachineOwnedMmioHalfwordKind::Timer))
+}
+
+pub(super) fn timer_word_store_can_execute_in_active_tail(store_address: u32) -> bool {
+    let Some(upper_halfword_address) = store_address.checked_add(Arm7tdmiMemoryAccessWidth::Halfword.byte_count()) else {
+        return false;
+    };
+
+    matches!(
+        (
+            machine_owned_mmio_halfword_kind(store_address),
+            machine_owned_mmio_halfword_kind(upper_halfword_address),
+        ),
+        (Some(GbaMachineOwnedMmioHalfwordKind::Timer), Some(GbaMachineOwnedMmioHalfwordKind::Timer))
+    )
+}
+
 pub(super) fn ppu_halfword_store_can_execute_in_active_tail(store_address: u32) -> bool {
     matches!(machine_owned_mmio_halfword_kind(store_address), Some(GbaMachineOwnedMmioHalfwordKind::Ppu))
 }
@@ -78,11 +96,14 @@ pub(super) fn safe_io_thumb_store_requires_runtime_flush_after_store(
     match access_width {
         Arm7tdmiMemoryAccessWidth::Halfword => {
             waitcnt_halfword_store_can_execute_in_active_tail(store_address)
+                || timer_halfword_store_can_execute_in_active_tail(store_address)
                 || ppu_halfword_store_can_execute_in_active_tail(store_address)
                 || dma_halfword_store_requires_runtime_flush_after_store(store_address, stored_value as u16)
         }
         Arm7tdmiMemoryAccessWidth::Word => {
-            ppu_word_store_can_execute_in_active_tail(store_address) || dma_word_store_requires_runtime_flush_after_store(store_address, stored_value)
+            timer_word_store_can_execute_in_active_tail(store_address)
+                || ppu_word_store_can_execute_in_active_tail(store_address)
+                || dma_word_store_requires_runtime_flush_after_store(store_address, stored_value)
         }
         Arm7tdmiMemoryAccessWidth::Byte => false,
     }
@@ -752,10 +773,16 @@ impl GbaMachine {
                 if waitcnt_halfword_store_can_execute_in_active_tail(store_address) {
                     return Ok(true);
                 }
+                if timer_halfword_store_can_execute_in_active_tail(store_address) {
+                    return Ok(true);
+                }
 
                 self.dma_halfword_store_can_execute_in_active_tail(store_address, stored_halfword)
             }
             Arm7tdmiMemoryAccessWidth::Word => {
+                if timer_word_store_can_execute_in_active_tail(store_address) {
+                    return Ok(true);
+                }
                 if ppu_word_store_can_execute_in_active_tail(store_address) {
                     return Ok(true);
                 }
