@@ -267,6 +267,14 @@ impl EffectGraphSummaryRecord {
     pub const fn dependency_range(self) -> EffectGraphDependencyRange {
         self.dependency_range
     }
+
+    pub const fn with_dependency_range(
+        mut self,
+        dependency_range: EffectGraphDependencyRange,
+    ) -> Self {
+        self.dependency_range = dependency_range;
+        self
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

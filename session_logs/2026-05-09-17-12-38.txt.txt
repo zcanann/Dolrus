@@ -1,0 +1,23 @@
+Session: parallelize startup summary bundle construction
+
+Focus:
+- Continue moving GBA startup/refinement preparation toward Squalr-style range workers with local outputs and deterministic merge.
+
+Changes:
+- Added a tiny EffectGraphSummaryRecord::with_dependency_range helper so worker-local dependency ranges can be offset during merge without rebuilding summary records by hand.
+- Added RuntimeGbaEffectGraphSummaryBuildOutput for worker-local summary/dependency vectors.
+- Startup summary-bundle construction now splits large block lists into fixed block chunks, builds local summaries/dependencies with rayon workers, then merges in chunk order.
+- The existing EffectGraphSummaryBundle::new path still owns final lookup records, executable spans, and executable effect-block records, so publication shape remains centralized and deterministic.
+- Added a forced parallel-vs-serial regression that builds enough seeded Thumb blocks to cross the chunk threshold and asserts the parallel bundle exactly matches the serial bundle.
+
+Validation:
+- cargo test -p runtime-gba-session parallel_summary_bundle_build_matches_serial_bundle_build -- --nocapture
+- cargo test -p runtime-gba-session startup_analysis -- --nocapture
+- cargo test -p emulation-common-effect-graph
+- cargo test --workspace
+- git diff --check
+
+Next:
+- Keep pulling startup/refinement preparation into explicit worker-output structs.
+- Next good target is either commonizing the summary worker output into emulation-common-effect-graph or moving refinement publication to the same partition/merge path.
+- Preserve the rule that foreground execution consumes only published tables; all proof/build work stays before publication or in background workers.
