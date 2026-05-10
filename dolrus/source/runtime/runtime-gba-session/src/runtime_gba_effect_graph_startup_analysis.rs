@@ -866,8 +866,27 @@ fn static_thumb_single_register_block_copy_entry_import(
     }
 
     let instruction_address = u32::try_from(base_address.checked_add(byte_offset as u64)?).ok()?;
-    let op_count = u16::try_from(pair_count.checked_mul(2)?).ok()?;
-    Some(GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout(
+    let copy_pair_op_count = pair_count.checked_mul(2)?;
+    let (op_count, exit_contract) = static_thumb_single_register_block_copy_loop_exit_contract(
+        base_address,
+        rom_bytes,
+        byte_offset,
+        bounded_end_offset,
+        copy_pair_op_count,
+        instruction_address,
+        source_base_register_index,
+        destination_base_register_index,
+        data_register_index,
+    )
+    .unwrap_or((
+        u16::try_from(copy_pair_op_count).ok()?,
+        EffectGraphPreparedExitContract::static_fallthrough(static_prepared_entry_fallthrough_program_counter(
+            instruction_address,
+            ArmExecutionMode::Thumb,
+            u16::try_from(copy_pair_op_count).ok()?,
+        )),
+    ));
+    Some(GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout_and_exit_contract(
         instruction_address,
         ArmExecutionMode::Thumb,
         EffectGraphPreparedMemoryEntryKind::BlockMemory,
@@ -881,7 +900,77 @@ fn static_thumb_single_register_block_copy_entry_import(
             0,
             0,
         ),
+        exit_contract,
     ))
+}
+
+fn static_thumb_single_register_block_copy_loop_exit_contract(
+    base_address: u64,
+    rom_bytes: &[u8],
+    byte_offset: usize,
+    end_byte_offset: usize,
+    copy_pair_op_count: usize,
+    instruction_address: u32,
+    source_base_register_index: u8,
+    destination_base_register_index: u8,
+    data_register_index: u8,
+) -> Option<(u16, EffectGraphPreparedExitContract)> {
+    let subtract_byte_offset = byte_offset.checked_add(copy_pair_op_count.checked_mul(2)?)?;
+    let compare_byte_offset = subtract_byte_offset.checked_add(2)?;
+    let branch_byte_offset = compare_byte_offset.checked_add(2)?;
+    if branch_byte_offset.checked_add(2)? > end_byte_offset {
+        return None;
+    }
+    let subtract_opcode = u16::from_le_bytes([
+        rom_bytes[subtract_byte_offset],
+        rom_bytes[subtract_byte_offset + 1],
+    ]);
+    let compare_opcode = u16::from_le_bytes([
+        rom_bytes[compare_byte_offset],
+        rom_bytes[compare_byte_offset + 1],
+    ]);
+    let loop_register_index = static_thumb_subtract_compare_immediate_loop_register(subtract_opcode, compare_opcode)?;
+    if loop_register_index == source_base_register_index || loop_register_index == destination_base_register_index || loop_register_index == data_register_index
+    {
+        return None;
+    }
+    let branch_opcode = u16::from_le_bytes([rom_bytes[branch_byte_offset], rom_bytes[branch_byte_offset + 1]]);
+    if branch_opcode & 0xFF00 != 0xD800 {
+        return None;
+    }
+    let branch_instruction_address = base_address.checked_add(branch_byte_offset as u64)?;
+    let branch_target_address = thumb_conditional_branch_target(branch_instruction_address, branch_opcode);
+    if branch_target_address != u64::from(instruction_address) {
+        return None;
+    }
+    let op_count = u16::try_from(copy_pair_op_count.checked_add(2)?).ok()?;
+    let expected_branch_address = u64::from(instruction_address).checked_add(u64::from(op_count).checked_mul(2)?)?;
+    if branch_instruction_address != expected_branch_address {
+        return None;
+    }
+    Some((
+        op_count,
+        EffectGraphPreparedExitContract::conditional_branch(
+            branch_instruction_address,
+            u32::from(branch_opcode),
+            branch_instruction_address.checked_add(4)?,
+            branch_target_address.checked_add(4)?,
+        ),
+    ))
+}
+
+fn static_thumb_subtract_compare_immediate_loop_register(
+    subtract_opcode: u16,
+    compare_opcode: u16,
+) -> Option<u8> {
+    if subtract_opcode & 0xF800 != 0x3800 || compare_opcode & 0xF800 != 0x2800 {
+        return None;
+    }
+    let subtract_register_index = ((subtract_opcode >> 8) & 0x7) as u8;
+    let compare_register_index = ((compare_opcode >> 8) & 0x7) as u8;
+    let subtract_immediate = subtract_opcode & 0x00FF;
+    let compare_immediate = compare_opcode & 0x00FF;
+    (subtract_register_index == compare_register_index && subtract_immediate > compare_immediate).then_some(subtract_register_index)
 }
 
 fn static_thumb_block_copy_pair_shape(
@@ -2462,12 +2551,16 @@ mod tests {
                 entry_import.instruction_address() == GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS as u32
                     && entry_import.execution_mode() == ArmExecutionMode::Thumb
                     && entry_import.kind() == EffectGraphPreparedMemoryEntryKind::BlockMemory
-                    && entry_import.op_count() == 8
+                    && entry_import.op_count() == 10
             })
             .copied()
             .expect("expected Thumb copy-pair prepared block-memory entry");
 
         assert_eq!(import.memory_effect_layout(), EffectGraphMemoryEffectLayout::copy(3, 1, 0, 4, 4, 0, 0));
+        assert_eq!(import.exit_contract().terminal_instruction_address(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 20);
+        assert_eq!(import.exit_contract().terminal_opcode_bits(), 0xD8F4);
+        assert_eq!(import.exit_contract().fallthrough_program_counter(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 24);
+        assert_eq!(import.exit_contract().taken_program_counter(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 4);
     }
 
     #[test]

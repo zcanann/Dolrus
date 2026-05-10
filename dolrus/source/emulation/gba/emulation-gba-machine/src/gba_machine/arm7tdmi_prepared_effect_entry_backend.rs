@@ -79,6 +79,7 @@ impl GbaMachine {
             if let Some(prepared_run_step) = self.try_execute_prepared_static_thumb_single_register_block_copy_effect_block_entry_run(
                 run_contract,
                 prepared_memory_payload.memory_effect_layout(),
+                prepared_memory_payload.exit_contract(),
             )? {
                 return Ok(Some(prepared_run_step));
             }

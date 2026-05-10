@@ -2636,6 +2636,87 @@ fn prepared_block_memory_entry_executes_thumb_single_register_block_copy_pairs()
 }
 
 #[test]
+fn prepared_block_memory_entry_executes_thumb_single_register_block_copy_loop_body() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const LOAD_ADDRESS: u32 = 0x0200_2000;
+    const STORE_ADDRESS: u32 = 0x0200_3000;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    for pair_index in 0..4 {
+        let byte_offset = pair_index * 4;
+        rom_bytes[byte_offset..byte_offset + 2].copy_from_slice(&0xCB01u16.to_le_bytes());
+        rom_bytes[byte_offset + 2..byte_offset + 4].copy_from_slice(&0xC101u16.to_le_bytes());
+    }
+    rom_bytes[16..18].copy_from_slice(&0x3A10u16.to_le_bytes());
+    rom_bytes[18..20].copy_from_slice(&0x2A0Fu16.to_le_bytes());
+    rom_bytes[20..22].copy_from_slice(&0xD8F4u16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout_and_exit_contract(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
+            10,
+            EffectGraphMemoryEffectLayout::copy(3, 1, 0, 4, 4, 0, 0),
+            EffectGraphPreparedExitContract::conditional_branch(
+                u64::from(ENTRY_ADDRESS + 20),
+                0xD8F4,
+                u64::from(ENTRY_ADDRESS + 24),
+                u64::from(ENTRY_ADDRESS + 4),
+            ),
+        ),
+    ]);
+    machine.set_execution_diagnostics_enabled(false);
+    for word_index in 0..4 {
+        write_word(&mut machine, LOAD_ADDRESS + word_index * 4, 0xAABB_CCDDu32.wrapping_add(word_index));
+    }
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(1, STORE_ADDRESS)?;
+            register_file.write_register(2, 32)?;
+            register_file.write_register(3, LOAD_ADDRESS)
+        })
+        .unwrap();
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let prepared_run_step = machine
+        .execute_prepared_static_block_memory_effect_block_entry_run(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            512,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
+            10,
+            ENTRY_ADDRESS + 24,
+        )
+        .unwrap()
+        .expect("expected prepared Thumb copy-loop body to execute");
+
+    assert_eq!(prepared_run_step.executed_instruction_count(), 11);
+    for word_index in 0..4 {
+        assert_eq!(read_word(&machine, STORE_ADDRESS + word_index * 4), 0xAABB_CCDDu32.wrapping_add(word_index));
+    }
+    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 0xAABB_CCE0);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), STORE_ADDRESS + 16);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), 16);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(3).unwrap(), LOAD_ADDRESS + 16);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        ENTRY_ADDRESS + 4
+    );
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_entry_execution_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 11);
+    assert_eq!(counters.prepared_effect_block_payload_copy_count(), 1);
+    assert_eq!(counters.prepared_effect_block_payload_copy_transfer_byte_count(), 16);
+    assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
+}
+
+#[test]
 fn step_enters_prepared_effect_block_from_current_pc() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);

@@ -1,7 +1,8 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{Arm7tdmiArmBlockDataTransferRegisterWalkPlan, Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbBlockDataTransferRegisterWalkPlan};
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode};
-use emulation_arm_interpreter::{prepare_program_counter_for_control_transfer, should_execute_arm_opcode};
+use emulation_arm_interpreter::{ThumbDataProcessingEffect, prepare_program_counter_for_control_transfer, should_execute_arm_opcode};
+use emulation_common_effect_graph::EffectGraphPreparedExitContract;
 
 use super::GbaMachine;
 use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
@@ -18,7 +19,7 @@ use super::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedSt
 use super::arm7tdmi_store_value::direct_safe_arm_store_value;
 use super::arm7tdmi_timing::{
     GbaMachineArm7tdmiFetchKind, GbaMachineArm7tdmiInstructionCycleCounter, direct_safe_load_block_transfer_materialized_instruction_timing_outcome,
-    direct_safe_store_block_transfer_materialized_instruction_timing_outcome,
+    direct_safe_store_block_transfer_materialized_instruction_timing_outcome, register_only_materialized_instruction_timing_outcome,
 };
 use crate::gba_machine_arm7tdmi_performance_counters::GbaMachineArm7tdmiPreparedEffectBlockEntryClass;
 
@@ -56,23 +57,48 @@ fn thumb_single_register_block_transfer_shape(
     })
 }
 
+fn thumb_subtract_compare_immediate_loop_register(
+    subtract_opcode: u16,
+    compare_opcode: u16,
+) -> Option<usize> {
+    let ThumbDataProcessingEffect::SubtractImmediate {
+        register_index: subtract_register_index,
+        immediate: subtract_immediate,
+    } = ThumbDataProcessingEffect::from_opcode_bits(subtract_opcode)?
+    else {
+        return None;
+    };
+    let ThumbDataProcessingEffect::CompareImmediate {
+        register_index: compare_register_index,
+        immediate: compare_immediate,
+    } = ThumbDataProcessingEffect::from_opcode_bits(compare_opcode)?
+    else {
+        return None;
+    };
+    (subtract_register_index == compare_register_index && subtract_immediate > compare_immediate).then_some(subtract_register_index)
+}
+
 impl GbaMachine {
     pub(in crate::gba_machine) fn try_execute_prepared_static_thumb_single_register_block_copy_effect_block_entry_run(
         &mut self,
         run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
         memory_effect_layout: emulation_common_effect_graph::EffectGraphMemoryEffectLayout,
+        exit_contract: EffectGraphPreparedExitContract,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
+        let pair_op_count = u16::try_from(memory_effect_layout.transfer_count().saturating_mul(2))
+            .map_err(|_| DolrusError::new("gba machine prepared Thumb copy-pair op count exceeded u16"))?;
+        let loop_control_op_count = run_contract.op_count().saturating_sub(pair_op_count);
         if self.execution_diagnostics_enabled()
             || run_contract.execution_mode() != ArmExecutionMode::Thumb
             || run_contract.max_cycle_count() == 0
             || run_contract.op_count() < 2
-            || run_contract.op_count() % 2 != 0
             || !memory_effect_layout.is_known()
             || memory_effect_layout.is_block_effect()
             || !memory_effect_layout.is_read_effect()
             || !memory_effect_layout.is_write_effect()
             || memory_effect_layout.access_byte_width() != 4
-            || memory_effect_layout.transfer_count() != u32::from(run_contract.op_count() / 2)
+            || !matches!(loop_control_op_count, 0 | 2)
+            || (loop_control_op_count == 2 && !exit_contract.has_dynamic_exit())
             || memory_effect_layout.source_start_offset() != 0
             || memory_effect_layout.destination_start_offset() != 0
         {
@@ -100,7 +126,7 @@ impl GbaMachine {
             return Ok(None);
         }
 
-        for pair_index in 0..run_contract.op_count() / 2 {
+        for pair_index in 0..pair_op_count / 2 {
             let load_source = run_contract.source_for_op_index(pair_index * 2)?;
             let Some(load_instruction) = self.peek_cached_arm7tdmi_decoded_instruction_for_standard_execution_source(load_source)? else {
                 return Ok(None);
@@ -124,8 +150,29 @@ impl GbaMachine {
                 return Ok(None);
             }
         }
+        if loop_control_op_count == 2 {
+            let sub_source = run_contract.source_for_op_index(pair_op_count)?;
+            let Some(sub_instruction) = self.peek_cached_arm7tdmi_decoded_instruction_for_standard_execution_source(sub_source)? else {
+                return Ok(None);
+            };
+            let cmp_source = run_contract.source_for_op_index(pair_op_count + 1)?;
+            let Some(cmp_instruction) = self.peek_cached_arm7tdmi_decoded_instruction_for_standard_execution_source(cmp_source)? else {
+                return Ok(None);
+            };
+            let Some(loop_register_index) =
+                thumb_subtract_compare_immediate_loop_register(sub_instruction.raw_opcode_bits as u16, cmp_instruction.raw_opcode_bits as u16)
+            else {
+                return Ok(None);
+            };
+            if loop_register_index == usize::from(source_base_register_index)
+                || loop_register_index == usize::from(destination_base_register_index)
+                || loop_register_index == usize::from(data_register_index)
+            {
+                return Ok(None);
+            }
+        }
 
-        let transfer_word_count = run_contract.op_count() / 2;
+        let transfer_word_count = pair_op_count / 2;
         let transfer_byte_count = u32::from(transfer_word_count) * 4;
         let mut source_address = self
             .arm7tdmi_register_file
@@ -240,6 +287,43 @@ impl GbaMachine {
             game_pak_prefetch_state = store_timing_outcome.game_pak_prefetch_state();
         }
 
+        if loop_control_op_count == 2 {
+            for op_index in pair_op_count..pair_op_count + 2 {
+                let instruction_source = run_contract.source_for_op_index(op_index)?;
+                let Some(instruction) = self.peek_cached_arm7tdmi_decoded_instruction_for_standard_execution_source(instruction_source)? else {
+                    return Ok(None);
+                };
+                let Some(effect) = ThumbDataProcessingEffect::from_opcode_bits(instruction.raw_opcode_bits as u16) else {
+                    return Ok(None);
+                };
+                effect.apply(&mut working_register_file)?;
+                advance_program_counter_for_sequential_execution(&mut working_register_file, run_contract.execution_mode())?;
+                let instruction_address = run_contract.instruction_address_for_op_index(op_index)?;
+                let timing_plan = run_contract.instruction_fetch_timing_plan_for_op_index(op_index)?;
+                let timing_outcome = register_only_materialized_instruction_timing_outcome(
+                    GbaMachineArm7tdmiFetchKind::Sequential,
+                    instruction_address,
+                    timing_plan,
+                    game_pak_prefetch_state,
+                    timing_surface,
+                    0,
+                )?;
+                let cycle_count = timing_outcome.total_cycle_count();
+                if cycle_count == 0 {
+                    return Err(DolrusError::new(
+                        "gba machine ARM7TDMI timing recorded a zero-cycle prepared Thumb copy-loop control instruction",
+                    ));
+                }
+                total_cycle_count = total_cycle_count
+                    .checked_add(cycle_count)
+                    .ok_or_else(|| DolrusError::new("gba machine prepared Thumb copy-loop cycle count overflowed"))?;
+                if total_cycle_count > run_contract.max_cycle_count() {
+                    return Ok(None);
+                }
+                game_pak_prefetch_state = timing_outcome.game_pak_prefetch_state();
+            }
+        }
+
         if working_register_file.read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)? != run_contract.static_exit_program_counter() {
             return Err(DolrusError::new(format!(
                 "gba machine prepared Thumb copy-pair exited at {actual_exit_address:08X} instead of static exit {expected_exit_address:08X}",
@@ -248,14 +332,41 @@ impl GbaMachine {
             )));
         }
 
+        let mut executed_instruction_count = u32::from(run_contract.op_count());
+        let terminal_branch_exit = if loop_control_op_count == 2 {
+            self.try_execute_prepared_thumb_terminal_branch_exit(
+                run_contract,
+                exit_contract,
+                &mut working_register_file,
+                game_pak_prefetch_state,
+                timing_surface,
+                total_cycle_count,
+            )?
+        } else {
+            None
+        };
+        if loop_control_op_count == 2 && terminal_branch_exit.is_none() {
+            return Ok(None);
+        }
+        if let Some(terminal_branch_exit) = terminal_branch_exit {
+            total_cycle_count = total_cycle_count
+                .checked_add(terminal_branch_exit.cycle_count)
+                .ok_or_else(|| DolrusError::new("gba machine prepared Thumb copy-loop terminal branch cycle count overflowed"))?;
+            game_pak_prefetch_state = terminal_branch_exit.game_pak_prefetch_state;
+            executed_instruction_count = executed_instruction_count.saturating_add(1);
+        }
+
         self.arm7tdmi_register_file = working_register_file;
         self.arm7tdmi_game_pak_prefetch_state = game_pak_prefetch_state;
         self.arm7tdmi_next_instruction_fetch_is_sequential = true;
-        let last_instruction_address = run_contract.instruction_address_for_op_index(run_contract.op_count().saturating_sub(1))?;
-        self.arm7tdmi_sequential_fetch_queue
-            .prime_prefetched_future_window(&mut self.memory_map, run_contract.execution_mode(), last_instruction_address);
+        if let Some(terminal_branch_exit) = terminal_branch_exit {
+            self.apply_prepared_terminal_branch_queue_action(terminal_branch_exit.queue_action)?;
+        } else {
+            let last_instruction_address = run_contract.instruction_address_for_op_index(run_contract.op_count().saturating_sub(1))?;
+            self.arm7tdmi_sequential_fetch_queue
+                .prime_prefetched_future_window(&mut self.memory_map, run_contract.execution_mode(), last_instruction_address);
+        }
 
-        let executed_instruction_count = u32::from(run_contract.op_count());
         self.arm7tdmi_performance_counters
             .record_prepared_effect_block_entry_execution_with_class(executed_instruction_count, GbaMachineArm7tdmiPreparedEffectBlockEntryClass::BlockMemory);
         self.arm7tdmi_performance_counters

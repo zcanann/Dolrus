@@ -1,0 +1,43 @@
+Session: 2026-05-09 18:58:58
+
+Focus
+- Continued after `8cab88b7`.
+- Took the next high-value piece of the same hot `2 Games in 1` block: not just the repeated Thumb copy pairs, but the loop-control tail `SUB r2,#16`, `CMP r2,#15`, `BHI entry`.
+
+Changes
+- Extended the Thumb copy-pair startup scanner to recognize copy-loop bodies:
+  - repeated `LDMIA src!, {rX}` / `STMIA dst!, {rX}` pairs
+  - followed by `SUB rN,#imm`, `CMP rN,#imm`
+  - followed by a `BHI` branch back to the copy entry.
+- The scanner now emits the copy body plus two register ops as one prepared block-memory entry with a dynamic conditional-branch exit.
+- Extended the prepared block-memory copy backend to:
+  - execute the copy pairs,
+  - apply the two Thumb data-processing loop-control ops transactionally through `ThumbDataProcessingEffect`,
+  - use the existing prepared terminal-branch backend for the `BHI`,
+  - report the branch-inclusive executed instruction count.
+- Added focused machine and startup-analysis tests for the copy-loop body.
+- Updated the architecture KPI log with the new capture.
+
+KPI Capture
+- New capture: `captures/gba-boot-smoke-2-games-thumb-copy-loop-2026-05-09.json`.
+- Smoke result: `VisibleProgress`.
+- Prepared instruction share: `58.89%`.
+- Prepared copy payload: `5,477,104` bytes over `342,319` runs.
+- Normalized payload: `21,407.09B/frame`.
+- Old-path instructions: `13,399.31/frame`.
+- Runtime quiet queries: `13,004.71/frame`.
+- Prepared fallback rate: `12.62%`.
+- Prepared block-memory runs reached `max11`, covering the whole hot loop body.
+
+Read
+- This is a cleaner long-view win than a tiny tax tweak: the hot loop now runs as one prepared block with a dynamic exit.
+- It cut old-path work and quiet-window query volume again, but unsupported prepared fallbacks grew. The next useful target is import quality: suppress or avoid weaker unsupported prepared rows around the hot prepared loop body.
+
+Validation
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_executes_thumb_single_register_block_copy_loop_body -- --nocapture`
+- `cargo test -p runtime-gba-session startup_analysis_imports_thumb_single_register_block_copy_pairs -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_executes_thumb_single_register_block_copy -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory -- --nocapture`
+- `cargo test -p runtime-gba-session startup_analysis_imports_thumb -- --nocapture`
+- `cargo test --workspace`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --duration-seconds 5 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures --json-out "..\captures\gba-boot-smoke-2-games-thumb-copy-loop-2026-05-09.json"`
