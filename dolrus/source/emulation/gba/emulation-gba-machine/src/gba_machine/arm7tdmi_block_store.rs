@@ -2853,7 +2853,7 @@ impl GbaMachine {
                 return Ok(None);
             };
             self.import_static_prepared_direct_memory_entries_from_cached_block_preproved_memory_tails(block_handle);
-            self.import_static_prepared_register_entries_from_cached_block_preproved_register_tapes(block_handle);
+            self.import_static_prepared_register_entries_from_cached_block_prepared_register_runs(block_handle);
             block_handle
         };
 
@@ -2954,7 +2954,7 @@ impl GbaMachine {
         };
 
         self.import_static_prepared_direct_memory_entries_from_cached_block_preproved_memory_tails(compiled_block_handle);
-        self.import_static_prepared_register_entries_from_cached_block_preproved_register_tapes(compiled_block_handle);
+        self.import_static_prepared_register_entries_from_cached_block_prepared_register_runs(compiled_block_handle);
         let first_block_op = self
             .arm7tdmi_block_store
             .begin_block_cursor_for_instruction_address(&mut self.arm7tdmi_active_block_cursor, compiled_block_handle, instruction_address);
@@ -3445,17 +3445,17 @@ impl GbaMachine {
             self.arm7tdmi_block_store
                 .record_cached_block_preproved_memory_tail_direct_safe_run_op_counts(block_handle);
             self.import_static_prepared_direct_memory_entries_from_cached_block_preproved_memory_tails(block_handle);
-            self.import_static_prepared_register_entries_from_cached_block_preproved_register_tapes(block_handle);
+            self.import_static_prepared_register_entries_from_cached_block_prepared_register_runs(block_handle);
             direct_safe_memory_plan_run_op_count
         } else {
-            self.import_static_prepared_register_entries_from_cached_block_preproved_register_tapes(block_handle);
+            self.import_static_prepared_register_entries_from_cached_block_prepared_register_runs(block_handle);
             self.arm7tdmi_block_store
                 .cached_block_direct_safe_memory_plan_run_op_count(block_handle, instruction_address)
                 .unwrap_or_default()
         }
     }
 
-    fn import_static_prepared_register_entries_from_cached_block_preproved_register_tapes(
+    fn import_static_prepared_register_entries_from_cached_block_prepared_register_runs(
         &mut self,
         block_handle: ArenaHandle,
     ) {
@@ -3480,15 +3480,6 @@ impl GbaMachine {
         };
         let mut register_entry_imports = Vec::new();
         for block_op_index in first_op_index..end_op_index {
-            let Some(preproved_runtime_safe_run_op_count) = self
-                .arm7tdmi_block_store
-                .ops
-                .preproved_runtime_safe_run_op_counts
-                .get(block_op_index)
-                .copied()
-            else {
-                return;
-            };
             let Some(register_only_run_op_count) = self
                 .arm7tdmi_block_store
                 .ops
@@ -3498,8 +3489,7 @@ impl GbaMachine {
             else {
                 return;
             };
-            let register_tape_run_op_count = preproved_runtime_safe_run_op_count.min(register_only_run_op_count);
-            if register_tape_run_op_count == 0 {
+            if register_only_run_op_count == 0 {
                 continue;
             }
             let Some(instruction_address) = self
@@ -3513,14 +3503,14 @@ impl GbaMachine {
                 .prepared_memory_entry_for_execution_address(instruction_address, header.execution_mode)
                 .op_count()
                 != 0
-                || self.prepared_register_entry_op_count_for_execution_address(instruction_address, header.execution_mode) >= register_tape_run_op_count
+                || self.prepared_register_entry_op_count_for_execution_address(instruction_address, header.execution_mode) >= register_only_run_op_count
             {
                 continue;
             }
             register_entry_imports.push(GbaMachineArm7tdmiPreparedRegisterEntryImport::new(
                 instruction_address,
                 header.execution_mode,
-                register_tape_run_op_count,
+                register_only_run_op_count,
             ));
         }
 

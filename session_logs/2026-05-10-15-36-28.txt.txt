@@ -1,0 +1,29 @@
+Session focus:
+- Continued the GBA executable-effect architecture plan toward the 10x performance target.
+- Picked the next concrete task from the prepared register/direct-memory path: import prepared register payloads from every compiled register-only run instead of only from preproved warmup register tapes.
+
+Changes:
+- Renamed the cached-block register importer to reflect that it consumes prepared register runs from the compiled slab.
+- Switched the importer from `min(preproved_runtime_safe_run_op_count, register_only_run_op_count)` to the slab's `register_only_run_op_count`.
+- Kept direct-memory precedence by skipping register imports for PCs that already have prepared memory entries.
+- Updated block-store tests to assert that plain ROM block materialization creates longer prepared register payloads immediately.
+- Updated the scalar-to-prepared proof carry test for the now-wider second prepared register block.
+
+Verification:
+- `cargo fmt --all --check`
+- `cargo test -p emulation-gba-machine rom_block_warmup_candidate_marks_existing_aliased_block_from_candidate_address`
+- `cargo test -p emulation-gba-machine preproved_memory_tail_warmup_reports_entry_direct_safe_memory_run_count`
+- `cargo test -p emulation-gba-machine step_uses_prepared_direct_memory_imported_from_direct_safe_warmup`
+- `cargo test -p emulation-gba-machine step_carries_eventless_runtime_proof_from_scalar_fallthrough_to_prepared_entry`
+- `cargo test --workspace`
+
+Smoke:
+- Ran four-GBA Mario & Luigi idle smoke with performance counters.
+- Report: `captures/gba-boot-smoke-mario-luigi-four-gba-compiled-register-prepared-2026-05-10.json`
+- Result: visible progress, 24 frames, 7 unique nonblank frames.
+- Key signal: old register-only scalar work dropped to 1120.50/frame, prepared register payload instructions rose to 202672 total, and prepared instruction share reported 88.16%.
+- Remaining pressure shifted back to direct-safe old-path work: 4587.25/frame, with runtime quiet queries at 1931.29/frame.
+
+Next likely work:
+- Continue converting hot direct-safe memory spans into prepared-owned direct-memory payloads, especially the remaining IO/timer/sound-shaped direct-safe misses and runtime-window tax.
+- Avoid broad counter churn; the useful next win should reduce old direct-safe path volume and runtime quiet queries per frame.

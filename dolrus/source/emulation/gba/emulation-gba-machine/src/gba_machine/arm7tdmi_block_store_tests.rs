@@ -429,6 +429,16 @@ fn rom_block_warmup_candidate_marks_existing_aliased_block_from_candidate_addres
         .cached_arm7tdmi_block_decoded_instruction_for_execution(None, ArmExecutionMode::Thumb, 0x0800_0000)
         .unwrap();
     assert_eq!(machine.cached_arm7tdmi_block_count(), 1);
+    assert_eq!(
+        machine.prepared_register_entry_op_count_for_execution_address(0x0800_0000, ArmExecutionMode::Thumb),
+        8
+    );
+    assert_eq!(
+        machine
+            .prepared_register_effect_payload_for_execution_address(0x0800_0000, ArmExecutionMode::Thumb)
+            .op_count(),
+        8
+    );
 
     let warmed = machine
         .warm_arm7tdmi_rom_block_cache_for_execution_candidate(GbaMachineArm7tdmiRomBlockWarmupCandidate::new(0x0800_0002, ArmExecutionMode::Thumb, 2))
@@ -448,34 +458,38 @@ fn rom_block_warmup_candidate_marks_existing_aliased_block_from_candidate_addres
             .arm7tdmi_block_store
             .executable_effect_block_runs(0x0800_0002, ArmExecutionMode::Thumb)
             .register_tape(),
-        GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(2)
+        GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(7)
+    );
+    assert_eq!(
+        machine.prepared_register_entry_op_count_for_execution_address(0x0800_0000, ArmExecutionMode::Thumb),
+        8
     );
     assert_eq!(
         machine.prepared_register_entry_op_count_for_execution_address(0x0800_0002, ArmExecutionMode::Thumb),
-        2
+        7
     );
     assert_eq!(
         machine
             .prepared_register_effect_payload_for_execution_address(0x0800_0002, ArmExecutionMode::Thumb)
             .op_count(),
-        2
+        7
     );
     assert_eq!(
         machine
             .arm7tdmi_block_store
             .executable_effect_block_runs(0x0800_0004, ArmExecutionMode::Thumb)
             .register_tape(),
-        GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(1)
+        GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(6)
     );
     assert_eq!(
         machine.prepared_register_entry_op_count_for_execution_address(0x0800_0004, ArmExecutionMode::Thumb),
-        1
+        6
     );
     assert_eq!(
         machine
             .prepared_register_effect_payload_for_execution_address(0x0800_0004, ArmExecutionMode::Thumb)
             .op_count(),
-        1
+        6
     );
     machine
         .arm7tdmi_block_store
@@ -490,7 +504,7 @@ fn rom_block_warmup_candidate_marks_existing_aliased_block_from_candidate_addres
             .register_tape()
             .map(GbaMachineArm7tdmiExecutableEffectBlockRun::op_count)
             .unwrap_or_default(),
-        2
+        7
     );
 }
 
@@ -529,6 +543,10 @@ fn preproved_memory_tail_warmup_reports_entry_direct_safe_memory_run_count() {
     assert_eq!(prepared_entry.op_count(), 2);
     assert_eq!(
         machine.prepared_register_entry_op_count_for_execution_address(0x0800_0000, ArmExecutionMode::Thumb),
+        0
+    );
+    assert_eq!(
+        machine.prepared_register_entry_op_count_for_execution_address(0x0800_0002, ArmExecutionMode::Thumb),
         0
     );
     assert_eq!(

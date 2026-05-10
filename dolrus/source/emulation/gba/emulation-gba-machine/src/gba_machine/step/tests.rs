@@ -3272,7 +3272,7 @@ fn step_carries_eventless_runtime_proof_from_scalar_fallthrough_to_prepared_entr
 
     let counters = machine.arm7tdmi_performance_counters();
     assert_eq!(counters.prepared_effect_block_entry_execution_count(), 2);
-    assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 2);
+    assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 3);
     assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
     assert!(u64::from(step_outcome.executed_arm7tdmi_instruction_count()) > counters.prepared_effect_block_entry_execution_instruction_count());
     assert_eq!(machine.arm7tdmi_prepared_static_scalar_runtime_quiet_window_reuse_count(), 2);
