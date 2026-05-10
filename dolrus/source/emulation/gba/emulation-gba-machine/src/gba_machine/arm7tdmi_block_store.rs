@@ -2852,6 +2852,7 @@ impl GbaMachine {
             let Some(block_handle) = block_lookup.block_handle else {
                 return Ok(None);
             };
+            self.import_static_prepared_direct_memory_entries_from_cached_block_preproved_memory_tails(block_handle);
             block_handle
         };
 
@@ -2951,6 +2952,7 @@ impl GbaMachine {
             return Ok(None);
         };
 
+        self.import_static_prepared_direct_memory_entries_from_cached_block_preproved_memory_tails(compiled_block_handle);
         let first_block_op = self
             .arm7tdmi_block_store
             .begin_block_cursor_for_instruction_address(&mut self.arm7tdmi_active_block_cursor, compiled_block_handle, instruction_address);

@@ -1,0 +1,16 @@
+Session focus:
+- Extended prepared direct-memory tail imports to shared ROM block attach paths so multi-machine sessions receive the same lowered payloads as the warming machine.
+
+Changes:
+- When a cached block handle is materialized through active-tail activation or decoded-instruction lookup, the machine now imports prepared direct-memory entries from any preproved memory-tail facts already carried by that block.
+- This lets a second machine attaching shared ROM metadata get PC-keyed prepared direct-memory rows/payloads instead of only executable active-tail direct-memory run hints.
+- Extended the shared-ROM warmup regression to require prepared direct-memory entries on the second machine for both the entry PC and the second tail PC.
+
+Validation:
+- cargo fmt --all --check
+- cargo test -p emulation-gba-machine preproved_memory_tail_warmup_reports_entry_direct_safe_memory_run_count
+- cargo test --workspace
+
+Next useful work:
+- Measure the current Mario & Luigi / multi-GBA performance-counter profile and use the remaining old-path/direct-safe/runtime-window buckets to pick the next prepared-owned lowering.
+- Continue collapsing shared-ROM/static-analysis direct-safe facts into prepared-owned direct/block/bulk entries before spending time on runtime micro-trims.
