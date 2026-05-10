@@ -1,0 +1,21 @@
+Session: verify 2 Games prepared-static failure on current tip
+
+Focus:
+- Check whether the recent `2 Games in 1 - Brother Bear & The Lion King` live session failure still reproduces.
+- Use the result to steer the next effect-block target by observed block shapes, not tiny local tricks.
+
+Changes:
+- Added a 5-second one-GBA performance-counter smoke capture for the current `2 Games in 1` state.
+- Updated `gba-performance-next-architecture-wins.md` with the result and next target.
+
+Result:
+- Current tip reaches `VisibleProgress`; the earlier prepared-static runtime-window failure did not reproduce in this smoke.
+- KPIs remain bad: `prepared_instr_share=13.82%`, prepared payload only `12.41B/frame`, old-path work `27086.40` instructions/frame, and runtime quiet queries `13945.14` per frame.
+- The top hot summary is `thumb:087FFA9A-087FFAB0`, an 11-instruction straight-line block-memory candidate with 1,143 hits.
+
+Validation:
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --duration-seconds 5 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures --json-out "..\captures\gba-boot-smoke-2-games-current-2026-05-09.json"`
+
+Next:
+- Turn the hot straight-line block-memory candidates into real chunky prepared payloads.
+- Keep cutting runtime-window/proof churn; this ROM's query rate is far too high for prepared blocks to matter yet.
