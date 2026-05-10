@@ -57,6 +57,25 @@ impl GbaLinkedSessionArm7tdmiRomBlockWarmupOutcome {
             }
         }
     }
+
+    fn append(
+        &mut self,
+        other: Self,
+    ) {
+        self.success_count = self.success_count.saturating_add(other.success_count);
+        self.memory_tail_success_count = self
+            .memory_tail_success_count
+            .saturating_add(other.memory_tail_success_count);
+        self.memory_tail_direct_safe_success_count = self
+            .memory_tail_direct_safe_success_count
+            .saturating_add(other.memory_tail_direct_safe_success_count);
+        self.memory_tail_direct_safe_instruction_count = self
+            .memory_tail_direct_safe_instruction_count
+            .saturating_add(other.memory_tail_direct_safe_instruction_count);
+        self.memory_tail_direct_safe_max_instruction_count = self
+            .memory_tail_direct_safe_max_instruction_count
+            .max(other.memory_tail_direct_safe_max_instruction_count);
+    }
 }
 
 impl GbaLinkedSession {
@@ -121,15 +140,24 @@ impl GbaLinkedSession {
         &mut self,
         candidates: &[GbaMachineArm7tdmiRomBlockWarmupCandidate],
     ) -> Result<GbaLinkedSessionArm7tdmiRomBlockWarmupOutcome, DolrusError> {
-        let mut outcome = GbaLinkedSessionArm7tdmiRomBlockWarmupOutcome::default();
-        for machine_index in 0..self.machines.len() {
-            let machine = self.machine_mut(machine_index)?;
-            for candidate in candidates.iter().copied() {
-                let candidate_outcome = machine.warm_arm7tdmi_rom_block_cache_for_execution_candidate_with_outcome(candidate)?;
-                if candidate_outcome.warmed() {
-                    outcome.record_candidate_success(candidate, candidate_outcome.direct_safe_memory_plan_run_op_count());
+        let local_outcomes: Vec<_> = self
+            .machines
+            .par_iter_mut()
+            .map(|machine| {
+                let mut outcome = GbaLinkedSessionArm7tdmiRomBlockWarmupOutcome::default();
+                for candidate in candidates.iter().copied() {
+                    let candidate_outcome = machine.warm_arm7tdmi_rom_block_cache_for_execution_candidate_with_outcome(candidate)?;
+                    if candidate_outcome.warmed() {
+                        outcome.record_candidate_success(candidate, candidate_outcome.direct_safe_memory_plan_run_op_count());
+                    }
                 }
-            }
+
+                Ok(outcome)
+            })
+            .collect();
+        let mut outcome = GbaLinkedSessionArm7tdmiRomBlockWarmupOutcome::default();
+        for local_outcome in local_outcomes {
+            outcome.append(local_outcome?);
         }
 
         Ok(outcome)

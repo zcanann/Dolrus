@@ -1,0 +1,19 @@
+Session: parallelize linked GBA ROM block warmup
+
+Focus:
+- Continue the effect-block throughput loop by removing another serial all-machine prep path.
+- Keep the work aligned with the Squalr-style direction: simple independent chunks, no clever runtime tricks.
+
+Changes:
+- Updated linked-session ARM7TDMI ROM block-cache warmup to run each machine's candidate warmup independently with Rayon.
+- Added a local outcome merge helper so per-machine warmup counters combine deterministically after the parallel work completes.
+- Preserved the existing aggregate diagnostics: total warmed candidates, memory-tail successes, direct-safe successes, direct-safe instruction total, and max direct-safe instruction count.
+
+Validation:
+- `cargo test -p emulation-session-orchestrator`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next:
+- Continue hunting serial same-ROM preparation/import paths that are embarrassingly parallel.
+- Add useful diagnostics only where they tell us whether executable effect-block prep is feeding runtime execution, not micro-optimization noise.
