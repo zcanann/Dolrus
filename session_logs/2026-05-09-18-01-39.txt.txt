@@ -1,0 +1,20 @@
+Session: parallelize linked-session prepared imports
+
+Focus:
+- Keep same-ROM multi-GBA startup/refinement handoff embarrassingly parallel after the shared analysis/import vectors are built.
+
+Changes:
+- Added rayon to emulation-session-orchestrator.
+- Static bulk memory plan imports now apply to all linked GBA machines with par_iter_mut.
+- Static prepared register entry imports now apply to all linked GBA machines with par_iter_mut.
+- Static prepared block-memory entry imports now apply to all linked GBA machines with par_iter_mut.
+- This keeps each machine table mutation independent while sharing the immutable import slice.
+
+Validation:
+- cargo test -p emulation-session-orchestrator
+- cargo test --workspace
+- git diff --check
+
+Next:
+- Continue finding serial same-ROM startup/refinement handoff work that is independent per range or per machine.
+- Keep foreground execution focused on consuming prepared tables, not constructing them.

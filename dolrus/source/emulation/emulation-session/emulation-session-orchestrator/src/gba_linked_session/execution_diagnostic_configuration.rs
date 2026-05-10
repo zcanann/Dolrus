@@ -5,6 +5,7 @@ use emulation_gba_machine::{
     GbaMachineArm7tdmiBulkMemoryPlanImport, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedRegisterEntryImport,
     GbaMachineArm7tdmiRomBlockWarmupCandidate, GbaMachineArm7tdmiSharedRomBlockCache, GbaMachineArm7tdmiSharedRomDecodeCache,
 };
+use rayon::prelude::*;
 use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -138,10 +139,9 @@ impl GbaLinkedSession {
         &mut self,
         plan_imports: &[GbaMachineArm7tdmiBulkMemoryPlanImport],
     ) -> Result<(), DolrusError> {
-        for machine_index in 0..self.machines.len() {
-            self.machine_mut(machine_index)?
-                .import_static_arm7tdmi_bulk_memory_plans(plan_imports);
-        }
+        self.machines
+            .par_iter_mut()
+            .for_each(|machine| machine.import_static_arm7tdmi_bulk_memory_plans(plan_imports));
 
         Ok(())
     }
@@ -150,10 +150,9 @@ impl GbaLinkedSession {
         &mut self,
         entry_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
     ) -> Result<(), DolrusError> {
-        for machine_index in 0..self.machines.len() {
-            self.machine_mut(machine_index)?
-                .import_static_arm7tdmi_prepared_register_entries(entry_imports);
-        }
+        self.machines
+            .par_iter_mut()
+            .for_each(|machine| machine.import_static_arm7tdmi_prepared_register_entries(entry_imports));
 
         Ok(())
     }
@@ -162,10 +161,9 @@ impl GbaLinkedSession {
         &mut self,
         entry_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
     ) -> Result<(), DolrusError> {
-        for machine_index in 0..self.machines.len() {
-            self.machine_mut(machine_index)?
-                .import_static_arm7tdmi_prepared_block_memory_entries(entry_imports);
-        }
+        self.machines
+            .par_iter_mut()
+            .for_each(|machine| machine.import_static_arm7tdmi_prepared_block_memory_entries(entry_imports));
 
         Ok(())
     }
