@@ -101,22 +101,6 @@ fn prepared_static_instruction_execution_source_for_address_and_mode(
         return None;
     }
 
-    let prepared_entry_op_count = machine.prepared_register_entry_op_count_for_execution_address(instruction_address, execution_mode);
-    if prepared_entry_op_count != 0 {
-        if record_lookup {
-            machine
-                .arm7tdmi_performance_counters
-                .record_prepared_effect_block_entry_lookup(prepared_entry_op_count);
-        }
-        let static_exit_program_counter =
-            prepared_static_register_entry_fallthrough_program_counter(machine, instruction_address, execution_mode, prepared_entry_op_count);
-        return Some(GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry {
-            instruction_address,
-            execution_mode,
-            remaining_op_count: prepared_entry_op_count,
-            static_exit_program_counter,
-        });
-    }
     let prepared_memory_entry = machine.prepared_memory_entry_for_execution_address(instruction_address, execution_mode);
     let prepared_block_memory_op_count = prepared_memory_entry.op_count();
     if prepared_block_memory_op_count != 0 {
@@ -132,6 +116,23 @@ fn prepared_static_instruction_execution_source_for_address_and_mode(
             execution_mode,
             memory_entry_kind: prepared_memory_entry.kind(),
             remaining_op_count: prepared_block_memory_op_count,
+            static_exit_program_counter,
+        });
+    }
+
+    let prepared_entry_op_count = machine.prepared_register_entry_op_count_for_execution_address(instruction_address, execution_mode);
+    if prepared_entry_op_count != 0 {
+        if record_lookup {
+            machine
+                .arm7tdmi_performance_counters
+                .record_prepared_effect_block_entry_lookup(prepared_entry_op_count);
+        }
+        let static_exit_program_counter =
+            prepared_static_register_entry_fallthrough_program_counter(machine, instruction_address, execution_mode, prepared_entry_op_count);
+        return Some(GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry {
+            instruction_address,
+            execution_mode,
+            remaining_op_count: prepared_entry_op_count,
             static_exit_program_counter,
         });
     }

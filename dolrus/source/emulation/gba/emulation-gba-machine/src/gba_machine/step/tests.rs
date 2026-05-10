@@ -92,6 +92,47 @@ fn prepared_effect_block_source_is_selected_by_current_pc() {
 }
 
 #[test]
+fn prepared_effect_block_source_prefers_memory_entry_over_register_entry_at_same_pc() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0x6001u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0x1C00u16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    machine.import_static_arm7tdmi_prepared_register_entries(&[GbaMachineArm7tdmiPreparedRegisterEntryImport::new(
+        ENTRY_ADDRESS,
+        ArmExecutionMode::Thumb,
+        2,
+    )]);
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_kind(
+        ENTRY_ADDRESS,
+        ArmExecutionMode::Thumb,
+        GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+        2,
+    )]);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+
+    let instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap();
+
+    let GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry {
+        instruction_address,
+        execution_mode,
+        memory_entry_kind,
+        remaining_op_count,
+        static_exit_program_counter,
+    } = instruction_source
+    else {
+        panic!("expected prepared memory entry to outrank prepared register entry");
+    };
+    assert_eq!(instruction_address, ENTRY_ADDRESS);
+    assert_eq!(execution_mode, ArmExecutionMode::Thumb);
+    assert_eq!(memory_entry_kind, GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory);
+    assert_eq!(remaining_op_count, 2);
+    assert_eq!(static_exit_program_counter, ENTRY_ADDRESS + 8);
+}
+
+#[test]
 fn prepared_effect_block_source_skips_static_lookup_outside_rom_window() {
     let mut machine = GbaMachine::new().unwrap();
     initialize_arm7tdmi_instruction_execution(&mut machine, 0x0000_01A0);

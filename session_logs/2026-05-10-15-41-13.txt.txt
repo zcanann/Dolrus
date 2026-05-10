@@ -1,0 +1,29 @@
+Session focus:
+- Continued the GBA executable-effect performance loop after importing compiled register runs.
+- Followed the smoke signal that memory/direct-safe work is now the dominant remaining old-path pressure.
+
+Changes:
+- Changed prepared static PC selection so prepared memory entries outrank prepared register entries at the same PC.
+- Added a regression where a register entry is imported first and a direct-memory entry is imported later; the execution source now selects the direct-memory entry.
+- This preserves the intended architecture: register payloads are useful straight-line CPU blocks, but memory payloads are richer executable effect blocks and must not be hidden by older/wider register rows.
+
+Verification:
+- `cargo fmt --all --check`
+- `cargo test -p emulation-gba-machine prepared_effect_block_source_prefers_memory_entry_over_register_entry_at_same_pc`
+- `cargo test -p emulation-gba-machine prepared_effect_block_source_is_selected_by_current_pc`
+- `cargo test -p emulation-gba-machine step_uses_prepared_direct_memory_imported_from_direct_safe_warmup`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_entry_executes_thumb_register_prefix_and_register_op_suffix_load_layout`
+- `cargo test -p emulation-gba-machine step_carries_eventless_runtime_proof_from_scalar_fallthrough_to_prepared_entry`
+- `cargo test --workspace`
+
+Smoke:
+- Ran four-GBA Mario & Luigi idle smoke with performance counters.
+- Report: `captures/gba-boot-smoke-mario-luigi-four-gba-memory-priority-prepared-2026-05-10.json`
+- Result: visible progress, 26 frames, 7 unique nonblank frames.
+- Compared with the immediately preceding compiled-register smoke, old-path/frame moved from 5739.70 to 5286.00, register-only/frame from 1120.50 to 1033.88, direct-safe/frame from 4587.25 to 4222.03, and runtime quiet queries/frame from 1931.29 to 1782.30.
+- Prepared instruction share stayed high at 88.19%; this is an enabling precedence fix, not the final 10x payoff.
+
+Next likely work:
+- Attack remaining direct-safe/runtime-window tax directly.
+- Hot smoke counters still point at IO sound/timer-shaped direct-safe misses and many direct-safe successor misses.
+- Useful next slices should convert more direct-safe memory spans into prepared-owned payloads or reduce runtime quiet query churn, not add broad diagnostics.
