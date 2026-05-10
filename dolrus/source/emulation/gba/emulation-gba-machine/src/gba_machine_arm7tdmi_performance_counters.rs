@@ -18,6 +18,7 @@ pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_STORE_FENCE_CLASS_CO
 pub const GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT: usize = 18;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ENTRY_CLASS_COUNT: usize = 9;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_COUNT: usize = 5;
+pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_PC_SAMPLE_COUNT: usize = 8;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_RUN_LENGTH_BUCKET_COUNT: usize = 6;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_GROUP_SERIAL_BULK_EXECUTION_REJECT_REASON_COUNT: usize = 10;
 pub const GBA_MACHINE_ARM7TDMI_REJECTED_PROOF_RUNTIME_FLUSH_REASON_COUNT: usize = 6;
@@ -1411,6 +1412,9 @@ pub struct GbaMachineArm7tdmiPerformanceCounters {
     prepared_effect_block_payload_vector_lane_max_transfer_byte_count: u64,
     prepared_effect_block_entry_fallback_count: u64,
     prepared_effect_block_entry_fallback_reason_counts: [u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_COUNT],
+    prepared_effect_block_entry_fallback_class_counts: [u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ENTRY_CLASS_COUNT],
+    prepared_effect_block_entry_fallback_pc_addresses: [u32; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_PC_SAMPLE_COUNT],
+    prepared_effect_block_entry_fallback_pc_counts: [u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_PC_SAMPLE_COUNT],
     active_block_tail_generic_instruction_count: u64,
     runtime_safe_active_block_tail_generic_instruction_count: u64,
     runtime_safe_active_block_tail_stitch_count: u64,
@@ -1699,6 +1703,18 @@ impl GbaMachineArm7tdmiPerformanceCounters {
 
     pub const fn prepared_effect_block_entry_fallback_reason_counts(&self) -> &[u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_COUNT] {
         &self.prepared_effect_block_entry_fallback_reason_counts
+    }
+
+    pub const fn prepared_effect_block_entry_fallback_class_counts(&self) -> &[u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ENTRY_CLASS_COUNT] {
+        &self.prepared_effect_block_entry_fallback_class_counts
+    }
+
+    pub const fn prepared_effect_block_entry_fallback_pc_addresses(self) -> [u32; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_PC_SAMPLE_COUNT] {
+        self.prepared_effect_block_entry_fallback_pc_addresses
+    }
+
+    pub const fn prepared_effect_block_entry_fallback_pc_counts(self) -> [u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_PC_SAMPLE_COUNT] {
+        self.prepared_effect_block_entry_fallback_pc_counts
     }
 
     pub const fn runtime_safe_active_block_tail_direct_safe_instruction_stitch_count(self) -> u64 {
@@ -2650,21 +2666,35 @@ impl GbaMachineArm7tdmiPerformanceCounters {
     }
 
     #[inline]
-    pub(crate) fn record_prepared_effect_block_entry_fallback(&mut self) {
+    pub(crate) fn record_prepared_effect_block_entry_fallback_with_class(
+        &mut self,
+        entry_class: GbaMachineArm7tdmiPreparedEffectBlockEntryClass,
+        instruction_address: u32,
+    ) {
         if self.enabled {
             self.prepared_effect_block_entry_fallback_count = self
                 .prepared_effect_block_entry_fallback_count
                 .saturating_add(1);
+            let entry_class = entry_class.index();
+            self.prepared_effect_block_entry_fallback_class_counts[entry_class] =
+                self.prepared_effect_block_entry_fallback_class_counts[entry_class].saturating_add(1);
+            record_address_sample(
+                &mut self.prepared_effect_block_entry_fallback_pc_addresses,
+                &mut self.prepared_effect_block_entry_fallback_pc_counts,
+                instruction_address,
+            );
         }
     }
 
     #[inline]
-    pub(crate) fn record_prepared_effect_block_entry_fallback_reason(
+    pub(crate) fn record_prepared_effect_block_entry_fallback_reason_with_class(
         &mut self,
         reason: GbaMachineArm7tdmiPreparedEffectBlockFallbackReason,
+        entry_class: GbaMachineArm7tdmiPreparedEffectBlockEntryClass,
+        instruction_address: u32,
     ) {
         if self.enabled {
-            self.record_prepared_effect_block_entry_fallback();
+            self.record_prepared_effect_block_entry_fallback_with_class(entry_class, instruction_address);
             let counter = &mut self.prepared_effect_block_entry_fallback_reason_counts[reason.counter_index()];
             *counter = counter.saturating_add(1);
         }
@@ -3131,35 +3161,11 @@ impl GbaMachineArm7tdmiPerformanceCounters {
             return;
         }
 
-        for sample_index in 0..GBA_MACHINE_ARM7TDMI_GENERIC_RUNTIME_FLUSH_NO_PROOF_THUMB_BLOCK_PC_SAMPLE_COUNT {
-            if self.generic_runtime_flush_without_proof_thumb_block_data_transfer_pc_counts[sample_index] != 0
-                && self.generic_runtime_flush_without_proof_thumb_block_data_transfer_pc_addresses[sample_index] == instruction_address
-            {
-                self.generic_runtime_flush_without_proof_thumb_block_data_transfer_pc_counts[sample_index] =
-                    self.generic_runtime_flush_without_proof_thumb_block_data_transfer_pc_counts[sample_index].saturating_add(1);
-                return;
-            }
-        }
-
-        for sample_index in 0..GBA_MACHINE_ARM7TDMI_GENERIC_RUNTIME_FLUSH_NO_PROOF_THUMB_BLOCK_PC_SAMPLE_COUNT {
-            if self.generic_runtime_flush_without_proof_thumb_block_data_transfer_pc_counts[sample_index] == 0 {
-                self.generic_runtime_flush_without_proof_thumb_block_data_transfer_pc_addresses[sample_index] = instruction_address;
-                self.generic_runtime_flush_without_proof_thumb_block_data_transfer_pc_counts[sample_index] = 1;
-                return;
-            }
-        }
-
-        let mut smallest_sample_index = 0usize;
-        let mut smallest_sample_count = self.generic_runtime_flush_without_proof_thumb_block_data_transfer_pc_counts[0];
-        for sample_index in 1..GBA_MACHINE_ARM7TDMI_GENERIC_RUNTIME_FLUSH_NO_PROOF_THUMB_BLOCK_PC_SAMPLE_COUNT {
-            let sample_count = self.generic_runtime_flush_without_proof_thumb_block_data_transfer_pc_counts[sample_index];
-            if sample_count < smallest_sample_count {
-                smallest_sample_count = sample_count;
-                smallest_sample_index = sample_index;
-            }
-        }
-        self.generic_runtime_flush_without_proof_thumb_block_data_transfer_pc_addresses[smallest_sample_index] = instruction_address;
-        self.generic_runtime_flush_without_proof_thumb_block_data_transfer_pc_counts[smallest_sample_index] = 1;
+        record_address_sample(
+            &mut self.generic_runtime_flush_without_proof_thumb_block_data_transfer_pc_addresses,
+            &mut self.generic_runtime_flush_without_proof_thumb_block_data_transfer_pc_counts,
+            instruction_address,
+        );
     }
 
     #[inline]
@@ -3596,6 +3602,38 @@ fn flattened_io_halfword_address_counts(grouped_counts: [[u64; 32]; 16]) -> [u64
         }
     }
     counts
+}
+
+fn record_address_sample<const SAMPLE_COUNT: usize>(
+    addresses: &mut [u32; SAMPLE_COUNT],
+    counts: &mut [u64; SAMPLE_COUNT],
+    instruction_address: u32,
+) {
+    for sample_index in 0..SAMPLE_COUNT {
+        if counts[sample_index] != 0 && addresses[sample_index] == instruction_address {
+            counts[sample_index] = counts[sample_index].saturating_add(1);
+            return;
+        }
+    }
+
+    for sample_index in 0..SAMPLE_COUNT {
+        if counts[sample_index] == 0 {
+            addresses[sample_index] = instruction_address;
+            counts[sample_index] = 1;
+            return;
+        }
+    }
+
+    let mut smallest_sample_index = 0usize;
+    let mut smallest_sample_count = counts[0];
+    for (sample_index, sample_count) in counts.iter().copied().enumerate().skip(1) {
+        if sample_count < smallest_sample_count {
+            smallest_sample_count = sample_count;
+            smallest_sample_index = sample_index;
+        }
+    }
+    addresses[smallest_sample_index] = instruction_address;
+    counts[smallest_sample_index] = 1;
 }
 
 const fn direct_safe_miss_address_region_index(address: Option<u32>) -> usize {

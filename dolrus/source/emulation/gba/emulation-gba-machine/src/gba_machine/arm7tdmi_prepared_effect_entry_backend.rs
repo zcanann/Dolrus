@@ -5,7 +5,16 @@ use super::GbaMachine;
 use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
 use super::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedMemoryEntryKind;
 use super::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticEntryContract;
-use crate::gba_machine_arm7tdmi_performance_counters::GbaMachineArm7tdmiPreparedEffectBlockFallbackReason;
+use crate::gba_machine_arm7tdmi_performance_counters::{GbaMachineArm7tdmiPreparedEffectBlockEntryClass, GbaMachineArm7tdmiPreparedEffectBlockFallbackReason};
+
+const fn prepared_memory_entry_class(memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind) -> GbaMachineArm7tdmiPreparedEffectBlockEntryClass {
+    match memory_entry_kind {
+        GbaMachineArm7tdmiPreparedMemoryEntryKind::None => GbaMachineArm7tdmiPreparedEffectBlockEntryClass::Unknown,
+        GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory => GbaMachineArm7tdmiPreparedEffectBlockEntryClass::DirectMemory,
+        GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory => GbaMachineArm7tdmiPreparedEffectBlockEntryClass::TableInit,
+        GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory => GbaMachineArm7tdmiPreparedEffectBlockEntryClass::BlockMemory,
+    }
+}
 
 impl GbaMachine {
     pub(super) fn execute_prepared_static_register_only_effect_block_entry_run(
@@ -18,7 +27,7 @@ impl GbaMachine {
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
         if max_cycle_count == 0 || prepared_register_run_op_count == 0 {
             self.arm7tdmi_performance_counters
-                .record_prepared_effect_block_entry_fallback();
+                .record_prepared_effect_block_entry_fallback_with_class(GbaMachineArm7tdmiPreparedEffectBlockEntryClass::RegisterPayload, instruction_address);
             return Ok(None);
         }
 
@@ -35,7 +44,11 @@ impl GbaMachine {
         }
 
         self.arm7tdmi_performance_counters
-            .record_prepared_effect_block_entry_fallback_reason(GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::UnsupportedInstruction);
+            .record_prepared_effect_block_entry_fallback_reason_with_class(
+                GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::UnsupportedInstruction,
+                GbaMachineArm7tdmiPreparedEffectBlockEntryClass::RegisterPayload,
+                instruction_address,
+            );
         Ok(None)
     }
 
@@ -48,14 +61,23 @@ impl GbaMachine {
         prepared_block_memory_op_count: u16,
         static_exit_program_counter: u32,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
+        let entry_class = prepared_memory_entry_class(memory_entry_kind);
         if max_cycle_count == 0 || prepared_block_memory_op_count == 0 {
             self.arm7tdmi_performance_counters
-                .record_prepared_effect_block_entry_fallback_reason(GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::EmptyRun);
+                .record_prepared_effect_block_entry_fallback_reason_with_class(
+                    GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::EmptyRun,
+                    entry_class,
+                    instruction_address,
+                );
             return Ok(None);
         }
         if self.dma_controller.pending_channel().is_some() {
             self.arm7tdmi_performance_counters
-                .record_prepared_effect_block_entry_fallback_reason(GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::PendingDma);
+                .record_prepared_effect_block_entry_fallback_reason_with_class(
+                    GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::PendingDma,
+                    entry_class,
+                    instruction_address,
+                );
             return Ok(None);
         }
         let run_contract = GbaMachineArm7tdmiPreparedStaticEntryContract::new(
@@ -71,7 +93,11 @@ impl GbaMachine {
                 && (prepared_memory_payload.kind() != memory_entry_kind || prepared_memory_payload.op_count() != run_contract.op_count())
             {
                 self.arm7tdmi_performance_counters
-                    .record_prepared_effect_block_entry_fallback_reason(GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::SourceMismatch);
+                    .record_prepared_effect_block_entry_fallback_reason_with_class(
+                        GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::SourceMismatch,
+                        entry_class,
+                        instruction_address,
+                    );
                 return Ok(None);
             }
             let _prepared_memory_effect_layout_is_known = prepared_memory_payload.memory_effect_layout().is_known();
@@ -124,7 +150,11 @@ impl GbaMachine {
         }
 
         self.arm7tdmi_performance_counters
-            .record_prepared_effect_block_entry_fallback_reason(GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::UnsupportedInstruction);
+            .record_prepared_effect_block_entry_fallback_reason_with_class(
+                GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::UnsupportedInstruction,
+                entry_class,
+                instruction_address,
+            );
         Ok(None)
     }
 }

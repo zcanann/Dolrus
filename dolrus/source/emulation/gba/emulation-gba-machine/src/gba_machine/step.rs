@@ -423,6 +423,38 @@ enum GbaMachineArm7tdmiInstructionExecutionSource {
     },
 }
 
+fn prepared_static_min_cycle_budget(
+    machine: &GbaMachine,
+    instruction_source: GbaMachineArm7tdmiInstructionExecutionSource,
+) -> u32 {
+    match instruction_source {
+        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry { remaining_op_count, .. } => u32::from(remaining_op_count),
+        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry {
+            instruction_address,
+            execution_mode,
+            memory_entry_kind,
+            remaining_op_count,
+            ..
+        } => {
+            let payload = machine.prepared_memory_effect_payload_for_execution_address(instruction_address, execution_mode);
+            let layout = payload.memory_effect_layout();
+            let memory_cycle_floor = if payload.kind() == memory_entry_kind && layout.is_known() {
+                if !layout.is_block_effect() && layout.is_read_effect() && layout.is_write_effect() {
+                    layout.transfer_count().saturating_mul(8)
+                } else if layout.is_block_effect() || layout.is_read_effect() || layout.is_write_effect() {
+                    layout.transfer_count()
+                } else {
+                    0
+                }
+            } else {
+                0
+            };
+            u32::from(remaining_op_count).saturating_add(memory_cycle_floor)
+        }
+        _ => 0,
+    }
+}
+
 impl GbaMachineRuntimeBoundaryAccumulator {
     fn record_serviced_eventless_cycles(
         &mut self,
@@ -838,51 +870,56 @@ fn execute_arm7tdmi_instruction_budget(
                     GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry {
                         instruction_address,
                         execution_mode,
-                        remaining_op_count,
                         ..
-                    }
-                    | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry {
+                    } => Some((
                         instruction_address,
                         execution_mode,
-                        remaining_op_count,
+                        prepared_static_min_cycle_budget(machine, current_instruction_source),
+                    )),
+                    GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry {
+                        instruction_address,
+                        execution_mode,
                         ..
-                    } => Some((instruction_address, execution_mode, remaining_op_count)),
+                    } => Some((
+                        instruction_address,
+                        execution_mode,
+                        prepared_static_min_cycle_budget(machine, current_instruction_source),
+                    )),
                     _ => None,
                 };
-                let prepared_run_step =
-                    if prepared_static_attempt.is_some_and(|(_, _, remaining_op_count)| prepared_static_cycle_budget < u32::from(remaining_op_count)) {
-                        None
-                    } else {
-                        match current_instruction_source {
-                            GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry {
-                                instruction_address,
-                                execution_mode,
-                                remaining_op_count,
-                                static_exit_program_counter,
-                            } => machine.execute_prepared_static_register_only_effect_block_entry_run(
-                                instruction_address,
-                                execution_mode,
-                                prepared_static_cycle_budget,
-                                remaining_op_count,
-                                static_exit_program_counter,
-                            )?,
-                            GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry {
-                                instruction_address,
-                                execution_mode,
-                                memory_entry_kind,
-                                remaining_op_count,
-                                static_exit_program_counter,
-                            } => machine.execute_prepared_static_block_memory_effect_block_entry_run(
-                                instruction_address,
-                                execution_mode,
-                                prepared_static_cycle_budget,
-                                memory_entry_kind,
-                                remaining_op_count,
-                                static_exit_program_counter,
-                            )?,
-                            _ => None,
-                        }
-                    };
+                let prepared_run_step = if prepared_static_attempt.is_some_and(|(_, _, min_cycle_budget)| prepared_static_cycle_budget < min_cycle_budget) {
+                    None
+                } else {
+                    match current_instruction_source {
+                        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry {
+                            instruction_address,
+                            execution_mode,
+                            remaining_op_count,
+                            static_exit_program_counter,
+                        } => machine.execute_prepared_static_register_only_effect_block_entry_run(
+                            instruction_address,
+                            execution_mode,
+                            prepared_static_cycle_budget,
+                            remaining_op_count,
+                            static_exit_program_counter,
+                        )?,
+                        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry {
+                            instruction_address,
+                            execution_mode,
+                            memory_entry_kind,
+                            remaining_op_count,
+                            static_exit_program_counter,
+                        } => machine.execute_prepared_static_block_memory_effect_block_entry_run(
+                            instruction_address,
+                            execution_mode,
+                            prepared_static_cycle_budget,
+                            memory_entry_kind,
+                            remaining_op_count,
+                            static_exit_program_counter,
+                        )?,
+                        _ => None,
+                    }
+                };
                 if let Some(prepared_run_step) = prepared_run_step {
                     if let Some((instruction_address, execution_mode, _)) = prepared_static_attempt {
                         machine.record_prepared_static_entry_runtime_success_for_execution_address(instruction_address, execution_mode);
@@ -936,8 +973,8 @@ fn execute_arm7tdmi_instruction_budget(
                     )?;
                     break;
                 } else {
-                    if let Some((instruction_address, execution_mode, remaining_op_count)) = prepared_static_attempt
-                        && prepared_static_cycle_budget >= u32::from(remaining_op_count)
+                    if let Some((instruction_address, execution_mode, min_cycle_budget)) = prepared_static_attempt
+                        && prepared_static_cycle_budget >= min_cycle_budget
                     {
                         machine.record_prepared_static_entry_runtime_reject_for_execution_address(
                             instruction_address,

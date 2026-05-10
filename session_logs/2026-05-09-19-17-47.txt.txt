@@ -1,0 +1,37 @@
+Session: 2026-05-09 19:17:47
+
+Focus
+- Continued after `0380f4e4`.
+- Followed the remaining prepared fallback bucket from the Thumb copy-loop work.
+
+Changes
+- Added prepared fallback attribution by entry class and sampled fallback PC.
+  - This keeps the metric tied to executable effect-block architecture, not general profiling.
+  - The 2 Games smoke showed the bucket was mostly block-memory fallbacks at `thumb:087FFA9A`.
+- Added a prepared static memory-cycle budget floor.
+  - Register-only entries still use instruction count as the cheap floor.
+  - Read/write copy layouts now require a higher per-transfer budget before trying the prepared backend.
+  - Budget-ineligible rows fall through to normal execution without backend proof/timing and without incrementing runtime reject suppression.
+- Updated the active architecture KPI plan with the kept capture.
+
+KPI Capture
+- New kept capture: `captures/gba-boot-smoke-2-games-prepared-copy-budget-floor-x8-2026-05-09.json`.
+- Smoke result: `VisibleProgress`.
+- Prepared instruction share: `58.94%`.
+- Prepared payload: `21,850.50B/frame`.
+- Copy payload: `5,197,456` bytes / `324,841` runs.
+- Old-path instructions: `13,794.16/frame`.
+- Runtime quiet queries: `13,569.99/frame`.
+- Prepared fallbacks: `52,840`.
+- Prepared fallback rate: `5.83%`.
+- Hot fallback PC sample: `thumb:087FFA9A=46,635`, down from `98,032` in the attribution-only smoke.
+
+Read
+- The remaining prepared fallback tax was not primarily stale broad imports; it was our useful hot copy-loop row being tried in runtime windows too small for memory work.
+- The budget floor cut the fallback bucket substantially while preserving the payload and prepared share.
+- We still have too many quiet-window queries per frame. The next long-view target should consume larger prepared/static chunks with less per-block runtime-window coordination.
+
+Validation
+- `cargo test -p emulation-gba-machine step_reuses_eventless_runtime_proof_across_adjacent_prepared_entries -- --nocapture`
+- `cargo test -p app-headless --no-run`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --duration-seconds 5 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures --json-out "..\captures\gba-boot-smoke-2-games-prepared-copy-budget-floor-x8-2026-05-09.json"`
