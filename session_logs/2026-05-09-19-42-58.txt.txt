@@ -1,0 +1,29 @@
+Session: 2026-05-09 19:42:58
+
+Goal
+- Continue reducing runtime-window tax around useful prepared static blocks.
+
+Changes
+- Prepared static batching now continues while the current proven runtime window still has remaining cycle budget.
+- Removed the stricter "eventless request cap only" continuation rule, so a prepared batch can continue before a future eventful deadline and flush at the deadline instead.
+- Added a focused runtime-window test proving a window can continue before an eventful deadline.
+
+Validation
+- `cargo test -p emulation-gba-machine quiet_window`
+- `cargo test -p emulation-gba-machine runtime_window_can_continue_before_eventful_deadline`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --duration-seconds 5 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures --json-out "..\captures\gba-boot-smoke-2-games-prepared-window-budget-continuation-2026-05-09.json"`
+- `cargo test --workspace`
+
+Smoke Result
+- Capture: `captures/gba-boot-smoke-2-games-prepared-window-budget-continuation-2026-05-09.json`
+- Verdict: `VisibleProgress`
+- Prepared instruction share: `58.90%`
+- Prepared payload: `21,095.02B/frame`
+- Old path: `13,380.69` instructions/frame
+- Runtime quiet queries: `11,380.63/frame`
+- Prepared fallbacks: `340`
+- Prepared runtime batches: `31,902,888` cycles / `582,553` flushes, down from about `852k` flushes in the learned-floor smoke.
+
+Notes
+- This reduced quiet-query tax substantially, but also exposed a new hidden cost: rejected-proof recovery rose to `71,513`, mostly `eventless_live_mismatch` from batched prepared flushes.
+- Next target: keep the broader prepared batching, but tighten runtime proof/live-boundary reconciliation so rejected-proof recovery does not become the next tax.

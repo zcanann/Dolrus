@@ -145,10 +145,6 @@ impl GbaMachineLocalQuietWindowProof {
         self.cycle_count == requested_cycle_count && self.stopping_reasons.is_none()
     }
 
-    pub(super) const fn is_eventless_cap_with_remaining_cycles(self) -> bool {
-        self.cycle_count != 0 && self.stopping_reasons.is_none()
-    }
-
     pub(super) const fn eventless_prefix_before_eventful_boundary(self) -> Option<u32> {
         let Some(stopping_reasons) = self.stopping_reasons else {
             return None;
@@ -272,8 +268,11 @@ impl<'window> GbaMachineInstructionRuntimeWindow<'window> {
         *self.batched_cycle_count
     }
 
-    pub(super) fn quiet_window_is_eventless_cap_with_remaining_cycles(&self) -> bool {
-        self.quiet_window.is_eventless_cap_with_remaining_cycles()
+    pub(super) fn has_remaining_cycle_budget(
+        &self,
+        available_cycles: u32,
+    ) -> bool {
+        self.cycle_budget(available_cycles) != 0
     }
 
     pub(super) fn quiet_window(&self) -> GbaMachineLocalQuietWindowProof {

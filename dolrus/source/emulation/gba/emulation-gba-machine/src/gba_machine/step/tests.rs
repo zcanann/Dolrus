@@ -2971,6 +2971,17 @@ fn runtime_quiet_window_proof_can_be_carried_between_windows() {
 }
 
 #[test]
+fn runtime_window_can_continue_before_eventful_deadline() {
+    let mut cached_quiet_window =
+        GbaMachineLocalQuietWindowProof::stopped_by_boundary(GbaMachineRuntimeBoundary::new(8, GbaMachineRuntimeBoundaryReason::PpuPhaseEdge));
+    let mut batched_cycle_count = 5;
+    let runtime_window = GbaMachineInstructionRuntimeWindow::new(&mut batched_cycle_count, 8, &mut cached_quiet_window);
+
+    assert!(runtime_window.has_remaining_cycle_budget(3));
+    assert!(!runtime_window.has_remaining_cycle_budget(0));
+}
+
+#[test]
 fn branch_sources_can_carry_runtime_proofs_without_batching_or_skipping_dma() {
     let mut machine = GbaMachine::new().unwrap();
     let instruction_address = 0x0200_1000;

@@ -953,7 +953,7 @@ fn execute_arm7tdmi_instruction_budget(
                         prepared_static_runtime_window
                             .record_batched_cycles(run_cycle_count, "gba machine batched prepared static runtime cycle count overflowed")?;
                         available_cycles -= run_cycle_count;
-                        if available_cycles != 0 && prepared_static_runtime_window.quiet_window_is_eventless_cap_with_remaining_cycles() {
+                        if prepared_static_runtime_window.has_remaining_cycle_budget(available_cycles) {
                             current_instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(machine)?;
                             if matches!(
                                 current_instruction_source,
