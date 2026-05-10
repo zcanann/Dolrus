@@ -2853,6 +2853,7 @@ impl GbaMachine {
                 return Ok(None);
             };
             self.import_static_prepared_direct_memory_entries_from_cached_block_preproved_memory_tails(block_handle);
+            self.import_static_prepared_register_entries_from_cached_block_preproved_register_tapes(block_handle);
             block_handle
         };
 
@@ -2953,6 +2954,7 @@ impl GbaMachine {
         };
 
         self.import_static_prepared_direct_memory_entries_from_cached_block_preproved_memory_tails(compiled_block_handle);
+        self.import_static_prepared_register_entries_from_cached_block_preproved_register_tapes(compiled_block_handle);
         let first_block_op = self
             .arm7tdmi_block_store
             .begin_block_cursor_for_instruction_address(&mut self.arm7tdmi_active_block_cursor, compiled_block_handle, instruction_address);
@@ -3443,12 +3445,90 @@ impl GbaMachine {
             self.arm7tdmi_block_store
                 .record_cached_block_preproved_memory_tail_direct_safe_run_op_counts(block_handle);
             self.import_static_prepared_direct_memory_entries_from_cached_block_preproved_memory_tails(block_handle);
+            self.import_static_prepared_register_entries_from_cached_block_preproved_register_tapes(block_handle);
             direct_safe_memory_plan_run_op_count
         } else {
+            self.import_static_prepared_register_entries_from_cached_block_preproved_register_tapes(block_handle);
             self.arm7tdmi_block_store
                 .cached_block_direct_safe_memory_plan_run_op_count(block_handle, instruction_address)
                 .unwrap_or_default()
         }
+    }
+
+    fn import_static_prepared_register_entries_from_cached_block_preproved_register_tapes(
+        &mut self,
+        block_handle: ArenaHandle,
+    ) {
+        if !self.arm7tdmi_block_store.headers.is_valid_handle(block_handle) {
+            return;
+        }
+
+        let header = *self.arm7tdmi_block_store.headers.get(block_handle);
+        if header.op_count == 0
+            || !self
+                .arm7tdmi_block_store
+                .execution_region_proof_is_current(header.execution_region_proof)
+        {
+            return;
+        }
+
+        let Ok(first_op_index) = usize::try_from(header.first_op_index) else {
+            return;
+        };
+        let Some(end_op_index) = first_op_index.checked_add(usize::from(header.op_count)) else {
+            return;
+        };
+        let mut register_entry_imports = Vec::new();
+        for block_op_index in first_op_index..end_op_index {
+            let Some(preproved_runtime_safe_run_op_count) = self
+                .arm7tdmi_block_store
+                .ops
+                .preproved_runtime_safe_run_op_counts
+                .get(block_op_index)
+                .copied()
+            else {
+                return;
+            };
+            let Some(register_only_run_op_count) = self
+                .arm7tdmi_block_store
+                .ops
+                .register_only_run_op_counts
+                .get(block_op_index)
+                .copied()
+            else {
+                return;
+            };
+            let register_tape_run_op_count = preproved_runtime_safe_run_op_count.min(register_only_run_op_count);
+            if register_tape_run_op_count == 0 {
+                continue;
+            }
+            let Some(instruction_address) = self
+                .arm7tdmi_block_store
+                .ops
+                .instruction_address(block_op_index)
+            else {
+                return;
+            };
+            if self
+                .prepared_memory_entry_for_execution_address(instruction_address, header.execution_mode)
+                .op_count()
+                != 0
+                || self.prepared_register_entry_op_count_for_execution_address(instruction_address, header.execution_mode) >= register_tape_run_op_count
+            {
+                continue;
+            }
+            register_entry_imports.push(GbaMachineArm7tdmiPreparedRegisterEntryImport::new(
+                instruction_address,
+                header.execution_mode,
+                register_tape_run_op_count,
+            ));
+        }
+
+        if register_entry_imports.is_empty() {
+            return;
+        }
+        let payload_imports = self.static_arm7tdmi_prepared_register_payload_imports(&register_entry_imports);
+        self.import_static_arm7tdmi_prepared_register_payload_entries(&payload_imports);
     }
 
     fn import_static_prepared_direct_memory_entries_from_cached_block_preproved_memory_tails(

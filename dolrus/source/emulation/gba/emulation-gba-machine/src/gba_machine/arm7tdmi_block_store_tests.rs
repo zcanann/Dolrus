@@ -451,11 +451,31 @@ fn rom_block_warmup_candidate_marks_existing_aliased_block_from_candidate_addres
         GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(2)
     );
     assert_eq!(
+        machine.prepared_register_entry_op_count_for_execution_address(0x0800_0002, ArmExecutionMode::Thumb),
+        2
+    );
+    assert_eq!(
+        machine
+            .prepared_register_effect_payload_for_execution_address(0x0800_0002, ArmExecutionMode::Thumb)
+            .op_count(),
+        2
+    );
+    assert_eq!(
         machine
             .arm7tdmi_block_store
             .executable_effect_block_runs(0x0800_0004, ArmExecutionMode::Thumb)
             .register_tape(),
         GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(1)
+    );
+    assert_eq!(
+        machine.prepared_register_entry_op_count_for_execution_address(0x0800_0004, ArmExecutionMode::Thumb),
+        1
+    );
+    assert_eq!(
+        machine
+            .prepared_register_effect_payload_for_execution_address(0x0800_0004, ArmExecutionMode::Thumb)
+            .op_count(),
+        1
     );
     machine
         .arm7tdmi_block_store
@@ -507,6 +527,10 @@ fn preproved_memory_tail_warmup_reports_entry_direct_safe_memory_run_count() {
     let prepared_entry = machine.prepared_memory_entry_for_execution_address(0x0800_0000, ArmExecutionMode::Thumb);
     assert_eq!(prepared_entry.kind(), GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory);
     assert_eq!(prepared_entry.op_count(), 2);
+    assert_eq!(
+        machine.prepared_register_entry_op_count_for_execution_address(0x0800_0000, ArmExecutionMode::Thumb),
+        0
+    );
     assert_eq!(
         machine
             .prepared_direct_memory_effect_payload_for_execution_address(0x0800_0000, ArmExecutionMode::Thumb)

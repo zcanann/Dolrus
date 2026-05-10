@@ -1,0 +1,28 @@
+Session focus:
+- Continued reducing active-tail old-path work by turning warmup register-only tape facts into prepared register payloads.
+
+Context:
+- Re-read README.md, docs/architecture/dependency-rules.md, the latest two session logs, and the active GBA performance plan.
+- Took a current four-GBA Mario & Luigi performance-counter smoke before changing code:
+  - captures/gba-boot-smoke-mario-luigi-four-gba-prepared-tails-2026-05-10.json
+  - VisibleProgress, prepared_instr_share=71.99%, old_path_instr/frame=6167.08, register_only/frame=3730.77, direct_safe/frame=2409.69, runtime_quiet_queries/frame=1580.69.
+
+Changes:
+- Warmup/shared cached-block materialization now imports prepared register entries for preproved register-only tape runs, mirroring the prepared direct-memory tail import path.
+- Register import is payload-gated through the existing prepared register payload builder.
+- Register import skips PCs that already have prepared memory entries so direct-memory/block-memory prepared entries are not shadowed by register selection precedence.
+- Existing warmup tests now assert that warmed register-only tail metadata produces lookupable prepared register entries/payloads, and that prepared memory entries are not shadowed by register rows.
+
+Validation:
+- cargo fmt --all --check
+- cargo test -p emulation-gba-machine rom_block_warmup_candidate_marks_existing_aliased_block_from_candidate_address
+- cargo test -p emulation-gba-machine preproved_memory_tail_warmup_reports_entry_direct_safe_memory_run_count
+- cargo test -p emulation-gba-machine step_uses_prepared_direct_memory_imported_from_direct_safe_warmup
+- cargo test --workspace
+- Post-change four-GBA Mario & Luigi performance smoke:
+  - captures/gba-boot-smoke-mario-luigi-four-gba-warm-register-prepared-2026-05-10.json
+  - VisibleProgress, prepared_instr_share=69.71%, old_path_instr/frame=5306.33, register_only/frame=3218.25, direct_safe/frame=2061.97, runtime_quiet_queries/frame=1336.34.
+
+Read:
+- The short smoke is noisy, but the old-path and quiet-query counters moved in the right direction after moving warmup register tapes into prepared register payloads.
+- The biggest remaining runtime buckets are still active-tail register/direct-safe work and exact runtime-boundary churn; the next useful work should keep moving warmed/shared static facts into prepared-owned entries or start giving prepared runs a wider runtime-window contract.
