@@ -953,6 +953,7 @@ fn execute_arm7tdmi_instruction_budget(
                         prepared_static_runtime_window
                             .record_batched_cycles(run_cycle_count, "gba machine batched prepared static runtime cycle count overflowed")?;
                         available_cycles -= run_cycle_count;
+                        let mut can_continue_with_prepared_static_runtime_proof = false;
                         if prepared_static_runtime_window.has_remaining_cycle_budget(available_cycles) {
                             current_instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(machine)?;
                             if matches!(
@@ -968,6 +969,7 @@ fn execute_arm7tdmi_instruction_budget(
                                 }
                                 continue;
                             }
+                            can_continue_with_prepared_static_runtime_proof = batched_instruction_runtime_cycle_count == 0;
                         }
                         let batched_prepared_static_cycle_count = prepared_static_runtime_window.batched_cycle_count();
                         machine
@@ -981,6 +983,18 @@ fn execute_arm7tdmi_instruction_budget(
                             &mut runtime_boundary_accumulator,
                             step_collection,
                         )?;
+                        if can_continue_with_prepared_static_runtime_proof {
+                            batched_instruction_runtime_quiet_window = prepared_static_runtime_window.quiet_window();
+                            if batched_instruction_runtime_quiet_window.cycle_count() != 0 {
+                                #[cfg(test)]
+                                {
+                                    machine.arm7tdmi_prepared_static_scalar_runtime_quiet_window_reuse_count = machine
+                                        .arm7tdmi_prepared_static_scalar_runtime_quiet_window_reuse_count
+                                        .saturating_add(1);
+                                }
+                                continue;
+                            }
+                        }
                         break;
                     } else {
                         if let Some((instruction_address, execution_mode, min_cycle_budget)) = prepared_static_attempt

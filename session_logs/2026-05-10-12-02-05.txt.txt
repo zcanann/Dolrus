@@ -1,0 +1,38 @@
+Session: 2026-05-10 12:02:05
+
+Goal
+- Continue the ARM-to-executable-effect-block architecture work toward the 10x perf target.
+- Focus this slice on reducing runtime quiet-window query tax in the prepared effect path.
+
+Context read
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-10-10-57-04.txt.txt
+- session_logs/2026-05-10-09-45-02.txt.txt
+- docs/architecture/gba-effect-execution-architecture.md
+- docs/architecture/plans/gba-performance-next-architecture-wins.md
+
+Change
+- Carried residual prepared-static runtime quiet-window proof into scalar fallthrough when:
+  - a prepared static run succeeds,
+  - the opened runtime window still has remaining cycle budget,
+  - the next instruction source is not another prepared static entry,
+  - and no scalar runtime batch is already active.
+- This avoids breaking out to the outer machine step loop and asking the same runtime-window question again at prepared-to-normal fallthrough boundaries.
+- Preserved the existing adjacent-prepared reuse behavior.
+- Added a test-only counter for prepared-static-to-scalar runtime proof reuse so the old prepared-to-prepared counter keeps its original meaning.
+- Added a regression covering a prepared Thumb register entry falling through into normal scalar execution under the same eventless runtime proof.
+
+Why this matters
+- Recent 2 Games in 1 startup profiling still showed very high runtime quiet-window query volume while prepared execution was already useful.
+- This change attacks the handoff cost between executable prepared blocks and the scalar/active-tail fallback path, which is one of the taxes that prevents prepared blocks from becoming a larger net win.
+
+Validation
+- cargo fmt --all --check
+- cargo test -p emulation-gba-machine step_reuses_eventless_runtime_proof_across_adjacent_prepared_entries
+- cargo test -p emulation-gba-machine step_carries_eventless_runtime_proof_from_prepared_entry_to_scalar_fallthrough
+- cargo test --workspace
+
+Next trail
+- Continue collapsing quiet-window tax around direct-safe active-tail spans and prepared block/direct-memory runs.
+- Look next at carrying/caching direct-safe plan chains in prepared/block metadata and making active-tail choose a single strongest metadata-backed executable candidate.

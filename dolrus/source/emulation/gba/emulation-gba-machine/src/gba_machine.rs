@@ -145,6 +145,8 @@ pub struct GbaMachine {
     #[cfg(test)]
     arm7tdmi_prepared_static_runtime_quiet_window_reuse_count: u32,
     #[cfg(test)]
+    arm7tdmi_prepared_static_scalar_runtime_quiet_window_reuse_count: u32,
+    #[cfg(test)]
     arm7tdmi_runtime_safe_active_block_loop_instruction_count: u32,
     #[cfg(test)]
     arm7tdmi_runtime_safe_active_block_active_cycle_flush_count: u32,
@@ -271,6 +273,8 @@ impl GbaMachine {
             arm7tdmi_prepared_register_payload_execution_count: 0,
             #[cfg(test)]
             arm7tdmi_prepared_static_runtime_quiet_window_reuse_count: 0,
+            #[cfg(test)]
+            arm7tdmi_prepared_static_scalar_runtime_quiet_window_reuse_count: 0,
             #[cfg(test)]
             arm7tdmi_runtime_safe_active_block_loop_instruction_count: 0,
             #[cfg(test)]
