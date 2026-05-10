@@ -663,8 +663,9 @@ fn execute_active_tail_effect_block_run(
 ) -> Result<GbaMachineArm7tdmiActiveTailEffectRunDispatch, DolrusError> {
     let direct_memory_plan_was_active = active_executable_span_candidate.should_skip_register_only_probe();
     if direct_memory_plan_was_active {
+        let direct_memory_max_op_count = active_tail_run_op_count_capped_before_prepared_entry(machine, active_block_tail_cursor, remaining_op_count);
         let (direct_safe_run_step, direct_safe_stop_reason) = active_executable_span_candidate
-            .execute_direct_safe_cursor_span_run(machine, active_block_tail_cursor, runtime_safe_run_cycle_budget, remaining_op_count)?
+            .execute_direct_safe_cursor_span_run(machine, active_block_tail_cursor, runtime_safe_run_cycle_budget, direct_memory_max_op_count)?
             .into_parts();
         return Ok(match direct_safe_run_step {
             Some(direct_safe_run_step) => GbaMachineArm7tdmiActiveTailEffectRunDispatch::Run {
@@ -689,7 +690,7 @@ fn execute_active_tail_effect_block_run(
             remaining_op_count.min(executable_register_tape_run.op_count())
         });
     let register_tape_remaining_op_count =
-        register_tape_run_op_count_capped_before_prepared_entry(machine, active_block_tail_cursor, register_tape_remaining_op_count);
+        active_tail_run_op_count_capped_before_prepared_entry(machine, active_block_tail_cursor, register_tape_remaining_op_count);
     Ok(GbaMachineArm7tdmiActiveTailEffectRunDispatch::Run {
         step: machine.execute_register_only_cached_arm7tdmi_active_block_tail_run(
             active_block_tail_cursor,
@@ -701,17 +702,17 @@ fn execute_active_tail_effect_block_run(
     })
 }
 
-fn register_tape_run_op_count_capped_before_prepared_entry(
+fn active_tail_run_op_count_capped_before_prepared_entry(
     machine: &mut GbaMachine,
     active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
-    register_tape_run_op_count: u16,
+    run_op_count: u16,
 ) -> u16 {
-    if register_tape_run_op_count <= 1 {
-        return register_tape_run_op_count;
+    if run_op_count <= 1 {
+        return run_op_count;
     }
 
     let Some(next_tail_cursor) = active_block_tail_cursor.trusted_next_tail_cursor_after_one_op() else {
-        return register_tape_run_op_count;
+        return run_op_count;
     };
     if prepared_static_instruction_execution_source_for_instruction_address(
         machine,
@@ -725,7 +726,7 @@ fn register_tape_run_op_count_capped_before_prepared_entry(
         return 1;
     }
 
-    register_tape_run_op_count
+    run_op_count
 }
 
 fn try_reopen_runtime_safe_tail_window_after_boundary(

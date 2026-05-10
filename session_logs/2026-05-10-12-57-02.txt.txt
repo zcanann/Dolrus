@@ -1,0 +1,36 @@
+Session: 2026-05-10 12:57:02
+
+Goal
+- Continue the 10x prepared-effect-block architecture work.
+- Keep PC-keyed prepared entries primary when old active-tail fallback execution sees adjacent memory-effect spans.
+
+Context read
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-10-12-09-45.txt.txt
+- session_logs/2026-05-10-12-02-05.txt.txt
+- docs/architecture/gba-effect-execution-architecture.md
+- docs/architecture/plans/gba-performance-next-architecture-wins.md
+
+Change
+- Extended the active-tail fallback cap from register-only runs to direct-safe memory span runs.
+- Direct-safe active-tail spans now reduce their run op count to one when the immediately following active-tail cursor has a PC-keyed prepared static entry.
+- This prevents the direct-safe fallback span executor from consuming an instruction that static analysis already lifted into a prepared direct-memory/block-memory entry.
+- Added a regression with a two-instruction Thumb direct-safe store span where the second store is also a prepared direct-memory entry:
+  - first instruction executes through the old direct-safe fallback,
+  - second instruction executes through the prepared direct-memory entry,
+  - prepared direct-memory counters prove the prepared path was not shadowed.
+
+Why this matters
+- Prepared entries must be the foreground winner wherever they exist; active-tail/direct-safe helpers should be fallback only.
+- This keeps moving execution toward PC-keyed prepared blocks and away from transient active-tail span ownership.
+
+Validation
+- cargo fmt --all --check
+- cargo test -p emulation-gba-machine step_caps_direct_safe_active_tail_run_before_prepared_entry
+- cargo test -p emulation-gba-machine step_carries_eventless_runtime_proof_from_scalar_fallthrough_to_prepared_entry
+- cargo test --workspace
+
+Next trail
+- Inspect direct-memory/block-memory prepared import coverage for hot direct-safe spans that are still only active-tail metadata.
+- Prefer a prepared-owned memory run shape next, rather than more active-tail polish, unless another fallback path can still shadow PC-keyed prepared entries.

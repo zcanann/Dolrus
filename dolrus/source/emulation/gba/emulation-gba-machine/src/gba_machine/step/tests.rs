@@ -3287,6 +3287,64 @@ fn step_carries_eventless_runtime_proof_from_scalar_fallthrough_to_prepared_entr
 }
 
 #[test]
+fn step_caps_direct_safe_active_tail_run_before_prepared_entry() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const PREPARED_ADDRESS: u32 = ENTRY_ADDRESS + 2;
+    const STORE_ADDRESS: u32 = 0x0200_2000;
+    const STORE_VALUE: u32 = 0xCAFE_BABE;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0x6001u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0x6001u16.to_le_bytes());
+    rom_bytes[4..6].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    machine
+        .warm_arm7tdmi_rom_block_cache_for_execution_candidate(
+            GbaMachineArm7tdmiRomBlockWarmupCandidate::new(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 2).with_memory_effect_start(),
+        )
+        .unwrap();
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout(
+            PREPARED_ADDRESS,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+            1,
+            EffectGraphMemoryEffectLayout::direct_write(0, 1, 4, 0),
+        ),
+    ]);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, STORE_ADDRESS)?;
+            register_file.write_register(1, STORE_VALUE)
+        })
+        .unwrap();
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    machine.step(64).unwrap();
+
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(read_word(&machine, STORE_ADDRESS), STORE_VALUE);
+    assert_eq!(machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_execution_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 1);
+    assert_eq!(
+        counters.prepared_effect_block_entry_execution_class_counts()[GbaMachineArm7tdmiPreparedEffectBlockEntryClass::DirectMemory.index()],
+        1
+    );
+    assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        ENTRY_ADDRESS + 8
+    );
+}
+
+#[test]
 fn step_intercepts_carried_active_tail_with_prepared_tail_pop_program_counter_entry() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     const TAIL_ADDRESS: u32 = ENTRY_ADDRESS + 2;
