@@ -400,7 +400,23 @@ pub(super) fn service_runtime_step_cycles_with_proven_quiet_window_and_rejected_
                 finish_proven_eventless_runtime_flush(machine);
                 return Ok(());
             }
-            rejected_proof_reason = GbaMachineArm7tdmiRejectedProofRuntimeFlushReason::EventlessLiveMismatch;
+            if let Some(live_prefix_cycle_count) = live_eventless_runtime_advance_cycle_count(machine, active_cycle_count)
+                && live_prefix_cycle_count != 0
+            {
+                service_proven_eventless_runtime_advance(
+                    machine,
+                    step_outcome,
+                    runtime_boundary_accumulator,
+                    proven_quiet_window,
+                    live_prefix_cycle_count,
+                    step_collection,
+                )?;
+                active_cycle_count -= live_prefix_cycle_count;
+                *proven_quiet_window = GbaMachineLocalQuietWindowProof::default();
+                had_proven_quiet_window = false;
+            } else {
+                rejected_proof_reason = GbaMachineArm7tdmiRejectedProofRuntimeFlushReason::EventlessLiveMismatch;
+            }
         }
 
         if let Some(boundary_reasons) = proven_quiet_window.eventful_stopping_reasons_at_exact_boundary(active_cycle_count) {

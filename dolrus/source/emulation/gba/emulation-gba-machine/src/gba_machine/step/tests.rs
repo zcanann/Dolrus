@@ -19,7 +19,9 @@ use emulation_gba_io::{
 use emulation_gba_serial::{GbaSerialStepOutcome, GbaSerialTransferRequest};
 use emulation_gba_timers::GbaTimerId;
 
-use crate::gba_machine_arm7tdmi_performance_counters::GbaMachineArm7tdmiPreparedEffectBlockEntryClass;
+use crate::gba_machine_arm7tdmi_performance_counters::{
+    GbaMachineArm7tdmiPreparedEffectBlockEntryClass, GbaMachineArm7tdmiRejectedProofRuntimeFlushReason,
+};
 
 use super::super::{
     GbaMachine, GbaMachineArm7tdmiBulkMemoryPlanImport, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedMemoryEntryKind,
@@ -4352,6 +4354,47 @@ fn proven_quiet_window_rechecks_live_timer_boundary_before_eventless_advance() {
     )
     .unwrap();
 
+    assert_eq!(machine.timer_controller.cycles_until_next_eventless_boundary(), Some(2));
+    assert_eq!(stale_quiet_window, GbaMachineLocalQuietWindowProof::default());
+}
+
+#[test]
+fn proven_eventless_quiet_window_rebases_to_live_safe_prefix_before_generic_remainder() {
+    let mut machine = GbaMachine::new().unwrap();
+    let mut stale_quiet_window = GbaMachineLocalQuietWindowProof::capped_by_request(10);
+    machine
+        .timer_controller
+        .write_reload(GbaTimerId::Timer0, 0xFFFE);
+    machine
+        .timer_controller
+        .write_control(machine.memory_map.io_register_bank_mut().unwrap(), GbaTimerId::Timer0, 0x0080)
+        .unwrap();
+    let mut machine_step_outcome = crate::GbaMachineStepOutcome::default();
+    let mut arm7tdmi_step_summary = super::GbaMachineArm7tdmiStepSummary::default();
+    let mut runtime_boundary_accumulator = GbaMachineRuntimeBoundaryAccumulator::default();
+
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+    service_runtime_step_cycles_with_proven_quiet_window(
+        &mut machine,
+        &mut machine_step_outcome,
+        &mut arm7tdmi_step_summary,
+        &mut runtime_boundary_accumulator,
+        2,
+        crate::GbaMachineStepCollection::Full,
+        Some(&mut stale_quiet_window),
+    )
+    .unwrap();
+
+    let performance_counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(performance_counters.generic_runtime_flush_count(), 1);
+    assert_eq!(performance_counters.generic_runtime_flush_after_rejected_proof_count(), 0);
+    assert_eq!(performance_counters.generic_runtime_flush_without_proof_count(), 1);
+    assert_eq!(
+        performance_counters.generic_runtime_flush_after_rejected_proof_reason_counts()
+            [GbaMachineArm7tdmiRejectedProofRuntimeFlushReason::EventlessLiveMismatch.index()],
+        0
+    );
     assert_eq!(machine.timer_controller.cycles_until_next_eventless_boundary(), Some(2));
     assert_eq!(stale_quiet_window, GbaMachineLocalQuietWindowProof::default());
 }

@@ -1,0 +1,32 @@
+Session: 2026-05-09 20:03:18
+
+Goal
+- Continue reducing runtime tax around useful prepared static blocks while keeping the long-view effect-block path.
+- Answer the owner profile question: yes, a phase/thread profile would help, especially one that separates serial block preparation, worker-local preparation, deterministic merge/publication, and foreground prepared execution.
+
+Changes
+- Proven eventless runtime-window proofs now degrade to the live-safe prefix instead of rejecting the whole proof when live hardware reports an earlier boundary inside the carried span.
+- The runtime service consumes the proven live-safe prefix, clears the stale proof, and generic-services only the remaining cycles.
+- Added a focused regression proving a stale eventless proof with an earlier live timer boundary no longer records an `eventless_live_mismatch` rejected-proof flush.
+- Updated the performance architecture plan with the new 2 Games in 1 KPI checkpoint.
+
+Validation
+- `cargo test -p emulation-gba-machine proven_eventless_quiet_window_rebases_to_live_safe_prefix_before_generic_remainder`
+- `cargo test -p emulation-gba-machine quiet_window`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --duration-seconds 5 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures --json-out "..\captures\gba-boot-smoke-2-games-live-prefix-rebase-2026-05-09.json"`
+- `cargo test --workspace`
+
+Smoke Result
+- Capture: `captures/gba-boot-smoke-2-games-live-prefix-rebase-2026-05-09.json`
+- Verdict: `VisibleProgress`
+- Prepared instruction share: `58.59%`
+- Prepared payload: `20,735.19B/frame`
+- Copy payload: `4,828,528` bytes / `301,783` runs
+- Old path: `13,505.12` instructions/frame
+- Runtime quiet queries: `11,648.17/frame`
+- Prepared fallbacks: `333`
+- Generic runtime rejected proofs: `1,082`, down from `71,513` in the previous continuation checkpoint.
+
+Notes
+- This preserves most of the shared-window quiet-query reduction from the previous batch continuation change while removing the rejected-proof recovery blowup.
+- Next target: investigate and then reduce serial block-build/preparation pressure. The useful profile shape is phase/time by thread, not just function-level runtime hot spots: startup analysis partitioning, worker build utilization, merge/publication, foreground prepared lookup/execute, and any runtime preparation still happening after boot.
