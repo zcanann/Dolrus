@@ -13,8 +13,9 @@ use emulation_gba_machine::{
     GbaMachineArm7tdmiThumbLoadStoreShape, GbaMachineStepCollection,
 };
 use runtime_gba_session::{
-    RuntimeGbaEffectGraphRefinementProjection, RuntimeGbaEffectGraphStartupSummarySample, RuntimeGbaEffectGraphStartupSummaryShapeSample,
-    RuntimeGbaEffectGraphStartupSummarySource, RuntimeGbaLinkedSession, RuntimeGbaLinkedSessionDiagnosticsSnapshot,
+    RuntimeGbaEffectGraphBuildPhaseStats, RuntimeGbaEffectGraphRefinementProjection, RuntimeGbaEffectGraphStartupSummarySample,
+    RuntimeGbaEffectGraphStartupSummaryShapeSample, RuntimeGbaEffectGraphStartupSummarySource, RuntimeGbaLinkedSession,
+    RuntimeGbaLinkedSessionDiagnosticsSnapshot,
 };
 use serde::Serialize;
 use std::{
@@ -201,11 +202,31 @@ pub struct BootSmokeCaseReport {
     step_collection: BootSmokeStepCollection,
     unique_frame_fingerprint_count: usize,
     unique_non_blank_frame_fingerprint_count: usize,
+    effect_graph_startup_build_phase_stats: Option<BootSmokeEffectGraphBuildPhaseStats>,
     effect_graph_refinement_projection: Option<BootSmokeEffectGraphRefinementProjection>,
     performance_relevance_kpis: Option<BootSmokePerformanceRelevanceKpis>,
     runtime_diagnostics: Option<BootSmokeRuntimeDiagnostics>,
     startup_error_message: Option<String>,
     worker_error_message: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize)]
+pub struct BootSmokeEffectGraphBuildPhaseStats {
+    total_elapsed_nanoseconds: u64,
+    audit_elapsed_nanoseconds: u64,
+    summary_elapsed_nanoseconds: u64,
+    import_elapsed_nanoseconds: u64,
+}
+
+impl From<RuntimeGbaEffectGraphBuildPhaseStats> for BootSmokeEffectGraphBuildPhaseStats {
+    fn from(stats: RuntimeGbaEffectGraphBuildPhaseStats) -> Self {
+        Self {
+            total_elapsed_nanoseconds: stats.total_elapsed_nanoseconds(),
+            audit_elapsed_nanoseconds: stats.audit_elapsed_nanoseconds(),
+            summary_elapsed_nanoseconds: stats.summary_elapsed_nanoseconds(),
+            import_elapsed_nanoseconds: stats.import_elapsed_nanoseconds(),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize)]
@@ -1918,6 +1939,9 @@ fn run_boot_smoke_case(
     }
 
     let diagnostics_snapshot = session.diagnostics_snapshot();
+    let effect_graph_startup_build_phase_stats = Some(BootSmokeEffectGraphBuildPhaseStats::from(
+        session.startup_effect_graph_analysis().build_phase_stats(),
+    ));
     let runtime_diagnostics = diagnostics_snapshot
         .as_ref()
         .map(|diagnostics_snapshot| BootSmokeRuntimeDiagnostics::from(diagnostics_snapshot.clone()));
@@ -1963,6 +1987,7 @@ fn run_boot_smoke_case(
         step_collection: options.step_collection,
         unique_frame_fingerprint_count: unique_frame_fingerprints.len(),
         unique_non_blank_frame_fingerprint_count: unique_non_blank_frame_fingerprints.len(),
+        effect_graph_startup_build_phase_stats,
         effect_graph_refinement_projection,
         performance_relevance_kpis,
         runtime_diagnostics,
@@ -1995,6 +2020,7 @@ fn startup_error_boot_smoke_case_report(
         step_collection,
         unique_frame_fingerprint_count: 0,
         unique_non_blank_frame_fingerprint_count: 0,
+        effect_graph_startup_build_phase_stats: None,
         effect_graph_refinement_projection: None,
         performance_relevance_kpis: None,
         runtime_diagnostics: None,
@@ -2445,6 +2471,15 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             top_named_counter_summary(&runtime_diagnostics.effect_graph_startup_summary_hit_samples, 6),
             top_named_counter_summary(&runtime_diagnostics.effect_graph_startup_summary_miss_samples, 6),
         );
+        if let Some(build_stats) = &case_report.effect_graph_startup_build_phase_stats {
+            println!(
+                "  perf: effect_graph startup_build_ns=total:{},audit:{},summary:{},imports:{}",
+                build_stats.total_elapsed_nanoseconds,
+                build_stats.audit_elapsed_nanoseconds,
+                build_stats.summary_elapsed_nanoseconds,
+                build_stats.import_elapsed_nanoseconds,
+            );
+        }
         println!(
             "  perf: effect_graph hot_summary_shapes=[{}]",
             top_effect_graph_summary_shape_summary(&runtime_diagnostics.effect_graph_startup_summary_hot_shapes, 6),

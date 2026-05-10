@@ -10,7 +10,10 @@ use emulation_gba_machine::{
     GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedRegisterEntryImport,
 };
 use rayon::prelude::*;
-use std::thread;
+use std::{
+    thread,
+    time::{Duration, Instant},
+};
 
 pub const GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS: u64 = 0x0800_0000;
 const GBA_EFFECT_GRAPH_ROM_REGION_GENERATION: u64 = 0;
@@ -71,6 +74,46 @@ impl RuntimeGbaEffectGraphBuildRangeStats {
 
     pub const fn bytes_per_range(self) -> usize {
         self.bytes_per_range
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct RuntimeGbaEffectGraphBuildPhaseStats {
+    total_elapsed_nanoseconds: u64,
+    audit_elapsed_nanoseconds: u64,
+    summary_elapsed_nanoseconds: u64,
+    import_elapsed_nanoseconds: u64,
+}
+
+impl RuntimeGbaEffectGraphBuildPhaseStats {
+    const fn new(
+        total_elapsed_nanoseconds: u64,
+        audit_elapsed_nanoseconds: u64,
+        summary_elapsed_nanoseconds: u64,
+        import_elapsed_nanoseconds: u64,
+    ) -> Self {
+        Self {
+            total_elapsed_nanoseconds,
+            audit_elapsed_nanoseconds,
+            summary_elapsed_nanoseconds,
+            import_elapsed_nanoseconds,
+        }
+    }
+
+    pub const fn total_elapsed_nanoseconds(self) -> u64 {
+        self.total_elapsed_nanoseconds
+    }
+
+    pub const fn audit_elapsed_nanoseconds(self) -> u64 {
+        self.audit_elapsed_nanoseconds
+    }
+
+    pub const fn summary_elapsed_nanoseconds(self) -> u64 {
+        self.summary_elapsed_nanoseconds
+    }
+
+    pub const fn import_elapsed_nanoseconds(self) -> u64 {
+        self.import_elapsed_nanoseconds
     }
 }
 
@@ -209,6 +252,7 @@ impl RuntimeGbaEffectGraphSummaryHit {
 pub struct RuntimeGbaEffectGraphStartupAnalysis {
     audited_byte_count: usize,
     build_range_stats: RuntimeGbaEffectGraphBuildRangeStats,
+    build_phase_stats: RuntimeGbaEffectGraphBuildPhaseStats,
     arm_linear_summary: EffectGraphAuditSummary,
     arm_linear_prepared_bundle: EffectGraphPreparedSummaryBundle,
     arm_linear_bundle_stats: RuntimeGbaEffectGraphBundleStats,
@@ -226,6 +270,10 @@ impl RuntimeGbaEffectGraphStartupAnalysis {
 
     pub const fn build_range_stats(&self) -> RuntimeGbaEffectGraphBuildRangeStats {
         self.build_range_stats
+    }
+
+    pub const fn build_phase_stats(&self) -> RuntimeGbaEffectGraphBuildPhaseStats {
+        self.build_phase_stats
     }
 
     pub const fn arm_linear_summary(&self) -> &EffectGraphAuditSummary {
@@ -360,6 +408,7 @@ pub fn build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses(
     arm_seed_block_start_addresses: &[u64],
     thumb_seed_block_start_addresses: &[u64],
 ) -> RuntimeGbaEffectGraphStartupAnalysis {
+    let build_started_at = Instant::now();
     let audited_byte_count = max_byte_count.unwrap_or(rom_bytes.len()).min(rom_bytes.len());
     let audited_rom_bytes = &rom_bytes[..audited_byte_count];
     let execution_snapshot = EffectGraphExecutionSnapshot::new(vec![EffectGraphExecutableRegion::new(
@@ -373,18 +422,31 @@ pub fn build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses(
     };
 
     let build_range_stats = linear_build_range_stats(rom_region);
+    let audit_started_at = Instant::now();
     let (arm_report, thumb_report) = build_parallel_linear_audit_reports(rom_region, arm_seed_block_start_addresses, thumb_seed_block_start_addresses);
+    let audit_elapsed_nanoseconds = saturating_nanoseconds(audit_started_at.elapsed());
+    let summary_started_at = Instant::now();
     let (arm_bundle, thumb_bundle) =
         build_parallel_summary_bundles(&execution_snapshot, &arm_report, &thumb_report, GBA_EFFECT_GRAPH_STARTUP_BUNDLE_GENERATION);
+    let summary_elapsed_nanoseconds = saturating_nanoseconds(summary_started_at.elapsed());
     let arm_linear_prepared_bundle = EffectGraphPreparedSummaryBundle::new(arm_bundle);
     let thumb_linear_prepared_bundle = EffectGraphPreparedSummaryBundle::new(thumb_bundle);
     let arm_bundle_stats = bundle_stats(&arm_linear_prepared_bundle, &execution_snapshot);
     let thumb_bundle_stats = bundle_stats(&thumb_linear_prepared_bundle, &execution_snapshot);
+    let import_started_at = Instant::now();
     let prepared_imports = static_prepared_entry_imports_from_reports(rom_region, &arm_report, &thumb_report);
+    let import_elapsed_nanoseconds = saturating_nanoseconds(import_started_at.elapsed());
+    let build_phase_stats = RuntimeGbaEffectGraphBuildPhaseStats::new(
+        saturating_nanoseconds(build_started_at.elapsed()),
+        audit_elapsed_nanoseconds,
+        summary_elapsed_nanoseconds,
+        import_elapsed_nanoseconds,
+    );
 
     RuntimeGbaEffectGraphStartupAnalysis {
         audited_byte_count,
         build_range_stats,
+        build_phase_stats,
         arm_linear_summary: arm_report.summary().clone(),
         arm_linear_prepared_bundle,
         arm_linear_bundle_stats: arm_bundle_stats,
@@ -402,6 +464,7 @@ pub(crate) fn build_runtime_gba_effect_graph_seeded_startup_analysis_from_seed_a
     arm_seed_block_start_addresses: &[u64],
     thumb_seed_block_start_addresses: &[u64],
 ) -> RuntimeGbaEffectGraphStartupAnalysis {
+    let build_started_at = Instant::now();
     let audited_byte_count = max_byte_count.unwrap_or(rom_bytes.len()).min(rom_bytes.len());
     let audited_rom_bytes = &rom_bytes[..audited_byte_count];
     let execution_snapshot = EffectGraphExecutionSnapshot::new(vec![EffectGraphExecutableRegion::new(
@@ -415,18 +478,31 @@ pub(crate) fn build_runtime_gba_effect_graph_seeded_startup_analysis_from_seed_a
     };
 
     let build_range_stats = seeded_build_range_stats(rom_region, arm_seed_block_start_addresses, thumb_seed_block_start_addresses);
+    let audit_started_at = Instant::now();
     let (arm_report, thumb_report) = build_parallel_seeded_audit_reports(rom_region, arm_seed_block_start_addresses, thumb_seed_block_start_addresses);
+    let audit_elapsed_nanoseconds = saturating_nanoseconds(audit_started_at.elapsed());
+    let summary_started_at = Instant::now();
     let (arm_bundle, thumb_bundle) =
         build_parallel_summary_bundles(&execution_snapshot, &arm_report, &thumb_report, GBA_EFFECT_GRAPH_REFINED_BUNDLE_GENERATION);
+    let summary_elapsed_nanoseconds = saturating_nanoseconds(summary_started_at.elapsed());
     let arm_linear_prepared_bundle = EffectGraphPreparedSummaryBundle::new(arm_bundle);
     let thumb_linear_prepared_bundle = EffectGraphPreparedSummaryBundle::new(thumb_bundle);
     let arm_bundle_stats = bundle_stats(&arm_linear_prepared_bundle, &execution_snapshot);
     let thumb_bundle_stats = bundle_stats(&thumb_linear_prepared_bundle, &execution_snapshot);
+    let import_started_at = Instant::now();
     let prepared_imports = static_seeded_prepared_entry_imports_from_reports(rom_region, &arm_report, &thumb_report, thumb_seed_block_start_addresses);
+    let import_elapsed_nanoseconds = saturating_nanoseconds(import_started_at.elapsed());
+    let build_phase_stats = RuntimeGbaEffectGraphBuildPhaseStats::new(
+        saturating_nanoseconds(build_started_at.elapsed()),
+        audit_elapsed_nanoseconds,
+        summary_elapsed_nanoseconds,
+        import_elapsed_nanoseconds,
+    );
 
     RuntimeGbaEffectGraphStartupAnalysis {
         audited_byte_count,
         build_range_stats,
+        build_phase_stats,
         arm_linear_summary: arm_report.summary().clone(),
         arm_linear_prepared_bundle,
         arm_linear_bundle_stats: arm_bundle_stats,
@@ -537,6 +613,7 @@ fn empty_runtime_gba_effect_graph_startup_analysis(audited_byte_count: usize) ->
     RuntimeGbaEffectGraphStartupAnalysis {
         audited_byte_count,
         build_range_stats: RuntimeGbaEffectGraphBuildRangeStats::default(),
+        build_phase_stats: RuntimeGbaEffectGraphBuildPhaseStats::default(),
         arm_linear_summary: EffectGraphAuditSummary::default(),
         arm_linear_bundle_stats: RuntimeGbaEffectGraphBundleStats::default(),
         arm_linear_prepared_bundle,
@@ -1375,6 +1452,10 @@ fn bundle_stats(
         bulk_memory_plan_count: prepared_bundle.bulk_memory_plans().plan_count(),
         first_summary_usable,
     }
+}
+
+fn saturating_nanoseconds(duration: Duration) -> u64 {
+    duration.as_nanos().min(u128::from(u64::MAX)) as u64
 }
 
 fn linear_build_range_stats(rom_region: EffectGraphExecutableRegion<'_>) -> RuntimeGbaEffectGraphBuildRangeStats {

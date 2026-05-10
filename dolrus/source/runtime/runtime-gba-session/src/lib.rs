@@ -13,8 +13,9 @@ pub use runtime_gba_effect_graph_refinement::{
     build_runtime_gba_effect_graph_refined_startup_analysis_from_samples, build_runtime_gba_effect_graph_seeded_refined_startup_analysis_from_samples,
 };
 pub use runtime_gba_effect_graph_startup_analysis::{
-    GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS, RuntimeGbaEffectGraphBuildRangeStats, RuntimeGbaEffectGraphBundleStats, RuntimeGbaEffectGraphStartupAnalysis,
-    RuntimeGbaEffectGraphSummaryHit, build_runtime_gba_effect_graph_startup_analysis, build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses,
+    GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS, RuntimeGbaEffectGraphBuildPhaseStats, RuntimeGbaEffectGraphBuildRangeStats, RuntimeGbaEffectGraphBundleStats,
+    RuntimeGbaEffectGraphStartupAnalysis, RuntimeGbaEffectGraphSummaryHit, build_runtime_gba_effect_graph_startup_analysis,
+    build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses,
 };
 pub use runtime_gba_effect_graph_summary_publication::{
     RuntimeGbaEffectGraphStartupSummaryPublication, RuntimeGbaEffectGraphStartupSummaryPublicationHit, RuntimeGbaEffectGraphStartupSummarySource,

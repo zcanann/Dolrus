@@ -1,0 +1,29 @@
+Session: 2026-05-09 20:24:33
+
+Goal
+- Make the parallelism question measurable without relying on external profiling every time.
+
+Changes
+- Added `RuntimeGbaEffectGraphBuildPhaseStats` to startup/refined effect-graph analysis with total, audit, summary, and prepared-import elapsed nanoseconds.
+- Boot-smoke JSON and stdout now include `effect_graph_startup_build_phase_stats` / `startup_build_ns=total,audit,summary,imports`.
+- Updated the active parallel-build and performance plans with the first measured build-phase checkpoint.
+
+Validation
+- `cargo test -p runtime-gba-session startup_analysis_builds_lookupable_arm_and_thumb_bundles`
+- `cargo test -p app-headless performance_relevance_kpis_call_out_noise_payload`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --duration-seconds 5 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures --json-out "..\captures\gba-boot-smoke-2-games-startup-build-phase-stats-2026-05-09.json"`
+- `cargo test --workspace`
+
+Smoke Result
+- Capture: `captures/gba-boot-smoke-2-games-startup-build-phase-stats-2026-05-09.json`
+- Verdict: `VisibleProgress`
+- First nonblank: `373 ms` in this sample.
+- Prepared instruction share: `58.91%`
+- Prepared payload: `21,226.58B/frame`
+- Old path: `13,402.07` instructions/frame
+- Runtime quiet queries: `11,331.80/frame`
+- Startup build timing: total `2,689,710,300 ns`, audit `2,542,029,300 ns`, summary `104,971,100 ns`, imports `40,842,300 ns`.
+
+Notes
+- This confirms the next preparation bottleneck is not the special import phases anymore; audit/fact/block construction dominates startup build wall time.
+- Next target: split or merge the common audit/block builder around range-owned outputs so the largest phase is actually embarrassingly parallel instead of only the fact collector feeding a serial global builder.

@@ -45,6 +45,7 @@ Still not done:
 Latest checkpoint:
 
 - Report-derived prepared imports, Thumb copy-loop imports, and Thumb pop-PC imports now run as independent producers and merge once deterministically. This removes a small serial phase boundary and keeps prepared construction moving toward worker-local buffers plus stable merge.
+- Startup analysis now records phase timing (`total`, `audit`, `summary`, `imports`) in the boot-smoke report. The first 2 Games in 1 checkpoint reports about `2.69s` total startup build time with `2.54s` in audit/fact/block construction, so the next major parallelism target is the common audit/block-builder phase.
 
 ## Non-Goals
 
@@ -146,7 +147,7 @@ Done when same-ROM multi-GBA sessions reuse one published analysis/import set.
 3. Continue moving prepared import construction into worker-local buffers. The first pass now runs independent report/copy/pop import producers side by side and merges once; the remaining work is to push every lowering into range-owned output buffers.
 4. Add stable merge/dedup/ranking of worker outputs.
 5. Reuse the same range pipeline for seeded refinement.
-6. Add diagnostics for build ranges, worker count, build time, merge time, imported entry counts, and non-preparable range counts.
+6. Continue build diagnostics. Startup build phase timing is now present; remaining diagnostics should add worker count, merge time, imported entry counts, and non-preparable range counts.
 7. Use non-preparable range summaries to suppress repeated preparation attempts for RAM or code/data-confused regions.
 8. Only after this, consider host-parallel execution of proven effect chunks.
 
