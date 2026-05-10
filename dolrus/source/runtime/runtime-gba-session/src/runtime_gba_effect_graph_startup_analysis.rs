@@ -380,9 +380,7 @@ pub fn build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses(
     let thumb_linear_prepared_bundle = EffectGraphPreparedSummaryBundle::new(thumb_bundle);
     let arm_bundle_stats = bundle_stats(&arm_linear_prepared_bundle, &execution_snapshot);
     let thumb_bundle_stats = bundle_stats(&thumb_linear_prepared_bundle, &execution_snapshot);
-    let mut prepared_imports = static_prepared_entry_imports_from_reports(rom_region, &arm_report, &thumb_report);
-    append_static_thumb_single_register_block_copy_entry_imports(rom_region, &mut prepared_imports.static_prepared_block_memory_entry_imports);
-    append_static_thumb_pop_program_counter_block_memory_entry_imports(rom_region, &mut prepared_imports.static_prepared_block_memory_entry_imports);
+    let prepared_imports = static_prepared_entry_imports_from_reports(rom_region, &arm_report, &thumb_report);
 
     RuntimeGbaEffectGraphStartupAnalysis {
         audited_byte_count,
@@ -424,17 +422,7 @@ pub(crate) fn build_runtime_gba_effect_graph_seeded_startup_analysis_from_seed_a
     let thumb_linear_prepared_bundle = EffectGraphPreparedSummaryBundle::new(thumb_bundle);
     let arm_bundle_stats = bundle_stats(&arm_linear_prepared_bundle, &execution_snapshot);
     let thumb_bundle_stats = bundle_stats(&thumb_linear_prepared_bundle, &execution_snapshot);
-    let mut prepared_imports = static_prepared_entry_imports_from_reports(rom_region, &arm_report, &thumb_report);
-    append_static_thumb_seeded_single_register_block_copy_entry_imports(
-        rom_region,
-        thumb_seed_block_start_addresses,
-        &mut prepared_imports.static_prepared_block_memory_entry_imports,
-    );
-    append_static_thumb_seeded_pop_program_counter_block_memory_entry_imports(
-        rom_region,
-        thumb_seed_block_start_addresses,
-        &mut prepared_imports.static_prepared_block_memory_entry_imports,
-    );
+    let prepared_imports = static_seeded_prepared_entry_imports_from_reports(rom_region, &arm_report, &thumb_report, thumb_seed_block_start_addresses);
 
     RuntimeGbaEffectGraphStartupAnalysis {
         audited_byte_count,
@@ -565,12 +553,43 @@ fn static_prepared_entry_imports_from_reports(
     arm_report: &EffectGraphBuildReport,
     thumb_report: &EffectGraphBuildReport,
 ) -> RuntimeGbaEffectGraphPreparedImportOutput {
+    let (mut imports, mut thumb_special_imports) = rayon::join(
+        || collect_static_prepared_entry_imports_from_reports(rom_region, arm_report, thumb_report),
+        || collect_static_thumb_special_block_memory_entry_imports(rom_region),
+    );
+    imports
+        .static_prepared_block_memory_entry_imports
+        .append(&mut thumb_special_imports);
+    imports.merged()
+}
+
+fn static_seeded_prepared_entry_imports_from_reports(
+    rom_region: EffectGraphExecutableRegion<'_>,
+    arm_report: &EffectGraphBuildReport,
+    thumb_report: &EffectGraphBuildReport,
+    thumb_seed_block_start_addresses: &[u64],
+) -> RuntimeGbaEffectGraphPreparedImportOutput {
+    let (mut imports, mut thumb_special_imports) = rayon::join(
+        || collect_static_prepared_entry_imports_from_reports(rom_region, arm_report, thumb_report),
+        || collect_static_thumb_seeded_special_block_memory_entry_imports(rom_region, thumb_seed_block_start_addresses),
+    );
+    imports
+        .static_prepared_block_memory_entry_imports
+        .append(&mut thumb_special_imports);
+    imports.merged()
+}
+
+fn collect_static_prepared_entry_imports_from_reports(
+    rom_region: EffectGraphExecutableRegion<'_>,
+    arm_report: &EffectGraphBuildReport,
+    thumb_report: &EffectGraphBuildReport,
+) -> RuntimeGbaEffectGraphPreparedImportOutput {
     let (mut imports, thumb_imports) = rayon::join(
         || collect_static_prepared_entry_imports(rom_region, arm_report, emulation_arm_core::ArmExecutionMode::Arm),
         || collect_static_prepared_entry_imports(rom_region, thumb_report, emulation_arm_core::ArmExecutionMode::Thumb),
     );
     imports.append(thumb_imports);
-    imports.merged()
+    imports
 }
 
 fn merge_static_prepared_register_entry_imports(
@@ -755,13 +774,27 @@ fn static_prepared_block_memory_entry_import_from_block(
     ))
 }
 
-fn append_static_thumb_single_register_block_copy_entry_imports(
+fn collect_static_thumb_special_block_memory_entry_imports(
+    rom_region: EffectGraphExecutableRegion<'_>
+) -> Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport> {
+    let (mut copy_imports, mut pop_imports) = rayon::join(
+        || collect_static_thumb_single_register_block_copy_entry_imports(rom_region),
+        || collect_static_thumb_pop_program_counter_block_memory_entry_imports(rom_region),
+    );
+    copy_imports.append(&mut pop_imports);
+    copy_imports
+}
+
+fn collect_static_thumb_seeded_special_block_memory_entry_imports(
     rom_region: EffectGraphExecutableRegion<'_>,
-    imports: &mut Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport>,
-) {
-    let mut copy_imports = collect_static_thumb_single_register_block_copy_entry_imports(rom_region);
-    imports.append(&mut copy_imports);
-    *imports = merge_static_prepared_block_memory_entry_imports(std::mem::take(imports));
+    seed_addresses: &[u64],
+) -> Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport> {
+    let (mut copy_imports, mut pop_imports) = rayon::join(
+        || collect_static_thumb_seeded_single_register_block_copy_entry_imports(rom_region, seed_addresses),
+        || collect_static_thumb_seeded_pop_program_counter_block_memory_entry_imports(rom_region, seed_addresses),
+    );
+    copy_imports.append(&mut pop_imports);
+    copy_imports
 }
 
 fn collect_static_thumb_single_register_block_copy_entry_imports(
@@ -800,14 +833,13 @@ fn collect_static_thumb_single_register_block_copy_entry_imports_from_range(
     imports
 }
 
-fn append_static_thumb_seeded_single_register_block_copy_entry_imports(
+fn collect_static_thumb_seeded_single_register_block_copy_entry_imports(
     rom_region: EffectGraphExecutableRegion<'_>,
     seed_addresses: &[u64],
-    imports: &mut Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport>,
-) {
+) -> Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport> {
     let rom_bytes = rom_region.current_values();
     let aligned_byte_count = rom_bytes.len() & !1;
-    let mut copy_imports: Vec<_> = if seed_addresses.len() >= GBA_EFFECT_GRAPH_PARALLEL_MIN_RANGES {
+    if seed_addresses.len() >= GBA_EFFECT_GRAPH_PARALLEL_MIN_RANGES {
         seed_addresses
             .par_iter()
             .filter_map(|seed_address| {
@@ -828,9 +860,7 @@ fn append_static_thumb_seeded_single_register_block_copy_entry_imports(
             }
         }
         local_imports
-    };
-    imports.append(&mut copy_imports);
-    *imports = merge_static_prepared_block_memory_entry_imports(std::mem::take(imports));
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -1015,15 +1045,6 @@ fn thumb_single_register_block_transfer_shape(
     })
 }
 
-fn append_static_thumb_pop_program_counter_block_memory_entry_imports(
-    rom_region: EffectGraphExecutableRegion<'_>,
-    imports: &mut Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport>,
-) {
-    let mut pop_imports = collect_static_thumb_pop_program_counter_block_memory_entry_imports(rom_region);
-    imports.append(&mut pop_imports);
-    *imports = merge_static_prepared_block_memory_entry_imports(std::mem::take(imports));
-}
-
 fn collect_static_thumb_pop_program_counter_block_memory_entry_imports(
     rom_region: EffectGraphExecutableRegion<'_>
 ) -> Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport> {
@@ -1061,14 +1082,13 @@ fn collect_static_thumb_pop_program_counter_block_memory_entry_imports_from_rang
     imports
 }
 
-fn append_static_thumb_seeded_pop_program_counter_block_memory_entry_imports(
+fn collect_static_thumb_seeded_pop_program_counter_block_memory_entry_imports(
     rom_region: EffectGraphExecutableRegion<'_>,
     seed_addresses: &[u64],
-    imports: &mut Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport>,
-) {
+) -> Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport> {
     let rom_bytes = rom_region.current_values();
     let aligned_byte_count = rom_bytes.len() & !1;
-    let mut pop_imports: Vec<_> = if seed_addresses.len() >= GBA_EFFECT_GRAPH_PARALLEL_MIN_RANGES {
+    if seed_addresses.len() >= GBA_EFFECT_GRAPH_PARALLEL_MIN_RANGES {
         seed_addresses
             .par_iter()
             .filter_map(|seed_address| {
@@ -1089,9 +1109,7 @@ fn append_static_thumb_seeded_pop_program_counter_block_memory_entry_imports(
             }
         }
         local_imports
-    };
-    imports.append(&mut pop_imports);
-    *imports = merge_static_prepared_block_memory_entry_imports(std::mem::take(imports));
+    }
 }
 
 fn static_thumb_pop_program_counter_block_memory_entry_import(

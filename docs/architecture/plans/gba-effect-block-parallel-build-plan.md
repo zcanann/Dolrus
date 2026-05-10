@@ -42,6 +42,10 @@ Still not done:
 - Publication is background-capable, but refinement has one worker instead of a worker-pool build/merge model.
 - Prepared block construction is not yet shaped as `N` independent jobs producing local import buffers.
 
+Latest checkpoint:
+
+- Report-derived prepared imports, Thumb copy-loop imports, and Thumb pop-PC imports now run as independent producers and merge once deterministically. This removes a small serial phase boundary and keeps prepared construction moving toward worker-local buffers plus stable merge.
+
 ## Non-Goals
 
 - Do not add another foreground probe path.
@@ -139,7 +143,7 @@ Done when same-ROM multi-GBA sessions reuse one published analysis/import set.
 
 1. Build the range-partition model for startup analysis.
 2. Move ARM/Thumb fact collection from two broad lanes to many range jobs.
-3. Move prepared import construction into worker-local buffers.
+3. Continue moving prepared import construction into worker-local buffers. The first pass now runs independent report/copy/pop import producers side by side and merges once; the remaining work is to push every lowering into range-owned output buffers.
 4. Add stable merge/dedup/ranking of worker outputs.
 5. Reuse the same range pipeline for seeded refinement.
 6. Add diagnostics for build ranges, worker count, build time, merge time, imported entry counts, and non-preparable range counts.
@@ -158,4 +162,3 @@ This work is successful only if it improves at least one of:
 - foreground runtime quiet queries/frame.
 
 Prepared count alone is not enough. A prepared block that does not execute or merely hides interpreter work is noise.
-

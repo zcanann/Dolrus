@@ -1,0 +1,34 @@
+Session: 2026-05-09 20:14:46
+
+Goal
+- Continue the effect-block long-view by removing serial preparation phases.
+- Respond to the owner parallelism concern with a concrete preparation pipeline change rather than another tiny runtime tweak.
+
+Changes
+- Prepared import construction now runs independent producers in parallel:
+  - report-derived ARM/Thumb prepared imports.
+  - Thumb single-register copy-loop scans.
+  - Thumb pop-PC block-memory scans.
+- Startup and seeded refinement paths now merge prepared imports once after those producers finish, instead of chaining whole-ROM special scans and deterministic merges one after another.
+- Removed the append-style helper shape for those special imports and replaced it with collector functions that produce local buffers.
+- Updated the active parallel-build plan to mark this as the first import-producer fanout checkpoint.
+
+Validation
+- `cargo test -p runtime-gba-session startup_analysis_imports`
+- `cargo test -p runtime-gba-session seeded_startup_analysis_deduplicates_duplicate_pop_program_counter_imports`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --duration-seconds 5 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures --json-out "..\captures\gba-boot-smoke-2-games-parallel-import-producers-2026-05-09.json"`
+- `cargo test --workspace`
+
+Smoke Result
+- Capture: `captures/gba-boot-smoke-2-games-parallel-import-producers-2026-05-09.json`
+- Verdict: `VisibleProgress`
+- First nonblank: `375 ms` in this sample.
+- Prepared instruction share: `58.99%`
+- Prepared payload: `21,513.72B/frame`
+- Old path: `13,534.66` instructions/frame
+- Runtime quiet queries: `11,464.91/frame`
+- Generic runtime rejected proofs: `1,292`
+
+Notes
+- This is a build/preparation throughput checkpoint, not a new runtime execution backend.
+- Next target: push more lowering work into explicit range-owned worker output buffers so startup/refinement construction is fixed-range work plus stable merge, with diagnostics for build/merge/import timing by phase.
