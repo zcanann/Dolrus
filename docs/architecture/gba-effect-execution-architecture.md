@@ -18,6 +18,14 @@ real guest {pc, mode}
 
 The speed gain must come from doing less foreground work per guest instruction. A change that increases counters but keeps old-path work and runtime-boundary tax high is not a win.
 
+If a future performance target still needs an order-of-magnitude improvement, treat this as an execution-representation problem rather than a tuning problem. Prepared effect blocks must become the primary CPU engine:
+
+```text
+pc/mode -> prepared block -> run a large summarized effect range -> commit exit
+```
+
+Instruction-by-instruction execution, active-tail cursor execution, and transient direct-safe proof/probe paths should become fallback paths for unsupported, eventful, self-modifying, or not-yet-lowered code. The 10x path is larger prepared IR blocks, block-level runtime-window contracts, memory-region-specialized direct surfaces, and shared same-ROM lowered facts across machines. Host-side codegen can be considered later, but only after those IR and guard contracts are stable.
+
 ## Current Reality
 
 As of the latest recorded performance captures, prepared execution is no longer only a 1% curiosity, but the emulator is still not getting the runtime win the architecture is meant to deliver. The important remaining signals are still old-path instructions/frame, runtime quiet-window queries/frame, exact runtime boundaries/frame, and whether prepared entries execute real payloads instead of hidden interpreter work.

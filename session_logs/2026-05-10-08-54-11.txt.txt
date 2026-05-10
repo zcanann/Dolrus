@@ -1,0 +1,14 @@
+Session: 2026-05-10 08:54:11
+
+Goal
+- Capture the explicit 10x-performance strategy in the GBA execution architecture docs.
+
+Changes
+- Added an "If We Still Need 10x" section to the active GBA performance plan.
+- Updated the durable GBA effect execution architecture goal to state that order-of-magnitude improvement requires prepared effect blocks to become the primary CPU engine, with instruction-shaped active-tail/direct-safe execution demoted to fallback.
+
+Verification
+- `git diff --check`
+
+Notes
+- Docs-only update; no Rust code changed.

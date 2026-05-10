@@ -6,6 +6,32 @@ This is the active performance and simplification plan. Treat profiles as direct
 
 The goal is not more caches, more counters, more clever bypasses, or more one-off fast paths. The goal is to reduce GBA execution to the few representations that let the emulator skip whole ranges of work. The focused design for the new CPU path lives in `docs/architecture/gba-effect-execution-architecture.md`; the current execution plan is the Squalr-style parallel build pipeline in `docs/architecture/plans/gba-effect-block-parallel-build-plan.md`.
 
+## If We Still Need 10x
+
+If the owner-visible target still requires an order-of-magnitude runtime improvement, assume the current active-tail/direct-safe cursor engine cannot be polished into that result. The play is to make prepared effect blocks the primary CPU engine and demote instruction-shaped execution to fallback.
+
+The target foreground shape is:
+
+```text
+pc/mode -> prepared block -> run 20-200 summarized instructions/effects -> commit exit
+```
+
+not:
+
+```text
+pc/mode -> active-tail cursor -> prove/probe next op -> execute one-ish op -> service runtime -> repeat
+```
+
+Work that serves the 10x path should do at least one of these:
+
+- Lower hot straight-line and loop-body ROM blocks into chunky prepared IR containing register ops, direct memory ops, copy/fill/table-init ops, and explicit static or dynamic exits.
+- Make runtime windows a block contract: one quiet/event-boundary decision should cover a whole prepared run whenever the next hardware boundary is far enough away.
+- Specialize prepared blocks by memory region so boring ROM/IWRAM/EWRAM accesses run through cheap direct surfaces while IO/timer/DMA/PPU-sensitive work is represented as explicit exits or special ops.
+- Share immutable same-ROM graph facts, decoded ops, summaries, and lowered prepared artifacts across repeated machines.
+- Keep foreground proof construction out of the hot loop; expensive graph/refinement/lowering work belongs at ROM load time or in background publication.
+
+Only consider host-side codegen/JIT after the prepared IR and guard contracts are stable. The architecture win comes first from retiring much larger guest ranges per foreground decision; codegen is a later lowering option, not the representation itself.
+
 ## Current State: 2026-05-09
 
 Do not restart completed work:
