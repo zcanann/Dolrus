@@ -4,6 +4,7 @@ use emulation_arm_core::ArmExecutionMode;
 use super::GbaMachine;
 use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
 use super::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedMemoryEntryKind;
+use super::arm7tdmi_prepared_block_memory_backend::GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt;
 use super::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticEntryContract;
 use crate::gba_machine_arm7tdmi_performance_counters::{GbaMachineArm7tdmiPreparedEffectBlockEntryClass, GbaMachineArm7tdmiPreparedEffectBlockFallbackReason};
 
@@ -102,12 +103,18 @@ impl GbaMachine {
             }
             let _prepared_memory_effect_layout_is_known = prepared_memory_payload.memory_effect_layout().is_known();
             let prepared_direct_memory_payload = self.prepared_direct_memory_effect_payload_for_execution_address(instruction_address, execution_mode);
-            if let Some(prepared_run_step) = self.try_execute_prepared_static_thumb_single_register_block_copy_effect_block_entry_run(
+            match self.try_execute_prepared_static_thumb_single_register_block_copy_effect_block_entry_run(
                 run_contract,
                 prepared_memory_payload.memory_effect_layout(),
                 prepared_memory_payload.exit_contract(),
             )? {
-                return Ok(Some(prepared_run_step));
+                GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Executed(prepared_run_step) => return Ok(Some(prepared_run_step)),
+                GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Rejected(reason) => {
+                    self.arm7tdmi_performance_counters
+                        .record_prepared_effect_block_entry_fallback_reason_with_class(reason, entry_class, instruction_address);
+                    return Ok(None);
+                }
+                GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined => {}
             }
             if let Some(prepared_run_step) =
                 self.try_execute_prepared_static_arm_block_transfer_layout_effect_block_entry_run(run_contract, prepared_memory_payload.memory_effect_layout())?

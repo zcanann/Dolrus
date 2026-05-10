@@ -1,0 +1,30 @@
+Session: 2026-05-09 19:34:57
+
+Goal
+- Continue the effect-block runtime loop after the prepared quiet-proof carry checkpoint.
+- Identify whether the remaining `2 Games in 1` prepared block-memory fallbacks are missing lowering work or runtime-window/budget contract debt.
+
+Changes
+- Added a `cycle_budget` prepared-entry fallback reason.
+- Routed the prepared Thumb single-register copy-loop backend through an explicit run-attempt result so cycle-budget rejections can be reported without being double-counted as generic unsupported instructions.
+- Updated boot-smoke JSON/text labels and the performance plan checkpoint.
+
+Validation
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_executes_thumb_single_register_block_copy`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --duration-seconds 5 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures --json-out "..\captures\gba-boot-smoke-2-games-prepared-copy-reject-attribution-2026-05-09.json"`
+- `cargo test --workspace`
+
+Smoke Result
+- Capture: `captures/gba-boot-smoke-2-games-prepared-copy-reject-attribution-2026-05-09.json`
+- Verdict: `VisibleProgress`
+- Prepared instruction share: `58.77%`
+- Prepared payload: `21,104.03B/frame`
+- Old path: `13,552.53` instructions/frame
+- Runtime quiet queries: `13,024.69/frame`
+- Prepared fallbacks: `51,571`
+- Prepared fallback reasons: `cycle_budget=30,526`, `unsupported_instruction=21,045`
+- Hot prepared fallback PC: `thumb:087FFA9A=45,453`
+
+Notes
+- The hot copy-loop recognizer is not the main missing piece anymore. The largest remaining prepared-copy rejection bucket is cycle budget/window coordination.
+- Next high-value target: give prepared copy blocks a cheap budget/runtime-window contract so impossible runs decline before entering the backend, then share the proven quiet window across adjacent successful prepared copy runs.

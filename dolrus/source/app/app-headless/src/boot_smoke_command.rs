@@ -888,6 +888,7 @@ impl BootSmokeRuntimeDiagnostics {
                     "pending_dma",
                     "source_mismatch",
                     "decode_miss",
+                    "cycle_budget",
                     "unsupported_instruction",
                 ],
                 arm7tdmi_performance_counters.prepared_effect_block_entry_fallback_reason_counts(),
