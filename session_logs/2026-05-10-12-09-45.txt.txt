@@ -1,0 +1,32 @@
+Session: 2026-05-10 12:09:45
+
+Goal
+- Continue the 10x prepared-effect-block architecture work after the prepared-to-scalar runtime proof carry checkpoint.
+- Keep prepared PC-keyed entries primary when they sit adjacent to active-tail/register fallback execution.
+
+Change
+- Carried residual instruction/runtime-safe quiet-window proof into a prepared-static runtime window when an instruction or runtime-safe active-tail fallthrough returns a prepared entry.
+- Added a test-only counter for instruction/runtime-safe-to-prepared proof reuse.
+- Capped register-only active-tail fallback runs before the immediately following PC-keyed prepared entry.
+  - This prevents a multi-op register-only fallback run from stepping over a prepared entry before the prepared selector can run.
+  - The cap only applies when the next active-tail cursor has a prepared static entry.
+- Added a regression where execution goes prepared -> scalar/register fallback -> prepared, proving:
+  - the fallback run does not shadow the second prepared entry,
+  - prepared-to-scalar and instruction-to-prepared quiet proof carry both happen,
+  - both prepared entries execute.
+
+Why this matters
+- The prepared architecture depends on PC-keyed entries taking precedence over old active-tail helpers.
+- Without this, active-tail register runs can consume instructions that static analysis already lifted into prepared entries.
+- Carrying the quiet proof across that boundary avoids paying a fresh runtime-window query when prepared execution resumes.
+
+Validation
+- cargo fmt --all --check
+- cargo test -p emulation-gba-machine step_carries_eventless_runtime_proof_from_scalar_fallthrough_to_prepared_entry
+- cargo test -p emulation-gba-machine step_carries_eventless_runtime_proof_from_prepared_entry_to_scalar_fallthrough
+- cargo test -p emulation-gba-machine step_intercepts_carried_active_tail_with_prepared_tail_pop_program_counter_entry
+- cargo test --workspace
+
+Next trail
+- Continue moving direct-safe span facts out of foreground probes and into prepared/block metadata.
+- Inspect whether prepared direct-memory/block-memory imports can publish richer run candidates so active-tail selection chooses one metadata-backed executable candidate instead of sequential fallback probing.

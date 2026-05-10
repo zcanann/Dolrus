@@ -1107,6 +1107,22 @@ fn execute_arm7tdmi_instruction_budget(
                 else {
                     break;
                 };
+                if matches!(
+                    next_instruction_source,
+                    GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry { .. }
+                        | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry { .. }
+                ) && batched_instruction_runtime_cycle_count == 0
+                    && batched_prepared_static_runtime_cycle_count == 0
+                    && batched_instruction_runtime_quiet_window.cycle_count() != 0
+                {
+                    prepared_static_runtime_quiet_window = batched_instruction_runtime_quiet_window;
+                    #[cfg(test)]
+                    {
+                        machine.arm7tdmi_instruction_prepared_static_runtime_quiet_window_reuse_count = machine
+                            .arm7tdmi_instruction_prepared_static_runtime_quiet_window_reuse_count
+                            .saturating_add(1);
+                    }
+                }
                 current_instruction_source = next_instruction_source;
                 continue;
             }
@@ -1300,6 +1316,16 @@ fn execute_arm7tdmi_instruction_budget(
                         &mut runtime_boundary_accumulator,
                         step_collection,
                     )?;
+                    let carried_instruction_quiet_window = instruction_runtime_window.quiet_window();
+                    if batched_prepared_static_runtime_cycle_count == 0 && carried_instruction_quiet_window.cycle_count() != 0 {
+                        prepared_static_runtime_quiet_window = carried_instruction_quiet_window;
+                        #[cfg(test)]
+                        {
+                            machine.arm7tdmi_instruction_prepared_static_runtime_quiet_window_reuse_count = machine
+                                .arm7tdmi_instruction_prepared_static_runtime_quiet_window_reuse_count
+                                .saturating_add(1);
+                        }
+                    }
                     prepared_static_instruction_execution_source_for_current_execution(machine)?
                 } else {
                     None

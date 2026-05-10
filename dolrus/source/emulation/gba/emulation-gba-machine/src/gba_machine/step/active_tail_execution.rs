@@ -688,6 +688,8 @@ fn execute_active_tail_effect_block_run(
         .map_or(remaining_op_count, |executable_register_tape_run| {
             remaining_op_count.min(executable_register_tape_run.op_count())
         });
+    let register_tape_remaining_op_count =
+        register_tape_run_op_count_capped_before_prepared_entry(machine, active_block_tail_cursor, register_tape_remaining_op_count);
     Ok(GbaMachineArm7tdmiActiveTailEffectRunDispatch::Run {
         step: machine.execute_register_only_cached_arm7tdmi_active_block_tail_run(
             active_block_tail_cursor,
@@ -697,6 +699,33 @@ fn execute_active_tail_effect_block_run(
         )?,
         direct_memory_plan_was_active,
     })
+}
+
+fn register_tape_run_op_count_capped_before_prepared_entry(
+    machine: &mut GbaMachine,
+    active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    register_tape_run_op_count: u16,
+) -> u16 {
+    if register_tape_run_op_count <= 1 {
+        return register_tape_run_op_count;
+    }
+
+    let Some(next_tail_cursor) = active_block_tail_cursor.trusted_next_tail_cursor_after_one_op() else {
+        return register_tape_run_op_count;
+    };
+    if prepared_static_instruction_execution_source_for_instruction_address(
+        machine,
+        next_tail_cursor.instruction_address(),
+        next_tail_cursor.execution_mode(),
+        false,
+        false,
+    )
+    .is_some()
+    {
+        return 1;
+    }
+
+    register_tape_run_op_count
 }
 
 fn try_reopen_runtime_safe_tail_window_after_boundary(

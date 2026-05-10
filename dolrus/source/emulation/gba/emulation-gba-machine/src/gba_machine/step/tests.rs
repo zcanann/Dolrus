@@ -3249,6 +3249,44 @@ fn step_carries_eventless_runtime_proof_from_prepared_entry_to_scalar_fallthroug
 }
 
 #[test]
+fn step_carries_eventless_runtime_proof_from_scalar_fallthrough_to_prepared_entry() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const NEXT_PREPARED_ADDRESS: u32 = ENTRY_ADDRESS + 4;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0x1C00u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0x1C00u16.to_le_bytes());
+    rom_bytes[4..6].copy_from_slice(&0x1C00u16.to_le_bytes());
+    rom_bytes[6..8].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    machine.import_static_arm7tdmi_prepared_register_entries(&[
+        GbaMachineArm7tdmiPreparedRegisterEntryImport::new(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 1),
+        GbaMachineArm7tdmiPreparedRegisterEntryImport::new(NEXT_PREPARED_ADDRESS, ArmExecutionMode::Thumb, 1),
+    ]);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let step_outcome = machine.step(64).unwrap();
+
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_entry_execution_count(), 2);
+    assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 2);
+    assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
+    assert!(u64::from(step_outcome.executed_arm7tdmi_instruction_count()) > counters.prepared_effect_block_entry_execution_instruction_count());
+    assert_eq!(machine.arm7tdmi_prepared_static_scalar_runtime_quiet_window_reuse_count(), 2);
+    assert_eq!(machine.arm7tdmi_instruction_prepared_static_runtime_quiet_window_reuse_count(), 1);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        ENTRY_ADDRESS + 10
+    );
+}
+
+#[test]
 fn step_intercepts_carried_active_tail_with_prepared_tail_pop_program_counter_entry() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     const TAIL_ADDRESS: u32 = ENTRY_ADDRESS + 2;
