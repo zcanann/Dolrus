@@ -110,6 +110,44 @@ fn prepared_effect_block_source_skips_static_lookup_outside_rom_window() {
 }
 
 #[test]
+fn prepared_effect_block_source_is_suppressed_after_runtime_rejects_and_reopened_after_success() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0x1C00u16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    machine.import_static_arm7tdmi_prepared_register_entries(&[GbaMachineArm7tdmiPreparedRegisterEntryImport::new(
+        ENTRY_ADDRESS,
+        ArmExecutionMode::Thumb,
+        1,
+    )]);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+
+    assert!(
+        super::prepared_static_instruction_execution_source_for_current_execution_without_recording_lookup(&mut machine)
+            .unwrap()
+            .is_some()
+    );
+
+    for _ in 0..8 {
+        machine.record_prepared_static_entry_runtime_reject_for_execution_address(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 64);
+    }
+    assert!(
+        super::prepared_static_instruction_execution_source_for_current_execution_without_recording_lookup(&mut machine)
+            .unwrap()
+            .is_none()
+    );
+
+    machine.record_prepared_static_entry_runtime_success_for_execution_address(ENTRY_ADDRESS, ArmExecutionMode::Thumb);
+    assert!(
+        super::prepared_static_instruction_execution_source_for_current_execution_without_recording_lookup(&mut machine)
+            .unwrap()
+            .is_some()
+    );
+}
+
+#[test]
 fn prepared_effect_block_source_executes_and_advances_pc() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);

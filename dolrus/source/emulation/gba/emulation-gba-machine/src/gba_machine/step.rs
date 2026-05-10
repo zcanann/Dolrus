@@ -834,6 +834,19 @@ fn execute_arm7tdmi_instruction_budget(
                     GbaMachineInstructionRuntimeWindow::new(&mut batched_prepared_static_runtime_cycle_count, 0, &mut prepared_static_runtime_quiet_window);
                 prepared_static_runtime_window.open_quiet_window(machine, available_cycles, true)?;
                 let prepared_static_cycle_budget = prepared_static_runtime_window.cycle_budget(available_cycles);
+                let prepared_static_attempt = match current_instruction_source {
+                    GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry {
+                        instruction_address,
+                        execution_mode,
+                        ..
+                    }
+                    | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry {
+                        instruction_address,
+                        execution_mode,
+                        ..
+                    } => Some((instruction_address, execution_mode)),
+                    _ => None,
+                };
                 let prepared_run_step = match current_instruction_source {
                     GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry {
                         instruction_address,
@@ -864,6 +877,9 @@ fn execute_arm7tdmi_instruction_budget(
                     _ => None,
                 };
                 if let Some(prepared_run_step) = prepared_run_step {
+                    if let Some((instruction_address, execution_mode)) = prepared_static_attempt {
+                        machine.record_prepared_static_entry_runtime_success_for_execution_address(instruction_address, execution_mode);
+                    }
                     let run_cycle_count = prepared_run_step.cycle_count();
                     if run_cycle_count == 0 {
                         return Err(DolrusError::new(
@@ -913,6 +929,13 @@ fn execute_arm7tdmi_instruction_budget(
                     )?;
                     break;
                 } else {
+                    if let Some((instruction_address, execution_mode)) = prepared_static_attempt {
+                        machine.record_prepared_static_entry_runtime_reject_for_execution_address(
+                            instruction_address,
+                            execution_mode,
+                            prepared_static_cycle_budget,
+                        );
+                    }
                     if prepared_static_runtime_window.has_batched_cycles() {
                         let batched_prepared_static_cycle_count = prepared_static_runtime_window.batched_cycle_count();
                         machine

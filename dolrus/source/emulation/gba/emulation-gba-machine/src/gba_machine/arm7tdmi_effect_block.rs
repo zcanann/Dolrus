@@ -14,6 +14,7 @@ const GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_BYTE_COUNT: usize = 4096;
 pub(super) const GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT: usize = GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_BYTE_COUNT / 2;
 const GBA_ARM7TDMI_PREPARED_MEMORY_ENTRY_KIND_SHIFT: u16 = 14;
 const GBA_ARM7TDMI_PREPARED_MEMORY_ENTRY_OP_COUNT_MASK: u16 = 0x3FFF;
+const GBA_ARM7TDMI_PREPARED_STATIC_RUNTIME_REJECT_THRESHOLD: u8 = 8;
 pub(super) const GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT: usize = 64;
 pub const GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT: usize = GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT;
 
@@ -22,6 +23,7 @@ type GbaMachineArm7tdmiPreparedMemoryEntryPage = Box<[u16; GBA_ARM7TDMI_PREPARED
 type GbaMachineArm7tdmiExecutableEffectBlockBackendPage =
     Box<[GbaMachineArm7tdmiExecutableEffectBlockBackend; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]>;
 type GbaMachineArm7tdmiPreparedPayloadHandlePage = Box<[ArenaHandle; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]>;
+type GbaMachineArm7tdmiPreparedStaticRuntimeRejectPage = Box<[u8; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]>;
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub(super) struct GbaMachineArm7tdmiExecutableEffectBlockKey {
@@ -579,6 +581,8 @@ pub(super) struct GbaMachineArm7tdmiExecutableEffectBlockTable {
     thumb_prepared_register_entry_pages: Vec<Option<GbaMachineArm7tdmiPreparedRegisterEntryPage>>,
     arm_prepared_block_memory_entry_pages: Vec<Option<GbaMachineArm7tdmiPreparedMemoryEntryPage>>,
     thumb_prepared_block_memory_entry_pages: Vec<Option<GbaMachineArm7tdmiPreparedMemoryEntryPage>>,
+    arm_prepared_static_runtime_reject_pages: Vec<Option<GbaMachineArm7tdmiPreparedStaticRuntimeRejectPage>>,
+    thumb_prepared_static_runtime_reject_pages: Vec<Option<GbaMachineArm7tdmiPreparedStaticRuntimeRejectPage>>,
 }
 
 impl GbaMachineArm7tdmiExecutableEffectBlockTable {
@@ -607,6 +611,8 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         self.thumb_prepared_register_entry_pages.clear();
         self.arm_prepared_block_memory_entry_pages.clear();
         self.thumb_prepared_block_memory_entry_pages.clear();
+        self.arm_prepared_static_runtime_reject_pages.clear();
+        self.thumb_prepared_static_runtime_reject_pages.clear();
     }
 
     pub(super) fn reserve_static_run_capacity(
@@ -930,6 +936,54 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             .unwrap_or_default()
     }
 
+    pub(super) fn prepared_static_entry_is_runtime_suppressed(
+        &self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) -> bool {
+        let Some((page_index, slot_index)) = prepared_register_entry_page_slot(instruction_address, execution_mode) else {
+            return false;
+        };
+        self.prepared_static_runtime_reject_pages(execution_mode)
+            .get(page_index)
+            .and_then(Option::as_ref)
+            .map(|page| page[slot_index] >= GBA_ARM7TDMI_PREPARED_STATIC_RUNTIME_REJECT_THRESHOLD)
+            .unwrap_or(false)
+    }
+
+    pub(super) fn record_prepared_static_entry_runtime_reject(
+        &mut self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) {
+        let Some((page_index, slot_index)) = prepared_register_entry_page_slot(instruction_address, execution_mode) else {
+            return;
+        };
+        let pages = self.prepared_static_runtime_reject_pages_mut(execution_mode);
+        if pages.len() <= page_index {
+            pages.resize_with(page_index.saturating_add(1), || None);
+        }
+        let page = pages[page_index].get_or_insert_with(|| Box::new([0; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]));
+        page[slot_index] = page[slot_index].saturating_add(1);
+    }
+
+    pub(super) fn record_prepared_static_entry_runtime_success(
+        &mut self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) {
+        let Some((page_index, slot_index)) = prepared_register_entry_page_slot(instruction_address, execution_mode) else {
+            return;
+        };
+        if let Some(page) = self
+            .prepared_static_runtime_reject_pages_mut(execution_mode)
+            .get_mut(page_index)
+            .and_then(Option::as_mut)
+        {
+            page[slot_index] = 0;
+        }
+    }
+
     #[cfg(test)]
     pub(super) fn record_static_prepared_memory_entry_with_layout(
         &mut self,
@@ -1180,6 +1234,26 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         match execution_mode {
             ArmExecutionMode::Arm => &mut self.arm_prepared_block_memory_entry_pages,
             ArmExecutionMode::Thumb => &mut self.thumb_prepared_block_memory_entry_pages,
+        }
+    }
+
+    fn prepared_static_runtime_reject_pages(
+        &self,
+        execution_mode: ArmExecutionMode,
+    ) -> &[Option<GbaMachineArm7tdmiPreparedStaticRuntimeRejectPage>] {
+        match execution_mode {
+            ArmExecutionMode::Arm => &self.arm_prepared_static_runtime_reject_pages,
+            ArmExecutionMode::Thumb => &self.thumb_prepared_static_runtime_reject_pages,
+        }
+    }
+
+    fn prepared_static_runtime_reject_pages_mut(
+        &mut self,
+        execution_mode: ArmExecutionMode,
+    ) -> &mut Vec<Option<GbaMachineArm7tdmiPreparedStaticRuntimeRejectPage>> {
+        match execution_mode {
+            ArmExecutionMode::Arm => &mut self.arm_prepared_static_runtime_reject_pages,
+            ArmExecutionMode::Thumb => &mut self.thumb_prepared_static_runtime_reject_pages,
         }
     }
 }

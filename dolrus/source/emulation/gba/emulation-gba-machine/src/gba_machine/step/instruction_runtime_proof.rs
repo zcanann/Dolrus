@@ -92,6 +92,14 @@ fn prepared_static_instruction_execution_source_for_address_and_mode(
     if !instruction_address_can_have_static_prepared_entry(instruction_address) {
         return None;
     }
+    if machine.prepared_static_entry_is_runtime_suppressed_for_execution_address(instruction_address, execution_mode) {
+        if record_lookup && record_miss {
+            machine
+                .arm7tdmi_performance_counters
+                .record_prepared_effect_block_entry_lookup(0);
+        }
+        return None;
+    }
 
     let prepared_entry_op_count = machine.prepared_register_entry_op_count_for_execution_address(instruction_address, execution_mode);
     if prepared_entry_op_count != 0 {

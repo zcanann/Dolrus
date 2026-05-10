@@ -1,0 +1,32 @@
+Session: suppress rejected prepared static entries
+
+Goal
+- Continue the executable-effect-block runtime work on the current 2 Games in 1 profile.
+- Cut foreground prepared-entry tax where optimistic prepared rows repeatedly decline instead of doing block-sized work.
+
+Changes
+- Added a dense ZII runtime-reject page table beside prepared static entry rows.
+  - Zero means normal selection.
+  - A row is suppressed after repeated high-budget runtime rejects.
+  - A later successful prepared execution clears the reject counter and reopens the row.
+- Wired prepared static source selection to skip suppressed `{pc, mode}` rows.
+- Recorded rejects from the prepared static dispatch path only when the available cycle budget is large enough to avoid poisoning entries at tiny scheduler boundaries.
+- Added a focused regression proving a prepared row is selected, then suppressed after rejects, then reopened after success.
+- Updated `docs/architecture/plans/gba-performance-next-architecture-wins.md` with the checkpoint and the remaining 2 Games target.
+
+Validation
+- `cargo test -p emulation-gba-machine prepared_effect_block_source_is_suppressed_after_runtime_rejects_and_reopened_after_success -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_effect_block -- --nocapture`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --duration-seconds 5 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures --json-out "..\captures\gba-boot-smoke-2-games-prepared-runtime-reject-2026-05-09.json"`
+
+Smoke Result
+- `2 Games in 1 - Brother Bear & The Lion King` still reaches `VisibleProgress`.
+- Prepared fallbacks drop from the previous capture's `931,319` total / `931,318` unsupported to `7,108` total / `7,095` unsupported.
+- Prepared fallback rate is now `1.32%`.
+- Prepared payload is still noise: `12.63B/frame`, `prepared_instr_share=14.44%`, old-path work `26967.45` instructions/frame, runtime quiet queries `14092.38`/frame.
+
+Next
+- This fixed a tax, not the payload problem.
+- The next high-value target remains lowering hot block-memory candidates like `thumb:087FFA9A-087FFAB0` into chunkier executable effects instead of one tiny prepared row at a time.
