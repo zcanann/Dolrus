@@ -1,0 +1,22 @@
+Session: 2026-05-10 10:57:04
+
+Goal
+- Continue the GBA prepared-effect execution plan toward order-of-magnitude runtime improvement by reducing foreground fallback/probe work around prepared blocks.
+
+Changes
+- Routed prepared static memory-entry execution by imported memory entry kind.
+- DirectMemory entries now try only the direct-memory prepared executors.
+- BlockMemory entries now try only Thumb copy-pair/loop and ARM/Thumb block-transfer executors.
+- DenseMemory entries now try only table-init and prepared bulk-memory executors.
+- Updated the active GBA performance plan with the checkpoint.
+
+Verification
+- `cargo test -p emulation-gba-machine prepared_effect_block`
+- `cargo test -p emulation-gba-machine prepared_direct_memory`
+- `cargo test -p emulation-gba-machine prepared_block_memory`
+- `cargo test -p emulation-gba-machine prepared_dense_memory`
+- `cargo test --workspace`
+
+Notes
+- This is runtime-path cleanup, not a fresh smoke KPI claim. It removes stale "try every backend family" foreground behavior so prepared entries behave more like metadata-selected executable blocks.
+- The next useful target is still larger prepared-owned runs and shared runtime-window consumption across adjacent successful prepared blocks, especially where quiet-window queries remain high.

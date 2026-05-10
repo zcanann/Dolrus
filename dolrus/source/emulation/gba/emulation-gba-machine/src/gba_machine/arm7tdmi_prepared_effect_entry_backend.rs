@@ -101,58 +101,64 @@ impl GbaMachine {
                     );
                 return Ok(None);
             }
-            let _prepared_memory_effect_layout_is_known = prepared_memory_payload.memory_effect_layout().is_known();
-            let prepared_direct_memory_payload = self.prepared_direct_memory_effect_payload_for_execution_address(instruction_address, execution_mode);
-            match self.try_execute_prepared_static_thumb_single_register_block_copy_effect_block_entry_run(
-                run_contract,
-                prepared_memory_payload.memory_effect_layout(),
-                prepared_memory_payload.exit_contract(),
-            )? {
-                GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Executed(prepared_run_step) => return Ok(Some(prepared_run_step)),
-                GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Rejected(reason) => {
-                    self.arm7tdmi_performance_counters
-                        .record_prepared_effect_block_entry_fallback_reason_with_class(reason, entry_class, instruction_address);
-                    return Ok(None);
+            let memory_effect_layout = prepared_memory_payload.memory_effect_layout();
+            let exit_contract = prepared_memory_payload.exit_contract();
+            match memory_entry_kind {
+                GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory => {
+                    let prepared_direct_memory_payload = self.prepared_direct_memory_effect_payload_for_execution_address(instruction_address, execution_mode);
+                    if let Some(prepared_run_step) =
+                        self.try_execute_prepared_static_direct_memory_layout_effect_block_entry_run(run_contract, memory_effect_layout, exit_contract)?
+                    {
+                        return Ok(Some(prepared_run_step));
+                    }
+                    if let Some(prepared_run_step) = self.try_execute_prepared_static_composed_direct_memory_layout_effect_block_entry_run(
+                        run_contract,
+                        memory_effect_layout,
+                        prepared_direct_memory_payload,
+                        exit_contract,
+                    )? {
+                        return Ok(Some(prepared_run_step));
+                    }
                 }
-                GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined => {}
-            }
-            if let Some(prepared_run_step) =
-                self.try_execute_prepared_static_arm_block_transfer_layout_effect_block_entry_run(run_contract, prepared_memory_payload.memory_effect_layout())?
-            {
-                return Ok(Some(prepared_run_step));
-            }
-            if let Some(prepared_run_step) = self
-                .try_execute_prepared_static_thumb_store_multiple_layout_effect_block_entry_run(run_contract, prepared_memory_payload.memory_effect_layout())?
-            {
-                return Ok(Some(prepared_run_step));
-            }
-            if let Some(prepared_run_step) = self
-                .try_execute_prepared_static_thumb_load_multiple_layout_effect_block_entry_run(run_contract, prepared_memory_payload.memory_effect_layout())?
-            {
-                return Ok(Some(prepared_run_step));
-            }
-            if let Some(prepared_run_step) = self.try_execute_prepared_static_direct_memory_layout_effect_block_entry_run(
-                run_contract,
-                prepared_memory_payload.memory_effect_layout(),
-                prepared_memory_payload.exit_contract(),
-            )? {
-                return Ok(Some(prepared_run_step));
-            }
-            if let Some(prepared_run_step) = self.try_execute_prepared_static_composed_direct_memory_layout_effect_block_entry_run(
-                run_contract,
-                prepared_memory_payload.memory_effect_layout(),
-                prepared_direct_memory_payload,
-                prepared_memory_payload.exit_contract(),
-            )? {
-                return Ok(Some(prepared_run_step));
-            }
-            if let Some(prepared_run_step) =
-                self.try_execute_prepared_static_table_init_effect_block_entry_run(run_contract, prepared_memory_payload.memory_effect_layout())?
-            {
-                return Ok(Some(prepared_run_step));
-            }
-            if let Some(prepared_run_step) = self.try_execute_prepared_static_bulk_memory_effect_block_entry_run(run_contract)? {
-                return Ok(Some(prepared_run_step));
+                GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory => {
+                    match self.try_execute_prepared_static_thumb_single_register_block_copy_effect_block_entry_run(
+                        run_contract,
+                        memory_effect_layout,
+                        exit_contract,
+                    )? {
+                        GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Executed(prepared_run_step) => return Ok(Some(prepared_run_step)),
+                        GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Rejected(reason) => {
+                            self.arm7tdmi_performance_counters
+                                .record_prepared_effect_block_entry_fallback_reason_with_class(reason, entry_class, instruction_address);
+                            return Ok(None);
+                        }
+                        GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined => {}
+                    }
+                    if let Some(prepared_run_step) =
+                        self.try_execute_prepared_static_arm_block_transfer_layout_effect_block_entry_run(run_contract, memory_effect_layout)?
+                    {
+                        return Ok(Some(prepared_run_step));
+                    }
+                    if let Some(prepared_run_step) =
+                        self.try_execute_prepared_static_thumb_store_multiple_layout_effect_block_entry_run(run_contract, memory_effect_layout)?
+                    {
+                        return Ok(Some(prepared_run_step));
+                    }
+                    if let Some(prepared_run_step) =
+                        self.try_execute_prepared_static_thumb_load_multiple_layout_effect_block_entry_run(run_contract, memory_effect_layout)?
+                    {
+                        return Ok(Some(prepared_run_step));
+                    }
+                }
+                GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory => {
+                    if let Some(prepared_run_step) = self.try_execute_prepared_static_table_init_effect_block_entry_run(run_contract, memory_effect_layout)? {
+                        return Ok(Some(prepared_run_step));
+                    }
+                    if let Some(prepared_run_step) = self.try_execute_prepared_static_bulk_memory_effect_block_entry_run(run_contract)? {
+                        return Ok(Some(prepared_run_step));
+                    }
+                }
+                GbaMachineArm7tdmiPreparedMemoryEntryKind::None => {}
             }
         }
 
