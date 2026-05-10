@@ -1,0 +1,19 @@
+Session: parallelize bulk-plan import emission
+
+Focus:
+- Keep converting GBA effect-block preparation/import handoff into simple local-output jobs with deterministic merge.
+
+Changes:
+- Bulk memory plan import emission now builds ARM and Thumb imports in parallel.
+- Large executable-effect-block lists are split into fixed chunks and each chunk emits a local Vec of imports.
+- Chunk outputs flatten in deterministic chunk order, preserving the existing publication/import shape while removing another serial scan.
+
+Validation:
+- cargo test -p runtime-gba-session effect_graph_bulk_memory_plan_imports_include_prepared_dense_plans -- --nocapture
+- cargo test -p runtime-gba-session
+- cargo test --workspace
+- git diff --check
+
+Next:
+- Continue applying the same local-output/merge model to refinement publication handoff and any remaining startup import surfaces.
+- Keep the foreground path focused on consuming prepared tables, not constructing proof or import data.

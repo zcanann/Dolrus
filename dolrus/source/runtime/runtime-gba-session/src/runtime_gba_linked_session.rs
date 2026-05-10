@@ -12,7 +12,9 @@ use crate::{
 };
 use common_errors::DolrusError;
 use emulation_arm_core::ArmExecutionMode;
-use emulation_common_effect_graph::{EffectGraphExecutableEffectBlockHandle, EffectGraphPreparedSummaryBundle, EffectInstructionSet};
+use emulation_common_effect_graph::{
+    EffectGraphExecutableEffectBlockHandle, EffectGraphExecutableEffectBlockRecord, EffectGraphPreparedSummaryBundle, EffectInstructionSet,
+};
 use emulation_gba_audio::GbaAudioStereoSample;
 use emulation_gba_cartridge::GbaCartridgeRomLoadPlan;
 use emulation_gba_machine::{
@@ -21,6 +23,7 @@ use emulation_gba_machine::{
 };
 use emulation_session_orchestrator::{GbaLinkedSession, GbaLinkedSessionStepOutcome};
 use emulation_session_types::SessionId;
+use rayon::prelude::*;
 use std::{
     backtrace::Backtrace,
     env,
@@ -45,6 +48,8 @@ const FRAME_BUFFER_SLOT_COUNT: usize = 3;
 const EFFECT_GRAPH_REFINEMENT_MIN_MISS_SAMPLE_COUNT: u64 = 1_024;
 const EFFECT_GRAPH_REFINEMENT_MIN_UNIQUE_MISS_SAMPLE_COUNT: usize = 8;
 const EFFECT_GRAPH_REFINEMENT_MIN_SEEDED_MISS_SAMPLE_COUNT: u64 = 64;
+const EFFECT_GRAPH_BULK_PLAN_IMPORT_RANGE_TARGET_BLOCKS: usize = 1024;
+const EFFECT_GRAPH_BULK_PLAN_IMPORT_PARALLEL_MIN_RANGES: usize = 2;
 
 pub type RuntimeGbaLinkedSessionAudioCallback = Arc<dyn Fn(&[GbaAudioStereoSample]) + Send + Sync>;
 
@@ -702,39 +707,57 @@ fn spawn_effect_graph_refinement_publication_worker(
 }
 
 fn effect_graph_bulk_memory_plan_imports(analysis: &RuntimeGbaEffectGraphStartupAnalysis) -> Vec<GbaMachineArm7tdmiBulkMemoryPlanImport> {
-    let mut plan_imports = Vec::new();
-    collect_effect_graph_bulk_memory_plan_imports(analysis.arm_linear_prepared_bundle(), &mut plan_imports);
-    collect_effect_graph_bulk_memory_plan_imports(analysis.thumb_linear_prepared_bundle(), &mut plan_imports);
+    let (mut plan_imports, mut thumb_plan_imports) = rayon::join(
+        || collect_effect_graph_bulk_memory_plan_imports(analysis.arm_linear_prepared_bundle()),
+        || collect_effect_graph_bulk_memory_plan_imports(analysis.thumb_linear_prepared_bundle()),
+    );
+    plan_imports.append(&mut thumb_plan_imports);
     plan_imports
 }
 
-fn collect_effect_graph_bulk_memory_plan_imports(
-    prepared_bundle: &EffectGraphPreparedSummaryBundle,
-    plan_imports: &mut Vec<GbaMachineArm7tdmiBulkMemoryPlanImport>,
-) {
+fn collect_effect_graph_bulk_memory_plan_imports(prepared_bundle: &EffectGraphPreparedSummaryBundle) -> Vec<GbaMachineArm7tdmiBulkMemoryPlanImport> {
     let bundle = prepared_bundle.summary_bundle();
-    plan_imports.extend(
-        bundle
-            .executable_effect_blocks()
-            .iter()
-            .copied()
+    let effect_blocks = bundle.executable_effect_blocks();
+    if effect_blocks.len() >= EFFECT_GRAPH_BULK_PLAN_IMPORT_RANGE_TARGET_BLOCKS.saturating_mul(EFFECT_GRAPH_BULK_PLAN_IMPORT_PARALLEL_MIN_RANGES) {
+        let local_plan_imports: Vec<_> = effect_blocks
+            .par_chunks(EFFECT_GRAPH_BULK_PLAN_IMPORT_RANGE_TARGET_BLOCKS)
             .enumerate()
-            .filter_map(|(effect_block_index, effect_block)| {
-                let execution_mode = effect_instruction_set_execution_mode(effect_block.instruction_set())?;
-                let instruction_address = u32::try_from(effect_block.entry_address()).ok()?;
-                let effect_block_index = u32::try_from(effect_block_index).ok()?;
-                let plan = *prepared_bundle.bulk_memory_plans().plan(
-                    prepared_bundle
-                        .bulk_memory_plans()
-                        .plan_handle_for_effect_block(EffectGraphExecutableEffectBlockHandle::new(effect_block_index)),
-                );
-                if plan.is_noop() {
-                    return None;
-                }
+            .map(|(range_index, effect_block_range)| {
+                let first_effect_block_index = range_index.saturating_mul(EFFECT_GRAPH_BULK_PLAN_IMPORT_RANGE_TARGET_BLOCKS);
+                collect_effect_graph_bulk_memory_plan_imports_from_blocks(prepared_bundle, first_effect_block_index, effect_block_range)
+            })
+            .collect();
+        return local_plan_imports.into_iter().flatten().collect();
+    }
 
-                Some(GbaMachineArm7tdmiBulkMemoryPlanImport::new(instruction_address, execution_mode, plan))
-            }),
-    );
+    collect_effect_graph_bulk_memory_plan_imports_from_blocks(prepared_bundle, 0, effect_blocks)
+}
+
+fn collect_effect_graph_bulk_memory_plan_imports_from_blocks(
+    prepared_bundle: &EffectGraphPreparedSummaryBundle,
+    first_effect_block_index: usize,
+    effect_blocks: &[EffectGraphExecutableEffectBlockRecord],
+) -> Vec<GbaMachineArm7tdmiBulkMemoryPlanImport> {
+    effect_blocks
+        .iter()
+        .copied()
+        .enumerate()
+        .filter_map(|(local_effect_block_index, effect_block)| {
+            let execution_mode = effect_instruction_set_execution_mode(effect_block.instruction_set())?;
+            let instruction_address = u32::try_from(effect_block.entry_address()).ok()?;
+            let effect_block_index = u32::try_from(first_effect_block_index.saturating_add(local_effect_block_index)).ok()?;
+            let plan = *prepared_bundle.bulk_memory_plans().plan(
+                prepared_bundle
+                    .bulk_memory_plans()
+                    .plan_handle_for_effect_block(EffectGraphExecutableEffectBlockHandle::new(effect_block_index)),
+            );
+            if plan.is_noop() {
+                return None;
+            }
+
+            Some(GbaMachineArm7tdmiBulkMemoryPlanImport::new(instruction_address, execution_mode, plan))
+        })
+        .collect()
 }
 
 fn effect_instruction_set_execution_mode(instruction_set: EffectInstructionSet) -> Option<ArmExecutionMode> {
