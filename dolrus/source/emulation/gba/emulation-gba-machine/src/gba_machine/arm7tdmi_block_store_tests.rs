@@ -12,8 +12,8 @@ use super::{
     DecodedThumbBlockDataTransferOpcode, DecodedTimingKind, GBA_ARM7TDMI_INITIAL_ROM_BLOCK_RESERVE_BYTE_COUNT, GBA_EWRAM_BYTE_COUNT, GBA_IWRAM_BYTE_COUNT,
     GbaMachine, GbaMachineArm7tdmiAccessRegion, GbaMachineArm7tdmiBlockMemoryPlanKind, GbaMachineArm7tdmiBlockStore, GbaMachineArm7tdmiBulkMemoryPlanImport,
     GbaMachineArm7tdmiExecutableEffectBlockRun, GbaMachineArm7tdmiInstructionFetchTimingPlan, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport,
-    GbaMachineArm7tdmiRegisterOnlyInternalWaitKind, GbaMachineArm7tdmiRomBlockWarmupCandidate, GbaMachineArm7tdmiSharedRomBlockCache,
-    arm7tdmi_block_lane_selector_for_execution_address,
+    GbaMachineArm7tdmiPreparedMemoryEntryKind, GbaMachineArm7tdmiRegisterOnlyInternalWaitKind, GbaMachineArm7tdmiRomBlockWarmupCandidate,
+    GbaMachineArm7tdmiSharedRomBlockCache, arm7tdmi_block_lane_selector_for_execution_address,
 };
 
 fn build_test_cartridge_rom() -> Vec<u8> {
@@ -503,6 +503,15 @@ fn preproved_memory_tail_warmup_reports_entry_direct_safe_memory_run_count() {
             .executable_effect_block_runs(0x0800_0000, ArmExecutionMode::Thumb)
             .direct_memory_plan(),
         GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(2)
+    );
+    let prepared_entry = machine.prepared_memory_entry_for_execution_address(0x0800_0000, ArmExecutionMode::Thumb);
+    assert_eq!(prepared_entry.kind(), GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory);
+    assert_eq!(prepared_entry.op_count(), 2);
+    assert_eq!(
+        machine
+            .prepared_direct_memory_effect_payload_for_execution_address(0x0800_0000, ArmExecutionMode::Thumb)
+            .op_count(),
+        2
     );
     assert_eq!(
         machine

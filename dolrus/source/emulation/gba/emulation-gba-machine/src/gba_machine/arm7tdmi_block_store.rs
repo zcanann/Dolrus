@@ -3433,6 +3433,11 @@ impl GbaMachine {
                 candidate.execution_mode(),
                 GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(direct_safe_memory_plan_run_op_count),
             );
+            self.import_static_prepared_direct_memory_entry_from_warmup_candidate(
+                instruction_address,
+                candidate.execution_mode(),
+                direct_safe_memory_plan_run_op_count,
+            );
             self.arm7tdmi_block_store
                 .record_cached_block_preproved_memory_tail_direct_safe_run_op_counts(block_handle);
             direct_safe_memory_plan_run_op_count
@@ -3441,6 +3446,31 @@ impl GbaMachine {
                 .cached_block_direct_safe_memory_plan_run_op_count(block_handle, instruction_address)
                 .unwrap_or_default()
         }
+    }
+
+    fn import_static_prepared_direct_memory_entry_from_warmup_candidate(
+        &mut self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        direct_safe_memory_plan_run_op_count: u16,
+    ) {
+        if direct_safe_memory_plan_run_op_count == 0 {
+            return;
+        }
+        let existing_entry = self.prepared_memory_entry_for_execution_address(instruction_address, execution_mode);
+        if existing_entry.kind() == GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory && existing_entry.op_count() >= direct_safe_memory_plan_run_op_count
+        {
+            return;
+        }
+
+        let entry_import = GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_kind(
+            instruction_address,
+            execution_mode,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+            direct_safe_memory_plan_run_op_count,
+        );
+        let payload_imports = self.static_arm7tdmi_prepared_block_memory_payload_imports(&[entry_import]);
+        self.import_static_arm7tdmi_prepared_block_memory_payload_entries(&payload_imports);
     }
 
     pub(super) fn executable_effect_block_runs_for_execution_address(

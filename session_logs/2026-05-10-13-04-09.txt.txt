@@ -1,0 +1,23 @@
+Session focus:
+- Continued the GBA executable effect-block uplift toward prepared, PC-keyed execution replacing active-tail/direct-safe fallback where static opcode payloads are available.
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- Recent session logs for the prepared direct-memory/runtime-safe quiet proof work.
+
+Changes:
+- Warmup now turns direct-safe memory-tail run discovery into a prepared direct-memory import for the same execution address when the opcode payload can be built.
+- The warmup path still records the active-tail executable direct-memory run metadata, but now also seeds the prepared memory entry/payload so foreground step can execute the memory tail as a prepared block.
+- Added regression coverage that preproved memory-tail warmup records both the direct-safe run count and a lookupable prepared direct-memory payload.
+- Updated step coverage so a two-store Thumb warmup executes through the prepared direct-memory entry with zero direct-safe active-tail executions.
+
+Validation:
+- cargo fmt --all --check
+- cargo test -p emulation-gba-machine preproved_memory_tail_warmup_reports_entry_direct_safe_memory_run_count
+- cargo test -p emulation-gba-machine step_uses_prepared_direct_memory_imported_from_direct_safe_warmup
+- cargo test --workspace
+
+Next useful work:
+- Continue moving direct-safe active-tail metadata toward prepared-owned run contracts, especially cases where warmup can prove direct-memory or block-memory payloads without foreground sampling.
+- Add counters/diagnostics that make it easy to see warmup-prepared direct-memory hits versus remaining active-tail direct-safe fallbacks in owner ROM runs.
