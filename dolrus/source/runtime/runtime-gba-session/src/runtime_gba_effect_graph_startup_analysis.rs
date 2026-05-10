@@ -10,10 +10,7 @@ use emulation_gba_machine::{
     GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedRegisterEntryImport,
 };
 use rayon::prelude::*;
-use std::{
-    thread,
-    time::{Duration, Instant},
-};
+use std::time::{Duration, Instant};
 
 pub const GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS: u64 = 0x0800_0000;
 const GBA_EFFECT_GRAPH_ROM_REGION_GENERATION: u64 = 0;
@@ -519,16 +516,10 @@ fn build_parallel_linear_audit_reports(
     arm_seed_block_start_addresses: &[u64],
     thumb_seed_block_start_addresses: &[u64],
 ) -> (EffectGraphBuildReport, EffectGraphBuildReport) {
-    thread::scope(|scope| {
-        let arm_report_handle =
-            scope.spawn(|| build_effect_graph_audit_with_seed_addresses(collect_arm_linear_instruction_facts(rom_region), arm_seed_block_start_addresses));
-        let thumb_report = build_effect_graph_audit_with_seed_addresses(collect_thumb_linear_instruction_facts(rom_region), thumb_seed_block_start_addresses);
-        let arm_report = match arm_report_handle.join() {
-            Ok(arm_report) => arm_report,
-            Err(_) => build_effect_graph_audit_with_seed_addresses(collect_arm_linear_instruction_facts(rom_region), arm_seed_block_start_addresses),
-        };
-        (arm_report, thumb_report)
-    })
+    rayon::join(
+        || build_effect_graph_audit_with_seed_addresses(collect_arm_linear_instruction_facts(rom_region), arm_seed_block_start_addresses),
+        || build_effect_graph_audit_with_seed_addresses(collect_thumb_linear_instruction_facts(rom_region), thumb_seed_block_start_addresses),
+    )
 }
 
 fn build_parallel_seeded_audit_reports(
@@ -536,26 +527,20 @@ fn build_parallel_seeded_audit_reports(
     arm_seed_block_start_addresses: &[u64],
     thumb_seed_block_start_addresses: &[u64],
 ) -> (EffectGraphBuildReport, EffectGraphBuildReport) {
-    thread::scope(|scope| {
-        let arm_report_handle = scope.spawn(|| {
+    rayon::join(
+        || {
             build_effect_graph_audit_with_seed_addresses(
                 collect_arm_seeded_instruction_facts(rom_region, arm_seed_block_start_addresses),
                 arm_seed_block_start_addresses,
             )
-        });
-        let thumb_report = build_effect_graph_audit_with_seed_addresses(
-            collect_thumb_seeded_instruction_facts(rom_region, thumb_seed_block_start_addresses),
-            thumb_seed_block_start_addresses,
-        );
-        let arm_report = match arm_report_handle.join() {
-            Ok(arm_report) => arm_report,
-            Err(_) => build_effect_graph_audit_with_seed_addresses(
-                collect_arm_seeded_instruction_facts(rom_region, arm_seed_block_start_addresses),
-                arm_seed_block_start_addresses,
-            ),
-        };
-        (arm_report, thumb_report)
-    })
+        },
+        || {
+            build_effect_graph_audit_with_seed_addresses(
+                collect_thumb_seeded_instruction_facts(rom_region, thumb_seed_block_start_addresses),
+                thumb_seed_block_start_addresses,
+            )
+        },
+    )
 }
 
 fn build_parallel_summary_bundles(
@@ -564,8 +549,8 @@ fn build_parallel_summary_bundles(
     thumb_report: &EffectGraphBuildReport,
     generation: u64,
 ) -> (EffectGraphSummaryBundle, EffectGraphSummaryBundle) {
-    thread::scope(|scope| {
-        let arm_bundle_handle = scope.spawn(|| {
+    rayon::join(
+        || {
             build_effect_graph_summary_bundle_from_blocks_parallel(
                 execution_snapshot,
                 arm_report,
@@ -574,28 +559,18 @@ fn build_parallel_summary_bundles(
                 GBA_EFFECT_GRAPH_SUMMARY_RANGE_TARGET_BLOCKS,
                 GBA_EFFECT_GRAPH_PARALLEL_MIN_RANGES,
             )
-        });
-        let thumb_bundle = build_effect_graph_summary_bundle_from_blocks_parallel(
-            execution_snapshot,
-            thumb_report,
-            EffectInstructionSet::ARM7TDMI_THUMB,
-            generation,
-            GBA_EFFECT_GRAPH_SUMMARY_RANGE_TARGET_BLOCKS,
-            GBA_EFFECT_GRAPH_PARALLEL_MIN_RANGES,
-        );
-        let arm_bundle = match arm_bundle_handle.join() {
-            Ok(arm_bundle) => arm_bundle,
-            Err(_) => build_effect_graph_summary_bundle_from_blocks_parallel(
+        },
+        || {
+            build_effect_graph_summary_bundle_from_blocks_parallel(
                 execution_snapshot,
-                arm_report,
-                EffectInstructionSet::ARM7TDMI_ARM,
+                thumb_report,
+                EffectInstructionSet::ARM7TDMI_THUMB,
                 generation,
                 GBA_EFFECT_GRAPH_SUMMARY_RANGE_TARGET_BLOCKS,
                 GBA_EFFECT_GRAPH_PARALLEL_MIN_RANGES,
-            ),
-        };
-        (arm_bundle, thumb_bundle)
-    })
+            )
+        },
+    )
 }
 
 fn empty_runtime_gba_effect_graph_startup_analysis(audited_byte_count: usize) -> RuntimeGbaEffectGraphStartupAnalysis {
@@ -1559,11 +1534,11 @@ fn collect_instruction_facts_from_ranges(
     classify_instruction: impl Fn(u64, &[u8]) -> EffectGraphInstructionFacts + Sync,
 ) -> Vec<EffectGraphInstructionFacts> {
     if ranges.len() >= GBA_EFFECT_GRAPH_PARALLEL_MIN_RANGES {
-        return ranges
+        let local_fact_ranges: Vec<_> = ranges
             .par_iter()
             .map(|range| collect_instruction_facts_from_range(base_address, rom_bytes, *range, instruction_byte_len, &classify_instruction))
-            .flatten()
             .collect();
+        return merge_instruction_fact_ranges(local_fact_ranges);
     }
 
     ranges
@@ -1600,11 +1575,11 @@ fn collect_seeded_instruction_facts_from_ranges(
     classify_instruction: impl Fn(u64, &[u8]) -> EffectGraphInstructionFacts + Sync,
 ) -> Vec<EffectGraphInstructionFacts> {
     if ranges.len() >= GBA_EFFECT_GRAPH_PARALLEL_MIN_RANGES {
-        return ranges
+        let local_fact_ranges: Vec<_> = ranges
             .par_iter()
             .map(|range| collect_seeded_instruction_facts_from_range(base_address, rom_bytes, *range, instruction_byte_len, &classify_instruction))
-            .flatten()
             .collect();
+        return merge_instruction_fact_ranges(local_fact_ranges);
     }
 
     ranges
@@ -1634,6 +1609,15 @@ fn collect_seeded_instruction_facts_from_range(
         }
     }
 
+    facts
+}
+
+fn merge_instruction_fact_ranges(local_fact_ranges: Vec<Vec<EffectGraphInstructionFacts>>) -> Vec<EffectGraphInstructionFacts> {
+    let fact_count = local_fact_ranges.iter().map(Vec::len).sum::<usize>();
+    let mut facts = Vec::with_capacity(fact_count);
+    for mut local_facts in local_fact_ranges {
+        facts.append(&mut local_facts);
+    }
     facts
 }
 

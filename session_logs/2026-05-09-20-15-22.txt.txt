@@ -1,0 +1,27 @@
+Boot-only throughput pass for startup effect graph analysis.
+
+Goal:
+- Keep the focus on boot, especially the questionable CPU utilization around "parallel" startup analysis.
+- Avoid clever instruction-level tuning; improve throughput architecture with simple chunking and scheduler boundaries.
+
+Changes:
+- Replaced Rayon `par_iter().map(Vec).flatten().collect()` fact collection with worker-local fact vectors followed by a single pre-sized deterministic merge.
+- Moved ARM/Thumb startup audit and summary-bundle splits from scoped OS threads to `rayon::join`, so boot analysis uses one work scheduler instead of mixing thread models.
+- Removed the now-unused `std::thread` dependency from startup analysis.
+
+Boot smoke:
+- ROM: `2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba`
+- Command shape: release `app-headless gba-boot-smoke`, 5 seconds, 1 GBA, idle, performance counters.
+- Prior captured baseline from previous session: `startup_build_ns=total:2689710300,audit:2542029300,summary:104971100,imports:40842300`.
+- Worker-local merge run: `startup_build_ns=total:960758000,audit:815890700,summary:96840500,imports:46121100`, first visible frame 391 ms.
+- Rayon orchestration run: `startup_build_ns=total:814581600,audit:676048300,summary:97440600,imports:39423300`, first visible frame 359 ms.
+
+Verification:
+- `cargo test -p runtime-gba-session startup_analysis_builds_lookupable_arm_and_thumb_bundles`
+- `cargo test -p runtime-gba-session startup_analysis_partitions_full_rom_into_analysis_ranges`
+- `cargo test -p runtime-gba-session seeded_startup_analysis_scans_only_seeded_windows`
+- `cargo test --workspace`
+
+Next high-value boot targets:
+- The remaining audit cost is likely in common effect graph block construction, especially block-start discovery and address lookups. Consider a dense linear ROM path that avoids per-edge binary search when instruction facts are known contiguous by construction.
+- Multi-GBA desktop boot still imports prepared entries into every machine. The long-view fix is shared immutable prepared startup tables plus per-machine runtime state, not cloning/importing equivalent static analysis N times.
