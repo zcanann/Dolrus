@@ -80,6 +80,8 @@ Latest long-run execution profile supplied 2026-05-09 after startup became good 
 
 Current implementation note: prepared direct-memory payloads can now explicitly require opcode-direct execution when a memory op's semantics are not faithfully represented by the aggregate layout. This keeps plain immediate load/store blocks on the tiny layout executor while routing Thumb literal loads, Thumb register-offset/signed loads, and ARM opcode-shaped direct-memory ops through the opcode-aware prepared backend. The first new covered shape is Thumb `LDR Rd, [PC, #imm]` as a prepared direct-memory entry; no new smoke capture has been taken for this narrow coverage step.
 
+2026-05-10 continuation: the opcode-direct route now preserves ARM pre-indexed subtract offsets and ARM PC-relative literal loads for prepared direct-memory entries. ARM immediate/register subtract-offset load/store shapes can execute as prepared opcode-direct payloads instead of falling back because the aggregate layout model cannot safely represent `base - offset`; ARM literal loads use the real pipeline-biased PC value rather than pretending PC is an ordinary layout base. This is still a coverage/enabling step, not a fresh profile claim.
+
 ## Current Architecture Failure
 
 The current implementation is not yet the architecture described here. It still spends foreground time in an old execution shape:

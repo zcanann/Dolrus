@@ -1,0 +1,18 @@
+Session: 2026-05-10 00:13:40
+
+Goal
+- Continue the long-view GBA execution-block performance work by widening prepared direct-memory execution coverage without adding another profiling loop.
+
+Changes
+- Preserved ARM pre-indexed subtract offsets in prepared opcode-direct direct-memory payloads.
+- Allowed ARM register-offset direct-memory shapes to use opcode-direct prepared execution for both add and subtract forms.
+- Added ARM PC-relative literal load support for prepared direct-memory entries, using the real pipeline-biased PC base instead of flattening the address into an unsafe aggregate layout.
+- Added focused prepared direct-memory tests for ARM negative-offset loads, negative-offset stores, and ARM literal loads.
+- Updated the GBA execution architecture and performance-plan docs to reflect the opcode-direct address-semantics route.
+
+Verification
+- `cargo test -p emulation-gba-machine prepared_direct_memory`
+- `cargo test --workspace`
+
+Notes
+- This keeps the high-value target centered on making existing static/prepared execution paths handle more real instruction shapes correctly before chasing new profile data.

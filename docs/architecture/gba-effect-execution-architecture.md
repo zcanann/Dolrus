@@ -73,7 +73,7 @@ Useful infrastructure already exists:
 - GBA-owned prepared register payload storage for the first executable small Thumb address/data-processing op tapes.
 - PC-keyed static prepared block-memory/dense-memory entries.
 - Prepared backend modules for direct memory, dense/bulk memory, and several ARM/Thumb block transfer shapes.
-- Prepared direct-memory payloads distinguish layout-executable memory ops from opcode-direct memory ops, so PC-relative, register-offset, and signed-load semantics do not get flattened into unsafe base-plus-immediate layout execution.
+- Prepared direct-memory payloads distinguish layout-executable memory ops from opcode-direct memory ops, so Thumb/ARM PC-relative literal, register-offset, signed-load, and ARM subtract-offset semantics do not get flattened into unsafe base-plus-immediate layout execution.
 - Prepared payload/relevance metrics in `app-headless gba-boot-smoke --step-collection performance-counters`.
 - Runtime quiet-window proof plumbing.
 - Shared ROM block/decode caches.
