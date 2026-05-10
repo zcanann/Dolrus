@@ -1,0 +1,45 @@
+Session: 2026-05-09 18:52:17
+
+Focus
+- Continued the GBA executable-effect-block loop after the prepared runtime-reject suppression checkpoint.
+- Targeted the hot `2 Games in 1 - Brother Bear & The Lion King` shape `thumb:087FFA9A-087FFAB0`, which decodes to four repeated `LDMIA r3!, {r0}` / `STMIA r1!, {r0}` pairs followed by `SUB/CMP/BHI`.
+
+Changes
+- Added a Thumb ROM scanner in `runtime-gba-session` for repeated single-register block-copy pairs:
+  - `LDMIA src!, {rX}`
+  - `STMIA dst!, {rX}`
+  - minimum four pairs, maximum sixteen pairs
+  - emits one static prepared `BlockMemory` entry with a copy layout.
+- Added a prepared block-memory backend that executes those copy-pair entries as one block-sized payload:
+  - validates the static opcodes at each pair
+  - proves direct-safe word loads/stores
+  - applies source and destination writeback
+  - advances the Thumb PC through the whole prepared run
+  - records the work as copy payload bytes.
+- Routed prepared block-memory dispatch through the new copy-pair backend before the older one-instruction block-transfer backends.
+- Added focused machine and startup-analysis tests.
+- Updated `docs/architecture/plans/gba-performance-next-architecture-wins.md` with the new 2 Games KPI checkpoint.
+
+KPI Capture
+- New capture: `captures/gba-boot-smoke-2-games-thumb-copy-pairs-2026-05-09.json`.
+- Smoke result: `VisibleProgress`.
+- Prepared instruction share: `51.28%`.
+- Prepared copy payload: `5,875,392` bytes over `367,212` runs.
+- Normalized payload: `23,143.81B/frame`.
+- Old-path instructions: `15,277.95/frame`.
+- Prepared fallback rate: `9.88%`.
+- Runtime quiet queries: `15,446.70/frame`.
+
+Read
+- This is the first 2 Games checkpoint where the hot block-memory candidate becomes real payload instead of prepared noise.
+- It moves the target from "we are not doing anything useful" to "we are executing a chunky copy, but still paying too much runtime-proof/fallback tax."
+- The next high-value target is to merge/suppress weaker overlapping prepared rows and make larger prepared blocks consume runtime windows rather than paying foreground proof tax per block.
+
+Validation
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_executes_thumb_single_register_block_copy_pairs -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_accepts_hot_thumb -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory -- --nocapture`
+- `cargo test -p runtime-gba-session startup_analysis_imports_thumb_single_register_block_copy_pairs -- --nocapture`
+- `cargo test -p runtime-gba-session startup_analysis_imports_thumb -- --nocapture`
+- `cargo test --workspace`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --duration-seconds 5 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures --json-out "..\captures\gba-boot-smoke-2-games-thumb-copy-pairs-2026-05-09.json"`

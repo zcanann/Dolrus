@@ -2565,6 +2565,77 @@ fn prepared_block_memory_entry_accepts_hot_thumb_load_multiple_shape() {
 }
 
 #[test]
+fn prepared_block_memory_entry_executes_thumb_single_register_block_copy_pairs() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const LOAD_ADDRESS: u32 = 0x0200_2000;
+    const STORE_ADDRESS: u32 = 0x0200_3000;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    for pair_index in 0..4 {
+        let byte_offset = pair_index * 4;
+        rom_bytes[byte_offset..byte_offset + 2].copy_from_slice(&0xCB01u16.to_le_bytes());
+        rom_bytes[byte_offset + 2..byte_offset + 4].copy_from_slice(&0xC101u16.to_le_bytes());
+    }
+    rom_bytes[16..18].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
+            8,
+            EffectGraphMemoryEffectLayout::copy(3, 1, 0, 4, 4, 0, 0),
+        ),
+    ]);
+    machine.set_execution_diagnostics_enabled(false);
+    for word_index in 0..4 {
+        write_word(&mut machine, LOAD_ADDRESS + word_index * 4, 0x1122_3344u32.wrapping_add(word_index));
+    }
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(1, STORE_ADDRESS)?;
+            register_file.write_register(3, LOAD_ADDRESS)
+        })
+        .unwrap();
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let prepared_run_step = machine
+        .execute_prepared_static_block_memory_effect_block_entry_run(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            256,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
+            8,
+            ENTRY_ADDRESS + 20,
+        )
+        .unwrap()
+        .expect("expected prepared Thumb single-register block copy pairs to execute");
+
+    assert_eq!(prepared_run_step.executed_instruction_count(), 8);
+    for word_index in 0..4 {
+        assert_eq!(read_word(&machine, STORE_ADDRESS + word_index * 4), 0x1122_3344u32.wrapping_add(word_index));
+    }
+    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 0x1122_3347);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), STORE_ADDRESS + 16);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(3).unwrap(), LOAD_ADDRESS + 16);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        ENTRY_ADDRESS + 20
+    );
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_entry_execution_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 8);
+    assert_eq!(counters.prepared_effect_block_payload_copy_count(), 1);
+    assert_eq!(counters.prepared_effect_block_payload_copy_transfer_byte_count(), 16);
+    assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
+}
+
+#[test]
 fn step_enters_prepared_effect_block_from_current_pc() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);

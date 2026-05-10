@@ -76,6 +76,12 @@ impl GbaMachine {
             }
             let _prepared_memory_effect_layout_is_known = prepared_memory_payload.memory_effect_layout().is_known();
             let prepared_direct_memory_payload = self.prepared_direct_memory_effect_payload_for_execution_address(instruction_address, execution_mode);
+            if let Some(prepared_run_step) = self.try_execute_prepared_static_thumb_single_register_block_copy_effect_block_entry_run(
+                run_contract,
+                prepared_memory_payload.memory_effect_layout(),
+            )? {
+                return Ok(Some(prepared_run_step));
+            }
             if let Some(prepared_run_step) =
                 self.try_execute_prepared_static_arm_block_transfer_layout_effect_block_entry_run(run_contract, prepared_memory_payload.memory_effect_layout())?
             {
