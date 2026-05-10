@@ -113,8 +113,8 @@ pub use self::arm7tdmi_bulk_memory_plan::GbaMachineArm7tdmiBulkMemoryPlanImport;
 use self::arm7tdmi_decode_cache::GbaMachineArm7tdmiDecodeCache;
 pub use self::arm7tdmi_decode_cache::GbaMachineArm7tdmiSharedRomDecodeCache;
 pub use self::arm7tdmi_effect_block::{
-    GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedMemoryEntryKind,
-    GbaMachineArm7tdmiPreparedRegisterEntryImport,
+    GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport,
+    GbaMachineArm7tdmiPreparedMemoryEntryKind, GbaMachineArm7tdmiPreparedRegisterEntryImport, GbaMachineArm7tdmiPreparedRegisterPayloadImport,
 };
 use self::arm7tdmi_execution_diagnostics::GbaMachineArm7tdmiExecutionDiagnostics;
 use self::arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState;

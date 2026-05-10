@@ -72,6 +72,55 @@ pub struct GbaMachineArm7tdmiPreparedBlockMemoryEntryImport {
     contract: EffectGraphPreparedMemoryEntryContract,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct GbaMachineArm7tdmiPreparedRegisterPayloadImport {
+    entry_import: GbaMachineArm7tdmiPreparedRegisterEntryImport,
+    payload: GbaMachineArm7tdmiPreparedRegisterEffectPayload,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport {
+    entry_import: GbaMachineArm7tdmiPreparedBlockMemoryEntryImport,
+    direct_memory_payload: GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload,
+}
+
+impl GbaMachineArm7tdmiPreparedRegisterPayloadImport {
+    pub(super) const fn new(
+        entry_import: GbaMachineArm7tdmiPreparedRegisterEntryImport,
+        payload: GbaMachineArm7tdmiPreparedRegisterEffectPayload,
+    ) -> Self {
+        Self { entry_import, payload }
+    }
+
+    pub(super) const fn entry_import(self) -> GbaMachineArm7tdmiPreparedRegisterEntryImport {
+        self.entry_import
+    }
+
+    pub(super) const fn payload(self) -> GbaMachineArm7tdmiPreparedRegisterEffectPayload {
+        self.payload
+    }
+}
+
+impl GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport {
+    pub(super) const fn new(
+        entry_import: GbaMachineArm7tdmiPreparedBlockMemoryEntryImport,
+        direct_memory_payload: GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload,
+    ) -> Self {
+        Self {
+            entry_import,
+            direct_memory_payload,
+        }
+    }
+
+    pub(super) const fn entry_import(self) -> GbaMachineArm7tdmiPreparedBlockMemoryEntryImport {
+        self.entry_import
+    }
+
+    pub(super) const fn direct_memory_payload(self) -> GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload {
+        self.direct_memory_payload
+    }
+}
+
 impl GbaMachineArm7tdmiPreparedBlockMemoryEntryImport {
     pub const fn new(
         instruction_address: u32,

@@ -35,9 +35,10 @@ use super::arm7tdmi_decode_cache::{
 use super::arm7tdmi_effect_block::{
     GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT, GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT,
     GbaMachineArm7tdmiActiveTailExecutableEffectBlockRuns, GbaMachineArm7tdmiExecutableEffectBlockBackend, GbaMachineArm7tdmiExecutableEffectBlockRun,
-    GbaMachineArm7tdmiExecutableEffectBlockTable, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload,
-    GbaMachineArm7tdmiPreparedMemoryEffectPayload, GbaMachineArm7tdmiPreparedMemoryEntry, GbaMachineArm7tdmiPreparedMemoryEntryKind,
-    GbaMachineArm7tdmiPreparedRegisterEffectOp, GbaMachineArm7tdmiPreparedRegisterEffectPayload, GbaMachineArm7tdmiPreparedRegisterEntryImport,
+    GbaMachineArm7tdmiExecutableEffectBlockTable, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport,
+    GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload, GbaMachineArm7tdmiPreparedMemoryEffectPayload, GbaMachineArm7tdmiPreparedMemoryEntry,
+    GbaMachineArm7tdmiPreparedMemoryEntryKind, GbaMachineArm7tdmiPreparedRegisterEffectOp, GbaMachineArm7tdmiPreparedRegisterEffectPayload,
+    GbaMachineArm7tdmiPreparedRegisterEntryImport, GbaMachineArm7tdmiPreparedRegisterPayloadImport,
 };
 use super::arm7tdmi_preproved_run::mark_preproved_memory_tail_direct_safe_run_op_counts;
 use super::arm7tdmi_rom_block_warmup::{
@@ -2787,14 +2788,34 @@ impl GbaMachine {
         &mut self,
         entry_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
     ) {
-        self.arm7tdmi_block_store
-            .executable_effect_blocks
-            .reserve_static_run_capacity(entry_imports.len());
+        let payload_imports = self.static_arm7tdmi_prepared_register_payload_imports(entry_imports);
+        self.import_static_arm7tdmi_prepared_register_payload_entries(&payload_imports);
+    }
+
+    pub fn static_arm7tdmi_prepared_register_payload_imports(
+        &self,
+        entry_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
+    ) -> Vec<GbaMachineArm7tdmiPreparedRegisterPayloadImport> {
+        let mut payload_imports = Vec::with_capacity(entry_imports.len());
         for entry_import in entry_imports.iter().copied() {
             let register_effect_payload = self.static_prepared_register_effect_payload(entry_import);
             if register_effect_payload.op_count() == 0 {
                 continue;
             }
+            payload_imports.push(GbaMachineArm7tdmiPreparedRegisterPayloadImport::new(entry_import, register_effect_payload));
+        }
+        payload_imports
+    }
+
+    pub fn import_static_arm7tdmi_prepared_register_payload_entries(
+        &mut self,
+        payload_imports: &[GbaMachineArm7tdmiPreparedRegisterPayloadImport],
+    ) {
+        self.arm7tdmi_block_store
+            .executable_effect_blocks
+            .reserve_static_run_capacity(payload_imports.len());
+        for payload_import in payload_imports.iter().copied() {
+            let entry_import = payload_import.entry_import();
             self.arm7tdmi_block_store.record_executable_effect_block_run(
                 entry_import.instruction_address(),
                 entry_import.execution_mode(),
@@ -2802,7 +2823,7 @@ impl GbaMachine {
             );
             self.arm7tdmi_block_store
                 .executable_effect_blocks
-                .record_static_prepared_register_effect_payload(entry_import.instruction_address(), entry_import.execution_mode(), register_effect_payload);
+                .record_static_prepared_register_effect_payload(entry_import.instruction_address(), entry_import.execution_mode(), payload_import.payload());
         }
     }
 
@@ -3034,6 +3055,15 @@ impl GbaMachine {
         &mut self,
         entry_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
     ) {
+        let payload_imports = self.static_arm7tdmi_prepared_block_memory_payload_imports(entry_imports);
+        self.import_static_arm7tdmi_prepared_block_memory_payload_entries(&payload_imports);
+    }
+
+    pub fn static_arm7tdmi_prepared_block_memory_payload_imports(
+        &self,
+        entry_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
+    ) -> Vec<GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport> {
+        let mut payload_imports = Vec::with_capacity(entry_imports.len());
         for entry_import in entry_imports.iter().copied() {
             let direct_memory_payload = self.static_prepared_direct_memory_effect_payload(entry_import);
             let memory_effect_layout = entry_import.memory_effect_layout();
@@ -3052,6 +3082,17 @@ impl GbaMachine {
             {
                 continue;
             }
+            payload_imports.push(GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport::new(entry_import, direct_memory_payload));
+        }
+        payload_imports
+    }
+
+    pub fn import_static_arm7tdmi_prepared_block_memory_payload_entries(
+        &mut self,
+        payload_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport],
+    ) {
+        for payload_import in payload_imports.iter().copied() {
+            let entry_import = payload_import.entry_import();
             self.arm7tdmi_block_store
                 .executable_effect_blocks
                 .record_static_prepared_memory_entry_with_layout_and_exit_contract(
@@ -3064,7 +3105,11 @@ impl GbaMachine {
                 );
             self.arm7tdmi_block_store
                 .executable_effect_blocks
-                .record_static_prepared_direct_memory_effect_payload(entry_import.instruction_address(), entry_import.execution_mode(), direct_memory_payload);
+                .record_static_prepared_direct_memory_effect_payload(
+                    entry_import.instruction_address(),
+                    entry_import.execution_mode(),
+                    payload_import.direct_memory_payload(),
+                );
         }
     }
 

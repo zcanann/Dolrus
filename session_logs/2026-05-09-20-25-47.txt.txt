@@ -1,0 +1,30 @@
+Boot import architecture pass after owner profile showed startup improved from fine to good.
+
+Profile read:
+- Remaining boot cost still showed per-machine prepared imports:
+  - `GbaMachine::import_static_arm7tdmi_prepared_block_memory_entries`
+  - `GbaMachine::import_static_arm7tdmi_prepared_register_entries`
+- Those imports rebuilt prepared payloads from ROM opcodes for each machine, even when every machine is loading the same ROM.
+
+Changes:
+- Added opaque prepared payload import structs for register and block-memory prepared entries.
+- Added `GbaMachine` APIs to build prepared payload imports once from entry imports, then install those prebuilt payload imports.
+- Updated linked-session import fanout to build payload imports from the first machine once, then install the same payload imports into every machine in parallel.
+- Kept the existing high-level import APIs for single-machine callers by delegating through the payload-import path.
+
+Boot smoke:
+- ROM: `2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba`
+- Command shape: release `app-headless gba-boot-smoke`, 5 seconds, 4 GBA, idle, performance counters.
+- Result: visible progress, first visible frame 882 ms.
+- Startup analysis phase counter: `startup_build_ns=total:879632200,audit:731278200,summary:104589900,imports:41904400`.
+- Note: the startup phase counter covers analysis/import generation, not the full linked-session per-machine install. The first-frame path does include the shared prepared-payload fanout.
+
+Verification:
+- `cargo test -p emulation-gba-machine prepared_register_payload_executes_single_thumb_address_operation`
+- `cargo test -p runtime-gba-session effect_graph_bulk_memory_plan_imports_include_prepared_dense_plans`
+- `cargo test -p emulation-session-orchestrator`
+- `cargo test --workspace`
+
+Next high-value boot targets:
+- The machine install step still allocates per-machine prepared pages and arenas. The deeper architecture win is a shared immutable static prepared table with only runtime success/reject pages remaining per machine.
+- The profile also still shows audit/block-start work. Re-test after the shared table move before spending more effort there.

@@ -178,9 +178,13 @@ impl GbaLinkedSession {
         &mut self,
         entry_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
     ) -> Result<(), DolrusError> {
+        let Some(source_machine) = self.machines.first() else {
+            return Ok(());
+        };
+        let payload_imports = source_machine.static_arm7tdmi_prepared_register_payload_imports(entry_imports);
         self.machines
             .par_iter_mut()
-            .for_each(|machine| machine.import_static_arm7tdmi_prepared_register_entries(entry_imports));
+            .for_each(|machine| machine.import_static_arm7tdmi_prepared_register_payload_entries(&payload_imports));
 
         Ok(())
     }
@@ -189,9 +193,13 @@ impl GbaLinkedSession {
         &mut self,
         entry_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
     ) -> Result<(), DolrusError> {
+        let Some(source_machine) = self.machines.first() else {
+            return Ok(());
+        };
+        let payload_imports = source_machine.static_arm7tdmi_prepared_block_memory_payload_imports(entry_imports);
         self.machines
             .par_iter_mut()
-            .for_each(|machine| machine.import_static_arm7tdmi_prepared_block_memory_entries(entry_imports));
+            .for_each(|machine| machine.import_static_arm7tdmi_prepared_block_memory_payload_entries(&payload_imports));
 
         Ok(())
     }
