@@ -1,0 +1,35 @@
+Task:
+- Continue the GBA boot performance architecture pass after the shared prepared payload import work.
+- Preserve support for future late unknown GBA participants while enabling planned TAS-style startup cohorts to share immutable prepared artifacts.
+
+Context:
+- The owner noted that a planned TAS cohort may know four GBAs are coming online before boot, even though the long-term product still needs late unknown participants with unknown games.
+- Recent profiles show boot is now good, but CPU utilization still reveals duplicate per-machine prepared/static ownership and runtime feedback mixed into the same table.
+
+Changes:
+- Split per-machine prepared static runtime feedback out of `GbaMachineArm7tdmiExecutableEffectBlockTable`.
+  - Added `GbaMachineArm7tdmiPreparedStaticRuntimeFeedbackTable`.
+  - Moved prepared static runtime reject pages and success-min-cycle pages into that local feedback table.
+  - Kept existing public/super-facing behavior delegated through the executable effect block table.
+- Updated `docs/architecture/gba-effect-execution-architecture.md` with a `Planned GBA Cohorts` section.
+  - Known startup cohorts may share one immutable ROM analysis generation and prepared static table across matching machines.
+  - Late unknown participants may attach only when ROM identity matches, otherwise they build independently without blocking the existing session.
+- Captured a four-GBA boot smoke after the refactor:
+  - `captures/gba-boot-smoke-mario-luigi-four-gba-runtime-feedback-table-2026-05-09.json`
+  - Visible progress, first visible frame 946 ms.
+  - Prepared instruction share 58.01%.
+  - Runtime quiet queries/frame 2424.28.
+  - This was expected to be behavior-preserving rather than a direct speed win.
+
+Verification:
+- `cargo test -p emulation-gba-machine prepared_static`
+- `cargo test -p emulation-gba-machine prepared_register_payload_executes_single_thumb_address_operation`
+- `cargo test -p runtime-gba-session effect_graph_bulk_memory_plan_imports_include_prepared_dense_plans`
+- `cargo test -p emulation-session-orchestrator`
+- `cargo test -p emulation-gba-machine prepared_static_min_cycle_budget_uses_learned_success_floor`
+- `cargo test --workspace`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 3 --gba-count 4 --step-collection performance-counters --scenario idle --allow-visual-failures --json-out "..\captures\gba-boot-smoke-mario-luigi-four-gba-runtime-feedback-table-2026-05-09.json"`
+
+Next:
+- Move the remaining immutable prepared static tables behind a shareable generation-owned artifact.
+- Keep per-machine mutable state local: hardware, runtime feedback, and unpublished refinement.

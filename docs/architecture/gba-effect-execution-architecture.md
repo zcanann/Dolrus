@@ -242,6 +242,10 @@ Parallelizable effect blocks are a future executor mode, not a foreground shortc
 
 The initial implementation should keep these regions serial while preserving the dependency metadata. Once serial correctness is boring, the same `PreparedEffectBlock` payload can choose between scalar, `memcpy`, SIMD, or thread-pool execution without changing the analysis contract.
 
+## Planned GBA Cohorts
+
+Startup has two different ownership modes. A known cohort, such as a TAS playback that declares four GBA participants before boot, may share one immutable ROM analysis generation and one prepared static table across every matching machine. Per-machine state must remain limited to mutable hardware state, runtime reject/success feedback, and late refinement that has not yet been published. A late unknown participant must be able to come online independently: if its ROM identity matches a published generation it can attach to the shared artifacts, otherwise it builds its own generation without blocking the existing session.
+
 ## Next Work
 
 The next agent should follow `docs/architecture/plans/gba-effect-block-parallel-build-plan.md`. Do not add another counter-only/import-only change unless it makes prepared-block construction more parallel, produces a larger real executable payload, or removes foreground old-path/runtime-window work.

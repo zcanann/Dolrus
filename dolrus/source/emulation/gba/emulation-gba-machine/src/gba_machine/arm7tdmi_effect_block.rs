@@ -606,6 +606,140 @@ impl GbaMachineArm7tdmiExecutableEffectBlockBackend {
 }
 
 #[derive(Debug, Default)]
+struct GbaMachineArm7tdmiPreparedStaticRuntimeFeedbackTable {
+    arm_reject_pages: Vec<Option<GbaMachineArm7tdmiPreparedStaticRuntimeRejectPage>>,
+    thumb_reject_pages: Vec<Option<GbaMachineArm7tdmiPreparedStaticRuntimeRejectPage>>,
+    arm_success_min_cycle_pages: Vec<Option<GbaMachineArm7tdmiPreparedStaticSuccessMinCyclePage>>,
+    thumb_success_min_cycle_pages: Vec<Option<GbaMachineArm7tdmiPreparedStaticSuccessMinCyclePage>>,
+}
+
+impl GbaMachineArm7tdmiPreparedStaticRuntimeFeedbackTable {
+    fn clear(&mut self) {
+        self.arm_reject_pages.clear();
+        self.thumb_reject_pages.clear();
+        self.arm_success_min_cycle_pages.clear();
+        self.thumb_success_min_cycle_pages.clear();
+    }
+
+    fn entry_is_runtime_suppressed(
+        &self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) -> bool {
+        let Some((page_index, slot_index)) = prepared_register_entry_page_slot(instruction_address, execution_mode) else {
+            return false;
+        };
+        self.reject_pages(execution_mode)
+            .get(page_index)
+            .and_then(Option::as_ref)
+            .map(|page| page[slot_index] >= GBA_ARM7TDMI_PREPARED_STATIC_RUNTIME_REJECT_THRESHOLD)
+            .unwrap_or(false)
+    }
+
+    fn success_min_cycle_count(
+        &self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) -> u32 {
+        let Some((page_index, slot_index)) = prepared_register_entry_page_slot(instruction_address, execution_mode) else {
+            return 0;
+        };
+        self.success_min_cycle_pages(execution_mode)
+            .get(page_index)
+            .and_then(Option::as_ref)
+            .map(|page| u32::from(page[slot_index]))
+            .unwrap_or(0)
+    }
+
+    fn record_runtime_reject(
+        &mut self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) {
+        let Some((page_index, slot_index)) = prepared_register_entry_page_slot(instruction_address, execution_mode) else {
+            return;
+        };
+        let pages = self.reject_pages_mut(execution_mode);
+        if pages.len() <= page_index {
+            pages.resize_with(page_index.saturating_add(1), || None);
+        }
+        let page = pages[page_index].get_or_insert_with(|| Box::new([0; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]));
+        page[slot_index] = page[slot_index].saturating_add(1);
+    }
+
+    fn record_runtime_success(
+        &mut self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        cycle_count: u32,
+    ) {
+        let Some((page_index, slot_index)) = prepared_register_entry_page_slot(instruction_address, execution_mode) else {
+            return;
+        };
+        if let Some(page) = self
+            .reject_pages_mut(execution_mode)
+            .get_mut(page_index)
+            .and_then(Option::as_mut)
+        {
+            page[slot_index] = 0;
+        }
+        if cycle_count != 0 {
+            let clamped_cycle_count = u16::try_from(cycle_count).unwrap_or(u16::MAX);
+            let pages = self.success_min_cycle_pages_mut(execution_mode);
+            if pages.len() <= page_index {
+                pages.resize_with(page_index.saturating_add(1), || None);
+            }
+            let page = pages[page_index].get_or_insert_with(|| Box::new([0; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]));
+            page[slot_index] = if page[slot_index] == 0 {
+                clamped_cycle_count
+            } else {
+                page[slot_index].min(clamped_cycle_count)
+            };
+        }
+    }
+
+    fn reject_pages(
+        &self,
+        execution_mode: ArmExecutionMode,
+    ) -> &[Option<GbaMachineArm7tdmiPreparedStaticRuntimeRejectPage>] {
+        match execution_mode {
+            ArmExecutionMode::Arm => &self.arm_reject_pages,
+            ArmExecutionMode::Thumb => &self.thumb_reject_pages,
+        }
+    }
+
+    fn reject_pages_mut(
+        &mut self,
+        execution_mode: ArmExecutionMode,
+    ) -> &mut Vec<Option<GbaMachineArm7tdmiPreparedStaticRuntimeRejectPage>> {
+        match execution_mode {
+            ArmExecutionMode::Arm => &mut self.arm_reject_pages,
+            ArmExecutionMode::Thumb => &mut self.thumb_reject_pages,
+        }
+    }
+
+    fn success_min_cycle_pages(
+        &self,
+        execution_mode: ArmExecutionMode,
+    ) -> &[Option<GbaMachineArm7tdmiPreparedStaticSuccessMinCyclePage>] {
+        match execution_mode {
+            ArmExecutionMode::Arm => &self.arm_success_min_cycle_pages,
+            ArmExecutionMode::Thumb => &self.thumb_success_min_cycle_pages,
+        }
+    }
+
+    fn success_min_cycle_pages_mut(
+        &mut self,
+        execution_mode: ArmExecutionMode,
+    ) -> &mut Vec<Option<GbaMachineArm7tdmiPreparedStaticSuccessMinCyclePage>> {
+        match execution_mode {
+            ArmExecutionMode::Arm => &mut self.arm_success_min_cycle_pages,
+            ArmExecutionMode::Thumb => &mut self.thumb_success_min_cycle_pages,
+        }
+    }
+}
+
+#[derive(Debug, Default)]
 pub(super) struct GbaMachineArm7tdmiExecutableEffectBlockTable {
     keys: Vec<GbaMachineArm7tdmiExecutableEffectBlockKey>,
     backend_handles: Vec<ArenaHandle>,
@@ -631,10 +765,7 @@ pub(super) struct GbaMachineArm7tdmiExecutableEffectBlockTable {
     thumb_prepared_register_entry_pages: Vec<Option<GbaMachineArm7tdmiPreparedRegisterEntryPage>>,
     arm_prepared_block_memory_entry_pages: Vec<Option<GbaMachineArm7tdmiPreparedMemoryEntryPage>>,
     thumb_prepared_block_memory_entry_pages: Vec<Option<GbaMachineArm7tdmiPreparedMemoryEntryPage>>,
-    arm_prepared_static_runtime_reject_pages: Vec<Option<GbaMachineArm7tdmiPreparedStaticRuntimeRejectPage>>,
-    thumb_prepared_static_runtime_reject_pages: Vec<Option<GbaMachineArm7tdmiPreparedStaticRuntimeRejectPage>>,
-    arm_prepared_static_success_min_cycle_pages: Vec<Option<GbaMachineArm7tdmiPreparedStaticSuccessMinCyclePage>>,
-    thumb_prepared_static_success_min_cycle_pages: Vec<Option<GbaMachineArm7tdmiPreparedStaticSuccessMinCyclePage>>,
+    prepared_static_runtime_feedback: GbaMachineArm7tdmiPreparedStaticRuntimeFeedbackTable,
 }
 
 impl GbaMachineArm7tdmiExecutableEffectBlockTable {
@@ -663,10 +794,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         self.thumb_prepared_register_entry_pages.clear();
         self.arm_prepared_block_memory_entry_pages.clear();
         self.thumb_prepared_block_memory_entry_pages.clear();
-        self.arm_prepared_static_runtime_reject_pages.clear();
-        self.thumb_prepared_static_runtime_reject_pages.clear();
-        self.arm_prepared_static_success_min_cycle_pages.clear();
-        self.thumb_prepared_static_success_min_cycle_pages.clear();
+        self.prepared_static_runtime_feedback.clear();
     }
 
     pub(super) fn reserve_static_run_capacity(
@@ -995,14 +1123,8 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
     ) -> bool {
-        let Some((page_index, slot_index)) = prepared_register_entry_page_slot(instruction_address, execution_mode) else {
-            return false;
-        };
-        self.prepared_static_runtime_reject_pages(execution_mode)
-            .get(page_index)
-            .and_then(Option::as_ref)
-            .map(|page| page[slot_index] >= GBA_ARM7TDMI_PREPARED_STATIC_RUNTIME_REJECT_THRESHOLD)
-            .unwrap_or(false)
+        self.prepared_static_runtime_feedback
+            .entry_is_runtime_suppressed(instruction_address, execution_mode)
     }
 
     pub(super) fn prepared_static_success_min_cycle_count(
@@ -1010,14 +1132,8 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
     ) -> u32 {
-        let Some((page_index, slot_index)) = prepared_register_entry_page_slot(instruction_address, execution_mode) else {
-            return 0;
-        };
-        self.prepared_static_success_min_cycle_pages(execution_mode)
-            .get(page_index)
-            .and_then(Option::as_ref)
-            .map(|page| u32::from(page[slot_index]))
-            .unwrap_or(0)
+        self.prepared_static_runtime_feedback
+            .success_min_cycle_count(instruction_address, execution_mode)
     }
 
     pub(super) fn record_prepared_static_entry_runtime_reject(
@@ -1025,15 +1141,8 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
     ) {
-        let Some((page_index, slot_index)) = prepared_register_entry_page_slot(instruction_address, execution_mode) else {
-            return;
-        };
-        let pages = self.prepared_static_runtime_reject_pages_mut(execution_mode);
-        if pages.len() <= page_index {
-            pages.resize_with(page_index.saturating_add(1), || None);
-        }
-        let page = pages[page_index].get_or_insert_with(|| Box::new([0; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]));
-        page[slot_index] = page[slot_index].saturating_add(1);
+        self.prepared_static_runtime_feedback
+            .record_runtime_reject(instruction_address, execution_mode);
     }
 
     pub(super) fn record_prepared_static_entry_runtime_success(
@@ -1042,29 +1151,8 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         execution_mode: ArmExecutionMode,
         cycle_count: u32,
     ) {
-        let Some((page_index, slot_index)) = prepared_register_entry_page_slot(instruction_address, execution_mode) else {
-            return;
-        };
-        if let Some(page) = self
-            .prepared_static_runtime_reject_pages_mut(execution_mode)
-            .get_mut(page_index)
-            .and_then(Option::as_mut)
-        {
-            page[slot_index] = 0;
-        }
-        if cycle_count != 0 {
-            let clamped_cycle_count = u16::try_from(cycle_count).unwrap_or(u16::MAX);
-            let pages = self.prepared_static_success_min_cycle_pages_mut(execution_mode);
-            if pages.len() <= page_index {
-                pages.resize_with(page_index.saturating_add(1), || None);
-            }
-            let page = pages[page_index].get_or_insert_with(|| Box::new([0; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]));
-            page[slot_index] = if page[slot_index] == 0 {
-                clamped_cycle_count
-            } else {
-                page[slot_index].min(clamped_cycle_count)
-            };
-        }
+        self.prepared_static_runtime_feedback
+            .record_runtime_success(instruction_address, execution_mode, cycle_count);
     }
 
     #[cfg(test)]
@@ -1317,46 +1405,6 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         match execution_mode {
             ArmExecutionMode::Arm => &mut self.arm_prepared_block_memory_entry_pages,
             ArmExecutionMode::Thumb => &mut self.thumb_prepared_block_memory_entry_pages,
-        }
-    }
-
-    fn prepared_static_runtime_reject_pages(
-        &self,
-        execution_mode: ArmExecutionMode,
-    ) -> &[Option<GbaMachineArm7tdmiPreparedStaticRuntimeRejectPage>] {
-        match execution_mode {
-            ArmExecutionMode::Arm => &self.arm_prepared_static_runtime_reject_pages,
-            ArmExecutionMode::Thumb => &self.thumb_prepared_static_runtime_reject_pages,
-        }
-    }
-
-    fn prepared_static_runtime_reject_pages_mut(
-        &mut self,
-        execution_mode: ArmExecutionMode,
-    ) -> &mut Vec<Option<GbaMachineArm7tdmiPreparedStaticRuntimeRejectPage>> {
-        match execution_mode {
-            ArmExecutionMode::Arm => &mut self.arm_prepared_static_runtime_reject_pages,
-            ArmExecutionMode::Thumb => &mut self.thumb_prepared_static_runtime_reject_pages,
-        }
-    }
-
-    fn prepared_static_success_min_cycle_pages(
-        &self,
-        execution_mode: ArmExecutionMode,
-    ) -> &[Option<GbaMachineArm7tdmiPreparedStaticSuccessMinCyclePage>] {
-        match execution_mode {
-            ArmExecutionMode::Arm => &self.arm_prepared_static_success_min_cycle_pages,
-            ArmExecutionMode::Thumb => &self.thumb_prepared_static_success_min_cycle_pages,
-        }
-    }
-
-    fn prepared_static_success_min_cycle_pages_mut(
-        &mut self,
-        execution_mode: ArmExecutionMode,
-    ) -> &mut Vec<Option<GbaMachineArm7tdmiPreparedStaticSuccessMinCyclePage>> {
-        match execution_mode {
-            ArmExecutionMode::Arm => &mut self.arm_prepared_static_success_min_cycle_pages,
-            ArmExecutionMode::Thumb => &mut self.thumb_prepared_static_success_min_cycle_pages,
         }
     }
 }
