@@ -1,0 +1,36 @@
+GBA execution-block payload handle checkpoint.
+
+Goal:
+- Continue moving prepared ARM7TDMI execution toward durable executable blocks that foreground execution can consume by handle.
+- Remove the remaining prepared payload rediscovery from the handle-backed prepared static executor path.
+
+Context:
+- Built on `6fd0b065 Use handle-backed GBA prepared static run contracts`.
+- The prepared static step loop already passes an execution-block handle into the backend, but the backend still looked up register and memory payloads by `instruction_address + execution_mode` before execution.
+
+Changes:
+- Added prepared payload handles to `GbaMachineArm7tdmiExecutionBlock`:
+  - register payload handle
+  - direct-memory payload handle
+  - memory-layout payload handle
+- Recorded those handles on the execution block when prepared payload arenas are populated.
+- Added handle-based payload accessors in the effect-block table and machine wrapper.
+- Updated the handle-backed prepared register executor to read its register payload from the execution block handle path.
+- Updated the handle-backed prepared block-memory executor to read both memory-layout and direct-memory payloads from the execution block handle path.
+- Kept the old PC/mode direct-memory payload lookup as test-only because raw backend wrappers still support the existing test matrix.
+- Added a focused test proving execution blocks can recover payloads from stored handles even after PC lookup keys/pages are cleared.
+
+Why this matters:
+- The foreground prepared static path is now closer to `ExecutionBlockHandle -> payload handles -> execute`.
+- This removes another hot-path dependency on rediscovering artifacts from PC/mode and makes future contiguous block-handle spans more realistic.
+- It is still not a claimed speedup by itself; it is another piece of architectural debt removed from the path where a speedup can actually happen.
+
+Verification:
+- `cargo fmt --all --check`
+- `cargo test -p emulation-gba-machine execution_blocks_carry_prepared_payload_handles_without_pc_lookup -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_effect_block_source_executes_and_advances_pc -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_source_executes_and_advances_pc -- --nocapture`
+- `cargo test --workspace`
+
+Next useful target:
+- Convert the prepared static executor contract so it carries the already-resolved payload handles or a compact prepared execution view directly, then begin collapsing the backend switch into an `ExecutionBlock`-native executor entry. After that, the next meaningful architectural step is to publish contiguous execution-block groups and consume them as handle spans rather than repeatedly entering from individual PC-derived sources.

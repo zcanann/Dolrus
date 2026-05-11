@@ -3738,6 +3738,16 @@ impl GbaMachine {
             .prepared_memory_effect_payload(instruction_address, execution_mode)
     }
 
+    pub(super) fn prepared_memory_effect_payload_for_payload_handle(
+        &self,
+        payload_handle: ArenaHandle,
+    ) -> GbaMachineArm7tdmiPreparedMemoryEffectPayload {
+        self.arm7tdmi_block_store
+            .executable_effect_blocks
+            .prepared_memory_effect_payload_for_handle(payload_handle)
+    }
+
+    #[cfg(test)]
     pub(super) fn prepared_direct_memory_effect_payload_for_execution_address(
         &self,
         instruction_address: u32,
@@ -3748,6 +3758,15 @@ impl GbaMachine {
             .prepared_direct_memory_effect_payload(instruction_address, execution_mode)
     }
 
+    pub(super) fn prepared_direct_memory_effect_payload_for_payload_handle(
+        &self,
+        payload_handle: ArenaHandle,
+    ) -> GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload {
+        self.arm7tdmi_block_store
+            .executable_effect_blocks
+            .prepared_direct_memory_effect_payload_for_handle(payload_handle)
+    }
+
     pub(super) fn prepared_register_effect_payload_for_execution_address(
         &self,
         instruction_address: u32,
@@ -3756,6 +3775,15 @@ impl GbaMachine {
         self.arm7tdmi_block_store
             .executable_effect_blocks
             .prepared_register_effect_payload(instruction_address, execution_mode)
+    }
+
+    pub(super) fn prepared_register_effect_payload_for_payload_handle(
+        &self,
+        payload_handle: ArenaHandle,
+    ) -> GbaMachineArm7tdmiPreparedRegisterEffectPayload {
+        self.arm7tdmi_block_store
+            .executable_effect_blocks
+            .prepared_register_effect_payload_for_handle(payload_handle)
     }
 
     pub(super) fn executable_effect_block_runs_for_active_tail_cursor(
