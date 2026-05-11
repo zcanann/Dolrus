@@ -1,0 +1,39 @@
+GBA prepared register prefix checkpoint.
+
+Goal:
+- Continue the executable ARM/Thumb effect-block path toward the long-term 10x target.
+- Generalize the copy-backend chunking win to register-only prepared payloads so short runtime windows can still retire useful effects.
+
+Context:
+- Read `README.md`, `docs/architecture/dependency-rules.md`, and the latest two session logs:
+  - `session_logs/2026-05-10-21-41-29.txt.txt`
+  - `session_logs/2026-05-10-21-22-22.txt.txt`
+- The copy backend no longer had hot `cycle_budget` fallbacks after the exact-budget checkpoint.
+- Remaining prepared fallbacks were mostly small unsupported direct/register residues, and the broader architecture target remains: prepared effect blocks should commit profitable chunks instead of replaying already-safe work in the old path.
+
+Changes:
+- Reworked prepared register payload execution to calculate each register op's timing before applying the effect.
+- If the first register op cannot fit, the backend still declines without mutating state.
+- If at least one register op has already fit, a later cycle-budget miss now commits the executed prefix, updates PC/prefetch state at the next scalar instruction, and leaves the remainder to fallback.
+- Full payloads still validate static exit and may execute terminal branches when the branch fits.
+- Added `prepared_register_payload_commits_prefix_when_later_op_exceeds_budget`.
+- Updated `docs/architecture/plans/gba-performance-next-architecture-wins.md` with the new checkpoint and smoke numbers.
+
+Smoke:
+- `captures/gba-boot-smoke-2-games-register-prefix-budget-2026-05-11.json`
+- VisibleProgress.
+- Prepared copy payload `4,229,376B / 264,336 runs`.
+- Prepared payload `18,242.06B/frame`.
+- Prepared instruction share `63.41%`.
+- Old-path work `11,947.05 instructions/frame`.
+- Prepared fallback reasons `unsupported_instruction=120,pending_dma=36`.
+- Register-payload prepared fallbacks dropped from `67` in the prior smoke to `48`.
+
+Verification:
+- `cargo test -p emulation-gba-machine prepared_register_payload -- --nocapture`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --duration-seconds 5 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures --json-out "..\captures\gba-boot-smoke-2-games-register-prefix-budget-2026-05-11.json"`
+- `cargo test --workspace`
+
+Notes:
+- This is another modest but architectural win: register prepared entries now behave more like resumable effect blocks under runtime-window pressure.
+- The next target is likely direct-memory prepared prefix commits on later memory/register cycle-budget misses, or a larger runtime-window contract that reduces the `quiet_queries/frame` and exact-boundary tax directly.

@@ -37,7 +37,7 @@ impl GbaMachine {
         };
         let mut game_pak_prefetch_state = self.arm7tdmi_game_pak_prefetch_state;
         let mut total_cycle_count = 0u32;
-        let mut executed_instruction_count = u32::from(payload.op_count());
+        let mut executed_instruction_count = 0u32;
         let mut last_instruction_address = run_contract.instruction_address();
         let mut working_register_file = self.arm7tdmi_register_file.clone();
 
@@ -48,6 +48,36 @@ impl GbaMachine {
             }
             let op_index = u16::try_from(op_offset).map_err(|_| DolrusError::new("gba machine prepared static register payload op offset exceeded u16"))?;
             let current_instruction_address = run_contract.instruction_address_for_op_index(op_index)?;
+
+            let instruction_fetch_timing_plan = run_contract.instruction_fetch_timing_plan_for_op_index(op_index)?;
+            let timing_outcome = register_only_materialized_instruction_timing_outcome(
+                if op_offset == 0 {
+                    fetch_kind
+                } else {
+                    GbaMachineArm7tdmiFetchKind::Sequential
+                },
+                current_instruction_address,
+                instruction_fetch_timing_plan,
+                game_pak_prefetch_state,
+                timing_surface,
+                0,
+            )?;
+            let instruction_cycle_count = timing_outcome.total_cycle_count();
+            if instruction_cycle_count == 0 {
+                return Err(DolrusError::new(
+                    "gba machine prepared static register payload recorded a zero-cycle instruction",
+                ));
+            }
+            let next_total_cycle_count = total_cycle_count
+                .checked_add(instruction_cycle_count)
+                .ok_or_else(|| DolrusError::new("gba machine prepared static register payload cycle count overflowed"))?;
+            if next_total_cycle_count > run_contract.max_cycle_count() {
+                if executed_instruction_count == 0 {
+                    return Ok(None);
+                }
+                break;
+            }
+
             match op {
                 GbaMachineArm7tdmiPreparedRegisterEffectOp::ArmDataProcessingImmediate(effect) => {
                     if matches!(
@@ -84,56 +114,39 @@ impl GbaMachine {
             }
             advance_program_counter_for_sequential_execution(&mut working_register_file, run_contract.execution_mode())?;
 
-            let instruction_fetch_timing_plan = run_contract.instruction_fetch_timing_plan_for_op_index(op_index)?;
-            let timing_outcome = register_only_materialized_instruction_timing_outcome(
-                if op_offset == 0 {
-                    fetch_kind
-                } else {
-                    GbaMachineArm7tdmiFetchKind::Sequential
-                },
-                current_instruction_address,
-                instruction_fetch_timing_plan,
-                game_pak_prefetch_state,
-                timing_surface,
-                0,
-            )?;
-            let instruction_cycle_count = timing_outcome.total_cycle_count();
-            if instruction_cycle_count == 0 {
-                return Err(DolrusError::new(
-                    "gba machine prepared static register payload recorded a zero-cycle instruction",
-                ));
-            }
-            total_cycle_count = total_cycle_count
-                .checked_add(instruction_cycle_count)
-                .ok_or_else(|| DolrusError::new("gba machine prepared static register payload cycle count overflowed"))?;
-            if total_cycle_count > run_contract.max_cycle_count() {
-                return Ok(None);
-            }
+            total_cycle_count = next_total_cycle_count;
             game_pak_prefetch_state = timing_outcome.game_pak_prefetch_state();
             last_instruction_address = current_instruction_address;
+            executed_instruction_count = executed_instruction_count.saturating_add(1);
         }
 
-        if working_register_file.read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)? != run_contract.static_exit_program_counter() {
+        if executed_instruction_count == u32::from(payload.op_count())
+            && working_register_file.read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)? != run_contract.static_exit_program_counter()
+        {
             return Ok(None);
         }
         let mut branch_register_file = working_register_file.clone();
-        let terminal_branch_exit = match run_contract.execution_mode() {
-            ArmExecutionMode::Arm => self.try_execute_prepared_arm_terminal_branch_exit(
-                run_contract,
-                payload.exit_contract(),
-                &mut branch_register_file,
-                game_pak_prefetch_state,
-                timing_surface,
-                total_cycle_count,
-            )?,
-            ArmExecutionMode::Thumb => self.try_execute_prepared_thumb_terminal_branch_exit(
-                run_contract,
-                payload.exit_contract(),
-                &mut branch_register_file,
-                game_pak_prefetch_state,
-                timing_surface,
-                total_cycle_count,
-            )?,
+        let terminal_branch_exit = if executed_instruction_count == u32::from(payload.op_count()) {
+            match run_contract.execution_mode() {
+                ArmExecutionMode::Arm => self.try_execute_prepared_arm_terminal_branch_exit(
+                    run_contract,
+                    payload.exit_contract(),
+                    &mut branch_register_file,
+                    game_pak_prefetch_state,
+                    timing_surface,
+                    total_cycle_count,
+                )?,
+                ArmExecutionMode::Thumb => self.try_execute_prepared_thumb_terminal_branch_exit(
+                    run_contract,
+                    payload.exit_contract(),
+                    &mut branch_register_file,
+                    game_pak_prefetch_state,
+                    timing_surface,
+                    total_cycle_count,
+                )?,
+            }
+        } else {
+            None
         };
         if let Some(terminal_branch_exit) = terminal_branch_exit {
             total_cycle_count = total_cycle_count

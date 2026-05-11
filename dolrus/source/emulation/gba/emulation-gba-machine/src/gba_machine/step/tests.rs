@@ -472,6 +472,74 @@ fn prepared_register_payload_executes_multi_op_thumb_data_processing_block() {
 }
 
 #[test]
+fn prepared_register_payload_commits_prefix_when_later_op_exceeds_budget() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+
+    fn build_machine() -> GbaMachine {
+        let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+        rom_bytes[0..2].copy_from_slice(&0x21ABu16.to_le_bytes());
+        rom_bytes[2..4].copy_from_slice(&0x3102u16.to_le_bytes());
+        rom_bytes[4..6].copy_from_slice(&0xE7FEu16.to_le_bytes());
+        let mut machine = GbaMachine::new().unwrap();
+        machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+        machine.set_execution_diagnostics_enabled(false);
+        machine.import_static_arm7tdmi_prepared_register_entries(&[GbaMachineArm7tdmiPreparedRegisterEntryImport::new(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            2,
+        )]);
+        initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+        machine.set_arm7tdmi_performance_counters_enabled(true);
+        machine.reset_arm7tdmi_performance_counters();
+        machine
+    }
+
+    let mut full_budget_machine = build_machine();
+    let full_budget_run_step = full_budget_machine
+        .execute_prepared_static_register_only_effect_block_entry_run(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 64, 2, ENTRY_ADDRESS + 8)
+        .unwrap()
+        .expect("expected full-budget prepared register payload run to execute");
+    assert_eq!(full_budget_run_step.executed_instruction_count(), 2);
+
+    let mut prefix_run = None;
+    for cycle_budget in 1..full_budget_run_step.cycle_count() {
+        let mut prefix_budget_machine = build_machine();
+        let Some(prefix_run_step) = prefix_budget_machine
+            .execute_prepared_static_register_only_effect_block_entry_run(ENTRY_ADDRESS, ArmExecutionMode::Thumb, cycle_budget, 2, ENTRY_ADDRESS + 8)
+            .unwrap()
+        else {
+            continue;
+        };
+        if prefix_run_step.executed_instruction_count() == 1 {
+            prefix_run = Some((prefix_budget_machine, prefix_run_step));
+            break;
+        }
+    }
+
+    let (prefix_budget_machine, prefix_run_step) = prefix_run.expect("expected a budget that commits one prepared register op");
+    assert_ne!(prefix_run_step.cycle_count(), 0);
+    assert_eq!(prefix_budget_machine.arm7tdmi_prepared_register_payload_execution_count(), 1);
+    assert_eq!(
+        prefix_budget_machine
+            .arm7tdmi_register_file()
+            .read_register(1)
+            .unwrap(),
+        0xAB
+    );
+    assert_eq!(
+        prefix_budget_machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        ENTRY_ADDRESS + 6
+    );
+    let counters = prefix_budget_machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_entry_execution_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
+}
+
+#[test]
 fn prepared_register_payload_executes_terminal_thumb_conditional_branch_exit() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
