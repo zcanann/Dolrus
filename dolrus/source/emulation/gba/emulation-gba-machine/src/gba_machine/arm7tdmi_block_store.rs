@@ -3546,14 +3546,35 @@ impl GbaMachine {
         };
         let mut tail_imports = Vec::new();
         for block_op_index in first_op_index..end_op_index {
-            let Some(direct_safe_memory_plan_run_op_count) = self
+            let Some(runtime_safe_active_tail_op_count) = self
                 .arm7tdmi_block_store
                 .ops
-                .direct_safe_memory_plan_run_op_count(block_op_index)
+                .runtime_safe_active_tail_op_count(block_op_index)
             else {
                 return;
             };
-            if direct_safe_memory_plan_run_op_count == 0 {
+            if runtime_safe_active_tail_op_count == 0 {
+                continue;
+            }
+            let direct_memory_candidate_op_count = runtime_safe_active_tail_op_count.min(GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT as u16);
+            let Some(candidate_end_op_index) = block_op_index.checked_add(usize::from(direct_memory_candidate_op_count)) else {
+                return;
+            };
+            let mut contains_direct_safe_memory_op = false;
+            for candidate_op_index in block_op_index..candidate_end_op_index.min(end_op_index) {
+                let Some(direct_safe_memory_plan_run_op_count) = self
+                    .arm7tdmi_block_store
+                    .ops
+                    .direct_safe_memory_plan_run_op_count(candidate_op_index)
+                else {
+                    return;
+                };
+                if direct_safe_memory_plan_run_op_count != 0 {
+                    contains_direct_safe_memory_op = true;
+                    break;
+                }
+            }
+            if !contains_direct_safe_memory_op {
                 continue;
             }
             let Some(instruction_address) = self
@@ -3563,15 +3584,11 @@ impl GbaMachine {
             else {
                 return;
             };
-            tail_imports.push((instruction_address, direct_safe_memory_plan_run_op_count));
+            tail_imports.push((instruction_address, direct_memory_candidate_op_count));
         }
 
-        for (instruction_address, direct_safe_memory_plan_run_op_count) in tail_imports {
-            self.import_static_prepared_direct_memory_entry_from_warmup_candidate(
-                instruction_address,
-                header.execution_mode,
-                direct_safe_memory_plan_run_op_count,
-            );
+        for (instruction_address, direct_memory_candidate_op_count) in tail_imports {
+            self.import_static_prepared_direct_memory_entry_from_warmup_candidate(instruction_address, header.execution_mode, direct_memory_candidate_op_count);
         }
     }
 

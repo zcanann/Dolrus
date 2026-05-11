@@ -1,0 +1,40 @@
+GBA compiled mixed direct-memory run checkpoint.
+
+Goal:
+- Continue the executable ARM/Thumb effect-block path toward the long-term 10x target.
+- Promote larger mixed register/direct-memory compiled ROM runs into prepared DirectMemory payloads instead of leaving them as active-tail/direct-safe fragments.
+
+Context:
+- Read `README.md`, `docs/architecture/dependency-rules.md`, and the latest two session logs:
+  - `session_logs/2026-05-10-22-06-12.txt.txt`
+  - `session_logs/2026-05-10-21-54-34.txt.txt`
+- The previous checkpoint promoted one-op direct-memory suffixes from compiled ROM block direct-safe runs.
+- That widened prepared ownership but nudged runtime quiet-query tax up, so this loop targeted larger prepared rows rather than more singleton rows.
+
+Changes:
+- Compiled ROM block direct-memory promotion now uses the mixed runtime-safe active-tail run length, capped to the prepared DirectMemory payload limit, when the run contains at least one direct-safe memory op.
+- This lets the existing DirectMemory payload builder include register prefixes/suffixes around memory ops.
+- Existing non-direct memory entries still keep priority, so block-memory and dense-memory prepared rows are not replaced.
+- Updated compiled-run/warmup regressions to assert widened prepared DirectMemory rows such as `store,store,register` and `store,register`.
+- Updated `docs/architecture/plans/gba-performance-next-architecture-wins.md` with the checkpoint and smoke numbers.
+
+Smoke:
+- `captures/gba-boot-smoke-2-games-compiled-mixed-direct-runs-2026-05-11.json`
+- VisibleProgress.
+- Prepared payload `18,172.13B/frame`.
+- Prepared instruction share `63.39%`.
+- Old-path work `11,928.97 instructions/frame`.
+- Runtime quiet queries `5,167.48/frame`.
+- DirectMemory class: `28,295` runs / `209,954` instructions.
+- Max prepared run length rose to `34`.
+
+Notes:
+- This is representation progress, not a clean speed win. DirectMemory rows are chunkier and closer to real executable effect blocks, but the sample did not reduce old-path work or runtime-window tax.
+- The next useful target is profitability/window gating for oversized mixed rows, or a real shared runtime-window contract across prepared runs. Do not keep broadening prepared rows blindly if quiet-query tax keeps rising.
+
+Verification:
+- `cargo fmt --all --check`
+- `cargo test -p emulation-gba-machine rom_block_compile_imports_prepared_direct_memory_from_compiled_runs -- --nocapture`
+- `cargo test -p emulation-gba-machine preproved_memory_tail_warmup_reports_entry_direct_safe_memory_run_count -- --nocapture`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --duration-seconds 5 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures --json-out "..\captures\gba-boot-smoke-2-games-compiled-mixed-direct-runs-2026-05-11.json"`
+- `cargo test --workspace`
