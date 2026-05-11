@@ -115,11 +115,26 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpanPlan {
     const fn requires_runtime_flush_after_read(self) -> bool {
         match self {
             Self::BlockMemory(plan) => plan.requires_runtime_flush_after_read(),
-            Self::ArmBlockTransfer(_)
-            | Self::SafeIoArmHalfwordStore(_)
-            | Self::SafeIoThumbBlockStore(_)
-            | Self::SafeIoThumbStore(_)
-            | Self::ThumbBlockTransfer(_) => false,
+            Self::SafeIoArmHalfwordStore(plan) => plan.requires_runtime_flush_after_store(),
+            Self::ArmBlockTransfer(_) | Self::SafeIoThumbBlockStore(_) | Self::SafeIoThumbStore(_) | Self::ThumbBlockTransfer(_) => false,
+        }
+    }
+
+    fn needs_instruction_boundary_step(self) -> bool {
+        match self {
+            Self::SafeIoArmHalfwordStore(plan) => crate::gba_machine::arm7tdmi_safe_io_store::audio_halfword_store_can_execute_in_active_tail(plan.address),
+            Self::SafeIoThumbStore(plan) => match plan.access_width {
+                emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth::Halfword => {
+                    crate::gba_machine::arm7tdmi_safe_io_store::audio_halfword_store_can_execute_in_active_tail(plan.address)
+                }
+                emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth::Word => {
+                    crate::gba_machine::arm7tdmi_safe_io_store::audio_word_store_can_execute_in_active_tail(plan.address)
+                }
+                emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth::Byte => {
+                    crate::gba_machine::arm7tdmi_safe_io_store::audio_byte_store_can_execute_in_active_tail(plan.address)
+                }
+            },
+            Self::ArmBlockTransfer(_) | Self::BlockMemory(_) | Self::SafeIoThumbBlockStore(_) | Self::ThumbBlockTransfer(_) => false,
         }
     }
 
@@ -1161,6 +1176,12 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
         self.direct_safe_span
             .map(GbaMachineArm7tdmiDirectSafeExecutableSpan::remaining_op_count)
             .unwrap_or_default()
+    }
+
+    pub(super) fn current_plan_needs_instruction_boundary_step(self) -> bool {
+        self.direct_safe_span
+            .and_then(GbaMachineArm7tdmiDirectSafeExecutableSpan::direct_safe_item)
+            .is_some_and(|direct_safe_item| direct_safe_item.plan().needs_instruction_boundary_step())
     }
 }
 

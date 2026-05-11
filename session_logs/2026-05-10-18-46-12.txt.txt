@@ -1,0 +1,62 @@
+GBA replay-preserving audio safe-IO checkpoint.
+
+Goal:
+- Keep moving ARM/Thumb active-tail execution toward executable effect blocks by shrinking scalar fallback and MMIO fence pressure without losing audio replay timing.
+
+Context:
+- Continued from the audio safe-IO checkpoint that reduced Mario & Luigi four-GBA `audio_replay_deadline` fences from 83 to 2.
+- The remaining audio fence showed up at the SOUNDCNT_LO halfword slot and looked like byte traffic rather than the halfword/word stores already promoted.
+
+Changes:
+- Added replay-preserving ARM halfword audio stores to the safe-IO active-tail path.
+  - ARM STRH audio stores now use materialized instruction cycle counting.
+  - The memory view's audio MMIO replay plan is captured and carried into the normal instruction runtime boundary service.
+  - ARM interrupt-control stores keep their prior no-serviceable-IRQ proof and do not get the audio replay flush behavior.
+- Made replay-producing safe-IO stores execute at instruction boundaries instead of being collapsed into direct-safe span runs that would lose per-instruction audio replay plans.
+- Added narrow Thumb byte audio safe-IO support.
+  - Byte stores whose containing halfword is machine-owned audio MMIO can now carry runtime proof and execute through the same replay-capturing safe-IO path.
+  - This removed the final Mario & Luigi audio replay store-fence tail.
+- Added focused direct-vs-generic tests for:
+  - ARM audio halfword stores to SOUND1CNT_X.
+  - Thumb audio byte stores to SOUNDCNT_LO.
+
+Verification:
+- `cargo fmt --all --check`
+- `cargo test -p emulation-gba-machine direct_safe_arm_audio_halfword_store_replays_audio_timing_and_matches_generic_entry_runtime_state -- --nocapture`
+- `cargo test -p emulation-gba-machine direct_safe_thumb_audio_byte_store_replays_audio_timing_and_matches_generic_entry_runtime_state -- --nocapture`
+- `cargo test -p emulation-gba-machine audio_replay`
+- `cargo test -p emulation-gba-machine thumb_audio`
+- `cargo test -p emulation-gba-machine direct_safe_thumb_immediate_dma_word_store_services_post_instruction_dma`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+- Four-GBA Mario & Luigi performance-counter smoke:
+  - `captures/gba-boot-smoke-mario-luigi-four-gba-byte-arm-audio-safe-io-2026-05-10.json`
+
+Smoke result:
+- Final status: `VisibleProgress`.
+- Compared with `captures/gba-boot-smoke-mario-luigi-four-gba-audio-safe-io-2026-05-10.json`:
+  - `audio_replay_deadline` store fences: `2 -> 0`.
+  - Remaining store fences: `dma_post_instruction=8`, `non_io=6`, `input_register=2`, `other_io=2`.
+  - old-path instructions/frame: `5034.96 -> 4636.36`.
+  - direct-safe instructions/frame: `3490.28 -> 3308.28`.
+  - register-only instructions/frame: `1518.76 -> 1303.00`.
+  - residual generic instructions/frame: `25.92 -> 25.08`.
+  - runtime quiet queries/frame: `2168.24 -> 1940.96`.
+  - exact runtime boundaries/frame: `1537.12 -> 1663.24`.
+  - prepared payload bytes/frame: `33.36 -> 34.40`.
+  - prepared instruction share: `89.11% -> 90.06%`.
+
+Notes:
+- A first ARM-only smoke kept `audio_replay_deadline=2` and worsened the short sample. I deleted that exploratory capture and kept the byte+ARM capture that clears the final audio fence and improves the measured old-path/runtime-query profile.
+- The exact-boundary count rose while quiet queries and old-path volume dropped. That is acceptable here: replayed audio stores now reach the correct instruction boundary service instead of falling back as direct-safe misses.
+
+Next targets:
+- The remaining direct-safe store fences are now small and not audio-owned:
+  - DMA post-instruction service: 8.
+  - non-IO: 6.
+  - input register: 2.
+  - other IO: 2.
+- For a real 10x path, the next meaningful work is probably not another tiny MMIO store surface. Better candidates:
+  - turn hot effect-graph straight-line memory read/write summaries into executable prepared memory payloads;
+  - widen dense copy/block-memory lowering into larger memcpy/SIMD-friendly payloads;
+  - reduce runtime boundary churn around prepared direct-memory entries once replay/DMA/timer fences are represented explicitly.

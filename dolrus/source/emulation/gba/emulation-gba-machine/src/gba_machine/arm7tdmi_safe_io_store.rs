@@ -3,8 +3,7 @@ use emulation_arm_arm7tdmi::{
     Arm7tdmiArmHalfwordSignedDataTransferOffset, Arm7tdmiArmHalfwordSignedDataTransferOpcode, Arm7tdmiArmLoadStoreExecutionOutcome,
     Arm7tdmiArmOpcodeExecutionOutcome, Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbBlockDataTransferBaseWriteback,
     Arm7tdmiThumbBlockDataTransferExecutionOutcome, Arm7tdmiThumbBlockDataTransferOpcode, Arm7tdmiThumbLoadStoreExecutionOutcome, Arm7tdmiThumbLoadStoreOpcode,
-    Arm7tdmiThumbLoadStoreOperation, Arm7tdmiThumbOpcodeExecutionOutcome, decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode,
-    decode_arm7tdmi_thumb_load_store_opcode,
+    Arm7tdmiThumbOpcodeExecutionOutcome, decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode, decode_arm7tdmi_thumb_load_store_opcode,
 };
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
 use emulation_arm_interpreter::should_execute_arm_opcode;
@@ -73,6 +72,10 @@ pub(super) fn audio_halfword_store_can_execute_in_active_tail(store_address: u32
     matches!(machine_owned_mmio_halfword_kind(store_address), Some(GbaMachineOwnedMmioHalfwordKind::Audio))
 }
 
+pub(super) fn audio_byte_store_can_execute_in_active_tail(store_address: u32) -> bool {
+    audio_halfword_store_can_execute_in_active_tail(Arm7tdmiMemoryAccessWidth::Halfword.aligned_address(store_address))
+}
+
 pub(super) fn audio_word_store_can_execute_in_active_tail(store_address: u32) -> bool {
     let Some(upper_halfword_address) = store_address.checked_add(Arm7tdmiMemoryAccessWidth::Halfword.byte_count()) else {
         return false;
@@ -125,7 +128,7 @@ pub(super) fn safe_io_thumb_store_requires_runtime_flush_after_store(
                 || ppu_word_store_can_execute_in_active_tail(store_address)
                 || dma_word_store_requires_runtime_flush_after_store(store_address, stored_value)
         }
-        Arm7tdmiMemoryAccessWidth::Byte => false,
+        Arm7tdmiMemoryAccessWidth::Byte => audio_byte_store_can_execute_in_active_tail(store_address),
     }
 }
 
@@ -248,15 +251,56 @@ impl GbaMachine {
             self.arm7tdmi_sequential_fetch_queue
                 .prime_prefetched_future_window(&mut self.memory_map, execution_mode, instruction_address);
         }
-        self.refresh_arm7tdmi_timing_surface_from_register_bank_if_needed()?;
-        let timing_surface = self.arm7tdmi_timing_surface;
-
-        {
+        let store_is_audio = audio_halfword_store_can_execute_in_active_tail(safe_io_store_plan.address);
+        let (timing_outcome, audio_mmio_replay_plan) = if store_is_audio {
             let mut execution_context = self.begin_arm7tdmi_execution_context();
             execution_context
                 .memory_view
+                .begin_materialized_instruction_cycle_counting_with_fetch_facts(
+                    fetch_kind,
+                    instruction_address,
+                    instruction_access_width,
+                    instruction_fetch_timing_plan.access_region(),
+                    execution_mode,
+                    game_pak_prefetch_state,
+                )?;
+            execution_context
+                .memory_view
+                .record_materialized_current_opcode_fetch()?;
+            execution_context
+                .memory_view
                 .store(safe_io_store_plan.address, Arm7tdmiMemoryAccessWidth::Halfword, safe_io_store_plan.stored_value)?;
-        }
+            (
+                execution_context
+                    .memory_view
+                    .finish_instruction_cycle_counting()?,
+                execution_context
+                    .memory_view
+                    .finish_instruction_audio_mmio_replay_plan(),
+            )
+        } else {
+            self.refresh_arm7tdmi_timing_surface_from_register_bank_if_needed()?;
+            let timing_surface = self.arm7tdmi_timing_surface;
+            {
+                let mut execution_context = self.begin_arm7tdmi_execution_context();
+                execution_context
+                    .memory_view
+                    .store(safe_io_store_plan.address, Arm7tdmiMemoryAccessWidth::Halfword, safe_io_store_plan.stored_value)?;
+            }
+            (
+                direct_safe_store_materialized_instruction_timing_outcome(
+                    fetch_kind,
+                    instruction_address,
+                    instruction_fetch_timing_plan,
+                    instruction_access_width,
+                    safe_io_store_plan.address,
+                    Arm7tdmiMemoryAccessWidth::Halfword,
+                    game_pak_prefetch_state,
+                    timing_surface,
+                )?,
+                None,
+            )
+        };
         if let Some(base_writeback) = safe_io_store_plan.base_writeback {
             self.arm7tdmi_register_file
                 .write_register(base_writeback.register_index, base_writeback.value)?;
@@ -268,16 +312,6 @@ impl GbaMachine {
             None
         };
 
-        let timing_outcome = direct_safe_store_materialized_instruction_timing_outcome(
-            fetch_kind,
-            instruction_address,
-            instruction_fetch_timing_plan,
-            instruction_access_width,
-            safe_io_store_plan.address,
-            Arm7tdmiMemoryAccessWidth::Halfword,
-            game_pak_prefetch_state,
-            timing_surface,
-        )?;
         self.arm7tdmi_game_pak_prefetch_state = timing_outcome.game_pak_prefetch_state();
         self.arm7tdmi_next_instruction_fetch_is_sequential = true;
         self.arm7tdmi_sequential_fetch_queue
@@ -296,7 +330,7 @@ impl GbaMachine {
             instruction_address,
             consumed_tail_cursor.decoded_instruction().raw_opcode_bits,
             GbaMachineArm7tdmiInstructionExecutionOutcome::Arm(Arm7tdmiArmOpcodeExecutionOutcome::HalfwordSignedDataTransfer(load_store_outcome)),
-            None,
+            audio_mmio_replay_plan,
         );
         let active_tail_step = if safe_io_store_plan.requires_runtime_flush_after_store {
             GbaMachineArm7tdmiActiveBlockTailInstructionStep::new_with_runtime_flush_after_read(instruction_step, next_tail_cursor)
@@ -359,7 +393,7 @@ impl GbaMachine {
         let store_is_audio = match safe_io_store_plan.access_width {
             Arm7tdmiMemoryAccessWidth::Halfword => audio_halfword_store_can_execute_in_active_tail(safe_io_store_plan.address),
             Arm7tdmiMemoryAccessWidth::Word => audio_word_store_can_execute_in_active_tail(safe_io_store_plan.address),
-            Arm7tdmiMemoryAccessWidth::Byte => false,
+            Arm7tdmiMemoryAccessWidth::Byte => audio_byte_store_can_execute_in_active_tail(safe_io_store_plan.address),
         };
         let (timing_outcome, audio_mmio_replay_plan) = if store_is_audio {
             let mut execution_context = self.begin_arm7tdmi_execution_context();
@@ -606,7 +640,7 @@ impl GbaMachine {
                 }
                 _ => return Ok(None),
             };
-        if !thumb_load_store_operation_is_direct_safe_store(operation) || operation == Arm7tdmiThumbLoadStoreOperation::StoreByte {
+        if !thumb_load_store_operation_is_direct_safe_store(operation) {
             return Ok(None);
         }
 
@@ -696,7 +730,9 @@ impl GbaMachine {
         if store_address != Arm7tdmiMemoryAccessWidth::Halfword.aligned_address(store_address) {
             return Ok(None);
         }
-        if !interrupt_control_halfword_store_can_execute_in_active_tail(store_address) {
+        let store_is_interrupt_control = interrupt_control_halfword_store_can_execute_in_active_tail(store_address);
+        let store_is_audio = audio_halfword_store_can_execute_in_active_tail(store_address);
+        if !store_is_interrupt_control && !store_is_audio {
             return Ok(None);
         }
 
@@ -705,7 +741,7 @@ impl GbaMachine {
             self.arm7tdmi_register_file
                 .read_register(source_register_index)?,
         );
-        if !self.interrupt_control_halfword_store_leaves_no_serviceable_pending_irq(store_address, stored_value as u16)? {
+        if store_is_interrupt_control && !self.interrupt_control_halfword_store_leaves_no_serviceable_pending_irq(store_address, stored_value as u16)? {
             return Ok(None);
         }
         Ok(Some(GbaMachineArm7tdmiSafeIoArmHalfwordStorePlan {
@@ -716,7 +752,7 @@ impl GbaMachine {
             }),
             dependencies,
             memory_plan_kind,
-            requires_runtime_flush_after_store: false,
+            requires_runtime_flush_after_store: store_is_audio,
             source_register_index,
             stored_value,
         }))
@@ -850,7 +886,7 @@ impl GbaMachine {
 
                 self.dma_word_store_can_execute_in_active_tail(store_address, stored_value)
             }
-            Arm7tdmiMemoryAccessWidth::Byte => Ok(false),
+            Arm7tdmiMemoryAccessWidth::Byte => Ok(audio_byte_store_can_execute_in_active_tail(store_address)),
         }
     }
 

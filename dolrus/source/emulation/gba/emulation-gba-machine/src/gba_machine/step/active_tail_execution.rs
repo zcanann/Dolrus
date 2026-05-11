@@ -420,7 +420,9 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
         let runtime_safe_tail_step_used_direct_safe_memory_plan = active_block_tail_cursor.memory_plan_kind() != GbaMachineArm7tdmiBlockMemoryPlanKind::None;
         let runtime_safe_tail_step = if runtime_safe_tail_step_used_direct_safe_memory_plan {
             active_executable_span_candidate.observe_direct_safe_cursor(machine, active_block_tail_cursor)?;
-            if active_executable_span_candidate.should_skip_register_only_probe() {
+            if active_executable_span_candidate.should_skip_register_only_probe()
+                && !active_executable_span_candidate.current_plan_needs_instruction_boundary_step()
+            {
                 continue;
             }
             match active_executable_span_candidate.execute_direct_safe_cursor_step(machine, active_block_tail_cursor)? {
@@ -659,6 +661,12 @@ fn execute_active_tail_effect_block_run(
 ) -> Result<GbaMachineArm7tdmiActiveTailEffectRunDispatch, DolrusError> {
     let direct_memory_plan_was_active = active_executable_span_candidate.should_skip_register_only_probe();
     if direct_memory_plan_was_active {
+        if active_executable_span_candidate.current_plan_needs_instruction_boundary_step() {
+            return Ok(GbaMachineArm7tdmiActiveTailEffectRunDispatch::Run {
+                step: None,
+                direct_memory_plan_was_active,
+            });
+        }
         let direct_memory_max_op_count = active_tail_run_op_count_capped_before_prepared_entry(machine, active_block_tail_cursor, remaining_op_count);
         let (direct_safe_run_step, direct_safe_stop_reason) = active_executable_span_candidate
             .execute_direct_safe_cursor_span_run(machine, active_block_tail_cursor, runtime_safe_run_cycle_budget, direct_memory_max_op_count)?

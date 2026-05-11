@@ -1,7 +1,7 @@
 use super::*;
 use crate::gba_machine::arm7tdmi_safe_io_store::{
-    audio_halfword_store_can_execute_in_active_tail, audio_word_store_can_execute_in_active_tail, timer_halfword_store_can_execute_in_active_tail,
-    timer_word_store_can_execute_in_active_tail,
+    audio_byte_store_can_execute_in_active_tail, audio_halfword_store_can_execute_in_active_tail, audio_word_store_can_execute_in_active_tail,
+    timer_halfword_store_can_execute_in_active_tail, timer_word_store_can_execute_in_active_tail,
 };
 
 pub(super) fn arm7tdmi_instruction_execution_source_for_current_execution(
@@ -431,6 +431,9 @@ pub(super) fn instruction_source_can_carry_runtime_quiet_window_with_safe_io_sto
             return Ok(false);
         };
         return dma_word_count_control_store_can_carry_runtime_quiet_window(machine, aligned_store_address, stored_value);
+    }
+    if access_width == Arm7tdmiMemoryAccessWidth::Byte {
+        return Ok(audio_byte_store_can_execute_in_active_tail(aligned_store_address));
     }
     if access_width != Arm7tdmiMemoryAccessWidth::Halfword {
         return Ok(false);
