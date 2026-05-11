@@ -1,0 +1,40 @@
+GBA compiled direct-memory singleton promotion checkpoint.
+
+Goal:
+- Continue the executable ARM/Thumb effect-block path toward the long-term 10x target.
+- Move more proven direct-safe active-tail work behind PC-keyed prepared DirectMemory entries instead of leaving it on the old active-tail span path.
+
+Context:
+- Read `README.md`, `docs/architecture/dependency-rules.md`, and the latest two session logs:
+  - `session_logs/2026-05-10-21-54-34.txt.txt`
+  - `session_logs/2026-05-10-21-49-27.txt.txt`
+- The previous checkpoint completed budget-aware nonzero-prefix commits across copy, register, opcode-direct direct-memory, and composed direct-memory prepared backends.
+- Runtime-window reuse already had the obvious local proof-carry pieces, so this loop targeted prepared ownership of remaining direct-safe compiled ROM runs.
+
+Changes:
+- Compiled ROM block direct-safe promotion now imports one-op direct-memory suffixes as prepared DirectMemory rows.
+- Existing non-direct memory entries keep priority, so singleton promotion does not replace stronger block-memory or dense-memory prepared rows.
+- Updated the compiled-run import regression to assert the one-op suffix receives a real direct-memory payload.
+- Enabled counters in the ROM byte-load direct-safe/prepared-path parity test so it can observe the new prepared DirectMemory interception path.
+- Updated `docs/architecture/plans/gba-performance-next-architecture-wins.md` with the checkpoint and smoke numbers.
+
+Smoke:
+- `captures/gba-boot-smoke-2-games-compiled-direct-singletons-2026-05-11.json`
+- VisibleProgress.
+- Prepared payload `17,939.77B/frame`.
+- Prepared instruction share `63.58%`.
+- Old-path work `11,801.79 instructions/frame`.
+- Direct-memory prepared executions `45,298`.
+- Runtime quiet queries `5,143.21/frame`.
+
+Notes:
+- This is a prepared-coverage/ownership win, not a runtime-tax win. It slightly lowers old-path direct-safe work, but quiet-query count rose a little because more small rows enter the prepared static path.
+- The next useful target should aggregate or share runtime-window consumption across prepared runs, or promote larger mixed/block-memory shapes, rather than broadly importing more singleton rows.
+
+Verification:
+- `cargo fmt --all --check`
+- `cargo test -p emulation-gba-machine rom_block_compile_imports_prepared_direct_memory_from_compiled_runs -- --nocapture`
+- `cargo test -p emulation-gba-machine preproved_memory_tail_warmup_reports_entry_direct_safe_memory_run_count -- --nocapture`
+- `cargo test -p emulation-gba-machine direct_safe_thumb_immediate_rom_byte_load_tail_matches_generic_entry_runtime_state -- --nocapture`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --duration-seconds 5 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures --json-out "..\captures\gba-boot-smoke-2-games-compiled-direct-singletons-2026-05-11.json"`
+- `cargo test --workspace`

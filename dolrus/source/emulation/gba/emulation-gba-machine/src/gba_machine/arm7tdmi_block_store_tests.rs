@@ -534,7 +534,13 @@ fn rom_block_compile_imports_prepared_direct_memory_from_compiled_runs() {
         machine
             .prepared_memory_entry_for_execution_address(0x0800_0002, ArmExecutionMode::Thumb)
             .op_count(),
-        0
+        1
+    );
+    assert_eq!(
+        machine
+            .prepared_direct_memory_effect_payload_for_execution_address(0x0800_0002, ArmExecutionMode::Thumb)
+            .op_count(),
+        1
     );
     assert_eq!(
         machine.prepared_register_entry_op_count_for_execution_address(0x0800_0000, ArmExecutionMode::Thumb),

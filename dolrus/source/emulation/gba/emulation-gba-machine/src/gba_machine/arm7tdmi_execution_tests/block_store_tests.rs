@@ -3641,6 +3641,7 @@ fn direct_safe_thumb_immediate_rom_byte_load_tail_matches_generic_entry_runtime_
     let mut generic_machine = build_thumb_rom_register_then_immediate_byte_load_block_test_machine();
     let mut direct_machine = build_thumb_rom_register_then_immediate_byte_load_block_test_machine();
     direct_machine.set_execution_diagnostics_enabled(false);
+    direct_machine.set_arm7tdmi_performance_counters_enabled(true);
 
     let generic_first_instruction_step = generic_machine.execute_next_arm7tdmi_instruction().unwrap();
     let direct_first_instruction_step = direct_machine.execute_next_arm7tdmi_instruction().unwrap();

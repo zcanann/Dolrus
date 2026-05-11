@@ -3556,16 +3556,6 @@ impl GbaMachine {
             if direct_safe_memory_plan_run_op_count == 0 {
                 continue;
             }
-            let Some(preproved_memory_tail_direct_safe_run_op_count) = self
-                .arm7tdmi_block_store
-                .ops
-                .preproved_memory_tail_direct_safe_run_op_count(block_op_index)
-            else {
-                return;
-            };
-            if direct_safe_memory_plan_run_op_count == 1 && preproved_memory_tail_direct_safe_run_op_count == 0 {
-                continue;
-            }
             let Some(instruction_address) = self
                 .arm7tdmi_block_store
                 .ops
@@ -3595,6 +3585,9 @@ impl GbaMachine {
             return;
         }
         let existing_entry = self.prepared_memory_entry_for_execution_address(instruction_address, execution_mode);
+        if existing_entry.op_count() != 0 && existing_entry.kind() != GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory {
+            return;
+        }
         if existing_entry.kind() == GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory && existing_entry.op_count() >= direct_safe_memory_plan_run_op_count
         {
             return;
