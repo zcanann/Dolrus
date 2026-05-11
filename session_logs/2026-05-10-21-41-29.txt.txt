@@ -1,0 +1,41 @@
+GBA prepared copy exact-budget checkpoint.
+
+Goal:
+- Continue the executable ARM/Thumb effect-block path toward the long-term 10x target.
+- Remove the remaining hot `cycle_budget` fallback for the recovered `2 Games in 1 - Brother Bear & The Lion King` Thumb copy-loop prepared row.
+
+Context:
+- Read `README.md`, `docs/architecture/dependency-rules.md`, and the latest two session logs:
+  - `session_logs/2026-05-10-21-22-22.txt.txt`
+  - `session_logs/2026-05-10-21-09-23.txt.txt`
+- The previous checkpoint made the Thumb copy backend commit whole copy/control prefixes when the terminal branch could not fit, but the smoke still showed dominant `cycle_budget` fallbacks at `thumb:087FFA9A`.
+- The next concrete edge was exact budget exhaustion after a profitable copy body: the backend still rejected the whole prepared entry when the copy body and loop-control prefix exactly consumed the runtime window before the terminal branch.
+
+Changes:
+- Changed the prepared Thumb single-register block-copy backend so an exact body/control budget commits that useful prefix and leaves the terminal branch to scalar fallback.
+- Kept branch execution guarded by positive remaining budget; no terminal branch is attempted when the prefix already consumed the full runtime window.
+- Extended `prepared_thumb_copy_loop_body_commits_when_terminal_branch_exceeds_budget` to cover:
+  - full-loop execution with terminal branch;
+  - branch-too-expensive body prefix commit;
+  - exact-body-budget body prefix commit;
+  - partial whole-pair prefix commit.
+- Updated `docs/architecture/plans/gba-performance-next-architecture-wins.md` with the new checkpoint and smoke numbers.
+
+Smoke:
+- `captures/gba-boot-smoke-2-games-copy-exact-body-budget-2026-05-11.json`
+- VisibleProgress.
+- Prepared copy payload `4,109,056B / 256,816 runs`.
+- Prepared payload `17,723.08B/frame`.
+- Prepared instruction share `63.13%`.
+- Old-path work `11,921.13 instructions/frame`.
+- Prepared fallback reasons no longer include `cycle_budget`; remaining prepared fallbacks are `unsupported_instruction=129` and `pending_dma=36`.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine prepared_thumb_copy_loop_body_commits_when_terminal_branch_exceeds_budget -- --nocapture`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --duration-seconds 5 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures --json-out "..\captures\gba-boot-smoke-2-games-copy-exact-body-budget-2026-05-11.json"`
+- `cargo test --workspace`
+
+Notes:
+- This is a small but clean runtime-window win: the hot copy loop now behaves like a chunkable effect block under exact budget pressure instead of reverting to old-path replay.
+- The next target should move away from copy-loop semantics. The hot copy row is no longer dominated by runtime-window rejects; the remaining architectural work is broader prepared runtime-window tax and the small unsupported direct/register prepared residue.

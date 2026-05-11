@@ -3471,6 +3471,34 @@ fn prepared_thumb_copy_loop_body_commits_when_terminal_branch_exceeds_budget() {
         0
     );
 
+    let mut exact_body_budget_machine = build_machine();
+    let exact_body_budget_run_step = exact_body_budget_machine
+        .execute_prepared_static_block_memory_effect_block_entry_run(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            tight_budget_run_step.cycle_count(),
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
+            10,
+            ENTRY_ADDRESS + 24,
+        )
+        .unwrap()
+        .expect("expected exact-body-budget prepared Thumb copy-loop body to commit without the terminal branch");
+    assert_eq!(exact_body_budget_run_step.executed_instruction_count(), 10);
+    assert_eq!(exact_body_budget_run_step.cycle_count(), tight_budget_run_step.cycle_count());
+    assert_eq!(
+        exact_body_budget_machine
+            .arm7tdmi_performance_counters()
+            .prepared_effect_block_entry_fallback_count(),
+        0
+    );
+    assert_eq!(
+        exact_body_budget_machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        ENTRY_ADDRESS + 24
+    );
+
     let mut partial_pair_run = None;
     for cycle_budget in 1..full_budget_run_step.cycle_count() {
         let mut partial_budget_machine = build_machine();

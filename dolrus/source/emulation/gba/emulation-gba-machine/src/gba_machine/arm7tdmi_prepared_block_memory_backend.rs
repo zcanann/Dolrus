@@ -378,19 +378,18 @@ impl GbaMachine {
         }
 
         let terminal_branch_exit = if completed_copy_body && loop_control_op_count == 2 {
-            if total_cycle_count >= run_contract.max_cycle_count() {
-                return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Rejected(
-                    GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::CycleBudget,
-                ));
+            if total_cycle_count < run_contract.max_cycle_count() {
+                self.try_execute_prepared_thumb_terminal_branch_exit(
+                    run_contract,
+                    exit_contract,
+                    &mut working_register_file,
+                    game_pak_prefetch_state,
+                    timing_surface,
+                    total_cycle_count,
+                )?
+            } else {
+                None
             }
-            self.try_execute_prepared_thumb_terminal_branch_exit(
-                run_contract,
-                exit_contract,
-                &mut working_register_file,
-                game_pak_prefetch_state,
-                timing_surface,
-                total_cycle_count,
-            )?
         } else {
             None
         };
