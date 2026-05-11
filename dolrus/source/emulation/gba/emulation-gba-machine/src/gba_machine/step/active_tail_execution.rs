@@ -495,17 +495,13 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
             next_tail_cursor = None;
         }
 
-        if instruction_step.audio_mmio_replay_plan().is_some() {
-            return Err(DolrusError::new(
-                "gba machine runtime-safe active-tail loop unexpectedly produced an audio MMIO replay plan",
-            ));
-        }
-
         let consumed_instruction_cycle_count = instruction_step.cycle_count().min(*available_cycles);
         batched_active_cycle_count = batched_active_cycle_count
             .checked_add(consumed_instruction_cycle_count)
             .ok_or_else(|| DolrusError::new("gba machine runtime-safe tail active cycle count overflowed"))?;
+        let instruction_has_audio_mmio_replay = instruction_step.audio_mmio_replay_plan().is_some();
         let instruction_can_stay_batched = !instruction_requires_runtime_flush_after_read
+            && !instruction_has_audio_mmio_replay
             && instruction_runtime_window.can_batch_cycles(instruction_step.cycle_count())?
             && instruction_step.cycle_count() <= *available_cycles
             && post_instruction_dma_service_summary.is_none_or(GbaMachineDmaServiceSummary::matches_idle_summary);

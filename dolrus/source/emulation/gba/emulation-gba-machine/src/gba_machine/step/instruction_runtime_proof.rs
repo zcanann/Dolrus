@@ -1,5 +1,8 @@
 use super::*;
-use crate::gba_machine::arm7tdmi_safe_io_store::{timer_halfword_store_can_execute_in_active_tail, timer_word_store_can_execute_in_active_tail};
+use crate::gba_machine::arm7tdmi_safe_io_store::{
+    audio_halfword_store_can_execute_in_active_tail, audio_word_store_can_execute_in_active_tail, timer_halfword_store_can_execute_in_active_tail,
+    timer_word_store_can_execute_in_active_tail,
+};
 
 pub(super) fn arm7tdmi_instruction_execution_source_for_current_execution(
     machine: &mut GbaMachine
@@ -418,6 +421,9 @@ pub(super) fn instruction_source_can_carry_runtime_quiet_window_with_safe_io_sto
     };
     let aligned_store_address = access_width.aligned_address(store_address);
     if access_width == Arm7tdmiMemoryAccessWidth::Word {
+        if audio_word_store_can_execute_in_active_tail(aligned_store_address) {
+            return Ok(true);
+        }
         if timer_word_store_can_execute_in_active_tail(aligned_store_address) {
             return Ok(true);
         }
@@ -433,6 +439,9 @@ pub(super) fn instruction_source_can_carry_runtime_quiet_window_with_safe_io_sto
         return Ok(true);
     }
     if timer_halfword_store_can_execute_in_active_tail(aligned_store_address) {
+        return Ok(true);
+    }
+    if audio_halfword_store_can_execute_in_active_tail(aligned_store_address) {
         return Ok(true);
     }
 

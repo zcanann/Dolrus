@@ -3810,6 +3810,58 @@ fn thumb_timer_word_store_sources_can_carry_runtime_proofs_with_timer_fence() {
 }
 
 #[test]
+fn thumb_audio_halfword_store_sources_can_carry_runtime_proofs_with_audio_replay_fence() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_1000;
+    let sound_control_address = GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_SOUND1CNT_HI_OFFSET);
+    let thumb_halfword_store = 0x8001;
+    write_halfword(&mut machine, instruction_address, thumb_halfword_store);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, instruction_address);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, sound_control_address)?;
+            register_file.write_register(1, 0xF0C0)
+        })
+        .unwrap();
+
+    let cached_decoded_instruction = machine
+        .peek_cached_arm7tdmi_decoded_instruction_for_current_execution()
+        .unwrap();
+    let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::Standard;
+
+    assert!(!instruction_source_can_carry_runtime_quiet_window_with_direct_safe_store(&machine, instruction_source, cached_decoded_instruction).unwrap());
+    assert!(instruction_source_can_carry_runtime_quiet_window_with_safe_io_store(&machine, instruction_source, cached_decoded_instruction).unwrap());
+    assert!(!instruction_source_is_runtime_prebatchable(instruction_source, cached_decoded_instruction));
+    assert!(!instruction_source_is_dma_quiet(instruction_source, cached_decoded_instruction));
+}
+
+#[test]
+fn thumb_audio_word_store_sources_can_carry_runtime_proofs_with_audio_replay_fence() {
+    let mut machine = GbaMachine::new().unwrap();
+    let instruction_address = 0x0200_1000;
+    let sound_control_address = GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET);
+    let thumb_word_store = 0x6001;
+    write_halfword(&mut machine, instruction_address, thumb_word_store);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, instruction_address);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, sound_control_address)?;
+            register_file.write_register(1, 0x0201_0077)
+        })
+        .unwrap();
+
+    let cached_decoded_instruction = machine
+        .peek_cached_arm7tdmi_decoded_instruction_for_current_execution()
+        .unwrap();
+    let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::Standard;
+
+    assert!(!instruction_source_can_carry_runtime_quiet_window_with_direct_safe_store(&machine, instruction_source, cached_decoded_instruction).unwrap());
+    assert!(instruction_source_can_carry_runtime_quiet_window_with_safe_io_store(&machine, instruction_source, cached_decoded_instruction).unwrap());
+    assert!(!instruction_source_is_runtime_prebatchable(instruction_source, cached_decoded_instruction));
+    assert!(!instruction_source_is_dma_quiet(instruction_source, cached_decoded_instruction));
+}
+
+#[test]
 fn thumb_interrupt_store_sources_can_carry_runtime_proofs_when_they_leave_no_serviceable_irq() {
     let mut machine = GbaMachine::new().unwrap();
     let instruction_address = 0x0200_1000;

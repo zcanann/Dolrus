@@ -1,0 +1,45 @@
+Session: 2026-05-10 18:18:22
+
+Goal
+- Continue the executable ARM effect-block path toward the 10x architecture by moving another recurring MMIO scalar fallback into executable safe-IO effects.
+
+Context
+- Continued after checkpoint bbbf2e60, which promoted timer stores to safe IO effects and dropped the prior four-GBA Mario & Luigi timer_deadline store fence bucket to zero.
+- The next measured fallback target was audio MMIO store replay/deadline handling, with audio_replay_deadline still at 83 direct-safe store fences in the previous smoke.
+
+What changed
+- Added audio halfword and word store recognition to the Thumb safe-IO store path.
+- Audio stores now execute from active-tail safe-IO effects when the addressed halfword(s) are machine-owned audio MMIO.
+- Safe-IO audio store execution now uses materialized instruction cycle counting and captures the audio MMIO replay plan from the memory view, preserving the scalar path's replay timing behavior.
+- Runtime-safe active-tail execution now allows instructions with audio MMIO replay plans, but fences them out of same-window batching so the existing runtime boundary service can replay audio segments immediately.
+- Updated runtime proof classification so Thumb audio stores can carry the safe-IO runtime proof instead of falling back to generic scalar execution.
+- Added focused tests for Thumb audio halfword and word stores carrying safe-IO runtime proofs while remaining non-prebatchable and non-DMA-quiet.
+
+Verification
+- cargo fmt --all
+- cargo test -p emulation-gba-machine thumb_audio
+- cargo test -p emulation-gba-machine audio_replay
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+- cargo fmt --all --check
+
+Smoke
+- Ran four-GBA Mario & Luigi idle smoke with performance counters:
+  - captures/gba-boot-smoke-mario-luigi-four-gba-audio-safe-io-2026-05-10.json
+- Compared against the immediately previous timer-safe-IO smoke:
+  - old path instructions/frame: 5126.44 -> 5034.96
+  - direct-safe instructions/frame: 3520.40 -> 3490.28
+  - runtime quiet queries/frame: 2164.68 -> 2168.24
+  - direct-safe memory-plan missing fallbacks: 133 -> 56
+  - direct-safe instruction count: 88010 -> 87257
+  - generic cached dispatch instruction count: 290 -> 246
+  - direct-safe store fences: audio_replay_deadline 83 -> 2
+  - remaining store fences: dma_post_instruction 8, non_io 6, audio_replay_deadline 2, input_register 2, other_io 2
+
+Notes
+- This removes almost all of the audio replay store fence bucket without skipping audio replay or flattening audio MMIO into direct memory.
+- The small runtime quiet query increase appears to come from newly replayed safe-IO audio stores taking the correct runtime boundary path instead of scalar fallback, while old-path and generic dispatch volume both improved.
+- The next high-value safe-IO targets are the remaining store fence classes:
+  - DMA post-instruction store fences, likely requiring a replay-safe DMA service proof or a tighter pending-DMA classification.
+  - The six non_io store fences, which need address inspection before deciding whether they are BIOS/invalid-region noise or can be safely classified away.
+  - The two remaining audio_replay_deadline stores, likely odd/unpaired addresses or stores crossing a non-audio halfword boundary.
