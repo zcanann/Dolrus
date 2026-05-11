@@ -17,7 +17,7 @@ pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT: usize 
 pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_STORE_FENCE_CLASS_COUNT: usize = 13;
 pub const GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT: usize = 18;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ENTRY_CLASS_COUNT: usize = 9;
-pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_COUNT: usize = 6;
+pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_COUNT: usize = 7;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_PC_SAMPLE_COUNT: usize = 8;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_RUN_LENGTH_BUCKET_COUNT: usize = 6;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_GROUP_SERIAL_BULK_EXECUTION_REJECT_REASON_COUNT: usize = 10;
@@ -72,6 +72,7 @@ pub enum GbaMachineArm7tdmiPreparedEffectBlockFallbackReason {
     #[allow(dead_code)]
     DecodeMiss,
     CycleBudget,
+    RuntimeGuard,
     UnsupportedInstruction,
 }
 
@@ -211,7 +212,8 @@ impl GbaMachineArm7tdmiPreparedEffectBlockFallbackReason {
             Self::SourceMismatch => 2,
             Self::DecodeMiss => 3,
             Self::CycleBudget => 4,
-            Self::UnsupportedInstruction => 5,
+            Self::RuntimeGuard => 5,
+            Self::UnsupportedInstruction => 6,
         }
     }
 }

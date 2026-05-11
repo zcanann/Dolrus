@@ -189,7 +189,9 @@ impl GbaMachine {
         if source_address != Arm7tdmiMemoryAccessWidth::Word.aligned_address(source_address)
             || destination_address != Arm7tdmiMemoryAccessWidth::Word.aligned_address(destination_address)
         {
-            return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
+            return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Rejected(
+                GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::RuntimeGuard,
+            ));
         }
 
         if !self.arm7tdmi_instruction_runtime_state.is_idle() {
@@ -220,7 +222,9 @@ impl GbaMachine {
             };
             let load_timing_plan = run_contract.instruction_fetch_timing_plan_for_op_index(load_op_index)?;
             let Some(load_proof) = self.prove_direct_safe_load_region(source_address, Arm7tdmiMemoryAccessWidth::Word)? else {
-                return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
+                return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Rejected(
+                    GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::RuntimeGuard,
+                ));
             };
             let load_timing_outcome = direct_safe_load_block_transfer_materialized_instruction_timing_outcome(
                 load_fetch_kind,
@@ -262,7 +266,9 @@ impl GbaMachine {
                 .memory_map
                 .direct_safe_word_store_surface(destination_address)
             else {
-                return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
+                return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Rejected(
+                    GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::RuntimeGuard,
+                ));
             };
             let store_timing_outcome = direct_safe_store_block_transfer_materialized_instruction_timing_outcome(
                 GbaMachineArm7tdmiFetchKind::Sequential,

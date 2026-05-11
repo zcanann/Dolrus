@@ -910,6 +910,7 @@ impl BootSmokeRuntimeDiagnostics {
                     "source_mismatch",
                     "decode_miss",
                     "cycle_budget",
+                    "runtime_guard",
                     "unsupported_instruction",
                 ],
                 arm7tdmi_performance_counters.prepared_effect_block_entry_fallback_reason_counts(),

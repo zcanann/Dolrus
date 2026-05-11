@@ -1,0 +1,59 @@
+GBA prepared copy runtime-guard checkpoint.
+
+Goal:
+- Continue the executable ARM/Thumb effect-block path toward 10x by investigating why the previously useful `2 Games in 1` Thumb copy-loop payload is no longer carrying runtime work.
+
+Context:
+- Read `README.md`, `docs/architecture/dependency-rules.md`, and the two latest session logs:
+  - `session_logs/2026-05-10-18-46-12.txt.txt`
+  - `session_logs/2026-05-10-18-18-22.txt.txt`
+- The latest Mario & Luigi checkpoint cleared audio replay store fences and warned that the remaining tiny MMIO fences are not the real 10x path.
+- The active plan still points at prepared-owned blocks, runtime-window contracts, and chunky copy/block-memory payloads.
+
+What changed:
+- Added a distinct prepared fallback reason, `runtime_guard`, and surfaced it in boot-smoke performance-counter output.
+- Changed the prepared Thumb single-register block-copy backend so data-dependent runtime guard failures do not look like static unsupported declines:
+  - unaligned source/destination addresses,
+  - unavailable direct-safe load surfaces,
+  - unavailable direct-safe store surfaces.
+- These now return `Rejected(RuntimeGuard)` instead of `Declined`.
+- Because the prepared block-memory entry dispatcher only suppresses rows after full unsupported declines, this keeps a copy entry selectable after a transient bad data surface and lets it execute later when registers point at aligned/direct-safe memory.
+- Added `prepared_thumb_copy_runtime_guard_reject_does_not_suppress_entry`, which proves an unaligned source rejects once, does not suppress the prepared row, then executes after the source register is corrected.
+
+Rejected experiments:
+- Tried capping active-tail direct-safe/register runs before prepared entries two trusted ops ahead. Focused tests passed, but smokes showed the wrong direction, so it was backed out.
+- Tried lowering the first-attempt min-cycle floor for read/write copy layouts until a success floor was learned. It did not recover the `2 Games in 1` copy payload and worsened Mario noise, so it was backed out.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine prepared_thumb_copy_runtime_guard_reject_does_not_suppress_entry -- --nocapture`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+
+Smokes:
+- Current-tip `2 Games in 1` recheck:
+  - `captures/gba-boot-smoke-2-games-current-recheck-2026-05-10.json`
+  - `VisibleProgress`.
+  - The current master baseline is already regressed from the 2026-05-09 copy-loop captures:
+    - prepared payload is only `12.92B/frame`,
+    - copy payload is `96B / 6 runs`,
+    - old-path work is `20667.46 instr/frame`,
+    - runtime quiet queries are `6377.09/frame`.
+- Runtime-guard change smoke:
+  - `captures/gba-boot-smoke-2-games-copy-runtime-guard-reject-2026-05-10.json`
+  - `VisibleProgress`.
+  - This did not recover the hot copy-loop payload:
+    - prepared payload `12.90B/frame`,
+    - copy payload still `96B / 6 runs`,
+    - old-path work `20728.51 instr/frame`,
+    - runtime quiet queries `6455.96/frame`.
+  - The accepted code change is therefore an enabling correctness/suppression fix, not a fresh performance claim.
+
+Notes:
+- A seeded effect-graph audit confirmed the hot `thumb:087FFA9A` shape still produces a prepared block-memory copy import with `ops=10` and `bytes=16`.
+- The remaining failure is not "scanner cannot see the copy loop." The next useful target is to find why the imported `087FFA9A` copy entry is not becoming the foreground payload owner in the boot-smoke path.
+- Likely next investigation:
+  - attribute prepared prequery skips and unsupported suppressions by hot PC/class for `087FFA9A`;
+  - inspect whether a competing static entry overwrites the copy payload after import fanout;
+  - check whether the dispatcher selects the copy row but skips it because the runtime window is too small;
+  - keep avoiding fixes that merely improve prepared counters while leaving copy bytes and old-path work unchanged.
