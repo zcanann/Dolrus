@@ -1,0 +1,30 @@
+GBA execution-block handle lookup checkpoint.
+
+Goal:
+- Continue the 10x-oriented execution-block architecture by making prepared static run lookup expose durable execution-block handles instead of page-local copied block values.
+
+Context:
+- Read `README.md`, `docs/architecture/dependency-rules.md`, and the latest two session logs:
+  - `session_logs/2026-05-10-23-26-19.txt.txt`
+  - `session_logs/2026-05-10-23-17-12.txt.txt`
+- The current plan says the immediate code target is `pc/mode -> ExecutionBlockHandle -> ExecutionBlock`, with active-tail/direct-safe remaining fallback until runtime-window leasing and span execution are ready.
+- The previous implementation had mixed storage: non-page static runs used execution-block arena handles, but ROM page slots stored copied `GbaMachineArm7tdmiExecutionBlock` values.
+
+Changes:
+- Changed static ROM run page slots to store `ArenaHandle` values into the execution-block arena.
+- Added `static_run_handle` and `execution_block` lookup methods on `GbaMachineArm7tdmiExecutableEffectBlockTable`.
+- Added machine/block-store facades for `execution_block_handle_for_execution_address` and `execution_block_for_execution_block_handle`.
+- Switched active-tail executable-run assembly and standard direct-safe memory preproved counter lookup to go through the new handle path.
+- Kept old value-returning helpers only for tests, so the normal runtime API no longer exposes the stale copied-run path.
+- Added tests proving ROM page slots return a stable non-dummy execution-block handle and that missing handles flow to the ZII dummy execution block.
+
+Notes:
+- This is not a direct performance win by itself. It is a structural checkpoint toward fewer foreground decisions per guest instruction.
+- The important win is that ROM page hits now produce handles that can be carried into runtime-window leases, contiguous arena allocation, and later `ParallelBlockSpan { first_handle, count }` scheduling.
+- Next useful step: make the hot prepared/static execution entry carry an `ExecutionBlockHandle` through the runtime-window proof/lease path instead of rebuilding active-tail/direct-safe run candidates after lookup.
+
+Verification:
+- `cargo fmt --all --check`
+- `cargo test -p emulation-gba-machine static_rom_run_page_slots_expose_stable_execution_block_handles -- --nocapture`
+- `cargo test -p emulation-gba-machine executable_effect_block_lookup_exposes_durable_execution_block_handle -- --nocapture`
+- `cargo test --workspace`

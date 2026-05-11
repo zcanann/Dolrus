@@ -123,8 +123,9 @@ impl GbaMachine {
         if !direct_safe_plan.proof_is_current(self)? {
             return Ok(None);
         }
+        let execution_block_handle = self.execution_block_handle_for_execution_address(instruction_address, execution_mode);
         let executable_direct_memory_plan_run_op_count = self
-            .executable_effect_block_runs_for_execution_address(instruction_address, execution_mode)
+            .execution_block_for_execution_block_handle(execution_block_handle)
             .direct_memory_plan()
             .map(|run| run.op_count())
             .unwrap_or_default();

@@ -2146,13 +2146,30 @@ impl GbaMachineArm7tdmiBlockStore {
             .static_plan(instruction_address, execution_mode)
     }
 
+    #[cfg(test)]
     fn executable_effect_block_runs(
         &self,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
     ) -> GbaMachineArm7tdmiExecutionBlock {
+        self.execution_block(self.executable_effect_block_handle(instruction_address, execution_mode))
+    }
+
+    fn executable_effect_block_handle(
+        &self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) -> ArenaHandle {
         self.executable_effect_blocks
-            .static_runs(instruction_address, execution_mode)
+            .static_run_handle(instruction_address, execution_mode)
+    }
+
+    fn execution_block(
+        &self,
+        execution_block_handle: ArenaHandle,
+    ) -> GbaMachineArm7tdmiExecutionBlock {
+        self.executable_effect_blocks
+            .execution_block(execution_block_handle)
     }
 
     fn prepared_register_entry_op_count(
@@ -3620,13 +3637,21 @@ impl GbaMachine {
         self.import_static_arm7tdmi_prepared_block_memory_payload_entries(&payload_imports);
     }
 
-    pub(super) fn executable_effect_block_runs_for_execution_address(
+    pub(super) fn execution_block_handle_for_execution_address(
         &self,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
+    ) -> ArenaHandle {
+        self.arm7tdmi_block_store
+            .executable_effect_block_handle(instruction_address, execution_mode)
+    }
+
+    pub(super) fn execution_block_for_execution_block_handle(
+        &self,
+        execution_block_handle: ArenaHandle,
     ) -> GbaMachineArm7tdmiExecutionBlock {
         self.arm7tdmi_block_store
-            .executable_effect_block_runs(instruction_address, execution_mode)
+            .execution_block(execution_block_handle)
     }
 
     pub(super) fn prepared_register_entry_op_count_for_execution_address(
@@ -3737,9 +3762,9 @@ impl GbaMachine {
         &self,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
     ) -> GbaMachineArm7tdmiActiveTailExecutableEffectBlockRuns {
-        let stored_runs = self
-            .arm7tdmi_block_store
-            .executable_effect_block_runs(active_block_tail_cursor.instruction_address(), active_block_tail_cursor.execution_mode());
+        let execution_block_handle =
+            self.execution_block_handle_for_execution_address(active_block_tail_cursor.instruction_address(), active_block_tail_cursor.execution_mode());
+        let stored_runs = self.execution_block_for_execution_block_handle(execution_block_handle);
         let direct_memory_plan = self.direct_memory_plan_effect_block_run_for_active_tail_cursor(active_block_tail_cursor, stored_runs.direct_memory_plan());
         let register_tape = self.register_tape_effect_block_run_for_active_tail_cursor(active_block_tail_cursor, stored_runs.register_tape());
         let bulk_memory_plan = self

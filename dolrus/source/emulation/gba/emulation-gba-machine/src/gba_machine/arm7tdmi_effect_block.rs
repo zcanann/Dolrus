@@ -21,7 +21,7 @@ pub const GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT: usize = GBA_ARM7TDMI
 
 type GbaMachineArm7tdmiPreparedRegisterEntryPage = Box<[u16; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]>;
 type GbaMachineArm7tdmiPreparedMemoryEntryPage = Box<[u16; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]>;
-type GbaMachineArm7tdmiExecutionBlockPage = Box<[GbaMachineArm7tdmiExecutionBlock; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]>;
+type GbaMachineArm7tdmiExecutionBlockHandlePage = Box<[ArenaHandle; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]>;
 type GbaMachineArm7tdmiPreparedPayloadHandlePage = Box<[ArenaHandle; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]>;
 type GbaMachineArm7tdmiPreparedStaticRuntimeRejectPage = Box<[u8; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]>;
 type GbaMachineArm7tdmiPreparedStaticSuccessMinCyclePage = Box<[u16; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]>;
@@ -887,8 +887,8 @@ pub(super) struct GbaMachineArm7tdmiExecutableEffectBlockTable {
     keys: Vec<GbaMachineArm7tdmiExecutableEffectBlockKey>,
     execution_block_handles: Vec<ArenaHandle>,
     execution_block_arena: Arena<GbaMachineArm7tdmiExecutionBlock>,
-    arm_static_run_pages: Vec<Option<GbaMachineArm7tdmiExecutionBlockPage>>,
-    thumb_static_run_pages: Vec<Option<GbaMachineArm7tdmiExecutionBlockPage>>,
+    arm_static_run_pages: Vec<Option<GbaMachineArm7tdmiExecutionBlockHandlePage>>,
+    thumb_static_run_pages: Vec<Option<GbaMachineArm7tdmiExecutionBlockHandlePage>>,
     static_prepared: Arc<GbaMachineArm7tdmiStaticPreparedEffectBlockTable>,
     prepared_static_runtime_feedback: GbaMachineArm7tdmiPreparedStaticRuntimeFeedbackTable,
 }
@@ -985,18 +985,27 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         }
     }
 
+    #[cfg(test)]
     pub(super) fn static_runs(
         &self,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
     ) -> GbaMachineArm7tdmiExecutionBlock {
+        self.execution_block(self.static_run_handle(instruction_address, execution_mode))
+    }
+
+    pub(super) fn static_run_handle(
+        &self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) -> ArenaHandle {
         if let Some((page_index, slot_index)) = prepared_register_entry_page_slot(instruction_address, execution_mode) {
             return self
                 .static_run_pages(execution_mode)
                 .get(page_index)
                 .and_then(Option::as_ref)
                 .map(|page| page[slot_index])
-                .unwrap_or_default();
+                .unwrap_or_else(ArenaHandle::dummy);
         }
 
         let key = GbaMachineArm7tdmiExecutableEffectBlockKey::for_static_region(instruction_address, execution_mode);
@@ -1004,8 +1013,15 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             .binary_search(&key)
             .ok()
             .and_then(|block_index| self.execution_block_handles.get(block_index))
-            .map(|execution_block_handle| *self.execution_block_arena.get(*execution_block_handle))
-            .unwrap_or_default()
+            .copied()
+            .unwrap_or_else(ArenaHandle::dummy)
+    }
+
+    pub(super) fn execution_block(
+        &self,
+        execution_block_handle: ArenaHandle,
+    ) -> GbaMachineArm7tdmiExecutionBlock {
+        *self.execution_block_arena.get(execution_block_handle)
     }
 
     pub(super) fn prepared_register_entry_op_count(
@@ -1587,15 +1603,30 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         if pages.len() <= page_index {
             pages.resize_with(page_index.saturating_add(1), || None);
         }
-        let page = pages[page_index]
-            .get_or_insert_with(|| Box::new([GbaMachineArm7tdmiExecutionBlock::default(); GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]));
-        page[slot_index].record_run(run);
+        let existing_execution_block_handle = {
+            let page = pages[page_index].get_or_insert_with(|| Box::new([ArenaHandle::dummy(); GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]));
+            page[slot_index]
+        };
+
+        if !existing_execution_block_handle.is_dummy() {
+            self.execution_block_arena
+                .get_mut(existing_execution_block_handle)
+                .record_run(run);
+            return;
+        }
+
+        let execution_block_handle = self
+            .execution_block_arena
+            .insert(GbaMachineArm7tdmiExecutionBlock::from_run(run));
+        let pages = self.static_run_pages_mut(execution_mode);
+        let page = pages[page_index].get_or_insert_with(|| Box::new([ArenaHandle::dummy(); GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]));
+        page[slot_index] = execution_block_handle;
     }
 
     fn static_run_pages(
         &self,
         execution_mode: ArmExecutionMode,
-    ) -> &[Option<GbaMachineArm7tdmiExecutionBlockPage>] {
+    ) -> &[Option<GbaMachineArm7tdmiExecutionBlockHandlePage>] {
         match execution_mode {
             ArmExecutionMode::Arm => &self.arm_static_run_pages,
             ArmExecutionMode::Thumb => &self.thumb_static_run_pages,
@@ -1605,7 +1636,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
     fn static_run_pages_mut(
         &mut self,
         execution_mode: ArmExecutionMode,
-    ) -> &mut Vec<Option<GbaMachineArm7tdmiExecutionBlockPage>> {
+    ) -> &mut Vec<Option<GbaMachineArm7tdmiExecutionBlockHandlePage>> {
         match execution_mode {
             ArmExecutionMode::Arm => &mut self.arm_static_run_pages,
             ArmExecutionMode::Thumb => &mut self.thumb_static_run_pages,
@@ -1761,7 +1792,7 @@ mod tests {
     }
 
     #[test]
-    fn executable_effect_block_table_keeps_largest_static_runs_by_backend() {
+    fn executable_effect_block_table_keeps_largest_static_runs_by_execution_block() {
         let mut table = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
 
         table.record_static_run(
@@ -1868,6 +1899,37 @@ mod tests {
             table.static_runs(0x0800_0006, ArmExecutionMode::Thumb),
             GbaMachineArm7tdmiExecutionBlock::default()
         );
+    }
+
+    #[test]
+    fn static_rom_run_page_slots_expose_stable_execution_block_handles() {
+        let mut table = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
+
+        table.record_static_run(
+            0x0800_0008,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(3).unwrap(),
+        );
+        let first_handle = table.static_run_handle(0x0800_0008, ArmExecutionMode::Thumb);
+
+        table.record_static_run(
+            0x0800_0008,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(4).unwrap(),
+        );
+
+        assert!(!first_handle.is_dummy());
+        assert_eq!(table.static_run_handle(0x0800_0008, ArmExecutionMode::Thumb), first_handle);
+        assert_eq!(
+            table.execution_block(first_handle).direct_memory_plan(),
+            GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(3)
+        );
+        assert_eq!(
+            table.execution_block(first_handle).register_tape(),
+            GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(4)
+        );
+        assert_eq!(table.static_run_handle(0x0800_000A, ArmExecutionMode::Thumb), ArenaHandle::dummy());
+        assert_eq!(table.execution_block(ArenaHandle::dummy()), GbaMachineArm7tdmiExecutionBlock::default());
     }
 
     #[test]

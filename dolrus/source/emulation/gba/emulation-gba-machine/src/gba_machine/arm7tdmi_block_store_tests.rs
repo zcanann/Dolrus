@@ -124,6 +124,35 @@ fn cached_rom_block_preproved_memory_tail_direct_safe_run_count(
 }
 
 #[test]
+fn executable_effect_block_lookup_exposes_durable_execution_block_handle() {
+    let mut machine = GbaMachine::new().unwrap();
+
+    machine.arm7tdmi_block_store.record_executable_effect_block_run(
+        0x0800_0010,
+        ArmExecutionMode::Thumb,
+        GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(5),
+    );
+
+    let execution_block_handle = machine.execution_block_handle_for_execution_address(0x0800_0010, ArmExecutionMode::Thumb);
+    let missing_execution_block_handle = machine.execution_block_handle_for_execution_address(0x0800_0012, ArmExecutionMode::Thumb);
+
+    assert!(!execution_block_handle.is_dummy());
+    assert!(missing_execution_block_handle.is_dummy());
+    assert_eq!(
+        machine
+            .execution_block_for_execution_block_handle(execution_block_handle)
+            .direct_memory_plan(),
+        GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(5)
+    );
+    assert_eq!(
+        machine
+            .execution_block_for_execution_block_handle(missing_execution_block_handle)
+            .direct_memory_plan(),
+        None
+    );
+}
+
+#[test]
 fn work_ram_block_lookup_lanes_reserve_full_slot_capacity_up_front() {
     let block_store = GbaMachineArm7tdmiBlockStore::new();
 
