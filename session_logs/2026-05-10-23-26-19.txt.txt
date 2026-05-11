@@ -1,0 +1,32 @@
+GBA execution-block foothold checkpoint.
+
+Goal:
+- Start moving the prepared-effect runtime shape from backend/probe terminology toward durable execution-block handles.
+- Add the narrow parallel span descriptor from the current plan without changing runtime behavior yet.
+
+Context:
+- Read `README.md`, `docs/architecture/dependency-rules.md`, and the latest two session logs:
+  - `session_logs/2026-05-10-23-17-12.txt.txt`
+  - `session_logs/2026-05-10-22-56-55.txt.txt`
+- The current plan says the next code work should make `ExecutionBlock` the durable prepared artifact and keep active-tail/direct-safe as fallback.
+- The existing static prepared run table already had ZII arena storage for what was named backend storage.
+
+Changes:
+- Renamed the local static-run backend artifact to `GbaMachineArm7tdmiExecutionBlock`.
+- Renamed the table storage fields from backend handles/arena to execution-block handles/arena.
+- Updated block-store accessors to return `GbaMachineArm7tdmiExecutionBlock`.
+- Added `GbaMachineArm7tdmiParallelBlockSpan { first_handle, count }` as a staged descriptor for contiguous, footprint-proven execution-block ranges.
+- Added tests covering empty ZII-style span construction and a non-empty contiguous handle/count descriptor.
+- Updated affected tests to refer to execution-block storage rather than backend storage.
+
+Notes:
+- This is a naming/storage foothold, not a runtime speed claim. Execution behavior is intentionally unchanged.
+- `ParallelBlockSpan` is marked as staged/dead-code-allowed until the next loop wires it into analysis publication or scheduling.
+- Next useful step: make prepared entry lookup expose an `ExecutionBlockHandle` path for one hot static run shape instead of returning the execution block by value from the page slot.
+
+Verification:
+- `cargo fmt --all --check`
+- `cargo test -p emulation-gba-machine parallel_block_span -- --nocapture`
+- `cargo test -p emulation-gba-machine executable_effect_block_table_reserves_key_handle_and_execution_block_storage_together -- --nocapture`
+- `cargo test -p emulation-gba-machine executable_effect_block_table_recycles_execution_block_storage_on_clear -- --nocapture`
+- `cargo test --workspace`

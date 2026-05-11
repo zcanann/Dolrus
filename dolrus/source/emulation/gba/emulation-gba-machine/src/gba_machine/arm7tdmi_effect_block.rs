@@ -21,8 +21,7 @@ pub const GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT: usize = GBA_ARM7TDMI
 
 type GbaMachineArm7tdmiPreparedRegisterEntryPage = Box<[u16; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]>;
 type GbaMachineArm7tdmiPreparedMemoryEntryPage = Box<[u16; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]>;
-type GbaMachineArm7tdmiExecutableEffectBlockBackendPage =
-    Box<[GbaMachineArm7tdmiExecutableEffectBlockBackend; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]>;
+type GbaMachineArm7tdmiExecutionBlockPage = Box<[GbaMachineArm7tdmiExecutionBlock; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]>;
 type GbaMachineArm7tdmiPreparedPayloadHandlePage = Box<[ArenaHandle; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]>;
 type GbaMachineArm7tdmiPreparedStaticRuntimeRejectPage = Box<[u8; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]>;
 type GbaMachineArm7tdmiPreparedStaticSuccessMinCyclePage = Box<[u16; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]>;
@@ -604,12 +603,12 @@ impl GbaMachineArm7tdmiActiveTailExecutableEffectBlockRuns {
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub(super) struct GbaMachineArm7tdmiExecutableEffectBlockBackend {
+pub(super) struct GbaMachineArm7tdmiExecutionBlock {
     direct_memory_plan_op_count: u16,
     register_tape_op_count: u16,
 }
 
-impl GbaMachineArm7tdmiExecutableEffectBlockBackend {
+impl GbaMachineArm7tdmiExecutionBlock {
     const fn from_run(run: GbaMachineArm7tdmiExecutableEffectBlockRun) -> Self {
         match run.kind() {
             GbaMachineArm7tdmiExecutableEffectBlockKind::DirectMemoryPlan => Self {
@@ -643,6 +642,41 @@ impl GbaMachineArm7tdmiExecutableEffectBlockBackend {
                 self.register_tape_op_count = self.register_tape_op_count.max(run.op_count());
             }
         }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[allow(dead_code)]
+pub(super) struct GbaMachineArm7tdmiParallelBlockSpan {
+    first_handle: ArenaHandle,
+    count: u16,
+}
+
+#[allow(dead_code)]
+impl GbaMachineArm7tdmiParallelBlockSpan {
+    pub(super) const fn new(
+        first_handle: ArenaHandle,
+        count: u16,
+    ) -> Self {
+        if first_handle.is_dummy() || count == 0 {
+            return Self {
+                first_handle: ArenaHandle::dummy(),
+                count: 0,
+            };
+        }
+        Self { first_handle, count }
+    }
+
+    pub(super) const fn first_handle(self) -> ArenaHandle {
+        self.first_handle
+    }
+
+    pub(super) const fn count(self) -> u16 {
+        self.count
+    }
+
+    pub(super) const fn is_empty(self) -> bool {
+        self.first_handle.is_dummy() || self.count == 0
     }
 }
 
@@ -851,10 +885,10 @@ impl GbaMachineArm7tdmiStaticPreparedEffectBlockTable {
 #[derive(Debug, Default)]
 pub(super) struct GbaMachineArm7tdmiExecutableEffectBlockTable {
     keys: Vec<GbaMachineArm7tdmiExecutableEffectBlockKey>,
-    backend_handles: Vec<ArenaHandle>,
-    backend_arena: Arena<GbaMachineArm7tdmiExecutableEffectBlockBackend>,
-    arm_static_run_pages: Vec<Option<GbaMachineArm7tdmiExecutableEffectBlockBackendPage>>,
-    thumb_static_run_pages: Vec<Option<GbaMachineArm7tdmiExecutableEffectBlockBackendPage>>,
+    execution_block_handles: Vec<ArenaHandle>,
+    execution_block_arena: Arena<GbaMachineArm7tdmiExecutionBlock>,
+    arm_static_run_pages: Vec<Option<GbaMachineArm7tdmiExecutionBlockPage>>,
+    thumb_static_run_pages: Vec<Option<GbaMachineArm7tdmiExecutionBlockPage>>,
     static_prepared: Arc<GbaMachineArm7tdmiStaticPreparedEffectBlockTable>,
     prepared_static_runtime_feedback: GbaMachineArm7tdmiPreparedStaticRuntimeFeedbackTable,
 }
@@ -862,8 +896,8 @@ pub(super) struct GbaMachineArm7tdmiExecutableEffectBlockTable {
 impl GbaMachineArm7tdmiExecutableEffectBlockTable {
     pub(super) fn clear(&mut self) {
         self.keys.clear();
-        self.backend_handles.clear();
-        self.backend_arena.reset();
+        self.execution_block_handles.clear();
+        self.execution_block_arena.reset();
         self.arm_static_run_pages.clear();
         self.thumb_static_run_pages.clear();
         if let Some(static_prepared) = Arc::get_mut(&mut self.static_prepared) {
@@ -901,9 +935,9 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         additional_run_count: usize,
     ) {
         self.keys.reserve(additional_run_count);
-        self.backend_handles.reserve(additional_run_count);
-        self.backend_arena.ensure_min_capacity(
-            self.backend_handles
+        self.execution_block_handles.reserve(additional_run_count);
+        self.execution_block_arena.ensure_min_capacity(
+            self.execution_block_handles
                 .len()
                 .saturating_add(additional_run_count)
                 .saturating_add(1),
@@ -936,16 +970,17 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         let key = GbaMachineArm7tdmiExecutableEffectBlockKey::for_static_region(instruction_address, execution_mode);
         match self.keys.binary_search(&key) {
             Ok(block_index) => {
-                self.backend_arena
-                    .get_mut(self.backend_handles[block_index])
+                self.execution_block_arena
+                    .get_mut(self.execution_block_handles[block_index])
                     .record_run(run);
             }
             Err(block_index) => {
-                let backend_handle = self
-                    .backend_arena
-                    .insert(GbaMachineArm7tdmiExecutableEffectBlockBackend::from_run(run));
+                let execution_block_handle = self
+                    .execution_block_arena
+                    .insert(GbaMachineArm7tdmiExecutionBlock::from_run(run));
                 self.keys.insert(block_index, key);
-                self.backend_handles.insert(block_index, backend_handle);
+                self.execution_block_handles
+                    .insert(block_index, execution_block_handle);
             }
         }
     }
@@ -954,7 +989,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         &self,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
-    ) -> GbaMachineArm7tdmiExecutableEffectBlockBackend {
+    ) -> GbaMachineArm7tdmiExecutionBlock {
         if let Some((page_index, slot_index)) = prepared_register_entry_page_slot(instruction_address, execution_mode) {
             return self
                 .static_run_pages(execution_mode)
@@ -968,8 +1003,8 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         self.keys
             .binary_search(&key)
             .ok()
-            .and_then(|block_index| self.backend_handles.get(block_index))
-            .map(|backend_handle| *self.backend_arena.get(*backend_handle))
+            .and_then(|block_index| self.execution_block_handles.get(block_index))
+            .map(|execution_block_handle| *self.execution_block_arena.get(*execution_block_handle))
             .unwrap_or_default()
     }
 
@@ -1553,14 +1588,14 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             pages.resize_with(page_index.saturating_add(1), || None);
         }
         let page = pages[page_index]
-            .get_or_insert_with(|| Box::new([GbaMachineArm7tdmiExecutableEffectBlockBackend::default(); GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]));
+            .get_or_insert_with(|| Box::new([GbaMachineArm7tdmiExecutionBlock::default(); GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]));
         page[slot_index].record_run(run);
     }
 
     fn static_run_pages(
         &self,
         execution_mode: ArmExecutionMode,
-    ) -> &[Option<GbaMachineArm7tdmiExecutableEffectBlockBackendPage>] {
+    ) -> &[Option<GbaMachineArm7tdmiExecutionBlockPage>] {
         match execution_mode {
             ArmExecutionMode::Arm => &self.arm_static_run_pages,
             ArmExecutionMode::Thumb => &self.thumb_static_run_pages,
@@ -1570,7 +1605,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
     fn static_run_pages_mut(
         &mut self,
         execution_mode: ArmExecutionMode,
-    ) -> &mut Vec<Option<GbaMachineArm7tdmiExecutableEffectBlockBackendPage>> {
+    ) -> &mut Vec<Option<GbaMachineArm7tdmiExecutionBlockPage>> {
         match execution_mode {
             ArmExecutionMode::Arm => &mut self.arm_static_run_pages,
             ArmExecutionMode::Thumb => &mut self.thumb_static_run_pages,
@@ -1703,6 +1738,29 @@ mod tests {
     }
 
     #[test]
+    fn parallel_block_span_is_empty_for_dummy_handle_or_zero_count() {
+        let dummy_span = GbaMachineArm7tdmiParallelBlockSpan::new(ArenaHandle::dummy(), 5);
+        let zero_count_span = GbaMachineArm7tdmiParallelBlockSpan::new(ArenaHandle::new(7, 3), 0);
+
+        assert!(dummy_span.is_empty());
+        assert_eq!(dummy_span.first_handle(), ArenaHandle::dummy());
+        assert_eq!(dummy_span.count(), 0);
+        assert!(zero_count_span.is_empty());
+        assert_eq!(zero_count_span.first_handle(), ArenaHandle::dummy());
+        assert_eq!(zero_count_span.count(), 0);
+    }
+
+    #[test]
+    fn parallel_block_span_keeps_contiguous_execution_block_range_descriptor() {
+        let first_handle = ArenaHandle::new(11, 4);
+        let span = GbaMachineArm7tdmiParallelBlockSpan::new(first_handle, 5);
+
+        assert!(!span.is_empty());
+        assert_eq!(span.first_handle(), first_handle);
+        assert_eq!(span.count(), 5);
+    }
+
+    #[test]
     fn executable_effect_block_table_keeps_largest_static_runs_by_backend() {
         let mut table = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
 
@@ -1737,7 +1795,7 @@ mod tests {
             GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(2).unwrap(),
         );
 
-        assert_eq!(table.keys.len(), table.backend_handles.len());
+        assert_eq!(table.keys.len(), table.execution_block_handles.len());
         assert!(table.keys.is_empty());
         let stored_runs = table.static_runs(0x0800_0000, ArmExecutionMode::Thumb);
         assert_eq!(
@@ -1798,7 +1856,7 @@ mod tests {
             GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(2).unwrap(),
         );
         table.keys.clear();
-        table.backend_handles.clear();
+        table.execution_block_handles.clear();
 
         let stored_runs = table.static_runs(0x0800_0004, ArmExecutionMode::Thumb);
         assert_eq!(
@@ -1808,7 +1866,7 @@ mod tests {
         assert_eq!(stored_runs.register_tape(), GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(2));
         assert_eq!(
             table.static_runs(0x0800_0006, ArmExecutionMode::Thumb),
-            GbaMachineArm7tdmiExecutableEffectBlockBackend::default()
+            GbaMachineArm7tdmiExecutionBlock::default()
         );
     }
 
@@ -2051,7 +2109,7 @@ mod tests {
     }
 
     #[test]
-    fn executable_effect_block_table_recycles_backend_storage_on_clear() {
+    fn executable_effect_block_table_recycles_execution_block_storage_on_clear() {
         let mut table = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
 
         table.record_static_run(
@@ -2059,7 +2117,7 @@ mod tests {
             ArmExecutionMode::Thumb,
             GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(2).unwrap(),
         );
-        let backend_capacity = table.backend_arena.capacity();
+        let execution_block_capacity = table.execution_block_arena.capacity();
 
         table.clear();
         table.record_static_run(
@@ -2068,7 +2126,7 @@ mod tests {
             GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(3).unwrap(),
         );
 
-        assert_eq!(table.backend_arena.capacity(), backend_capacity);
+        assert_eq!(table.execution_block_arena.capacity(), execution_block_capacity);
         assert_eq!(
             table
                 .static_runs(0x0800_0000, ArmExecutionMode::Thumb)
@@ -2078,14 +2136,14 @@ mod tests {
     }
 
     #[test]
-    fn executable_effect_block_table_reserves_key_handle_and_backend_storage_together() {
+    fn executable_effect_block_table_reserves_key_handle_and_execution_block_storage_together() {
         let mut table = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
 
         table.reserve_static_run_capacity(4);
 
         assert!(table.keys.capacity() >= 4);
-        assert!(table.backend_handles.capacity() >= 4);
-        assert!(table.backend_arena.capacity() >= 5);
+        assert!(table.execution_block_handles.capacity() >= 4);
+        assert!(table.execution_block_arena.capacity() >= 5);
     }
 
     #[test]

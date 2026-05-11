@@ -34,8 +34,8 @@ use super::arm7tdmi_decode_cache::{
 };
 use super::arm7tdmi_effect_block::{
     GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT, GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT,
-    GbaMachineArm7tdmiActiveTailExecutableEffectBlockRuns, GbaMachineArm7tdmiExecutableEffectBlockBackend, GbaMachineArm7tdmiExecutableEffectBlockRun,
-    GbaMachineArm7tdmiExecutableEffectBlockTable, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport,
+    GbaMachineArm7tdmiActiveTailExecutableEffectBlockRuns, GbaMachineArm7tdmiExecutableEffectBlockRun, GbaMachineArm7tdmiExecutableEffectBlockTable,
+    GbaMachineArm7tdmiExecutionBlock, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport,
     GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload, GbaMachineArm7tdmiPreparedMemoryEffectPayload, GbaMachineArm7tdmiPreparedMemoryEntry,
     GbaMachineArm7tdmiPreparedMemoryEntryKind, GbaMachineArm7tdmiPreparedRegisterEffectOp, GbaMachineArm7tdmiPreparedRegisterEffectPayload,
     GbaMachineArm7tdmiPreparedRegisterEntryImport, GbaMachineArm7tdmiPreparedRegisterPayloadImport, GbaMachineArm7tdmiStaticPreparedEffectBlockTableArtifact,
@@ -2150,7 +2150,7 @@ impl GbaMachineArm7tdmiBlockStore {
         &self,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
-    ) -> GbaMachineArm7tdmiExecutableEffectBlockBackend {
+    ) -> GbaMachineArm7tdmiExecutionBlock {
         self.executable_effect_blocks
             .static_runs(instruction_address, execution_mode)
     }
@@ -3624,7 +3624,7 @@ impl GbaMachine {
         &self,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
-    ) -> GbaMachineArm7tdmiExecutableEffectBlockBackend {
+    ) -> GbaMachineArm7tdmiExecutionBlock {
         self.arm7tdmi_block_store
             .executable_effect_block_runs(instruction_address, execution_mode)
     }
