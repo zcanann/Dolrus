@@ -199,7 +199,8 @@ Effect execution pipeline note:
 - Console-specific lowering imports, guard evaluation, runtime-window leases, hardware timing, and effect backends belong in that console's machine crate.
 - Runtime crates may orchestrate analysis publication and imports, but should not become the permanent home for common effect IR, dependency records, or backend semantics.
 - GBA is currently the proving path: static analysis/publication starts in `runtime-gba-session`, common effect vocabulary lives in `emulation-common-effect-graph`, and executable prepared backends live in `emulation-gba-machine`.
-- The current GBA prepared backend homes are register blocks, direct memory, dense/bulk memory, block memory, and the next prepared block/tape executor. New prepared execution paths should go into named backend modules instead of back into the ARM7TDMI instruction execution monolith.
+- The current GBA prepared backend homes are register blocks, direct memory, dense/bulk memory, block memory, and the next durable `ExecutionBlock` executor. New prepared execution paths should go into named backend modules instead of back into the ARM7TDMI instruction execution monolith.
+- Parallel execution, when proven profitable and deterministic, should be described by compact handle spans such as `ParallelBlockSpan { first_handle, count }` over contiguous execution-block arena entries. Contiguity is only a descriptor/cache win; footprint and barrier proofs decide whether the span is parallel-safe.
 - Active-tail/direct-safe execution is transitional fallback. It should shrink as prepared-owned blocks replace it.
 - The intended pipeline shape is:
 
@@ -401,7 +402,7 @@ dolrus/
 |   |       |   |-- clocking/                                          # Master clock policy, frame/scanline cadence, CPU<->PPU<->APU stepping contracts.
 |   |       |   |-- boot/                                              # BIOS boot, skip-bios path, post-boot register initialization.
 |   |       |   |-- effect-execution/                                  # GBA prepared-block import, runtime guards, runtime-window leases, and prepared effect backend dispatch.
-|   |       |   |   |-- prepared-backends/                             # Register-block, direct-memory, dense/bulk-memory, block-memory, block-tape, and later SIMD/parallel executors.
+|   |       |   |   |-- prepared-backends/                             # ExecutionBlock, register-block, direct-memory, dense/bulk-memory, block-memory, block-tape, and later SIMD/parallel executors.
 |   |       |   |   |-- active-tail/                                  # Transitional direct-safe/register-only fallback execution until prepared-owned blocks replace it.
 |   |       |   |   `-- proof/                                        # Runtime-window, executable-region, and stale-generation proof integration for prepared entries.
 |   |       |   `-- model/                                             # AGB/AGS/Game Boy Player-style model flags and feature toggles.

@@ -26,6 +26,8 @@ pc/mode -> prepared block -> run a large summarized effect range -> commit exit
 
 Instruction-by-instruction execution, active-tail cursor execution, and transient direct-safe proof/probe paths should become fallback paths for unsupported, eventful, self-modifying, or not-yet-lowered code. The 10x path is larger prepared IR blocks, block-level runtime-window contracts, memory-region-specialized direct surfaces, and shared same-ROM lowered facts across machines. Host-side codegen can be considered later, but only after those IR and guard contracts are stable.
 
+The durable machine-side artifact should be an `ExecutionBlock`: a generational arena-backed prepared executable unit addressed through a handle. PC lookups remain fundamental because guest code can branch anywhere, but a hit should return an execution-block handle, not a request to rediscover a transient cursor span.
+
 ## Current Reality
 
 As of the latest recorded performance captures, prepared execution is no longer only a 1% curiosity, but the emulator is still not getting the runtime win the architecture is meant to deliver. The important remaining signals are still old-path instructions/frame, runtime quiet-window queries/frame, exact runtime boundaries/frame, and whether prepared entries execute real payloads instead of hidden interpreter work.
@@ -133,8 +135,8 @@ EffectEntryKey { entry_pc, mode, generation }
 
 Current high-value tasks, in order:
 
-1. Convert hot direct-safe memory spans into PC-keyed prepared-owned block/tape payloads.
-2. Give prepared blocks a runtime-window lease so quiet-window and exact-boundary work is a run-level cost.
+1. Convert hot direct-safe memory spans into PC-keyed prepared-owned `ExecutionBlock` payloads.
+2. Give execution blocks a runtime-window lease so quiet-window and exact-boundary work is a run-level cost.
 3. Cache direct-safe plan chains in prepared/block metadata rather than transient foreground successor state.
 4. Delete or demote equivalent active-tail foreground probes once a prepared-owned path handles the shape.
 5. Add a debug-friendly optimized emulation profile so debug usability is measured and improved directly.
@@ -182,7 +184,8 @@ Foreground ROM execution should converge on:
 ```text
 EffectEntryKey { entry_pc, mode, executable_region_generation }
   -> EffectEntryHandle
-  -> PreparedEffectBlock
+  -> ExecutionBlockHandle
+  -> ExecutionBlock
   -> RuntimeWindow
   -> EffectBackend
 ```
@@ -202,7 +205,9 @@ Prepared blocks must state:
 - runtime-window/cycle requirement.
 - stop reasons: event boundary, DMA, IRQ, low-power, PC load, stale proof, self-modifying write, unsupported side effect.
 
-ZII applies: a zero prepared-block handle returns a dummy no-op block. A dummy lookup is not a hit and must not be counted as success.
+ZII applies: a zero execution-block handle returns a dummy no-op block. A dummy lookup is not a hit and must not be counted as success.
+
+When analysis proves a group of related execution blocks, the machine may allocate them contiguously. Contiguity enables compact descriptors and cache-friendly scheduling, but it is not itself a correctness proof. Correctness comes from the effect footprints, generation checks, barrier records, runtime-window requirements, and commit contract.
 
 ## Backend Direction
 
@@ -213,8 +218,9 @@ Backend priority:
 1. `RegisterBlock`: compact straight-line register effects, static exit PC.
 2. `DirectMemoryBlock`: register effects plus direct-safe memory effects with cheap guards.
 3. `BulkMemoryBlock`: memcpy/fill/table-init/block-transfer when one fat op replaces many original instructions.
-4. `RuntimeBoundaryStop`: explicit stop/service point for DMA, IRQ, PPU/APU/timer/serial/low-power boundaries.
-5. `InterpreterFallback`: exact original behavior for unsupported or eventful blocks.
+4. `ParallelBlockSpan`: `first_handle + count` descriptor for contiguous execution blocks already proven independent by footprints/barriers.
+5. `RuntimeBoundaryStop`: explicit stop/service point for DMA, IRQ, PPU/APU/timer/serial/low-power boundaries.
+6. `InterpreterFallback`: exact original behavior for unsupported or eventful blocks.
 
 The legacy prepared direct-memory fallback still calls old cached/direct-safe helpers. The newer layout-aware direct-memory path and dense/block backends now live outside the ARM7TDMI execution monolith, and prepared direct-memory entries can carry compact register ops plus multiple direct memory ops. Payloads now mark when a memory op must use opcode semantics instead of the aggregate layout executor; this is the route for Thumb literal loads and other shapes where PC alignment, register offsets, or signed-load transforms matter. The useful direction remains whole prepared-owned runs with static exits, not one-off foreground probes.
 
@@ -282,7 +288,18 @@ Parallelizable effect blocks are a future executor mode, not a foreground shortc
 - the total byte/op count is large enough to beat thread-pool dispatch overhead.
 - result publication can be committed in deterministic ARM-visible order.
 
-The initial implementation should keep these regions serial while preserving the dependency metadata. Once serial correctness is boring, the same `PreparedEffectBlock` payload can choose between scalar, `memcpy`, SIMD, or thread-pool execution without changing the analysis contract.
+The compact machine descriptor for this should be:
+
+```text
+ParallelBlockSpan {
+  first_handle: ExecutionBlockHandle,
+  count: u16,
+}
+```
+
+It means the contiguous arena range `first_handle..first_handle + count` has already been proven parallel-safe. ZII makes handle iteration safe; it does not make the range semantically parallel. The span must carry or reference the generation, footprint, barrier, runtime-window, and deterministic-commit proof that made the range legal.
+
+The initial implementation should keep these regions serial while preserving the dependency metadata. Once serial correctness is boring, the same `ExecutionBlock` payload can choose between scalar, `memcpy`, SIMD, or thread-pool execution without changing the analysis contract.
 
 ## Planned GBA Cohorts
 
@@ -295,12 +312,12 @@ The next agent should start from `docs/architecture/plans/gba-performance-next-a
 Recommended next bundle:
 
 1. Find the hottest active-tail/direct-safe shapes that still execute as transient spans even though startup analysis can see them.
-2. Lower one such shape into a PC-keyed prepared-owned payload with a single run-step commit.
+2. Lower one such shape into a PC-keyed prepared-owned `ExecutionBlock` with a single run-step commit.
 3. Make that payload decline cheaply when its runtime-window/cycle budget cannot cover the run.
 4. Preserve the startup/refinement build plan as the next build-time lane, but do not treat startup parallelism as a gate before runtime execution-block work.
 5. Judge wins by reduced old-path instructions/runtime-boundary queries and simpler foreground control flow, not only prepared payload bytes or imported-row count.
 
-Prepared-owned runtime contracts, direct-memory composition, bulk/table-init/block-memory payloads, memcpy/SIMD selection, and host-parallel regions all remain useful, but they should converge on PC-keyed prepared entries and shared range-worker publication instead of growing as isolated foreground probes.
+Prepared-owned runtime contracts, direct-memory composition, bulk/table-init/block-memory payloads, memcpy/SIMD selection, and host-parallel regions all remain useful, but they should converge on PC-keyed execution-block handles and shared range-worker publication instead of growing as isolated foreground probes.
 
 Minimal acceptable first mutating serial bulk executor:
 

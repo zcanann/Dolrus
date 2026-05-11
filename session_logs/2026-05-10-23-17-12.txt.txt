@@ -1,0 +1,26 @@
+GBA execution-block handle/span doc checkpoint.
+
+Goal:
+- Clarify whether the cleaned README/plan docs need another tweak after discussing arena-backed execution blocks and compact parallel handle spans.
+- Make the concrete preprocessing artifact explicit without changing the larger architecture direction.
+
+Context:
+- The existing docs were aligned around prepared effect blocks, but still used broad terms like prepared block/tape.
+- The owner proposed a narrower parallel descriptor: a contiguous execution-block handle range `{ first_handle, count }` that analysis has proven safe to parallelize.
+- The important clarification is that `pc -> maybe prepared entry` is unavoidable, but a hit should return a durable prepared artifact instead of triggering foreground active-tail/direct-safe rediscovery.
+
+Changes:
+- Updated `docs/architecture/plans/gba-performance-next-architecture-wins.md` with an `ExecutionBlockArena` / prepared-entry lookup model.
+- Added `ParallelBlockSpan { first_handle, count }` as the narrow parallel descriptor for contiguous, footprint-proven execution-block ranges.
+- Reframed the next code target as a durable `ExecutionBlock` for hot direct-safe runs, followed by runtime-window lease support, then the `ParallelBlockSpan` descriptor.
+- Updated `docs/architecture/gba-effect-execution-architecture.md` so `ExecutionBlockHandle -> ExecutionBlock` is the target machine-side artifact after the prepared entry lookup.
+- Clarified that contiguous allocation is a descriptor/cache win, not a correctness proof; footprints, barriers, generation checks, runtime-window requirements, and deterministic commit prove safety.
+- Updated `README.md` to mention durable `ExecutionBlock` execution and compact `ParallelBlockSpan` descriptors.
+
+Notes:
+- This materially sharpens the docs, but does not overturn the plan. It gives the prepared-block idea a concrete handle/arena shape and makes parallelism a later backend over proven contiguous block ranges.
+- Doc-only change; no Rust verification required.
+
+Verification:
+- Searched the updated docs for `ExecutionBlock`, `ParallelBlockSpan`, and `first_handle`.
+- Reviewed diff stat.

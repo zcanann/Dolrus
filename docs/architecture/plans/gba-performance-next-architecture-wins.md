@@ -76,11 +76,40 @@ pc
 
 The block does not have to start heroic. The first win can be boring: a hot straight-line ROM block with register ops and direct-safe memory ops, a static exit PC, and a cheap decline path. What matters is that it is prepared-owned and entered as one executable block, not rediscovered through transient direct-safe span machinery.
 
+## Execution Block Handle Model
+
+The concrete storage shape should move toward a durable execution-block arena:
+
+```text
+ExecutionBlockArena
+  handle -> prepared executable artifact
+
+Prepared entry table
+  {pc, mode, generation} -> ExecutionBlockHandle
+```
+
+The PC lookup is unavoidable because guest code can branch anywhere. The win is that a hit returns a durable prepared artifact that can retire a useful range instead of rebuilding active-tail/direct-safe candidates in the foreground.
+
+When analysis proves a group, allocate its execution blocks contiguously where practical. Contiguity is a cache and descriptor win, not the proof itself. The proof still comes from the effect graph: same generation, known footprints, no barriers, compatible runtime-window contract, and deterministic commit behavior.
+
+Parallel work should use a narrow descriptor:
+
+```text
+ParallelBlockSpan {
+  first_handle: ExecutionBlockHandle,
+  count: u16,
+}
+```
+
+This means "the contiguous execution blocks `first_handle..first_handle + count` were proven safe to execute in parallel." It does not mean any arbitrary adjacent handles are safe. ZII makes handle iteration safe; dependency proofs make execution correct.
+
+Most execution blocks will still run serially. That is fine. A serial `ExecutionBlock` still removes foreground proof/probe/cursor churn. `ParallelBlockSpan` is the later backend for the subset of hot, fat, independent blocks where worker dispatch is profitable.
+
 ## Next Code Targets
 
-### 1. Prepared Direct-Safe Block Tape
+### 1. Durable ExecutionBlock For Direct-Safe Runs
 
-Build a PC-keyed prepared-owned tape for hot active-tail/direct-safe spans.
+Build a PC-keyed prepared-owned `ExecutionBlock` for hot active-tail/direct-safe runs.
 
 Required properties:
 
@@ -89,12 +118,13 @@ Required properties:
 - Execute multiple ops from one prepared entry without `GbaMachineArm7tdmiActiveTailExecutableSpanCandidate` per-op proof/preprove churn.
 - Advance the guest PC and active cursor once for the executed prefix.
 - Decline cheaply on stale generation, insufficient runtime window for the first op, pending DMA, unsupported side effect, or bad direct surface.
+- Return through a ZII handle: zero/default execution-block handle resolves to a dummy no-op/not-a-hit block.
 
 Success is old-path/direct-safe profile share falling, not just a new counter.
 
-### 2. Runtime Window Lease For Prepared Blocks
+### 2. Runtime Window Lease For ExecutionBlocks
 
-Prepared entries should ask once for the cycles they intend to retire.
+Execution blocks should ask once for the cycles they intend to retire.
 
 Required properties:
 
@@ -106,7 +136,21 @@ Required properties:
 
 Success is runtime quiet queries/frame and exact-boundary service falling together.
 
-### 3. Debug-Friendly Perf Profile
+### 3. ParallelBlockSpan Descriptor
+
+Add the narrow parallel descriptor only after `ExecutionBlock` exists.
+
+Required properties:
+
+- `ParallelBlockSpan { first_handle, count }` describes a contiguous proven range in the execution-block arena.
+- The span is emitted only when footprints prove read/write independence and no ordering barriers.
+- The foreground machine owns time, runtime-window lease, worker dispatch, join, deterministic commit, and final PC.
+- The initial executor may run spans serially while preserving the same descriptor and proof.
+- Worker dispatch is used only when the span is large enough to beat scheduling overhead.
+
+Success is not "parallel exists." Success is that the same block arena can support serial, memcpy/SIMD, and parallel backends without returning to active-tail discovery.
+
+### 4. Debug-Friendly Perf Profile
 
 Add or tighten a dev profile that keeps the hot emulation crates optimized while retaining debug info.
 
@@ -119,9 +163,9 @@ Required properties:
 
 Success is owner-visible debug speed improving without losing the ability to diagnose behavior.
 
-### 4. Delete Or Demote Old Foreground Paths
+### 5. Delete Or Demote Old Foreground Paths
 
-After a prepared block tape owns a hot shape, remove the equivalent foreground probe path or demote it to fallback-only.
+After an `ExecutionBlock` owns a hot shape, remove the equivalent foreground probe path or demote it to fallback-only.
 
 Required properties:
 
