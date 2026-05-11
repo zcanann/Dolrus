@@ -1,8 +1,10 @@
 # GBA Effect Block Parallel Build Plan
 
-Status: active CPU preparation plan.
+Status: paused supporting CPU preparation plan.
 
 Purpose: make executable ARM7TDMI effect-block construction scale like Squalr's scanner pipeline: large immutable regions are split into independent work ranges, workers produce compact local results, and the foreground emulator only consumes deterministic published tables.
+
+Current priority note: this is not the active runtime-speed lane. The latest profile says foreground active-tail/direct-safe execution shape is the limiting problem. Resume this build pipeline after prepared-owned foreground block execution starts reducing old-path instructions and runtime-window tax, or when a foreground block executor needs range-worker publication to feed it.
 
 ## Squalr Lessons To Steal
 
@@ -34,7 +36,7 @@ Already done enough:
 - Prepared register payload execution is transactional: prove cycle/static-exit first, commit state only after the run fits.
 - The foreground path has meaningful KPIs for prepared share, prepared payload bytes, old-path instructions, runtime quiet queries, exact runtime boundaries, and fallback reasons.
 
-Still not done:
+Still not done, but not the immediate 10x blocker:
 
 - Startup and refinement analysis only parallelize the broad ARM-vs-Thumb lanes.
 - Block lowering/import construction is still mostly serial after summary build.
@@ -140,7 +142,16 @@ Readers should see no bundle, an old bundle, or a new bundle. Foreground executi
 
 Done when same-ROM multi-GBA sessions reuse one published analysis/import set.
 
-## Priority Order
+## Resume Criteria
+
+Resume this plan only when at least one is true:
+
+- A prepared block/tape executor exists and needs many more PC-keyed entries.
+- Same-ROM multi-GBA startup is again the dominant owner-visible cost.
+- Foreground profiles show prepared blocks are working and build/publication throughput is now limiting coverage.
+- Worker-local output will directly replace a serial import path, not create another foreground probe.
+
+## Priority Order When Resumed
 
 1. Build the range-partition model for startup analysis.
 2. Move ARM/Thumb fact collection from two broad lanes to many range jobs.

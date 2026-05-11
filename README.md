@@ -47,11 +47,11 @@ This could include custom front ends, or exposing Dolrus to an AI agent to autom
 ### Stable in Unstable Conditions
 Dolrus aims to be stable even in unexpected situations. Rogue game code, graphics commands, etc. that often crash Dolphin are expected to be handled gracefully and safely. Rust can be both fast and safe, and we aim to prove it, even while emulating a console.
 
-Interpreter-only instead of JIT may be viable today simply due to PCs being faster, and Rust having zero-cost abstractions. Given that CPUs are at least 40x faster today on most devices, an interpreter may suffice in all cases, avoiding the pitfalls of JITing brittle assembly that can crash the entire emulator.
+The CPU performance target is not interpreter-only execution. Instruction-by-instruction emulation is the correctness fallback for unsupported, eventful, self-modifying, or not-yet-lowered code. The fast path should preprocess analyzed guest code into executable effect blocks that retire much larger ARM/Thumb or PowerPC ranges per foreground decision.
 
-If we profile our interpreter once it is mature and discover that it cannot overcome throughput obstacles, then we can start thinking about doing JIT. Even then, we would prefer something like Cranelift to avoid JIT to native ASM that is brittle and can bring down the entire emulator, especially if memory glitches are used in the game to create instability. We should be able to gracefully emulate instability.
+For GBA, the near-term proving path is prepared ARM7TDMI effect blocks: immutable ROM analysis, shared effect IR and dependency records, console-specific lowering, runtime-window leases, and prepared backends that can choose scalar op tapes, direct memory, memcpy/fill/table-init, SIMD-shaped dense work, inlined equivalents, or eventually parallel regions when barriers prove that ordering is deterministic.
 
-However, avoiding this altogether would substantially cut down on code complexity, cache coherence, a major source of emulation bugs, etc.
+Host-side codegen/JIT may still become a backend later, preferably through a safer framework such as Cranelift if needed. It is not the architecture bet by itself. The architecture bet is doing less foreground work per guest instruction while keeping instability contained and recoverable.
 
 ## Building
 
@@ -195,10 +195,12 @@ Operational note:
 
 Effect execution pipeline note:
 - Shared analysis, IR, optimization, and executor contract concepts belong in `emulation-common-effect-graph`.
-- Console-specific lowering imports, guard evaluation, hardware timing, and effect backends belong in that console's machine crate.
-- Runtime crates may orchestrate analysis publication and imports, but should not become the permanent home for common effect IR or backend semantics.
+- Preprocessing should happen before foreground execution when possible: analyze immutable executable regions, publish shared summaries, lower hot ranges into prepared entries, and let the machine consume those entries by `{pc, mode, generation}`.
+- Console-specific lowering imports, guard evaluation, runtime-window leases, hardware timing, and effect backends belong in that console's machine crate.
+- Runtime crates may orchestrate analysis publication and imports, but should not become the permanent home for common effect IR, dependency records, or backend semantics.
 - GBA is currently the proving path: static analysis/publication starts in `runtime-gba-session`, common effect vocabulary lives in `emulation-common-effect-graph`, and executable prepared backends live in `emulation-gba-machine`.
-- The current GBA prepared backend homes are direct memory, dense/bulk memory, and block memory. New prepared execution paths should go into named backend modules instead of back into the ARM7TDMI instruction execution monolith.
+- The current GBA prepared backend homes are register blocks, direct memory, dense/bulk memory, block memory, and the next prepared block/tape executor. New prepared execution paths should go into named backend modules instead of back into the ARM7TDMI instruction execution monolith.
+- Active-tail/direct-safe execution is transitional fallback. It should shrink as prepared-owned blocks replace it.
 - The intended pipeline shape is:
 
 ```text
@@ -206,8 +208,9 @@ decoded instruction facts
   -> shared effect analysis
   -> shared effect IR and dependency records
   -> shared optimization/classification contracts
-  -> console-specific lowering/import
-  -> console-specific prepared effect backend
+  -> shared immutable publication / machine import
+  -> console-specific lowering, guards, and runtime-window lease
+  -> console-specific prepared effect backend or fallback
   -> committed registers, memory, cycles, and guest PC
 ```
 
@@ -246,10 +249,10 @@ dolrus/
 |   |   |   |-- [CRATE] emulation-common-serialization/                # Prost-facing helpers for core/device state, version tags, migration glue.
 |   |   |   |-- [CRATE] emulation-common-loader/                       # Shared boot image / metadata abstractions, not console-specific parsing.
 |   |   |   |-- [CRATE] emulation-common-disc/                         # Shared disc optical media containers, blob formats, partition/block readers, and common filesystem views.
-|   |   |   |-- [CRATE] emulation-common-effect-graph/                 # Shared effect execution pipeline: analysis, IR, optimization, dependency records, and executor contracts.
-|   |   |   |   |-- analysis/                                          # Instruction facts to effect blocks and audit summaries.
+|   |   |   |-- [CRATE] emulation-common-effect-graph/                 # Shared effect execution pipeline: analysis, IR, optimization, dependency records, publication contracts, and executor contracts.
+|   |   |   |   |-- analysis/                                          # Instruction facts to effect blocks, routine summaries, audit summaries, and non-preparable range summaries.
 |   |   |   |   |-- ir/                                                # Effect instructions, regions, snapshots, dependencies, summaries, and handles.
-|   |   |   |   |-- optimization/                                      # Shared effect classification and bulk/dense memory planning.
+|   |   |   |   |-- optimization/                                      # Shared effect classification, inlining, footprint composition, bulk/dense memory planning, and parallel-candidate planning.
 |   |   |   |   `-- contracts/                                         # Console-neutral executor contracts consumed by machine-specific backends.
 |   |   |   |-- emulation-common-peripherals/                          # Generic abstraction of peripherals for standardized use in higher layers.
 |   |   |   |   |-- [CRATE] emulation-peripherals-traits/              # Shared traits for device attachment, detachment, power states, and hot-swap events.
@@ -397,10 +400,10 @@ dolrus/
 |   |       |-- [CRATE] emulation-gba-machine/                         # Top-level lifecycle, reset modes, boot sequencing, scheduler ownership.
 |   |       |   |-- clocking/                                          # Master clock policy, frame/scanline cadence, CPU<->PPU<->APU stepping contracts.
 |   |       |   |-- boot/                                              # BIOS boot, skip-bios path, post-boot register initialization.
-|   |       |   |-- effect-execution/                                  # GBA lowering/import, runtime guards, and prepared effect backend dispatch.
-|   |       |   |   |-- prepared-backends/                             # Direct-memory, dense/bulk-memory, block-memory, and future register-block executors.
+|   |       |   |-- effect-execution/                                  # GBA prepared-block import, runtime guards, runtime-window leases, and prepared effect backend dispatch.
+|   |       |   |   |-- prepared-backends/                             # Register-block, direct-memory, dense/bulk-memory, block-memory, block-tape, and later SIMD/parallel executors.
 |   |       |   |   |-- active-tail/                                  # Transitional direct-safe/register-only fallback execution until prepared-owned blocks replace it.
-|   |       |   |   `-- proof/                                        # Runtime-window and executable-region proof integration for prepared entries.
+|   |       |   |   `-- proof/                                        # Runtime-window, executable-region, and stale-generation proof integration for prepared entries.
 |   |       |   `-- model/                                             # AGB/AGS/Game Boy Player-style model flags and feature toggles.
 |   |       |-- [CRATE] emulation-gba-memory/                          # Bus composition (via common-bus/), address mapping, MMIO routing/dispatch, memory snapshots/introspection.
 |   |       |   |-- bios/                                              # 

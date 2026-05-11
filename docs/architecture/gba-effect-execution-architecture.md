@@ -2,7 +2,7 @@
 
 Status: durable architecture handoff.
 
-This document is the starting point for agents working on GBA CPU performance. Read it with `README.md`, `docs/architecture/dependency-rules.md`, and the two newest session logs. The active checkpoint log remains `docs/architecture/plans/gba-performance-next-architecture-wins.md`.
+This document is the starting point for agents working on GBA CPU performance. Read it with `README.md`, `docs/architecture/dependency-rules.md`, and the two newest session logs. The active execution plan is `docs/architecture/plans/gba-performance-next-architecture-wins.md`.
 
 ## Goal
 
@@ -54,7 +54,7 @@ Original interpretation:
 - Most old-path work is register-only and direct-safe active-tail execution.
 - Prepared block payload exists, but the backend is still too old-shaped to pay off.
 
-Since that capture, the repo has moved structurally and has also raised prepared coverage with real prepared register, direct-memory, block-memory, and bulk-memory payloads. Cached prepared interpreter fallbacks and diagnostic-only foreground prepared side paths have been removed. Startup/refinement construction still needs the partitioned, worker-local, deterministic-merge pipeline in `docs/architecture/plans/gba-effect-block-parallel-build-plan.md`, but the latest runtime profile shifts the immediate priority back to foreground execution shape. Boot time is good enough for now; the hot loop still spends too much time proving, probing, preparing, and consuming active-tail/direct-safe cursor state one op at a time.
+Since that capture, the repo has moved structurally and has also raised prepared coverage with real prepared register, direct-memory, block-memory, and bulk-memory payloads. Cached prepared interpreter fallbacks and diagnostic-only foreground prepared side paths have been removed. Startup/refinement construction still has a partitioned worker-pipeline plan in `docs/architecture/plans/gba-effect-block-parallel-build-plan.md`, but the latest runtime profile shifts the immediate priority back to foreground execution shape. Boot time is good enough for now; the hot loop still spends too much time proving, probing, preparing, and consuming active-tail/direct-safe cursor state one op at a time.
 
 The serial prepared-effect pipeline established this shape:
 
@@ -133,11 +133,11 @@ EffectEntryKey { entry_pc, mode, generation }
 
 Current high-value tasks, in order:
 
-1. Convert hot direct-safe memory spans into prepared-owned direct-memory/block-memory payloads.
-2. Give prepared/direct-safe runs a runtime-window contract so quiet-window and exact-boundary work is a run-level cost.
+1. Convert hot direct-safe memory spans into PC-keyed prepared-owned block/tape payloads.
+2. Give prepared blocks a runtime-window lease so quiet-window and exact-boundary work is a run-level cost.
 3. Cache direct-safe plan chains in prepared/block metadata rather than transient foreground successor state.
-4. Make active-tail choose one strongest metadata-backed executable candidate instead of sequentially probing several accelerators.
-5. Broaden prepared block-memory entries for hot Thumb/ARM block-transfer shapes that can retire a transfer and advance once.
+4. Delete or demote equivalent active-tail foreground probes once a prepared-owned path handles the shape.
+5. Add a debug-friendly optimized emulation profile so debug usability is measured and improved directly.
 
 The important invariant is "fewer foreground questions per retired guest instruction." A counter-only or import-only change is not enough unless it removes old-path instructions or runtime-boundary work.
 

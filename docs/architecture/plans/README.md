@@ -1,27 +1,24 @@
 # Architecture Plans
 
-This directory is for living plans, performance logs, migration checklists, and phase-driven task documents. These files are allowed to change frequently as measurements and priorities change.
+This directory is for living plans only. Session history and finished checkpoints belong in `session_logs/`; durable rules belong one directory up in `docs/architecture/`.
 
-Durable rules and target architecture belong one directory up in `docs/architecture/`.
+## Active CPU Performance Plan
 
-## Active Performance And Execution Plans
+- `gba-performance-next-architecture-wins.md`: the current GBA 10x plan. Start here for CPU speed work.
 
-- `gba-performance-next-architecture-wins.md`: current GBA performance plan, measurement rules, and checkpoint log.
-- `gba-effect-block-parallel-build-plan.md`: current Squalr-inspired plan for parallel prepared effect-block construction.
+## Supporting CPU Notes
 
-## Supporting Or Paused CPU Plans
+- `gba-effect-block-parallel-build-plan.md`: paused/supporting build-pipeline plan. Resume after foreground prepared-block execution shape starts moving runtime KPIs.
+- `arm7tdmi-execution-model-plan.md`: retired substrate note. The decode/block foundation mostly exists; do not treat it as an active ladder.
+- `arm7tdmi-block-prefix-metadata-plan.md`: retired metadata note. Prefix metadata only matters if it feeds prepared block construction.
+- `gba-runtime-chunk-scheduler-plan.md`: parked runtime-window note. Resume only as a prepared-block window contract, not as scheduler micro-polish.
 
-- `arm7tdmi-execution-model-plan.md`: supporting decoded/block storage plan. Keep it as substrate for prepared effect blocks, not as the primary performance bet.
-- `gba-runtime-chunk-scheduler-plan.md`: supporting runtime-window scheduler plan. Resume after prepared blocks cover enough foreground work for runtime-window tax to be the limiting cost.
-- `arm7tdmi-block-prefix-metadata-plan.md`: paused legacy metadata plan. Do not resume unless it directly feeds prepared effect-block construction or a non-preparable range summary.
+## Other Plans
 
-## GBA Bring-Up And Rendering Plans
-
-- `gba-porting-order.md`: default GBA porting sequence.
+- `gba-porting-order.md`: default GBA bring-up sequence.
 - `gba-ppu-renderer-plan.md`: PPU renderer plan.
 - `gba-ppu-scaleout-plan.md`: PPU publication/scale-out plan.
-
-## Desktop Plans
-
 - `app-desktop-performance-execution-plan.md`: desktop render performance execution plan.
 - `app-desktop-shell-migration-plan.md`: desktop shell migration plan.
+
+When plans conflict, prefer owner-visible capability and measured runtime movement over checklist completion.

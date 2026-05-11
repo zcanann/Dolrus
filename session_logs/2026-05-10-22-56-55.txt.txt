@@ -1,0 +1,38 @@
+GBA performance plan cleanup checkpoint.
+
+Goal:
+- Clean stale and finished CPU-performance plan material so the active docs point at real 10x work instead of continuing metadata/counter lanes.
+- Respond to the latest profile by making foreground active-tail/direct-safe execution shape the explicit problem.
+
+Context:
+- Read `README.md`, `docs/architecture/dependency-rules.md`, and the latest two session logs:
+  - `session_logs/2026-05-10-22-20-00.txt.txt`
+  - `session_logs/2026-05-10-22-06-12.txt.txt`
+- The latest owner profile shows the runtime still dominated by `execute_runtime_safe_active_block_tail_loop`, `execute_active_tail_effect_block_run`, `execute_direct_safe_cursor_span_run`, and per-op direct-safe span step/proof/cursor helpers.
+- The previous direct-memory import work improved prepared ownership, but did not move normalized old-path or quiet-window KPIs enough to call it a runtime win.
+
+Changes:
+- Updated `README.md` architecture text so it no longer frames interpreter-only execution as the CPU performance bet.
+- Clarified in `README.md` that preprocessing immutable executable regions into prepared effect blocks is the fast path, while instruction-by-instruction emulation is fallback.
+- Aligned the README effect pipeline and workspace tree with shared effect IR/publication, runtime-window leases, prepared block/tape execution, and active-tail as transitional fallback.
+- Replaced `docs/architecture/plans/gba-performance-next-architecture-wins.md` with a shorter active CPU performance plan.
+- Made the active 10x direction explicit:
+  - PC-keyed prepared block/tape execution.
+  - One runtime-window lease per prepared block or profitable prefix.
+  - Debug-friendly optimized emulation profile with symbols.
+  - Delete or demote equivalent active-tail foreground probes after a prepared-owned path handles the shape.
+- Marked retired/parked supporting CPU plans:
+  - `arm7tdmi-execution-model-plan.md` is now a retired substrate note.
+  - `arm7tdmi-block-prefix-metadata-plan.md` is now retired unless metadata feeds prepared block construction.
+  - `gba-runtime-chunk-scheduler-plan.md` is now parked until it becomes a prepared-block runtime-window contract.
+  - `gba-effect-block-parallel-build-plan.md` is now paused/supporting rather than the immediate runtime-speed lane.
+- Updated `docs/architecture/plans/README.md` so agents start from the cleaned active CPU plan.
+- Updated `docs/architecture/gba-effect-execution-architecture.md` to point at the active execution plan and align the high-value task list with prepared block/tape execution and debug-speed work.
+
+Notes:
+- This was doc-only. No Rust verification was required.
+- The next implementation target should not broaden more tiny prepared rows. Build the first prepared-owned direct-safe block tape or the runtime-window lease contract that lets prepared blocks retire larger guest ranges per foreground decision.
+
+Verification:
+- Reviewed plan cross-links with `rg` for stale active-plan phrasing.
+- Reviewed git diff/stat.
