@@ -1,0 +1,26 @@
+GBA prepared-source execution-block handle carry checkpoint.
+
+Goal:
+- Continue the execution-block-handle path by carrying the durable handle through prepared static instruction-source selection and the prepared runtime-window attempt.
+
+Context:
+- Built directly on `ae7b84fb Expose GBA execution block handles for static runs`.
+- The prepared static source enum still carried only `{ pc, mode, op_count, exit_pc }`, which meant the step loop immediately lost the durable execution-block handle after lookup.
+
+Changes:
+- Added `execution_block_handle: ArenaHandle` to prepared static register and prepared static block-memory instruction-source variants.
+- Filled the handle during prepared static source lookup using `execution_block_handle_for_execution_address`.
+- Threaded the handle through the prepared static runtime-window attempt tuple.
+- Updated prepared-source tests:
+  - register prepared entries now assert a non-dummy execution-block handle.
+  - block-memory prepared entries currently assert a dummy handle, documenting that block-memory is not yet represented in `ExecutionBlock`.
+
+Notes:
+- This still does not execute by handle directly. It is the next bridge: the foreground decision now carries the durable artifact identity through the runtime-window proof loop.
+- The important gap exposed by this slice is block-memory/dense-memory representation in `ExecutionBlock`. Today those prepared entries are executable, but their durable handle is dummy because the execution-block arena only stores register-tape/direct-memory-plan run facts.
+- Next useful step: extend `ExecutionBlock` so prepared block-memory/dense/bulk entries have a durable block handle too, then make the prepared backend accept a handle-backed run contract.
+
+Verification:
+- `cargo fmt --all --check`
+- `cargo test -p emulation-gba-machine prepared_effect_block_source -- --nocapture`
+- `cargo test --workspace`

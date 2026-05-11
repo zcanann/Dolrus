@@ -118,6 +118,7 @@ fn prepared_static_instruction_execution_source_for_address_and_mode(
         return Some(GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry {
             instruction_address,
             execution_mode,
+            execution_block_handle: machine.execution_block_handle_for_execution_address(instruction_address, execution_mode),
             memory_entry_kind: prepared_memory_entry.kind(),
             remaining_op_count: prepared_block_memory_op_count,
             static_exit_program_counter,
@@ -136,6 +137,7 @@ fn prepared_static_instruction_execution_source_for_address_and_mode(
         return Some(GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry {
             instruction_address,
             execution_mode,
+            execution_block_handle: machine.execution_block_handle_for_execution_address(instruction_address, execution_mode),
             remaining_op_count: prepared_entry_op_count,
             static_exit_program_counter,
         });

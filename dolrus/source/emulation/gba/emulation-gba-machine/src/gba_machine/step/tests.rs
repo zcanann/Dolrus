@@ -1,3 +1,4 @@
+use common_types::ArenaHandle;
 use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
 use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode};
 use emulation_common_effect_graph::{
@@ -75,6 +76,7 @@ fn prepared_effect_block_source_is_selected_by_current_pc() {
     let GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry {
         instruction_address,
         execution_mode,
+        execution_block_handle,
         remaining_op_count,
         static_exit_program_counter,
     } = instruction_source
@@ -83,6 +85,7 @@ fn prepared_effect_block_source_is_selected_by_current_pc() {
     };
     assert_eq!(instruction_address, ENTRY_ADDRESS);
     assert_eq!(execution_mode, ArmExecutionMode::Thumb);
+    assert!(!execution_block_handle.is_dummy());
     assert_eq!(remaining_op_count, 2);
     assert_eq!(static_exit_program_counter, ENTRY_ADDRESS + 8);
     let counters = machine.arm7tdmi_performance_counters();
@@ -118,6 +121,7 @@ fn prepared_effect_block_source_prefers_memory_entry_over_register_entry_at_same
     let GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry {
         instruction_address,
         execution_mode,
+        execution_block_handle,
         memory_entry_kind,
         remaining_op_count,
         static_exit_program_counter,
@@ -127,6 +131,7 @@ fn prepared_effect_block_source_prefers_memory_entry_over_register_entry_at_same
     };
     assert_eq!(instruction_address, ENTRY_ADDRESS);
     assert_eq!(execution_mode, ArmExecutionMode::Thumb);
+    assert!(execution_block_handle.is_dummy());
     assert_eq!(memory_entry_kind, GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory);
     assert_eq!(remaining_op_count, 2);
     assert_eq!(static_exit_program_counter, ENTRY_ADDRESS + 8);
@@ -195,6 +200,7 @@ fn prepared_static_min_cycle_budget_uses_learned_success_floor() {
     let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry {
         instruction_address: ENTRY_ADDRESS,
         execution_mode: ArmExecutionMode::Thumb,
+        execution_block_handle: ArenaHandle::dummy(),
         remaining_op_count: 3,
         static_exit_program_counter: ENTRY_ADDRESS + 10,
     };
@@ -234,6 +240,7 @@ fn prepared_effect_block_source_executes_and_advances_pc() {
     let GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry {
         instruction_address,
         execution_mode,
+        execution_block_handle: _,
         remaining_op_count,
         static_exit_program_counter,
     } = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap()
@@ -294,6 +301,7 @@ fn prepared_register_payload_executes_single_thumb_address_operation() {
     let GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry {
         instruction_address,
         execution_mode,
+        execution_block_handle: _,
         remaining_op_count,
         static_exit_program_counter,
     } = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap()
@@ -890,6 +898,7 @@ fn prepared_block_memory_entry_source_executes_and_advances_pc() {
     let GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry {
         instruction_address,
         execution_mode,
+        execution_block_handle: _,
         memory_entry_kind,
         remaining_op_count,
         static_exit_program_counter,
