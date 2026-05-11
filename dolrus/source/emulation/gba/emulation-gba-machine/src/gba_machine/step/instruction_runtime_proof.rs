@@ -105,7 +105,14 @@ fn prepared_static_instruction_execution_source_for_address_and_mode(
         return None;
     }
 
-    let prepared_memory_entry = machine.prepared_memory_entry_for_execution_address(instruction_address, execution_mode);
+    let execution_block_handle = machine.execution_block_handle_for_execution_address(instruction_address, execution_mode);
+    let execution_block = machine.execution_block_for_execution_block_handle(execution_block_handle);
+    let execution_block_prepared_memory_entry = execution_block.prepared_memory_entry();
+    let prepared_memory_entry = if execution_block_prepared_memory_entry.op_count() != 0 {
+        execution_block_prepared_memory_entry
+    } else {
+        machine.prepared_memory_entry_for_execution_address(instruction_address, execution_mode)
+    };
     let prepared_block_memory_op_count = prepared_memory_entry.op_count();
     if prepared_block_memory_op_count != 0 {
         if record_lookup {
@@ -118,7 +125,7 @@ fn prepared_static_instruction_execution_source_for_address_and_mode(
         return Some(GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry {
             instruction_address,
             execution_mode,
-            execution_block_handle: machine.execution_block_handle_for_execution_address(instruction_address, execution_mode),
+            execution_block_handle,
             memory_entry_kind: prepared_memory_entry.kind(),
             remaining_op_count: prepared_block_memory_op_count,
             static_exit_program_counter,
@@ -137,7 +144,7 @@ fn prepared_static_instruction_execution_source_for_address_and_mode(
         return Some(GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry {
             instruction_address,
             execution_mode,
-            execution_block_handle: machine.execution_block_handle_for_execution_address(instruction_address, execution_mode),
+            execution_block_handle,
             remaining_op_count: prepared_entry_op_count,
             static_exit_program_counter,
         });

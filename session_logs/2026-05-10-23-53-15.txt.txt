@@ -1,0 +1,27 @@
+GBA prepared memory execution-block handle checkpoint.
+
+Goal:
+- Continue converting prepared ARM7TDMI artifacts into durable execution blocks by giving prepared block-memory entries a real execution-block handle.
+
+Context:
+- Built on `3c397d67 Carry GBA execution block handles through prepared sources`.
+- Prepared register entries already produced non-dummy execution-block handles, but prepared block-memory entries still carried a dummy handle because `ExecutionBlock` only stored register/direct-memory run facts.
+
+Changes:
+- Added `prepared_memory_entry` to `GbaMachineArm7tdmiExecutionBlock`.
+- Refactored static ROM page-slot execution-block allocation so register/direct runs and prepared memory entries share the same durable handle.
+- Recorded prepared memory entries into the execution-block arena when static prepared memory entries are imported/selected.
+- Updated prepared-source lookup to prefer the memory entry carried by the execution block handle, falling back to the old prepared-memory page lookup only when the block has no memory entry.
+- Updated tests so prepared block-memory source selection now expects a non-dummy execution-block handle.
+- Added a table-level test proving static prepared memory entries expose a handle whose execution block carries the memory entry kind/op count.
+
+Notes:
+- This still does not execute the prepared backend from an `ExecutionBlockHandle`-native contract. It makes that possible without another lookup/rebuild step.
+- The current durable execution block now covers register tape, direct-memory run facts, and prepared memory entry identity. Payloads still live in their existing prepared payload arenas/pages.
+- Next useful step: introduce a small handle-backed prepared static run contract so `execute_prepared_static_*_effect_block_entry_run` can take the durable execution-block identity instead of raw `{pc, mode, op_count}` pieces.
+
+Verification:
+- `cargo fmt --all --check`
+- `cargo test -p emulation-gba-machine static_rom_prepared_memory_entries_expose_execution_block_handles -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_effect_block_source_prefers_memory_entry_over_register_entry_at_same_pc -- --nocapture`
+- `cargo test --workspace`

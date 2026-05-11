@@ -606,6 +606,7 @@ impl GbaMachineArm7tdmiActiveTailExecutableEffectBlockRuns {
 pub(super) struct GbaMachineArm7tdmiExecutionBlock {
     direct_memory_plan_op_count: u16,
     register_tape_op_count: u16,
+    prepared_memory_entry: GbaMachineArm7tdmiPreparedMemoryEntry,
 }
 
 impl GbaMachineArm7tdmiExecutionBlock {
@@ -614,10 +615,12 @@ impl GbaMachineArm7tdmiExecutionBlock {
             GbaMachineArm7tdmiExecutableEffectBlockKind::DirectMemoryPlan => Self {
                 direct_memory_plan_op_count: run.op_count(),
                 register_tape_op_count: 0,
+                prepared_memory_entry: GbaMachineArm7tdmiPreparedMemoryEntry { packed: 0 },
             },
             GbaMachineArm7tdmiExecutableEffectBlockKind::RegisterTape => Self {
                 direct_memory_plan_op_count: 0,
                 register_tape_op_count: run.op_count(),
+                prepared_memory_entry: GbaMachineArm7tdmiPreparedMemoryEntry { packed: 0 },
             },
         }
     }
@@ -628,6 +631,10 @@ impl GbaMachineArm7tdmiExecutionBlock {
 
     pub(super) const fn register_tape(self) -> Option<GbaMachineArm7tdmiExecutableEffectBlockRun> {
         GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(self.register_tape_op_count)
+    }
+
+    pub(super) const fn prepared_memory_entry(self) -> GbaMachineArm7tdmiPreparedMemoryEntry {
+        self.prepared_memory_entry
     }
 
     fn record_run(
@@ -642,6 +649,13 @@ impl GbaMachineArm7tdmiExecutionBlock {
                 self.register_tape_op_count = self.register_tape_op_count.max(run.op_count());
             }
         }
+    }
+
+    fn record_prepared_memory_entry(
+        &mut self,
+        prepared_memory_entry: GbaMachineArm7tdmiPreparedMemoryEntry,
+    ) {
+        self.prepared_memory_entry = prepared_memory_entry;
     }
 }
 
@@ -1430,6 +1444,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         }
         let page = pages[page_index].get_or_insert_with(|| Box::new([0; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]));
         page[slot_index] = selected_entry.packed();
+        self.record_static_prepared_memory_execution_block_entry(instruction_address, execution_mode, selected_entry);
         if selected_entry == incoming_entry {
             self.record_static_prepared_memory_effect_payload(
                 instruction_address,
@@ -1596,9 +1611,37 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         execution_mode: ArmExecutionMode,
         run: GbaMachineArm7tdmiExecutableEffectBlockRun,
     ) {
-        let Some((page_index, slot_index)) = prepared_register_entry_page_slot(instruction_address, execution_mode) else {
+        let Some(execution_block_handle) = self.static_run_page_execution_block_handle_for_recording(instruction_address, execution_mode) else {
             return;
         };
+        self.execution_block_arena
+            .get_mut(execution_block_handle)
+            .record_run(run);
+    }
+
+    fn record_static_prepared_memory_execution_block_entry(
+        &mut self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        prepared_memory_entry: GbaMachineArm7tdmiPreparedMemoryEntry,
+    ) {
+        if prepared_memory_entry.op_count() == 0 {
+            return;
+        }
+        let Some(execution_block_handle) = self.static_run_page_execution_block_handle_for_recording(instruction_address, execution_mode) else {
+            return;
+        };
+        self.execution_block_arena
+            .get_mut(execution_block_handle)
+            .record_prepared_memory_entry(prepared_memory_entry);
+    }
+
+    fn static_run_page_execution_block_handle_for_recording(
+        &mut self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) -> Option<ArenaHandle> {
+        let (page_index, slot_index) = prepared_register_entry_page_slot(instruction_address, execution_mode)?;
         let pages = self.static_run_pages_mut(execution_mode);
         if pages.len() <= page_index {
             pages.resize_with(page_index.saturating_add(1), || None);
@@ -1609,18 +1652,16 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         };
 
         if !existing_execution_block_handle.is_dummy() {
-            self.execution_block_arena
-                .get_mut(existing_execution_block_handle)
-                .record_run(run);
-            return;
+            return Some(existing_execution_block_handle);
         }
 
         let execution_block_handle = self
             .execution_block_arena
-            .insert(GbaMachineArm7tdmiExecutionBlock::from_run(run));
+            .insert(GbaMachineArm7tdmiExecutionBlock::default());
         let pages = self.static_run_pages_mut(execution_mode);
         let page = pages[page_index].get_or_insert_with(|| Box::new([ArenaHandle::dummy(); GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]));
         page[slot_index] = execution_block_handle;
+        Some(execution_block_handle)
     }
 
     fn static_run_pages(
@@ -1740,6 +1781,7 @@ pub(super) fn prepared_register_entry_page_slot(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use emulation_common_effect_graph::EffectGraphMemoryEffectKind;
 
     #[test]
     fn prepared_direct_memory_payload_accepts_full_mask_width_memory_runs() {
@@ -1930,6 +1972,28 @@ mod tests {
         );
         assert_eq!(table.static_run_handle(0x0800_000A, ArmExecutionMode::Thumb), ArenaHandle::dummy());
         assert_eq!(table.execution_block(ArenaHandle::dummy()), GbaMachineArm7tdmiExecutionBlock::default());
+    }
+
+    #[test]
+    fn static_rom_prepared_memory_entries_expose_execution_block_handles() {
+        let mut table = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
+        let memory_effect_layout = EffectGraphMemoryEffectLayout::block_memory_with_kind(EffectGraphMemoryEffectKind::BlockWrite, 3, 0b0110, 0x21, 4, 2);
+
+        table.record_static_prepared_memory_entry_with_layout(
+            0x0800_000C,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
+            2,
+            memory_effect_layout,
+        );
+
+        let execution_block_handle = table.static_run_handle(0x0800_000C, ArmExecutionMode::Thumb);
+        let prepared_memory_entry = table
+            .execution_block(execution_block_handle)
+            .prepared_memory_entry();
+        assert!(!execution_block_handle.is_dummy());
+        assert_eq!(prepared_memory_entry.kind(), GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory);
+        assert_eq!(prepared_memory_entry.op_count(), 2);
     }
 
     #[test]

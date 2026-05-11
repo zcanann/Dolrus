@@ -131,7 +131,7 @@ fn prepared_effect_block_source_prefers_memory_entry_over_register_entry_at_same
     };
     assert_eq!(instruction_address, ENTRY_ADDRESS);
     assert_eq!(execution_mode, ArmExecutionMode::Thumb);
-    assert!(execution_block_handle.is_dummy());
+    assert!(!execution_block_handle.is_dummy());
     assert_eq!(memory_entry_kind, GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory);
     assert_eq!(remaining_op_count, 2);
     assert_eq!(static_exit_program_counter, ENTRY_ADDRESS + 8);
