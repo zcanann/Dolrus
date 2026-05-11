@@ -451,6 +451,39 @@ impl GbaMachineArm7tdmiPreparedMemoryEntry {
     }
 }
 
+fn prepared_memory_layout_is_copy_payload(memory_effect_layout: EffectGraphMemoryEffectLayout) -> bool {
+    !memory_effect_layout.is_block_effect()
+        && memory_effect_layout.is_read_effect()
+        && memory_effect_layout.is_write_effect()
+        && memory_effect_layout.transfer_byte_count() >= 16
+}
+
+fn prepared_memory_entry_selects_copy_payload_over_nearby_direct_memory(
+    copy_entry: GbaMachineArm7tdmiPreparedMemoryEntry,
+    copy_layout: EffectGraphMemoryEffectLayout,
+    direct_memory_entry: GbaMachineArm7tdmiPreparedMemoryEntry,
+) -> bool {
+    copy_entry.kind() == GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory
+        && direct_memory_entry.kind() == GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory
+        && prepared_memory_layout_is_copy_payload(copy_layout)
+        && direct_memory_entry.op_count() <= copy_entry.op_count().saturating_add(1)
+}
+
+fn select_static_prepared_memory_entry(
+    existing_entry: GbaMachineArm7tdmiPreparedMemoryEntry,
+    existing_payload: GbaMachineArm7tdmiPreparedMemoryEffectPayload,
+    incoming_entry: GbaMachineArm7tdmiPreparedMemoryEntry,
+    incoming_layout: EffectGraphMemoryEffectLayout,
+) -> GbaMachineArm7tdmiPreparedMemoryEntry {
+    if prepared_memory_entry_selects_copy_payload_over_nearby_direct_memory(incoming_entry, incoming_layout, existing_entry) {
+        return incoming_entry;
+    }
+    if prepared_memory_entry_selects_copy_payload_over_nearby_direct_memory(existing_entry, existing_payload.memory_effect_layout(), incoming_entry) {
+        return existing_entry;
+    }
+    existing_entry.max_by_op_count(incoming_entry)
+}
+
 impl GbaMachineArm7tdmiPreparedRegisterEntryImport {
     pub const fn new(
         instruction_address: u32,
@@ -1335,14 +1368,16 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         let Some((page_index, slot_index)) = prepared_register_entry_page_slot(instruction_address, execution_mode) else {
             return;
         };
+        let existing_entry = self.prepared_memory_entry(instruction_address, execution_mode);
+        let existing_payload = self.prepared_memory_effect_payload(instruction_address, execution_mode);
+        let incoming_entry = GbaMachineArm7tdmiPreparedMemoryEntry::new(kind, op_count);
+        let selected_entry = select_static_prepared_memory_entry(existing_entry, existing_payload, incoming_entry, memory_effect_layout);
+
         let pages = self.prepared_block_memory_entry_pages_mut(execution_mode);
         if pages.len() <= page_index {
             pages.resize_with(page_index.saturating_add(1), || None);
         }
         let page = pages[page_index].get_or_insert_with(|| Box::new([0; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]));
-        let existing_entry = GbaMachineArm7tdmiPreparedMemoryEntry::from_packed(page[slot_index]);
-        let incoming_entry = GbaMachineArm7tdmiPreparedMemoryEntry::new(kind, op_count);
-        let selected_entry = existing_entry.max_by_op_count(incoming_entry);
         page[slot_index] = selected_entry.packed();
         if selected_entry == incoming_entry {
             self.record_static_prepared_memory_effect_payload(
@@ -1921,6 +1956,51 @@ mod tests {
         let entry = table.prepared_memory_entry(0x0800_0000, ArmExecutionMode::Arm);
         assert_eq!(entry.kind(), GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory);
         assert_eq!(entry.op_count(), 4);
+    }
+
+    #[test]
+    fn prepared_memory_entry_table_prefers_copy_payload_over_nearby_direct_memory() {
+        let copy_layout = EffectGraphMemoryEffectLayout::copy(3, 1, 0, 4, 4, 0, 0);
+        let direct_layout = EffectGraphMemoryEffectLayout::direct_read(3, 0, 4, 0);
+
+        for direct_first in [true, false] {
+            let mut table = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
+
+            if direct_first {
+                table.record_static_prepared_memory_entry_with_layout(
+                    0x0800_0000,
+                    ArmExecutionMode::Thumb,
+                    GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+                    11,
+                    direct_layout,
+                );
+            }
+            table.record_static_prepared_memory_entry_with_layout(
+                0x0800_0000,
+                ArmExecutionMode::Thumb,
+                GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
+                10,
+                copy_layout,
+            );
+            if !direct_first {
+                table.record_static_prepared_memory_entry_with_layout(
+                    0x0800_0000,
+                    ArmExecutionMode::Thumb,
+                    GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+                    11,
+                    direct_layout,
+                );
+            }
+
+            let entry = table.prepared_memory_entry(0x0800_0000, ArmExecutionMode::Thumb);
+            assert_eq!(entry.kind(), GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory);
+            assert_eq!(entry.op_count(), 10);
+
+            let payload = table.prepared_memory_effect_payload(0x0800_0000, ArmExecutionMode::Thumb);
+            assert_eq!(payload.kind(), GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory);
+            assert_eq!(payload.op_count(), 10);
+            assert_eq!(payload.memory_effect_layout(), copy_layout);
+        }
     }
 
     #[test]

@@ -114,6 +114,8 @@ Current implementation note: prepared direct-memory payloads can now explicitly 
 
 2026-05-10 continuation: prepared opcode-direct direct-memory stores now preserve the ARM `r15` source-register store value rule for word and halfword stores. Conservative non-PC-base `STR r15, ...` and `STRH r15, ...` shapes can stay prepared-owned instead of falling back to the direct-safe/interpreter path solely to materialize the PC+4 store value.
 
+2026-05-10 continuation: recovered the hot `2 Games in 1 - Brother Bear & The Lion King` Thumb single-register copy-loop prepared payload after the one-strike unsupported suppression policy suppressed a valid copy row after occasional declines. Copy-shaped block-memory rows now use the normal reject threshold, successful executions clear that threshold, and static copy validation reads Thumb opcode bits directly from ROM instead of depending on decode-cache warmth. The winning smoke `captures/gba-boot-smoke-2-games-copy-threshold-declines-2026-05-11.json` restored prepared copy payload from `96B / 6 runs` to `3,825,008B / 239,063 runs`, raised prepared payload to `16,788.56B/frame`, and dropped old-path work to `12,486.70 instructions/frame`. The next useful target is classifying the remaining `thumb:087FFA9A` copy-row declines and either removing safe decline causes or turning them into explicit runtime-guard rejects that do not poison the row.
+
 ## Current Architecture Failure
 
 The current implementation is not yet the architecture described here. It still spends foreground time in an old execution shape:

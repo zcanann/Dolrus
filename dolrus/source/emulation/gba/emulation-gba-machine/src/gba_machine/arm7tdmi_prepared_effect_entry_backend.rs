@@ -17,6 +17,13 @@ const fn prepared_memory_entry_class(memory_entry_kind: GbaMachineArm7tdmiPrepar
     }
 }
 
+fn prepared_memory_layout_is_copy_payload(memory_effect_layout: emulation_common_effect_graph::EffectGraphMemoryEffectLayout) -> bool {
+    !memory_effect_layout.is_block_effect()
+        && memory_effect_layout.is_read_effect()
+        && memory_effect_layout.is_write_effect()
+        && memory_effect_layout.transfer_byte_count() >= 16
+}
+
 impl GbaMachine {
     pub(super) fn execute_prepared_static_register_only_effect_block_entry_run(
         &mut self,
@@ -164,7 +171,16 @@ impl GbaMachine {
             }
         }
 
-        self.record_prepared_static_entry_runtime_reject_until_suppressed_for_execution_address(instruction_address, execution_mode);
+        if memory_entry_kind == GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory
+            && prepared_memory_layout_is_copy_payload(
+                self.prepared_memory_effect_payload_for_execution_address(instruction_address, execution_mode)
+                    .memory_effect_layout(),
+            )
+        {
+            self.record_prepared_static_entry_runtime_reject_for_execution_address(instruction_address, execution_mode, max_cycle_count);
+        } else {
+            self.record_prepared_static_entry_runtime_reject_until_suppressed_for_execution_address(instruction_address, execution_mode);
+        }
         self.arm7tdmi_performance_counters
             .record_prepared_effect_block_entry_fallback_reason_with_class(
                 GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::UnsupportedInstruction,

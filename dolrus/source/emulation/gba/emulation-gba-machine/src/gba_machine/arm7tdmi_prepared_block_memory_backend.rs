@@ -85,6 +85,19 @@ fn thumb_subtract_compare_immediate_loop_register(
 }
 
 impl GbaMachine {
+    fn static_prepared_thumb_opcode_bits_for_op_index(
+        &self,
+        run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
+        op_index: u16,
+    ) -> Result<Option<u16>, DolrusError> {
+        let instruction_address = run_contract.instruction_address_for_op_index(op_index)?;
+        Ok(self
+            .memory_map
+            .load_common_visible_rom_opcode_bits(instruction_address, Arm7tdmiMemoryAccessWidth::Halfword)
+            .ok()
+            .map(|opcode_bits| opcode_bits as u16))
+    }
+
     pub(in crate::gba_machine) fn try_execute_prepared_static_thumb_single_register_block_copy_effect_block_entry_run(
         &mut self,
         run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
@@ -133,19 +146,16 @@ impl GbaMachine {
         }
 
         for pair_index in 0..pair_op_count / 2 {
-            let load_source = run_contract.source_for_op_index(pair_index * 2)?;
-            let Some(load_instruction) = self.peek_cached_arm7tdmi_decoded_instruction_for_standard_execution_source(load_source)? else {
+            let Some(load_opcode_bits) = self.static_prepared_thumb_opcode_bits_for_op_index(run_contract, pair_index * 2)? else {
                 return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
             };
-            let Some(load_shape) = thumb_single_register_block_transfer_shape(load_instruction.raw_opcode_bits as u16, THUMB_LOAD_MULTIPLE_OPCODE_BITS) else {
+            let Some(load_shape) = thumb_single_register_block_transfer_shape(load_opcode_bits, THUMB_LOAD_MULTIPLE_OPCODE_BITS) else {
                 return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
             };
-            let store_source = run_contract.source_for_op_index(pair_index * 2 + 1)?;
-            let Some(store_instruction) = self.peek_cached_arm7tdmi_decoded_instruction_for_standard_execution_source(store_source)? else {
+            let Some(store_opcode_bits) = self.static_prepared_thumb_opcode_bits_for_op_index(run_contract, pair_index * 2 + 1)? else {
                 return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
             };
-            let Some(store_shape) = thumb_single_register_block_transfer_shape(store_instruction.raw_opcode_bits as u16, THUMB_STORE_MULTIPLE_OPCODE_BITS)
-            else {
+            let Some(store_shape) = thumb_single_register_block_transfer_shape(store_opcode_bits, THUMB_STORE_MULTIPLE_OPCODE_BITS) else {
                 return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
             };
             if load_shape.base_register_index != source_base_register_index
@@ -157,17 +167,13 @@ impl GbaMachine {
             }
         }
         if loop_control_op_count == 2 {
-            let sub_source = run_contract.source_for_op_index(pair_op_count)?;
-            let Some(sub_instruction) = self.peek_cached_arm7tdmi_decoded_instruction_for_standard_execution_source(sub_source)? else {
+            let Some(sub_opcode_bits) = self.static_prepared_thumb_opcode_bits_for_op_index(run_contract, pair_op_count)? else {
                 return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
             };
-            let cmp_source = run_contract.source_for_op_index(pair_op_count + 1)?;
-            let Some(cmp_instruction) = self.peek_cached_arm7tdmi_decoded_instruction_for_standard_execution_source(cmp_source)? else {
+            let Some(cmp_opcode_bits) = self.static_prepared_thumb_opcode_bits_for_op_index(run_contract, pair_op_count + 1)? else {
                 return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
             };
-            let Some(loop_register_index) =
-                thumb_subtract_compare_immediate_loop_register(sub_instruction.raw_opcode_bits as u16, cmp_instruction.raw_opcode_bits as u16)
-            else {
+            let Some(loop_register_index) = thumb_subtract_compare_immediate_loop_register(sub_opcode_bits, cmp_opcode_bits) else {
                 return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
             };
             if loop_register_index == usize::from(source_base_register_index)
@@ -305,11 +311,10 @@ impl GbaMachine {
 
         if loop_control_op_count == 2 {
             for op_index in pair_op_count..pair_op_count + 2 {
-                let instruction_source = run_contract.source_for_op_index(op_index)?;
-                let Some(instruction) = self.peek_cached_arm7tdmi_decoded_instruction_for_standard_execution_source(instruction_source)? else {
+                let Some(opcode_bits) = self.static_prepared_thumb_opcode_bits_for_op_index(run_contract, op_index)? else {
                     return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
                 };
-                let Some(effect) = ThumbDataProcessingEffect::from_opcode_bits(instruction.raw_opcode_bits as u16) else {
+                let Some(effect) = ThumbDataProcessingEffect::from_opcode_bits(opcode_bits) else {
                     return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
                 };
                 effect.apply(&mut working_register_file)?;

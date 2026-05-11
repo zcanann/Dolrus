@@ -1,0 +1,53 @@
+GBA prepared copy ownership/suppression checkpoint.
+
+Goal:
+- Continue the executable ARM/Thumb effect-block path toward the long-term 10x target by recovering the `2 Games in 1 - Brother Bear & The Lion King` prepared Thumb copy-loop payload.
+
+Context:
+- Read `README.md`, `docs/architecture/dependency-rules.md`, and recent session logs per the execution runbook.
+- The prior checkpoint proved the hot `thumb:087FFA9A-087FFAB0` copy loop is still found by startup analysis, but current master was only executing `96B / 6` prepared copy payload bytes in the 5s smoke.
+- The relevant recent regression was not scanner visibility. It was foreground ownership/lifetime of the prepared copy row.
+
+Changes:
+- Made prepared memory table selection copy-aware for same-PC memory entries:
+  - copy-shaped `BlockMemory` payloads now beat/resist nearby `DirectMemory` entries when the direct-memory row is at most one op longer.
+  - This protects explicit memcpy/SIMD-style payload rows from being crowded out by generic memory entries that include terminal-branch accounting differently.
+- Changed the prepared Thumb single-register block-copy backend to validate static Thumb opcodes directly from common visible ROM opcode bits instead of requiring decoded-instruction cache hits.
+  - This keeps valid static ROM copy rows independent of decode-cache warmth.
+- Narrowed unsupported-decline suppression for copy-shaped `BlockMemory` rows:
+  - generic unsupported prepared entries still suppress immediately;
+  - explicit copy payload rows now use the normal runtime reject threshold, and successful executions clear the reject count.
+  - This prevents a transient or occasional copy-row decline from permanently removing a hot memcpy-equivalent effect block.
+- Added focused tests:
+  - `prepared_memory_entry_table_prefers_copy_payload_over_nearby_direct_memory`
+  - `prepared_thumb_copy_decline_uses_threshold_before_suppression`
+
+Smokes:
+- Dead-end table ownership smoke:
+  - `captures/gba-boot-smoke-2-games-copy-preferred-slot-2026-05-11.json`
+  - VisibleProgress, but still only `96B / 6` prepared copy payload bytes.
+- Dead-end ROM opcode validation smoke:
+  - `captures/gba-boot-smoke-2-games-copy-rom-opcode-validation-2026-05-11.json`
+  - VisibleProgress, but still only `96B / 6` prepared copy payload bytes.
+- Winning suppression-policy smoke:
+  - `captures/gba-boot-smoke-2-games-copy-threshold-declines-2026-05-11.json`
+  - VisibleProgress.
+  - Prepared payload recovered from about `12.9B/frame` to `16,788.56B/frame`.
+  - Prepared copy payload recovered from `96B / 6 runs` to `3,825,008B / 239,063 runs`.
+  - Prepared instruction share rose to `61.57%`.
+  - Old-path work dropped from about `20.5k instructions/frame` to `12,486.70 instructions/frame`.
+  - Direct-safe instructions dropped from about `4.0M` in the flat smoke to `2.39M`.
+  - Runtime quiet queries dropped to `5,157.04/frame`.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine prepared_memory_entry_table_prefers_copy_payload_over_nearby_direct_memory -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_executes_thumb_single_register_block_copy_loop_body -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_thumb_copy_runtime_guard_reject_does_not_suppress_entry -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_thumb_copy_decline_uses_threshold_before_suppression -- --nocapture`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+
+Notes:
+- This restores most of the May 9 copy-loop payload win and makes the prepared-effect payload relevant again.
+- The remaining prepared-copy fallback PCs now show `thumb:087FFA9A=137`, which is useful signal for the next loop: the copy row is alive and hot again, but it still declines sometimes. Next target is to classify those declines by reason or make copy-loop execution tolerate the remaining safe cases instead of falling back.
