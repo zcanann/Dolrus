@@ -88,10 +88,14 @@ Useful infrastructure already exists:
 - Runtime quiet-window proof plumbing.
 - Shared ROM block/decode caches.
 - ZII-style handles in common arenas: zero/default handle should yield a dummy no-op object instead of forcing null checks.
+- GBA execution blocks now carry prepared register/memory entry facts and prepared payload handles.
+- The prepared static foreground path now builds execution-block run contracts and enters a unified execution-block backend entry.
 
 Current code locations:
 
 - Effect graph analysis: `dolrus/source/runtime/runtime-gba-session/src/runtime_gba_effect_graph_startup_analysis.rs`
+- Execution block table/payload handles: `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_effect_block.rs`
+- Prepared static run contracts: `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_prepared_static_entry_contract.rs`
 - Prepared entry lookup/proof source: `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step/instruction_runtime_proof.rs`
 - Main step loop: `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs`
 - Active-tail direct-safe/register-only fallback execution: `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step/active_tail_execution.rs`
@@ -135,11 +139,12 @@ EffectEntryKey { entry_pc, mode, generation }
 
 Current high-value tasks, in order:
 
-1. Convert hot direct-safe memory spans into PC-keyed prepared-owned `ExecutionBlock` payloads.
-2. Give execution blocks a runtime-window lease so quiet-window and exact-boundary work is a run-level cost.
-3. Cache direct-safe plan chains in prepared/block metadata rather than transient foreground successor state.
-4. Delete or demote equivalent active-tail foreground probes once a prepared-owned path handles the shape.
-5. Add a debug-friendly optimized emulation profile so debug usability is measured and improved directly.
+1. Add a serial prepared execution-block span descriptor over contiguous handles and execute it through the existing execution-block backend entry.
+2. Give execution blocks/spans a runtime-window lease so quiet-window and exact-boundary work is a run-level cost.
+3. Promote profitable bulk/memcpy/SIMD-shaped payloads behind the same execution-block/span descriptor.
+4. Add a proven `ParallelBlockSpan` only after the serial span descriptor works and footprints/barriers prove independence.
+5. Delete or demote equivalent active-tail foreground probes once a prepared-owned path handles the shape.
+6. Add a debug-friendly optimized emulation profile so debug usability is measured and improved directly.
 
 The important invariant is "fewer foreground questions per retired guest instruction." A counter-only or import-only change is not enough unless it removes old-path instructions or runtime-boundary work.
 

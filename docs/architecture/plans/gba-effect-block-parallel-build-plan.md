@@ -4,7 +4,7 @@ Status: paused supporting CPU preparation plan.
 
 Purpose: make executable ARM7TDMI effect-block construction scale like Squalr's scanner pipeline: large immutable regions are split into independent work ranges, workers produce compact local results, and the foreground emulator only consumes deterministic published tables.
 
-Current priority note: this is not the active runtime-speed lane. The latest profile says foreground active-tail/direct-safe execution shape is the limiting problem. Resume this build pipeline after prepared-owned foreground block execution starts reducing old-path instructions and runtime-window tax, or when a foreground block executor needs range-worker publication to feed it.
+Current priority note: this is not the active runtime-speed lane. The latest profile says foreground active-tail/direct-safe execution shape is the limiting problem. The active next step is a serial prepared execution-block span in `gba-performance-next-architecture-wins.md`. Resume this build pipeline after prepared-owned foreground block/span execution starts reducing old-path instructions and runtime-window tax, or when span publication needs range-worker output to feed it.
 
 ## Squalr Lessons To Steal
 
@@ -146,7 +146,7 @@ Done when same-ROM multi-GBA sessions reuse one published analysis/import set.
 
 Resume this plan only when at least one is true:
 
-- A prepared block/tape executor exists and needs many more PC-keyed entries.
+- A prepared block/span executor exists and needs many more PC-keyed entries or contiguous handle groups.
 - Same-ROM multi-GBA startup is again the dominant owner-visible cost.
 - Foreground profiles show prepared blocks are working and build/publication throughput is now limiting coverage.
 - Worker-local output will directly replace a serial import path, not create another foreground probe.
@@ -161,6 +161,8 @@ Resume this plan only when at least one is true:
 6. Continue build diagnostics. Startup build phase timing is now present; remaining diagnostics should add worker count, merge time, imported entry counts, and non-preparable range counts.
 7. Use non-preparable range summaries to suppress repeated preparation attempts for RAM or code/data-confused regions.
 8. Only after this, consider host-parallel execution of proven effect chunks.
+
+Do not jump from this build plan directly to guest-effect worker execution. The runtime path should first consume serial handle spans so the same descriptor can later become a parallel scheduling unit when footprints prove independence.
 
 ## KPI Bar
 

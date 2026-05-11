@@ -4,14 +4,14 @@ This directory is for living plans only. Session history and finished checkpoint
 
 ## Active CPU Performance Plan
 
-- `gba-performance-next-architecture-wins.md`: the current GBA 10x plan. Start here for CPU speed work.
+- `gba-performance-next-architecture-wins.md`: the current GBA 10x plan. Start here for CPU speed work. The next actionable target is a serial prepared execution-block span, not another one-block prepared backend broadening pass.
 
 ## Supporting CPU Notes
 
 - `gba-effect-block-parallel-build-plan.md`: paused/supporting build-pipeline plan. Resume after foreground prepared-block execution shape starts moving runtime KPIs.
 - `arm7tdmi-execution-model-plan.md`: retired substrate note. The decode/block foundation mostly exists; do not treat it as an active ladder.
 - `arm7tdmi-block-prefix-metadata-plan.md`: retired metadata note. Prefix metadata only matters if it feeds prepared block construction.
-- `gba-runtime-chunk-scheduler-plan.md`: parked runtime-window note. Resume only as a prepared-block window contract, not as scheduler micro-polish.
+- `gba-runtime-chunk-scheduler-plan.md`: parked runtime-window note. Resume only as a prepared execution-block/span window contract, not as scheduler micro-polish.
 
 ## Other Plans
 

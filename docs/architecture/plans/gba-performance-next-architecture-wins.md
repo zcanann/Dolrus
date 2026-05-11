@@ -105,31 +105,61 @@ This means "the contiguous execution blocks `first_handle..first_handle + count`
 
 Most execution blocks will still run serially. That is fine. A serial `ExecutionBlock` still removes foreground proof/probe/cursor churn. `ParallelBlockSpan` is the later backend for the subset of hot, fat, independent blocks where worker dispatch is profitable.
 
+## Current Implementation Checkpoint
+
+The prepared static path now has the core durable-handle pieces in place:
+
+- `GbaMachineArm7tdmiExecutionBlock` stores register-tape facts, prepared-memory entry facts, and prepared payload handles.
+- Static prepared register and memory imports allocate non-dummy execution-block handles.
+- Prepared instruction sources carry execution-block handles.
+- The foreground step loop resolves an execution block once and builds a `GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract`.
+- The prepared static backend enters through `execute_prepared_static_execution_block_entry_run`.
+- The backend consumes the execution-block view and payload handles instead of rediscovering payloads by `pc + mode`.
+- Old raw PC/mode prepared backend wrappers are test-only compatibility hooks.
+
+This is useful substrate, but it is still one block at a time. The next target is to consume compact handle groups serially before attempting parallel execution.
+
 ## Next Code Targets
 
-### 1. Durable ExecutionBlock For Direct-Safe Runs
+### 1. Serial PreparedExecutionBlockSpan
 
-Build a PC-keyed prepared-owned `ExecutionBlock` for hot active-tail/direct-safe runs.
-
-Required properties:
-
-- Construct from decoded block/op-slab facts already known by the machine.
-- Store compact ops, timing facts, direct-memory plan refs, and static exit.
-- Execute multiple ops from one prepared entry without `GbaMachineArm7tdmiActiveTailExecutableSpanCandidate` per-op proof/preprove churn.
-- Advance the guest PC and active cursor once for the executed prefix.
-- Decline cheaply on stale generation, insufficient runtime window for the first op, pending DMA, unsupported side effect, or bad direct surface.
-- Return through a ZII handle: zero/default execution-block handle resolves to a dummy no-op/not-a-hit block.
-
-Success is old-path/direct-safe profile share falling, not just a new counter.
-
-### 2. Runtime Window Lease For ExecutionBlocks
-
-Execution blocks should ask once for the cycles they intend to retire.
+Introduce a compact descriptor for a contiguous run of prepared execution-block handles and execute it serially first.
 
 Required properties:
 
-- A prepared block receives a max safe cycle window before mutation.
-- If the whole block fits, it commits once.
+- Use a narrow descriptor such as `PreparedExecutionBlockSpan { first_handle, count }`.
+- The first implementation may be serial and same-thread only.
+- The span must be emitted only by analysis/import code that knows the blocks are contiguous and same-mode/same-generation.
+- Do not treat contiguity as a correctness proof. For the first serial span, require a conservative straight-line/fallthrough chain and reject on branch/event/runtime barriers.
+- Build run contracts/views from handles once, then execute through `execute_prepared_static_execution_block_entry_run`.
+- Commit the same visible state as executing those prepared blocks one at a time.
+- Stop cleanly at the first decline and return the next scalar PC/fallback state.
+- Preserve ZII: dummy/zero handles resolve to default no-op/not-a-hit behavior.
+
+Where to start:
+
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_effect_block.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_prepared_static_entry_contract.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_prepared_effect_entry_backend.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs`
+
+First useful tests:
+
+- A span descriptor with a dummy handle/count returns empty/no-op.
+- Two contiguous prepared register-only blocks can be resolved into execution-block run contracts.
+- A serial span executes the same final registers/PC/cycles as the existing one-block prepared path.
+- A mixed register/memory span either executes conservatively or declines before mutation.
+
+Success is fewer foreground prepared-source decisions for hot straight-line prepared code, not parallelism yet.
+
+### 2. Runtime Window Lease For ExecutionBlock Spans
+
+Execution blocks/spans should ask once for the cycles they intend to retire.
+
+Required properties:
+
+- A prepared block/span receives a max safe cycle window before mutation.
+- If the whole span fits, it commits once per deterministic commit boundary.
 - If only a profitable prefix fits, it commits that prefix and exits with the next scalar PC.
 - If the first op cannot fit, it declines transactionally.
 - Exact hardware boundaries remain exact; this is a lease, not a license to step over events.
@@ -138,7 +168,7 @@ Success is runtime quiet queries/frame and exact-boundary service falling togeth
 
 ### 3. ParallelBlockSpan Descriptor
 
-Add the narrow parallel descriptor only after `ExecutionBlock` exists.
+Add the narrow parallel descriptor after the serial span path works.
 
 Required properties:
 
@@ -165,7 +195,7 @@ Success is owner-visible debug speed improving without losing the ability to dia
 
 ### 5. Delete Or Demote Old Foreground Paths
 
-After an `ExecutionBlock` owns a hot shape, remove the equivalent foreground probe path or demote it to fallback-only.
+After prepared execution-block spans own a hot shape, remove the equivalent foreground probe path or demote it to fallback-only.
 
 Required properties:
 

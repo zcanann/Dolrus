@@ -9,10 +9,10 @@ The scheduler work already moved the runtime path toward explicit deadlines and 
 Runtime-window work matters when it becomes a contract consumed by prepared blocks:
 
 ```text
-prepared block wants N cycles
+prepared block/span wants N cycles
   -> acquire exact safe runtime-window lease
-  -> execute whole block or profitable prefix
-  -> commit once or decline transactionally
+  -> execute whole block/span or profitable prefix
+  -> commit deterministic prefix once or decline transactionally
 ```
 
 It does not matter enough when it only makes the old instruction-shaped active-tail loop a little cheaper.
@@ -30,6 +30,7 @@ It does not matter enough when it only makes the old instruction-shaped active-t
 Resume this plan when implementing one of these:
 
 - A runtime-window lease API used by prepared register/direct-memory/block tapes.
+- A runtime-window lease API used by serial prepared execution-block spans.
 - Profitable-prefix commit when a prepared block only partially fits the current window.
 - Exact stop reasons that explain why a prepared block declined or exited.
 - Removal of duplicated predicate-style orchestration made unreachable by prepared block execution.

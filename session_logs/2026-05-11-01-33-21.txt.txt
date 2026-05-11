@@ -1,0 +1,22 @@
+GBA performance plan cleanup checkpoint.
+
+Goal:
+- Update architecture/plan docs so a fresh session can continue from the current execution-block state without redoing finished handle/payload/view work.
+- Make the next CPU performance target explicit and actionable.
+
+Changes:
+- Updated `docs/architecture/plans/gba-performance-next-architecture-wins.md` with a current implementation checkpoint covering execution-block handles, payload handles, run contracts, and the unified prepared static backend entry.
+- Replaced the stale next target "Durable ExecutionBlock For Direct-Safe Runs" with "Serial PreparedExecutionBlockSpan".
+- Added concrete starting files, required properties, first useful tests, and success criteria for the serial span target.
+- Updated `docs/architecture/plans/README.md` so CPU speed work starts from the serial prepared execution-block span target.
+- Updated supporting plans to keep runtime-window and build-parallelism work parked until it directly feeds prepared execution-block/span execution.
+- Updated `docs/architecture/gba-effect-execution-architecture.md` so the durable handoff reflects current execution-block payload handles and the unified execution-block backend entry.
+
+Next useful target:
+- Implement the first serial `PreparedExecutionBlockSpan` descriptor over contiguous execution-block handles.
+- Keep it same-thread and conservative at first.
+- Prove it can resolve multiple handles into run contracts once and execute the same final state as existing one-block prepared execution.
+
+Verification:
+- Documentation-only change.
+- `git diff --check`
