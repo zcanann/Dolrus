@@ -3368,6 +3368,170 @@ fn prepared_block_memory_entry_executes_thumb_single_register_block_copy_loop_bo
 }
 
 #[test]
+fn prepared_thumb_copy_loop_body_commits_when_terminal_branch_exceeds_budget() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const LOAD_ADDRESS: u32 = 0x0200_2000;
+    const STORE_ADDRESS: u32 = 0x0200_3000;
+
+    fn build_machine() -> GbaMachine {
+        let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+        for pair_index in 0..4 {
+            let byte_offset = pair_index * 4;
+            rom_bytes[byte_offset..byte_offset + 2].copy_from_slice(&0xCB01u16.to_le_bytes());
+            rom_bytes[byte_offset + 2..byte_offset + 4].copy_from_slice(&0xC101u16.to_le_bytes());
+        }
+        rom_bytes[16..18].copy_from_slice(&0x3A10u16.to_le_bytes());
+        rom_bytes[18..20].copy_from_slice(&0x2A0Fu16.to_le_bytes());
+        rom_bytes[20..22].copy_from_slice(&0xD8F4u16.to_le_bytes());
+        let mut machine = GbaMachine::new().unwrap();
+        machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+        machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
+            GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout_and_exit_contract(
+                ENTRY_ADDRESS,
+                ArmExecutionMode::Thumb,
+                GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
+                10,
+                EffectGraphMemoryEffectLayout::copy(3, 1, 0, 4, 4, 0, 0),
+                EffectGraphPreparedExitContract::conditional_branch(
+                    u64::from(ENTRY_ADDRESS + 20),
+                    0xD8F4,
+                    u64::from(ENTRY_ADDRESS + 24),
+                    u64::from(ENTRY_ADDRESS + 4),
+                ),
+            ),
+        ]);
+        machine.set_execution_diagnostics_enabled(false);
+        for word_index in 0..4 {
+            write_word(&mut machine, LOAD_ADDRESS + word_index * 4, 0x1122_3344u32.wrapping_add(word_index));
+        }
+        initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+        machine
+            .with_arm7tdmi_register_file_mut(|register_file| {
+                register_file.write_register(1, STORE_ADDRESS)?;
+                register_file.write_register(2, 32)?;
+                register_file.write_register(3, LOAD_ADDRESS)
+            })
+            .unwrap();
+        machine.set_arm7tdmi_performance_counters_enabled(true);
+        machine.reset_arm7tdmi_performance_counters();
+        machine
+    }
+
+    let mut full_budget_machine = build_machine();
+    let full_budget_run_step = full_budget_machine
+        .execute_prepared_static_block_memory_effect_block_entry_run(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            512,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
+            10,
+            ENTRY_ADDRESS + 24,
+        )
+        .unwrap()
+        .expect("expected full-budget prepared Thumb copy-loop body to execute the terminal branch");
+    assert_eq!(full_budget_run_step.executed_instruction_count(), 11);
+
+    let mut tight_budget_machine = build_machine();
+    let tight_budget_run_step = tight_budget_machine
+        .execute_prepared_static_block_memory_effect_block_entry_run(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            full_budget_run_step.cycle_count().saturating_sub(1),
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
+            10,
+            ENTRY_ADDRESS + 24,
+        )
+        .unwrap()
+        .expect("expected tight-budget prepared Thumb copy-loop body to commit before the terminal branch");
+
+    assert_eq!(tight_budget_run_step.executed_instruction_count(), 10);
+    for word_index in 0..4 {
+        assert_eq!(
+            read_word(&tight_budget_machine, STORE_ADDRESS + word_index * 4),
+            0x1122_3344u32.wrapping_add(word_index)
+        );
+    }
+    assert_eq!(
+        tight_budget_machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        ENTRY_ADDRESS + 24
+    );
+    assert_eq!(
+        tight_budget_machine
+            .arm7tdmi_performance_counters()
+            .prepared_effect_block_payload_copy_transfer_byte_count(),
+        16
+    );
+    assert_eq!(
+        tight_budget_machine
+            .arm7tdmi_performance_counters()
+            .prepared_effect_block_entry_fallback_count(),
+        0
+    );
+
+    let mut partial_pair_run = None;
+    for cycle_budget in 1..full_budget_run_step.cycle_count() {
+        let mut partial_budget_machine = build_machine();
+        let Some(partial_run_step) = partial_budget_machine
+            .execute_prepared_static_block_memory_effect_block_entry_run(
+                ENTRY_ADDRESS,
+                ArmExecutionMode::Thumb,
+                cycle_budget,
+                GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
+                10,
+                ENTRY_ADDRESS + 24,
+            )
+            .unwrap()
+        else {
+            continue;
+        };
+        if partial_run_step.executed_instruction_count() < 10 {
+            partial_pair_run = Some((partial_budget_machine, partial_run_step));
+            break;
+        }
+    }
+    let (partial_budget_machine, partial_run_step) = partial_pair_run.expect("expected at least one budget to commit a partial copy-pair prefix");
+    assert_ne!(partial_run_step.executed_instruction_count(), 0);
+    assert_eq!(partial_run_step.executed_instruction_count() % 2, 0);
+    let copied_pair_count = partial_run_step.executed_instruction_count() / 2;
+    for word_index in 0..copied_pair_count {
+        assert_eq!(
+            read_word(&partial_budget_machine, STORE_ADDRESS + word_index * 4),
+            0x1122_3344u32.wrapping_add(word_index)
+        );
+    }
+    assert_eq!(
+        partial_budget_machine
+            .arm7tdmi_register_file()
+            .read_register(1)
+            .unwrap(),
+        STORE_ADDRESS + copied_pair_count * 4
+    );
+    assert_eq!(
+        partial_budget_machine
+            .arm7tdmi_register_file()
+            .read_register(3)
+            .unwrap(),
+        LOAD_ADDRESS + copied_pair_count * 4
+    );
+    assert_eq!(
+        partial_budget_machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        ENTRY_ADDRESS + partial_run_step.executed_instruction_count() * 2 + 4
+    );
+    assert_eq!(
+        partial_budget_machine
+            .arm7tdmi_performance_counters()
+            .prepared_effect_block_payload_copy_transfer_byte_count(),
+        u64::from(copied_pair_count * 4)
+    );
+}
+
+#[test]
 fn step_enters_prepared_effect_block_from_current_pc() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);

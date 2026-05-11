@@ -1,0 +1,48 @@
+GBA prepared copy prefix/chunk checkpoint.
+
+Goal:
+- Continue the 10x prepared-effect architecture path after recovering the hot `2 Games in 1` Thumb copy loop.
+- Convert remaining all-or-nothing copy-loop misses into useful executable effect chunks where safe.
+
+Context:
+- Read `README.md`, `docs/architecture/dependency-rules.md`, and the latest two session logs:
+  - `session_logs/2026-05-10-21-09-23.txt.txt`
+  - `session_logs/2026-05-10-20-17-12.txt.txt`
+- The latest checkpoint restored the hot `thumb:087FFA9A` copy row, but the smoke still showed remaining prepared fallbacks at that PC.
+- The next useful target was to make the copy backend commit useful work before falling back instead of treating the loop body and terminal branch as one all-or-nothing unit.
+
+Changes:
+- Prepared Thumb single-register block-copy execution now commits the copy/control prefix when the terminal branch cannot fit in the current runtime cycle budget.
+- The backend can also commit whole copy pairs before a later pair or loop-control op exceeds the cycle budget.
+- The committed prefix leaves PC/sequential fetch state at the next scalar instruction, so the old path only handles the leftover edge rather than replaying the already-safe copy work.
+- Added `prepared_thumb_copy_loop_body_commits_when_terminal_branch_exceeds_budget`.
+  - Covers full-loop execution with terminal branch.
+  - Covers tight-budget copy-body commit with the branch left to fallback.
+  - Covers a still tighter budget that commits only a whole-pair copy prefix.
+
+Smokes:
+- Branch-prefix smoke:
+  - `captures/gba-boot-smoke-2-games-copy-prefix-on-branch-budget-2026-05-11.json`
+  - VisibleProgress.
+  - Prepared copy payload `4,097,632B / 256,102 runs`.
+  - Prepared payload `17,750.77B/frame`.
+  - Old-path work `12,033.94 instructions/frame`.
+- Pair-prefix smoke:
+  - `captures/gba-boot-smoke-2-games-copy-pair-prefix-budget-2026-05-11.json`
+  - VisibleProgress.
+  - Prepared copy payload `4,126,160B / 257,885 runs`.
+  - Prepared payload `18,030.42B/frame`.
+  - Prepared instruction share `62.96%`.
+  - Old-path work `12,169.28 instructions/frame`.
+  - Remaining hot fallback is now clearly `cycle_budget` at `thumb:087FFA9A`, not unsupported copy semantics.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine prepared_thumb_copy_loop_body_commits_when_terminal_branch_exceeds_budget -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_executes_thumb_single_register_block_copy_pairs -- --nocapture`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+
+Notes:
+- This is a smaller win than the prior suppression recovery, but it moves the backend toward the desired architecture: prepared effects should commit profitable chunks and leave only edges/fences to fallback.
+- The next target should probably move from copy semantics to runtime-window contracts/sizing for prepared entries, because the remaining copy-row fallbacks are dominated by `cycle_budget`.
