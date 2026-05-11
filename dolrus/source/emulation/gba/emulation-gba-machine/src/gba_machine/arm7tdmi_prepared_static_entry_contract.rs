@@ -1,4 +1,5 @@
 use common_errors::DolrusError;
+use common_types::ArenaHandle;
 use emulation_arm_core::ArmExecutionMode;
 
 use super::GbaMachine;
@@ -13,6 +14,42 @@ pub(super) struct GbaMachineArm7tdmiPreparedStaticEntryContract {
     max_cycle_count: u32,
     op_count: u16,
     static_exit_program_counter: u32,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
+    execution_block_handle: ArenaHandle,
+    entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
+}
+
+impl GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
+    pub(super) const fn new(
+        execution_block_handle: ArenaHandle,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        max_cycle_count: u32,
+        op_count: u16,
+        static_exit_program_counter: u32,
+    ) -> Self {
+        Self {
+            execution_block_handle,
+            entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract::new(
+                instruction_address,
+                execution_mode,
+                max_cycle_count,
+                op_count,
+                static_exit_program_counter,
+            ),
+        }
+    }
+
+    pub(super) const fn execution_block_handle(self) -> ArenaHandle {
+        self.execution_block_handle
+    }
+
+    pub(super) const fn entry_contract(self) -> GbaMachineArm7tdmiPreparedStaticEntryContract {
+        self.entry_contract
+    }
 }
 
 impl GbaMachineArm7tdmiPreparedStaticEntryContract {

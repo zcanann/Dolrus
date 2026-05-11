@@ -1,11 +1,14 @@
 use common_errors::DolrusError;
+#[cfg(test)]
 use emulation_arm_core::ArmExecutionMode;
 
 use super::GbaMachine;
 use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
-use super::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedMemoryEntryKind;
+use super::arm7tdmi_effect_block::{GbaMachineArm7tdmiExecutableEffectBlockRun, GbaMachineArm7tdmiPreparedMemoryEntryKind};
 use super::arm7tdmi_prepared_block_memory_backend::GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt;
-use super::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticEntryContract;
+use super::arm7tdmi_prepared_static_entry_contract::{
+    GbaMachineArm7tdmiPreparedStaticEntryContract, GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract,
+};
 use crate::gba_machine_arm7tdmi_performance_counters::{GbaMachineArm7tdmiPreparedEffectBlockEntryClass, GbaMachineArm7tdmiPreparedEffectBlockFallbackReason};
 
 const fn prepared_memory_entry_class(memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind) -> GbaMachineArm7tdmiPreparedEffectBlockEntryClass {
@@ -25,6 +28,30 @@ fn prepared_memory_layout_is_copy_payload(memory_effect_layout: emulation_common
 }
 
 impl GbaMachine {
+    pub(super) fn execute_prepared_static_register_only_execution_block_entry_run(
+        &mut self,
+        run_contract: GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract,
+    ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
+        let entry_contract = run_contract.entry_contract();
+        let instruction_address = entry_contract.instruction_address();
+        let execution_block = self.execution_block_for_execution_block_handle(run_contract.execution_block_handle());
+        if execution_block.register_tape() != GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(entry_contract.op_count()) {
+            self.record_prepared_static_entry_runtime_reject_until_suppressed_for_execution_address(
+                entry_contract.instruction_address(),
+                entry_contract.execution_mode(),
+            );
+            self.arm7tdmi_performance_counters
+                .record_prepared_effect_block_entry_fallback_reason_with_class(
+                    GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::SourceMismatch,
+                    GbaMachineArm7tdmiPreparedEffectBlockEntryClass::RegisterPayload,
+                    instruction_address,
+                );
+            return Ok(None);
+        }
+        self.execute_prepared_static_register_only_effect_block_entry_contract_run(entry_contract)
+    }
+
+    #[cfg(test)]
     pub(super) fn execute_prepared_static_register_only_effect_block_entry_run(
         &mut self,
         instruction_address: u32,
@@ -33,19 +60,29 @@ impl GbaMachine {
         prepared_register_run_op_count: u16,
         static_exit_program_counter: u32,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
+        self.execute_prepared_static_register_only_effect_block_entry_contract_run(GbaMachineArm7tdmiPreparedStaticEntryContract::new(
+            instruction_address,
+            execution_mode,
+            max_cycle_count,
+            prepared_register_run_op_count,
+            static_exit_program_counter,
+        ))
+    }
+
+    fn execute_prepared_static_register_only_effect_block_entry_contract_run(
+        &mut self,
+        run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
+    ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
+        let instruction_address = run_contract.instruction_address();
+        let execution_mode = run_contract.execution_mode();
+        let max_cycle_count = run_contract.max_cycle_count();
+        let prepared_register_run_op_count = run_contract.op_count();
         if max_cycle_count == 0 || prepared_register_run_op_count == 0 {
             self.arm7tdmi_performance_counters
                 .record_prepared_effect_block_entry_fallback_with_class(GbaMachineArm7tdmiPreparedEffectBlockEntryClass::RegisterPayload, instruction_address);
             return Ok(None);
         }
 
-        let run_contract = GbaMachineArm7tdmiPreparedStaticEntryContract::new(
-            instruction_address,
-            execution_mode,
-            max_cycle_count,
-            prepared_register_run_op_count,
-            static_exit_program_counter,
-        );
         let prepared_register_payload = self.prepared_register_effect_payload_for_execution_address(instruction_address, execution_mode);
         if let Some(prepared_run_step) = self.try_execute_prepared_static_register_payload_effect_block_entry_run(run_contract, prepared_register_payload)? {
             return Ok(Some(prepared_run_step));
@@ -61,6 +98,32 @@ impl GbaMachine {
         Ok(None)
     }
 
+    pub(super) fn execute_prepared_static_block_memory_execution_block_entry_run(
+        &mut self,
+        run_contract: GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract,
+    ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
+        let entry_contract = run_contract.entry_contract();
+        let instruction_address = entry_contract.instruction_address();
+        let execution_block = self.execution_block_for_execution_block_handle(run_contract.execution_block_handle());
+        let prepared_memory_entry = execution_block.prepared_memory_entry();
+        let memory_entry_kind = prepared_memory_entry.kind();
+        if prepared_memory_entry.op_count() != entry_contract.op_count() {
+            self.record_prepared_static_entry_runtime_reject_until_suppressed_for_execution_address(
+                entry_contract.instruction_address(),
+                entry_contract.execution_mode(),
+            );
+            self.arm7tdmi_performance_counters
+                .record_prepared_effect_block_entry_fallback_reason_with_class(
+                    GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::SourceMismatch,
+                    prepared_memory_entry_class(memory_entry_kind),
+                    instruction_address,
+                );
+            return Ok(None);
+        }
+        self.execute_prepared_static_block_memory_effect_block_entry_contract_run(entry_contract, memory_entry_kind)
+    }
+
+    #[cfg(test)]
     pub(super) fn execute_prepared_static_block_memory_effect_block_entry_run(
         &mut self,
         instruction_address: u32,
@@ -70,6 +133,27 @@ impl GbaMachine {
         prepared_block_memory_op_count: u16,
         static_exit_program_counter: u32,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
+        self.execute_prepared_static_block_memory_effect_block_entry_contract_run(
+            GbaMachineArm7tdmiPreparedStaticEntryContract::new(
+                instruction_address,
+                execution_mode,
+                max_cycle_count,
+                prepared_block_memory_op_count,
+                static_exit_program_counter,
+            ),
+            memory_entry_kind,
+        )
+    }
+
+    fn execute_prepared_static_block_memory_effect_block_entry_contract_run(
+        &mut self,
+        run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
+        memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
+    ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
+        let instruction_address = run_contract.instruction_address();
+        let execution_mode = run_contract.execution_mode();
+        let max_cycle_count = run_contract.max_cycle_count();
+        let prepared_block_memory_op_count = run_contract.op_count();
         let entry_class = prepared_memory_entry_class(memory_entry_kind);
         if max_cycle_count == 0 || prepared_block_memory_op_count == 0 {
             self.arm7tdmi_performance_counters
@@ -89,13 +173,6 @@ impl GbaMachine {
                 );
             return Ok(None);
         }
-        let run_contract = GbaMachineArm7tdmiPreparedStaticEntryContract::new(
-            instruction_address,
-            execution_mode,
-            max_cycle_count,
-            prepared_block_memory_op_count,
-            static_exit_program_counter,
-        );
         if !matches!(memory_entry_kind, GbaMachineArm7tdmiPreparedMemoryEntryKind::None) {
             let prepared_memory_payload = self.prepared_memory_effect_payload_for_execution_address(instruction_address, execution_mode);
             if prepared_memory_payload.op_count() != 0

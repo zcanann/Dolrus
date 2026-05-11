@@ -25,6 +25,7 @@ use super::arm7tdmi_irq_delivery::{
     service_pending_arm7tdmi_interrupt_request_if_delay_elapsed, synchronize_arm7tdmi_irq_entry_delay,
 };
 use super::arm7tdmi_performance_handler_kind::performance_handler_kind;
+use super::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract;
 use super::arm7tdmi_standard_execution_source::GbaMachineArm7tdmiStandardExecutionSource;
 use super::audio_dma_request::request_audio_dma_refills as request_special_audio_dma_refills;
 use super::audio_mmio_replay::{
@@ -913,31 +914,38 @@ fn execute_arm7tdmi_instruction_budget(
                                 GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry {
                                     instruction_address,
                                     execution_mode,
-                                    execution_block_handle: _,
+                                    execution_block_handle,
                                     remaining_op_count,
                                     static_exit_program_counter,
-                                } => machine.execute_prepared_static_register_only_effect_block_entry_run(
-                                    instruction_address,
-                                    execution_mode,
-                                    prepared_static_cycle_budget,
-                                    remaining_op_count,
-                                    static_exit_program_counter,
-                                )?,
+                                } => {
+                                    let run_contract = GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract::new(
+                                        execution_block_handle,
+                                        instruction_address,
+                                        execution_mode,
+                                        prepared_static_cycle_budget,
+                                        remaining_op_count,
+                                        static_exit_program_counter,
+                                    );
+                                    machine.execute_prepared_static_register_only_execution_block_entry_run(run_contract)?
+                                }
                                 GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry {
                                     instruction_address,
                                     execution_mode,
-                                    execution_block_handle: _,
-                                    memory_entry_kind,
+                                    execution_block_handle,
+                                    memory_entry_kind: _,
                                     remaining_op_count,
                                     static_exit_program_counter,
-                                } => machine.execute_prepared_static_block_memory_effect_block_entry_run(
-                                    instruction_address,
-                                    execution_mode,
-                                    prepared_static_cycle_budget,
-                                    memory_entry_kind,
-                                    remaining_op_count,
-                                    static_exit_program_counter,
-                                )?,
+                                } => {
+                                    let run_contract = GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract::new(
+                                        execution_block_handle,
+                                        instruction_address,
+                                        execution_mode,
+                                        prepared_static_cycle_budget,
+                                        remaining_op_count,
+                                        static_exit_program_counter,
+                                    );
+                                    machine.execute_prepared_static_block_memory_execution_block_entry_run(run_contract)?
+                                }
                                 _ => None,
                             }
                         };

@@ -1,0 +1,31 @@
+GBA handle-backed prepared static run contract checkpoint.
+
+Goal:
+- Continue moving prepared ARM/Thumb execution toward durable executable effect blocks and away from foreground reconstruction of active-tail/direct-safe candidates.
+- Make the prepared static runtime path consume execution-block identity before backend execution, so later block/span execution can operate on handles instead of loose PC/mode/op-count tuples.
+
+Context:
+- Built on the prior execution-block handle plumbing, where prepared static sources already carried `execution_block_handle` and execution blocks stored register-tape and prepared-memory entry facts.
+- The next concrete target from the previous session was to make the prepared static executor itself accept that durable handle-backed contract in the normal step loop.
+
+Changes:
+- Added `GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract`, which wraps an execution block handle plus the existing prepared static entry contract.
+- Added handle-backed prepared register-only and block-memory executor entry points.
+- The register-only handle-backed path now validates the referenced execution block's register tape before materializing the backend run.
+- The block-memory handle-backed path now reads the prepared memory entry kind/op-count from the execution block and validates it before entering the backend.
+- Updated the main ARM7TDMI budget loop so prepared static register and block-memory sources build handle-backed contracts and call the handle-backed executor paths.
+- Left the old raw `{ pc, mode, cycle_budget, op_count, exit_pc }` wrappers as test-only compatibility entry points for the existing backend test matrix.
+- Updated representative prepared static source tests to exercise the handle-backed executor path directly.
+
+Why this matters:
+- This is not the 10x by itself. It removes another foreground collapse from durable block identity back into loose values.
+- The normal prepared static path now has a real execution-block handle at the final dispatch boundary, which is the shape needed for future block-handle spans and for foreground consumption of already-prepared executable artifacts.
+
+Verification:
+- `cargo fmt --all --check`
+- `cargo test -p emulation-gba-machine prepared_effect_block_source_executes_and_advances_pc -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_source_executes_and_advances_pc -- --nocapture`
+- `cargo test --workspace`
+
+Next useful target:
+- Move prepared payload lookup behind execution-block identity as well. The handle-backed entry points still call backend helpers that fetch register/memory payloads by `instruction_address + execution_mode`; the next architectural win is to carry payload handles or payload slices through `ExecutionBlock` so the hot path no longer rediscovers the payload by PC/mode at execution time.
