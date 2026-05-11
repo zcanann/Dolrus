@@ -434,6 +434,8 @@ impl GbaMachine {
         let mut game_pak_prefetch_state = self.arm7tdmi_game_pak_prefetch_state;
         let mut working_register_file = self.arm7tdmi_register_file.clone();
         let mut total_cycle_count = 0u32;
+        let mut executed_instruction_count = 0u32;
+        let mut last_instruction_address = run_contract.instruction_address();
 
         if initial_fetch_kind == GbaMachineArm7tdmiFetchKind::NonSequential || self.arm7tdmi_sequential_fetch_queue.is_empty() {
             self.arm7tdmi_sequential_fetch_queue
@@ -503,11 +505,14 @@ impl GbaMachine {
                         "gba machine prepared composed direct-memory recorded a zero-cycle memory instruction",
                     ));
                 }
-                total_cycle_count = total_cycle_count
+                let next_total_cycle_count = total_cycle_count
                     .checked_add(instruction_cycle_count)
                     .ok_or_else(|| DolrusError::new("gba machine prepared composed direct-memory cycle count overflowed"))?;
-                if total_cycle_count > run_contract.max_cycle_count() {
-                    return Ok(None);
+                if next_total_cycle_count > run_contract.max_cycle_count() {
+                    if executed_instruction_count == 0 {
+                        return Ok(None);
+                    }
+                    break;
                 }
 
                 if memory_effect_layout.is_read_effect() {
@@ -537,7 +542,10 @@ impl GbaMachine {
                         .store_direct_safe_value(store_surface, access_width, store_value)?;
                 }
                 advance_program_counter_for_sequential_execution(&mut working_register_file, run_contract.execution_mode())?;
+                total_cycle_count = next_total_cycle_count;
                 game_pak_prefetch_state = timing_outcome.game_pak_prefetch_state();
+                last_instruction_address = current_instruction_address;
+                executed_instruction_count = executed_instruction_count.saturating_add(1);
                 continue;
             }
 
@@ -547,6 +555,30 @@ impl GbaMachine {
                 usize::from(op_index.saturating_sub(1))
             };
             let op = register_ops.op(register_op_index);
+            let timing_outcome = register_only_materialized_instruction_timing_outcome(
+                fetch_kind,
+                current_instruction_address,
+                instruction_fetch_timing_plan,
+                game_pak_prefetch_state,
+                timing_surface,
+                0,
+            )?;
+            let instruction_cycle_count = timing_outcome.total_cycle_count();
+            if instruction_cycle_count == 0 {
+                return Err(DolrusError::new(
+                    "gba machine prepared composed direct-memory register prefix recorded a zero-cycle instruction",
+                ));
+            }
+            let next_total_cycle_count = total_cycle_count
+                .checked_add(instruction_cycle_count)
+                .ok_or_else(|| DolrusError::new("gba machine prepared composed direct-memory cycle count overflowed"))?;
+            if next_total_cycle_count > run_contract.max_cycle_count() {
+                if executed_instruction_count == 0 {
+                    return Ok(None);
+                }
+                break;
+            }
+
             match op {
                 GbaMachineArm7tdmiPreparedRegisterEffectOp::ArmDataProcessingImmediate(effect) => {
                     if matches!(
@@ -583,53 +615,41 @@ impl GbaMachine {
             }
             advance_program_counter_for_sequential_execution(&mut working_register_file, run_contract.execution_mode())?;
 
-            let timing_outcome = register_only_materialized_instruction_timing_outcome(
-                fetch_kind,
-                current_instruction_address,
-                instruction_fetch_timing_plan,
-                game_pak_prefetch_state,
-                timing_surface,
-                0,
-            )?;
-            let instruction_cycle_count = timing_outcome.total_cycle_count();
-            if instruction_cycle_count == 0 {
-                return Err(DolrusError::new(
-                    "gba machine prepared composed direct-memory register prefix recorded a zero-cycle instruction",
-                ));
-            }
-            total_cycle_count = total_cycle_count
-                .checked_add(instruction_cycle_count)
-                .ok_or_else(|| DolrusError::new("gba machine prepared composed direct-memory cycle count overflowed"))?;
-            if total_cycle_count > run_contract.max_cycle_count() {
-                return Ok(None);
-            }
+            total_cycle_count = next_total_cycle_count;
             game_pak_prefetch_state = timing_outcome.game_pak_prefetch_state();
+            last_instruction_address = current_instruction_address;
+            executed_instruction_count = executed_instruction_count.saturating_add(1);
         }
-        let actual_exit_address = working_register_file.read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)?;
-        if actual_exit_address != run_contract.static_exit_program_counter() {
+        if executed_instruction_count == u32::from(direct_memory_payload.op_count())
+            && working_register_file.read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)? != run_contract.static_exit_program_counter()
+        {
             return Err(DolrusError::new(format!(
                 "gba machine prepared composed direct-memory exited at {actual_exit_address:08X} instead of static exit {expected_exit_address:08X}",
+                actual_exit_address = working_register_file.read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)?,
                 expected_exit_address = run_contract.static_exit_program_counter()
             )));
         }
-        let mut executed_instruction_count = u32::from(direct_memory_payload.op_count());
-        let terminal_branch_exit = match run_contract.execution_mode() {
-            ArmExecutionMode::Arm => self.try_execute_prepared_arm_terminal_branch_exit(
-                run_contract,
-                exit_contract,
-                &mut working_register_file,
-                game_pak_prefetch_state,
-                timing_surface,
-                total_cycle_count,
-            )?,
-            ArmExecutionMode::Thumb => self.try_execute_prepared_thumb_terminal_branch_exit(
-                run_contract,
-                exit_contract,
-                &mut working_register_file,
-                game_pak_prefetch_state,
-                timing_surface,
-                total_cycle_count,
-            )?,
+        let terminal_branch_exit = if executed_instruction_count == u32::from(direct_memory_payload.op_count()) {
+            match run_contract.execution_mode() {
+                ArmExecutionMode::Arm => self.try_execute_prepared_arm_terminal_branch_exit(
+                    run_contract,
+                    exit_contract,
+                    &mut working_register_file,
+                    game_pak_prefetch_state,
+                    timing_surface,
+                    total_cycle_count,
+                )?,
+                ArmExecutionMode::Thumb => self.try_execute_prepared_thumb_terminal_branch_exit(
+                    run_contract,
+                    exit_contract,
+                    &mut working_register_file,
+                    game_pak_prefetch_state,
+                    timing_surface,
+                    total_cycle_count,
+                )?,
+            }
+        } else {
+            None
         };
         if let Some(terminal_branch_exit) = terminal_branch_exit {
             total_cycle_count = total_cycle_count
@@ -649,7 +669,6 @@ impl GbaMachine {
         if let Some(terminal_branch_exit) = terminal_branch_exit {
             self.apply_prepared_terminal_branch_queue_action(terminal_branch_exit.queue_action)?;
         } else {
-            let last_instruction_address = run_contract.instruction_address_for_op_index(direct_memory_payload.op_count().saturating_sub(1))?;
             self.arm7tdmi_sequential_fetch_queue
                 .prime_prefetched_future_window(&mut self.memory_map, run_contract.execution_mode(), last_instruction_address);
         }
