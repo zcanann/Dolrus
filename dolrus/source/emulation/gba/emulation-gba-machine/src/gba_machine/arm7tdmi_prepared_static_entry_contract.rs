@@ -4,6 +4,7 @@ use emulation_arm_core::ArmExecutionMode;
 
 use super::GbaMachine;
 use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
+use super::arm7tdmi_effect_block::GbaMachineArm7tdmiExecutionBlock;
 use super::arm7tdmi_instruction_addressing::{static_instruction_address_for_op, static_instruction_fetch_timing_plan};
 use super::arm7tdmi_standard_execution_source::GbaMachineArm7tdmiStandardExecutionSource;
 use super::arm7tdmi_timing::GbaMachineArm7tdmiInstructionFetchTimingPlan;
@@ -18,13 +19,23 @@ pub(super) struct GbaMachineArm7tdmiPreparedStaticEntryContract {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
+    run_kind: GbaMachineArm7tdmiPreparedStaticExecutionBlockRunKind,
     execution_block_handle: ArenaHandle,
+    execution_block: GbaMachineArm7tdmiExecutionBlock,
     entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum GbaMachineArm7tdmiPreparedStaticExecutionBlockRunKind {
+    RegisterOnly,
+    BlockMemory,
 }
 
 impl GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
     pub(super) const fn new(
+        run_kind: GbaMachineArm7tdmiPreparedStaticExecutionBlockRunKind,
         execution_block_handle: ArenaHandle,
+        execution_block: GbaMachineArm7tdmiExecutionBlock,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
         max_cycle_count: u32,
@@ -32,7 +43,9 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
         static_exit_program_counter: u32,
     ) -> Self {
         Self {
+            run_kind,
             execution_block_handle,
+            execution_block,
             entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract::new(
                 instruction_address,
                 execution_mode,
@@ -43,8 +56,16 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
         }
     }
 
+    pub(super) const fn run_kind(self) -> GbaMachineArm7tdmiPreparedStaticExecutionBlockRunKind {
+        self.run_kind
+    }
+
     pub(super) const fn execution_block_handle(self) -> ArenaHandle {
         self.execution_block_handle
+    }
+
+    pub(super) const fn execution_block(self) -> GbaMachineArm7tdmiExecutionBlock {
+        self.execution_block
     }
 
     pub(super) const fn entry_contract(self) -> GbaMachineArm7tdmiPreparedStaticEntryContract {

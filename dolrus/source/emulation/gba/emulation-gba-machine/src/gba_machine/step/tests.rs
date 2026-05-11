@@ -25,9 +25,13 @@ use crate::gba_machine_arm7tdmi_performance_counters::{GbaMachineArm7tdmiPrepare
 use super::super::{
     GbaMachine, GbaMachineArm7tdmiBulkMemoryPlanImport, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedMemoryEntryKind,
     GbaMachineArm7tdmiPreparedRegisterEntryImport, GbaMachineArm7tdmiRomBlockWarmupCandidate,
-    arm7tdmi_bulk_memory_plan_guard::GbaMachineArm7tdmiBulkMemoryPlanGuardResult, arm7tdmi_decode_cache::DecodedHandlerKind,
+    arm7tdmi_bulk_memory_plan_guard::GbaMachineArm7tdmiBulkMemoryPlanGuardResult,
+    arm7tdmi_decode_cache::DecodedHandlerKind,
     arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState,
-    arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract, dma_service::GbaMachineDmaServiceSummary,
+    arm7tdmi_prepared_static_entry_contract::{
+        GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract, GbaMachineArm7tdmiPreparedStaticExecutionBlockRunKind,
+    },
+    dma_service::GbaMachineDmaServiceSummary,
 };
 use super::{
     GbaMachineArm7tdmiInstructionExecutionSource, GbaMachineInstructionRuntimeWindow, GbaMachineLocalQuietWindowProof, GbaMachineRuntimeBoundary,
@@ -249,8 +253,11 @@ fn prepared_effect_block_source_executes_and_advances_pc() {
         panic!("expected PC-keyed prepared effect block source");
     };
     assert_eq!(static_exit_program_counter, ENTRY_ADDRESS + 8);
+    let execution_block = machine.execution_block_for_execution_block_handle(execution_block_handle);
     let run_contract = GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract::new(
+        GbaMachineArm7tdmiPreparedStaticExecutionBlockRunKind::RegisterOnly,
         execution_block_handle,
+        execution_block,
         instruction_address,
         execution_mode,
         64,
@@ -258,7 +265,7 @@ fn prepared_effect_block_source_executes_and_advances_pc() {
         static_exit_program_counter,
     );
     let prepared_run_step = machine
-        .execute_prepared_static_register_only_execution_block_entry_run(run_contract)
+        .execute_prepared_static_execution_block_entry_run(run_contract)
         .unwrap()
         .expect("expected prepared register-only run to execute");
 
@@ -915,8 +922,11 @@ fn prepared_block_memory_entry_source_executes_and_advances_pc() {
     else {
         panic!("expected PC-keyed prepared block-memory source");
     };
+    let execution_block = machine.execution_block_for_execution_block_handle(execution_block_handle);
     let run_contract = GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract::new(
+        GbaMachineArm7tdmiPreparedStaticExecutionBlockRunKind::BlockMemory,
         execution_block_handle,
+        execution_block,
         instruction_address,
         execution_mode,
         64,
@@ -924,7 +934,7 @@ fn prepared_block_memory_entry_source_executes_and_advances_pc() {
         static_exit_program_counter,
     );
     let prepared_run_step = machine
-        .execute_prepared_static_block_memory_execution_block_entry_run(run_contract)
+        .execute_prepared_static_execution_block_entry_run(run_contract)
         .unwrap()
         .expect("expected prepared block-memory run to execute");
 

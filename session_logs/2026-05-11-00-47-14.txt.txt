@@ -1,0 +1,35 @@
+GBA prepared static execution-block view checkpoint.
+
+Goal:
+- Continue converting prepared ARM7TDMI execution into durable execution-block consumption.
+- Move the prepared static executor boundary from "handle plus loose entry fields" toward a compact execution-block view that a future block-span executor can consume.
+
+Context:
+- Built on `e21da18d Carry GBA prepared payload handles in execution blocks`.
+- Execution blocks already carried prepared payload handles, but the handle-backed executor still reopened the execution block by handle inside the backend and the step loop still selected separate register/block-memory executor entry points.
+
+Changes:
+- Extended `GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract` so it carries:
+  - a run kind (`RegisterOnly` or `BlockMemory`)
+  - the execution block handle
+  - the resolved `GbaMachineArm7tdmiExecutionBlock` snapshot
+  - the existing prepared static entry contract
+- Updated the prepared static step loop to resolve the execution block once while creating the run contract.
+- Added a unified `execute_prepared_static_execution_block_entry_run` backend entry point.
+- Moved register-vs-block-memory prepared dispatch behind that execution-block executor boundary.
+- Kept the specialized register and block-memory handle paths private backend helpers.
+- Updated representative prepared source tests to call the unified execution-block entry point.
+
+Why this matters:
+- Foreground prepared static dispatch now hands a compact execution-block run view to one executor entry.
+- The backend no longer reopens the execution block by handle before it can inspect register tapes, prepared memory entries, or payload handles.
+- This is another setup step for contiguous execution-block spans: the next shape can be `first_handle + count -> resolved run views -> execute` instead of repeated PC-derived backend decisions.
+
+Verification:
+- `cargo fmt --all --check`
+- `cargo test -p emulation-gba-machine prepared_effect_block_source_executes_and_advances_pc -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_source_executes_and_advances_pc -- --nocapture`
+- `cargo test --workspace`
+
+Next useful target:
+- Introduce a small contiguous prepared execution-block group/span descriptor for analyzed static imports, starting with serial execution semantics only. The first win is not parallelism yet; it is giving the foreground loop a compact handle-span artifact to consume so we can remove repeated source classification and backend entry rebuilds before deciding which spans are safe to parallelize.

@@ -11,6 +11,7 @@ use super::arm7tdmi_effect_block::{
 use super::arm7tdmi_prepared_block_memory_backend::GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt;
 use super::arm7tdmi_prepared_static_entry_contract::{
     GbaMachineArm7tdmiPreparedStaticEntryContract, GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract,
+    GbaMachineArm7tdmiPreparedStaticExecutionBlockRunKind,
 };
 use crate::gba_machine_arm7tdmi_performance_counters::{GbaMachineArm7tdmiPreparedEffectBlockEntryClass, GbaMachineArm7tdmiPreparedEffectBlockFallbackReason};
 
@@ -31,14 +32,30 @@ fn prepared_memory_layout_is_copy_payload(memory_effect_layout: emulation_common
 }
 
 impl GbaMachine {
-    pub(super) fn execute_prepared_static_register_only_execution_block_entry_run(
+    pub(super) fn execute_prepared_static_execution_block_entry_run(
+        &mut self,
+        run_contract: GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract,
+    ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
+        match run_contract.run_kind() {
+            GbaMachineArm7tdmiPreparedStaticExecutionBlockRunKind::RegisterOnly => {
+                self.execute_prepared_static_register_only_execution_block_entry_run(run_contract)
+            }
+            GbaMachineArm7tdmiPreparedStaticExecutionBlockRunKind::BlockMemory => {
+                self.execute_prepared_static_block_memory_execution_block_entry_run(run_contract)
+            }
+        }
+    }
+
+    fn execute_prepared_static_register_only_execution_block_entry_run(
         &mut self,
         run_contract: GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
         let entry_contract = run_contract.entry_contract();
         let instruction_address = entry_contract.instruction_address();
-        let execution_block = self.execution_block_for_execution_block_handle(run_contract.execution_block_handle());
-        if execution_block.register_tape() != GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(entry_contract.op_count()) {
+        let execution_block = run_contract.execution_block();
+        if run_contract.execution_block_handle().is_dummy()
+            || execution_block.register_tape() != GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(entry_contract.op_count())
+        {
             self.record_prepared_static_entry_runtime_reject_until_suppressed_for_execution_address(
                 entry_contract.instruction_address(),
                 entry_contract.execution_mode(),
@@ -117,16 +134,16 @@ impl GbaMachine {
         Ok(None)
     }
 
-    pub(super) fn execute_prepared_static_block_memory_execution_block_entry_run(
+    fn execute_prepared_static_block_memory_execution_block_entry_run(
         &mut self,
         run_contract: GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
         let entry_contract = run_contract.entry_contract();
         let instruction_address = entry_contract.instruction_address();
-        let execution_block = self.execution_block_for_execution_block_handle(run_contract.execution_block_handle());
+        let execution_block = run_contract.execution_block();
         let prepared_memory_entry = execution_block.prepared_memory_entry();
         let memory_entry_kind = prepared_memory_entry.kind();
-        if prepared_memory_entry.op_count() != entry_contract.op_count() {
+        if run_contract.execution_block_handle().is_dummy() || prepared_memory_entry.op_count() != entry_contract.op_count() {
             self.record_prepared_static_entry_runtime_reject_until_suppressed_for_execution_address(
                 entry_contract.instruction_address(),
                 entry_contract.execution_mode(),

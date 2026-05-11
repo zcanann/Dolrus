@@ -25,7 +25,9 @@ use super::arm7tdmi_irq_delivery::{
     service_pending_arm7tdmi_interrupt_request_if_delay_elapsed, synchronize_arm7tdmi_irq_entry_delay,
 };
 use super::arm7tdmi_performance_handler_kind::performance_handler_kind;
-use super::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract;
+use super::arm7tdmi_prepared_static_entry_contract::{
+    GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract, GbaMachineArm7tdmiPreparedStaticExecutionBlockRunKind,
+};
 use super::arm7tdmi_standard_execution_source::GbaMachineArm7tdmiStandardExecutionSource;
 use super::audio_dma_request::request_audio_dma_refills as request_special_audio_dma_refills;
 use super::audio_mmio_replay::{
@@ -910,7 +912,7 @@ fn execute_arm7tdmi_instruction_budget(
                         if prepared_static_attempt.is_some_and(|(_, _, _, min_cycle_budget)| prepared_static_cycle_budget < min_cycle_budget) {
                             None
                         } else {
-                            match current_instruction_source {
+                            let run_contract = match current_instruction_source {
                                 GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry {
                                     instruction_address,
                                     execution_mode,
@@ -918,15 +920,17 @@ fn execute_arm7tdmi_instruction_budget(
                                     remaining_op_count,
                                     static_exit_program_counter,
                                 } => {
-                                    let run_contract = GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract::new(
+                                    let execution_block = machine.execution_block_for_execution_block_handle(execution_block_handle);
+                                    Some(GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract::new(
+                                        GbaMachineArm7tdmiPreparedStaticExecutionBlockRunKind::RegisterOnly,
                                         execution_block_handle,
+                                        execution_block,
                                         instruction_address,
                                         execution_mode,
                                         prepared_static_cycle_budget,
                                         remaining_op_count,
                                         static_exit_program_counter,
-                                    );
-                                    machine.execute_prepared_static_register_only_execution_block_entry_run(run_contract)?
+                                    ))
                                 }
                                 GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry {
                                     instruction_address,
@@ -936,17 +940,23 @@ fn execute_arm7tdmi_instruction_budget(
                                     remaining_op_count,
                                     static_exit_program_counter,
                                 } => {
-                                    let run_contract = GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract::new(
+                                    let execution_block = machine.execution_block_for_execution_block_handle(execution_block_handle);
+                                    Some(GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract::new(
+                                        GbaMachineArm7tdmiPreparedStaticExecutionBlockRunKind::BlockMemory,
                                         execution_block_handle,
+                                        execution_block,
                                         instruction_address,
                                         execution_mode,
                                         prepared_static_cycle_budget,
                                         remaining_op_count,
                                         static_exit_program_counter,
-                                    );
-                                    machine.execute_prepared_static_block_memory_execution_block_entry_run(run_contract)?
+                                    ))
                                 }
                                 _ => None,
+                            };
+                            match run_contract {
+                                Some(run_contract) => machine.execute_prepared_static_execution_block_entry_run(run_contract)?,
+                                None => None,
                             }
                         };
                     if let Some(prepared_run_step) = prepared_run_step {
