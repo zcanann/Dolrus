@@ -1,0 +1,39 @@
+GBA prepared opcode-direct memory prefix checkpoint.
+
+Goal:
+- Continue the executable ARM/Thumb effect-block path toward the long-term 10x target.
+- Extend the profitable-prefix runtime-window behavior from copy/register prepared rows to opcode-direct direct-memory rows.
+
+Context:
+- Read `README.md`, `docs/architecture/dependency-rules.md`, and the latest two session logs:
+  - `session_logs/2026-05-10-21-45-00.txt.txt`
+  - `session_logs/2026-05-10-21-41-29.txt.txt`
+- The previous checkpoint made prepared register payloads commit nonzero prefixes on later cycle-budget misses.
+- The next similar prepared backend was opcode-direct direct-memory, especially multi-memory-op rows imported with unknown aggregate layouts.
+
+Changes:
+- Opcode-direct prepared direct-memory execution now tracks executed instruction count and last executed instruction address.
+- If the first direct-memory/register op cannot fit, the backend still declines without mutating state.
+- If one or more ops have already fit, a later cycle-budget miss commits the executed prefix, updates PC/prefetch at the next scalar instruction, and leaves the remainder to fallback.
+- Full payloads still validate static exit and are the only case where terminal branch execution is attempted.
+- Added `prepared_direct_memory_entry_commits_opcode_prefix_when_later_op_exceeds_budget`.
+- Updated `docs/architecture/plans/gba-performance-next-architecture-wins.md` with the checkpoint and smoke numbers.
+
+Smoke:
+- `captures/gba-boot-smoke-2-games-direct-prefix-budget-2026-05-11.json`
+- VisibleProgress.
+- Prepared payload `17,500.29B/frame`.
+- Prepared instruction share `63.16%`.
+- Old-path work `12,086.95 instructions/frame`.
+- Prepared fallback reasons `unsupported_instruction=118,pending_dma=36`.
+- Direct-memory prepared fallbacks dropped from `108` in the prior smoke to `92`.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_entry -- --nocapture`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --duration-seconds 5 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures --json-out "..\captures\gba-boot-smoke-2-games-direct-prefix-budget-2026-05-11.json"`
+- `cargo test --workspace`
+
+Notes:
+- Total prepared payload in the smoke was noisy/lower than the previous run because the capture ran fewer frames, but the targeted direct-memory fallback residue improved.
+- The next similar backend target is the composed direct-memory layout path, or a bigger runtime-window contract that reduces quiet-query/exact-boundary tax directly.
