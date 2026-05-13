@@ -13,9 +13,9 @@ pub use execution_plans::effect_graph_bulk_memory_guard_plan::EffectGraphBulkMem
 pub use execution_plans::effect_graph_bulk_memory_plan::EffectGraphBulkMemoryPlans;
 pub use execution_plans::effect_graph_bulk_memory_plan_footprints::EffectGraphBulkMemoryPlanFootprints;
 pub use execution_plans::effect_graph_bulk_memory_plan_record::{EffectGraphBulkMemoryPlan, EffectGraphBulkMemoryPlanKind};
-pub use execution_plans::effect_graph_executor_contract::{
-    EffectGraphDenseMemoryExecutorContract, EffectGraphDenseMemoryExecutorContracts, EffectGraphDenseMemoryExecutorKind,
-};
+pub use execution_plans::effect_graph_dense_memory_executor_contract::EffectGraphDenseMemoryExecutorContract;
+pub use execution_plans::effect_graph_dense_memory_executor_contracts::EffectGraphDenseMemoryExecutorContracts;
+pub use execution_plans::effect_graph_dense_memory_executor_kind::EffectGraphDenseMemoryExecutorKind;
 pub use execution_plans::effect_graph_prepared_effect_group_backend_choice::{
     EFFECT_GRAPH_PREPARED_EFFECT_GROUP_BACKEND_CHOICE_KIND_COUNT, EffectGraphPreparedEffectGroupBackendChoice, EffectGraphPreparedEffectGroupBackendChoiceKind,
 };

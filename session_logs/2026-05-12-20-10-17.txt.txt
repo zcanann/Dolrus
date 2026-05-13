@@ -1,0 +1,19 @@
+Continued the effect-execution architecture refactor by tightening the execution-plan representation boundary around dense memory executor contracts.
+
+Changes made:
+- Split the old mixed dense executor contract file into focused representation files:
+  - dense executor kind
+  - dense executor contract record
+  - dense executor contract table
+- Kept the public re-export surface stable for existing callers.
+- Moved `EffectGraphDenseMemoryExecutorContracts` from contiguous `Arena` storage to `PagedArena`.
+
+Architecture notes:
+- Dense executor contracts and bulk memory plans now use the same paged, generation-checked handle storage model.
+- This keeps prepared execution artifacts ZII-oriented: compact handles, copyable records, and stable table ownership instead of tiny per-entry allocations.
+- The next useful step is still a pipeline builder seam: summary/index publication currently owns temporary `Vec` construction inside the published representation crate, while future stage crates should be able to build indexes with scratch storage and freeze explicit previous-to-next outputs.
+
+Verification:
+- Ran `cargo fmt --all`.
+- Ran `cargo check --workspace`.
+- Ran `cargo test --workspace`.
