@@ -15,11 +15,11 @@ pub(crate) struct GbaMachineArm7tdmiPreparedExecutionGuard {
 impl GbaMachineArm7tdmiPreparedExecutionGuard {
     pub(super) const fn from_static_entry_contract(
         entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
-        runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
+        executable_region_generation: u32,
     ) -> Self {
         Self {
             entry_source: GbaMachineArm7tdmiStandardExecutionSource::new(entry_contract.instruction_address(), entry_contract.execution_mode()),
-            executable_region_generation: runtime_window_lease.executable_region_generation(),
+            executable_region_generation,
             requirements: GbaMachineArm7tdmiPreparedExecutionGuardRequirements::static_entry(),
         }
     }
@@ -117,7 +117,7 @@ mod tests {
     fn static_entry_guard_accepts_matching_source_generation_and_open_window() {
         let lease = GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(9);
         let entry_contract = GbaMachineArm7tdmiPreparedStaticEntryContract::new(0x0800_0100, ArmExecutionMode::Thumb, 9, 3, 0x0800_0106);
-        let guard = GbaMachineArm7tdmiPreparedExecutionGuard::from_static_entry_contract(entry_contract, lease);
+        let guard = GbaMachineArm7tdmiPreparedExecutionGuard::from_static_entry_contract(entry_contract, lease.executable_region_generation());
 
         assert_eq!(
             guard.evaluate(GbaMachineArm7tdmiStandardExecutionSource::new(0x0800_0100, ArmExecutionMode::Thumb), lease),
@@ -129,7 +129,7 @@ mod tests {
     fn static_entry_guard_rejects_entry_source_changes() {
         let lease = GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(9);
         let entry_contract = GbaMachineArm7tdmiPreparedStaticEntryContract::new(0x0800_0100, ArmExecutionMode::Thumb, 9, 3, 0x0800_0106);
-        let guard = GbaMachineArm7tdmiPreparedExecutionGuard::from_static_entry_contract(entry_contract, lease);
+        let guard = GbaMachineArm7tdmiPreparedExecutionGuard::from_static_entry_contract(entry_contract, lease.executable_region_generation());
 
         assert_eq!(
             guard.evaluate(GbaMachineArm7tdmiStandardExecutionSource::new(0x0800_0102, ArmExecutionMode::Thumb), lease),
@@ -141,7 +141,7 @@ mod tests {
     fn static_entry_guard_rejects_closed_runtime_windows() {
         let lease = GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(9);
         let entry_contract = GbaMachineArm7tdmiPreparedStaticEntryContract::new(0x0800_0100, ArmExecutionMode::Thumb, 9, 3, 0x0800_0106);
-        let guard = GbaMachineArm7tdmiPreparedExecutionGuard::from_static_entry_contract(entry_contract, lease);
+        let guard = GbaMachineArm7tdmiPreparedExecutionGuard::from_static_entry_contract(entry_contract, lease.executable_region_generation());
 
         assert_eq!(
             guard.evaluate(
@@ -156,7 +156,7 @@ mod tests {
     fn static_entry_guard_rejects_executable_generation_changes() {
         let lease = GbaMachineArm7tdmiPreparedRuntimeWindowLease::new(9, 7, GbaMachineArm7tdmiPreparedRuntimeWindowLeaseStopKind::RequestCap);
         let entry_contract = GbaMachineArm7tdmiPreparedStaticEntryContract::new(0x0800_0100, ArmExecutionMode::Thumb, 9, 3, 0x0800_0106);
-        let guard = GbaMachineArm7tdmiPreparedExecutionGuard::from_static_entry_contract(entry_contract, lease);
+        let guard = GbaMachineArm7tdmiPreparedExecutionGuard::from_static_entry_contract(entry_contract, lease.executable_region_generation());
         let changed_generation_lease =
             GbaMachineArm7tdmiPreparedRuntimeWindowLease::new(9, 8, GbaMachineArm7tdmiPreparedRuntimeWindowLeaseStopKind::RequestCap);
 

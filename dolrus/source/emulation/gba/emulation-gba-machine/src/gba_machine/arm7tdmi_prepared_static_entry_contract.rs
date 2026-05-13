@@ -53,7 +53,7 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
             entry_contract,
             execution_image_entry: entry_contract.prepared_execution_image_entry(
                 backend_kind,
-                runtime_window_lease,
+                runtime_window_lease.executable_region_generation(),
                 GbaMachineArm7tdmiPreparedExecutionBlockExitKind::StaticFallthrough,
                 GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition::None,
             ),
@@ -134,11 +134,17 @@ impl GbaMachineArm7tdmiPreparedStaticEntryContract {
     pub(super) const fn prepared_execution_image_entry(
         self,
         backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
-        runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
+        executable_region_generation: u32,
         exit_kind: GbaMachineArm7tdmiPreparedExecutionBlockExitKind,
         fallback_condition: GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition,
     ) -> GbaMachineArm7tdmiPreparedExecutionImageEntry {
-        GbaMachineArm7tdmiPreparedExecutionImageEntry::from_static_entry_contract(backend_kind, self, runtime_window_lease, exit_kind, fallback_condition)
+        GbaMachineArm7tdmiPreparedExecutionImageEntry::from_static_entry_contract(
+            backend_kind,
+            self,
+            executable_region_generation,
+            exit_kind,
+            fallback_condition,
+        )
     }
 
     pub(super) fn validate_current_execution(

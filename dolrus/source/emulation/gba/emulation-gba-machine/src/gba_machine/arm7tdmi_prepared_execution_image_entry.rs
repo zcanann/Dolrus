@@ -19,14 +19,14 @@ impl GbaMachineArm7tdmiPreparedExecutionImageEntry {
     pub(super) const fn from_static_entry_contract(
         backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
         entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
-        runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
+        executable_region_generation: u32,
         exit_kind: GbaMachineArm7tdmiPreparedExecutionBlockExitKind,
         fallback_condition: GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition,
     ) -> Self {
         Self {
             backend_kind,
             execution_block_descriptor: GbaMachineArm7tdmiPreparedExecutionBlock::from_static_entry_contract(entry_contract, exit_kind, fallback_condition),
-            execution_guard: GbaMachineArm7tdmiPreparedExecutionGuard::from_static_entry_contract(entry_contract, runtime_window_lease),
+            execution_guard: GbaMachineArm7tdmiPreparedExecutionGuard::from_static_entry_contract(entry_contract, executable_region_generation),
         }
     }
 
@@ -82,7 +82,7 @@ mod tests {
         let image_entry = GbaMachineArm7tdmiPreparedExecutionImageEntry::from_static_entry_contract(
             GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly,
             entry_contract,
-            runtime_window_lease,
+            runtime_window_lease.executable_region_generation(),
             GbaMachineArm7tdmiPreparedExecutionBlockExitKind::StaticFallthrough,
             GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition::None,
         );

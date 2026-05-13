@@ -1,0 +1,17 @@
+Continued prepared execution migration by separating reusable image entries from per-dispatch runtime-window leases.
+
+Changes:
+- Changed prepared execution guards to be built from an executable-region generation instead of a full runtime-window lease.
+- Changed prepared execution image entries to capture backend kind, descriptor, and guard using only the executable generation they are built for.
+- Kept the runtime-window lease as per-dispatch state passed to guard evaluation and backend execution validation.
+- Updated static run-contract construction and focused tests to pass executable generation explicitly.
+
+Architecture:
+- Tightens the README image/lease split: image entries are reusable prepared artifacts, while leases remain runtime execution windows.
+- Keeps the image entry as the reusable prepared execution image record and leaves scheduler deadline/window checks at dispatch time.
+- Remains ZII-friendly: primitive generation stamps, Copy records, const constructors, and no new heap allocation.
+
+Verification:
+- cargo fmt --all
+- cargo check --workspace
+- cargo test --workspace
