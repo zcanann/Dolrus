@@ -36,6 +36,13 @@ impl GbaMachine {
         &mut self,
         run_contract: GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
+        if !run_contract
+            .execution_guard()
+            .allows_prepared_execution(self, run_contract.runtime_window_lease())?
+        {
+            return Ok(None);
+        }
+
         match run_contract.run_kind() {
             GbaMachineArm7tdmiPreparedStaticExecutionBlockRunKind::RegisterOnly => {
                 self.execute_prepared_static_register_only_execution_block_entry_run(run_contract)

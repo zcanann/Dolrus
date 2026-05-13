@@ -1,0 +1,18 @@
+Continued prepared execution migration by adding an explicit GBA ARM7TDMI prepared execution guard.
+
+Changes:
+- Added compact `GbaMachineArm7tdmiPreparedExecutionGuard` with entry source, executable-region generation, and requirement bits.
+- Added guard evaluation for entry-source changes, executable-generation changes, and closed runtime windows.
+- Carried the guard beside the prepared execution block descriptor and runtime-window lease in prepared static run contracts.
+- Gated prepared static backend dispatch through the guard before selecting register-only or block-memory prepared backends.
+- Added focused guard tests for accepted runs, entry-source rejection, closed-window rejection, and executable-generation rejection.
+
+Architecture:
+- This makes the README's "prepared blocks run while guards hold" rule concrete in the GBA machine crate.
+- The guard is Copy/primitive-backed and uses a bitmask for requirements, so it can later live in dense prepared execution image arenas without small allocations.
+- Existing lower backend checks remain as local defense, but the durable prepared execution run contract now carries descriptor + lease + guard together.
+
+Verification:
+- `cargo fmt --all`
+- `cargo check --workspace`
+- `cargo test --workspace`

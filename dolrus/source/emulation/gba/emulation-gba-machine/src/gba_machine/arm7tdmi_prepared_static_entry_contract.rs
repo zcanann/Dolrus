@@ -9,6 +9,7 @@ use super::arm7tdmi_instruction_addressing::{static_instruction_address_for_op, 
 use super::arm7tdmi_prepared_execution_block::{
     GbaMachineArm7tdmiPreparedExecutionBlock, GbaMachineArm7tdmiPreparedExecutionBlockExitKind, GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition,
 };
+use super::arm7tdmi_prepared_execution_guard::GbaMachineArm7tdmiPreparedExecutionGuard;
 use super::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
 use super::arm7tdmi_standard_execution_source::GbaMachineArm7tdmiStandardExecutionSource;
 use super::arm7tdmi_timing::GbaMachineArm7tdmiInstructionFetchTimingPlan;
@@ -28,6 +29,7 @@ pub(super) struct GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
     execution_block: GbaMachineArm7tdmiExecutionBlock,
     entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
     execution_block_descriptor: GbaMachineArm7tdmiPreparedExecutionBlock,
+    execution_guard: GbaMachineArm7tdmiPreparedExecutionGuard,
     runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
 }
 
@@ -64,6 +66,7 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
                 GbaMachineArm7tdmiPreparedExecutionBlockExitKind::StaticFallthrough,
                 GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition::None,
             ),
+            execution_guard: entry_contract.prepared_execution_guard(runtime_window_lease),
             runtime_window_lease,
         }
     }
@@ -86,6 +89,10 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
 
     pub(super) const fn execution_block_descriptor(self) -> GbaMachineArm7tdmiPreparedExecutionBlock {
         self.execution_block_descriptor
+    }
+
+    pub(super) const fn execution_guard(self) -> GbaMachineArm7tdmiPreparedExecutionGuard {
+        self.execution_guard
     }
 
     pub(super) const fn runtime_window_lease(self) -> GbaMachineArm7tdmiPreparedRuntimeWindowLease {
@@ -135,6 +142,13 @@ impl GbaMachineArm7tdmiPreparedStaticEntryContract {
         fallback_condition: GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition,
     ) -> GbaMachineArm7tdmiPreparedExecutionBlock {
         GbaMachineArm7tdmiPreparedExecutionBlock::from_static_entry_contract(self, exit_kind, fallback_condition)
+    }
+
+    pub(super) const fn prepared_execution_guard(
+        self,
+        runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
+    ) -> GbaMachineArm7tdmiPreparedExecutionGuard {
+        GbaMachineArm7tdmiPreparedExecutionGuard::from_static_entry_contract(self, runtime_window_lease)
     }
 
     pub(super) fn validate_current_execution(
