@@ -6,6 +6,9 @@ use super::GbaMachine;
 use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
 use super::arm7tdmi_effect_block::GbaMachineArm7tdmiExecutionBlock;
 use super::arm7tdmi_instruction_addressing::{static_instruction_address_for_op, static_instruction_fetch_timing_plan};
+use super::arm7tdmi_prepared_execution_block::{
+    GbaMachineArm7tdmiPreparedExecutionBlock, GbaMachineArm7tdmiPreparedExecutionBlockExitKind, GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition,
+};
 use super::arm7tdmi_standard_execution_source::GbaMachineArm7tdmiStandardExecutionSource;
 use super::arm7tdmi_timing::GbaMachineArm7tdmiInstructionFetchTimingPlan;
 
@@ -23,6 +26,7 @@ pub(super) struct GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
     execution_block_handle: ArenaHandle,
     execution_block: GbaMachineArm7tdmiExecutionBlock,
     entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
+    execution_block_descriptor: GbaMachineArm7tdmiPreparedExecutionBlock,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -42,16 +46,16 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
         op_count: u16,
         static_exit_program_counter: u32,
     ) -> Self {
+        let entry_contract =
+            GbaMachineArm7tdmiPreparedStaticEntryContract::new(instruction_address, execution_mode, max_cycle_count, op_count, static_exit_program_counter);
         Self {
             run_kind,
             execution_block_handle,
             execution_block,
-            entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract::new(
-                instruction_address,
-                execution_mode,
-                max_cycle_count,
-                op_count,
-                static_exit_program_counter,
+            entry_contract,
+            execution_block_descriptor: entry_contract.prepared_execution_block_descriptor(
+                GbaMachineArm7tdmiPreparedExecutionBlockExitKind::StaticFallthrough,
+                GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition::None,
             ),
         }
     }
@@ -107,6 +111,14 @@ impl GbaMachineArm7tdmiPreparedStaticEntryContract {
 
     pub(super) const fn static_exit_program_counter(self) -> u32 {
         self.static_exit_program_counter
+    }
+
+    pub(super) const fn prepared_execution_block_descriptor(
+        self,
+        exit_kind: GbaMachineArm7tdmiPreparedExecutionBlockExitKind,
+        fallback_condition: GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition,
+    ) -> GbaMachineArm7tdmiPreparedExecutionBlock {
+        GbaMachineArm7tdmiPreparedExecutionBlock::from_static_entry_contract(self, exit_kind, fallback_condition)
     }
 
     pub(super) fn validate_current_execution(

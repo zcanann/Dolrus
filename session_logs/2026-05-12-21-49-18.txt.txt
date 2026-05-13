@@ -1,0 +1,18 @@
+Continued prepared execution migration by introducing the GBA ARM7TDMI prepared execution block descriptor.
+
+Changes:
+- Added compact `GbaMachineArm7tdmiPreparedExecutionBlock` descriptor with entry PC/mode, instruction count, cycle envelope, register read/write masks, memory footprint, first barrier, exit kind, and fallback condition.
+- Added compact Copy helper records/enums for cycle envelopes, register masks, memory footprints, barriers, exits, and fallback conditions.
+- Wired static prepared run contracts to seed and carry a prepared execution block descriptor from their static entry contract.
+- Kept the descriptor module allocation-free and Copy/const-oriented for ZII-friendly prepared execution image storage.
+- Added focused tests for descriptor fields, static-entry seeding, cycle envelope normalization, and empty memory footprints.
+
+Architecture:
+- This makes the README's first durable GBA target (`ExecutionBlock`) concrete without moving large backend code yet.
+- The existing `GbaMachineArm7tdmiExecutionBlock` remains the current backend payload holder; the new descriptor is the contract-facing execution-block shape that can later guide prepared image arenas, guards, leases, and fallback dispatch.
+- SIMD and parallel remain backend slots; this step centers the conservative block contract shape.
+
+Verification:
+- `cargo fmt --all`
+- `cargo check --workspace`
+- `cargo test --workspace`
