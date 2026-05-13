@@ -72,6 +72,24 @@ pub struct GbaMachineArm7tdmiPreparedBlockMemoryEntryImport {
     contract: EffectGraphPreparedMemoryEntryContract,
 }
 
+impl Default for GbaMachineArm7tdmiPreparedRegisterEntryImport {
+    fn default() -> Self {
+        Self {
+            execution_mode: ArmExecutionMode::Arm,
+            contract: EffectGraphPreparedRegisterEntryContract::default(),
+        }
+    }
+}
+
+impl Default for GbaMachineArm7tdmiPreparedBlockMemoryEntryImport {
+    fn default() -> Self {
+        Self {
+            execution_mode: ArmExecutionMode::Arm,
+            contract: EffectGraphPreparedMemoryEntryContract::default(),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct GbaMachineArm7tdmiPreparedRegisterPayloadImport {
     entry_import: GbaMachineArm7tdmiPreparedRegisterEntryImport,

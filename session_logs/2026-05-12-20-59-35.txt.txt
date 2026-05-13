@@ -1,0 +1,20 @@
+Continued effect-execution architecture refactor by moving GBA startup prepared import aggregation onto reusable scratch.
+
+Changes:
+- Added ScratchVec::dedup_by and ScratchVec::truncate, with focused tests.
+- Added Default implementations for GBA prepared register and block-memory entry imports so they can live in ScratchVec storage.
+- Added RuntimeGbaEffectGraphPreparedImportScratch to the startup build scratch.
+- Routed prepared register/block-memory import aggregation through scratch, then sorted/deduplicated in-place before freezing the owned output vectors.
+- Changed linear Thumb special import scans to reuse range scratch and push directly into import scratch on serial paths.
+- Removed the old owned linear range builder after startup/import phases moved to scratch-backed range collection.
+
+Architecture:
+- Startup analysis now carries scratch through range discovery, audit build, summary publication, and prepared import aggregation.
+- Prepared import merge policy is still local to runtime-gba-session for now, but the transient storage is explicit and reusable instead of scattered across short-lived vectors.
+- This keeps the GBA proving path moving toward the README model: phase workspaces handle temporary storage, while emitted reports, bundles, and import lists stay frozen owned artifacts.
+- Parallel import chunks still produce local owned outputs for independent lanes, then aggregate into a single scratch merge/freeze point.
+
+Verification:
+- cargo fmt --all
+- cargo check --workspace
+- cargo test --workspace

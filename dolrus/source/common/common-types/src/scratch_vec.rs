@@ -60,6 +60,20 @@ impl<T: Default> ScratchVec<T> {
         &mut self.values
     }
 
+    pub fn truncate(
+        &mut self,
+        len: usize,
+    ) {
+        self.values.truncate(len);
+    }
+
+    pub fn dedup_by(
+        &mut self,
+        same_bucket: impl FnMut(&mut T, &mut T) -> bool,
+    ) {
+        self.values.dedup_by(same_bucket);
+    }
+
     pub fn len(&self) -> usize {
         self.values.len()
     }
@@ -132,5 +146,29 @@ mod tests {
         *values.last_mut() = 9;
 
         assert_eq!(values.as_slice(), &[9]);
+    }
+
+    #[test]
+    fn truncate_preserves_short_prefix() {
+        let mut values = ScratchVec::<u32>::new();
+        values.push(3);
+        values.push(5);
+        values.push(7);
+
+        values.truncate(2);
+
+        assert_eq!(values.as_slice(), &[3, 5]);
+    }
+
+    #[test]
+    fn dedup_by_collapses_adjacent_matches() {
+        let mut values = ScratchVec::<u32>::new();
+        values.push(3);
+        values.push(3);
+        values.push(5);
+
+        values.dedup_by(|left, right| left == right);
+
+        assert_eq!(values.as_slice(), &[3, 5]);
     }
 }
