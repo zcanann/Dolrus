@@ -1,0 +1,20 @@
+Continued effect-execution architecture refactor by carrying reusable scratch through GBA startup analysis orchestration.
+
+Changes:
+- Added RuntimeGbaEffectGraphStartupBuildScratch to carry range, ARM audit, Thumb audit, and summary scratch through startup/refinement builds.
+- Added RuntimeGbaEffectGraphAnalysisRangeScratch for ARM/Thumb analysis ranges and combined instruction-fact work ranges.
+- Routed linear and seeded startup audit builds through scratch-backed range/work-range construction.
+- Reused the startup summary scratch across ARM and Thumb summary bundle publication instead of allocating inside the helper.
+- Replaced build range stats with direct range-count helpers so stats no longer allocate temporary range vectors.
+- Added common-types to runtime-gba-session for ScratchVec.
+
+Architecture:
+- Startup analysis now models a fuller phase-local workspace: range discovery -> instruction fact work scheduling -> audit build -> summary publication.
+- Parallel audit lanes still own separate ARM and Thumb audit scratch, while the produced reports and bundles remain frozen owned artifacts.
+- This keeps the GBA proving path closer to the long-term README architecture: transient allocation policy lives in build scratch, not in published representations or consumers.
+- The next durable step is to keep pulling instruction fact collection and prepared import construction toward named phase scratch boundaries, then eventually split common adjacent transforms out when the representation families justify crate boundaries.
+
+Verification:
+- cargo fmt --all
+- cargo check --workspace
+- cargo test --workspace

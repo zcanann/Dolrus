@@ -3851,6 +3851,7 @@ name = "runtime-gba-session"
 version = "0.1.0"
 dependencies = [
  "common-errors",
+ "common-types",
  "emulation-arm-core",
  "emulation-common-effect-graph-pipeline",
  "emulation-common-effect-graph-representations",
