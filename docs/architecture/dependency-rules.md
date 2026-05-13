@@ -20,8 +20,8 @@ No crate may depend on a sibling purely for convenience if the dependency crosse
 ## Console boundaries
 
 - Shared CPU, scheduler, bus, serialization, and device contracts belong in `emulation/emulation-common/*`, `emulation/emulation-powerpc/*`, or `emulation/emulation-arm/*`.
-- Shared prepared-execution representation data belongs in `emulation-common-effect-graph-representations` while that crate still carries the historical effect-graph name.
-- Shared prepared-execution transforms belong in `emulation-common-effect-graph-pipeline` while that crate still carries the historical effect-graph name, and should only depend on the representation family they consume plus the one they produce.
+- Shared prepared-execution representation data belongs in the target crate `emulation-common-prepared-execution-representations`. The current `emulation-common-effect-graph-representations` crate is the transitional historical home until the rename is worth the churn.
+- Shared prepared-execution transforms belong in the target crate `emulation-common-prepared-execution-pipeline`. The current `emulation-common-effect-graph-pipeline` crate is the transitional historical home until the rename is worth the churn. Transforms should only depend on the representation family they consume plus the one they produce.
 - When prepared-execution representation families split into separate crates, each stage-specific pipeline crate should depend on at most the previous representation crate, the next representation crate, and shared foundation crates.
 - Shared prepared-execution transforms that can run over independent ranges should expose reusable partitioning/stage metadata instead of ad-hoc parallel thresholds.
 - GameCube-specific behavior belongs under `emulation/gamecube/*`.

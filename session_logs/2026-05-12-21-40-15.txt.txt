@@ -1,0 +1,17 @@
+Updated prepared execution naming and scope docs to match the long-term emulator-native architecture.
+
+Changes:
+- Updated README wording so SIMD and parallel spans are backend slots for later, not early obligations.
+- Named `ExecutionBlock` as the first durable GBA prepared execution target with entry PC/mode, instruction count, cycle envelope, register masks, memory footprint, first barrier, exit kind, and fallback condition.
+- Pointed the desired common crate names at `emulation-common-prepared-execution-representations` and `emulation-common-prepared-execution-pipeline`.
+- Kept the current `emulation-common-effect-graph-*` crates documented as transitional historical homes until a real crate rename is worth the churn.
+- Renamed the desired GBA machine folder from `effect-execution/` to `prepared-execution/`.
+- Replaced the desired `proof/` folder with emulator-native `contracts/`, `guards/`, `barriers/`, `runtime-window-leases/`, `execution-blocks/`, `prepared-backends/`, and `fallback/` folders.
+- Updated dependency rules to match the new target crate names while preserving current transitional names.
+
+Architecture:
+- The durable vocabulary now centers on prepared execution images, execution blocks, runtime-window leases, guards, barriers, fallback conditions, memory footprints, timing envelopes, and hardware-observable effects.
+- The README still preserves the common representation flow, but scopes the near-term GBA path around conservative prepared blocks that run while guards and leases hold.
+
+Verification:
+- Documentation-only change. No Rust verification was run.

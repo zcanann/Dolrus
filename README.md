@@ -49,7 +49,7 @@ Dolrus aims to be stable even in unexpected situations. Rogue game code, graphic
 
 The CPU performance target is not interpreter-only execution. Instruction-by-instruction emulation is the correctness fallback for unsupported, eventful, self-modifying, or not-yet-prepared code. The fast path should preprocess analyzed guest code into prepared execution images that retire much larger ARM/Thumb or PowerPC ranges per foreground decision.
 
-For GBA, the near-term proving path is prepared ARM7TDMI execution images: immutable ROM code images, instruction facts, flow graphs, behavior regions, execution contracts, execution plans, published plan sets, runtime-window leases, and prepared backends that can choose scalar op tapes, direct memory, memcpy/fill/table-init, SIMD-shaped dense work, inlined equivalents, or eventually parallel regions when barriers prove that ordering is deterministic.
+For GBA, the near-term proving path is conservative prepared ARM7TDMI execution: immutable ROM code images, instruction facts, flow graphs, behavior regions, execution contracts, execution plans, published plan sets, runtime-window leases, and prepared execution blocks that run while guards hold. SIMD host acceleration and parallel spans are backend slots for later, not early obligations.
 
 Host-side codegen/JIT may still become a backend later, preferably through a safer framework such as Cranelift if needed. It is not the architecture bet by itself. The architecture bet is doing less foreground work per guest instruction while keeping instability contained and recoverable.
 
@@ -197,19 +197,21 @@ Prepared execution architecture note:
 - The prepared execution model should be described in emulator terms rather than compiler terms. Dolrus prepares immutable guest code into adjacent, explicit representations until it reaches a console-owned prepared execution image.
 - `effect graph` is not the umbrella concept. It is the graph-shaped middle representation inside the broader prepared execution pipeline.
 - Each prepared-execution pipeline stage should depend on only two representation families: the previous representation it consumes and the next representation it produces. Cross-phase shortcuts should be treated as architecture debt unless they are exposed through a published representation artifact.
-- Shared representation data belongs in `emulation-common-effect-graph-representations` while the crate still carries the historical name: code images, instruction facts, flow graphs, behavior regions, execution contracts, execution plans, and published plan sets.
-- Adjacent representation transforms belong in `emulation-common-effect-graph-pipeline` while the crate still carries the historical name. A pipeline transform should consume one representation family and produce the next, not reach across the whole chain.
+- Shared representation data belongs in the target crate `emulation-common-prepared-execution-representations`: code images, instruction facts, flow graphs, behavior regions, execution contracts, execution plans, and published plan sets. The current `emulation-common-effect-graph-representations` crate is the transitional home until the rename is worth the churn.
+- Adjacent representation transforms belong in the target crate `emulation-common-prepared-execution-pipeline`. The current `emulation-common-effect-graph-pipeline` crate is the transitional home until the rename is worth the churn. A pipeline transform should consume one representation family and produce the next, not reach across the whole chain.
 - As representation families become large enough for their own crates, split them along the same value-chain boundaries. A stage-specific pipeline crate should depend on at most the input representation crate, the output representation crate, and shared foundation crates.
 - Parallelizable common transforms should expose pipeline partitioning and stage metadata. The metadata must say whether a transform is an adjacent transition or a temporary shortcut, so scheduling work can become parallel without hiding architecture debt.
 - Preprocessing should happen before foreground execution when possible: analyze immutable executable regions, publish shared plan sets, and let the machine consume prepared artifacts by `{pc, mode, generation}`.
 - Console-specific plan import, guard evaluation, runtime-window leases, hardware timing, prepared execution image construction, and prepared artifact execution belong in that console's machine crate.
 - Runtime crates may orchestrate analysis publication and imports, but should not become the permanent home for common representations, pipeline transforms, execution contracts, execution-plan vocabulary, or backend semantics.
-- GBA is currently the proving path: static analysis/publication starts in `runtime-gba-session`, common effect vocabulary lives in `emulation-common-effect-graph-representations`, adjacent transforms live in `emulation-common-effect-graph-pipeline`, and the GBA prepared execution image lives in `emulation-gba-machine`.
-- The current GBA prepared artifact homes are register blocks, direct memory, dense/bulk memory, block memory, and the next durable `ExecutionBlock` executor. New prepared execution paths should go into named backend modules instead of back into the ARM7TDMI instruction execution monolith.
-- Parallel execution, when proven profitable and deterministic, should be described by compact handle spans such as `ParallelBlockSpan { first_handle, count }` over contiguous execution-block arena entries. Contiguity is only a descriptor/cache win; footprint and barrier proofs decide whether the span is parallel-safe.
+- GBA is currently the proving path: static analysis/publication starts in `runtime-gba-session`, common prepared-execution vocabulary currently lives in the historical `emulation-common-effect-graph-representations` crate, adjacent transforms currently live in the historical `emulation-common-effect-graph-pipeline` crate, and the GBA prepared execution image lives in `emulation-gba-machine`.
+- The first durable GBA target is `ExecutionBlock`: entry PC, entry mode, instruction count, cycle range or exact cycle count, register read/write masks, memory footprint summary, first ordering barrier, exit kind, and fallback condition.
+- Prepared backend families should be treated as slots, not obligations. Build them in boring order: register-only/basic ALU blocks, direct safe RAM/ROM load/store blocks, dense memory copy/fill blocks, legal BIOS/SWI fast-path equivalents, hot loop trace blocks, SIMD host acceleration, and finally parallel spans.
+- Parallel execution, when proven profitable and deterministic, should be described by compact handle spans such as `ParallelBlockSpan { first_handle, count }` over contiguous execution-block arena entries. Contiguity is only a descriptor/cache win; footprint and barrier contracts decide whether the span is parallel-safe.
 - Active-tail/direct-safe execution is transitional fallback. It should shrink as prepared-owned blocks replace it.
 - `ExecutionContracts` are the durable safety boundary. They state what a prepared executor may rely on: valid entry modes, exit targets, fallback conditions, register effects, memory footprint, timing envelope, ordering barriers, invalidation rules, and parallel-safety facts.
 - `ExecutionPlans` should choose strategies from contracts. They should not re-prove safety by peeking backward into instruction facts, flow graphs, or behavior regions.
+- Runtime-window leases are the emulator-native unit of prepared execution safety: a prepared block is valid for a specific executable generation, with specific memory/device guards, until a scheduler deadline or ordering barrier is reached, unless a fallback condition fires.
 - The intended common-side representation flow is:
 
 ```text
@@ -267,8 +269,8 @@ dolrus/
 |   |   |   |-- [CRATE] emulation-common-serialization/                # Prost-facing helpers for core/device state, version tags, migration glue.
 |   |   |   |-- [CRATE] emulation-common-loader/                       # Shared boot image / metadata abstractions, not console-specific parsing.
 |   |   |   |-- [CRATE] emulation-common-disc/                         # Shared disc optical media containers, blob formats, partition/block readers, and common filesystem views.
-|   |   |   |-- [CRATE] emulation-common-effect-graph-representations/ # Prepared execution representations: CodeImage, InstructionFacts, FlowGraph, BehaviorRegions, ExecutionContracts, ExecutionPlans, and PublishedPlanSet.
-|   |   |   |-- [CRATE] emulation-common-effect-graph-pipeline/        # Adjacent prepared execution transforms: code image -> facts -> flow -> behavior -> contracts -> plans -> published plan set.
+|   |   |   |-- [CRATE] emulation-common-prepared-execution-representations/ # Prepared execution representations: CodeImage, InstructionFacts, FlowGraph, BehaviorRegions, ExecutionContracts, ExecutionPlans, and PublishedPlanSet.
+|   |   |   |-- [CRATE] emulation-common-prepared-execution-pipeline/        # Adjacent prepared execution transforms: code image -> facts -> flow -> behavior -> contracts -> plans -> published plan set.
 |   |   |   |-- emulation-common-peripherals/                          # Generic abstraction of peripherals for standardized use in higher layers.
 |   |   |   |   |-- [CRATE] emulation-peripherals-traits/              # Shared traits for device attachment, detachment, power states, and hot-swap events.
 |   |   |   |   |-- [CRATE] emulation-peripherals-cartridge/           # GBA cartridge models, save data hooks.
@@ -415,11 +417,15 @@ dolrus/
 |   |       |-- [CRATE] emulation-gba-machine/                         # Top-level lifecycle, reset modes, boot sequencing, scheduler ownership.
 |   |       |   |-- clocking/                                          # Master clock policy, frame/scanline cadence, CPU<->PPU<->APU stepping contracts.
 |   |       |   |-- boot/                                              # BIOS boot, skip-bios path, post-boot register initialization.
-|   |       |   |-- effect-execution/                                  # Published plan import, prepared execution image construction, runtime guards, runtime-window leases, and backend dispatch.
+|   |       |   |-- prepared-execution/                              # Published plan import, prepared execution image construction, runtime guards, runtime-window leases, and backend dispatch.
 |   |       |   |   |-- prepared-execution-image/                     # PC/mode/generation lookup tables, ExecutionBlock arena, span descriptors, payload arenas, and runtime feedback.
-|   |       |   |   |-- prepared-backends/                            # Register-block, direct-memory, dense/bulk-memory, block-memory, block-tape, and later SIMD/parallel executors.
-|   |       |   |   |-- active-tail/                                  # Transitional direct-safe/register-only fallback execution until prepared-owned blocks replace it.
-|   |       |   |   `-- proof/                                        # Runtime-window, executable-region, and stale-generation proof integration for prepared entries.
+|   |       |   |   |-- execution-blocks/                             # Entry PC/mode, instruction count, cycle envelope, register masks, footprint summary, exit kind, and fallback condition records.
+|   |       |   |   |-- runtime-window-leases/                        # Scheduler-deadline leases for prepared execution while executable generation and guards hold.
+|   |       |   |   |-- contracts/                                    # Console-owned imports of common execution contracts.
+|   |       |   |   |-- guards/                                       # Runtime memory/device/executable-generation guard checks.
+|   |       |   |   |-- barriers/                                     # Ordering barriers and hardware-observable effect boundaries.
+|   |       |   |   |-- prepared-backends/                            # Register-only, direct-memory, dense-memory, BIOS/SWI fast-path, trace, SIMD, and eventual parallel executors.
+|   |       |   |   `-- fallback/                                     # Active-tail and single-instruction fallback execution when guards, leases, or barriers require it.
 |   |       |   `-- model/                                             # AGB/AGS/Game Boy Player-style model flags and feature toggles.
 |   |       |-- [CRATE] emulation-gba-memory/                          # Bus composition (via common-bus/), address mapping, MMIO routing/dispatch, memory snapshots/introspection.
 |   |       |   |-- bios/                                              # 
