@@ -20,10 +20,10 @@ No crate may depend on a sibling purely for convenience if the dependency crosse
 ## Console boundaries
 
 - Shared CPU, scheduler, bus, serialization, and device contracts belong in `emulation/emulation-common/*`, `emulation/emulation-powerpc/*`, or `emulation/emulation-arm/*`.
-- Shared effect-execution representation data belongs in `emulation-common-effect-graph-representations`.
-- Shared effect-execution transforms belong in `emulation-common-effect-graph-pipeline` and should only depend on the representation family they consume plus the one they produce.
-- When effect-execution representation families split into separate crates, each stage-specific pipeline crate should depend on at most the previous representation crate, the next representation crate, and shared foundation crates.
-- Shared effect-execution transforms that can run over independent ranges should expose reusable partitioning/stage metadata instead of ad-hoc parallel thresholds.
+- Shared prepared-execution representation data belongs in `emulation-common-effect-graph-representations` while that crate still carries the historical effect-graph name.
+- Shared prepared-execution transforms belong in `emulation-common-effect-graph-pipeline` while that crate still carries the historical effect-graph name, and should only depend on the representation family they consume plus the one they produce.
+- When prepared-execution representation families split into separate crates, each stage-specific pipeline crate should depend on at most the previous representation crate, the next representation crate, and shared foundation crates.
+- Shared prepared-execution transforms that can run over independent ranges should expose reusable partitioning/stage metadata instead of ad-hoc parallel thresholds.
 - GameCube-specific behavior belongs under `emulation/gamecube/*`.
 - Wii-specific behavior belongs under `emulation/wii/*`.
 - GBA-specific behavior belongs under `emulation/gba/*`.
@@ -32,8 +32,8 @@ No crate may depend on a sibling purely for convenience if the dependency crosse
 ## Placement rules
 
 - If behavior is deterministic core emulation, it should not live in `runtime/*`, `platform/*`, or `app/*`.
-- If behavior is common effect-execution analysis, proof, summary construction, or plan publication, it should not live permanently in `runtime/*` or a console machine crate.
-- Console machine crates may consume published effect-execution representations and build console-owned prepared execution images, guards, leases, and backend dispatch.
+- If behavior is common prepared-execution analysis, execution-contract construction, summary construction, or plan publication, it should not live permanently in `runtime/*` or a console machine crate.
+- Console machine crates may consume published prepared-execution representations and build console-owned prepared execution images, guards, leases, and backend dispatch.
 - If behavior is host integration, operating system I/O, windowing, audio output, or controller adapters, it belongs in `platform/*`.
 - If behavior augments a running emulation session with tooling, TAS, debugging, snapshots, or tracing, it belongs in `runtime/*`.
 - If code is experimental or its long-term home is unclear, start in `experiments/*` and promote it later.

@@ -1,0 +1,18 @@
+Continued the prepared execution architecture migration by aligning pipeline metadata with the README end state.
+
+Changes:
+- Replaced the stale ProofedRegions representation family with ExecutionContracts.
+- Renamed the non-adjacent transition kind from Shortcut to TemporaryShortcut.
+- Added tests that lock ExecutionContracts as the adjacent safety boundary between BehaviorRegions and ExecutionPlans.
+- Updated the current FlowGraph -> PublishedPlanSet summary bundle stage test to call that jump a TemporaryShortcut.
+- Updated dependency rules to use prepared-execution terminology while acknowledging the historical effect-graph crate names.
+
+Architecture:
+- Pipeline descriptors now have the same desired representation order as the README:
+  CodeImage -> InstructionFacts -> FlowGraph -> BehaviorRegions -> ExecutionContracts -> ExecutionPlans -> PublishedPlanSet.
+- Current compressed stages can remain in place, but their metadata now names them as temporary architecture debt instead of neutral shortcuts.
+- This keeps future parallel scheduling and phase migration honest: adjacent stages are the desired architecture, temporary shortcuts are migration pressure.
+
+Verification:
+- cargo fmt --all
+- cargo test --workspace

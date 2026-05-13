@@ -6,7 +6,7 @@ pub enum EffectGraphRepresentationFamily {
     InstructionFacts,
     FlowGraph,
     BehaviorRegions,
-    ProofedRegions,
+    ExecutionContracts,
     ExecutionPlans,
     PublishedPlanSet,
 }
@@ -18,7 +18,7 @@ impl EffectGraphRepresentationFamily {
             Self::InstructionFacts => 1,
             Self::FlowGraph => 2,
             Self::BehaviorRegions => 3,
-            Self::ProofedRegions => 4,
+            Self::ExecutionContracts => 4,
             Self::ExecutionPlans => 5,
             Self::PublishedPlanSet => 6,
         }
@@ -64,7 +64,7 @@ impl EffectGraphPipelineParallelism {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum EffectGraphPipelineTransitionKind {
     Adjacent,
-    Shortcut,
+    TemporaryShortcut,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -84,7 +84,7 @@ impl EffectGraphPipelineStageDescriptor {
         let transition_kind = if output_family.is_immediate_successor_of(input_family) {
             EffectGraphPipelineTransitionKind::Adjacent
         } else {
-            EffectGraphPipelineTransitionKind::Shortcut
+            EffectGraphPipelineTransitionKind::TemporaryShortcut
         };
 
         Self {
@@ -142,14 +142,31 @@ mod tests {
     }
 
     #[test]
-    fn shortcut_stage_descriptor_keeps_architecture_debt_visible() {
+    fn execution_contracts_are_the_adjacent_safety_boundary_before_plans() {
+        let contract_stage = EffectGraphPipelineStageDescriptor::new(
+            EffectGraphRepresentationFamily::BehaviorRegions,
+            EffectGraphRepresentationFamily::ExecutionContracts,
+            EffectGraphPipelineParallelism::Serial,
+        );
+        let plan_stage = EffectGraphPipelineStageDescriptor::new(
+            EffectGraphRepresentationFamily::ExecutionContracts,
+            EffectGraphRepresentationFamily::ExecutionPlans,
+            EffectGraphPipelineParallelism::Serial,
+        );
+
+        assert_eq!(contract_stage.transition_kind(), EffectGraphPipelineTransitionKind::Adjacent);
+        assert_eq!(plan_stage.transition_kind(), EffectGraphPipelineTransitionKind::Adjacent);
+    }
+
+    #[test]
+    fn temporary_shortcut_stage_descriptor_keeps_architecture_debt_visible() {
         let stage = EffectGraphPipelineStageDescriptor::new(
             EffectGraphRepresentationFamily::FlowGraph,
             EffectGraphRepresentationFamily::PublishedPlanSet,
             EffectGraphPipelineParallelism::partitioned(EffectGraphPipelinePartitioning::new(4, 2)),
         );
 
-        assert_eq!(stage.transition_kind(), EffectGraphPipelineTransitionKind::Shortcut);
+        assert_eq!(stage.transition_kind(), EffectGraphPipelineTransitionKind::TemporaryShortcut);
         assert!(!stage.is_adjacent_transition());
         assert!(!stage.should_run_parallel(4));
         assert!(stage.should_run_parallel(5));

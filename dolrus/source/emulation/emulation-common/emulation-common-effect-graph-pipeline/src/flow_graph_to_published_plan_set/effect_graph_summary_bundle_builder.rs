@@ -373,7 +373,7 @@ mod tests {
 
         assert_eq!(stage.input_family(), EffectGraphRepresentationFamily::FlowGraph);
         assert_eq!(stage.output_family(), EffectGraphRepresentationFamily::PublishedPlanSet);
-        assert_eq!(stage.transition_kind(), EffectGraphPipelineTransitionKind::Shortcut);
+        assert_eq!(stage.transition_kind(), EffectGraphPipelineTransitionKind::TemporaryShortcut);
         assert!(!stage.should_run_parallel(4));
         assert!(stage.should_run_parallel(5));
     }
