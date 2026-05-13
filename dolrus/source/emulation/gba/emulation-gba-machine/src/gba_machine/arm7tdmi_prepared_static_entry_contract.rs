@@ -24,7 +24,6 @@ pub(super) struct GbaMachineArm7tdmiPreparedStaticEntryContract {
 pub(super) struct GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
     execution_block_handle: ArenaHandle,
     execution_block: GbaMachineArm7tdmiExecutionBlock,
-    entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
     execution_image_entry: GbaMachineArm7tdmiPreparedExecutionImageEntry,
     runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
 }
@@ -50,7 +49,6 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
         Self {
             execution_block_handle,
             execution_block,
-            entry_contract,
             execution_image_entry: entry_contract.prepared_execution_image_entry(
                 backend_kind,
                 runtime_window_lease.executable_region_generation(),
@@ -74,7 +72,7 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
     }
 
     pub(super) const fn entry_contract(self) -> GbaMachineArm7tdmiPreparedStaticEntryContract {
-        self.entry_contract
+        self.execution_image_entry.entry_contract()
     }
 
     pub(super) const fn execution_image_entry(self) -> GbaMachineArm7tdmiPreparedExecutionImageEntry {

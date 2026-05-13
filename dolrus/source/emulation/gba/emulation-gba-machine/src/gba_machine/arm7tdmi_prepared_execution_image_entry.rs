@@ -13,6 +13,7 @@ pub(crate) struct GbaMachineArm7tdmiPreparedExecutionImageEntry {
     backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
     execution_block_descriptor: GbaMachineArm7tdmiPreparedExecutionBlock,
     execution_guard: GbaMachineArm7tdmiPreparedExecutionGuard,
+    static_exit_program_counter: u32,
 }
 
 impl GbaMachineArm7tdmiPreparedExecutionImageEntry {
@@ -27,11 +28,24 @@ impl GbaMachineArm7tdmiPreparedExecutionImageEntry {
             backend_kind,
             execution_block_descriptor: GbaMachineArm7tdmiPreparedExecutionBlock::from_static_entry_contract(entry_contract, exit_kind, fallback_condition),
             execution_guard: GbaMachineArm7tdmiPreparedExecutionGuard::from_static_entry_contract(entry_contract, executable_region_generation),
+            static_exit_program_counter: entry_contract.static_exit_program_counter(),
         }
     }
 
     pub(crate) const fn backend_kind(self) -> GbaMachineArm7tdmiPreparedExecutionBackendKind {
         self.backend_kind
+    }
+
+    pub(super) const fn entry_contract(self) -> GbaMachineArm7tdmiPreparedStaticEntryContract {
+        GbaMachineArm7tdmiPreparedStaticEntryContract::new(
+            self.execution_block_descriptor.entry_pc(),
+            self.execution_block_descriptor.entry_mode(),
+            self.execution_block_descriptor
+                .cycle_envelope()
+                .max_cycle_count(),
+            self.execution_block_descriptor.instruction_count(),
+            self.static_exit_program_counter,
+        )
     }
 
     #[cfg(test)]
@@ -95,5 +109,6 @@ mod tests {
         assert_eq!(descriptor.cycle_envelope().max_cycle_count(), 13);
         assert!(image_entry.allows_executed_instruction_count(5));
         assert!(!image_entry.allows_executed_instruction_count(6));
+        assert_eq!(image_entry.entry_contract(), entry_contract);
     }
 }

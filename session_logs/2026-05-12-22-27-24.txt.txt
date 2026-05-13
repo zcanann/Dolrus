@@ -1,0 +1,17 @@
+Continued the prepared execution image migration by making the image entry own the static entry contract shape used by dispatch.
+
+Changes:
+- Added the static exit program counter to the prepared execution image entry.
+- Added an image-entry method that rehydrates the static entry contract from the image descriptor plus static exit target.
+- Removed the duplicated static entry contract field from the prepared static execution block run contract.
+- Kept the run contract focused on legacy payload lookup state, the reusable image entry, and the runtime-window lease.
+
+Architecture:
+- Moves one more piece of static prepared-execution identity into the image entry instead of carrying duplicate fields through dispatch.
+- Keeps the dispatch path allocation-free: Copy records, primitive fields, const constructors, and no new heap-owned payloads.
+- Leaves the larger split between reusable timing envelopes and per-dispatch runtime cycle budgets as the next natural cleanup point.
+
+Verification:
+- cargo fmt --all
+- cargo check --workspace
+- cargo test --workspace
