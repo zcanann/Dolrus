@@ -1,0 +1,21 @@
+Continued the effect-execution representation architecture cleanup.
+
+What changed:
+- Split the published plan set / summary bundle records into narrower files:
+  - `effect_graph_summary_handle.rs`
+  - `effect_graph_summary_lookup_record.rs`
+  - `effect_graph_summary_record.rs`
+  - `effect_graph_executable_span.rs`
+  - `effect_graph_packed_address.rs`
+  - reduced `effect_graph_summary_bundle.rs` to the bundle container and index construction.
+- Added `EffectGraphSummaryBundleIndexes` as a precomputed-index seam for lookup records, executable spans, and executable effect-block records.
+- Kept `EffectGraphSummaryBundle::new(...)` behavior stable, while adding `from_indexes(...)` for future partitioned builders that want to compute indexes with scratch/paged storage and freeze once.
+- Updated README and dependency rules to say future representation-family crate splits should keep stage-specific pipeline crates limited to previous representation, next representation, and foundation crates.
+
+Verification:
+- `cargo check --workspace`
+- `cargo test --workspace`
+
+Notes:
+- This does not introduce ScratchArena/PagedArena yet; the repo currently has `ScratchVec` and `Arena`. The important preparatory move is the prebuilt-index seam, so pipeline code can later use scratch allocation internally without forcing the immutable published artifact to borrow scratch memory.
+- Next useful target is to move more runtime-local range partition heuristics onto the shared pipeline partition/stage metadata, or start splitting execution-plan records with the same pattern.

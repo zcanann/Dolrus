@@ -39,13 +39,15 @@ pub use proofed_regions::effect_graph_effect_footprint_contract::{
     EffectGraphEffectBarrierKind, EffectGraphEffectFootprint, EffectGraphEffectFootprintAccess, EffectGraphEffectFootprintCompositionDecision,
     EffectGraphEffectFootprintCompositionDecisionKind, EffectGraphEffectFootprintDomain,
 };
+pub use published_plan_set::effect_graph_executable_span::{
+    EffectGraphExecutableEffectBlockRecord, EffectGraphExecutableSpanEntryKind, EffectGraphExecutableSpanLoweringClass, EffectGraphExecutableSpanRecord,
+};
 pub use published_plan_set::effect_graph_prepared_entry::{
     EffectGraphPreparedEntryKey, EffectGraphPreparedExitContract, EffectGraphPreparedExitKind, EffectGraphPreparedMemoryEntryContract,
     EffectGraphPreparedMemoryEntryKind, EffectGraphPreparedRegisterEntryContract,
 };
 pub use published_plan_set::effect_graph_prepared_summary_bundle::EffectGraphPreparedSummaryBundle;
-pub use published_plan_set::effect_graph_summary_bundle::{
-    EffectGraphExecutableEffectBlockHandle, EffectGraphExecutableEffectBlockRecord, EffectGraphExecutableSpanEntryKind, EffectGraphExecutableSpanLoweringClass,
-    EffectGraphExecutableSpanRecord, EffectGraphSummaryBundle, EffectGraphSummaryHandle, EffectGraphSummaryLookupRecord, EffectGraphSummaryRecord,
-    EffectGraphSummaryStatus,
-};
+pub use published_plan_set::effect_graph_summary_bundle::{EffectGraphSummaryBundle, EffectGraphSummaryBundleIndexes};
+pub use published_plan_set::effect_graph_summary_handle::{EffectGraphExecutableEffectBlockHandle, EffectGraphSummaryHandle};
+pub use published_plan_set::effect_graph_summary_lookup_record::EffectGraphSummaryLookupRecord;
+pub use published_plan_set::effect_graph_summary_record::{EffectGraphSummaryRecord, EffectGraphSummaryStatus};
