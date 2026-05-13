@@ -1,0 +1,17 @@
+Updated the README prepared execution architecture to describe the desired end state.
+
+Changes:
+- Renamed the architecture note from effect execution to prepared execution.
+- Clarified that effect graph is the graph-shaped middle representation, not the umbrella architecture.
+- Replaced ProofedRegions with ExecutionContracts in the target common representation flow.
+- Documented ExecutionContracts as the durable safety boundary before strategy planning.
+- Documented ExecutionPlans as strategy selection from contracts, not a place to re-prove safety by peeking backward.
+- Updated the common representation and pipeline crate comments in the workspace tree to use the end-state flow.
+
+Architecture:
+- Desired common flow is now CodeImage -> InstructionFacts -> FlowGraph -> BehaviorRegions -> ExecutionContracts -> ExecutionPlans -> PublishedPlanSet.
+- This removes the earlier caveat where proof and planning could blur together if future work was only careful by convention.
+- Current crate names are still acknowledged as historical while the durable vocabulary moves toward prepared execution.
+
+Verification:
+- Documentation-only change. No Rust verification was run.
