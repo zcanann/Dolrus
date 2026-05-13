@@ -7,7 +7,7 @@ use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
 use super::arm7tdmi_effect_block::GbaMachineArm7tdmiExecutionBlock;
 use super::arm7tdmi_instruction_addressing::{static_instruction_address_for_op, static_instruction_fetch_timing_plan};
 use super::arm7tdmi_prepared_execution_block::{GbaMachineArm7tdmiPreparedExecutionBlockExitKind, GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition};
-use super::arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedExecutionImageEntry;
+use super::arm7tdmi_prepared_execution_image_entry::{GbaMachineArm7tdmiPreparedExecutionBackendKind, GbaMachineArm7tdmiPreparedExecutionImageEntry};
 use super::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
 use super::arm7tdmi_standard_execution_source::GbaMachineArm7tdmiStandardExecutionSource;
 use super::arm7tdmi_timing::GbaMachineArm7tdmiInstructionFetchTimingPlan;
@@ -22,7 +22,6 @@ pub(super) struct GbaMachineArm7tdmiPreparedStaticEntryContract {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
-    run_kind: GbaMachineArm7tdmiPreparedStaticExecutionBlockRunKind,
     execution_block_handle: ArenaHandle,
     execution_block: GbaMachineArm7tdmiExecutionBlock,
     entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
@@ -30,15 +29,9 @@ pub(super) struct GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
     runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) enum GbaMachineArm7tdmiPreparedStaticExecutionBlockRunKind {
-    RegisterOnly,
-    BlockMemory,
-}
-
 impl GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
     pub(super) const fn new(
-        run_kind: GbaMachineArm7tdmiPreparedStaticExecutionBlockRunKind,
+        backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
         execution_block_handle: ArenaHandle,
         execution_block: GbaMachineArm7tdmiExecutionBlock,
         instruction_address: u32,
@@ -55,11 +48,11 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
             static_exit_program_counter,
         );
         Self {
-            run_kind,
             execution_block_handle,
             execution_block,
             entry_contract,
             execution_image_entry: entry_contract.prepared_execution_image_entry(
+                backend_kind,
                 runtime_window_lease,
                 GbaMachineArm7tdmiPreparedExecutionBlockExitKind::StaticFallthrough,
                 GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition::None,
@@ -68,8 +61,8 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
         }
     }
 
-    pub(super) const fn run_kind(self) -> GbaMachineArm7tdmiPreparedStaticExecutionBlockRunKind {
-        self.run_kind
+    pub(super) const fn backend_kind(self) -> GbaMachineArm7tdmiPreparedExecutionBackendKind {
+        self.execution_image_entry.backend_kind()
     }
 
     pub(super) const fn execution_block_handle(self) -> ArenaHandle {
@@ -140,11 +133,12 @@ impl GbaMachineArm7tdmiPreparedStaticEntryContract {
 
     pub(super) const fn prepared_execution_image_entry(
         self,
+        backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
         exit_kind: GbaMachineArm7tdmiPreparedExecutionBlockExitKind,
         fallback_condition: GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition,
     ) -> GbaMachineArm7tdmiPreparedExecutionImageEntry {
-        GbaMachineArm7tdmiPreparedExecutionImageEntry::from_static_entry_contract(self, runtime_window_lease, exit_kind, fallback_condition)
+        GbaMachineArm7tdmiPreparedExecutionImageEntry::from_static_entry_contract(backend_kind, self, runtime_window_lease, exit_kind, fallback_condition)
     }
 
     pub(super) fn validate_current_execution(

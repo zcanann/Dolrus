@@ -28,10 +28,9 @@ use super::super::{
     arm7tdmi_bulk_memory_plan_guard::GbaMachineArm7tdmiBulkMemoryPlanGuardResult,
     arm7tdmi_decode_cache::DecodedHandlerKind,
     arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState,
+    arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedExecutionBackendKind,
     arm7tdmi_prepared_runtime_window_lease::{GbaMachineArm7tdmiPreparedRuntimeWindowLease, GbaMachineArm7tdmiPreparedRuntimeWindowLeaseStopKind},
-    arm7tdmi_prepared_static_entry_contract::{
-        GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract, GbaMachineArm7tdmiPreparedStaticExecutionBlockRunKind,
-    },
+    arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract,
     dma_service::GbaMachineDmaServiceSummary,
 };
 use super::{
@@ -256,7 +255,7 @@ fn prepared_effect_block_source_executes_and_advances_pc() {
     assert_eq!(static_exit_program_counter, ENTRY_ADDRESS + 8);
     let execution_block = machine.execution_block_for_execution_block_handle(execution_block_handle);
     let run_contract = GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract::new(
-        GbaMachineArm7tdmiPreparedStaticExecutionBlockRunKind::RegisterOnly,
+        GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly,
         execution_block_handle,
         execution_block,
         instruction_address,
@@ -925,7 +924,7 @@ fn prepared_block_memory_entry_source_executes_and_advances_pc() {
     };
     let execution_block = machine.execution_block_for_execution_block_handle(execution_block_handle);
     let run_contract = GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract::new(
-        GbaMachineArm7tdmiPreparedStaticExecutionBlockRunKind::BlockMemory,
+        GbaMachineArm7tdmiPreparedExecutionBackendKind::BlockMemory,
         execution_block_handle,
         execution_block,
         instruction_address,

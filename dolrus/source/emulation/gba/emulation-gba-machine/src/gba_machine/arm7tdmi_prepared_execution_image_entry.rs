@@ -10,21 +10,28 @@ use super::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedSt
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct GbaMachineArm7tdmiPreparedExecutionImageEntry {
+    backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
     execution_block_descriptor: GbaMachineArm7tdmiPreparedExecutionBlock,
     execution_guard: GbaMachineArm7tdmiPreparedExecutionGuard,
 }
 
 impl GbaMachineArm7tdmiPreparedExecutionImageEntry {
     pub(super) const fn from_static_entry_contract(
+        backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
         entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
         exit_kind: GbaMachineArm7tdmiPreparedExecutionBlockExitKind,
         fallback_condition: GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition,
     ) -> Self {
         Self {
+            backend_kind,
             execution_block_descriptor: GbaMachineArm7tdmiPreparedExecutionBlock::from_static_entry_contract(entry_contract, exit_kind, fallback_condition),
             execution_guard: GbaMachineArm7tdmiPreparedExecutionGuard::from_static_entry_contract(entry_contract, runtime_window_lease),
         }
+    }
+
+    pub(crate) const fn backend_kind(self) -> GbaMachineArm7tdmiPreparedExecutionBackendKind {
+        self.backend_kind
     }
 
     #[cfg(test)]
@@ -50,11 +57,17 @@ impl GbaMachineArm7tdmiPreparedExecutionImageEntry {
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum GbaMachineArm7tdmiPreparedExecutionBackendKind {
+    RegisterOnly,
+    BlockMemory,
+}
+
 #[cfg(test)]
 mod tests {
     use emulation_arm_core::ArmExecutionMode;
 
-    use super::GbaMachineArm7tdmiPreparedExecutionImageEntry;
+    use super::{GbaMachineArm7tdmiPreparedExecutionBackendKind, GbaMachineArm7tdmiPreparedExecutionImageEntry};
     use crate::gba_machine::arm7tdmi_prepared_execution_block::{
         GbaMachineArm7tdmiPreparedExecutionBlockExitKind, GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition,
     };
@@ -67,12 +80,14 @@ mod tests {
         let entry_contract = GbaMachineArm7tdmiPreparedStaticEntryContract::new(0x0800_0120, ArmExecutionMode::Thumb, 13, 5, 0x0800_012A);
 
         let image_entry = GbaMachineArm7tdmiPreparedExecutionImageEntry::from_static_entry_contract(
+            GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly,
             entry_contract,
             runtime_window_lease,
             GbaMachineArm7tdmiPreparedExecutionBlockExitKind::StaticFallthrough,
             GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition::None,
         );
 
+        assert_eq!(image_entry.backend_kind(), GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly);
         let descriptor = image_entry.execution_block_descriptor();
         assert_eq!(descriptor.entry_pc(), 0x0800_0120);
         assert_eq!(descriptor.entry_mode(), ArmExecutionMode::Thumb);

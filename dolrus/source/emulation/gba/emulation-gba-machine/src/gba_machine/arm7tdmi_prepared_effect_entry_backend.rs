@@ -9,9 +9,9 @@ use super::arm7tdmi_effect_block::{
     GbaMachineArm7tdmiPreparedMemoryEntryKind, GbaMachineArm7tdmiPreparedRegisterEffectPayload,
 };
 use super::arm7tdmi_prepared_block_memory_backend::GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt;
+use super::arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedExecutionBackendKind;
 use super::arm7tdmi_prepared_static_entry_contract::{
     GbaMachineArm7tdmiPreparedStaticEntryContract, GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract,
-    GbaMachineArm7tdmiPreparedStaticExecutionBlockRunKind,
 };
 use crate::gba_machine_arm7tdmi_performance_counters::{GbaMachineArm7tdmiPreparedEffectBlockEntryClass, GbaMachineArm7tdmiPreparedEffectBlockFallbackReason};
 
@@ -43,13 +43,9 @@ impl GbaMachine {
             return Ok(None);
         }
 
-        match run_contract.run_kind() {
-            GbaMachineArm7tdmiPreparedStaticExecutionBlockRunKind::RegisterOnly => {
-                self.execute_prepared_static_register_only_execution_block_entry_run(run_contract)
-            }
-            GbaMachineArm7tdmiPreparedStaticExecutionBlockRunKind::BlockMemory => {
-                self.execute_prepared_static_block_memory_execution_block_entry_run(run_contract)
-            }
+        match run_contract.backend_kind() {
+            GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly => self.execute_prepared_static_register_only_execution_block_entry_run(run_contract),
+            GbaMachineArm7tdmiPreparedExecutionBackendKind::BlockMemory => self.execute_prepared_static_block_memory_execution_block_entry_run(run_contract),
         }
     }
 

@@ -25,10 +25,9 @@ use super::arm7tdmi_irq_delivery::{
     service_pending_arm7tdmi_interrupt_request_if_delay_elapsed, synchronize_arm7tdmi_irq_entry_delay,
 };
 use super::arm7tdmi_performance_handler_kind::performance_handler_kind;
+use super::arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedExecutionBackendKind;
 use super::arm7tdmi_prepared_runtime_window_lease::{GbaMachineArm7tdmiPreparedRuntimeWindowLease, GbaMachineArm7tdmiPreparedRuntimeWindowLeaseStopKind};
-use super::arm7tdmi_prepared_static_entry_contract::{
-    GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract, GbaMachineArm7tdmiPreparedStaticExecutionBlockRunKind,
-};
+use super::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract;
 use super::arm7tdmi_standard_execution_source::GbaMachineArm7tdmiStandardExecutionSource;
 use super::audio_dma_request::request_audio_dma_refills as request_special_audio_dma_refills;
 use super::audio_mmio_replay::{
@@ -937,7 +936,7 @@ fn execute_arm7tdmi_instruction_budget(
                                 } => {
                                     let execution_block = machine.execution_block_for_execution_block_handle(execution_block_handle);
                                     Some(GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract::new(
-                                        GbaMachineArm7tdmiPreparedStaticExecutionBlockRunKind::RegisterOnly,
+                                        GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly,
                                         execution_block_handle,
                                         execution_block,
                                         instruction_address,
@@ -957,7 +956,7 @@ fn execute_arm7tdmi_instruction_budget(
                                 } => {
                                     let execution_block = machine.execution_block_for_execution_block_handle(execution_block_handle);
                                     Some(GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract::new(
-                                        GbaMachineArm7tdmiPreparedStaticExecutionBlockRunKind::BlockMemory,
+                                        GbaMachineArm7tdmiPreparedExecutionBackendKind::BlockMemory,
                                         execution_block_handle,
                                         execution_block,
                                         instruction_address,

@@ -1,0 +1,18 @@
+Continued prepared execution migration by moving prepared backend dispatch identity into the GBA ARM7TDMI prepared execution image entry.
+
+Changes:
+- Added `GbaMachineArm7tdmiPreparedExecutionBackendKind` to the prepared execution image entry.
+- Updated image-entry construction so the reusable prepared artifact now carries backend kind, execution block descriptor, and guard together.
+- Removed the separate prepared static run-kind field from run contracts.
+- Routed prepared static backend dispatch through `run_contract.backend_kind()`, sourced from the image entry.
+- Updated step construction and tests to use image-entry backend kinds.
+
+Architecture:
+- This makes the prepared execution image entry more complete: it now describes what backend family should run, what block contract bounds it has, and what guards must hold.
+- Runtime-window leases remain per-dispatch state rather than reusable image state.
+- The change stays ZII-friendly: Copy enums/records, no heap allocations, and no new payload ownership model yet.
+
+Verification:
+- `cargo fmt --all`
+- `cargo check --workspace`
+- `cargo test --workspace`
