@@ -92,10 +92,26 @@ pub fn build_effect_graph_audit_with_seed_addresses_and_scratch(
     seed_block_start_addresses: &[u64],
     scratch: &mut EffectGraphAuditBuildScratch,
 ) -> EffectGraphBuildReport {
-    if !instruction_facts_are_strictly_sorted_by_address(&instruction_facts) {
-        instruction_facts.sort_by_key(EffectGraphInstructionFacts::address);
-        instruction_facts.dedup_by_key(|instruction| instruction.address());
-    }
+    normalize_instruction_facts(&mut instruction_facts);
+
+    build_effect_graph_audit_from_sorted_instruction_facts_with_seed_addresses_and_scratch(&instruction_facts, seed_block_start_addresses, scratch)
+}
+
+pub fn build_effect_graph_audit_from_instruction_fact_scratch_with_seed_addresses_and_scratch(
+    instruction_facts: &mut ScratchVec<EffectGraphInstructionFacts>,
+    seed_block_start_addresses: &[u64],
+    scratch: &mut EffectGraphAuditBuildScratch,
+) -> EffectGraphBuildReport {
+    normalize_instruction_fact_scratch(instruction_facts);
+
+    build_effect_graph_audit_from_sorted_instruction_facts_with_seed_addresses_and_scratch(instruction_facts.as_slice(), seed_block_start_addresses, scratch)
+}
+
+fn build_effect_graph_audit_from_sorted_instruction_facts_with_seed_addresses_and_scratch(
+    instruction_facts: &[EffectGraphInstructionFacts],
+    seed_block_start_addresses: &[u64],
+    scratch: &mut EffectGraphAuditBuildScratch,
+) -> EffectGraphBuildReport {
     scratch.reset_for_instruction_count(instruction_facts.len());
 
     let mut summary = EffectGraphAuditSummary::default();
@@ -113,6 +129,26 @@ pub fn build_effect_graph_audit_with_seed_addresses_and_scratch(
     estimate_routine_candidates(scratch.routine_candidate_instruction_slots.as_slice(), &instruction_facts, &mut summary);
 
     scratch.freeze_build_report(summary)
+}
+
+fn normalize_instruction_facts(instruction_facts: &mut Vec<EffectGraphInstructionFacts>) {
+    if instruction_facts_are_strictly_sorted_by_address(instruction_facts) {
+        return;
+    }
+
+    instruction_facts.sort_by_key(EffectGraphInstructionFacts::address);
+    instruction_facts.dedup_by_key(|instruction| instruction.address());
+}
+
+fn normalize_instruction_fact_scratch(instruction_facts: &mut ScratchVec<EffectGraphInstructionFacts>) {
+    if instruction_facts_are_strictly_sorted_by_address(instruction_facts.as_slice()) {
+        return;
+    }
+
+    instruction_facts
+        .as_mut_slice()
+        .sort_by_key(EffectGraphInstructionFacts::address);
+    instruction_facts.dedup_by(|left_instruction, right_instruction| left_instruction.address() == right_instruction.address());
 }
 
 fn instruction_facts_are_strictly_sorted_by_address(instruction_facts: &[EffectGraphInstructionFacts]) -> bool {
@@ -819,8 +855,10 @@ mod tests {
         EffectGraphAuditBuildScratch, EffectGraphEdge, EffectGraphEdgeKind, EffectGraphInstructionClass, EffectGraphInstructionEdges,
         EffectGraphInstructionFacts, EffectGraphMemoryEffectKind, EffectGraphMemoryEffectPattern, EffectGraphMemoryOperandShape,
         EffectGraphPipelineTransitionKind, EffectGraphRepresentationFamily, EffectInstructionSet, build_effect_graph_audit,
-        build_effect_graph_audit_with_seed_addresses, build_effect_graph_audit_with_seed_addresses_and_scratch, effect_graph_audit_build_stage,
+        build_effect_graph_audit_from_instruction_fact_scratch_with_seed_addresses_and_scratch, build_effect_graph_audit_with_seed_addresses,
+        build_effect_graph_audit_with_seed_addresses_and_scratch, effect_graph_audit_build_stage,
     };
+    use common_types::ScratchVec;
 
     #[test]
     fn audit_build_stage_is_adjacent_instruction_facts_to_flow_graph() {
@@ -1060,6 +1098,33 @@ mod tests {
         let actual_report = build_effect_graph_audit_with_seed_addresses_and_scratch(instruction_facts, &seed_addresses, &mut scratch);
 
         assert_eq!(actual_report, expected_report);
+    }
+
+    #[test]
+    fn instruction_fact_scratch_backed_audit_build_normalizes_in_place() {
+        let instruction_facts = vec![
+            register_only(0x8004, None, EffectGraphInstructionEdges::one(EffectGraphEdge::return_edge())),
+            register_only(0x8000, Some(0x8002), EffectGraphInstructionEdges::empty()),
+            memory_write(0x8002, Some(0x8004), 2, 1, 4, 0),
+            memory_write(0x8002, Some(0x8004), 2, 1, 4, 0),
+        ];
+        let seed_addresses = [0x8002];
+        let expected_report = build_effect_graph_audit_with_seed_addresses(instruction_facts.clone(), &seed_addresses);
+        let mut instruction_fact_scratch = ScratchVec::default();
+        instruction_fact_scratch.extend_from_slice(&instruction_facts);
+        let mut audit_scratch = EffectGraphAuditBuildScratch::default();
+
+        let actual_report = build_effect_graph_audit_from_instruction_fact_scratch_with_seed_addresses_and_scratch(
+            &mut instruction_fact_scratch,
+            &seed_addresses,
+            &mut audit_scratch,
+        );
+
+        assert_eq!(actual_report, expected_report);
+        assert_eq!(instruction_fact_scratch.len(), 3);
+        assert_eq!(instruction_fact_scratch.as_slice()[0].address(), 0x8000);
+        assert_eq!(instruction_fact_scratch.as_slice()[1].address(), 0x8002);
+        assert_eq!(instruction_fact_scratch.as_slice()[2].address(), 0x8004);
     }
 
     fn register_only(

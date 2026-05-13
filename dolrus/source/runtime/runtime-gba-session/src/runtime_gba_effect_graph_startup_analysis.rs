@@ -2,7 +2,8 @@ use common_types::ScratchVec;
 use emulation_arm_core::ArmExecutionMode;
 use emulation_common_effect_graph_pipeline::{
     EffectGraphAuditBuildScratch, EffectGraphPipelinePartitioning, EffectGraphSummaryBundleBuildScratch,
-    build_effect_graph_audit_with_seed_addresses_and_scratch, build_effect_graph_summary_bundle_from_blocks_with_partitioning_and_build_scratch,
+    build_effect_graph_audit_from_instruction_fact_scratch_with_seed_addresses_and_scratch,
+    build_effect_graph_summary_bundle_from_blocks_with_partitioning_and_build_scratch,
 };
 use emulation_common_effect_graph_representations::{
     EffectGraphAuditSummary, EffectGraphBlock, EffectGraphBuildReport, EffectGraphEdge, EffectGraphEdgeKind, EffectGraphExecutableRegion,
@@ -292,10 +293,6 @@ impl RuntimeGbaEffectGraphInstructionFactScratch {
             }
             _ => {}
         }
-    }
-
-    fn freeze(&self) -> (Vec<EffectGraphInstructionFacts>, Vec<EffectGraphInstructionFacts>) {
-        (self.arm_facts.as_slice().to_vec(), self.thumb_facts.as_slice().to_vec())
     }
 }
 
@@ -733,13 +730,26 @@ fn build_linear_audit_reports(
     build_scratch: &mut RuntimeGbaEffectGraphStartupBuildScratch,
 ) -> (EffectGraphBuildReport, EffectGraphBuildReport) {
     build_scratch.ranges.reset_linear(rom_region);
-    let (arm_instruction_facts, thumb_instruction_facts) =
-        collect_parallel_instruction_fact_sets_into_scratch(rom_region, &build_scratch.ranges, false, &mut build_scratch.instruction_facts);
+    collect_parallel_instruction_fact_sets_into_scratch(rom_region, &build_scratch.ranges, false, &mut build_scratch.instruction_facts);
+    let arm_instruction_facts = &mut build_scratch.instruction_facts.arm_facts;
+    let thumb_instruction_facts = &mut build_scratch.instruction_facts.thumb_facts;
     let arm_audit_scratch = &mut build_scratch.arm_audit;
     let thumb_audit_scratch = &mut build_scratch.thumb_audit;
     rayon::join(
-        || build_effect_graph_audit_with_seed_addresses_and_scratch(arm_instruction_facts, arm_seed_block_start_addresses, arm_audit_scratch),
-        || build_effect_graph_audit_with_seed_addresses_and_scratch(thumb_instruction_facts, thumb_seed_block_start_addresses, thumb_audit_scratch),
+        || {
+            build_effect_graph_audit_from_instruction_fact_scratch_with_seed_addresses_and_scratch(
+                arm_instruction_facts,
+                arm_seed_block_start_addresses,
+                arm_audit_scratch,
+            )
+        },
+        || {
+            build_effect_graph_audit_from_instruction_fact_scratch_with_seed_addresses_and_scratch(
+                thumb_instruction_facts,
+                thumb_seed_block_start_addresses,
+                thumb_audit_scratch,
+            )
+        },
     )
 }
 
@@ -752,13 +762,26 @@ fn build_seeded_audit_reports(
     build_scratch
         .ranges
         .reset_seeded(rom_region, arm_seed_block_start_addresses, thumb_seed_block_start_addresses);
-    let (arm_instruction_facts, thumb_instruction_facts) =
-        collect_parallel_instruction_fact_sets_into_scratch(rom_region, &build_scratch.ranges, true, &mut build_scratch.instruction_facts);
+    collect_parallel_instruction_fact_sets_into_scratch(rom_region, &build_scratch.ranges, true, &mut build_scratch.instruction_facts);
+    let arm_instruction_facts = &mut build_scratch.instruction_facts.arm_facts;
+    let thumb_instruction_facts = &mut build_scratch.instruction_facts.thumb_facts;
     let arm_audit_scratch = &mut build_scratch.arm_audit;
     let thumb_audit_scratch = &mut build_scratch.thumb_audit;
     rayon::join(
-        || build_effect_graph_audit_with_seed_addresses_and_scratch(arm_instruction_facts, arm_seed_block_start_addresses, arm_audit_scratch),
-        || build_effect_graph_audit_with_seed_addresses_and_scratch(thumb_instruction_facts, thumb_seed_block_start_addresses, thumb_audit_scratch),
+        || {
+            build_effect_graph_audit_from_instruction_fact_scratch_with_seed_addresses_and_scratch(
+                arm_instruction_facts,
+                arm_seed_block_start_addresses,
+                arm_audit_scratch,
+            )
+        },
+        || {
+            build_effect_graph_audit_from_instruction_fact_scratch_with_seed_addresses_and_scratch(
+                thumb_instruction_facts,
+                thumb_seed_block_start_addresses,
+                thumb_audit_scratch,
+            )
+        },
     )
 }
 
@@ -1805,7 +1828,7 @@ fn collect_parallel_instruction_fact_sets_into_scratch(
     range_scratch: &RuntimeGbaEffectGraphAnalysisRangeScratch,
     seeded: bool,
     fact_scratch: &mut RuntimeGbaEffectGraphInstructionFactScratch,
-) -> (Vec<EffectGraphInstructionFacts>, Vec<EffectGraphInstructionFacts>) {
+) {
     let work_ranges = range_scratch.instruction_fact_work_ranges();
     fact_scratch.reset_for_work_ranges(work_ranges, seeded);
     let rom_bytes = rom_region.current_values();
@@ -1822,7 +1845,6 @@ fn collect_parallel_instruction_fact_sets_into_scratch(
             collect_instruction_facts_from_work_range_into_scratch(rom_region.base_address(), rom_bytes, *work_range, seeded, fact_scratch);
         }
     }
-    fact_scratch.freeze()
 }
 
 fn collect_instruction_fact_output_from_work_range(

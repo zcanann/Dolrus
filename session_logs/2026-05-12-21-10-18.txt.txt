@@ -1,0 +1,18 @@
+Continued the effect execution architecture refactor by removing the owned Vec handoff between GBA startup instruction fact scratch and common audit building.
+
+Changes:
+- Added a common pipeline audit builder entry point that accepts ScratchVec<EffectGraphInstructionFacts>.
+- Moved instruction fact normalization into reusable common helpers for owned Vec and ScratchVec inputs.
+- Added a regression test proving the ScratchVec audit path normalizes unsorted duplicate facts in place and matches the owned path.
+- Updated GBA startup audit construction to pass the ARM and Thumb instruction fact scratch buffers directly into the common pipeline builder.
+- Removed the startup instruction fact freeze-to-Vec step.
+
+Architecture notes:
+- Instruction facts now remain scratch-owned through range collection and audit construction.
+- The common InstructionFacts -> FlowGraph transform can consume phase scratch directly while still preserving the older owned Vec API for tests and callers.
+- This better matches the README direction: adjacent transforms consume the previous representation and produce the next, while transient storage stays in phase-owned scratch.
+- Parallel range classification still uses independent lane-local outputs, then joins into deterministic scratch buffers before the serial audit builder normalizes and consumes each instruction-set slice.
+
+Verification:
+- cargo fmt --all
+- cargo test --workspace

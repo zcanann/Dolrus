@@ -10,8 +10,8 @@ pub use flow_graph_to_published_plan_set::effect_graph_summary_bundle_builder::{
     build_effect_graph_summary_bundle_from_blocks_with_partitioning_and_index_scratch, effect_graph_summary_bundle_build_stage,
 };
 pub use instruction_facts_to_flow_graph::effect_graph_builder::{
-    EffectGraphAuditBuildScratch, build_effect_graph_audit, build_effect_graph_audit_with_seed_addresses,
-    build_effect_graph_audit_with_seed_addresses_and_scratch, effect_graph_audit_build_stage,
+    EffectGraphAuditBuildScratch, build_effect_graph_audit, build_effect_graph_audit_from_instruction_fact_scratch_with_seed_addresses_and_scratch,
+    build_effect_graph_audit_with_seed_addresses, build_effect_graph_audit_with_seed_addresses_and_scratch, effect_graph_audit_build_stage,
 };
 pub use phase::effect_graph_pipeline_partitioning::EffectGraphPipelinePartitioning;
 pub use phase::effect_graph_pipeline_stage::{
