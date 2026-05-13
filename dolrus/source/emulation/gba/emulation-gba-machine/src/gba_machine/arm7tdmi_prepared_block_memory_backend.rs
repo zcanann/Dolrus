@@ -2,7 +2,7 @@ use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{Arm7tdmiArmBlockDataTransferRegisterWalkPlan, Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbBlockDataTransferRegisterWalkPlan};
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode};
 use emulation_arm_interpreter::{ThumbDataProcessingEffect, prepare_program_counter_for_control_transfer, should_execute_arm_opcode};
-use emulation_common_effect_graph::EffectGraphPreparedExitContract;
+use emulation_common_effect_graph_representations::EffectGraphPreparedExitContract;
 
 use super::GbaMachine;
 use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
@@ -101,7 +101,7 @@ impl GbaMachine {
     pub(in crate::gba_machine) fn try_execute_prepared_static_thumb_single_register_block_copy_effect_block_entry_run(
         &mut self,
         run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
-        memory_effect_layout: emulation_common_effect_graph::EffectGraphMemoryEffectLayout,
+        memory_effect_layout: emulation_common_effect_graph_representations::EffectGraphMemoryEffectLayout,
         exit_contract: EffectGraphPreparedExitContract,
     ) -> Result<GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt, DolrusError> {
         let pair_op_count = u16::try_from(memory_effect_layout.transfer_count().saturating_mul(2))
@@ -424,7 +424,7 @@ impl GbaMachine {
     pub(in crate::gba_machine) fn try_execute_prepared_static_arm_block_transfer_layout_effect_block_entry_run(
         &mut self,
         run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
-        memory_effect_layout: emulation_common_effect_graph::EffectGraphMemoryEffectLayout,
+        memory_effect_layout: emulation_common_effect_graph_representations::EffectGraphMemoryEffectLayout,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
         if self.execution_diagnostics_enabled()
             || run_contract.execution_mode() != ArmExecutionMode::Arm
@@ -626,7 +626,7 @@ impl GbaMachine {
     pub(in crate::gba_machine) fn try_execute_prepared_static_thumb_load_multiple_layout_effect_block_entry_run(
         &mut self,
         run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
-        memory_effect_layout: emulation_common_effect_graph::EffectGraphMemoryEffectLayout,
+        memory_effect_layout: emulation_common_effect_graph_representations::EffectGraphMemoryEffectLayout,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
         if self.execution_diagnostics_enabled()
             || run_contract.execution_mode() != ArmExecutionMode::Thumb
@@ -831,7 +831,7 @@ impl GbaMachine {
     pub(in crate::gba_machine) fn try_execute_prepared_static_thumb_store_multiple_layout_effect_block_entry_run(
         &mut self,
         run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
-        memory_effect_layout: emulation_common_effect_graph::EffectGraphMemoryEffectLayout,
+        memory_effect_layout: emulation_common_effect_graph_representations::EffectGraphMemoryEffectLayout,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
         if self.execution_diagnostics_enabled()
             || run_contract.execution_mode() != ArmExecutionMode::Thumb

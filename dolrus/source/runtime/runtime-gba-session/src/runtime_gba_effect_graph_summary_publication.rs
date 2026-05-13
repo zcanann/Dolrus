@@ -1,5 +1,5 @@
 use crate::{RuntimeGbaEffectGraphStartupAnalysis, RuntimeGbaEffectGraphSummaryHit};
-use emulation_common_effect_graph::EffectInstructionSet;
+use emulation_common_effect_graph_representations::EffectInstructionSet;
 use std::sync::{
     Arc, OnceLock,
     atomic::{AtomicUsize, Ordering},
@@ -208,7 +208,7 @@ mod tests {
     use crate::runtime_gba_effect_graph_startup_analysis::{
         GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS, build_runtime_gba_effect_graph_startup_analysis, build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses,
     };
-    use emulation_common_effect_graph::EffectInstructionSet;
+    use emulation_common_effect_graph_representations::EffectInstructionSet;
     use std::sync::Arc;
 
     #[test]

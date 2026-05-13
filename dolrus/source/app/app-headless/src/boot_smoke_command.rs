@@ -1,6 +1,6 @@
 use crate::boot_smoke_frame_analysis::{BootSmokeFrameFingerprint, fingerprint_visible_frame};
 use anyhow::{Context, Result, bail};
-use emulation_common_effect_graph::{EffectGraphExecutableSpanLoweringClass, EffectGraphMemoryEffectPattern, EffectInstructionSet};
+use emulation_common_effect_graph_representations::{EffectGraphExecutableSpanLoweringClass, EffectGraphMemoryEffectPattern, EffectInstructionSet};
 use emulation_gba_input::GbaKey;
 use emulation_gba_machine::{
     GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_IO_HALFWORD_ADDRESS_COUNT, GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ENTRY_CLASS_LABELS,

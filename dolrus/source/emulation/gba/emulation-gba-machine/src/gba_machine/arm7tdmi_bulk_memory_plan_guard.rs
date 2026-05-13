@@ -1,4 +1,4 @@
-use emulation_common_effect_graph::{EffectGraphBulkMemoryPlan, EffectGraphBulkMemoryPlanKind};
+use emulation_common_effect_graph_representations::{EffectGraphBulkMemoryPlan, EffectGraphBulkMemoryPlanKind};
 
 use crate::gba_machine_arm7tdmi_performance_counters::GbaMachineArm7tdmiBulkMemoryPlanGuardFailReason;
 
@@ -177,7 +177,7 @@ fn bulk_memory_plan_address_range_fits(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use emulation_common_effect_graph::{
+    use emulation_common_effect_graph_pipeline::{
         EffectGraphBulkMemoryPlans, EffectGraphDenseMemoryExecutorContracts, EffectGraphExecutableRegion, EffectGraphExecutableRegionMutability,
         EffectGraphInstructionClass, EffectGraphInstructionEdges, EffectGraphInstructionFacts, EffectGraphMemoryEffectKind, EffectGraphMemoryOperandShape,
         EffectGraphNormalizedRegion, EffectInstructionSet, build_effect_graph_audit, build_effect_graph_summary_bundle_from_blocks,
@@ -231,7 +231,7 @@ mod tests {
 
     fn bulk_fill_plan() -> EffectGraphBulkMemoryPlan {
         let rom_bytes = [0u8; 16];
-        let execution_snapshot = emulation_common_effect_graph::EffectGraphExecutionSnapshot::new(vec![EffectGraphExecutableRegion::new(
+        let execution_snapshot = emulation_common_effect_graph_representations::EffectGraphExecutionSnapshot::new(vec![EffectGraphExecutableRegion::new(
             EffectGraphNormalizedRegion::new(0x0800_0000, rom_bytes.len() as u64),
             &rom_bytes,
             EffectGraphExecutableRegionMutability::Immutable,

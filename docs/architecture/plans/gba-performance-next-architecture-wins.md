@@ -234,5 +234,5 @@ Use four-GBA smoke for production-like sanity. Add a debug/dev-fast smoke once t
 - Preserve visible timing, DMA, IRQ, timer, serial, audio, PPU, low-power, BIOS, cartridge, and self-modifying-code behavior.
 - Keep mutable hardware execution single-owner and deterministic.
 - Shared/off-thread work may prepare immutable ROM facts only.
-- Common effect vocabulary belongs in `emulation-common-effect-graph`; GBA lowering and execution belongs in `emulation-gba-machine`.
+- Common effect vocabulary belongs in `emulation-common-effect-graph-representations`; adjacent common analysis/publication transforms belong in `emulation-common-effect-graph-pipeline`; GBA prepared-image construction and execution belongs in `emulation-gba-machine`.
 - No new foreground probe lane without a deletion plan for the old lane.

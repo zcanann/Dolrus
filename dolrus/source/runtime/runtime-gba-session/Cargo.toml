@@ -8,7 +8,8 @@ rust-version.workspace = true
 [dependencies]
 common-errors.workspace = true
 emulation-arm-core.workspace = true
-emulation-common-effect-graph.workspace = true
+emulation-common-effect-graph-pipeline.workspace = true
+emulation-common-effect-graph-representations.workspace = true
 emulation-gba-audio.workspace = true
 emulation-gba-cartridge.workspace = true
 emulation-gba-loader.workspace = true

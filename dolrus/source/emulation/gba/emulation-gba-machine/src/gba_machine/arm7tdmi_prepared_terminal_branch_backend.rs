@@ -1,7 +1,7 @@
 use common_errors::DolrusError;
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode, ArmRegisterFile};
 use emulation_arm_interpreter::{ArmBranchExecutionOutcome, ThumbBranchExecutionOutcome, try_execute_arm_branch_opcode, try_execute_thumb_branch_opcode};
-use emulation_common_effect_graph::{EffectGraphPreparedExitContract, EffectGraphPreparedExitKind};
+use emulation_common_effect_graph_representations::{EffectGraphPreparedExitContract, EffectGraphPreparedExitKind};
 
 use super::GbaMachine;
 use super::arm7tdmi_instruction_addressing::advance_program_counter_for_sequential_execution;

@@ -3,7 +3,7 @@ use emulation_arm_arm7tdmi::{
     decode_arm7tdmi_thumb_block_data_transfer_opcode, decode_arm7tdmi_thumb_load_store_opcode,
 };
 use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX};
-use emulation_common_effect_graph::{EffectGraphBulkMemoryPlan, EffectGraphBulkMemoryPlanKind};
+use emulation_common_effect_graph_representations::{EffectGraphBulkMemoryPlan, EffectGraphBulkMemoryPlanKind};
 use emulation_gba_dma::{GbaDmaChannelId, GbaDmaControl, GbaDmaTransferTiming};
 
 pub const GBA_MACHINE_ARM7TDMI_BLOCK_FALLBACK_REASON_COUNT: usize = 10;
@@ -3852,7 +3852,7 @@ mod tests {
         GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket, GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket, GbaMachineArm7tdmiThumbLoadStoreShape,
     };
     use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
-    use emulation_common_effect_graph::EffectGraphBulkMemoryPlan;
+    use emulation_common_effect_graph_representations::EffectGraphBulkMemoryPlan;
 
     #[test]
     fn prepared_effect_block_execution_records_backend_class_counts() {

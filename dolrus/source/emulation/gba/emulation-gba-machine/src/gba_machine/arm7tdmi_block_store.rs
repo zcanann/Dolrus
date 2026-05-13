@@ -12,7 +12,7 @@ use emulation_arm_interpreter::{
     ArmDataProcessingImmediateEffect, ArmDataProcessingRegisterEffect, ArmMultiplyEffect, ArmProgramStatusTransferEffect, ArmShiftAmount,
     ArmShiftedRegisterOperandSpec, ThumbAddressOperationEffect, ThumbDataProcessingEffect, ThumbHighRegisterEffectOperation, ThumbRegisterOperationEffect,
 };
-use emulation_common_effect_graph::{EffectGraphBulkMemoryPlan, EffectGraphMemoryEffectLayout};
+use emulation_common_effect_graph_representations::{EffectGraphBulkMemoryPlan, EffectGraphMemoryEffectLayout};
 use emulation_gba_cartridge::GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT;
 use emulation_gba_memory::GbaMemoryMap;
 use std::{
@@ -3130,7 +3130,7 @@ impl GbaMachine {
         &self,
         instruction_address: u32,
         op_count: u16,
-        exit_contract: emulation_common_effect_graph::EffectGraphPreparedExitContract,
+        exit_contract: emulation_common_effect_graph_representations::EffectGraphPreparedExitContract,
     ) -> GbaMachineArm7tdmiPreparedRegisterEffectPayload {
         if op_count == 0 || usize::from(op_count) > GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT {
             return GbaMachineArm7tdmiPreparedRegisterEffectPayload::default();
@@ -3157,7 +3157,7 @@ impl GbaMachine {
         &self,
         instruction_address: u32,
         op_count: u16,
-        exit_contract: emulation_common_effect_graph::EffectGraphPreparedExitContract,
+        exit_contract: emulation_common_effect_graph_representations::EffectGraphPreparedExitContract,
     ) -> GbaMachineArm7tdmiPreparedRegisterEffectPayload {
         if op_count == 0 || usize::from(op_count) > GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT {
             return GbaMachineArm7tdmiPreparedRegisterEffectPayload::default();

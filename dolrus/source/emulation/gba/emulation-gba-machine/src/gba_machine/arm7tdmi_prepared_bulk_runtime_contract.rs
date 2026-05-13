@@ -1,6 +1,6 @@
 use common_errors::DolrusError;
 use emulation_arm_core::ArmExecutionMode;
-use emulation_common_effect_graph::EffectGraphPreparedEffectGroupMemberPayloadRef;
+use emulation_common_effect_graph_representations::EffectGraphPreparedEffectGroupMemberPayloadRef;
 
 use super::GbaMachine;
 use super::arm7tdmi_active_block_tail::{GbaMachineArm7tdmiActiveBlockTailCursor, GbaMachineArm7tdmiActiveBlockTailRunStep};

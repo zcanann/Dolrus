@@ -1,6 +1,6 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
-use emulation_common_effect_graph::{EffectGraphPreparedVectorLaneKind, EffectGraphPreparedVectorLanePlan};
+use emulation_common_effect_graph_representations::{EffectGraphPreparedVectorLaneKind, EffectGraphPreparedVectorLanePlan};
 use emulation_gba_memory::{GbaMemoryMapDirectSafeBulkCopySurface, GbaMemoryMapDirectSafeBulkFillSurface};
 
 use super::GbaMachine;

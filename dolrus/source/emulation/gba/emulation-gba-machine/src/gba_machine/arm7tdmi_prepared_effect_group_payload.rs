@@ -1,5 +1,5 @@
 use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
-use emulation_common_effect_graph::EffectGraphPreparedVectorLanePlan;
+use emulation_common_effect_graph_representations::EffectGraphPreparedVectorLanePlan;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) enum GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayloadKind {

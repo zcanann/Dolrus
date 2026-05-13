@@ -1,10 +1,11 @@
 use emulation_arm_core::ArmExecutionMode;
-use emulation_common_effect_graph::{
-    EffectGraphAuditSummary, EffectGraphBuildReport, EffectGraphEdge, EffectGraphEdgeKind, EffectGraphExecutableRegion, EffectGraphExecutableRegionMutability,
-    EffectGraphExecutionSnapshot, EffectGraphInstructionClass, EffectGraphInstructionEdges, EffectGraphInstructionFacts, EffectGraphMemoryEffectKind,
-    EffectGraphMemoryEffectLayout, EffectGraphMemoryEffectPattern, EffectGraphMemoryOperandShape, EffectGraphNormalizedRegion, EffectGraphPreparedExitContract,
-    EffectGraphPreparedMemoryEntryKind, EffectGraphPreparedSummaryBundle, EffectGraphSummaryBundle, EffectGraphSummaryHandle, EffectGraphSummaryRecord,
-    EffectInstructionSet, build_effect_graph_audit_with_seed_addresses, build_effect_graph_summary_bundle_from_blocks_parallel,
+use emulation_common_effect_graph_pipeline::{build_effect_graph_audit_with_seed_addresses, build_effect_graph_summary_bundle_from_blocks_parallel};
+use emulation_common_effect_graph_representations::{
+    EffectGraphAuditSummary, EffectGraphBlock, EffectGraphBuildReport, EffectGraphEdge, EffectGraphEdgeKind, EffectGraphExecutableRegion,
+    EffectGraphExecutableRegionMutability, EffectGraphExecutionSnapshot, EffectGraphInstructionClass, EffectGraphInstructionEdges, EffectGraphInstructionFacts,
+    EffectGraphMemoryEffectKind, EffectGraphMemoryEffectLayout, EffectGraphMemoryEffectPattern, EffectGraphMemoryOperandShape, EffectGraphNormalizedRegion,
+    EffectGraphPreparedExitContract, EffectGraphPreparedMemoryEntryKind, EffectGraphPreparedSummaryBundle, EffectGraphSummaryBundle, EffectGraphSummaryHandle,
+    EffectGraphSummaryRecord, EffectInstructionSet,
 };
 use emulation_gba_machine::{
     GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedRegisterEntryImport,
@@ -700,7 +701,7 @@ fn collect_static_prepared_entry_imports(
 
 fn collect_static_prepared_entry_imports_from_blocks(
     rom_region: EffectGraphExecutableRegion<'_>,
-    blocks: &[emulation_common_effect_graph::EffectGraphBlock],
+    blocks: &[EffectGraphBlock],
     execution_mode: emulation_arm_core::ArmExecutionMode,
 ) -> RuntimeGbaEffectGraphPreparedImportOutput {
     let mut imports = RuntimeGbaEffectGraphPreparedImportOutput::default();
@@ -722,7 +723,7 @@ fn collect_static_prepared_entry_imports_from_blocks(
 
 fn static_prepared_register_entry_import_from_block(
     rom_region: EffectGraphExecutableRegion<'_>,
-    block: &emulation_common_effect_graph::EffectGraphBlock,
+    block: &EffectGraphBlock,
     execution_mode: emulation_arm_core::ArmExecutionMode,
 ) -> Option<GbaMachineArm7tdmiPreparedRegisterEntryImport> {
     if !block.is_straight_line_optimizable_candidate() || block.has_memory_effect() {
@@ -741,7 +742,7 @@ fn static_prepared_register_entry_import_from_block(
     ))
 }
 
-fn static_prepared_register_instruction_count_from_entry(block: &emulation_common_effect_graph::EffectGraphBlock) -> Option<usize> {
+fn static_prepared_register_instruction_count_from_entry(block: &EffectGraphBlock) -> Option<usize> {
     let mut instruction_count_from_entry = block.instruction_count();
     if !block.outgoing_edges().is_empty() {
         instruction_count_from_entry = instruction_count_from_entry.checked_sub(1)?;
@@ -751,7 +752,7 @@ fn static_prepared_register_instruction_count_from_entry(block: &emulation_commo
 
 fn static_prepared_register_exit_contract(
     rom_region: EffectGraphExecutableRegion<'_>,
-    block: &emulation_common_effect_graph::EffectGraphBlock,
+    block: &EffectGraphBlock,
     instruction_address: u32,
     execution_mode: emulation_arm_core::ArmExecutionMode,
     op_count: u16,
@@ -788,7 +789,7 @@ fn merge_static_prepared_block_memory_entry_imports(
 
 fn static_prepared_block_memory_entry_import_from_block(
     rom_region: EffectGraphExecutableRegion<'_>,
-    block: &emulation_common_effect_graph::EffectGraphBlock,
+    block: &EffectGraphBlock,
     execution_mode: emulation_arm_core::ArmExecutionMode,
 ) -> Option<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport> {
     if !block.has_memory_effect() {
@@ -1228,7 +1229,7 @@ const fn prepared_memory_entry_kind_rank(kind: EffectGraphPreparedMemoryEntryKin
     }
 }
 
-fn static_prepared_memory_effect_entry_address(block: &emulation_common_effect_graph::EffectGraphBlock) -> Option<u32> {
+fn static_prepared_memory_effect_entry_address(block: &EffectGraphBlock) -> Option<u32> {
     let address = match block.memory_effect_pattern() {
         EffectGraphMemoryEffectPattern::BlockMemoryCandidate => block.first_block_memory_effect_address()?,
         EffectGraphMemoryEffectPattern::CopyCandidate | EffectGraphMemoryEffectPattern::FillCandidate | EffectGraphMemoryEffectPattern::TableInitCandidate => {
@@ -1241,7 +1242,7 @@ fn static_prepared_memory_effect_entry_address(block: &emulation_common_effect_g
 }
 
 fn static_prepared_memory_effect_instruction_count_from_entry(
-    block: &emulation_common_effect_graph::EffectGraphBlock,
+    block: &EffectGraphBlock,
     instruction_address: u32,
     instruction_width: u64,
 ) -> Option<usize> {
@@ -1263,7 +1264,7 @@ fn static_prepared_memory_effect_instruction_count_from_entry(
 }
 
 fn static_prepared_direct_memory_instruction_count_from_generic_block(
-    block: &emulation_common_effect_graph::EffectGraphBlock,
+    block: &EffectGraphBlock,
     instruction_address: u32,
     instruction_width: u64,
     instruction_count_from_entry: usize,
@@ -1282,7 +1283,7 @@ fn static_prepared_direct_memory_instruction_count_from_generic_block(
 
 fn static_prepared_memory_effect_exit_contract(
     rom_region: EffectGraphExecutableRegion<'_>,
-    block: &emulation_common_effect_graph::EffectGraphBlock,
+    block: &EffectGraphBlock,
     instruction_address: u32,
     execution_mode: emulation_arm_core::ArmExecutionMode,
     op_count: u16,
@@ -1298,7 +1299,7 @@ fn static_prepared_memory_effect_exit_contract(
 
 fn static_prepared_terminal_branch_exit_contract(
     rom_region: EffectGraphExecutableRegion<'_>,
-    block: &emulation_common_effect_graph::EffectGraphBlock,
+    block: &EffectGraphBlock,
     instruction_address: u32,
     execution_mode: emulation_arm_core::ArmExecutionMode,
     op_count: u16,
@@ -1408,7 +1409,7 @@ const fn static_prepared_terminal_arm_branch_opcode_is_supported(opcode_bits: u3
     opcode_bits & 0x0E00_0000 == 0x0A00_0000 && opcode_bits & (1 << 24) == 0
 }
 
-const fn static_prepared_memory_effect_entry_kind(block: &emulation_common_effect_graph::EffectGraphBlock) -> EffectGraphPreparedMemoryEntryKind {
+const fn static_prepared_memory_effect_entry_kind(block: &EffectGraphBlock) -> EffectGraphPreparedMemoryEntryKind {
     match block.memory_effect_pattern() {
         EffectGraphMemoryEffectPattern::BlockMemoryCandidate => EffectGraphPreparedMemoryEntryKind::BlockMemory,
         EffectGraphMemoryEffectPattern::CopyCandidate | EffectGraphMemoryEffectPattern::FillCandidate | EffectGraphMemoryEffectPattern::TableInitCandidate => {
@@ -2170,12 +2171,12 @@ mod tests {
         classify_thumb_instruction,
     };
     use emulation_arm_core::ArmExecutionMode;
-    use emulation_common_effect_graph::{
+    use emulation_common_effect_graph_pipeline::{
         EffectGraphBulkMemoryPlanKind, EffectGraphExecutableRegion, EffectGraphExecutableRegionMutability, EffectGraphExecutionSnapshot,
         EffectGraphInstructionClass, EffectGraphMemoryEffectKind, EffectGraphMemoryEffectLayout, EffectGraphNormalizedRegion, EffectInstructionSet,
         build_effect_graph_audit_with_seed_addresses, build_effect_graph_summary_bundle_from_blocks, build_effect_graph_summary_bundle_from_blocks_parallel,
     };
-    use emulation_common_effect_graph::{EffectGraphPreparedExitKind, EffectGraphPreparedMemoryEntryKind, EffectGraphPreparedVectorLaneKind};
+    use emulation_common_effect_graph_representations::{EffectGraphPreparedExitKind, EffectGraphPreparedMemoryEntryKind, EffectGraphPreparedVectorLaneKind};
 
     #[test]
     fn arm_branch_opcode_emits_branch_edge() {

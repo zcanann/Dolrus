@@ -24,7 +24,7 @@ const fn prepared_memory_entry_class(memory_entry_kind: GbaMachineArm7tdmiPrepar
     }
 }
 
-fn prepared_memory_layout_is_copy_payload(memory_effect_layout: emulation_common_effect_graph::EffectGraphMemoryEffectLayout) -> bool {
+fn prepared_memory_layout_is_copy_payload(memory_effect_layout: emulation_common_effect_graph_representations::EffectGraphMemoryEffectLayout) -> bool {
     !memory_effect_layout.is_block_effect()
         && memory_effect_layout.is_read_effect()
         && memory_effect_layout.is_write_effect()

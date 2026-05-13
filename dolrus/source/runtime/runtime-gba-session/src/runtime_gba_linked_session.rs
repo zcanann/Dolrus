@@ -12,7 +12,7 @@ use crate::{
 };
 use common_errors::DolrusError;
 use emulation_arm_core::ArmExecutionMode;
-use emulation_common_effect_graph::{
+use emulation_common_effect_graph_representations::{
     EffectGraphExecutableEffectBlockHandle, EffectGraphExecutableEffectBlockRecord, EffectGraphPreparedSummaryBundle, EffectInstructionSet,
 };
 use emulation_gba_audio::GbaAudioStereoSample;
@@ -925,7 +925,7 @@ mod tests {
     use super::{effect_graph_bulk_memory_plan_imports, find_writable_published_frame_slot_index};
     use crate::build_runtime_gba_effect_graph_startup_analysis;
     use emulation_arm_core::ArmExecutionMode;
-    use emulation_common_effect_graph::{EffectGraphBulkMemoryPlanKind, EffectGraphPreparedVectorLaneKind};
+    use emulation_common_effect_graph_representations::{EffectGraphBulkMemoryPlanKind, EffectGraphPreparedVectorLaneKind};
     use std::sync::Arc;
 
     #[test]

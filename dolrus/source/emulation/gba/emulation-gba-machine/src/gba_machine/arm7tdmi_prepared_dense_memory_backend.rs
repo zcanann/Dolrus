@@ -1,7 +1,7 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
 use emulation_arm_core::ARM_PROGRAM_COUNTER_REGISTER_INDEX;
-use emulation_common_effect_graph::EffectGraphMemoryEffectLayout;
+use emulation_common_effect_graph_representations::EffectGraphMemoryEffectLayout;
 
 use super::GbaMachine;
 use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;

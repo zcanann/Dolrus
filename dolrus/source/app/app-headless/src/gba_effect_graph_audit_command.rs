@@ -1,6 +1,6 @@
 use anyhow::{Context, Result, bail};
 use emulation_arm_core::ArmExecutionMode;
-use emulation_common_effect_graph::{
+use emulation_common_effect_graph_representations::{
     EffectGraphAuditSummary, EffectGraphBulkMemoryPlanKind, EffectGraphBulkMemoryPlans, EffectGraphDenseMemoryExecutorContracts,
     EffectGraphDenseMemoryExecutorKind, EffectGraphExecutableEffectBlockHandle, EffectGraphExecutableSpanLoweringClass, EffectGraphMemoryEffectPattern,
     EffectGraphPreparedSummaryBundle, EffectGraphSummaryBundle,

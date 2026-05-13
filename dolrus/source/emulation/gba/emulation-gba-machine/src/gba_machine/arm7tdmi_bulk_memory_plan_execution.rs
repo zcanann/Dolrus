@@ -1,5 +1,5 @@
 use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
-use emulation_common_effect_graph::{EffectGraphBulkMemoryPlan, EffectGraphBulkMemoryPlanKind};
+use emulation_common_effect_graph_representations::{EffectGraphBulkMemoryPlan, EffectGraphBulkMemoryPlanKind};
 
 use super::GbaMachine;
 use super::arm7tdmi_bulk_memory_plan_guard::GbaMachineArm7tdmiBulkMemoryPlanGuardSnapshot;
@@ -111,7 +111,7 @@ mod tests {
     use super::*;
     use emulation_arm_arm7tdmi::Arm7tdmiMemory;
     use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
-    use emulation_common_effect_graph::{
+    use emulation_common_effect_graph_pipeline::{
         EffectGraphBulkMemoryPlans, EffectGraphDenseMemoryExecutorContracts, EffectGraphEffectFootprintDomain, EffectGraphExecutableRegion,
         EffectGraphExecutableRegionMutability, EffectGraphInstructionClass, EffectGraphInstructionEdges, EffectGraphInstructionFacts,
         EffectGraphMemoryEffectKind, EffectGraphMemoryOperandShape, EffectGraphNormalizedRegion, EffectGraphPreparedVectorLaneKind, EffectInstructionSet,
@@ -563,7 +563,7 @@ mod tests {
 
     fn bulk_fill_plan_with_transfer_count(transfer_count: u16) -> EffectGraphBulkMemoryPlan {
         let rom_bytes = vec![0u8; usize::from(transfer_count).saturating_mul(2)];
-        let execution_snapshot = emulation_common_effect_graph::EffectGraphExecutionSnapshot::new(vec![EffectGraphExecutableRegion::new(
+        let execution_snapshot = emulation_common_effect_graph_representations::EffectGraphExecutionSnapshot::new(vec![EffectGraphExecutableRegion::new(
             EffectGraphNormalizedRegion::new(0x0800_0000, rom_bytes.len() as u64),
             &rom_bytes,
             EffectGraphExecutableRegionMutability::Immutable,
@@ -599,7 +599,7 @@ mod tests {
 
     fn bulk_copy_plan_with_transfer_count(transfer_count: u16) -> EffectGraphBulkMemoryPlan {
         let rom_bytes = vec![0u8; usize::from(transfer_count).saturating_mul(4)];
-        let execution_snapshot = emulation_common_effect_graph::EffectGraphExecutionSnapshot::new(vec![EffectGraphExecutableRegion::new(
+        let execution_snapshot = emulation_common_effect_graph_representations::EffectGraphExecutionSnapshot::new(vec![EffectGraphExecutableRegion::new(
             EffectGraphNormalizedRegion::new(0x0800_0000, rom_bytes.len() as u64),
             &rom_bytes,
             EffectGraphExecutableRegionMutability::Immutable,

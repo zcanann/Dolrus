@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use crate::runtime_gba_linked_machine_stepper::RuntimeGbaLinkedMachineStepperDiagnostics;
 use crate::{RuntimeGbaEffectGraphStartupSummaryPublication, RuntimeGbaEffectGraphStartupSummarySource};
 use emulation_arm_core::ArmExecutionMode;
-use emulation_common_effect_graph::{EffectGraphSummaryRecord, EffectInstructionSet};
+use emulation_common_effect_graph_representations::{EffectGraphSummaryRecord, EffectInstructionSet};
 use emulation_gba_machine::{
     GBA_MACHINE_DMA_ADDRESS_REGION_COUNT, GBA_MACHINE_DMA_CHANNEL_COUNT, GBA_MACHINE_DMA_REMAINING_UNIT_BUCKET_COUNT, GBA_MACHINE_DMA_SERVICE_TRIGGER_COUNT,
     GBA_MACHINE_DMA_TRANSFER_TIMING_COUNT, GBA_MACHINE_DMA_TRANSFER_WIDTH_COUNT, GBA_MACHINE_RUNTIME_BOUNDARY_DIAGNOSTIC_REASON_COUNT,

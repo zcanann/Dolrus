@@ -17,7 +17,8 @@ members = [
     "source/emulation/emulation-common/emulation-common-determinism",
     "source/emulation/emulation-common/emulation-common-device",
     "source/emulation/emulation-common/emulation-common-disc",
-    "source/emulation/emulation-common/emulation-common-effect-graph",
+    "source/emulation/emulation-common/emulation-common-effect-graph-pipeline",
+    "source/emulation/emulation-common/emulation-common-effect-graph-representations",
     "source/emulation/emulation-common/emulation-common-loader",
     "source/emulation/emulation-common/emulation-common-scheduler",
     "source/emulation/emulation-common/emulation-common-serialization",
@@ -70,7 +71,8 @@ emulation-common-bus = { path = "source/emulation/emulation-common/emulation-com
 emulation-common-determinism = { path = "source/emulation/emulation-common/emulation-common-determinism" }
 emulation-common-device = { path = "source/emulation/emulation-common/emulation-common-device" }
 emulation-common-disc = { path = "source/emulation/emulation-common/emulation-common-disc" }
-emulation-common-effect-graph = { path = "source/emulation/emulation-common/emulation-common-effect-graph" }
+emulation-common-effect-graph-pipeline = { path = "source/emulation/emulation-common/emulation-common-effect-graph-pipeline" }
+emulation-common-effect-graph-representations = { path = "source/emulation/emulation-common/emulation-common-effect-graph-representations" }
 emulation-common-loader = { path = "source/emulation/emulation-common/emulation-common-loader" }
 emulation-common-scheduler = { path = "source/emulation/emulation-common/emulation-common-scheduler" }
 emulation-common-serialization = { path = "source/emulation/emulation-common/emulation-common-serialization" }

@@ -1,6 +1,8 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
-use emulation_common_effect_graph::{EffectGraphBulkMemoryPlanFootprints, EffectGraphPreparedEffectGroupMemberPayloadRef, EffectGraphPreparedVectorLanePlan};
+use emulation_common_effect_graph_representations::{
+    EffectGraphBulkMemoryPlanFootprints, EffectGraphPreparedEffectGroupMemberPayloadRef, EffectGraphPreparedVectorLanePlan,
+};
 
 use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailCursor;
 use super::arm7tdmi_prepared_bulk_runtime_contract::GbaMachineArm7tdmiPreparedBulkRuntimeContract;

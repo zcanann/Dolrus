@@ -1,0 +1,19 @@
+Refactored the common effect-execution architecture away from the old catch-all `emulation-common-effect-graph` crate.
+
+What changed:
+- Added `emulation-common-effect-graph-representations` for shared effect-execution data shapes.
+- Added `emulation-common-effect-graph-pipeline` for adjacent transforms.
+- Removed the legacy `emulation-common-effect-graph` workspace crate after all live imports were migrated.
+- Grouped representation files by the intended value chain: code image, instruction facts, flow graph, proofed regions, execution plans, and published plan set.
+- Moved summary-bundle construction and its Rayon dependency out of representations and into the pipeline crate.
+- Renamed the first common pipeline stage module to `instruction_facts_to_flow_graph`.
+- Migrated `runtime-gba-session`, `app-headless`, and `emulation-gba-machine` to depend on representations or pipeline explicitly.
+- Updated README and architecture docs so future work does not recreate the facade.
+
+Verification:
+- `cargo check --workspace`
+- `cargo test --workspace`
+
+Notes:
+- The split keeps representation crates mostly as plain data and handle-oriented containers, leaving parallel construction work in pipeline. This is friendlier to later ZII/arena/scratch-space work because consumers can depend on compact published artifacts without pulling builder infrastructure.
+- Next good migration is to split the large published-plan-set and execution-plan representation files into narrower files without changing public exports, then move any remaining analysis/publication logic out of `runtime-gba-session` when a clear adjacent pipeline stage exists.

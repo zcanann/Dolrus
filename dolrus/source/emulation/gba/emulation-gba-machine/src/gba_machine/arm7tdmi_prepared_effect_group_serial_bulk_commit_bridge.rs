@@ -1,5 +1,5 @@
 use common_errors::DolrusError;
-use emulation_common_effect_graph::{
+use emulation_common_effect_graph_representations::{
     EffectGraphBulkMemoryPlanFootprints, EffectGraphPreparedEffectGroupMemberPayloadKind, EffectGraphPreparedEffectGroupMemberPayloadRef,
 };
 

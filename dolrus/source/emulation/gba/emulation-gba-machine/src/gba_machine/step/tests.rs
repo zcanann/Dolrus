@@ -1,7 +1,7 @@
 use common_types::ArenaHandle;
 use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
 use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode};
-use emulation_common_effect_graph::{
+use emulation_common_effect_graph_pipeline::{
     EffectGraphBulkMemoryPlan, EffectGraphBulkMemoryPlanKind, EffectGraphBulkMemoryPlans, EffectGraphDenseMemoryExecutorContracts, EffectGraphExecutableRegion,
     EffectGraphExecutableRegionMutability, EffectGraphInstructionClass, EffectGraphInstructionEdges, EffectGraphInstructionFacts, EffectGraphMemoryEffectKind,
     EffectGraphMemoryEffectLayout, EffectGraphMemoryOperandShape, EffectGraphNormalizedRegion, EffectGraphPreparedExitContract, EffectInstructionSet,
@@ -6821,7 +6821,7 @@ fn write_word(
 
 fn build_test_thumb_bulk_fill_plan(entry_address: u32) -> EffectGraphBulkMemoryPlan {
     let bytes = [0u8; 4];
-    let snapshot = emulation_common_effect_graph::EffectGraphExecutionSnapshot::new(vec![EffectGraphExecutableRegion::new(
+    let snapshot = emulation_common_effect_graph_representations::EffectGraphExecutionSnapshot::new(vec![EffectGraphExecutableRegion::new(
         EffectGraphNormalizedRegion::new(u64::from(entry_address), bytes.len() as u64),
         &bytes,
         EffectGraphExecutableRegionMutability::Immutable,
@@ -6843,7 +6843,7 @@ fn build_test_thumb_bulk_fill_plan(entry_address: u32) -> EffectGraphBulkMemoryP
 
 fn build_test_thumb_bulk_copy_plan(entry_address: u32) -> EffectGraphBulkMemoryPlan {
     let bytes = [0u8; 4];
-    let snapshot = emulation_common_effect_graph::EffectGraphExecutionSnapshot::new(vec![EffectGraphExecutableRegion::new(
+    let snapshot = emulation_common_effect_graph_representations::EffectGraphExecutionSnapshot::new(vec![EffectGraphExecutableRegion::new(
         EffectGraphNormalizedRegion::new(u64::from(entry_address), bytes.len() as u64),
         &bytes,
         EffectGraphExecutableRegionMutability::Immutable,
@@ -6865,7 +6865,7 @@ fn build_test_thumb_bulk_copy_plan(entry_address: u32) -> EffectGraphBulkMemoryP
 
 fn build_test_arm_bulk_fill_plan(entry_address: u32) -> EffectGraphBulkMemoryPlan {
     let bytes = [0u8; 8];
-    let snapshot = emulation_common_effect_graph::EffectGraphExecutionSnapshot::new(vec![EffectGraphExecutableRegion::new(
+    let snapshot = emulation_common_effect_graph_representations::EffectGraphExecutionSnapshot::new(vec![EffectGraphExecutableRegion::new(
         EffectGraphNormalizedRegion::new(u64::from(entry_address), bytes.len() as u64),
         &bytes,
         EffectGraphExecutableRegionMutability::Immutable,
@@ -6887,7 +6887,7 @@ fn build_test_arm_bulk_fill_plan(entry_address: u32) -> EffectGraphBulkMemoryPla
 
 fn build_test_arm_bulk_copy_plan(entry_address: u32) -> EffectGraphBulkMemoryPlan {
     let bytes = [0u8; 8];
-    let snapshot = emulation_common_effect_graph::EffectGraphExecutionSnapshot::new(vec![EffectGraphExecutableRegion::new(
+    let snapshot = emulation_common_effect_graph_representations::EffectGraphExecutionSnapshot::new(vec![EffectGraphExecutableRegion::new(
         EffectGraphNormalizedRegion::new(u64::from(entry_address), bytes.len() as u64),
         &bytes,
         EffectGraphExecutableRegionMutability::Immutable,

@@ -3,7 +3,7 @@ use crate::runtime_gba_effect_graph_startup_analysis::{
     build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses,
 };
 use crate::runtime_gba_linked_session_diagnostics::RuntimeGbaEffectGraphStartupSummarySample;
-use emulation_common_effect_graph::EffectInstructionSet;
+use emulation_common_effect_graph_representations::EffectInstructionSet;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct RuntimeGbaEffectGraphSeedAddresses {
@@ -241,7 +241,7 @@ mod tests {
     use super::{RuntimeGbaEffectGraphSeedAddresses, build_runtime_gba_effect_graph_refined_startup_analysis_from_samples};
     use crate::runtime_gba_effect_graph_startup_analysis::{GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS, build_runtime_gba_effect_graph_startup_analysis};
     use crate::runtime_gba_linked_session_diagnostics::RuntimeGbaEffectGraphStartupSummarySample;
-    use emulation_common_effect_graph::EffectInstructionSet;
+    use emulation_common_effect_graph_representations::EffectInstructionSet;
 
     #[test]
     fn seed_addresses_filter_to_known_rom_instruction_sets() {

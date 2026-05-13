@@ -1,6 +1,6 @@
 use common_types::{Arena, ArenaHandle};
 use emulation_arm_core::ArmExecutionMode;
-use emulation_common_effect_graph::EffectGraphBulkMemoryPlan;
+use emulation_common_effect_graph_representations::EffectGraphBulkMemoryPlan;
 
 use super::arm7tdmi_effect_block::{
     GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT, GBA_ARM7TDMI_STATIC_EXECUTABLE_REGION_GENERATION, prepared_register_entry_page_slot,
@@ -213,7 +213,7 @@ const fn execution_mode_key(execution_mode: ArmExecutionMode) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use emulation_common_effect_graph::{
+    use emulation_common_effect_graph_pipeline::{
         EffectGraphBulkMemoryPlans, EffectGraphDenseMemoryExecutorContracts, EffectGraphExecutableRegion, EffectGraphExecutableRegionMutability,
         EffectGraphInstructionClass, EffectGraphInstructionEdges, EffectGraphInstructionFacts, EffectGraphMemoryEffectKind, EffectGraphMemoryOperandShape,
         EffectGraphNormalizedRegion, EffectInstructionSet, build_effect_graph_audit, build_effect_graph_summary_bundle_from_blocks,
@@ -263,7 +263,7 @@ mod tests {
 
     fn bulk_fill_plan() -> EffectGraphBulkMemoryPlan {
         let rom_bytes = [0u8; 16];
-        let execution_snapshot = emulation_common_effect_graph::EffectGraphExecutionSnapshot::new(vec![EffectGraphExecutableRegion::new(
+        let execution_snapshot = emulation_common_effect_graph_representations::EffectGraphExecutionSnapshot::new(vec![EffectGraphExecutableRegion::new(
             EffectGraphNormalizedRegion::new(0x0800_0000, rom_bytes.len() as u64),
             &rom_bytes,
             EffectGraphExecutableRegionMutability::Immutable,

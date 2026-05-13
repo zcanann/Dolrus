@@ -3,7 +3,7 @@ use emulation_arm_core::ArmExecutionMode;
 use emulation_arm_interpreter::{
     ArmDataProcessingImmediateEffect, ArmDataProcessingRegisterEffect, ThumbAddressOperationEffect, ThumbDataProcessingEffect, ThumbRegisterOperationEffect,
 };
-use emulation_common_effect_graph::{
+use emulation_common_effect_graph_representations::{
     EffectGraphBulkMemoryPlan, EffectGraphMemoryEffectLayout, EffectGraphPreparedEntryKey, EffectGraphPreparedExitContract,
     EffectGraphPreparedMemoryEntryContract, EffectGraphPreparedMemoryEntryKind, EffectGraphPreparedRegisterEntryContract, EffectInstructionSet,
 };
@@ -1911,7 +1911,7 @@ pub(super) fn prepared_register_entry_page_slot(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use emulation_common_effect_graph::EffectGraphMemoryEffectKind;
+    use emulation_common_effect_graph_representations::EffectGraphMemoryEffectKind;
 
     #[test]
     fn prepared_direct_memory_payload_accepts_full_mask_width_memory_runs() {

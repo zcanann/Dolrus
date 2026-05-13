@@ -8,7 +8,7 @@ rust-version.workspace = true
 [dependencies]
 anyhow = "1.0.101"
 emulation-arm-core.workspace = true
-emulation-common-effect-graph.workspace = true
+emulation-common-effect-graph-representations.workspace = true
 emulation-gba-input.workspace = true
 emulation-gba-loader.workspace = true
 emulation-gba-machine.workspace = true

@@ -1,5 +1,5 @@
 use emulation_arm_arm7tdmi::Arm7tdmiThumbBlockDataTransferOpcode;
-use emulation_common_effect_graph::EffectGraphMemoryEffectLayout;
+use emulation_common_effect_graph_representations::EffectGraphMemoryEffectLayout;
 
 use super::arm7tdmi_decode_cache::{CachedDecodedInstruction, DecodedHandlerKind};
 

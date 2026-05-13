@@ -1,5 +1,5 @@
 use emulation_arm_core::ArmExecutionMode;
-use emulation_common_effect_graph::{
+use emulation_common_effect_graph_pipeline::{
     EffectGraphBulkMemoryPlan, EffectGraphBulkMemoryPlans, EffectGraphDenseMemoryExecutorContracts, EffectGraphExecutableRegion,
     EffectGraphExecutableRegionMutability, EffectGraphInstructionClass, EffectGraphInstructionEdges, EffectGraphInstructionFacts, EffectGraphMemoryEffectKind,
     EffectGraphMemoryOperandShape, EffectGraphNormalizedRegion, EffectInstructionSet, build_effect_graph_audit, build_effect_graph_summary_bundle_from_blocks,
@@ -39,7 +39,7 @@ fn build_test_cartridge_rom_with_entry_word(entry_word: u32) -> Vec<u8> {
 
 fn build_test_bulk_fill_plan() -> EffectGraphBulkMemoryPlan {
     let bytes = [0u8; 16];
-    let snapshot = emulation_common_effect_graph::EffectGraphExecutionSnapshot::new(vec![EffectGraphExecutableRegion::new(
+    let snapshot = emulation_common_effect_graph_representations::EffectGraphExecutionSnapshot::new(vec![EffectGraphExecutableRegion::new(
         EffectGraphNormalizedRegion::new(0x0800_0000, bytes.len() as u64),
         &bytes,
         EffectGraphExecutableRegionMutability::Immutable,

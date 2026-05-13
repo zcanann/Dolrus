@@ -1,6 +1,6 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::Arm7tdmiMemory;
-use emulation_common_effect_graph::EffectGraphBulkMemoryPlanKind;
+use emulation_common_effect_graph_representations::EffectGraphBulkMemoryPlanKind;
 
 use super::GbaMachine;
 use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;

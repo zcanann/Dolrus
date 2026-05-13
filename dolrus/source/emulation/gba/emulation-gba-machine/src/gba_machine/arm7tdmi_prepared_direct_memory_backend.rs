@@ -9,7 +9,7 @@ use emulation_arm_interpreter::{
     ArmDataProcessingExecutionOutcome, ArmShiftAmount, ArmShiftedRegisterOperandSpec, ThumbRegisterOperationExecutionOutcome,
     evaluate_arm_shifted_register_operand,
 };
-use emulation_common_effect_graph::{EffectGraphMemoryEffectLayout, EffectGraphPreparedExitContract};
+use emulation_common_effect_graph_representations::{EffectGraphMemoryEffectLayout, EffectGraphPreparedExitContract};
 use emulation_gba_memory::GbaMemoryMapDirectSafeLoadSurface;
 
 use super::GbaMachine;

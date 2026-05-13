@@ -47,9 +47,9 @@ This could include custom front ends, or exposing Dolrus to an AI agent to autom
 ### Stable in Unstable Conditions
 Dolrus aims to be stable even in unexpected situations. Rogue game code, graphics commands, etc. that often crash Dolphin are expected to be handled gracefully and safely. Rust can be both fast and safe, and we aim to prove it, even while emulating a console.
 
-The CPU performance target is not interpreter-only execution. Instruction-by-instruction emulation is the correctness fallback for unsupported, eventful, self-modifying, or not-yet-lowered code. The fast path should preprocess analyzed guest code into executable effect blocks that retire much larger ARM/Thumb or PowerPC ranges per foreground decision.
+The CPU performance target is not interpreter-only execution. Instruction-by-instruction emulation is the correctness fallback for unsupported, eventful, self-modifying, or not-yet-prepared code. The fast path should preprocess analyzed guest code into prepared execution images that retire much larger ARM/Thumb or PowerPC ranges per foreground decision.
 
-For GBA, the near-term proving path is prepared ARM7TDMI effect blocks: immutable ROM analysis, shared effect IR and dependency records, console-specific lowering, runtime-window leases, and prepared backends that can choose scalar op tapes, direct memory, memcpy/fill/table-init, SIMD-shaped dense work, inlined equivalents, or eventually parallel regions when barriers prove that ordering is deterministic.
+For GBA, the near-term proving path is prepared ARM7TDMI execution images: immutable ROM code images, instruction facts, flow graphs, behavior regions, proofed regions, execution plans, published plan sets, runtime-window leases, and prepared backends that can choose scalar op tapes, direct memory, memcpy/fill/table-init, SIMD-shaped dense work, inlined equivalents, or eventually parallel regions when barriers prove that ordering is deterministic.
 
 Host-side codegen/JIT may still become a backend later, preferably through a safer framework such as Cranelift if needed. It is not the architecture bet by itself. The architecture bet is doing less foreground work per guest instruction while keeping instability contained and recoverable.
 
@@ -193,25 +193,37 @@ Operational note:
 - `docs/decisions/` stores ADRs when architecture decisions need to be locked in.
 - `session_logs/` is the default handoff surface between autonomous sessions; lane-scoped worktrees may instead use `session_logs/<lane>/` so concurrent agents do not trample each other's handoff logs.
 
-Effect execution pipeline note:
-- Shared analysis, IR, optimization, and executor contract concepts belong in `emulation-common-effect-graph`.
-- Preprocessing should happen before foreground execution when possible: analyze immutable executable regions, publish shared summaries, lower hot ranges into prepared entries, and let the machine consume those entries by `{pc, mode, generation}`.
-- Console-specific lowering imports, guard evaluation, runtime-window leases, hardware timing, and effect backends belong in that console's machine crate.
-- Runtime crates may orchestrate analysis publication and imports, but should not become the permanent home for common effect IR, dependency records, or backend semantics.
-- GBA is currently the proving path: static analysis/publication starts in `runtime-gba-session`, common effect vocabulary lives in `emulation-common-effect-graph`, and executable prepared backends live in `emulation-gba-machine`.
-- The current GBA prepared backend homes are register blocks, direct memory, dense/bulk memory, block memory, and the next durable `ExecutionBlock` executor. New prepared execution paths should go into named backend modules instead of back into the ARM7TDMI instruction execution monolith.
+Effect execution architecture note:
+- The prepared execution model should be described in emulator terms rather than compiler terms. Dolrus turns a code image into adjacent, explicit representations until it reaches a console-owned prepared execution image.
+- Each effect-execution pipeline stage should depend on only two representation families: the previous representation it consumes and the next representation it produces. Cross-phase shortcuts should be treated as architecture debt unless they are exposed through a published representation artifact.
+- Shared representation data belongs in `emulation-common-effect-graph-representations`: code images, instruction facts, flow graphs, behavior regions, proofed regions, execution plans, and published plan sets.
+- Adjacent representation transforms belong in `emulation-common-effect-graph-pipeline`. A pipeline transform should consume one representation family and produce the next, not reach across the whole chain.
+- Preprocessing should happen before foreground execution when possible: analyze immutable executable regions, publish shared plan sets, and let the machine consume prepared artifacts by `{pc, mode, generation}`.
+- Console-specific plan import, guard evaluation, runtime-window leases, hardware timing, prepared execution image construction, and prepared artifact execution belong in that console's machine crate.
+- Runtime crates may orchestrate analysis publication and imports, but should not become the permanent home for common representations, pipeline transforms, proof records, execution-plan vocabulary, or backend semantics.
+- GBA is currently the proving path: static analysis/publication starts in `runtime-gba-session`, common effect vocabulary lives in `emulation-common-effect-graph-representations`, adjacent transforms live in `emulation-common-effect-graph-pipeline`, and the GBA prepared execution image lives in `emulation-gba-machine`.
+- The current GBA prepared artifact homes are register blocks, direct memory, dense/bulk memory, block memory, and the next durable `ExecutionBlock` executor. New prepared execution paths should go into named backend modules instead of back into the ARM7TDMI instruction execution monolith.
 - Parallel execution, when proven profitable and deterministic, should be described by compact handle spans such as `ParallelBlockSpan { first_handle, count }` over contiguous execution-block arena entries. Contiguity is only a descriptor/cache win; footprint and barrier proofs decide whether the span is parallel-safe.
 - Active-tail/direct-safe execution is transitional fallback. It should shrink as prepared-owned blocks replace it.
-- The intended pipeline shape is:
+- The intended common-side representation flow is:
 
 ```text
-decoded instruction facts
-  -> shared effect analysis
-  -> shared effect IR and dependency records
-  -> shared optimization/classification contracts
-  -> shared immutable publication / machine import
-  -> console-specific lowering, guards, and runtime-window lease
-  -> console-specific prepared effect backend or fallback
+CodeImage
+  -> InstructionFacts
+  -> FlowGraph
+  -> BehaviorRegions
+  -> ProofedRegions
+  -> ExecutionPlans
+  -> PublishedPlanSet
+```
+
+The intended console-side representation flow is:
+
+```text
+PublishedPlanSet
+  -> ConsolePreparedExecutionImage
+  -> RuntimeDispatch
+  -> PreparedBackend, ExecutionBlockSpan, or Fallback
   -> committed registers, memory, cycles, and guest PC
 ```
 
@@ -250,11 +262,8 @@ dolrus/
 |   |   |   |-- [CRATE] emulation-common-serialization/                # Prost-facing helpers for core/device state, version tags, migration glue.
 |   |   |   |-- [CRATE] emulation-common-loader/                       # Shared boot image / metadata abstractions, not console-specific parsing.
 |   |   |   |-- [CRATE] emulation-common-disc/                         # Shared disc optical media containers, blob formats, partition/block readers, and common filesystem views.
-|   |   |   |-- [CRATE] emulation-common-effect-graph/                 # Shared effect execution pipeline: analysis, IR, optimization, dependency records, publication contracts, and executor contracts.
-|   |   |   |   |-- analysis/                                          # Instruction facts to effect blocks, routine summaries, audit summaries, and non-preparable range summaries.
-|   |   |   |   |-- ir/                                                # Effect instructions, regions, snapshots, dependencies, summaries, and handles.
-|   |   |   |   |-- optimization/                                      # Shared effect classification, inlining, footprint composition, bulk/dense memory planning, and parallel-candidate planning.
-|   |   |   |   `-- contracts/                                         # Console-neutral executor contracts consumed by machine-specific backends.
+|   |   |   |-- [CRATE] emulation-common-effect-graph-representations/ # CodeImage, InstructionFacts, FlowGraph, BehaviorRegions, ProofedRegions, ExecutionPlans, and PublishedPlanSet.
+|   |   |   |-- [CRATE] emulation-common-effect-graph-pipeline/        # Adjacent transforms only: code image -> facts -> flow -> behavior -> proofed regions -> plans -> published plan set.
 |   |   |   |-- emulation-common-peripherals/                          # Generic abstraction of peripherals for standardized use in higher layers.
 |   |   |   |   |-- [CRATE] emulation-peripherals-traits/              # Shared traits for device attachment, detachment, power states, and hot-swap events.
 |   |   |   |   |-- [CRATE] emulation-peripherals-cartridge/           # GBA cartridge models, save data hooks.
@@ -401,8 +410,9 @@ dolrus/
 |   |       |-- [CRATE] emulation-gba-machine/                         # Top-level lifecycle, reset modes, boot sequencing, scheduler ownership.
 |   |       |   |-- clocking/                                          # Master clock policy, frame/scanline cadence, CPU<->PPU<->APU stepping contracts.
 |   |       |   |-- boot/                                              # BIOS boot, skip-bios path, post-boot register initialization.
-|   |       |   |-- effect-execution/                                  # GBA prepared-block import, runtime guards, runtime-window leases, and prepared effect backend dispatch.
-|   |       |   |   |-- prepared-backends/                             # ExecutionBlock, register-block, direct-memory, dense/bulk-memory, block-memory, block-tape, and later SIMD/parallel executors.
+|   |       |   |-- effect-execution/                                  # Published plan import, prepared execution image construction, runtime guards, runtime-window leases, and backend dispatch.
+|   |       |   |   |-- prepared-execution-image/                     # PC/mode/generation lookup tables, ExecutionBlock arena, span descriptors, payload arenas, and runtime feedback.
+|   |       |   |   |-- prepared-backends/                            # Register-block, direct-memory, dense/bulk-memory, block-memory, block-tape, and later SIMD/parallel executors.
 |   |       |   |   |-- active-tail/                                  # Transitional direct-safe/register-only fallback execution until prepared-owned blocks replace it.
 |   |       |   |   `-- proof/                                        # Runtime-window, executable-region, and stale-generation proof integration for prepared entries.
 |   |       |   `-- model/                                             # AGB/AGS/Game Boy Player-style model flags and feature toggles.

@@ -11,7 +11,7 @@ common-types.workspace = true
 emulation-arm-core.workspace = true
 emulation-arm-arm7tdmi.workspace = true
 emulation-arm-interpreter.workspace = true
-emulation-common-effect-graph.workspace = true
+emulation-common-effect-graph-representations.workspace = true
 emulation-gba-audio.workspace = true
 emulation-gba-cartridge.workspace = true
 emulation-gba-dma.workspace = true
@@ -26,3 +26,6 @@ emulation-gba-timers.workspace = true
 
 [lib]
 path = "src/lib.rs"
+
+[dev-dependencies]
+emulation-common-effect-graph-pipeline.workspace = true
