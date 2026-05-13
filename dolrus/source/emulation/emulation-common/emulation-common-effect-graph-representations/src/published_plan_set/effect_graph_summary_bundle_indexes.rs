@@ -1,4 +1,7 @@
-use crate::{EffectGraphExecutableEffectBlockRecord, EffectGraphExecutableSpanRecord, EffectGraphSummaryLookupRecord, EffectGraphSummaryRecord};
+use crate::{
+    EffectGraphExecutableEffectBlockRecord, EffectGraphExecutableSpanRecord, EffectGraphSummaryBundleIndexScratch, EffectGraphSummaryLookupRecord,
+    EffectGraphSummaryRecord,
+};
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct EffectGraphSummaryBundleIndexes {
@@ -22,6 +25,13 @@ impl EffectGraphSummaryBundleIndexes {
 
     pub fn from_summaries(summaries: &[EffectGraphSummaryRecord]) -> Self {
         crate::published_plan_set::effect_graph_summary_bundle_index_builder::build_effect_graph_summary_bundle_indexes(summaries)
+    }
+
+    pub fn from_summaries_with_scratch(
+        summaries: &[EffectGraphSummaryRecord],
+        scratch: &mut EffectGraphSummaryBundleIndexScratch,
+    ) -> Self {
+        crate::published_plan_set::effect_graph_summary_bundle_index_builder::build_effect_graph_summary_bundle_indexes_with_scratch(summaries, scratch)
     }
 
     pub fn lookup_records(&self) -> &[EffectGraphSummaryLookupRecord] {

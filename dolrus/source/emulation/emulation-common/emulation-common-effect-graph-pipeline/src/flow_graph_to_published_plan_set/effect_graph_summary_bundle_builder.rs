@@ -1,8 +1,8 @@
 use crate::{
     EffectGraphBlock, EffectGraphBuildReport, EffectGraphDependencyRange, EffectGraphDependencyRecord, EffectGraphExecutionSnapshot,
     EffectGraphPipelineParallelism, EffectGraphPipelinePartitioning, EffectGraphPipelineStageDescriptor, EffectGraphRegionIndex,
-    EffectGraphRepresentationFamily, EffectGraphSummaryBundle, EffectGraphSummaryBundleIndexes, EffectGraphSummaryRecord, EffectGraphSummaryStatus,
-    EffectInstructionSet,
+    EffectGraphRepresentationFamily, EffectGraphSummaryBundle, EffectGraphSummaryBundleIndexScratch, EffectGraphSummaryBundleIndexes, EffectGraphSummaryRecord,
+    EffectGraphSummaryStatus, EffectInstructionSet,
 };
 use rayon::prelude::*;
 
@@ -13,11 +13,12 @@ struct EffectGraphSummaryBuildOutput {
 }
 
 impl EffectGraphSummaryBuildOutput {
-    fn into_bundle(
+    fn into_bundle_with_index_scratch(
         self,
         generation: u64,
+        index_scratch: &mut EffectGraphSummaryBundleIndexScratch,
     ) -> EffectGraphSummaryBundle {
-        let indexes = EffectGraphSummaryBundleIndexes::from_summaries(&self.summaries);
+        let indexes = EffectGraphSummaryBundleIndexes::from_summaries_with_scratch(&self.summaries, index_scratch);
 
         EffectGraphSummaryBundle::from_indexes(generation, self.summaries, self.dependencies, indexes)
     }
@@ -44,9 +45,21 @@ pub fn build_effect_graph_summary_bundle_from_blocks(
     instruction_set: EffectInstructionSet,
     generation: u64,
 ) -> EffectGraphSummaryBundle {
+    let mut index_scratch = EffectGraphSummaryBundleIndexScratch::default();
+
+    build_effect_graph_summary_bundle_from_blocks_with_index_scratch(snapshot, build_report, instruction_set, generation, &mut index_scratch)
+}
+
+pub fn build_effect_graph_summary_bundle_from_blocks_with_index_scratch(
+    snapshot: &EffectGraphExecutionSnapshot<'_>,
+    build_report: &EffectGraphBuildReport,
+    instruction_set: EffectInstructionSet,
+    generation: u64,
+    index_scratch: &mut EffectGraphSummaryBundleIndexScratch,
+) -> EffectGraphSummaryBundle {
     let output = collect_summary_build_output_from_blocks(snapshot, build_report.blocks(), instruction_set, generation);
 
-    output.into_bundle(generation)
+    output.into_bundle_with_index_scratch(generation, index_scratch)
 }
 
 pub fn effect_graph_summary_bundle_build_stage(partitioning: EffectGraphPipelinePartitioning) -> EffectGraphPipelineStageDescriptor {
@@ -81,9 +94,29 @@ pub fn build_effect_graph_summary_bundle_from_blocks_with_partitioning(
     generation: u64,
     partitioning: EffectGraphPipelinePartitioning,
 ) -> EffectGraphSummaryBundle {
+    let mut index_scratch = EffectGraphSummaryBundleIndexScratch::default();
+
+    build_effect_graph_summary_bundle_from_blocks_with_partitioning_and_index_scratch(
+        snapshot,
+        build_report,
+        instruction_set,
+        generation,
+        partitioning,
+        &mut index_scratch,
+    )
+}
+
+pub fn build_effect_graph_summary_bundle_from_blocks_with_partitioning_and_index_scratch(
+    snapshot: &EffectGraphExecutionSnapshot<'_>,
+    build_report: &EffectGraphBuildReport,
+    instruction_set: EffectInstructionSet,
+    generation: u64,
+    partitioning: EffectGraphPipelinePartitioning,
+    index_scratch: &mut EffectGraphSummaryBundleIndexScratch,
+) -> EffectGraphSummaryBundle {
     let blocks = build_report.blocks();
     if !effect_graph_summary_bundle_build_stage(partitioning).should_run_parallel(blocks.len()) {
-        return build_effect_graph_summary_bundle_from_blocks(snapshot, build_report, instruction_set, generation);
+        return build_effect_graph_summary_bundle_from_blocks_with_index_scratch(snapshot, build_report, instruction_set, generation, index_scratch);
     }
 
     let local_outputs: Vec<_> = blocks
@@ -95,7 +128,7 @@ pub fn build_effect_graph_summary_bundle_from_blocks_with_partitioning(
         output.append(local_output);
     }
 
-    output.into_bundle(generation)
+    output.into_bundle_with_index_scratch(generation, index_scratch)
 }
 
 fn collect_summary_build_output_from_blocks(

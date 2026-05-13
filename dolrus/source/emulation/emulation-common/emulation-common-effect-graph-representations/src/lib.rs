@@ -49,6 +49,7 @@ pub use published_plan_set::effect_graph_prepared_entry::{
 };
 pub use published_plan_set::effect_graph_prepared_summary_bundle::EffectGraphPreparedSummaryBundle;
 pub use published_plan_set::effect_graph_summary_bundle::EffectGraphSummaryBundle;
+pub use published_plan_set::effect_graph_summary_bundle_index_scratch::EffectGraphSummaryBundleIndexScratch;
 pub use published_plan_set::effect_graph_summary_bundle_indexes::EffectGraphSummaryBundleIndexes;
 pub use published_plan_set::effect_graph_summary_handle::{EffectGraphExecutableEffectBlockHandle, EffectGraphSummaryHandle};
 pub use published_plan_set::effect_graph_summary_lookup_record::EffectGraphSummaryLookupRecord;

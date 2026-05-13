@@ -5,14 +5,16 @@ use crate::{
 
 use super::effect_graph_packed_address::{pack_optional_address, unpack_optional_address};
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum EffectGraphExecutableSpanEntryKind {
+    #[default]
     SummaryEntry,
     FirstMemoryEffect,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum EffectGraphExecutableSpanLoweringClass {
+    #[default]
     StraightLineRegisterOnly,
     StraightLineMemoryEffect,
     StraightLineMemoryReadEffect,
@@ -22,7 +24,7 @@ pub enum EffectGraphExecutableSpanLoweringClass {
     FirstMemoryEffectTail,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct EffectGraphExecutableEffectBlockRecord {
     summary_handle: EffectGraphSummaryHandle,
     span_entry_kind: EffectGraphExecutableSpanEntryKind,
@@ -97,7 +99,7 @@ impl EffectGraphExecutableEffectBlockRecord {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct EffectGraphExecutableSpanRecord {
     summary_handle: EffectGraphSummaryHandle,
     entry_kind: EffectGraphExecutableSpanEntryKind,

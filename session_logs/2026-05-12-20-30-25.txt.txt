@@ -1,0 +1,19 @@
+Continued the effect-execution architecture refactor by adding scratch-backed summary bundle index construction.
+
+Changes made:
+- Added `EffectGraphSummaryBundleIndexScratch` as reusable scratch storage for summary lookup records, executable spans, and executable effect-block records.
+- Added `EffectGraphSummaryBundleIndexes::from_summaries_with_scratch(...)`.
+- Updated the summary bundle index builder to fill scratch vectors, sort lookup records in-place, and then freeze owned immutable indexes.
+- Added scratch-taking pipeline builder variants for flow-graph-to-published-plan-set summary bundle construction.
+- Reused one summary index scratch workspace across ARM and Thumb startup bundle publication in `runtime-gba-session`.
+- Added default impls needed for scratch-backed record storage.
+
+Architecture notes:
+- This is the first concrete scratch-backed freeze seam in the effect graph publication path.
+- The immutable published bundle still owns plain vectors after freeze, but temporary index construction can now reuse capacity across adjacent bundle builds.
+- This keeps the pipeline shape compatible with future representation-crate splits: the stage still consumes flow graph data and emits a published plan-set artifact, while scratch remains a build concern rather than leaking into the immutable representation.
+
+Verification:
+- Ran `cargo fmt --all`.
+- Ran `cargo check --workspace`.
+- Ran `cargo test --workspace`.

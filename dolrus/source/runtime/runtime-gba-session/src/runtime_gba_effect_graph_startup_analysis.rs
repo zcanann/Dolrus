@@ -1,6 +1,7 @@
 use emulation_arm_core::ArmExecutionMode;
 use emulation_common_effect_graph_pipeline::{
-    EffectGraphPipelinePartitioning, build_effect_graph_audit_with_seed_addresses, build_effect_graph_summary_bundle_from_blocks_with_partitioning,
+    EffectGraphPipelinePartitioning, EffectGraphSummaryBundleIndexScratch, build_effect_graph_audit_with_seed_addresses,
+    build_effect_graph_summary_bundle_from_blocks_with_partitioning_and_index_scratch,
 };
 use emulation_common_effect_graph_representations::{
     EffectGraphAuditSummary, EffectGraphBlock, EffectGraphBuildReport, EffectGraphEdge, EffectGraphEdgeKind, EffectGraphExecutableRegion,
@@ -595,19 +596,22 @@ fn build_summary_bundles(
     generation: u64,
 ) -> (EffectGraphSummaryBundle, EffectGraphSummaryBundle) {
     let partitioning = gba_effect_graph_summary_partitioning();
-    let arm_bundle = build_effect_graph_summary_bundle_from_blocks_with_partitioning(
+    let mut index_scratch = EffectGraphSummaryBundleIndexScratch::default();
+    let arm_bundle = build_effect_graph_summary_bundle_from_blocks_with_partitioning_and_index_scratch(
         execution_snapshot,
         arm_report,
         EffectInstructionSet::ARM7TDMI_ARM,
         generation,
         partitioning,
+        &mut index_scratch,
     );
-    let thumb_bundle = build_effect_graph_summary_bundle_from_blocks_with_partitioning(
+    let thumb_bundle = build_effect_graph_summary_bundle_from_blocks_with_partitioning_and_index_scratch(
         execution_snapshot,
         thumb_report,
         EffectInstructionSet::ARM7TDMI_THUMB,
         generation,
         partitioning,
+        &mut index_scratch,
     );
     (arm_bundle, thumb_bundle)
 }

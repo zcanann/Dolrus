@@ -4,6 +4,7 @@ pub(crate) mod effect_graph_prepared_entry;
 pub(crate) mod effect_graph_prepared_summary_bundle;
 pub(crate) mod effect_graph_summary_bundle;
 pub(crate) mod effect_graph_summary_bundle_index_builder;
+pub(crate) mod effect_graph_summary_bundle_index_scratch;
 pub(crate) mod effect_graph_summary_bundle_indexes;
 pub(crate) mod effect_graph_summary_handle;
 pub(crate) mod effect_graph_summary_lookup_record;

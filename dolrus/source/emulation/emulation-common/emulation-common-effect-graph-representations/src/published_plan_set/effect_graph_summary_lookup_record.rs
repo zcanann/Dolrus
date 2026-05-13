@@ -1,6 +1,6 @@
 use crate::{EffectGraphSummaryHandle, EffectInstructionSet};
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct EffectGraphSummaryLookupRecord {
     entry_address: u64,
     end_address_exclusive: u64,
