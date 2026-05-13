@@ -19,6 +19,14 @@ impl ArenaHandle {
     pub const fn is_dummy(self) -> bool {
         self.index == 0
     }
+
+    pub const fn generation(self) -> u64 {
+        self.generation
+    }
+
+    pub const fn index(self) -> usize {
+        self.index
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

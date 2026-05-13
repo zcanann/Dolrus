@@ -1,9 +1,9 @@
 use crate::{EffectGraphBulkMemoryPlan, EffectGraphDenseMemoryExecutorContracts, EffectGraphExecutableEffectBlockHandle, EffectGraphSummaryBundle};
-use common_types::{Arena, ArenaHandle};
+use common_types::{ArenaHandle, PagedArena};
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct EffectGraphBulkMemoryPlans {
-    plans: Arena<EffectGraphBulkMemoryPlan>,
+    plans: PagedArena<EffectGraphBulkMemoryPlan>,
     plan_handles_by_effect_block_index: Vec<ArenaHandle>,
 }
 
@@ -12,7 +12,7 @@ impl EffectGraphBulkMemoryPlans {
         bundle: &EffectGraphSummaryBundle,
         contracts: &EffectGraphDenseMemoryExecutorContracts,
     ) -> Self {
-        let mut plans = Arena::new();
+        let mut plans = PagedArena::new();
         plans.ensure_min_capacity(bundle.executable_effect_blocks().len().saturating_add(1));
         let mut plan_handles_by_effect_block_index = Vec::with_capacity(bundle.executable_effect_blocks().len());
 

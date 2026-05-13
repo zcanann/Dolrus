@@ -1,0 +1,18 @@
+Continued the effect-execution architecture refactor by adding the first paged foundation arena and using it in a prepared-plan artifact.
+
+Changes made:
+- Added `PagedArena<T>` to `common-types`.
+- Kept `PagedArena` on the existing `ArenaHandle` identity model so callers can continue using stable generation-checked handles.
+- Added read-only `ArenaHandle::generation()` and `ArenaHandle::index()` accessors so alternative arena storage can validate the same handle type.
+- Moved `EffectGraphBulkMemoryPlans` from contiguous `Arena<EffectGraphBulkMemoryPlan>` storage to `PagedArena<EffectGraphBulkMemoryPlan>`.
+- Left the public `EffectGraphBulkMemoryPlans` API unchanged.
+
+Architecture notes:
+- This gives the representation layer a foundation primitive for large prepared artifacts without forcing every table to grow as one contiguous vector.
+- This is a small ZII-aligned move: the published bulk-memory plan table still exposes compact handles and stores copyable records in arena-owned storage rather than scattering tiny owned allocations through runtime code.
+- The next useful step is to start using paged/scratch storage at a builder seam, likely around summary-bundle indexes or execution-plan publication, so temporary build vectors can be reused and frozen into immutable representation records.
+
+Verification:
+- Ran `cargo fmt --all`.
+- Ran `cargo check --workspace`.
+- Ran `cargo test --workspace`.
