@@ -25,6 +25,7 @@ use super::arm7tdmi_irq_delivery::{
     service_pending_arm7tdmi_interrupt_request_if_delay_elapsed, synchronize_arm7tdmi_irq_entry_delay,
 };
 use super::arm7tdmi_performance_handler_kind::performance_handler_kind;
+use super::arm7tdmi_prepared_runtime_window_lease::{GbaMachineArm7tdmiPreparedRuntimeWindowLease, GbaMachineArm7tdmiPreparedRuntimeWindowLeaseStopKind};
 use super::arm7tdmi_prepared_static_entry_contract::{
     GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract, GbaMachineArm7tdmiPreparedStaticExecutionBlockRunKind,
 };
@@ -469,6 +470,16 @@ fn prepared_static_min_cycle_budget(
     }
 }
 
+const fn prepared_static_runtime_window_lease_stop_kind(quiet_window: GbaMachineLocalQuietWindowProof) -> GbaMachineArm7tdmiPreparedRuntimeWindowLeaseStopKind {
+    match quiet_window.stopping_reasons {
+        Some(stopping_reasons) if stopping_reasons.contains_eventful_runtime_boundary() => {
+            GbaMachineArm7tdmiPreparedRuntimeWindowLeaseStopKind::HardwareObservableBoundary
+        }
+        Some(_) => GbaMachineArm7tdmiPreparedRuntimeWindowLeaseStopKind::SchedulerDeadline,
+        None => GbaMachineArm7tdmiPreparedRuntimeWindowLeaseStopKind::RequestCap,
+    }
+}
+
 impl GbaMachineRuntimeBoundaryAccumulator {
     fn record_serviced_eventless_cycles(
         &mut self,
@@ -908,6 +919,10 @@ fn execute_arm7tdmi_instruction_budget(
                         GbaMachineInstructionRuntimeWindow::new(&mut batched_prepared_static_runtime_cycle_count, 0, &mut prepared_static_runtime_quiet_window);
                     prepared_static_runtime_window.open_quiet_window(machine, available_cycles, true)?;
                     let prepared_static_cycle_budget = prepared_static_runtime_window.cycle_budget(available_cycles);
+                    let prepared_static_runtime_window_lease = GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region_with_stop_kind(
+                        prepared_static_cycle_budget,
+                        prepared_static_runtime_window_lease_stop_kind(prepared_static_runtime_window.quiet_window()),
+                    );
                     let prepared_run_step =
                         if prepared_static_attempt.is_some_and(|(_, _, _, min_cycle_budget)| prepared_static_cycle_budget < min_cycle_budget) {
                             None
@@ -927,7 +942,7 @@ fn execute_arm7tdmi_instruction_budget(
                                         execution_block,
                                         instruction_address,
                                         execution_mode,
-                                        prepared_static_cycle_budget,
+                                        prepared_static_runtime_window_lease,
                                         remaining_op_count,
                                         static_exit_program_counter,
                                     ))
@@ -947,7 +962,7 @@ fn execute_arm7tdmi_instruction_budget(
                                         execution_block,
                                         instruction_address,
                                         execution_mode,
-                                        prepared_static_cycle_budget,
+                                        prepared_static_runtime_window_lease,
                                         remaining_op_count,
                                         static_exit_program_counter,
                                     ))

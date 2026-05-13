@@ -1,0 +1,19 @@
+Continued prepared execution migration by adding a GBA ARM7TDMI runtime-window lease to prepared static block runs.
+
+Changes:
+- Added compact `GbaMachineArm7tdmiPreparedRuntimeWindowLease` with cycle budget, executable-region generation, and stop kind.
+- Classified prepared static quiet windows as request-cap, scheduler-deadline, or hardware-observable-boundary leases.
+- Replaced the loose max-cycle argument in prepared static run contracts with an explicit runtime-window lease.
+- Carried the lease beside the prepared execution block descriptor in the run contract.
+- Validated successful prepared static runs against both the lease cycle budget and descriptor instruction-count envelope.
+- Added focused tests for lease construction, lease budget checks, and quiet-window stop-kind classification.
+
+Architecture:
+- This advances the README's runtime-window lease model without moving common pipeline code or adding owned per-block allocations.
+- The prepared execution block descriptor remains the compact contract shape; the lease is the runtime safety window that bounds when that descriptor may execute.
+- The implementation remains ZII-friendly: Copy records, primitive fields, const constructors, and no heap allocation in the new lease path.
+
+Verification:
+- `cargo fmt --all`
+- `cargo check --workspace`
+- `cargo test --workspace`

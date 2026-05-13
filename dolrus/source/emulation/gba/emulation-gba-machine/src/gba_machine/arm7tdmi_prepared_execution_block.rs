@@ -120,6 +120,13 @@ impl GbaMachineArm7tdmiPreparedExecutionBlock {
     pub(crate) const fn fallback_condition(self) -> GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition {
         self.fallback_condition
     }
+
+    pub(crate) const fn allows_executed_instruction_count(
+        self,
+        executed_instruction_count: u32,
+    ) -> bool {
+        executed_instruction_count <= self.instruction_count as u32
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -351,6 +358,8 @@ mod tests {
             block.fallback_condition(),
             GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition::GuardFailed
         );
+        assert!(block.allows_executed_instruction_count(4));
+        assert!(!block.allows_executed_instruction_count(5));
     }
 
     #[test]

@@ -82,7 +82,8 @@ impl GbaMachine {
                 );
             return Ok(None);
         }
-        self.execute_prepared_static_register_only_effect_block_entry_contract_run(entry_contract, prepared_register_payload)
+        let prepared_run_step = self.execute_prepared_static_register_only_effect_block_entry_contract_run(entry_contract, prepared_register_payload)?;
+        validate_prepared_static_execution_block_run_contract(run_contract, prepared_run_step)
     }
 
     #[cfg(test)]
@@ -159,12 +160,13 @@ impl GbaMachine {
         let prepared_memory_payload = self.prepared_memory_effect_payload_for_payload_handle(execution_block.prepared_memory_payload_handle());
         let prepared_direct_memory_payload =
             self.prepared_direct_memory_effect_payload_for_payload_handle(execution_block.prepared_direct_memory_payload_handle());
-        self.execute_prepared_static_block_memory_effect_block_entry_contract_run(
+        let prepared_run_step = self.execute_prepared_static_block_memory_effect_block_entry_contract_run(
             entry_contract,
             memory_entry_kind,
             prepared_memory_payload,
             prepared_direct_memory_payload,
-        )
+        )?;
+        validate_prepared_static_execution_block_run_contract(run_contract, prepared_run_step)
     }
 
     #[cfg(test)]
@@ -312,4 +314,33 @@ impl GbaMachine {
             );
         Ok(None)
     }
+}
+
+fn validate_prepared_static_execution_block_run_contract(
+    run_contract: GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract,
+    prepared_run_step: Option<GbaMachineArm7tdmiActiveBlockTailRunStep>,
+) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
+    let Some(prepared_run_step) = prepared_run_step else {
+        return Ok(None);
+    };
+
+    if !run_contract
+        .runtime_window_lease()
+        .allows_cycle_count(prepared_run_step.cycle_count())
+    {
+        return Err(DolrusError::new(
+            "gba machine prepared static execution block exceeded its runtime-window lease",
+        ));
+    }
+
+    if !run_contract
+        .execution_block_descriptor()
+        .allows_executed_instruction_count(prepared_run_step.executed_instruction_count())
+    {
+        return Err(DolrusError::new(
+            "gba machine prepared static execution block exceeded its descriptor instruction count",
+        ));
+    }
+
+    Ok(Some(prepared_run_step))
 }

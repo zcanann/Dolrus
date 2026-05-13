@@ -9,6 +9,7 @@ use super::arm7tdmi_instruction_addressing::{static_instruction_address_for_op, 
 use super::arm7tdmi_prepared_execution_block::{
     GbaMachineArm7tdmiPreparedExecutionBlock, GbaMachineArm7tdmiPreparedExecutionBlockExitKind, GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition,
 };
+use super::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
 use super::arm7tdmi_standard_execution_source::GbaMachineArm7tdmiStandardExecutionSource;
 use super::arm7tdmi_timing::GbaMachineArm7tdmiInstructionFetchTimingPlan;
 
@@ -27,6 +28,7 @@ pub(super) struct GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
     execution_block: GbaMachineArm7tdmiExecutionBlock,
     entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
     execution_block_descriptor: GbaMachineArm7tdmiPreparedExecutionBlock,
+    runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -42,12 +44,17 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
         execution_block: GbaMachineArm7tdmiExecutionBlock,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
-        max_cycle_count: u32,
+        runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
         op_count: u16,
         static_exit_program_counter: u32,
     ) -> Self {
-        let entry_contract =
-            GbaMachineArm7tdmiPreparedStaticEntryContract::new(instruction_address, execution_mode, max_cycle_count, op_count, static_exit_program_counter);
+        let entry_contract = GbaMachineArm7tdmiPreparedStaticEntryContract::new(
+            instruction_address,
+            execution_mode,
+            runtime_window_lease.cycle_budget(),
+            op_count,
+            static_exit_program_counter,
+        );
         Self {
             run_kind,
             execution_block_handle,
@@ -57,6 +64,7 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
                 GbaMachineArm7tdmiPreparedExecutionBlockExitKind::StaticFallthrough,
                 GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition::None,
             ),
+            runtime_window_lease,
         }
     }
 
@@ -74,6 +82,14 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
 
     pub(super) const fn entry_contract(self) -> GbaMachineArm7tdmiPreparedStaticEntryContract {
         self.entry_contract
+    }
+
+    pub(super) const fn execution_block_descriptor(self) -> GbaMachineArm7tdmiPreparedExecutionBlock {
+        self.execution_block_descriptor
+    }
+
+    pub(super) const fn runtime_window_lease(self) -> GbaMachineArm7tdmiPreparedRuntimeWindowLease {
+        self.runtime_window_lease
     }
 }
 

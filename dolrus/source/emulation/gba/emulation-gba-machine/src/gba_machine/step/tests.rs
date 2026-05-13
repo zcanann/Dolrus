@@ -28,6 +28,7 @@ use super::super::{
     arm7tdmi_bulk_memory_plan_guard::GbaMachineArm7tdmiBulkMemoryPlanGuardResult,
     arm7tdmi_decode_cache::DecodedHandlerKind,
     arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState,
+    arm7tdmi_prepared_runtime_window_lease::{GbaMachineArm7tdmiPreparedRuntimeWindowLease, GbaMachineArm7tdmiPreparedRuntimeWindowLeaseStopKind},
     arm7tdmi_prepared_static_entry_contract::{
         GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract, GbaMachineArm7tdmiPreparedStaticExecutionBlockRunKind,
     },
@@ -260,7 +261,7 @@ fn prepared_effect_block_source_executes_and_advances_pc() {
         execution_block,
         instruction_address,
         execution_mode,
-        64,
+        GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(64),
         remaining_op_count,
         static_exit_program_counter,
     );
@@ -929,7 +930,7 @@ fn prepared_block_memory_entry_source_executes_and_advances_pc() {
         execution_block,
         instruction_address,
         execution_mode,
-        64,
+        GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(64),
         remaining_op_count,
         static_exit_program_counter,
     );
@@ -6473,6 +6474,10 @@ fn local_quiet_window_reports_request_cap_without_a_near_boundary() {
 
     assert_eq!(quiet_window.cycle_count(), 10);
     assert_eq!(quiet_window.stopping_reasons(), None);
+    assert_eq!(
+        super::prepared_static_runtime_window_lease_stop_kind(quiet_window),
+        GbaMachineArm7tdmiPreparedRuntimeWindowLeaseStopKind::RequestCap
+    );
 }
 
 #[test]
@@ -6508,6 +6513,10 @@ fn local_quiet_window_eventless_prefix_stops_before_eventful_boundary() {
 
     assert_eq!(quiet_window.cycle_count(), 4);
     assert_eq!(quiet_window.eventless_prefix_before_eventful_boundary(), Some(3));
+    assert_eq!(
+        super::prepared_static_runtime_window_lease_stop_kind(quiet_window),
+        GbaMachineArm7tdmiPreparedRuntimeWindowLeaseStopKind::HardwareObservableBoundary
+    );
 }
 
 #[test]
@@ -6541,6 +6550,10 @@ fn local_quiet_window_eventless_prefix_rejects_scheduler_only_boundary() {
 
     assert_eq!(quiet_window.cycle_count(), 3);
     assert_eq!(quiet_window.eventless_prefix_before_eventful_boundary(), None);
+    assert_eq!(
+        super::prepared_static_runtime_window_lease_stop_kind(quiet_window),
+        GbaMachineArm7tdmiPreparedRuntimeWindowLeaseStopKind::SchedulerDeadline
+    );
 }
 
 #[test]
