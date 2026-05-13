@@ -1,0 +1,17 @@
+Continued the effect-execution architecture refactor by making published summary bundle index construction explicit.
+
+Changes made:
+- Split `EffectGraphSummaryBundleIndexes` out of the summary bundle container into its own representation file.
+- Moved the lookup/span/effect-block index construction code into a named summary bundle index builder module.
+- Added an explicit `EffectGraphSummaryBuildOutput::into_bundle` freeze step in the flow-graph-to-published-plan-set pipeline.
+- Updated the pipeline to call `EffectGraphSummaryBundle::from_indexes(...)` instead of relying on `EffectGraphSummaryBundle::new(...)` to hide index construction.
+
+Architecture notes:
+- This keeps the immutable published bundle as a representation container while making the pipeline freeze boundary visible.
+- The current index builder still uses owned vectors, but there is now a clear seam where ScratchVec/ScratchArena-backed temporary construction can be introduced without changing the published bundle API.
+- This supports the long-term two-representation pipeline rule: the pipeline stage now visibly consumes flow-graph blocks and freezes a published plan-set artifact rather than asking the representation container to do hidden transform work.
+
+Verification:
+- Ran `cargo fmt --all`.
+- Ran `cargo check --workspace`.
+- Ran `cargo test --workspace`.

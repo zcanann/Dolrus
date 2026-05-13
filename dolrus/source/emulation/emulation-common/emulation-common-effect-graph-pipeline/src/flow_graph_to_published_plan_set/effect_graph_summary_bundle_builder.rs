@@ -1,7 +1,8 @@
 use crate::{
     EffectGraphBlock, EffectGraphBuildReport, EffectGraphDependencyRange, EffectGraphDependencyRecord, EffectGraphExecutionSnapshot,
     EffectGraphPipelineParallelism, EffectGraphPipelinePartitioning, EffectGraphPipelineStageDescriptor, EffectGraphRegionIndex,
-    EffectGraphRepresentationFamily, EffectGraphSummaryBundle, EffectGraphSummaryRecord, EffectGraphSummaryStatus, EffectInstructionSet,
+    EffectGraphRepresentationFamily, EffectGraphSummaryBundle, EffectGraphSummaryBundleIndexes, EffectGraphSummaryRecord, EffectGraphSummaryStatus,
+    EffectInstructionSet,
 };
 use rayon::prelude::*;
 
@@ -12,6 +13,15 @@ struct EffectGraphSummaryBuildOutput {
 }
 
 impl EffectGraphSummaryBuildOutput {
+    fn into_bundle(
+        self,
+        generation: u64,
+    ) -> EffectGraphSummaryBundle {
+        let indexes = EffectGraphSummaryBundleIndexes::from_summaries(&self.summaries);
+
+        EffectGraphSummaryBundle::from_indexes(generation, self.summaries, self.dependencies, indexes)
+    }
+
     fn append(
         &mut self,
         mut other: Self,
@@ -36,7 +46,7 @@ pub fn build_effect_graph_summary_bundle_from_blocks(
 ) -> EffectGraphSummaryBundle {
     let output = collect_summary_build_output_from_blocks(snapshot, build_report.blocks(), instruction_set, generation);
 
-    EffectGraphSummaryBundle::new(generation, output.summaries, output.dependencies)
+    output.into_bundle(generation)
 }
 
 pub fn effect_graph_summary_bundle_build_stage(partitioning: EffectGraphPipelinePartitioning) -> EffectGraphPipelineStageDescriptor {
@@ -85,7 +95,7 @@ pub fn build_effect_graph_summary_bundle_from_blocks_with_partitioning(
         output.append(local_output);
     }
 
-    EffectGraphSummaryBundle::new(generation, output.summaries, output.dependencies)
+    output.into_bundle(generation)
 }
 
 fn collect_summary_build_output_from_blocks(
