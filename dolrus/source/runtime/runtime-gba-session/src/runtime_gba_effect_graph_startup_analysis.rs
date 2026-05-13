@@ -1,5 +1,7 @@
 use emulation_arm_core::ArmExecutionMode;
-use emulation_common_effect_graph_pipeline::{build_effect_graph_audit_with_seed_addresses, build_effect_graph_summary_bundle_from_blocks_parallel};
+use emulation_common_effect_graph_pipeline::{
+    EffectGraphPipelinePartitioning, build_effect_graph_audit_with_seed_addresses, build_effect_graph_summary_bundle_from_blocks_with_partitioning,
+};
 use emulation_common_effect_graph_representations::{
     EffectGraphAuditSummary, EffectGraphBlock, EffectGraphBuildReport, EffectGraphEdge, EffectGraphEdgeKind, EffectGraphExecutableRegion,
     EffectGraphExecutableRegionMutability, EffectGraphExecutionSnapshot, EffectGraphInstructionClass, EffectGraphInstructionEdges, EffectGraphInstructionFacts,
@@ -580,21 +582,20 @@ fn build_summary_bundles(
     thumb_report: &EffectGraphBuildReport,
     generation: u64,
 ) -> (EffectGraphSummaryBundle, EffectGraphSummaryBundle) {
-    let arm_bundle = build_effect_graph_summary_bundle_from_blocks_parallel(
+    let partitioning = EffectGraphPipelinePartitioning::new(GBA_EFFECT_GRAPH_SUMMARY_RANGE_TARGET_BLOCKS, GBA_EFFECT_GRAPH_PARALLEL_MIN_RANGES);
+    let arm_bundle = build_effect_graph_summary_bundle_from_blocks_with_partitioning(
         execution_snapshot,
         arm_report,
         EffectInstructionSet::ARM7TDMI_ARM,
         generation,
-        GBA_EFFECT_GRAPH_SUMMARY_RANGE_TARGET_BLOCKS,
-        GBA_EFFECT_GRAPH_PARALLEL_MIN_RANGES,
+        partitioning,
     );
-    let thumb_bundle = build_effect_graph_summary_bundle_from_blocks_parallel(
+    let thumb_bundle = build_effect_graph_summary_bundle_from_blocks_with_partitioning(
         execution_snapshot,
         thumb_report,
         EffectInstructionSet::ARM7TDMI_THUMB,
         generation,
-        GBA_EFFECT_GRAPH_SUMMARY_RANGE_TARGET_BLOCKS,
-        GBA_EFFECT_GRAPH_PARALLEL_MIN_RANGES,
+        partitioning,
     );
     (arm_bundle, thumb_bundle)
 }

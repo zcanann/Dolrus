@@ -1,7 +1,16 @@
 use crate::{
     EffectGraphAuditSummary, EffectGraphBlock, EffectGraphBuildReport, EffectGraphEdgeKind, EffectGraphInstructionClass, EffectGraphInstructionEdges,
     EffectGraphInstructionFacts, EffectGraphMemoryEffectKind, EffectGraphMemoryEffectLayout, EffectGraphMemoryEffectPattern, EffectGraphMemoryOperandShape,
+    EffectGraphPipelineParallelism, EffectGraphPipelineStageDescriptor, EffectGraphRepresentationFamily,
 };
+
+pub const fn effect_graph_audit_build_stage() -> EffectGraphPipelineStageDescriptor {
+    EffectGraphPipelineStageDescriptor::new(
+        EffectGraphRepresentationFamily::InstructionFacts,
+        EffectGraphRepresentationFamily::FlowGraph,
+        EffectGraphPipelineParallelism::Serial,
+    )
+}
 
 pub fn build_effect_graph_audit(instruction_facts: Vec<EffectGraphInstructionFacts>) -> EffectGraphBuildReport {
     build_effect_graph_audit_with_seed_addresses(instruction_facts, &[])
@@ -714,9 +723,20 @@ fn estimate_routine_candidates(
 mod tests {
     use crate::{
         EffectGraphEdge, EffectGraphEdgeKind, EffectGraphInstructionClass, EffectGraphInstructionEdges, EffectGraphInstructionFacts,
-        EffectGraphMemoryEffectKind, EffectGraphMemoryEffectPattern, EffectGraphMemoryOperandShape, EffectInstructionSet, build_effect_graph_audit,
-        build_effect_graph_audit_with_seed_addresses,
+        EffectGraphMemoryEffectKind, EffectGraphMemoryEffectPattern, EffectGraphMemoryOperandShape, EffectGraphPipelineTransitionKind,
+        EffectGraphRepresentationFamily, EffectInstructionSet, build_effect_graph_audit, build_effect_graph_audit_with_seed_addresses,
+        effect_graph_audit_build_stage,
     };
+
+    #[test]
+    fn audit_build_stage_is_adjacent_instruction_facts_to_flow_graph() {
+        let stage = effect_graph_audit_build_stage();
+
+        assert_eq!(stage.input_family(), EffectGraphRepresentationFamily::InstructionFacts);
+        assert_eq!(stage.output_family(), EffectGraphRepresentationFamily::FlowGraph);
+        assert_eq!(stage.transition_kind(), EffectGraphPipelineTransitionKind::Adjacent);
+        assert!(!stage.should_run_parallel(1024));
+    }
 
     #[test]
     fn straight_line_register_block_is_optimizable_candidate() {

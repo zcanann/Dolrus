@@ -1,0 +1,18 @@
+Continued the effect-execution architecture refactor with parallelism metadata.
+
+What changed:
+- Added `EffectGraphPipelinePartitioning` to the pipeline crate so parallel chunk thresholds are reusable stage policy instead of loose integers.
+- Updated the GBA startup summary build to call `build_effect_graph_summary_bundle_from_blocks_with_partitioning(...)`.
+- Added `EffectGraphRepresentationFamily`, `EffectGraphPipelineParallelism`, `EffectGraphPipelineTransitionKind`, and `EffectGraphPipelineStageDescriptor`.
+- Added stage descriptors for the current common transforms:
+  - `InstructionFacts -> FlowGraph` is marked adjacent and serial within a range.
+  - `FlowGraph -> PublishedPlanSet` summary construction is marked partitioned and intentionally visible as a shortcut.
+- Updated README and dependency rules to say parallelizable transforms should expose reusable partitioning/stage metadata.
+
+Verification:
+- `cargo test -p emulation-common-effect-graph-pipeline`
+- `cargo test --workspace`
+
+Notes:
+- The important long-term bit is that shortcut transforms now have a place to identify themselves honestly. That gives future scheduling/orchestration work enough metadata to parallelize independent partitions without hiding the fact that some current transforms still skip intermediate representation families.
+- Next useful target is either splitting the large published-plan-set representation files into narrower files, or replacing more runtime-local range-parallel heuristics with shared pipeline partitioning metadata.

@@ -22,6 +22,7 @@ No crate may depend on a sibling purely for convenience if the dependency crosse
 - Shared CPU, scheduler, bus, serialization, and device contracts belong in `emulation/emulation-common/*`, `emulation/emulation-powerpc/*`, or `emulation/emulation-arm/*`.
 - Shared effect-execution representation data belongs in `emulation-common-effect-graph-representations`.
 - Shared effect-execution transforms belong in `emulation-common-effect-graph-pipeline` and should only depend on the representation family they consume plus the one they produce.
+- Shared effect-execution transforms that can run over independent ranges should expose reusable partitioning/stage metadata instead of ad-hoc parallel thresholds.
 - GameCube-specific behavior belongs under `emulation/gamecube/*`.
 - Wii-specific behavior belongs under `emulation/wii/*`.
 - GBA-specific behavior belongs under `emulation/gba/*`.

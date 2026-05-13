@@ -1,6 +1,7 @@
 use crate::{
-    EffectGraphBlock, EffectGraphBuildReport, EffectGraphDependencyRange, EffectGraphDependencyRecord, EffectGraphExecutionSnapshot, EffectGraphRegionIndex,
-    EffectGraphSummaryBundle, EffectGraphSummaryRecord, EffectGraphSummaryStatus, EffectInstructionSet,
+    EffectGraphBlock, EffectGraphBuildReport, EffectGraphDependencyRange, EffectGraphDependencyRecord, EffectGraphExecutionSnapshot,
+    EffectGraphPipelineParallelism, EffectGraphPipelinePartitioning, EffectGraphPipelineStageDescriptor, EffectGraphRegionIndex,
+    EffectGraphRepresentationFamily, EffectGraphSummaryBundle, EffectGraphSummaryRecord, EffectGraphSummaryStatus, EffectInstructionSet,
 };
 use rayon::prelude::*;
 
@@ -38,6 +39,14 @@ pub fn build_effect_graph_summary_bundle_from_blocks(
     EffectGraphSummaryBundle::new(generation, output.summaries, output.dependencies)
 }
 
+pub fn effect_graph_summary_bundle_build_stage(partitioning: EffectGraphPipelinePartitioning) -> EffectGraphPipelineStageDescriptor {
+    EffectGraphPipelineStageDescriptor::new(
+        EffectGraphRepresentationFamily::FlowGraph,
+        EffectGraphRepresentationFamily::PublishedPlanSet,
+        EffectGraphPipelineParallelism::partitioned(partitioning),
+    )
+}
+
 pub fn build_effect_graph_summary_bundle_from_blocks_parallel(
     snapshot: &EffectGraphExecutionSnapshot<'_>,
     build_report: &EffectGraphBuildReport,
@@ -46,14 +55,29 @@ pub fn build_effect_graph_summary_bundle_from_blocks_parallel(
     target_blocks_per_range: usize,
     parallel_min_ranges: usize,
 ) -> EffectGraphSummaryBundle {
-    let target_blocks_per_range = target_blocks_per_range.max(1);
+    build_effect_graph_summary_bundle_from_blocks_with_partitioning(
+        snapshot,
+        build_report,
+        instruction_set,
+        generation,
+        EffectGraphPipelinePartitioning::new(target_blocks_per_range, parallel_min_ranges),
+    )
+}
+
+pub fn build_effect_graph_summary_bundle_from_blocks_with_partitioning(
+    snapshot: &EffectGraphExecutionSnapshot<'_>,
+    build_report: &EffectGraphBuildReport,
+    instruction_set: EffectInstructionSet,
+    generation: u64,
+    partitioning: EffectGraphPipelinePartitioning,
+) -> EffectGraphSummaryBundle {
     let blocks = build_report.blocks();
-    if blocks.len() < target_blocks_per_range.saturating_mul(parallel_min_ranges.max(1)) {
+    if !effect_graph_summary_bundle_build_stage(partitioning).should_run_parallel(blocks.len()) {
         return build_effect_graph_summary_bundle_from_blocks(snapshot, build_report, instruction_set, generation);
     }
 
     let local_outputs: Vec<_> = blocks
-        .par_chunks(target_blocks_per_range)
+        .par_chunks(partitioning.target_items_per_partition())
         .map(|block_range| collect_summary_build_output_from_blocks(snapshot, block_range, instruction_set, generation))
         .collect();
     let mut output = EffectGraphSummaryBuildOutput::default();
@@ -130,4 +154,20 @@ fn collect_summary_build_output_from_blocks(
     }
 
     output
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{EffectGraphPipelinePartitioning, EffectGraphPipelineTransitionKind, EffectGraphRepresentationFamily, effect_graph_summary_bundle_build_stage};
+
+    #[test]
+    fn summary_bundle_build_stage_marks_current_flow_to_published_shortcut() {
+        let stage = effect_graph_summary_bundle_build_stage(EffectGraphPipelinePartitioning::new(4, 2));
+
+        assert_eq!(stage.input_family(), EffectGraphRepresentationFamily::FlowGraph);
+        assert_eq!(stage.output_family(), EffectGraphRepresentationFamily::PublishedPlanSet);
+        assert_eq!(stage.transition_kind(), EffectGraphPipelineTransitionKind::Shortcut);
+        assert!(!stage.should_run_parallel(4));
+        assert!(stage.should_run_parallel(5));
+    }
 }
