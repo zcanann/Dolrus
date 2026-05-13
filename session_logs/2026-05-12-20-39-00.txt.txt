@@ -1,0 +1,19 @@
+Continued effect-execution architecture refactor by adding scratch-backed summary and dependency build aggregation.
+
+Changes:
+- Added EffectGraphSummaryBundleBuildScratch in the effect graph pipeline.
+- Reused ScratchVec storage for summary records and dependency records, plus the existing summary index scratch.
+- Added build-scratch pipeline entry points for serial and partitioned summary publication.
+- Routed GBA startup summary bundle publication through one build scratch reused across ARM and Thumb bundles.
+- Added Default derives for summary and dependency records so they can live in ScratchVec storage.
+
+Architecture:
+- Summary publication now has a fuller scratch/freeze path: flow graph blocks to scratch summaries/dependencies/indexes to immutable published bundle.
+- Parallel local chunks still build independent local outputs, then aggregate into reusable scratch before freezing into the published representation.
+- Scratch storage remains a pipeline build concern, while published plan-set artifacts stay owned and immutable for lookup and execution.
+- This keeps moving the architecture toward ZII-friendly phase execution without forcing the published representations to carry transient allocation policy.
+
+Verification:
+- cargo fmt --all
+- cargo check --workspace
+- cargo test --workspace

@@ -1414,6 +1414,7 @@ dependencies = [
 name = "emulation-common-effect-graph-pipeline"
 version = "0.1.0"
 dependencies = [
+ "common-types",
  "emulation-common-effect-graph-representations",
  "rayon",
 ]

@@ -4,7 +4,72 @@ use crate::{
     EffectGraphRepresentationFamily, EffectGraphSummaryBundle, EffectGraphSummaryBundleIndexScratch, EffectGraphSummaryBundleIndexes, EffectGraphSummaryRecord,
     EffectGraphSummaryStatus, EffectInstructionSet,
 };
+use common_types::ScratchVec;
 use rayon::prelude::*;
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct EffectGraphSummaryBundleBuildScratch {
+    summaries: ScratchVec<EffectGraphSummaryRecord>,
+    dependencies: ScratchVec<EffectGraphDependencyRecord>,
+    index_scratch: EffectGraphSummaryBundleIndexScratch,
+}
+
+impl EffectGraphSummaryBundleBuildScratch {
+    pub fn reset_for_block_count(
+        &mut self,
+        block_count: usize,
+    ) {
+        self.summaries.reset_with_min_capacity(block_count);
+        self.dependencies.reset_with_min_capacity(block_count);
+    }
+
+    fn push_dependency(
+        &mut self,
+        dependency: EffectGraphDependencyRecord,
+    ) {
+        self.dependencies.push(dependency);
+    }
+
+    fn push_summary(
+        &mut self,
+        summary: EffectGraphSummaryRecord,
+    ) {
+        self.summaries.push(summary);
+    }
+
+    fn dependency_count(&self) -> usize {
+        self.dependencies.len()
+    }
+
+    fn append_output(
+        &mut self,
+        mut output: EffectGraphSummaryBuildOutput,
+    ) {
+        let dependency_offset = self.dependencies.len() as u32;
+        for summary in output.summaries.drain(..) {
+            let dependency_range = summary.dependency_range();
+            self.summaries
+                .push(summary.with_dependency_range(EffectGraphDependencyRange::new(
+                    dependency_range.start().saturating_add(dependency_offset),
+                    dependency_range.len(),
+                )));
+        }
+        for dependency in output.dependencies.drain(..) {
+            self.dependencies.push(dependency);
+        }
+    }
+
+    fn freeze_bundle(
+        &mut self,
+        generation: u64,
+    ) -> EffectGraphSummaryBundle {
+        let summaries = self.summaries.as_slice().to_vec();
+        let dependencies = self.dependencies.as_slice().to_vec();
+        let indexes = EffectGraphSummaryBundleIndexes::from_summaries_with_scratch(&summaries, &mut self.index_scratch);
+
+        EffectGraphSummaryBundle::from_indexes(generation, summaries, dependencies, indexes)
+    }
+}
 
 #[derive(Debug, Default)]
 struct EffectGraphSummaryBuildOutput {
@@ -45,9 +110,9 @@ pub fn build_effect_graph_summary_bundle_from_blocks(
     instruction_set: EffectInstructionSet,
     generation: u64,
 ) -> EffectGraphSummaryBundle {
-    let mut index_scratch = EffectGraphSummaryBundleIndexScratch::default();
+    let mut build_scratch = EffectGraphSummaryBundleBuildScratch::default();
 
-    build_effect_graph_summary_bundle_from_blocks_with_index_scratch(snapshot, build_report, instruction_set, generation, &mut index_scratch)
+    build_effect_graph_summary_bundle_from_blocks_with_build_scratch(snapshot, build_report, instruction_set, generation, &mut build_scratch)
 }
 
 pub fn build_effect_graph_summary_bundle_from_blocks_with_index_scratch(
@@ -60,6 +125,18 @@ pub fn build_effect_graph_summary_bundle_from_blocks_with_index_scratch(
     let output = collect_summary_build_output_from_blocks(snapshot, build_report.blocks(), instruction_set, generation);
 
     output.into_bundle_with_index_scratch(generation, index_scratch)
+}
+
+pub fn build_effect_graph_summary_bundle_from_blocks_with_build_scratch(
+    snapshot: &EffectGraphExecutionSnapshot<'_>,
+    build_report: &EffectGraphBuildReport,
+    instruction_set: EffectInstructionSet,
+    generation: u64,
+    build_scratch: &mut EffectGraphSummaryBundleBuildScratch,
+) -> EffectGraphSummaryBundle {
+    collect_summary_build_output_from_blocks_into_scratch(snapshot, build_report.blocks(), instruction_set, generation, build_scratch);
+
+    build_scratch.freeze_bundle(generation)
 }
 
 pub fn effect_graph_summary_bundle_build_stage(partitioning: EffectGraphPipelinePartitioning) -> EffectGraphPipelineStageDescriptor {
@@ -94,15 +171,15 @@ pub fn build_effect_graph_summary_bundle_from_blocks_with_partitioning(
     generation: u64,
     partitioning: EffectGraphPipelinePartitioning,
 ) -> EffectGraphSummaryBundle {
-    let mut index_scratch = EffectGraphSummaryBundleIndexScratch::default();
+    let mut build_scratch = EffectGraphSummaryBundleBuildScratch::default();
 
-    build_effect_graph_summary_bundle_from_blocks_with_partitioning_and_index_scratch(
+    build_effect_graph_summary_bundle_from_blocks_with_partitioning_and_build_scratch(
         snapshot,
         build_report,
         instruction_set,
         generation,
         partitioning,
-        &mut index_scratch,
+        &mut build_scratch,
     )
 }
 
@@ -129,6 +206,93 @@ pub fn build_effect_graph_summary_bundle_from_blocks_with_partitioning_and_index
     }
 
     output.into_bundle_with_index_scratch(generation, index_scratch)
+}
+
+pub fn build_effect_graph_summary_bundle_from_blocks_with_partitioning_and_build_scratch(
+    snapshot: &EffectGraphExecutionSnapshot<'_>,
+    build_report: &EffectGraphBuildReport,
+    instruction_set: EffectInstructionSet,
+    generation: u64,
+    partitioning: EffectGraphPipelinePartitioning,
+    build_scratch: &mut EffectGraphSummaryBundleBuildScratch,
+) -> EffectGraphSummaryBundle {
+    let blocks = build_report.blocks();
+    if !effect_graph_summary_bundle_build_stage(partitioning).should_run_parallel(blocks.len()) {
+        return build_effect_graph_summary_bundle_from_blocks_with_build_scratch(snapshot, build_report, instruction_set, generation, build_scratch);
+    }
+
+    let local_outputs: Vec<_> = blocks
+        .par_chunks(partitioning.target_items_per_partition())
+        .map(|block_range| collect_summary_build_output_from_blocks(snapshot, block_range, instruction_set, generation))
+        .collect();
+    build_scratch.reset_for_block_count(blocks.len());
+    for local_output in local_outputs {
+        build_scratch.append_output(local_output);
+    }
+
+    build_scratch.freeze_bundle(generation)
+}
+
+fn collect_summary_build_output_from_blocks_into_scratch(
+    snapshot: &EffectGraphExecutionSnapshot<'_>,
+    blocks: &[EffectGraphBlock],
+    instruction_set: EffectInstructionSet,
+    generation: u64,
+    build_scratch: &mut EffectGraphSummaryBundleBuildScratch,
+) {
+    build_scratch.reset_for_block_count(blocks.len());
+    let mut region_cursor = 0usize;
+
+    for block in blocks {
+        while snapshot
+            .executable_regions()
+            .get(region_cursor)
+            .is_some_and(|region| region.end_address_exclusive() <= block.start_address())
+        {
+            region_cursor = region_cursor.saturating_add(1);
+        }
+
+        let Some(region) = snapshot.executable_regions().get(region_cursor).copied() else {
+            continue;
+        };
+        if block.start_address() < region.base_address() || block.end_address_exclusive() > region.end_address_exclusive() {
+            continue;
+        }
+
+        let start_offset = block.start_address().saturating_sub(region.base_address());
+        let byte_count = block
+            .end_address_exclusive()
+            .saturating_sub(block.start_address());
+        if start_offset > u64::from(u32::MAX) || byte_count > u64::from(u32::MAX) {
+            continue;
+        }
+
+        let region_index = EffectGraphRegionIndex::new(region_cursor as u32);
+        let dependency_start = build_scratch.dependency_count() as u32;
+        build_scratch.push_dependency(EffectGraphDependencyRecord::new(
+            region_index,
+            start_offset as u32,
+            byte_count as u32,
+            region.generation(),
+        ));
+        build_scratch.push_summary(EffectGraphSummaryRecord::new_with_memory_effect_kind_mask(
+            block.start_address(),
+            block.end_address_exclusive(),
+            instruction_set,
+            block.instruction_count().min(u32::MAX as usize) as u32,
+            block.memory_effect_instruction_count().min(u32::MAX as usize) as u32,
+            block.has_memory_effect(),
+            block.memory_effect_kind_mask(),
+            block.memory_effect_register_mask(),
+            block.memory_effect_pattern(),
+            block.memory_effect_layout(),
+            block.first_memory_effect_address(),
+            block.is_straight_line_optimizable_candidate(),
+            generation,
+            EffectGraphSummaryStatus::Valid,
+            EffectGraphDependencyRange::new(dependency_start, 1),
+        ));
+    }
 }
 
 fn collect_summary_build_output_from_blocks(
