@@ -235,6 +235,7 @@ impl RuntimeGbaEffectGraphAnalysisRangeScratch {
 #[derive(Debug, Default)]
 struct RuntimeGbaEffectGraphStartupBuildScratch {
     ranges: RuntimeGbaEffectGraphAnalysisRangeScratch,
+    instruction_facts: RuntimeGbaEffectGraphInstructionFactScratch,
     arm_audit: EffectGraphAuditBuildScratch,
     thumb_audit: EffectGraphAuditBuildScratch,
     summary: EffectGraphSummaryBundleBuildScratch,
@@ -253,6 +254,48 @@ impl RuntimeGbaEffectGraphInstructionFactOutput {
         facts: Vec<EffectGraphInstructionFacts>,
     ) -> Self {
         Self { instruction_set, facts }
+    }
+}
+
+#[derive(Debug, Default)]
+struct RuntimeGbaEffectGraphInstructionFactScratch {
+    arm_facts: ScratchVec<EffectGraphInstructionFacts>,
+    thumb_facts: ScratchVec<EffectGraphInstructionFacts>,
+}
+
+impl RuntimeGbaEffectGraphInstructionFactScratch {
+    fn reset_for_work_ranges(
+        &mut self,
+        work_ranges: &[RuntimeGbaEffectGraphInstructionFactWorkRange],
+        seeded: bool,
+    ) {
+        let arm_capacity = estimated_instruction_fact_count(work_ranges, EffectInstructionSet::ARM7TDMI_ARM, seeded);
+        let thumb_capacity = estimated_instruction_fact_count(work_ranges, EffectInstructionSet::ARM7TDMI_THUMB, seeded);
+        self.arm_facts.reset_with_min_capacity(arm_capacity);
+        self.thumb_facts.reset_with_min_capacity(thumb_capacity);
+    }
+
+    fn append_output(
+        &mut self,
+        mut output: RuntimeGbaEffectGraphInstructionFactOutput,
+    ) {
+        match output.instruction_set {
+            EffectInstructionSet::ARM7TDMI_ARM => {
+                for fact in output.facts.drain(..) {
+                    self.arm_facts.push(fact);
+                }
+            }
+            EffectInstructionSet::ARM7TDMI_THUMB => {
+                for fact in output.facts.drain(..) {
+                    self.thumb_facts.push(fact);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn freeze(&self) -> (Vec<EffectGraphInstructionFacts>, Vec<EffectGraphInstructionFacts>) {
+        (self.arm_facts.as_slice().to_vec(), self.thumb_facts.as_slice().to_vec())
     }
 }
 
@@ -690,7 +733,8 @@ fn build_linear_audit_reports(
     build_scratch: &mut RuntimeGbaEffectGraphStartupBuildScratch,
 ) -> (EffectGraphBuildReport, EffectGraphBuildReport) {
     build_scratch.ranges.reset_linear(rom_region);
-    let (arm_instruction_facts, thumb_instruction_facts) = collect_parallel_instruction_fact_sets_from_scratch(rom_region, &build_scratch.ranges, false);
+    let (arm_instruction_facts, thumb_instruction_facts) =
+        collect_parallel_instruction_fact_sets_into_scratch(rom_region, &build_scratch.ranges, false, &mut build_scratch.instruction_facts);
     let arm_audit_scratch = &mut build_scratch.arm_audit;
     let thumb_audit_scratch = &mut build_scratch.thumb_audit;
     rayon::join(
@@ -708,7 +752,8 @@ fn build_seeded_audit_reports(
     build_scratch
         .ranges
         .reset_seeded(rom_region, arm_seed_block_start_addresses, thumb_seed_block_start_addresses);
-    let (arm_instruction_facts, thumb_instruction_facts) = collect_parallel_instruction_fact_sets_from_scratch(rom_region, &build_scratch.ranges, true);
+    let (arm_instruction_facts, thumb_instruction_facts) =
+        collect_parallel_instruction_fact_sets_into_scratch(rom_region, &build_scratch.ranges, true, &mut build_scratch.instruction_facts);
     let arm_audit_scratch = &mut build_scratch.arm_audit;
     let thumb_audit_scratch = &mut build_scratch.thumb_audit;
     rayon::join(
@@ -1755,25 +1800,29 @@ fn collect_seeded_instruction_ranges_into_scratch(
     }
 }
 
-fn collect_parallel_instruction_fact_sets_from_scratch(
+fn collect_parallel_instruction_fact_sets_into_scratch(
     rom_region: EffectGraphExecutableRegion<'_>,
-    scratch: &RuntimeGbaEffectGraphAnalysisRangeScratch,
+    range_scratch: &RuntimeGbaEffectGraphAnalysisRangeScratch,
     seeded: bool,
+    fact_scratch: &mut RuntimeGbaEffectGraphInstructionFactScratch,
 ) -> (Vec<EffectGraphInstructionFacts>, Vec<EffectGraphInstructionFacts>) {
-    let work_ranges = scratch.instruction_fact_work_ranges();
+    let work_ranges = range_scratch.instruction_fact_work_ranges();
+    fact_scratch.reset_for_work_ranges(work_ranges, seeded);
     let rom_bytes = rom_region.current_values();
-    let outputs: Vec<_> = if gba_effect_graph_independent_range_partitioning().should_run_parallel(work_ranges.len()) {
-        work_ranges
+    if gba_effect_graph_independent_range_partitioning().should_run_parallel(work_ranges.len()) {
+        let outputs: Vec<_> = work_ranges
             .par_iter()
             .map(|work_range| collect_instruction_fact_output_from_work_range(rom_region.base_address(), rom_bytes, *work_range, seeded))
-            .collect()
+            .collect();
+        for output in outputs {
+            fact_scratch.append_output(output);
+        }
     } else {
-        work_ranges
-            .iter()
-            .map(|work_range| collect_instruction_fact_output_from_work_range(rom_region.base_address(), rom_bytes, *work_range, seeded))
-            .collect()
-    };
-    merge_instruction_fact_outputs(outputs)
+        for work_range in work_ranges {
+            collect_instruction_facts_from_work_range_into_scratch(rom_region.base_address(), rom_bytes, *work_range, seeded, fact_scratch);
+        }
+    }
+    fact_scratch.freeze()
 }
 
 fn collect_instruction_fact_output_from_work_range(
@@ -1816,29 +1865,48 @@ fn collect_instruction_fact_output_from_work_range(
     RuntimeGbaEffectGraphInstructionFactOutput::new(work_range.instruction_set, facts)
 }
 
-fn merge_instruction_fact_outputs(
-    outputs: Vec<RuntimeGbaEffectGraphInstructionFactOutput>
-) -> (Vec<EffectGraphInstructionFacts>, Vec<EffectGraphInstructionFacts>) {
-    let arm_fact_count = outputs
-        .iter()
-        .filter(|output| output.instruction_set == EffectInstructionSet::ARM7TDMI_ARM)
-        .map(|output| output.facts.len())
-        .sum();
-    let thumb_fact_count = outputs
-        .iter()
-        .filter(|output| output.instruction_set == EffectInstructionSet::ARM7TDMI_THUMB)
-        .map(|output| output.facts.len())
-        .sum();
-    let mut arm_facts = Vec::with_capacity(arm_fact_count);
-    let mut thumb_facts = Vec::with_capacity(thumb_fact_count);
-    for mut output in outputs {
-        match output.instruction_set {
-            EffectInstructionSet::ARM7TDMI_ARM => arm_facts.append(&mut output.facts),
-            EffectInstructionSet::ARM7TDMI_THUMB => thumb_facts.append(&mut output.facts),
-            _ => {}
-        }
+fn collect_instruction_facts_from_work_range_into_scratch(
+    base_address: u64,
+    rom_bytes: &[u8],
+    work_range: RuntimeGbaEffectGraphInstructionFactWorkRange,
+    seeded: bool,
+    scratch: &mut RuntimeGbaEffectGraphInstructionFactScratch,
+) {
+    match (work_range.instruction_set, seeded) {
+        (EffectInstructionSet::ARM7TDMI_ARM, true) => collect_seeded_instruction_facts_from_range_into_scratch(
+            base_address,
+            rom_bytes,
+            work_range.range,
+            work_range.instruction_byte_len,
+            classify_arm_instruction_from_bytes,
+            &mut scratch.arm_facts,
+        ),
+        (EffectInstructionSet::ARM7TDMI_ARM, false) => collect_instruction_facts_from_range_into_scratch(
+            base_address,
+            rom_bytes,
+            work_range.range,
+            work_range.instruction_byte_len,
+            classify_arm_instruction_from_bytes,
+            &mut scratch.arm_facts,
+        ),
+        (EffectInstructionSet::ARM7TDMI_THUMB, true) => collect_seeded_instruction_facts_from_range_into_scratch(
+            base_address,
+            rom_bytes,
+            work_range.range,
+            work_range.instruction_byte_len,
+            classify_thumb_instruction_from_bytes,
+            &mut scratch.thumb_facts,
+        ),
+        (EffectInstructionSet::ARM7TDMI_THUMB, false) => collect_instruction_facts_from_range_into_scratch(
+            base_address,
+            rom_bytes,
+            work_range.range,
+            work_range.instruction_byte_len,
+            classify_thumb_instruction_from_bytes,
+            &mut scratch.thumb_facts,
+        ),
+        _ => {}
     }
-    (arm_facts, thumb_facts)
 }
 
 fn collect_instruction_facts_from_range(
@@ -1859,6 +1927,22 @@ fn collect_instruction_facts_from_range(
         byte_offset = byte_offset.saturating_add(instruction_byte_len);
     }
     facts
+}
+
+fn collect_instruction_facts_from_range_into_scratch(
+    base_address: u64,
+    rom_bytes: &[u8],
+    range: RuntimeGbaEffectGraphAnalysisRange,
+    instruction_byte_len: usize,
+    classify_instruction: impl Fn(u64, &[u8]) -> EffectGraphInstructionFacts + Copy,
+    facts: &mut ScratchVec<EffectGraphInstructionFacts>,
+) {
+    let mut byte_offset = range.start_byte_offset();
+    while byte_offset.saturating_add(instruction_byte_len) <= range.end_byte_offset() {
+        let address = base_address + byte_offset as u64;
+        facts.push(classify_instruction(address, &rom_bytes[byte_offset..byte_offset + instruction_byte_len]));
+        byte_offset = byte_offset.saturating_add(instruction_byte_len);
+    }
 }
 
 fn collect_seeded_instruction_facts_from_range(
@@ -1883,6 +1967,50 @@ fn collect_seeded_instruction_facts_from_range(
     }
 
     facts
+}
+
+fn collect_seeded_instruction_facts_from_range_into_scratch(
+    base_address: u64,
+    rom_bytes: &[u8],
+    range: RuntimeGbaEffectGraphAnalysisRange,
+    instruction_byte_len: usize,
+    classify_instruction: impl Fn(u64, &[u8]) -> EffectGraphInstructionFacts + Copy,
+    facts: &mut ScratchVec<EffectGraphInstructionFacts>,
+) {
+    let mut byte_offset = range.start_byte_offset();
+    while byte_offset.saturating_add(instruction_byte_len) <= range.end_byte_offset() {
+        let address = base_address + byte_offset as u64;
+        let instruction = classify_instruction(address, &rom_bytes[byte_offset..byte_offset + instruction_byte_len]);
+        let should_continue = instruction.fallthrough_address() == Some(instruction.end_address()) && !instruction.has_terminal_edge();
+        byte_offset = byte_offset.saturating_add(instruction_byte_len);
+        facts.push(instruction);
+
+        if !should_continue {
+            break;
+        }
+    }
+}
+
+fn estimated_instruction_fact_count(
+    work_ranges: &[RuntimeGbaEffectGraphInstructionFactWorkRange],
+    instruction_set: EffectInstructionSet,
+    seeded: bool,
+) -> usize {
+    work_ranges
+        .iter()
+        .filter(|work_range| work_range.instruction_set == instruction_set)
+        .map(|work_range| {
+            if seeded {
+                GBA_EFFECT_GRAPH_REFINEMENT_MAX_INSTRUCTIONS_PER_SEED
+            } else {
+                work_range
+                    .range
+                    .end_byte_offset()
+                    .saturating_sub(work_range.range.start_byte_offset())
+                    / work_range.instruction_byte_len
+            }
+        })
+        .sum()
 }
 
 fn local_offset_for_seed(

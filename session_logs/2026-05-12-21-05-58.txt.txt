@@ -1,0 +1,19 @@
+Continued the effect execution architecture refactor with a ZII-focused pass over GBA startup instruction fact aggregation.
+
+Changes:
+- Added a Default implementation for EffectGraphInstructionFacts so instruction facts can live in ScratchVec storage.
+- Added RuntimeGbaEffectGraphInstructionFactScratch to the startup build scratch.
+- Routed linear and seeded instruction fact aggregation through reusable ARM and Thumb ScratchVec buffers.
+- Kept serial fact collection on direct scratch writes instead of building local Vec outputs.
+- Kept parallel fact collection on independent lane-local outputs, then aggregated those outputs into startup scratch at a single deterministic join point.
+- Removed the old merge_instruction_fact_outputs allocation path.
+
+Architecture notes:
+- Startup analysis now carries scratch through range discovery, instruction fact aggregation, audit build, summary publication, and prepared import aggregation.
+- The audit boundary still receives owned Vecs, but that freeze point is now explicit and isolated.
+- This keeps transient phase storage out of frozen representations and prepares the path for future adjacent transform crates where each pipeline step only consumes the previous representation and produces the next.
+- The parallel path remains compatible with independent range work and avoids shared mutable scratch across rayon workers.
+
+Verification:
+- cargo fmt --all
+- cargo test --workspace

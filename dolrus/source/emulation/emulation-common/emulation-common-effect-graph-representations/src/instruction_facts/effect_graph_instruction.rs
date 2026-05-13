@@ -787,6 +787,21 @@ pub struct EffectGraphInstructionFacts {
     edges: EffectGraphInstructionEdges,
 }
 
+impl Default for EffectGraphInstructionFacts {
+    fn default() -> Self {
+        Self::new_with_memory_effect_operand_and_edges(
+            0,
+            0,
+            EffectInstructionSet::default(),
+            EffectGraphInstructionClass::Unknown,
+            EffectGraphMemoryEffectKind::None,
+            EffectGraphMemoryOperandShape::none(),
+            None,
+            EffectGraphInstructionEdges::empty(),
+        )
+    }
+}
+
 impl EffectGraphInstructionFacts {
     pub const fn new_with_edges(
         address: u64,
