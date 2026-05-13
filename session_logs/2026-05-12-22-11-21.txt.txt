@@ -1,0 +1,18 @@
+Continued prepared execution migration by adding a GBA ARM7TDMI prepared execution image entry.
+
+Changes:
+- Added compact `GbaMachineArm7tdmiPreparedExecutionImageEntry` to group the prepared execution block descriptor with its execution guard.
+- Updated prepared static run contracts to carry one image entry plus one runtime-window lease instead of separate descriptor and guard fields.
+- Routed prepared backend guard checks and executed-instruction validation through the image entry.
+- Kept descriptor and guard construction in the image entry so future prepared execution image arenas have a single record shape to store.
+- Added focused tests for static image-entry construction and descriptor bounds.
+
+Architecture:
+- This advances the README's console-owned prepared execution image model without moving payload arenas or adding heap allocation.
+- The runtime-window lease remains per-dispatch state; the image entry is the reusable prepared artifact shape.
+- The new record stays ZII-friendly: Copy fields, primitive-backed internals, const construction, and no per-block owned allocations.
+
+Verification:
+- `cargo fmt --all`
+- `cargo check --workspace`
+- `cargo test --workspace`

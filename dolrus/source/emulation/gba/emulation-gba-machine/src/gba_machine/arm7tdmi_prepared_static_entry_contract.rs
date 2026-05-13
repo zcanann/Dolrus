@@ -6,10 +6,8 @@ use super::GbaMachine;
 use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
 use super::arm7tdmi_effect_block::GbaMachineArm7tdmiExecutionBlock;
 use super::arm7tdmi_instruction_addressing::{static_instruction_address_for_op, static_instruction_fetch_timing_plan};
-use super::arm7tdmi_prepared_execution_block::{
-    GbaMachineArm7tdmiPreparedExecutionBlock, GbaMachineArm7tdmiPreparedExecutionBlockExitKind, GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition,
-};
-use super::arm7tdmi_prepared_execution_guard::GbaMachineArm7tdmiPreparedExecutionGuard;
+use super::arm7tdmi_prepared_execution_block::{GbaMachineArm7tdmiPreparedExecutionBlockExitKind, GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition};
+use super::arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedExecutionImageEntry;
 use super::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
 use super::arm7tdmi_standard_execution_source::GbaMachineArm7tdmiStandardExecutionSource;
 use super::arm7tdmi_timing::GbaMachineArm7tdmiInstructionFetchTimingPlan;
@@ -28,8 +26,7 @@ pub(super) struct GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
     execution_block_handle: ArenaHandle,
     execution_block: GbaMachineArm7tdmiExecutionBlock,
     entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
-    execution_block_descriptor: GbaMachineArm7tdmiPreparedExecutionBlock,
-    execution_guard: GbaMachineArm7tdmiPreparedExecutionGuard,
+    execution_image_entry: GbaMachineArm7tdmiPreparedExecutionImageEntry,
     runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
 }
 
@@ -62,11 +59,11 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
             execution_block_handle,
             execution_block,
             entry_contract,
-            execution_block_descriptor: entry_contract.prepared_execution_block_descriptor(
+            execution_image_entry: entry_contract.prepared_execution_image_entry(
+                runtime_window_lease,
                 GbaMachineArm7tdmiPreparedExecutionBlockExitKind::StaticFallthrough,
                 GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition::None,
             ),
-            execution_guard: entry_contract.prepared_execution_guard(runtime_window_lease),
             runtime_window_lease,
         }
     }
@@ -87,12 +84,8 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
         self.entry_contract
     }
 
-    pub(super) const fn execution_block_descriptor(self) -> GbaMachineArm7tdmiPreparedExecutionBlock {
-        self.execution_block_descriptor
-    }
-
-    pub(super) const fn execution_guard(self) -> GbaMachineArm7tdmiPreparedExecutionGuard {
-        self.execution_guard
+    pub(super) const fn execution_image_entry(self) -> GbaMachineArm7tdmiPreparedExecutionImageEntry {
+        self.execution_image_entry
     }
 
     pub(super) const fn runtime_window_lease(self) -> GbaMachineArm7tdmiPreparedRuntimeWindowLease {
@@ -136,19 +129,22 @@ impl GbaMachineArm7tdmiPreparedStaticEntryContract {
         self.static_exit_program_counter
     }
 
+    #[cfg(test)]
     pub(super) const fn prepared_execution_block_descriptor(
         self,
         exit_kind: GbaMachineArm7tdmiPreparedExecutionBlockExitKind,
         fallback_condition: GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition,
-    ) -> GbaMachineArm7tdmiPreparedExecutionBlock {
-        GbaMachineArm7tdmiPreparedExecutionBlock::from_static_entry_contract(self, exit_kind, fallback_condition)
+    ) -> super::arm7tdmi_prepared_execution_block::GbaMachineArm7tdmiPreparedExecutionBlock {
+        super::arm7tdmi_prepared_execution_block::GbaMachineArm7tdmiPreparedExecutionBlock::from_static_entry_contract(self, exit_kind, fallback_condition)
     }
 
-    pub(super) const fn prepared_execution_guard(
+    pub(super) const fn prepared_execution_image_entry(
         self,
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
-    ) -> GbaMachineArm7tdmiPreparedExecutionGuard {
-        GbaMachineArm7tdmiPreparedExecutionGuard::from_static_entry_contract(self, runtime_window_lease)
+        exit_kind: GbaMachineArm7tdmiPreparedExecutionBlockExitKind,
+        fallback_condition: GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition,
+    ) -> GbaMachineArm7tdmiPreparedExecutionImageEntry {
+        GbaMachineArm7tdmiPreparedExecutionImageEntry::from_static_entry_contract(self, runtime_window_lease, exit_kind, fallback_condition)
     }
 
     pub(super) fn validate_current_execution(

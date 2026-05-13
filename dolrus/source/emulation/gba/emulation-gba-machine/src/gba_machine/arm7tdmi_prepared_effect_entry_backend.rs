@@ -37,7 +37,7 @@ impl GbaMachine {
         run_contract: GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
         if !run_contract
-            .execution_guard()
+            .execution_image_entry()
             .allows_prepared_execution(self, run_contract.runtime_window_lease())?
         {
             return Ok(None);
@@ -341,7 +341,7 @@ fn validate_prepared_static_execution_block_run_contract(
     }
 
     if !run_contract
-        .execution_block_descriptor()
+        .execution_image_entry()
         .allows_executed_instruction_count(prepared_run_step.executed_instruction_count())
     {
         return Err(DolrusError::new(
