@@ -3,6 +3,68 @@ use crate::{
     EffectGraphInstructionFacts, EffectGraphMemoryEffectKind, EffectGraphMemoryEffectLayout, EffectGraphMemoryEffectPattern, EffectGraphMemoryOperandShape,
     EffectGraphPipelineParallelism, EffectGraphPipelineStageDescriptor, EffectGraphRepresentationFamily,
 };
+use common_types::ScratchVec;
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct EffectGraphAuditBuildScratch {
+    block_start_instruction_slot_markers: ScratchVec<bool>,
+    block_start_instruction_slots: ScratchVec<usize>,
+    routine_candidate_instruction_slot_markers: ScratchVec<bool>,
+    routine_candidate_instruction_slots: ScratchVec<usize>,
+    blocks: ScratchVec<EffectGraphBlock>,
+}
+
+impl EffectGraphAuditBuildScratch {
+    pub fn reset_for_instruction_count(
+        &mut self,
+        instruction_count: usize,
+    ) {
+        self.block_start_instruction_slot_markers
+            .reset_with_min_capacity(instruction_count);
+        self.block_start_instruction_slots
+            .reset_with_min_capacity(instruction_count);
+        self.routine_candidate_instruction_slot_markers
+            .reset_with_min_capacity(instruction_count);
+        self.routine_candidate_instruction_slots
+            .reset_with_min_capacity(instruction_count);
+        self.blocks.reset_with_min_capacity(instruction_count);
+    }
+
+    fn reset_markers(
+        markers: &mut ScratchVec<bool>,
+        instruction_count: usize,
+    ) {
+        markers.reset_with_min_capacity(instruction_count);
+        for _instruction_slot in 0..instruction_count {
+            markers.push(false);
+        }
+    }
+
+    fn reset_block_start_markers(
+        &mut self,
+        instruction_count: usize,
+    ) {
+        Self::reset_markers(&mut self.block_start_instruction_slot_markers, instruction_count);
+        self.block_start_instruction_slots
+            .reset_with_min_capacity(instruction_count);
+    }
+
+    fn reset_routine_candidate_markers(
+        &mut self,
+        instruction_count: usize,
+    ) {
+        Self::reset_markers(&mut self.routine_candidate_instruction_slot_markers, instruction_count);
+        self.routine_candidate_instruction_slots
+            .reset_with_min_capacity(instruction_count);
+    }
+
+    fn freeze_build_report(
+        &self,
+        summary: EffectGraphAuditSummary,
+    ) -> EffectGraphBuildReport {
+        EffectGraphBuildReport::new(summary, self.blocks.as_slice().to_vec())
+    }
+}
 
 pub const fn effect_graph_audit_build_stage() -> EffectGraphPipelineStageDescriptor {
     EffectGraphPipelineStageDescriptor::new(
@@ -17,29 +79,40 @@ pub fn build_effect_graph_audit(instruction_facts: Vec<EffectGraphInstructionFac
 }
 
 pub fn build_effect_graph_audit_with_seed_addresses(
+    instruction_facts: Vec<EffectGraphInstructionFacts>,
+    seed_block_start_addresses: &[u64],
+) -> EffectGraphBuildReport {
+    let mut scratch = EffectGraphAuditBuildScratch::default();
+
+    build_effect_graph_audit_with_seed_addresses_and_scratch(instruction_facts, seed_block_start_addresses, &mut scratch)
+}
+
+pub fn build_effect_graph_audit_with_seed_addresses_and_scratch(
     mut instruction_facts: Vec<EffectGraphInstructionFacts>,
     seed_block_start_addresses: &[u64],
+    scratch: &mut EffectGraphAuditBuildScratch,
 ) -> EffectGraphBuildReport {
     if !instruction_facts_are_strictly_sorted_by_address(&instruction_facts) {
         instruction_facts.sort_by_key(EffectGraphInstructionFacts::address);
         instruction_facts.dedup_by_key(|instruction| instruction.address());
     }
+    scratch.reset_for_instruction_count(instruction_facts.len());
 
     let mut summary = EffectGraphAuditSummary::default();
     summary.set_instruction_count(instruction_facts.len());
     count_instruction_classes(&instruction_facts, &mut summary);
 
     let address_index = EffectGraphInstructionAddressIndex::new(&instruction_facts);
-    let block_start_instruction_slots = block_start_instruction_slots(&instruction_facts, seed_block_start_addresses, &address_index);
-    let blocks = build_blocks(&instruction_facts, &block_start_instruction_slots, &mut summary);
-    summary.set_block_count(blocks.len());
+    collect_block_start_instruction_slots_into_scratch(&instruction_facts, seed_block_start_addresses, &address_index, scratch);
+    build_blocks_into_scratch(&instruction_facts, &mut summary, scratch);
+    summary.set_block_count(scratch.blocks.len());
 
-    let routine_candidate_instruction_slots = routine_candidate_instruction_slots(&instruction_facts, &address_index);
-    summary.set_routine_candidate_count(routine_candidate_instruction_slots.len());
+    collect_routine_candidate_instruction_slots_into_scratch(&instruction_facts, &address_index, scratch);
+    summary.set_routine_candidate_count(scratch.routine_candidate_instruction_slots.len());
     summary.set_loop_candidate_count(summary.back_edge_count());
-    estimate_routine_candidates(&routine_candidate_instruction_slots, &instruction_facts, &mut summary);
+    estimate_routine_candidates(scratch.routine_candidate_instruction_slots.as_slice(), &instruction_facts, &mut summary);
 
-    EffectGraphBuildReport::new(summary, blocks)
+    scratch.freeze_build_report(summary)
 }
 
 fn instruction_facts_are_strictly_sorted_by_address(instruction_facts: &[EffectGraphInstructionFacts]) -> bool {
@@ -166,20 +239,21 @@ fn count_instruction_classes(
     }
 }
 
-fn block_start_instruction_slots(
+fn collect_block_start_instruction_slots_into_scratch(
     instruction_facts: &[EffectGraphInstructionFacts],
     seed_block_start_addresses: &[u64],
     address_index: &EffectGraphInstructionAddressIndex,
-) -> Vec<usize> {
+    scratch: &mut EffectGraphAuditBuildScratch,
+) {
+    scratch.reset_block_start_markers(instruction_facts.len());
     if instruction_facts.is_empty() {
-        return Vec::new();
+        return;
     }
-    let mut block_start_instruction_slot_markers = vec![false; instruction_facts.len()];
-    block_start_instruction_slot_markers[0] = true;
+    scratch.block_start_instruction_slot_markers.as_mut_slice()[0] = true;
 
     for seed_address in seed_block_start_addresses {
         if let Some(instruction_index) = address_index.instruction_index_for_address(instruction_facts, *seed_address) {
-            block_start_instruction_slot_markers[instruction_index] = true;
+            scratch.block_start_instruction_slot_markers.as_mut_slice()[instruction_index] = true;
         }
     }
 
@@ -187,7 +261,7 @@ fn block_start_instruction_slots(
         if starts_new_block_after_instruction(instruction) {
             if let Some(fallthrough_address) = instruction.fallthrough_address() {
                 if let Some(instruction_index) = address_index.instruction_index_for_address(instruction_facts, fallthrough_address) {
-                    block_start_instruction_slot_markers[instruction_index] = true;
+                    scratch.block_start_instruction_slot_markers.as_mut_slice()[instruction_index] = true;
                 }
             }
         }
@@ -195,17 +269,23 @@ fn block_start_instruction_slots(
         for edge in instruction.edges() {
             if let Some(target_address) = edge.target_address() {
                 if let Some(instruction_index) = address_index.instruction_index_for_address(instruction_facts, target_address) {
-                    block_start_instruction_slot_markers[instruction_index] = true;
+                    scratch.block_start_instruction_slot_markers.as_mut_slice()[instruction_index] = true;
                 }
             }
         }
     }
 
-    block_start_instruction_slot_markers
-        .into_iter()
+    for (instruction_index, is_block_start) in scratch
+        .block_start_instruction_slot_markers
+        .as_slice()
+        .iter()
+        .copied()
         .enumerate()
-        .filter_map(|(instruction_index, is_block_start)| is_block_start.then_some(instruction_index))
-        .collect()
+    {
+        if is_block_start {
+            scratch.block_start_instruction_slots.push(instruction_index);
+        }
+    }
 }
 
 fn instruction_index_for_address_sparse(
@@ -221,12 +301,15 @@ fn starts_new_block_after_instruction(instruction: &EffectGraphInstructionFacts)
     !instruction.edges().is_empty() || instruction.has_terminal_edge()
 }
 
-fn build_blocks(
+fn build_blocks_into_scratch(
     instruction_facts: &[EffectGraphInstructionFacts],
-    block_start_instruction_slots: &[usize],
     summary: &mut EffectGraphAuditSummary,
-) -> Vec<EffectGraphBlock> {
-    let mut blocks = Vec::with_capacity(block_start_instruction_slots.len());
+    scratch: &mut EffectGraphAuditBuildScratch,
+) {
+    let block_start_instruction_slots = scratch.block_start_instruction_slots.as_slice();
+    scratch
+        .blocks
+        .reset_with_min_capacity(block_start_instruction_slots.len());
 
     for (block_start_slot, block_start_instruction_slot) in block_start_instruction_slots.iter().copied().enumerate() {
         let mut instruction_index = block_start_instruction_slot;
@@ -321,7 +404,7 @@ fn build_blocks(
             is_optimizable_candidate,
         );
 
-        blocks.push(EffectGraphBlock::new(
+        scratch.blocks.push(EffectGraphBlock::new(
             block_start,
             block_end,
             instruction_count,
@@ -337,8 +420,6 @@ fn build_blocks(
             instruction_count > 1 && is_optimizable_candidate,
         ));
     }
-
-    blocks
 }
 
 fn classify_memory_effect_pattern(
@@ -657,33 +738,46 @@ fn ends_block(instruction: &EffectGraphInstructionFacts) -> bool {
             .any(|edge| !matches!(edge.kind(), EffectGraphEdgeKind::Fallthrough))
 }
 
-fn routine_candidate_instruction_slots(
+fn collect_routine_candidate_instruction_slots_into_scratch(
     instruction_facts: &[EffectGraphInstructionFacts],
     address_index: &EffectGraphInstructionAddressIndex,
-) -> Vec<usize> {
+    scratch: &mut EffectGraphAuditBuildScratch,
+) {
+    scratch.reset_routine_candidate_markers(instruction_facts.len());
     if instruction_facts.is_empty() {
-        return Vec::new();
+        return;
     }
-    let mut routine_candidate_instruction_slot_markers = vec![false; instruction_facts.len()];
-    routine_candidate_instruction_slot_markers[0] = true;
+    scratch
+        .routine_candidate_instruction_slot_markers
+        .as_mut_slice()[0] = true;
 
     for instruction in instruction_facts {
         for edge in instruction.edges() {
             if edge.kind().is_call_like() {
                 if let Some(target_address) = edge.target_address() {
                     if let Some(instruction_index) = address_index.instruction_index_for_address(instruction_facts, target_address) {
-                        routine_candidate_instruction_slot_markers[instruction_index] = true;
+                        scratch
+                            .routine_candidate_instruction_slot_markers
+                            .as_mut_slice()[instruction_index] = true;
                     }
                 }
             }
         }
     }
 
-    routine_candidate_instruction_slot_markers
-        .into_iter()
+    for (instruction_index, is_routine_candidate) in scratch
+        .routine_candidate_instruction_slot_markers
+        .as_slice()
+        .iter()
+        .copied()
         .enumerate()
-        .filter_map(|(instruction_index, is_routine_candidate)| is_routine_candidate.then_some(instruction_index))
-        .collect()
+    {
+        if is_routine_candidate {
+            scratch
+                .routine_candidate_instruction_slots
+                .push(instruction_index);
+        }
+    }
 }
 
 fn estimate_routine_candidates(
@@ -722,10 +816,10 @@ fn estimate_routine_candidates(
 #[cfg(test)]
 mod tests {
     use crate::{
-        EffectGraphEdge, EffectGraphEdgeKind, EffectGraphInstructionClass, EffectGraphInstructionEdges, EffectGraphInstructionFacts,
-        EffectGraphMemoryEffectKind, EffectGraphMemoryEffectPattern, EffectGraphMemoryOperandShape, EffectGraphPipelineTransitionKind,
-        EffectGraphRepresentationFamily, EffectInstructionSet, build_effect_graph_audit, build_effect_graph_audit_with_seed_addresses,
-        effect_graph_audit_build_stage,
+        EffectGraphAuditBuildScratch, EffectGraphEdge, EffectGraphEdgeKind, EffectGraphInstructionClass, EffectGraphInstructionEdges,
+        EffectGraphInstructionFacts, EffectGraphMemoryEffectKind, EffectGraphMemoryEffectPattern, EffectGraphMemoryOperandShape,
+        EffectGraphPipelineTransitionKind, EffectGraphRepresentationFamily, EffectInstructionSet, build_effect_graph_audit,
+        build_effect_graph_audit_with_seed_addresses, build_effect_graph_audit_with_seed_addresses_and_scratch, effect_graph_audit_build_stage,
     };
 
     #[test]
@@ -950,6 +1044,22 @@ mod tests {
 
         assert_eq!(report.summary().instruction_count(), 1);
         assert_eq!(report.summary().block_count(), 1);
+    }
+
+    #[test]
+    fn scratch_backed_audit_build_matches_owned_path() {
+        let instruction_facts = vec![
+            register_only(0x7000, Some(0x7002), EffectGraphInstructionEdges::empty()),
+            memory_write(0x7002, Some(0x7004), 2, 1, 4, 0),
+            register_only(0x7004, None, EffectGraphInstructionEdges::one(EffectGraphEdge::return_edge())),
+        ];
+        let seed_addresses = [0x7002];
+        let expected_report = build_effect_graph_audit_with_seed_addresses(instruction_facts.clone(), &seed_addresses);
+        let mut scratch = EffectGraphAuditBuildScratch::default();
+
+        let actual_report = build_effect_graph_audit_with_seed_addresses_and_scratch(instruction_facts, &seed_addresses, &mut scratch);
+
+        assert_eq!(actual_report, expected_report);
     }
 
     fn register_only(

@@ -1,0 +1,20 @@
+Continued effect-execution architecture refactor by moving the instruction-facts-to-flow-graph audit build onto reusable scratch storage.
+
+Changes:
+- Added EffectGraphAuditBuildScratch for block-start markers, block-start slots, routine-candidate markers, routine-candidate slots, and flow graph blocks.
+- Routed the existing audit build API through a scratch-backed build/freeze path while preserving the public owned-returning report shape.
+- Exposed build_effect_graph_audit_with_seed_addresses_and_scratch for future phase workers and explicit caller-owned scratch reuse.
+- Made GBA startup analysis use lane-local audit scratch inside the ARM/Thumb rayon joins.
+- Added a focused equivalence test proving the scratch-backed audit build matches the existing owned path.
+- Added a Default implementation for EffectGraphBlock so it can live in ScratchVec storage.
+
+Architecture:
+- This extends the scratch/freeze pattern one adjacent phase earlier: InstructionFacts to FlowGraph.
+- The pipeline scratch owns transient marker and slot allocation, while EffectGraphBuildReport remains an immutable owned flow-graph representation.
+- ARM and Thumb audit builds now model the desired parallel shape more clearly: each parallel lane owns its scratch and publishes an owned artifact.
+- This keeps the common effect-execution pipeline moving toward ZII-friendly phase storage without leaking scratch policy into representation consumers.
+
+Verification:
+- cargo fmt --all
+- cargo check --workspace
+- cargo test --workspace

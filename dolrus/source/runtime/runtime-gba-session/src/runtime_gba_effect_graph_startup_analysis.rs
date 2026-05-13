@@ -1,7 +1,7 @@
 use emulation_arm_core::ArmExecutionMode;
 use emulation_common_effect_graph_pipeline::{
-    EffectGraphPipelinePartitioning, EffectGraphSummaryBundleBuildScratch, build_effect_graph_audit_with_seed_addresses,
-    build_effect_graph_summary_bundle_from_blocks_with_partitioning_and_build_scratch,
+    EffectGraphAuditBuildScratch, EffectGraphPipelinePartitioning, EffectGraphSummaryBundleBuildScratch,
+    build_effect_graph_audit_with_seed_addresses_and_scratch, build_effect_graph_summary_bundle_from_blocks_with_partitioning_and_build_scratch,
 };
 use emulation_common_effect_graph_representations::{
     EffectGraphAuditSummary, EffectGraphBlock, EffectGraphBuildReport, EffectGraphEdge, EffectGraphEdgeKind, EffectGraphExecutableRegion,
@@ -570,8 +570,14 @@ fn build_linear_audit_reports(
     let thumb_ranges = linear_instruction_ranges(rom_region, 2);
     let (arm_instruction_facts, thumb_instruction_facts) = collect_parallel_instruction_fact_sets(rom_region, &arm_ranges, &thumb_ranges, false);
     rayon::join(
-        || build_effect_graph_audit_with_seed_addresses(arm_instruction_facts, arm_seed_block_start_addresses),
-        || build_effect_graph_audit_with_seed_addresses(thumb_instruction_facts, thumb_seed_block_start_addresses),
+        || {
+            let mut scratch = EffectGraphAuditBuildScratch::default();
+            build_effect_graph_audit_with_seed_addresses_and_scratch(arm_instruction_facts, arm_seed_block_start_addresses, &mut scratch)
+        },
+        || {
+            let mut scratch = EffectGraphAuditBuildScratch::default();
+            build_effect_graph_audit_with_seed_addresses_and_scratch(thumb_instruction_facts, thumb_seed_block_start_addresses, &mut scratch)
+        },
     )
 }
 
@@ -584,8 +590,14 @@ fn build_seeded_audit_reports(
     let thumb_ranges = seeded_instruction_ranges(rom_region, thumb_seed_block_start_addresses, 2);
     let (arm_instruction_facts, thumb_instruction_facts) = collect_parallel_instruction_fact_sets(rom_region, &arm_ranges, &thumb_ranges, true);
     rayon::join(
-        || build_effect_graph_audit_with_seed_addresses(arm_instruction_facts, arm_seed_block_start_addresses),
-        || build_effect_graph_audit_with_seed_addresses(thumb_instruction_facts, thumb_seed_block_start_addresses),
+        || {
+            let mut scratch = EffectGraphAuditBuildScratch::default();
+            build_effect_graph_audit_with_seed_addresses_and_scratch(arm_instruction_facts, arm_seed_block_start_addresses, &mut scratch)
+        },
+        || {
+            let mut scratch = EffectGraphAuditBuildScratch::default();
+            build_effect_graph_audit_with_seed_addresses_and_scratch(thumb_instruction_facts, thumb_seed_block_start_addresses, &mut scratch)
+        },
     )
 }
 

@@ -17,6 +17,26 @@ pub struct EffectGraphBlock {
     is_straight_line_optimizable_candidate: bool,
 }
 
+impl Default for EffectGraphBlock {
+    fn default() -> Self {
+        Self::new(
+            0,
+            0,
+            0,
+            0,
+            EffectGraphInstructionEdges::empty(),
+            false,
+            0,
+            0,
+            EffectGraphMemoryEffectPattern::None,
+            EffectGraphMemoryEffectLayout::none(),
+            None,
+            None,
+            false,
+        )
+    }
+}
+
 impl EffectGraphBlock {
     pub const fn new(
         start_address: u64,
