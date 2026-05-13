@@ -9,9 +9,10 @@ pub use code_image::effect_graph_region::{
     EffectGraphExecutableRegion, EffectGraphExecutableRegionMutability, EffectGraphNormalizedRegion, EffectGraphRegionIndex,
 };
 pub use code_image::effect_graph_snapshot::EffectGraphExecutionSnapshot;
-pub use execution_plans::effect_graph_bulk_memory_plan::{
-    EffectGraphBulkMemoryGuardPlan, EffectGraphBulkMemoryPlan, EffectGraphBulkMemoryPlanFootprints, EffectGraphBulkMemoryPlanKind, EffectGraphBulkMemoryPlans,
-};
+pub use execution_plans::effect_graph_bulk_memory_guard_plan::EffectGraphBulkMemoryGuardPlan;
+pub use execution_plans::effect_graph_bulk_memory_plan::EffectGraphBulkMemoryPlans;
+pub use execution_plans::effect_graph_bulk_memory_plan_footprints::EffectGraphBulkMemoryPlanFootprints;
+pub use execution_plans::effect_graph_bulk_memory_plan_record::{EffectGraphBulkMemoryPlan, EffectGraphBulkMemoryPlanKind};
 pub use execution_plans::effect_graph_executor_contract::{
     EffectGraphDenseMemoryExecutorContract, EffectGraphDenseMemoryExecutorContracts, EffectGraphDenseMemoryExecutorKind,
 };

@@ -30,6 +30,18 @@ const THUMB_BLOCK_TRANSFER_OPCODE_MASK: u16 = 0xF800;
 const THUMB_LOAD_MULTIPLE_OPCODE_BITS: u16 = 0xC800;
 const THUMB_STORE_MULTIPLE_OPCODE_BITS: u16 = 0xC000;
 
+const fn gba_effect_graph_summary_partitioning() -> EffectGraphPipelinePartitioning {
+    EffectGraphPipelinePartitioning::new(GBA_EFFECT_GRAPH_SUMMARY_RANGE_TARGET_BLOCKS, GBA_EFFECT_GRAPH_PARALLEL_MIN_RANGES)
+}
+
+const fn gba_effect_graph_import_partitioning() -> EffectGraphPipelinePartitioning {
+    EffectGraphPipelinePartitioning::new(GBA_EFFECT_GRAPH_IMPORT_RANGE_TARGET_BLOCKS, GBA_EFFECT_GRAPH_PARALLEL_MIN_RANGES)
+}
+
+const fn gba_effect_graph_independent_range_partitioning() -> EffectGraphPipelinePartitioning {
+    EffectGraphPipelinePartitioning::new(1, GBA_EFFECT_GRAPH_PARALLEL_MIN_RANGES)
+}
+
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct RuntimeGbaEffectGraphBuildRangeStats {
     arm_range_count: usize,
@@ -582,7 +594,7 @@ fn build_summary_bundles(
     thumb_report: &EffectGraphBuildReport,
     generation: u64,
 ) -> (EffectGraphSummaryBundle, EffectGraphSummaryBundle) {
-    let partitioning = EffectGraphPipelinePartitioning::new(GBA_EFFECT_GRAPH_SUMMARY_RANGE_TARGET_BLOCKS, GBA_EFFECT_GRAPH_PARALLEL_MIN_RANGES);
+    let partitioning = gba_effect_graph_summary_partitioning();
     let arm_bundle = build_effect_graph_summary_bundle_from_blocks_with_partitioning(
         execution_snapshot,
         arm_report,
@@ -685,9 +697,10 @@ fn collect_static_prepared_entry_imports(
     execution_mode: emulation_arm_core::ArmExecutionMode,
 ) -> RuntimeGbaEffectGraphPreparedImportOutput {
     let blocks = report.blocks();
-    if blocks.len() >= GBA_EFFECT_GRAPH_IMPORT_RANGE_TARGET_BLOCKS.saturating_mul(GBA_EFFECT_GRAPH_PARALLEL_MIN_RANGES) {
+    let partitioning = gba_effect_graph_import_partitioning();
+    if partitioning.should_run_parallel(blocks.len()) {
         let local_imports: Vec<_> = blocks
-            .par_chunks(GBA_EFFECT_GRAPH_IMPORT_RANGE_TARGET_BLOCKS)
+            .par_chunks(partitioning.target_items_per_partition())
             .map(|block_range| collect_static_prepared_entry_imports_from_blocks(rom_region, block_range, execution_mode))
             .collect();
         let mut imports = RuntimeGbaEffectGraphPreparedImportOutput::default();
@@ -871,7 +884,7 @@ fn collect_static_thumb_single_register_block_copy_entry_imports(
 ) -> Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport> {
     let rom_bytes = rom_region.current_values();
     let ranges = linear_instruction_ranges(rom_region, 2);
-    if ranges.len() >= GBA_EFFECT_GRAPH_PARALLEL_MIN_RANGES {
+    if gba_effect_graph_independent_range_partitioning().should_run_parallel(ranges.len()) {
         let local_imports: Vec<_> = ranges
             .par_iter()
             .map(|range| collect_static_thumb_single_register_block_copy_entry_imports_from_range(rom_region.base_address(), rom_bytes, *range))
@@ -908,7 +921,7 @@ fn collect_static_thumb_seeded_single_register_block_copy_entry_imports(
 ) -> Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport> {
     let rom_bytes = rom_region.current_values();
     let aligned_byte_count = rom_bytes.len() & !1;
-    if seed_addresses.len() >= GBA_EFFECT_GRAPH_PARALLEL_MIN_RANGES {
+    if gba_effect_graph_independent_range_partitioning().should_run_parallel(seed_addresses.len()) {
         seed_addresses
             .par_iter()
             .filter_map(|seed_address| {
@@ -1119,7 +1132,7 @@ fn collect_static_thumb_pop_program_counter_block_memory_entry_imports(
 ) -> Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport> {
     let rom_bytes = rom_region.current_values();
     let ranges = linear_instruction_ranges(rom_region, 2);
-    if ranges.len() >= GBA_EFFECT_GRAPH_PARALLEL_MIN_RANGES {
+    if gba_effect_graph_independent_range_partitioning().should_run_parallel(ranges.len()) {
         let local_imports: Vec<_> = ranges
             .par_iter()
             .map(|range| collect_static_thumb_pop_program_counter_block_memory_entry_imports_from_range(rom_region.base_address(), rom_bytes, *range))
@@ -1157,7 +1170,7 @@ fn collect_static_thumb_seeded_pop_program_counter_block_memory_entry_imports(
 ) -> Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport> {
     let rom_bytes = rom_region.current_values();
     let aligned_byte_count = rom_bytes.len() & !1;
-    if seed_addresses.len() >= GBA_EFFECT_GRAPH_PARALLEL_MIN_RANGES {
+    if gba_effect_graph_independent_range_partitioning().should_run_parallel(seed_addresses.len()) {
         seed_addresses
             .par_iter()
             .filter_map(|seed_address| {
@@ -1521,7 +1534,7 @@ fn collect_parallel_instruction_fact_sets(
 ) -> (Vec<EffectGraphInstructionFacts>, Vec<EffectGraphInstructionFacts>) {
     let work_ranges = instruction_fact_work_ranges(arm_ranges, thumb_ranges);
     let rom_bytes = rom_region.current_values();
-    let outputs: Vec<_> = if work_ranges.len() >= GBA_EFFECT_GRAPH_PARALLEL_MIN_RANGES {
+    let outputs: Vec<_> = if gba_effect_graph_independent_range_partitioning().should_run_parallel(work_ranges.len()) {
         work_ranges
             .par_iter()
             .map(|work_range| collect_instruction_fact_output_from_work_range(rom_region.base_address(), rom_bytes, *work_range, seeded))

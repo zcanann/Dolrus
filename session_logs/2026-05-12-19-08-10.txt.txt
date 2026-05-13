@@ -1,0 +1,22 @@
+Continued the effect-execution architecture refactor with a focus on long-term representation boundaries, pipeline-local parallelism vocabulary, and reducing monolithic execution-plan files.
+
+Changes made:
+- Split bulk-memory execution-plan records in `emulation-common-effect-graph-representations` into focused files:
+  - optional register packing helpers
+  - bulk-memory guard plan
+  - bulk-memory runtime footprints
+  - bulk-memory plan record and kind
+  - arena-backed bulk-memory plan table
+- Kept the published representation surface stable through `lib.rs` re-exports while making each internal file responsible for one concept.
+- Moved more GBA startup analysis parallelization decisions onto the shared `EffectGraphPipelinePartitioning` vocabulary.
+- Preserved existing thresholds and behavior while making the code describe its partitioning policy through the same abstraction used by the pipeline layer.
+
+Architecture notes:
+- No new ScratchArena, ScratchVec, or PagedArena types were introduced in this pass. This change instead narrows the representation files so future arena-backed build/freeze seams can be added without fighting large mixed-responsibility modules.
+- The bulk-memory plan table remains arena-backed and index-addressed, which is still aligned with the ZII direction of stable, compact handles over tiny owning allocations.
+- The startup analysis still owns too much transform orchestration. A good next step is to pull another small, concrete transform boundary toward the pipeline crate so runtime code keeps becoming a caller of explicit previous-to-next phases.
+
+Verification:
+- Ran `cargo fmt --all`.
+- Ran `cargo check --workspace`.
+- Ran `cargo test --workspace`.
