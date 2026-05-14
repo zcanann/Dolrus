@@ -54,6 +54,27 @@ fn prepared_static_execution_block_op_count(
         .op_count()
 }
 
+fn prepared_static_execution_block_descriptor_instruction_count(
+    machine: &GbaMachine,
+    execution_block: GbaMachineArm7tdmiExecutionBlock,
+    op_count: u16,
+) -> u16 {
+    let exit_contract = if execution_block.prepared_memory_entry().op_count() != 0 {
+        machine
+            .prepared_memory_effect_payload_for_payload_handle(execution_block.prepared_memory_payload_handle())
+            .exit_contract()
+    } else {
+        machine
+            .prepared_register_effect_payload_for_payload_handle(execution_block.prepared_register_payload_handle())
+            .exit_contract()
+    };
+    if exit_contract.has_dynamic_exit() {
+        op_count.saturating_add(1)
+    } else {
+        op_count
+    }
+}
+
 fn prepared_static_instruction_source_entry_parts(instruction_source: GbaMachineArm7tdmiInstructionExecutionSource) -> Option<(u32, ArmExecutionMode, u32)> {
     match instruction_source {
         GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry {
@@ -137,6 +158,7 @@ pub(super) fn execute_prepared_static_execution_block_span_run(
             execution_block,
             handle_offset,
             op_count,
+            prepared_static_execution_block_descriptor_instruction_count(machine, execution_block, op_count),
             remaining_cycle_budget,
         )?;
         let instruction_address = run_contract.entry_contract().instruction_address();

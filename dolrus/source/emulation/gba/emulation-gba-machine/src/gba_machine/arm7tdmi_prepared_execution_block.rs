@@ -67,10 +67,24 @@ impl GbaMachineArm7tdmiPreparedExecutionBlock {
         exit_kind: GbaMachineArm7tdmiPreparedExecutionBlockExitKind,
         fallback_condition: GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition,
     ) -> Self {
+        Self::from_static_entry_contract_with_instruction_count(entry_contract, entry_contract.op_count(), exit_kind, fallback_condition)
+    }
+
+    pub(super) const fn from_static_entry_contract_with_instruction_count(
+        entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
+        instruction_count: u16,
+        exit_kind: GbaMachineArm7tdmiPreparedExecutionBlockExitKind,
+        fallback_condition: GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition,
+    ) -> Self {
+        let descriptor_instruction_count = if instruction_count < entry_contract.op_count() {
+            entry_contract.op_count()
+        } else {
+            instruction_count
+        };
         Self::new(
             entry_contract.instruction_address(),
             entry_contract.execution_mode(),
-            entry_contract.op_count(),
+            descriptor_instruction_count,
             GbaMachineArm7tdmiPreparedExecutionBlockCycleEnvelope::bounded_by(entry_contract.max_cycle_count()),
             GbaMachineArm7tdmiPreparedExecutionBlockRegisterMask::empty(),
             GbaMachineArm7tdmiPreparedExecutionBlockRegisterMask::empty(),

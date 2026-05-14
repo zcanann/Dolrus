@@ -38,6 +38,7 @@ pub(super) struct GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract 
 }
 
 impl GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
+    #[cfg(test)]
     pub(super) const fn new(
         backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
         execution_block_handle: ArenaHandle,
@@ -48,6 +49,35 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
         op_count: u16,
         static_exit_program_counter: u32,
     ) -> Self {
+        Self::new_with_descriptor_instruction_count(
+            backend_kind,
+            execution_block_handle,
+            execution_block,
+            instruction_address,
+            execution_mode,
+            runtime_window_lease,
+            op_count,
+            op_count,
+            static_exit_program_counter,
+        )
+    }
+
+    pub(super) const fn new_with_descriptor_instruction_count(
+        backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
+        execution_block_handle: ArenaHandle,
+        execution_block: GbaMachineArm7tdmiExecutionBlock,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
+        op_count: u16,
+        descriptor_instruction_count: u16,
+        static_exit_program_counter: u32,
+    ) -> Self {
+        let descriptor_exit_kind = if descriptor_instruction_count > op_count {
+            GbaMachineArm7tdmiPreparedExecutionBlockExitKind::StaticBranch
+        } else {
+            GbaMachineArm7tdmiPreparedExecutionBlockExitKind::StaticFallthrough
+        };
         let entry_contract = GbaMachineArm7tdmiPreparedStaticEntryContract::new(
             instruction_address,
             execution_mode,
@@ -58,10 +88,11 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
         Self {
             execution_block_handle,
             execution_block,
-            execution_image_entry: entry_contract.prepared_execution_image_entry(
+            execution_image_entry: entry_contract.prepared_execution_image_entry_with_descriptor_instruction_count(
                 backend_kind,
                 runtime_window_lease.executable_region_generation(),
-                GbaMachineArm7tdmiPreparedExecutionBlockExitKind::StaticFallthrough,
+                descriptor_instruction_count,
+                descriptor_exit_kind,
                 GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition::None,
             ),
             runtime_window_lease,
@@ -152,19 +183,23 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
         execution_block: GbaMachineArm7tdmiExecutionBlock,
         block_offset: u16,
         op_count: u16,
+        descriptor_instruction_count: u16,
         remaining_cycle_budget: u32,
     ) -> Result<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract, DolrusError> {
-        Ok(GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract::new(
-            backend_kind,
-            execution_block_handle,
-            execution_block,
-            self.instruction_address_for_block_offset(block_offset)?,
-            self.execution_mode,
-            self.runtime_window_lease
-                .with_cycle_budget(remaining_cycle_budget),
-            op_count,
-            self.static_exit_program_counter_for_block_offset(block_offset, op_count)?,
-        ))
+        Ok(
+            GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract::new_with_descriptor_instruction_count(
+                backend_kind,
+                execution_block_handle,
+                execution_block,
+                self.instruction_address_for_block_offset(block_offset)?,
+                self.execution_mode,
+                self.runtime_window_lease
+                    .with_cycle_budget(remaining_cycle_budget),
+                op_count,
+                descriptor_instruction_count,
+                self.static_exit_program_counter_for_block_offset(block_offset, op_count)?,
+            ),
+        )
     }
 }
 
@@ -213,17 +248,19 @@ impl GbaMachineArm7tdmiPreparedStaticEntryContract {
         super::arm7tdmi_prepared_execution_block::GbaMachineArm7tdmiPreparedExecutionBlock::from_static_entry_contract(self, exit_kind, fallback_condition)
     }
 
-    pub(super) const fn prepared_execution_image_entry(
+    pub(super) const fn prepared_execution_image_entry_with_descriptor_instruction_count(
         self,
         backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
         executable_region_generation: u32,
+        descriptor_instruction_count: u16,
         exit_kind: GbaMachineArm7tdmiPreparedExecutionBlockExitKind,
         fallback_condition: GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition,
     ) -> GbaMachineArm7tdmiPreparedExecutionImageEntry {
-        GbaMachineArm7tdmiPreparedExecutionImageEntry::from_static_entry_contract(
+        GbaMachineArm7tdmiPreparedExecutionImageEntry::from_static_entry_contract_with_descriptor_instruction_count(
             backend_kind,
             self,
             executable_region_generation,
+            descriptor_instruction_count,
             exit_kind,
             fallback_condition,
         )

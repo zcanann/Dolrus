@@ -3976,6 +3976,64 @@ fn prepared_static_span_run_executes_adjacent_single_op_entries_without_pc_reloo
 }
 
 #[test]
+fn prepared_static_span_run_allows_terminal_branch_descriptor_instruction() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const LOAD_BASE_ADDRESS: u32 = 0x0200_2000;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0x2101u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0x8810u16.to_le_bytes());
+    rom_bytes[4..6].copy_from_slice(&0x4301u16.to_le_bytes());
+    rom_bytes[6..8].copy_from_slice(&0xE7FCu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout_and_exit_contract(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+            3,
+            EffectGraphMemoryEffectLayout::direct_read(2, 0, 2, 0),
+            EffectGraphPreparedExitContract::unconditional_branch(u64::from(ENTRY_ADDRESS + 6), 0xE7FC, u64::from(ENTRY_ADDRESS + 6)),
+        ),
+    ]);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    write_halfword(&mut machine, LOAD_BASE_ADDRESS, 0);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| register_file.write_register(2, LOAD_BASE_ADDRESS))
+        .unwrap();
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap();
+    let span_run_contract = super::prepared_static_execution_block_span_run_contract_for_instruction_source(
+        &machine,
+        instruction_source,
+        GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(128),
+    )
+    .expect("expected terminal branch prepared static span run contract");
+    assert_eq!(span_run_contract.span().count(), 1);
+    let prepared_run_step = super::execute_prepared_static_execution_block_span_run(&mut machine, span_run_contract)
+        .unwrap()
+        .expect("expected terminal branch prepared static span to execute");
+
+    assert_eq!(prepared_run_step.executed_instruction_count(), 4);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        ENTRY_ADDRESS + 6
+    );
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_entry_execution_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 4);
+    assert_eq!(counters.prepared_static_execution_block_span_run_count(), 1);
+    assert_eq!(counters.prepared_static_execution_block_span_instruction_count(), 4);
+    assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
+}
+
+#[test]
 fn step_carries_eventless_runtime_proof_from_prepared_entry_to_scalar_fallthrough() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);

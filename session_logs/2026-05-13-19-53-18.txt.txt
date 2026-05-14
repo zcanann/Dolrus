@@ -1,0 +1,22 @@
+Summary:
+- Fixed the prepared static span descriptor-count crash exposed by the Mario & Luigi boot smoke after the span executor started running direct-memory entries.
+- Split prepared execution image entries so the backend body contract can keep its original op_count while the executable descriptor can allow an extra terminal branch instruction.
+- Threaded descriptor_instruction_count through prepared static block run contracts and taught the span runner to widen descriptors by one only when the attached prepared exit contract has a dynamic terminal instruction.
+- Marked widened terminal-branch descriptors as StaticBranch instead of StaticFallthrough.
+- Added regression coverage for a prepared direct-memory span that executes a three-op Thumb body plus terminal branch without failing descriptor validation.
+
+Validation:
+- cargo test -p emulation-gba-machine prepared_static_span_run_allows_terminal_branch_descriptor_instruction
+- cargo test -p emulation-gba-machine static_image_entry_can_allow_terminal_instruction_without_widening_body_contract
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 3 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures --json-out "..\captures\gba-span-terminal-descriptor-2026-05-13-2050.json"
+
+Boot-smoke notes:
+- The prior worker error, "gba machine prepared static execution block exceeded its descriptor instruction count", is gone.
+- The smoke completed successfully with visible progress: 118 frames, 30 unique nonblank frames, first nonblank at 901 ms.
+- Prepared static execution block spans: runs=155549, instr=1294221/max60, blocks=165212/max5, avg_instr_per_span=8.32, avg_blocks_per_span=1.06.
+- Prepared instruction share rose to 72.66%; remaining visible issue is performance relevance, not correctness: prepared payload bytes are still low relative to old-path instruction volume.
+
+Next:
+- Continue reducing old-path instruction volume by converting the hottest remaining direct-memory/register payload fallbacks into executable effect entries, especially the repeated unsupported direct-memory PCs from the smoke counters.
