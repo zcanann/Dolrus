@@ -1,0 +1,21 @@
+Continued prepared execution-block span construction by adding straight-line exit-contract checks.
+
+Changes:
+- Added table-level prepared static op-count resolution from execution-block payload handles, so payload-only prepared entries participate in span checks without falling back to stale register-tape fields.
+- Added fallthrough validation for single-op prepared span candidates using the prepared payload exit contract.
+- Kept no-op exit contracts as the existing static-fallthrough fallback, matching current scalar prepared-entry behavior.
+- Stopped multi-block spans at dynamic exits such as branch contracts.
+- Added a regression test proving a dynamic-exit prepared payload does not join the following prepared entry into a serial span.
+
+Architecture:
+- Moves `PreparedExecutionBlockSpan` closer to the active plan requirement: conservative straight-line/fallthrough chains only.
+- Keeps execution-block arena payload handles as the durable source for prepared artifacts, reducing old PC/mode side lookups in future dispatch.
+- Preserves ZII behavior through dummy handles and default no-op payloads.
+
+Larger capability advanced:
+- GBA CPU performance / prepared ARM7TDMI execution. This prepares the span descriptor to become a safe serial runtime unit before later memcpy/SIMD/parallel backends.
+
+Verification:
+- cargo fmt --all
+- cargo test -p emulation-gba-machine static_rom_prepared_execution_block_spans_stop_at_dynamic_exits
+- cargo test --workspace
