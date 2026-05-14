@@ -1,0 +1,33 @@
+Session checkpoint: prepared sound control loads
+
+Goal
+- Continue raising analyzed ARM/Thumb memory effects into executable prepared/direct-safe blocks.
+- Clear the Mario & Luigi sound-control direct-safe load miss at IO offset `0x080` without treating live audio status, FIFO, wave RAM, or channel status as side-effect-free.
+
+Changes
+- Added explicit direct-safe load surfaces for `SOUNDCNT_LO` PSG mix-control readback:
+  - `IoSoundPsgMixControlHalfword`;
+  - `IoSoundPsgMixControlByte { local_address }` for `0x080` and `0x081`.
+- Kept `SOUNDCNT_X` out of the direct-safe load surface because it carries live channel/master status.
+- Prepared direct-memory treats the new sound-control byte/halfword surfaces as runtime-quiet only when no DMA channel is pending.
+- Updated IO region facts for the new surfaces.
+- Added regressions for:
+  - memory map exposing only the narrow `SOUNDCNT_LO` byte/halfword readback surfaces while rejecting `SOUNDCNT_X`;
+  - prepared Thumb `LDRH` from `SOUNDCNT_LO`;
+  - prepared Thumb `LDRB` from `SOUNDCNT_LO`.
+
+Verification
+- `cargo test -p emulation-gba-memory exposes_only_narrow_side_effect_free_mmio_load_surfaces -- --nocapture`
+- `cargo test -p emulation-gba-machine sound_psg_mix_control -- --nocapture`
+- `cargo test --workspace`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures`
+
+Smoke notes
+- Mario smoke: `VisibleProgress`, frames=170, unique=63, first_nonblank_ms=3027.
+- The prior sound load bucket is gone: `direct_safe_miss_io_offsets_load=[none]`.
+- Remaining direct-safe IO miss bucket is DMA setup store `0x0D8=4`.
+- Prepared spans remain active: runs=204362, instr=1594467/max59, avg_instr_per_span=7.80.
+
+Next likely work
+- Inspect the remaining DMA setup store at `0x0D8` (`DMA3SAD_HI`/source address upper halfword area depending on aligned access).
+- It is probably another DMA setup-fence proof case rather than a new generic IO surface, but verify the access width and pending-DMA state before broadening anything.

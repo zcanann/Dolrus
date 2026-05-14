@@ -1,8 +1,9 @@
 use emulation_arm_arm7tdmi::{Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth};
 use emulation_gba_io::{
     GBA_IO_REGISTER_DISPCNT_OFFSET, GBA_IO_REGISTER_DISPSTAT_OFFSET, GBA_IO_REGISTER_DMA3DAD_HI_OFFSET, GBA_IO_REGISTER_DMA3DAD_LO_OFFSET,
-    GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IF_OFFSET, GBA_IO_REGISTER_IME_OFFSET, GBA_IO_REGISTER_KEYINPUT_OFFSET, GBA_IO_REGISTER_TM0CNT_HI_OFFSET,
-    GBA_IO_REGISTER_TM0CNT_LO_OFFSET, GBA_IO_REGISTER_VCOUNT_OFFSET, GBA_IO_REGISTER_WAITCNT_OFFSET,
+    GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IF_OFFSET, GBA_IO_REGISTER_IME_OFFSET, GBA_IO_REGISTER_KEYINPUT_OFFSET, GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET,
+    GBA_IO_REGISTER_SOUNDCNT_X_OFFSET, GBA_IO_REGISTER_TM0CNT_HI_OFFSET, GBA_IO_REGISTER_TM0CNT_LO_OFFSET, GBA_IO_REGISTER_VCOUNT_OFFSET,
+    GBA_IO_REGISTER_WAITCNT_OFFSET,
 };
 
 use crate::{GbaMemoryMap, GbaMemoryMapDirectSafeLoadSurface};
@@ -179,6 +180,7 @@ fn exposes_only_narrow_side_effect_free_mmio_load_surfaces() {
             register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IE_OFFSET), 0x1234)?;
             register_bank.write_visible_readback_halfword(GBA_IO_REGISTER_IF_OFFSET, 0x00F0);
             register_bank.write_halfword(u32::from(GBA_IO_REGISTER_IME_OFFSET), 0xFFFF)?;
+            register_bank.write_halfword(u32::from(GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET), 0xFFFF)?;
             register_bank.write_visible_readback_halfword(GBA_IO_REGISTER_TM0CNT_HI_OFFSET, 0x0080);
             Ok(())
         })
@@ -210,6 +212,15 @@ fn exposes_only_narrow_side_effect_free_mmio_load_surfaces() {
         .unwrap();
     let keyinput_surface = memory_map
         .direct_safe_load_surface(0x0400_0000 + u32::from(GBA_IO_REGISTER_KEYINPUT_OFFSET), Arm7tdmiMemoryAccessWidth::Halfword)
+        .unwrap();
+    let sound_psg_mix_control_surface = memory_map
+        .direct_safe_load_surface(0x0400_0000 + u32::from(GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET), Arm7tdmiMemoryAccessWidth::Halfword)
+        .unwrap();
+    let sound_psg_mix_control_low_byte_surface = memory_map
+        .direct_safe_load_surface(0x0400_0000 + u32::from(GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET), Arm7tdmiMemoryAccessWidth::Byte)
+        .unwrap();
+    let sound_psg_mix_control_high_byte_surface = memory_map
+        .direct_safe_load_surface(0x0400_0001 + u32::from(GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET), Arm7tdmiMemoryAccessWidth::Byte)
         .unwrap();
     let timer_control_surface = memory_map
         .direct_safe_load_surface(0x0400_0000 + u32::from(GBA_IO_REGISTER_TM0CNT_HI_OFFSET), Arm7tdmiMemoryAccessWidth::Halfword)
@@ -295,6 +306,40 @@ fn exposes_only_narrow_side_effect_free_mmio_load_surfaces() {
         0x02F7
     );
     assert_eq!(
+        sound_psg_mix_control_surface,
+        Some(GbaMemoryMapDirectSafeLoadSurface::IoSoundPsgMixControlHalfword)
+    );
+    assert_eq!(
+        memory_map
+            .load_direct_safe_value(sound_psg_mix_control_surface.unwrap(), Arm7tdmiMemoryAccessWidth::Halfword)
+            .unwrap(),
+        0xFF77
+    );
+    assert_eq!(
+        sound_psg_mix_control_low_byte_surface,
+        Some(GbaMemoryMapDirectSafeLoadSurface::IoSoundPsgMixControlByte {
+            local_address: GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET,
+        })
+    );
+    assert_eq!(
+        memory_map
+            .load_direct_safe_value(sound_psg_mix_control_low_byte_surface.unwrap(), Arm7tdmiMemoryAccessWidth::Byte)
+            .unwrap(),
+        0x77
+    );
+    assert_eq!(
+        sound_psg_mix_control_high_byte_surface,
+        Some(GbaMemoryMapDirectSafeLoadSurface::IoSoundPsgMixControlByte {
+            local_address: GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET + 1,
+        })
+    );
+    assert_eq!(
+        memory_map
+            .load_direct_safe_value(sound_psg_mix_control_high_byte_surface.unwrap(), Arm7tdmiMemoryAccessWidth::Byte)
+            .unwrap(),
+        0xFF
+    );
+    assert_eq!(
         timer_control_surface,
         Some(GbaMemoryMapDirectSafeLoadSurface::IoTimerControlHalfword {
             local_address: GBA_IO_REGISTER_TM0CNT_HI_OFFSET,
@@ -369,6 +414,24 @@ fn exposes_only_narrow_side_effect_free_mmio_load_surfaces() {
     assert!(
         memory_map
             .direct_safe_load_surface(0x0400_0000 + u32::from(GBA_IO_REGISTER_KEYINPUT_OFFSET), Arm7tdmiMemoryAccessWidth::Word,)
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        memory_map
+            .direct_safe_load_surface(0x0400_0000 + u32::from(GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET), Arm7tdmiMemoryAccessWidth::Word,)
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        memory_map
+            .direct_safe_load_surface(0x0400_0000 + u32::from(GBA_IO_REGISTER_SOUNDCNT_X_OFFSET), Arm7tdmiMemoryAccessWidth::Halfword,)
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        memory_map
+            .direct_safe_load_surface(0x0400_0000 + u32::from(GBA_IO_REGISTER_SOUNDCNT_X_OFFSET), Arm7tdmiMemoryAccessWidth::Byte,)
             .unwrap()
             .is_none()
     );

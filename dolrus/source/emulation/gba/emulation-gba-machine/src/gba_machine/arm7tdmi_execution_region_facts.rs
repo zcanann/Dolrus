@@ -374,6 +374,8 @@ const fn direct_safe_load_surface_region_kind(surface: GbaMemoryMapDirectSafeLoa
         | GbaMemoryMapDirectSafeLoadSurface::IoIfHalfword
         | GbaMemoryMapDirectSafeLoadSurface::IoImeHalfword
         | GbaMemoryMapDirectSafeLoadSurface::IoKeyinputHalfword
+        | GbaMemoryMapDirectSafeLoadSurface::IoSoundPsgMixControlByte { .. }
+        | GbaMemoryMapDirectSafeLoadSurface::IoSoundPsgMixControlHalfword
         | GbaMemoryMapDirectSafeLoadSurface::IoTimerControlHalfword { .. }
         | GbaMemoryMapDirectSafeLoadSurface::IoVcountHalfword
         | GbaMemoryMapDirectSafeLoadSurface::IoWaitcntHalfword => GbaMachineExecutionRegionKind::Io,
