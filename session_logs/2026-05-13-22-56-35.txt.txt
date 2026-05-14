@@ -1,0 +1,39 @@
+Session focus:
+- Continued the prepared ARM/Thumb executable effect block uplift after the mixed startup/refinement import checkpoint.
+- Applied the same PC-ordered import invariant to live cached-block/warmup publication paths.
+
+Changes made:
+- Refactored cached block prepared imports so direct-memory and register prepared candidates are collected first, then recorded through `import_static_arm7tdmi_prepared_entries`.
+- Updated block activation and cached decoded-instruction compile paths to use the combined cached-block prepared import helper.
+- Updated direct-safe warmup publication to combine the warmup direct-memory entry, cached direct-memory entries, and cached register entries into one import call.
+- Converted the old direct-memory warmup import helper into a pure import-builder that returns `Option<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport>`.
+
+Why it matters:
+- The previous checkpoint fixed startup/refinement imports, but live cached-block warming could still record direct-memory and register prepared entries in separate phases.
+- Keeping every prepared publication path address-ordered preserves the compact contiguous-handle span invariant and avoids making the executor tolerate scattered descriptors.
+
+Verification:
+- cargo fmt
+- cargo check -p emulation-gba-machine
+- cargo test -p emulation-gba-machine step_uses_prepared_direct_memory_imported_from_direct_safe_warmup -- --nocapture
+- cargo test -p emulation-gba-machine combined_prepared_import_keeps_mixed_fallthrough_entries_contiguous -- --nocapture
+- cargo test -p emulation-gba-machine rom_block_compile_imports_prepared_direct_memory_from_compiled_runs -- --nocapture
+- cargo test -p emulation-gba-machine preproved_memory_tail_warmup_reports_entry_direct_safe_memory_run_count -- --nocapture
+- cargo test --workspace
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures
+
+Smoke result:
+- VisibleProgress
+- frames=180 unique=64 first_nonblank_ms=2879
+- prepared_instr_share=68.39%
+- old_path_instr/frame=4198.75
+- direct_safe/frame=1888.36
+- residual_generic/frame=32.52
+- prepared_payload_bytes=1276 prepared_payload_runs=107
+- prepared_static_execution_block_spans runs=209294 instr=1635231/max57 blocks=212429/max6 avg_instr_per_span=7.81 avg_blocks_per_span=1.01
+- direct_safe_miss_io_offsets=[none]
+
+Notes for next loop:
+- This was an invariant cleanup rather than a measured performance jump; the smoke still shows avg_blocks_per_span around 1.01.
+- The recurring hot shape remains `thumb:081DA828-081DA83E`, but the old-path/frame burden is dominated by register-only and direct-safe fallback volume.
+- Next likely task: stop chasing handle contiguity and inspect why many hot prepared direct-memory/register blocks still average only about 7-8 instructions per foreground span. The useful direction is larger prepared block construction or reduced runtime-window/exact-boundary tax per prepared block.

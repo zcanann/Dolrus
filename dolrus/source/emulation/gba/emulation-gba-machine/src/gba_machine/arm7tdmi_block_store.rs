@@ -3026,8 +3026,7 @@ impl GbaMachine {
             let Some(block_handle) = block_lookup.block_handle else {
                 return Ok(None);
             };
-            self.import_static_prepared_direct_memory_entries_from_cached_block_direct_memory_runs(block_handle);
-            self.import_static_prepared_register_entries_from_cached_block_prepared_register_runs(block_handle);
+            self.import_static_prepared_entries_from_cached_block_runs(block_handle);
             block_handle
         };
 
@@ -3127,8 +3126,7 @@ impl GbaMachine {
             return Ok(None);
         };
 
-        self.import_static_prepared_direct_memory_entries_from_cached_block_direct_memory_runs(compiled_block_handle);
-        self.import_static_prepared_register_entries_from_cached_block_prepared_register_runs(compiled_block_handle);
+        self.import_static_prepared_entries_from_cached_block_runs(compiled_block_handle);
         let first_block_op = self
             .arm7tdmi_block_store
             .begin_block_cursor_for_instruction_address(&mut self.arm7tdmi_active_block_cursor, compiled_block_handle, instruction_address);
@@ -3725,30 +3723,44 @@ impl GbaMachine {
                 candidate.execution_mode(),
                 GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(direct_safe_memory_plan_run_op_count),
             );
-            self.import_static_prepared_direct_memory_entry_from_warmup_candidate(
+            self.arm7tdmi_block_store
+                .record_cached_block_preproved_memory_tail_direct_safe_run_op_counts(block_handle);
+            let mut direct_memory_entry_imports = Vec::new();
+            if let Some(entry_import) = self.static_prepared_direct_memory_entry_import_from_warmup_candidate(
                 instruction_address,
                 candidate.execution_mode(),
                 direct_safe_memory_plan_run_op_count,
-            );
-            self.arm7tdmi_block_store
-                .record_cached_block_preproved_memory_tail_direct_safe_run_op_counts(block_handle);
-            self.import_static_prepared_direct_memory_entries_from_cached_block_direct_memory_runs(block_handle);
-            self.import_static_prepared_register_entries_from_cached_block_prepared_register_runs(block_handle);
+            ) {
+                direct_memory_entry_imports.push(entry_import);
+            }
+            direct_memory_entry_imports.extend(self.static_prepared_direct_memory_entry_imports_from_cached_block_direct_memory_runs(block_handle));
+            let register_entry_imports = self.static_prepared_register_entry_imports_from_cached_block_prepared_register_runs(block_handle);
+            self.import_static_arm7tdmi_prepared_entries(&register_entry_imports, &direct_memory_entry_imports);
             direct_safe_memory_plan_run_op_count
         } else {
-            self.import_static_prepared_register_entries_from_cached_block_prepared_register_runs(block_handle);
+            let register_entry_imports = self.static_prepared_register_entry_imports_from_cached_block_prepared_register_runs(block_handle);
+            self.import_static_arm7tdmi_prepared_entries(&register_entry_imports, &[]);
             self.arm7tdmi_block_store
                 .cached_block_direct_safe_memory_plan_run_op_count(block_handle, instruction_address)
                 .unwrap_or_default()
         }
     }
 
-    fn import_static_prepared_register_entries_from_cached_block_prepared_register_runs(
+    fn import_static_prepared_entries_from_cached_block_runs(
         &mut self,
         block_handle: ArenaHandle,
     ) {
+        let register_entry_imports = self.static_prepared_register_entry_imports_from_cached_block_prepared_register_runs(block_handle);
+        let direct_memory_entry_imports = self.static_prepared_direct_memory_entry_imports_from_cached_block_direct_memory_runs(block_handle);
+        self.import_static_arm7tdmi_prepared_entries(&register_entry_imports, &direct_memory_entry_imports);
+    }
+
+    fn static_prepared_register_entry_imports_from_cached_block_prepared_register_runs(
+        &mut self,
+        block_handle: ArenaHandle,
+    ) -> Vec<GbaMachineArm7tdmiPreparedRegisterEntryImport> {
         if !self.arm7tdmi_block_store.headers.is_valid_handle(block_handle) {
-            return;
+            return Vec::new();
         }
 
         let header = *self.arm7tdmi_block_store.headers.get(block_handle);
@@ -3757,14 +3769,14 @@ impl GbaMachine {
                 .arm7tdmi_block_store
                 .execution_region_proof_is_current(header.execution_region_proof)
         {
-            return;
+            return Vec::new();
         }
 
         let Ok(first_op_index) = usize::try_from(header.first_op_index) else {
-            return;
+            return Vec::new();
         };
         let Some(end_op_index) = first_op_index.checked_add(usize::from(header.op_count)) else {
-            return;
+            return Vec::new();
         };
         let mut register_entry_imports = Vec::new();
         for block_op_index in first_op_index..end_op_index {
@@ -3775,7 +3787,7 @@ impl GbaMachine {
                 .get(block_op_index)
                 .copied()
             else {
-                return;
+                return Vec::new();
             };
             if register_only_run_op_count == 0 {
                 continue;
@@ -3785,7 +3797,7 @@ impl GbaMachine {
                 .ops
                 .instruction_address(block_op_index)
             else {
-                return;
+                return Vec::new();
             };
             if self
                 .prepared_memory_entry_for_execution_address(instruction_address, header.execution_mode)
@@ -3802,19 +3814,15 @@ impl GbaMachine {
             ));
         }
 
-        if register_entry_imports.is_empty() {
-            return;
-        }
-        let payload_imports = self.static_arm7tdmi_prepared_register_payload_imports(&register_entry_imports);
-        self.import_static_arm7tdmi_prepared_register_payload_entries(&payload_imports);
+        register_entry_imports
     }
 
-    fn import_static_prepared_direct_memory_entries_from_cached_block_direct_memory_runs(
+    fn static_prepared_direct_memory_entry_imports_from_cached_block_direct_memory_runs(
         &mut self,
         block_handle: ArenaHandle,
-    ) {
+    ) -> Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport> {
         if !self.arm7tdmi_block_store.headers.is_valid_handle(block_handle) {
-            return;
+            return Vec::new();
         }
 
         let header = *self.arm7tdmi_block_store.headers.get(block_handle);
@@ -3823,30 +3831,30 @@ impl GbaMachine {
                 .arm7tdmi_block_store
                 .execution_region_proof_is_current(header.execution_region_proof)
         {
-            return;
+            return Vec::new();
         }
 
         let Ok(first_op_index) = usize::try_from(header.first_op_index) else {
-            return;
+            return Vec::new();
         };
         let Some(end_op_index) = first_op_index.checked_add(usize::from(header.op_count)) else {
-            return;
+            return Vec::new();
         };
-        let mut tail_imports = Vec::new();
+        let mut entry_imports = Vec::new();
         for block_op_index in first_op_index..end_op_index {
             let Some(runtime_safe_active_tail_op_count) = self
                 .arm7tdmi_block_store
                 .ops
                 .runtime_safe_active_tail_op_count(block_op_index)
             else {
-                return;
+                return Vec::new();
             };
             if runtime_safe_active_tail_op_count == 0 {
                 continue;
             }
             let direct_memory_candidate_op_count = runtime_safe_active_tail_op_count.min(GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT as u16);
             let Some(candidate_end_op_index) = block_op_index.checked_add(usize::from(direct_memory_candidate_op_count)) else {
-                return;
+                return Vec::new();
             };
             let mut contains_direct_safe_memory_op = false;
             for candidate_op_index in block_op_index..candidate_end_op_index.min(end_op_index) {
@@ -3855,7 +3863,7 @@ impl GbaMachine {
                     .ops
                     .direct_safe_memory_plan_run_op_count(candidate_op_index)
                 else {
-                    return;
+                    return Vec::new();
                 };
                 if direct_safe_memory_plan_run_op_count != 0 {
                     contains_direct_safe_memory_op = true;
@@ -3870,42 +3878,44 @@ impl GbaMachine {
                 .ops
                 .instruction_address(block_op_index)
             else {
-                return;
+                return Vec::new();
             };
-            tail_imports.push((instruction_address, direct_memory_candidate_op_count));
+            if let Some(entry_import) = self.static_prepared_direct_memory_entry_import_from_warmup_candidate(
+                instruction_address,
+                header.execution_mode,
+                direct_memory_candidate_op_count,
+            ) {
+                entry_imports.push(entry_import);
+            }
         }
 
-        for (instruction_address, direct_memory_candidate_op_count) in tail_imports {
-            self.import_static_prepared_direct_memory_entry_from_warmup_candidate(instruction_address, header.execution_mode, direct_memory_candidate_op_count);
-        }
+        entry_imports
     }
 
-    fn import_static_prepared_direct_memory_entry_from_warmup_candidate(
+    fn static_prepared_direct_memory_entry_import_from_warmup_candidate(
         &mut self,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
         direct_safe_memory_plan_run_op_count: u16,
-    ) {
+    ) -> Option<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport> {
         if direct_safe_memory_plan_run_op_count == 0 {
-            return;
+            return None;
         }
         let existing_entry = self.prepared_memory_entry_for_execution_address(instruction_address, execution_mode);
         if existing_entry.op_count() != 0 && existing_entry.kind() != GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory {
-            return;
+            return None;
         }
         if existing_entry.kind() == GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory && existing_entry.op_count() >= direct_safe_memory_plan_run_op_count
         {
-            return;
+            return None;
         }
 
-        let entry_import = GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_kind(
+        Some(GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_kind(
             instruction_address,
             execution_mode,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
             direct_safe_memory_plan_run_op_count,
-        );
-        let payload_imports = self.static_arm7tdmi_prepared_block_memory_payload_imports(&[entry_import]);
-        self.import_static_arm7tdmi_prepared_block_memory_payload_entries(&payload_imports);
+        ))
     }
 
     pub(super) fn execution_block_handle_for_execution_address(
