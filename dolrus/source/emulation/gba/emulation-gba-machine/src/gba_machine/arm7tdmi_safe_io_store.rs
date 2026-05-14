@@ -19,12 +19,13 @@ use super::arm7tdmi_block_transfer_execution_plan::{
     GbaMachineArm7tdmiSafeIoArmBaseWriteback, GbaMachineArm7tdmiSafeIoArmHalfwordStorePlan, GbaMachineArm7tdmiSafeIoThumbBlockStorePlan,
     GbaMachineArm7tdmiSafeIoThumbStorePlan, safe_io_arm_register_mask, safe_io_thumb_register_mask,
 };
+use super::arm7tdmi_decode_cache::CachedDecodedInstruction;
 use super::arm7tdmi_direct_safe_memory_operation::{thumb_load_store_operation_access_width, thumb_load_store_operation_is_direct_safe_store};
 use super::arm7tdmi_dma_store_target::{GbaMachineArm7tdmiDmaRegisterStoreTarget, dma_halfword_store_target, dma_word_store_target};
 use super::arm7tdmi_instruction_addressing::advance_program_counter_for_sequential_execution;
 use super::arm7tdmi_store_value::direct_safe_arm_store_value;
 use super::arm7tdmi_timing::{
-    GbaMachineArm7tdmiFetchKind, direct_safe_store_block_transfer_materialized_instruction_timing_outcome,
+    GbaMachineArm7tdmiFetchKind, GbaMachineArm7tdmiInstructionFetchTimingPlan, direct_safe_store_block_transfer_materialized_instruction_timing_outcome,
     direct_safe_store_materialized_instruction_timing_outcome,
 };
 use super::mmio_ownership::{GbaMachineOwnedMmioHalfwordKind, machine_owned_mmio_halfword_kind};
@@ -374,6 +375,59 @@ impl GbaMachine {
                 .arm7tdmi_direct_safe_memory_plan_execution_count
                 .saturating_add(1);
         }
+        self.execute_safe_io_thumb_store_plan(
+            safe_io_store_plan,
+            instruction_address,
+            instruction_fetch_timing_plan,
+            instruction_access_width,
+            execution_mode,
+            consumed_tail_cursor.decoded_instruction().raw_opcode_bits,
+            consumed_tail_cursor.next_tail_cursor(),
+        )
+        .map(Some)
+    }
+
+    pub(super) fn execute_safe_io_thumb_store_from_standard_cached_instruction(
+        &mut self,
+        cached_decoded_instruction: CachedDecodedInstruction,
+        instruction_address: u32,
+        instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
+        execution_mode: ArmExecutionMode,
+    ) -> Result<Option<GbaMachineArm7tdmiInstructionStep>, DolrusError> {
+        if self.execution_diagnostics_enabled() || execution_mode != ArmExecutionMode::Thumb {
+            return Ok(None);
+        }
+        let memory_plan_kind = GbaMachineArm7tdmiBlockMemoryPlanKind::from_cached_decoded_instruction(cached_decoded_instruction);
+        let Some(safe_io_store_plan) =
+            self.safe_io_thumb_store_plan_for_kind_and_opcode(memory_plan_kind, cached_decoded_instruction.raw_opcode_bits as u16)?
+        else {
+            return Ok(None);
+        };
+
+        let (instruction_step, _) = self
+            .execute_safe_io_thumb_store_plan(
+                safe_io_store_plan,
+                instruction_address,
+                instruction_fetch_timing_plan,
+                instruction_fetch_timing_plan.access_width(),
+                execution_mode,
+                cached_decoded_instruction.raw_opcode_bits,
+                None,
+            )?
+            .into_parts();
+        Ok(Some(instruction_step))
+    }
+
+    fn execute_safe_io_thumb_store_plan(
+        &mut self,
+        safe_io_store_plan: GbaMachineArm7tdmiSafeIoThumbStorePlan,
+        instruction_address: u32,
+        instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
+        instruction_access_width: Arm7tdmiMemoryAccessWidth,
+        execution_mode: ArmExecutionMode,
+        raw_opcode_bits: u32,
+        next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
+    ) -> Result<GbaMachineArm7tdmiActiveBlockTailInstructionStep, DolrusError> {
         self.arm7tdmi_performance_counters
             .record_direct_safe_memory_plan_instruction();
 
@@ -445,8 +499,8 @@ impl GbaMachine {
             )
         };
         advance_program_counter_for_sequential_execution(&mut self.arm7tdmi_register_file, execution_mode)?;
-        let next_tail_cursor = if self.active_arm7tdmi_block_cursor_is_active() {
-            consumed_tail_cursor.next_tail_cursor()
+        let next_tail_cursor = if next_tail_cursor.is_some() && self.active_arm7tdmi_block_cursor_is_active() {
+            next_tail_cursor
         } else {
             None
         };
@@ -460,16 +514,18 @@ impl GbaMachine {
             timing_outcome.total_cycle_count(),
             execution_mode,
             instruction_address,
-            consumed_tail_cursor.decoded_instruction().raw_opcode_bits,
+            raw_opcode_bits,
             GbaMachineArm7tdmiInstructionExecutionOutcome::Thumb(Arm7tdmiThumbOpcodeExecutionOutcome::LoadStore(Arm7tdmiThumbLoadStoreExecutionOutcome::Store)),
             audio_mmio_replay_plan,
         );
-        let active_tail_step = if safe_io_store_plan.requires_runtime_flush_after_store {
-            GbaMachineArm7tdmiActiveBlockTailInstructionStep::new_with_runtime_flush_after_read(instruction_step, next_tail_cursor)
+        if safe_io_store_plan.requires_runtime_flush_after_store {
+            Ok(GbaMachineArm7tdmiActiveBlockTailInstructionStep::new_with_runtime_flush_after_read(
+                instruction_step,
+                next_tail_cursor,
+            ))
         } else {
-            GbaMachineArm7tdmiActiveBlockTailInstructionStep::new(instruction_step, next_tail_cursor)
-        };
-        Ok(Some(active_tail_step))
+            Ok(GbaMachineArm7tdmiActiveBlockTailInstructionStep::new(instruction_step, next_tail_cursor))
+        }
     }
 
     pub(super) fn execute_safe_io_thumb_block_store_from_active_block_tail_cursor(
@@ -601,7 +657,23 @@ impl GbaMachine {
             return Ok(None);
         }
 
-        let raw_opcode_bits = active_block_tail_cursor.decoded_instruction().raw_opcode_bits as u16;
+        self.safe_io_thumb_store_plan_for_kind_and_opcode(
+            active_block_tail_cursor.memory_plan_kind(),
+            active_block_tail_cursor.decoded_instruction().raw_opcode_bits as u16,
+        )
+    }
+
+    fn safe_io_thumb_store_plan_for_kind_and_opcode(
+        &self,
+        expected_memory_plan_kind: GbaMachineArm7tdmiBlockMemoryPlanKind,
+        raw_opcode_bits: u16,
+    ) -> Result<Option<GbaMachineArm7tdmiSafeIoThumbStorePlan>, DolrusError> {
+        if !matches!(
+            expected_memory_plan_kind,
+            GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreImmediateOffset | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreRegisterOffset
+        ) {
+            return Ok(None);
+        }
         let (base_register_index, offset_value, data_register_index, operation, dependencies, memory_plan_kind) =
             match decode_arm7tdmi_thumb_load_store_opcode(raw_opcode_bits) {
                 Some(Arm7tdmiThumbLoadStoreOpcode::ImmediateOffset {
@@ -640,6 +712,9 @@ impl GbaMachine {
                 }
                 _ => return Ok(None),
             };
+        if memory_plan_kind != expected_memory_plan_kind {
+            return Ok(None);
+        }
         if !thumb_load_store_operation_is_direct_safe_store(operation) {
             return Ok(None);
         }

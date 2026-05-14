@@ -547,6 +547,22 @@ impl GbaMachine {
             && synthetic_no_bios_irq_handler_opcode_bits.is_none()
             && !is_bios_address(current_instruction_address)
             && let Some(cached_memory_instruction) = cached_decoded_instruction
+            && let Some(instruction_step) = self.execute_safe_io_thumb_store_from_standard_cached_instruction(
+                cached_memory_instruction,
+                current_instruction_address,
+                GbaMachineArm7tdmiInstructionFetchTimingPlan::new(
+                    GbaMachineArm7tdmiAccessRegion::from_address(current_instruction_address),
+                    current_execution_mode,
+                ),
+                current_execution_mode,
+            )?
+        {
+            return Ok((instruction_step, cached_decoded_instruction));
+        }
+        if !diagnostics_enabled
+            && synthetic_no_bios_irq_handler_opcode_bits.is_none()
+            && !is_bios_address(current_instruction_address)
+            && let Some(cached_memory_instruction) = cached_decoded_instruction
             && let Some(instruction_step) = self.execute_direct_safe_arm7tdmi_memory_plan_from_standard_cached_instruction(
                 cached_memory_instruction,
                 current_instruction_address,

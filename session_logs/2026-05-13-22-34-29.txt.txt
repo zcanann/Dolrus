@@ -1,0 +1,45 @@
+Session: 2026-05-13 22:34:29
+
+Read before continuing:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-13-22-24-48.txt.txt
+- session_logs/2026-05-13-22-14-31.txt.txt
+
+Focus:
+- Continue raising analyzed ARM/Thumb execution into executable/prepared chunks.
+- Keep safe IO and direct-safe memory execution aligned with runtime proof and ZII-style no-null/default behavior.
+- Follow the live ROM miss profile rather than adding broad unsafe surfaces.
+
+Changes:
+- Refactored Thumb safe-IO store execution so the active-tail path and standard cached path share the same plan construction and execution body.
+- Added `execute_safe_io_thumb_store_from_standard_cached_instruction` and call it before direct-safe memory probing in standard cached dispatch.
+- This lets cached Thumb DMA setup stores execute through the known safe-IO store plan instead of falling through to direct-safe-missing accounting.
+- Added a focused regression for a standard cached Thumb word store to `DMA3DAD_LO`, asserting the IO register write lands and no `DirectSafeMemoryPlanMissing` fallback is recorded.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine standard_cached_thumb_dma_setup_word_store_uses_safe_io_before_direct_safe_memory_probe -- --nocapture`
+- `cargo test -p emulation-gba-machine dma_setup -- --nocapture`
+- `cargo test --workspace`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures`
+
+Smoke result:
+- `VisibleProgress`
+- frames=170
+- unique=64
+- first_nonblank_ms=3041
+- prepared_instr_share=69.18%
+- old_path_instr/frame=4145.30
+- direct_safe_miss_io_offsets=[none]
+- direct_safe_miss_io_offsets_load=[none]
+- direct_safe_miss_io_offsets_store=[none]
+
+Outcome:
+- The previous `SOUNDCNT_LO` load miss stayed gone.
+- The remaining DMA setup IO store miss also cleared in the Mario smoke run.
+- Remaining direct-safe misses in this smoke are BIOS-region unsupported accesses, not IO offsets.
+
+Next:
+- Continue from the remaining generic/residual old-path profile.
+- Good next candidates: investigate the `thumb_exception`, `arm_halfword_signed_data_transfer`, or BIOS-region direct-safe miss cluster only where it maps to executable prepared blocks or real boot/runtime capability.

@@ -84,6 +84,7 @@ const THUMB_LDRB_R1_R2_R3_REGISTER_OFFSET_OPCODE: u16 = 0x5CD1;
 const THUMB_LDRH_R1_R2_R3_REGISTER_OFFSET_OPCODE: u16 = 0x5AD1;
 const THUMB_LDRSB_R1_R2_R3_REGISTER_OFFSET_OPCODE: u16 = 0x56D1;
 const THUMB_LDRSH_R1_R2_R3_REGISTER_OFFSET_OPCODE: u16 = 0x5ED1;
+const THUMB_STR_R1_R2_IMMEDIATE_0_OPCODE: u16 = 0x6011;
 const THUMB_STR_R1_R2_IMMEDIATE_OPCODE: u16 = 0x6051;
 const THUMB_STR_R1_R2_IMMEDIATE_8_OPCODE: u16 = 0x6091;
 const THUMB_STRB_R1_R2_IMMEDIATE_OPCODE: u16 = 0x71D1;
@@ -4318,6 +4319,38 @@ fn direct_safe_thumb_hblank_enabled_dma_setup_store_multiple_flushes_runtime_win
         direct_step_outcome.executed_arm7tdmi_instruction_count()
     );
     assert_runtime_visible_machine_state_matches(&generic_machine, &direct_machine);
+}
+
+#[test]
+fn standard_cached_thumb_dma_setup_word_store_uses_safe_io_before_direct_safe_memory_probe() {
+    let mut machine = GbaMachine::new().unwrap();
+    write_halfword(&mut machine, THUMB_FIRST_INSTRUCTION_ADDRESS, THUMB_STR_R1_R2_IMMEDIATE_0_OPCODE);
+    write_halfword(&mut machine, THUMB_SECOND_INSTRUCTION_ADDRESS, THUMB_HIGH_REGISTER_NOP_OPCODE);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_execution_mode(ArmExecutionMode::Thumb);
+            register_file.apply_cpsr(program_status_register)?;
+            register_file.write_register(1, DMA_DESTINATION_DATA_ADDRESS)?;
+            register_file.write_register(2, DMA3DAD_LO_ADDRESS)?;
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, THUMB_FIRST_INSTRUCTION_ADDRESS + 4)
+        })
+        .unwrap();
+    machine.arm7tdmi_execution_enabled = true;
+    machine.set_execution_diagnostics_enabled(false);
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(instruction_step.instruction_address(), THUMB_FIRST_INSTRUCTION_ADDRESS);
+    assert_eq!(read_io_word_for_test(&machine, GBA_IO_REGISTER_DMA3DAD_LO_OFFSET), DMA_DESTINATION_DATA_ADDRESS);
+    let performance_counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(performance_counters.direct_safe_memory_plan_instruction_count(), 1);
+    assert_eq!(
+        performance_counters.fallback_reason_count(GbaMachineArm7tdmiBlockFallbackReason::DirectSafeMemoryPlanMissing),
+        0
+    );
 }
 
 #[test]
