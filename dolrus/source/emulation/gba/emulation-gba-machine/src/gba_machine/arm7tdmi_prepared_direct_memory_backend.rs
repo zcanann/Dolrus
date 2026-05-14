@@ -14,21 +14,60 @@ use emulation_gba_dma::GbaDmaChannelId;
 use emulation_gba_memory::GbaMemoryMapDirectSafeLoadSurface;
 
 use super::GbaMachine;
-use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
+use super::arm7tdmi_active_block_tail::{GbaMachineArm7tdmiActiveBlockTailRunStep, GbaMachineArm7tdmiRunAudioMmioReplayStep};
 use super::arm7tdmi_direct_safe_load_value::{direct_safe_arm_halfword_signed_load_value, direct_safe_thumb_register_offset_load_value};
 use super::arm7tdmi_effect_block::{GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload, GbaMachineArm7tdmiPreparedRegisterEffectOp};
 use super::arm7tdmi_instruction_addressing::advance_program_counter_for_sequential_execution;
 use super::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticEntryContract;
-use super::arm7tdmi_safe_io_store::waitcnt_halfword_store_can_execute_in_active_tail;
+use super::arm7tdmi_safe_io_store::{
+    audio_byte_store_can_execute_in_active_tail, audio_halfword_store_can_execute_in_active_tail, audio_word_store_can_execute_in_active_tail,
+    waitcnt_halfword_store_can_execute_in_active_tail,
+};
 use super::arm7tdmi_store_value::direct_safe_arm_store_value;
 use super::arm7tdmi_timing::{
-    GbaMachineArm7tdmiAccessRegion, GbaMachineArm7tdmiFetchKind, GbaMachineArm7tdmiInstructionFetchTimingPlan,
+    GbaMachineArm7tdmiAccessRegion, GbaMachineArm7tdmiFetchKind, GbaMachineArm7tdmiInstructionFetchTimingPlan, GbaMachineArm7tdmiInstructionTimingOutcome,
     direct_safe_load_materialized_instruction_timing_outcome, direct_safe_store_materialized_instruction_timing_outcome,
     register_only_materialized_instruction_timing_outcome,
 };
+use super::audio_mmio_replay::GbaMachineInstructionAudioMmioReplayPlan;
 use crate::gba_machine_arm7tdmi_performance_counters::GbaMachineArm7tdmiPreparedEffectBlockEntryClass;
 
 const THUMB_LITERAL_LOAD_BASE_ADDRESS_MASK: u32 = 0xFFFF_FFFC;
+
+struct PreparedDirectMemoryStoreExecution {
+    audio_mmio_replay_plan: Option<GbaMachineInstructionAudioMmioReplayPlan>,
+    materialized_timing_outcome: Option<GbaMachineArm7tdmiInstructionTimingOutcome>,
+    requires_runtime_flush_after_store: bool,
+}
+
+impl PreparedDirectMemoryStoreExecution {
+    const fn runtime_quiet() -> Self {
+        Self {
+            audio_mmio_replay_plan: None,
+            materialized_timing_outcome: None,
+            requires_runtime_flush_after_store: false,
+        }
+    }
+
+    const fn runtime_flush_without_replay() -> Self {
+        Self {
+            audio_mmio_replay_plan: None,
+            materialized_timing_outcome: None,
+            requires_runtime_flush_after_store: true,
+        }
+    }
+
+    fn audio_mmio_replay(
+        materialized_timing_outcome: GbaMachineArm7tdmiInstructionTimingOutcome,
+        audio_mmio_replay_plan: Option<GbaMachineInstructionAudioMmioReplayPlan>,
+    ) -> Self {
+        Self {
+            audio_mmio_replay_plan,
+            materialized_timing_outcome: Some(materialized_timing_outcome),
+            requires_runtime_flush_after_store: true,
+        }
+    }
+}
 
 fn prepared_direct_memory_dma_control_halfword_load_is_runtime_quiet(local_address: u16) -> bool {
     GbaDmaChannelId::ALL
@@ -54,6 +93,17 @@ fn prepared_direct_memory_load_surface_is_runtime_quiet(
         | GbaMemoryMapDirectSafeLoadSurface::IoVcountHalfword
         | GbaMemoryMapDirectSafeLoadSurface::IoWaitcntHalfword => false,
         _ => true,
+    }
+}
+
+fn prepared_direct_memory_audio_store_can_execute(
+    data_address: u32,
+    access_width: Arm7tdmiMemoryAccessWidth,
+) -> bool {
+    match access_width {
+        Arm7tdmiMemoryAccessWidth::Byte => audio_byte_store_can_execute_in_active_tail(data_address),
+        Arm7tdmiMemoryAccessWidth::Halfword => audio_halfword_store_can_execute_in_active_tail(data_address),
+        Arm7tdmiMemoryAccessWidth::Word => audio_word_store_can_execute_in_active_tail(data_address),
     }
 }
 
@@ -393,7 +443,12 @@ impl GbaMachine {
         data_address: u32,
         access_width: Arm7tdmiMemoryAccessWidth,
         store_value: u32,
-    ) -> Result<Option<bool>, DolrusError> {
+        fetch_kind: GbaMachineArm7tdmiFetchKind,
+        instruction_address: u32,
+        instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
+        execution_mode: ArmExecutionMode,
+        game_pak_prefetch_state: Option<super::arm7tdmi_timing::GbaMachineArm7tdmiGamePakPrefetchState>,
+    ) -> Result<Option<PreparedDirectMemoryStoreExecution>, DolrusError> {
         if let Some(store_surface) = self
             .memory_map
             .direct_safe_store_surface(data_address, access_width)
@@ -401,7 +456,38 @@ impl GbaMachine {
             self.invalidate_arm7tdmi_decode_cache_for_work_ram_write(data_address, access_width);
             self.memory_map
                 .store_direct_safe_value(store_surface, access_width, store_value)?;
-            return Ok(Some(false));
+            return Ok(Some(PreparedDirectMemoryStoreExecution::runtime_quiet()));
+        }
+
+        if prepared_direct_memory_audio_store_can_execute(data_address, access_width) {
+            let instruction_access_width = instruction_fetch_timing_plan.access_width();
+            let mut execution_context = self.begin_arm7tdmi_execution_context();
+            execution_context
+                .memory_view
+                .begin_materialized_instruction_cycle_counting_with_fetch_facts(
+                    fetch_kind,
+                    instruction_address,
+                    instruction_access_width,
+                    instruction_fetch_timing_plan.access_region(),
+                    execution_mode,
+                    game_pak_prefetch_state,
+                )?;
+            execution_context
+                .memory_view
+                .record_materialized_current_opcode_fetch()?;
+            execution_context
+                .memory_view
+                .store(data_address, access_width, store_value)?;
+            let materialized_timing_outcome = execution_context
+                .memory_view
+                .finish_instruction_cycle_counting()?;
+            let audio_mmio_replay_plan = execution_context
+                .memory_view
+                .finish_instruction_audio_mmio_replay_plan();
+            return Ok(Some(PreparedDirectMemoryStoreExecution::audio_mmio_replay(
+                materialized_timing_outcome,
+                audio_mmio_replay_plan,
+            )));
         }
 
         if access_width == Arm7tdmiMemoryAccessWidth::Halfword && waitcnt_halfword_store_can_execute_in_active_tail(data_address) {
@@ -409,7 +495,7 @@ impl GbaMachine {
             execution_context
                 .memory_view
                 .store(data_address, access_width, store_value)?;
-            return Ok(Some(true));
+            return Ok(Some(PreparedDirectMemoryStoreExecution::runtime_flush_without_replay()));
         }
 
         Ok(None)
@@ -477,6 +563,7 @@ impl GbaMachine {
         let mut executed_instruction_count = 0u32;
         let mut last_instruction_address = run_contract.instruction_address();
         let mut requires_runtime_flush_after_store = false;
+        let mut audio_mmio_replay_step: Option<GbaMachineArm7tdmiRunAudioMmioReplayStep> = None;
 
         if initial_fetch_kind == GbaMachineArm7tdmiFetchKind::NonSequential || self.arm7tdmi_sequential_fetch_queue.is_empty() {
             self.arm7tdmi_sequential_fetch_queue
@@ -517,7 +604,7 @@ impl GbaMachine {
                 }
 
                 let instruction_access_width = instruction_fetch_timing_plan.access_width();
-                let timing_outcome = if memory_effect_layout.is_read_effect() {
+                let mut timing_outcome = if memory_effect_layout.is_read_effect() {
                     direct_safe_load_materialized_instruction_timing_outcome(
                         fetch_kind,
                         current_instruction_address,
@@ -572,10 +659,35 @@ impl GbaMachine {
                     working_register_file.write_register(usize::from(data_register_index), loaded_value)?;
                 } else {
                     let store_value = working_register_file.read_register(usize::from(data_register_index))?;
-                    let Some(store_requires_runtime_flush) = self.try_store_prepared_direct_memory_value(data_address, access_width, store_value)? else {
+                    let Some(store_execution) = self.try_store_prepared_direct_memory_value(
+                        data_address,
+                        access_width,
+                        store_value,
+                        fetch_kind,
+                        current_instruction_address,
+                        instruction_fetch_timing_plan,
+                        run_contract.execution_mode(),
+                        game_pak_prefetch_state,
+                    )?
+                    else {
                         return Ok(None);
                     };
-                    requires_runtime_flush_after_store |= store_requires_runtime_flush;
+                    if let Some(materialized_timing_outcome) = store_execution.materialized_timing_outcome {
+                        if materialized_timing_outcome.total_cycle_count() != instruction_cycle_count {
+                            return Err(DolrusError::new(
+                                "gba machine prepared composed direct-memory audio store materialized timing differed from planned timing",
+                            ));
+                        }
+                        timing_outcome = materialized_timing_outcome;
+                    }
+                    if let Some(audio_mmio_replay_plan) = store_execution.audio_mmio_replay_plan {
+                        audio_mmio_replay_step = Some(GbaMachineArm7tdmiRunAudioMmioReplayStep::new(
+                            audio_mmio_replay_plan,
+                            total_cycle_count,
+                            instruction_cycle_count,
+                        ));
+                    }
+                    requires_runtime_flush_after_store |= store_execution.requires_runtime_flush_after_store;
                 }
                 advance_program_counter_for_sequential_execution(&mut working_register_file, run_contract.execution_mode())?;
                 total_cycle_count = next_total_cycle_count;
@@ -714,6 +826,14 @@ impl GbaMachine {
         self.arm7tdmi_performance_counters
             .record_prepared_effect_block_entry_execution_with_class(executed_instruction_count, GbaMachineArm7tdmiPreparedEffectBlockEntryClass::DirectMemory);
         if requires_runtime_flush_after_store {
+            if let Some(audio_mmio_replay_step) = audio_mmio_replay_step {
+                return Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_audio_mmio_replay_runtime_flush(
+                    total_cycle_count,
+                    executed_instruction_count,
+                    None,
+                    audio_mmio_replay_step,
+                )));
+            }
             return Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_runtime_flush_after_read(
                 total_cycle_count,
                 executed_instruction_count,
@@ -789,7 +909,7 @@ impl GbaMachine {
             GbaMachineArm7tdmiFetchKind::NonSequential
         };
         let game_pak_prefetch_state = self.arm7tdmi_game_pak_prefetch_state;
-        let timing_outcome = if memory_effect_layout.is_read_effect() {
+        let mut timing_outcome = if memory_effect_layout.is_read_effect() {
             direct_safe_load_materialized_instruction_timing_outcome(
                 fetch_kind,
                 run_contract.instruction_address(),
@@ -843,10 +963,28 @@ impl GbaMachine {
             let stored_value = self
                 .arm7tdmi_register_file
                 .read_register(usize::from(data_register_index))?;
-            let Some(requires_runtime_flush_after_store) = self.try_store_prepared_direct_memory_value(data_address, access_width, stored_value)? else {
+            let Some(store_execution) = self.try_store_prepared_direct_memory_value(
+                data_address,
+                access_width,
+                stored_value,
+                fetch_kind,
+                run_contract.instruction_address(),
+                instruction_fetch_timing_plan,
+                run_contract.execution_mode(),
+                game_pak_prefetch_state,
+            )?
+            else {
                 return Ok(None);
             };
-            if requires_runtime_flush_after_store {
+            if let Some(materialized_timing_outcome) = store_execution.materialized_timing_outcome {
+                if materialized_timing_outcome.total_cycle_count() != timing_outcome.total_cycle_count() {
+                    return Err(DolrusError::new(
+                        "gba machine prepared direct-memory audio store materialized timing differed from planned timing",
+                    ));
+                }
+                timing_outcome = materialized_timing_outcome;
+            }
+            if store_execution.requires_runtime_flush_after_store {
                 advance_program_counter_for_sequential_execution(&mut self.arm7tdmi_register_file, run_contract.execution_mode())?;
                 self.arm7tdmi_game_pak_prefetch_state = timing_outcome.game_pak_prefetch_state();
                 self.arm7tdmi_next_instruction_fetch_is_sequential = true;
@@ -855,6 +993,14 @@ impl GbaMachine {
                 run_contract.validate_static_exit(self, "prepared direct-memory")?;
                 self.arm7tdmi_performance_counters
                     .record_prepared_effect_block_entry_execution_with_class(1, GbaMachineArm7tdmiPreparedEffectBlockEntryClass::DirectMemory);
+                if let Some(audio_mmio_replay_plan) = store_execution.audio_mmio_replay_plan {
+                    return Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_audio_mmio_replay_runtime_flush(
+                        timing_outcome.total_cycle_count(),
+                        1,
+                        None,
+                        GbaMachineArm7tdmiRunAudioMmioReplayStep::new(audio_mmio_replay_plan, 0, timing_outcome.total_cycle_count()),
+                    )));
+                }
                 return Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_runtime_flush_after_read(
                     timing_outcome.total_cycle_count(),
                     1,
@@ -939,6 +1085,7 @@ impl GbaMachine {
         let mut executed_instruction_count = 0u32;
         let mut last_instruction_address = run_contract.instruction_address();
         let mut requires_runtime_flush_after_store = false;
+        let mut audio_mmio_replay_step: Option<GbaMachineArm7tdmiRunAudioMmioReplayStep> = None;
 
         if initial_fetch_kind == GbaMachineArm7tdmiFetchKind::NonSequential || self.arm7tdmi_sequential_fetch_queue.is_empty() {
             self.arm7tdmi_sequential_fetch_queue
@@ -1076,7 +1223,7 @@ impl GbaMachine {
                 }
 
                 let instruction_access_width = instruction_fetch_timing_plan.access_width();
-                let timing_outcome = if is_read_effect {
+                let mut timing_outcome = if is_read_effect {
                     direct_safe_load_materialized_instruction_timing_outcome(
                         fetch_kind,
                         current_instruction_address,
@@ -1153,10 +1300,35 @@ impl GbaMachine {
                     if run_contract.execution_mode() == ArmExecutionMode::Arm {
                         store_value = direct_safe_arm_store_value(data_register_index, store_value);
                     }
-                    let Some(store_requires_runtime_flush) = self.try_store_prepared_direct_memory_value(data_address, access_width, store_value)? else {
+                    let Some(store_execution) = self.try_store_prepared_direct_memory_value(
+                        data_address,
+                        access_width,
+                        store_value,
+                        fetch_kind,
+                        current_instruction_address,
+                        instruction_fetch_timing_plan,
+                        run_contract.execution_mode(),
+                        game_pak_prefetch_state,
+                    )?
+                    else {
                         return Ok(None);
                     };
-                    requires_runtime_flush_after_store |= store_requires_runtime_flush;
+                    if let Some(materialized_timing_outcome) = store_execution.materialized_timing_outcome {
+                        if materialized_timing_outcome.total_cycle_count() != instruction_cycle_count {
+                            return Err(DolrusError::new(
+                                "gba machine prepared opcode direct-memory audio store materialized timing differed from planned timing",
+                            ));
+                        }
+                        timing_outcome = materialized_timing_outcome;
+                    }
+                    if let Some(audio_mmio_replay_plan) = store_execution.audio_mmio_replay_plan {
+                        audio_mmio_replay_step = Some(GbaMachineArm7tdmiRunAudioMmioReplayStep::new(
+                            audio_mmio_replay_plan,
+                            total_cycle_count,
+                            instruction_cycle_count,
+                        ));
+                    }
+                    requires_runtime_flush_after_store |= store_execution.requires_runtime_flush_after_store;
                     if writeback {
                         working_register_file.write_register(base_register_index, indexed_address)?;
                     }
@@ -1295,6 +1467,14 @@ impl GbaMachine {
         self.arm7tdmi_performance_counters
             .record_prepared_effect_block_entry_execution_with_class(executed_instruction_count, GbaMachineArm7tdmiPreparedEffectBlockEntryClass::DirectMemory);
         if requires_runtime_flush_after_store {
+            if let Some(audio_mmio_replay_step) = audio_mmio_replay_step {
+                return Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_audio_mmio_replay_runtime_flush(
+                    total_cycle_count,
+                    executed_instruction_count,
+                    None,
+                    audio_mmio_replay_step,
+                )));
+            }
             return Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_runtime_flush_after_read(
                 total_cycle_count,
                 executed_instruction_count,

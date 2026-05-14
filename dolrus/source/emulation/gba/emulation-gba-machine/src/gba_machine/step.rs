@@ -16,7 +16,9 @@ use emulation_gba_ppu::GbaPpuStepOutcome;
 use emulation_gba_serial::GbaSerialStepOutcome;
 use emulation_gba_timers::{GBA_TIMER_COUNT, GbaTimerId, GbaTimerStepChunk};
 
-use super::arm7tdmi_active_block_tail::{GbaMachineArm7tdmiActiveBlockTailCursor, GbaMachineArm7tdmiActiveBlockTailInstructionStep};
+use super::arm7tdmi_active_block_tail::{
+    GbaMachineArm7tdmiActiveBlockTailCursor, GbaMachineArm7tdmiActiveBlockTailInstructionStep, GbaMachineArm7tdmiRunAudioMmioReplayStep,
+};
 use super::arm7tdmi_block_store::GbaMachineArm7tdmiBlockMemoryPlanKind;
 use super::arm7tdmi_decode_cache::{CachedDecodedInstruction, DecodedHandlerKind};
 use super::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedMemoryEntryKind;
@@ -976,7 +978,8 @@ fn execute_arm7tdmi_instruction_budget(
                             record_dma_service_summary_diagnostics(&mut arm7tdmi_step_summary, post_instruction_dma_service_summary);
                         }
                         let post_instruction_dma_service_did_work = post_instruction_dma_service_summary.is_some_and(|summary| !summary.matches_idle_summary());
-                        if run_requires_runtime_flush_after_read || post_instruction_dma_service_did_work {
+                        let run_audio_mmio_replay_step = prepared_run_step.audio_mmio_replay_step();
+                        if run_audio_mmio_replay_step.is_some() || run_requires_runtime_flush_after_read || post_instruction_dma_service_did_work {
                             if prepared_static_runtime_window.has_batched_cycles() {
                                 let batched_prepared_static_cycle_count = prepared_static_runtime_window.batched_cycle_count();
                                 machine
@@ -992,15 +995,29 @@ fn execute_arm7tdmi_instruction_budget(
                                 )?;
                             }
                             consume_machine_active_cycles(machine, &mut arm7tdmi_step_summary, run_cycle_count)?;
-                            prepared_static_runtime_window.service_rejected_cycles_with_proven_quiet_window(
-                                machine,
-                                machine_step_outcome,
-                                &mut arm7tdmi_step_summary,
-                                &mut runtime_boundary_accumulator,
-                                run_cycle_count,
-                                step_collection,
-                                GbaMachineArm7tdmiRejectedProofRuntimeFlushSource::BatchedInstructionRuntime,
-                            )?;
+                            if let Some(run_audio_mmio_replay_step) = run_audio_mmio_replay_step {
+                                service_prepared_run_audio_mmio_replay_runtime_boundaries(
+                                    machine,
+                                    machine_step_outcome,
+                                    &mut arm7tdmi_step_summary,
+                                    &mut runtime_boundary_accumulator,
+                                    run_audio_mmio_replay_step,
+                                    run_cycle_count,
+                                    post_instruction_dma_service_summary,
+                                    step_collection,
+                                    Some(&mut prepared_static_runtime_quiet_window),
+                                )?;
+                            } else {
+                                prepared_static_runtime_window.service_rejected_cycles_with_proven_quiet_window(
+                                    machine,
+                                    machine_step_outcome,
+                                    &mut arm7tdmi_step_summary,
+                                    &mut runtime_boundary_accumulator,
+                                    run_cycle_count,
+                                    step_collection,
+                                    GbaMachineArm7tdmiRejectedProofRuntimeFlushSource::BatchedInstructionRuntime,
+                                )?;
+                            }
                             available_cycles -= run_cycle_count;
                             break;
                         }

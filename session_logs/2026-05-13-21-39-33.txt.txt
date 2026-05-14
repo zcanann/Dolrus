@@ -1,0 +1,23 @@
+Session: prepared audio MMIO replay for static direct-memory runs
+
+Context read:
+- README.md, docs/architecture/dependency-rules.md, and the two latest session logs before this work.
+- Continued the prepared execution lane after WAITCNT static stores and runtime-boundary preserving spans.
+
+What changed:
+- Added an audio replay payload to prepared/active-tail run steps. The payload records the instruction-local audio replay plan, the quiet cycles before that instruction inside the run, and the audio instruction cycle count.
+- Taught prepared static span execution to preserve and offset an audio replay payload when a span includes earlier quiet prepared members before the runtime-fenced audio store.
+- Added prepared-run runtime servicing for audio MMIO replay. It advances proven quiet cycles before the audio instruction, then replays the audio MMIO writes with the existing timed replay engine instead of degrading to a generic flush.
+- Extended prepared direct-memory stores so audio-owned byte/halfword/word MMIO stores execute with materialized instruction cycle counting and return replay-bearing runtime-flush run steps.
+- Kept WAITCNT as a runtime-flush-without-replay case.
+
+Tests:
+- cargo test -p emulation-gba-machine audio_halfword_store_with_replay
+- cargo test --workspace
+
+Result:
+- Prepared direct-memory can now execute Thumb audio halfword stores such as SOUNDCNT_X while carrying the timed audio replay plan through step().
+- Workspace tests are green.
+
+Next likely work:
+- Inspect the remaining prepared fallback cluster around startup audio/timer/PPU MMIO stores and decide whether the same replay-bearing run-step path can safely admit more store widths/shapes or whether block-memory prepared stores need the next boundary payload.

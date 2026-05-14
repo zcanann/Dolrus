@@ -2375,6 +2375,101 @@ fn prepared_direct_memory_entry_executes_thumb_waitcnt_halfword_store_with_runti
 }
 
 #[test]
+fn prepared_direct_memory_entry_executes_thumb_audio_halfword_store_with_replay() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const SOUNDCNT_X_ADDRESS: u32 = GBA_IO_START_ADDRESS + GBA_IO_REGISTER_SOUNDCNT_X_OFFSET as u32;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0x8010u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+            1,
+            EffectGraphMemoryEffectLayout::direct_write(2, 0, 2, 0),
+        ),
+    ]);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, 0x0000_0080)?;
+            register_file.write_register(2, SOUNDCNT_X_ADDRESS)
+        })
+        .unwrap();
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let prepared_run_step = machine
+        .execute_prepared_static_block_memory_effect_block_entry_run(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            64,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+            1,
+            ENTRY_ADDRESS + 6,
+        )
+        .unwrap()
+        .expect("expected prepared audio halfword store to execute");
+
+    let audio_mmio_replay_step = prepared_run_step
+        .audio_mmio_replay_step()
+        .expect("prepared audio MMIO store should carry a timed replay plan");
+    assert_eq!(prepared_run_step.executed_instruction_count(), 1);
+    assert!(prepared_run_step.requires_runtime_flush_after_read());
+    assert_eq!(audio_mmio_replay_step.preceding_cycle_count(), 0);
+    assert_eq!(audio_mmio_replay_step.instruction_cycle_count(), prepared_run_step.cycle_count());
+    assert_eq!(audio_mmio_replay_step.replay_plan().write_event_count(), 1);
+    assert_eq!(read_halfword(&machine, SOUNDCNT_X_ADDRESS), 0x0080);
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_entry_execution_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
+}
+
+#[test]
+fn step_services_prepared_direct_memory_audio_halfword_store_with_replay() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const SOUNDCNT_X_ADDRESS: u32 = GBA_IO_START_ADDRESS + GBA_IO_REGISTER_SOUNDCNT_X_OFFSET as u32;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0x8010u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+            1,
+            EffectGraphMemoryEffectLayout::direct_write(2, 0, 2, 0),
+        ),
+    ]);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, 0x0000_0080)?;
+            register_file.write_register(2, SOUNDCNT_X_ADDRESS)
+        })
+        .unwrap();
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    machine.step(64).unwrap();
+
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(read_halfword(&machine, SOUNDCNT_X_ADDRESS), 0x0080);
+    assert_eq!(counters.prepared_effect_block_entry_execution_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
+    assert_eq!(counters.generic_runtime_flush_after_audio_replay_unsafe_count(), 0);
+}
+
+#[test]
 fn prepared_direct_memory_entry_commits_composed_prefix_when_later_op_exceeds_budget() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     const STORE_BASE_ADDRESS: u32 = 0x0200_2000;

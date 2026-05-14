@@ -132,6 +132,7 @@ pub(super) fn execute_prepared_static_execution_block_span_run(
     let mut executed_block_count = 0_u16;
     let mut requires_runtime_flush_after_read = false;
     let mut requires_post_instruction_dma_service = false;
+    let mut audio_mmio_replay_step = None;
     for handle_offset in 0..span.count() {
         let execution_block_handle = span.handle_at_offset(handle_offset);
         if execution_block_handle.is_dummy() {
@@ -176,6 +177,7 @@ pub(super) fn execute_prepared_static_execution_block_span_run(
                 "gba machine ARM7TDMI timing recorded a zero-cycle prepared static execution block span member",
             ));
         }
+        let member_preceding_cycle_count = total_cycle_count;
         total_cycle_count = total_cycle_count
             .checked_add(run_cycle_count)
             .ok_or_else(|| DolrusError::new("gba machine prepared static execution block span cycle count overflowed"))?;
@@ -188,6 +190,13 @@ pub(super) fn execute_prepared_static_execution_block_span_run(
         machine.record_prepared_static_entry_runtime_success_for_execution_address(instruction_address, execution_mode, run_cycle_count);
         requires_runtime_flush_after_read = prepared_run_step.requires_runtime_flush_after_read();
         requires_post_instruction_dma_service = prepared_run_step.requires_post_instruction_dma_service();
+        if let Some(member_audio_mmio_replay_step) = prepared_run_step.audio_mmio_replay_step() {
+            audio_mmio_replay_step = Some(
+                member_audio_mmio_replay_step
+                    .with_preceding_cycle_count_offset(member_preceding_cycle_count)
+                    .ok_or_else(|| DolrusError::new("gba machine prepared static execution block span audio MMIO replay cycle offset overflowed"))?,
+            );
+        }
         if requires_runtime_flush_after_read || requires_post_instruction_dma_service {
             break;
         }
@@ -202,6 +211,14 @@ pub(super) fn execute_prepared_static_execution_block_span_run(
         .record_prepared_static_execution_block_span_run(executed_block_count, total_executed_instruction_count);
 
     if requires_runtime_flush_after_read {
+        if let Some(audio_mmio_replay_step) = audio_mmio_replay_step {
+            return Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_audio_mmio_replay_runtime_flush(
+                total_cycle_count,
+                total_executed_instruction_count,
+                None,
+                audio_mmio_replay_step,
+            )));
+        }
         return Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_runtime_flush_after_read(
             total_cycle_count,
             total_executed_instruction_count,

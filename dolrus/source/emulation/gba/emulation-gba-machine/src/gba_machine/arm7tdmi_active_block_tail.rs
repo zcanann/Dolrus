@@ -8,6 +8,7 @@ use super::arm7tdmi_block_store::{
 };
 use super::arm7tdmi_decode_cache::{CachedDecodedInstruction, DecodedHandlerKind};
 use super::arm7tdmi_timing::{GbaMachineArm7tdmiAccessRegion, GbaMachineArm7tdmiInstructionFetchTimingPlan};
+use super::audio_mmio_replay::GbaMachineInstructionAudioMmioReplayPlan;
 use crate::gba_machine_arm7tdmi_instruction_step::GbaMachineArm7tdmiInstructionStep;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -45,12 +46,59 @@ pub(super) struct GbaMachineArm7tdmiActiveBlockTailCursor {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+pub(super) struct GbaMachineArm7tdmiRunAudioMmioReplayStep {
+    replay_plan: GbaMachineInstructionAudioMmioReplayPlan,
+    preceding_cycle_count: u32,
+    instruction_cycle_count: u32,
+}
+
+impl GbaMachineArm7tdmiRunAudioMmioReplayStep {
+    pub(super) const fn new(
+        replay_plan: GbaMachineInstructionAudioMmioReplayPlan,
+        preceding_cycle_count: u32,
+        instruction_cycle_count: u32,
+    ) -> Self {
+        Self {
+            replay_plan,
+            preceding_cycle_count,
+            instruction_cycle_count,
+        }
+    }
+
+    pub(super) fn with_preceding_cycle_count_offset(
+        &self,
+        additional_preceding_cycle_count: u32,
+    ) -> Option<Self> {
+        Some(Self {
+            replay_plan: self.replay_plan.clone(),
+            preceding_cycle_count: self
+                .preceding_cycle_count
+                .checked_add(additional_preceding_cycle_count)?,
+            instruction_cycle_count: self.instruction_cycle_count,
+        })
+    }
+
+    pub(super) const fn replay_plan(&self) -> &GbaMachineInstructionAudioMmioReplayPlan {
+        &self.replay_plan
+    }
+
+    pub(super) const fn preceding_cycle_count(&self) -> u32 {
+        self.preceding_cycle_count
+    }
+
+    pub(super) const fn instruction_cycle_count(&self) -> u32 {
+        self.instruction_cycle_count
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiActiveBlockTailRunStep {
     cycle_count: u32,
     executed_instruction_count: u32,
     next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
     requires_post_instruction_dma_service: bool,
     requires_runtime_flush_after_read: bool,
+    audio_mmio_replay_step: Option<GbaMachineArm7tdmiRunAudioMmioReplayStep>,
 }
 
 impl GbaMachineArm7tdmiActiveBlockTailRunStep {
@@ -65,6 +113,7 @@ impl GbaMachineArm7tdmiActiveBlockTailRunStep {
             next_tail_cursor,
             requires_post_instruction_dma_service: false,
             requires_runtime_flush_after_read: false,
+            audio_mmio_replay_step: None,
         }
     }
 
@@ -79,6 +128,7 @@ impl GbaMachineArm7tdmiActiveBlockTailRunStep {
             next_tail_cursor,
             requires_post_instruction_dma_service: true,
             requires_runtime_flush_after_read: false,
+            audio_mmio_replay_step: None,
         }
     }
 
@@ -93,6 +143,23 @@ impl GbaMachineArm7tdmiActiveBlockTailRunStep {
             next_tail_cursor,
             requires_post_instruction_dma_service: false,
             requires_runtime_flush_after_read: true,
+            audio_mmio_replay_step: None,
+        }
+    }
+
+    pub(super) fn new_with_audio_mmio_replay_runtime_flush(
+        cycle_count: u32,
+        executed_instruction_count: u32,
+        next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
+        audio_mmio_replay_step: GbaMachineArm7tdmiRunAudioMmioReplayStep,
+    ) -> Self {
+        Self {
+            cycle_count,
+            executed_instruction_count,
+            next_tail_cursor,
+            requires_post_instruction_dma_service: false,
+            requires_runtime_flush_after_read: true,
+            audio_mmio_replay_step: Some(audio_mmio_replay_step),
         }
     }
 
@@ -114,6 +181,10 @@ impl GbaMachineArm7tdmiActiveBlockTailRunStep {
 
     pub(super) const fn requires_post_instruction_dma_service(&self) -> bool {
         self.requires_post_instruction_dma_service
+    }
+
+    pub(super) const fn audio_mmio_replay_step(&self) -> Option<&GbaMachineArm7tdmiRunAudioMmioReplayStep> {
+        self.audio_mmio_replay_step.as_ref()
     }
 }
 
