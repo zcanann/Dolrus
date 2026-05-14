@@ -676,6 +676,15 @@ impl GbaMachineArm7tdmiExecutionBlock {
         self.prepared_memory_payload_handle
     }
 
+    pub(super) const fn prepared_static_entry_op_count(self) -> u16 {
+        let prepared_memory_op_count = self.prepared_memory_entry.op_count();
+        if prepared_memory_op_count != 0 {
+            return prepared_memory_op_count;
+        }
+
+        self.register_tape_op_count
+    }
+
     fn record_run(
         &mut self,
         run: GbaMachineArm7tdmiExecutableEffectBlockRun,
@@ -1134,6 +1143,13 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         if !self.execution_block_arena.is_valid_handle(first_handle) {
             return GbaMachineArm7tdmiPreparedExecutionBlockSpan::default();
         }
+        let first_block = self.execution_block(first_handle);
+        if first_block.prepared_static_entry_op_count() == 0 {
+            return GbaMachineArm7tdmiPreparedExecutionBlockSpan::default();
+        }
+        if first_block.prepared_static_entry_op_count() != 1 {
+            return GbaMachineArm7tdmiPreparedExecutionBlockSpan::new(first_handle, 1);
+        }
 
         let mut span_count = 1_u16;
         while span_count < max_count {
@@ -1145,6 +1161,13 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             let next_handle = page[next_slot_index];
             let expected_handle = GbaMachineArm7tdmiPreparedExecutionBlockSpan::new(first_handle, span_count.saturating_add(1)).handle_at_offset(span_count);
             if next_handle != expected_handle || !self.execution_block_arena.is_valid_handle(next_handle) {
+                break;
+            }
+            if self
+                .execution_block(next_handle)
+                .prepared_static_entry_op_count()
+                != 1
+            {
                 break;
             }
 
@@ -2224,6 +2247,33 @@ mod tests {
         assert_eq!(skipped_slot_handle, ArenaHandle::dummy());
         assert_eq!(capped_span.count(), 1);
         assert!(dummy_span.is_empty());
+    }
+
+    #[test]
+    fn static_rom_prepared_execution_block_spans_do_not_join_overlapping_multi_op_entries() {
+        let mut table = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
+
+        table.record_static_run(
+            0x0800_0008,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(2).unwrap(),
+        );
+        table.record_static_run(
+            0x0800_000A,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(1).unwrap(),
+        );
+
+        let span = table.static_prepared_execution_block_span(0x0800_0008, ArmExecutionMode::Thumb, 8);
+
+        assert_eq!(span.first_handle(), table.static_run_handle(0x0800_0008, ArmExecutionMode::Thumb));
+        assert_eq!(span.count(), 1);
+        assert_eq!(
+            table
+                .execution_block(span.first_handle())
+                .prepared_static_entry_op_count(),
+            2
+        );
     }
 
     #[test]

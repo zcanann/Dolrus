@@ -1,0 +1,19 @@
+Continued the prepared execution-block span lane by tightening the span correctness contract before runtime dispatch consumes it.
+
+Changes:
+- Added `prepared_static_entry_op_count()` on `GbaMachineArm7tdmiExecutionBlock` so prepared span code can reason from the packed arena block instead of re-querying side tables.
+- Changed static prepared execution-block span construction to reject non-prepared/dummy first blocks.
+- Kept multi-op prepared entries as valid single-block spans, but stopped joining them with adjacent page slots because those slots can describe overlapping prepared entries rather than a straight-line execution chain.
+- Added a regression test proving a two-op prepared register entry does not join the next slot into a misleading serial span.
+
+Architecture:
+- Keeps `PreparedExecutionBlockSpan` honest as a dense handle descriptor. It can later feed serial, memcpy/SIMD, or parallel backends without smuggling overlap through a contiguous range.
+- Preserves ZII behavior: invalid or non-prepared handles still collapse to empty/no-op span results.
+
+Larger capability advanced:
+- GBA CPU performance / prepared ARM7TDMI execution. This removes a correctness trap before the foreground runtime starts consuming serial prepared spans.
+
+Verification:
+- cargo fmt --all
+- cargo test -p emulation-gba-machine static_rom_prepared_execution_block_spans_do_not_join_overlapping_multi_op_entries
+- cargo test --workspace
