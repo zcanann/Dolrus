@@ -1,0 +1,25 @@
+Session: prepared DMA immediate control stores
+
+Context:
+- Continued after prepared audio MMIO replay and trailing-cycle follow-up.
+- Mario smoke counters showed remaining direct-safe IO store misses clustered around DMA register offsets.
+
+What changed:
+- Reused the active-tail DMA store safety predicates from prepared direct-memory execution.
+- Prepared direct-memory now executes safe DMA halfword/word stores through the MMIO memory view.
+- Immediate DMA control stores now return a prepared run step with the existing post-instruction DMA service flag instead of falling back.
+- Delayed/event DMA control stores still retain the runtime-flush fence, and unsupported/pending cases still fall back.
+
+Tests:
+- cargo test -p emulation-gba-machine prepared_direct_memory_entry_executes_thumb_dma_immediate_control_store_with_post_dma_service
+- cargo test -p emulation-gba-machine audio_halfword_store_with_replay
+- cargo test --workspace
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures
+
+Result:
+- Mario smoke: VisibleProgress, frames=80, unique=16, first_nonblank_ms=4590.
+- Direct-safe IO store misses no longer list DMA offsets in this run; remaining direct-safe IO misses are timer offset 0x102 and BIOS-region non-IO loads/stores.
+- Prepared spans remain active: runs=142921, instr=1190462/max57, avg_instr_per_span=8.32.
+
+Next likely work:
+- Investigate timer MMIO stores/loads around offset 0x102 and decide whether prepared direct-memory can safely carry timer runtime fences the same way active-tail safe IO does.

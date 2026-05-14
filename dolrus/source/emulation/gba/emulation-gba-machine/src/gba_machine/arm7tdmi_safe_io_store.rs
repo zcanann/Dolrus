@@ -890,7 +890,7 @@ impl GbaMachine {
         }
     }
 
-    fn dma_halfword_store_can_execute_in_active_tail(
+    pub(in crate::gba_machine) fn dma_halfword_store_can_execute_in_active_tail(
         &self,
         store_address: u32,
         stored_value: u16,
@@ -912,7 +912,7 @@ impl GbaMachine {
         }
     }
 
-    fn dma_word_store_can_execute_in_active_tail(
+    pub(in crate::gba_machine) fn dma_word_store_can_execute_in_active_tail(
         &self,
         store_address: u32,
         stored_value: u32,
