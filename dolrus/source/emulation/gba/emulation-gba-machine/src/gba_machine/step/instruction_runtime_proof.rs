@@ -189,7 +189,7 @@ fn prepared_static_memory_entry_fallthrough_program_counter(
     u32::try_from(exit_contract.fallthrough_program_counter()).unwrap_or(fallback)
 }
 
-fn static_fallthrough_program_counter_for_prepared_source(
+pub(super) fn static_fallthrough_program_counter_for_prepared_source(
     instruction_address: u32,
     execution_mode: ArmExecutionMode,
     op_count: u16,

@@ -16,10 +16,12 @@ use emulation_gba_ppu::GbaPpuStepOutcome;
 use emulation_gba_serial::GbaSerialStepOutcome;
 use emulation_gba_timers::{GBA_TIMER_COUNT, GbaTimerId, GbaTimerStepChunk};
 
-use super::arm7tdmi_active_block_tail::{GbaMachineArm7tdmiActiveBlockTailCursor, GbaMachineArm7tdmiActiveBlockTailInstructionStep};
+use super::arm7tdmi_active_block_tail::{
+    GbaMachineArm7tdmiActiveBlockTailCursor, GbaMachineArm7tdmiActiveBlockTailInstructionStep, GbaMachineArm7tdmiActiveBlockTailRunStep,
+};
 use super::arm7tdmi_block_store::GbaMachineArm7tdmiBlockMemoryPlanKind;
 use super::arm7tdmi_decode_cache::{CachedDecodedInstruction, DecodedHandlerKind};
-use super::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedMemoryEntryKind;
+use super::arm7tdmi_effect_block::{GbaMachineArm7tdmiExecutionBlock, GbaMachineArm7tdmiPreparedExecutionBlockSpan, GbaMachineArm7tdmiPreparedMemoryEntryKind};
 use super::arm7tdmi_irq_delivery::{
     arm7tdmi_low_power_state_wake_condition_is_met, consume_arm7tdmi_irq_entry_delay_cycles, service_pending_arm7tdmi_interrupt_request,
     service_pending_arm7tdmi_interrupt_request_if_delay_elapsed, synchronize_arm7tdmi_irq_entry_delay,
@@ -55,6 +57,7 @@ const GBA_IO_REGISTER_WAITCNT_ADDRESS: u32 = GBA_IO_START_ADDRESS + GBA_IO_REGIS
 const GBA_IO_REGISTER_IE_ADDRESS: u32 = GBA_IO_START_ADDRESS + GBA_IO_REGISTER_IE_OFFSET as u32;
 const GBA_IO_REGISTER_IF_ADDRESS: u32 = GBA_IO_START_ADDRESS + GBA_IO_REGISTER_IF_OFFSET as u32;
 const GBA_IO_REGISTER_IME_ADDRESS: u32 = GBA_IO_START_ADDRESS + GBA_IO_REGISTER_IME_OFFSET as u32;
+const GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT: u16 = 64;
 
 mod active_tail_execution;
 mod instruction_audio_mmio_replay;
@@ -477,6 +480,162 @@ const fn prepared_static_runtime_window_lease_stop_kind(quiet_window: GbaMachine
         Some(_) => GbaMachineArm7tdmiPreparedRuntimeWindowLeaseStopKind::SchedulerDeadline,
         None => GbaMachineArm7tdmiPreparedRuntimeWindowLeaseStopKind::RequestCap,
     }
+}
+
+fn prepared_static_execution_block_span_for_instruction_source(
+    machine: &GbaMachine,
+    instruction_source: GbaMachineArm7tdmiInstructionExecutionSource,
+) -> GbaMachineArm7tdmiPreparedExecutionBlockSpan {
+    match instruction_source {
+        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry {
+            instruction_address,
+            execution_mode,
+            ..
+        }
+        | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry {
+            instruction_address,
+            execution_mode,
+            ..
+        } => machine.static_prepared_execution_block_span_for_execution_address(
+            instruction_address,
+            execution_mode,
+            GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT,
+        ),
+        _ => GbaMachineArm7tdmiPreparedExecutionBlockSpan::default(),
+    }
+}
+
+fn prepared_static_execution_block_backend_kind(execution_block: GbaMachineArm7tdmiExecutionBlock) -> GbaMachineArm7tdmiPreparedExecutionBackendKind {
+    if execution_block.prepared_memory_entry().op_count() != 0 {
+        GbaMachineArm7tdmiPreparedExecutionBackendKind::BlockMemory
+    } else {
+        GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly
+    }
+}
+
+fn prepared_static_execution_block_op_count(
+    machine: &GbaMachine,
+    execution_block: GbaMachineArm7tdmiExecutionBlock,
+) -> u16 {
+    let block_op_count = execution_block.prepared_static_entry_op_count();
+    if block_op_count != 0 {
+        return block_op_count;
+    }
+
+    machine
+        .prepared_register_effect_payload_for_payload_handle(execution_block.prepared_register_payload_handle())
+        .op_count()
+}
+
+fn prepared_static_instruction_source_entry_parts(instruction_source: GbaMachineArm7tdmiInstructionExecutionSource) -> Option<(u32, ArmExecutionMode, u32)> {
+    match instruction_source {
+        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry {
+            instruction_address,
+            execution_mode,
+            static_exit_program_counter,
+            ..
+        }
+        | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry {
+            instruction_address,
+            execution_mode,
+            static_exit_program_counter,
+            ..
+        } => Some((instruction_address, execution_mode, static_exit_program_counter)),
+        _ => None,
+    }
+}
+
+fn execute_prepared_static_execution_block_span_run(
+    machine: &mut GbaMachine,
+    instruction_source: GbaMachineArm7tdmiInstructionExecutionSource,
+    runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
+) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
+    let Some((entry_instruction_address, execution_mode, entry_static_exit_program_counter)) =
+        prepared_static_instruction_source_entry_parts(instruction_source)
+    else {
+        return Ok(None);
+    };
+    let span = prepared_static_execution_block_span_for_instruction_source(machine, instruction_source);
+    if span.first_handle().is_dummy() || span.is_empty() || !runtime_window_lease.has_cycle_budget() {
+        return Ok(None);
+    }
+
+    let instruction_width = execution_mode.instruction_width_bytes();
+    let mut total_cycle_count = 0_u32;
+    let mut total_executed_instruction_count = 0_u32;
+    for handle_offset in 0..span.count() {
+        let execution_block_handle = span.handle_at_offset(handle_offset);
+        if execution_block_handle.is_dummy() {
+            break;
+        }
+        let execution_block = machine.execution_block_for_execution_block_handle(execution_block_handle);
+        let op_count = prepared_static_execution_block_op_count(machine, execution_block);
+        if op_count == 0 {
+            break;
+        }
+        if handle_offset != 0 && op_count != 1 {
+            break;
+        }
+        let Some(remaining_cycle_budget) = runtime_window_lease
+            .cycle_budget()
+            .checked_sub(total_cycle_count)
+        else {
+            break;
+        };
+        if remaining_cycle_budget == 0 {
+            break;
+        }
+        let instruction_address = entry_instruction_address.wrapping_add(u32::from(handle_offset) * instruction_width);
+        let static_exit_program_counter = if handle_offset == 0 {
+            entry_static_exit_program_counter
+        } else {
+            static_fallthrough_program_counter_for_prepared_source(instruction_address, execution_mode, op_count)
+        };
+        let block_runtime_window_lease = GbaMachineArm7tdmiPreparedRuntimeWindowLease::new(
+            remaining_cycle_budget,
+            runtime_window_lease.executable_region_generation(),
+            runtime_window_lease.stop_kind(),
+        );
+        let run_contract = GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract::new(
+            prepared_static_execution_block_backend_kind(execution_block),
+            execution_block_handle,
+            execution_block,
+            instruction_address,
+            execution_mode,
+            block_runtime_window_lease,
+            op_count,
+            static_exit_program_counter,
+        );
+        let Some(prepared_run_step) = machine.execute_prepared_static_execution_block_entry_run(run_contract)? else {
+            if total_executed_instruction_count == 0 {
+                return Ok(None);
+            }
+            break;
+        };
+        let run_cycle_count = prepared_run_step.cycle_count();
+        if run_cycle_count == 0 {
+            return Err(DolrusError::new(
+                "gba machine ARM7TDMI timing recorded a zero-cycle prepared static execution block span member",
+            ));
+        }
+        total_cycle_count = total_cycle_count
+            .checked_add(run_cycle_count)
+            .ok_or_else(|| DolrusError::new("gba machine prepared static execution block span cycle count overflowed"))?;
+        total_executed_instruction_count = total_executed_instruction_count
+            .checked_add(prepared_run_step.executed_instruction_count())
+            .ok_or_else(|| DolrusError::new("gba machine prepared static execution block span instruction count overflowed"))?;
+        machine.record_prepared_static_entry_runtime_success_for_execution_address(instruction_address, execution_mode, run_cycle_count);
+    }
+
+    if total_executed_instruction_count == 0 {
+        return Ok(None);
+    }
+
+    Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new(
+        total_cycle_count,
+        total_executed_instruction_count,
+        None,
+    )))
 }
 
 impl GbaMachineRuntimeBoundaryAccumulator {
@@ -926,58 +1085,10 @@ fn execute_arm7tdmi_instruction_budget(
                         if prepared_static_attempt.is_some_and(|(_, _, _, min_cycle_budget)| prepared_static_cycle_budget < min_cycle_budget) {
                             None
                         } else {
-                            let run_contract = match current_instruction_source {
-                                GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry {
-                                    instruction_address,
-                                    execution_mode,
-                                    execution_block_handle,
-                                    remaining_op_count,
-                                    static_exit_program_counter,
-                                } => {
-                                    let execution_block = machine.execution_block_for_execution_block_handle(execution_block_handle);
-                                    Some(GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract::new(
-                                        GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly,
-                                        execution_block_handle,
-                                        execution_block,
-                                        instruction_address,
-                                        execution_mode,
-                                        prepared_static_runtime_window_lease,
-                                        remaining_op_count,
-                                        static_exit_program_counter,
-                                    ))
-                                }
-                                GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry {
-                                    instruction_address,
-                                    execution_mode,
-                                    execution_block_handle,
-                                    memory_entry_kind: _,
-                                    remaining_op_count,
-                                    static_exit_program_counter,
-                                } => {
-                                    let execution_block = machine.execution_block_for_execution_block_handle(execution_block_handle);
-                                    Some(GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract::new(
-                                        GbaMachineArm7tdmiPreparedExecutionBackendKind::BlockMemory,
-                                        execution_block_handle,
-                                        execution_block,
-                                        instruction_address,
-                                        execution_mode,
-                                        prepared_static_runtime_window_lease,
-                                        remaining_op_count,
-                                        static_exit_program_counter,
-                                    ))
-                                }
-                                _ => None,
-                            };
-                            match run_contract {
-                                Some(run_contract) => machine.execute_prepared_static_execution_block_entry_run(run_contract)?,
-                                None => None,
-                            }
+                            execute_prepared_static_execution_block_span_run(machine, current_instruction_source, prepared_static_runtime_window_lease)?
                         };
                     if let Some(prepared_run_step) = prepared_run_step {
                         let run_cycle_count = prepared_run_step.cycle_count();
-                        if let Some((instruction_address, execution_mode, _, _)) = prepared_static_attempt {
-                            machine.record_prepared_static_entry_runtime_success_for_execution_address(instruction_address, execution_mode, run_cycle_count);
-                        }
                         if run_cycle_count == 0 {
                             return Err(DolrusError::new(
                                 "gba machine ARM7TDMI timing recorded a zero-cycle prepared static effect block run",

@@ -3921,6 +3921,53 @@ fn step_reuses_eventless_runtime_proof_across_adjacent_prepared_entries() {
 }
 
 #[test]
+fn prepared_static_span_run_executes_adjacent_single_op_entries_without_pc_relookup() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0x1C00u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0x1C00u16.to_le_bytes());
+    rom_bytes[4..6].copy_from_slice(&0x1C00u16.to_le_bytes());
+    rom_bytes[6..8].copy_from_slice(&0x1C00u16.to_le_bytes());
+    rom_bytes[8..10].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    machine.import_static_arm7tdmi_prepared_register_entries(&[
+        GbaMachineArm7tdmiPreparedRegisterEntryImport::new(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 1),
+        GbaMachineArm7tdmiPreparedRegisterEntryImport::new(ENTRY_ADDRESS + 2, ArmExecutionMode::Thumb, 1),
+        GbaMachineArm7tdmiPreparedRegisterEntryImport::new(ENTRY_ADDRESS + 4, ArmExecutionMode::Thumb, 1),
+        GbaMachineArm7tdmiPreparedRegisterEntryImport::new(ENTRY_ADDRESS + 6, ArmExecutionMode::Thumb, 1),
+    ]);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap();
+    let prepared_run_step = super::execute_prepared_static_execution_block_span_run(
+        &mut machine,
+        instruction_source,
+        GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(128),
+    )
+    .unwrap()
+    .expect("expected prepared static span to execute");
+
+    assert_eq!(prepared_run_step.executed_instruction_count(), 4);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        ENTRY_ADDRESS + 12
+    );
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_entry_lookup_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_hit_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_execution_count(), 4);
+    assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 4);
+    assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
+}
+
+#[test]
 fn step_carries_eventless_runtime_proof_from_prepared_entry_to_scalar_fallthrough() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);

@@ -733,13 +733,11 @@ impl GbaMachineArm7tdmiExecutionBlock {
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-#[allow(dead_code)]
 pub(super) struct GbaMachineArm7tdmiPreparedExecutionBlockSpan {
     first_handle: ArenaHandle,
     count: u16,
 }
 
-#[allow(dead_code)]
 impl GbaMachineArm7tdmiPreparedExecutionBlockSpan {
     pub(super) const fn new(
         first_handle: ArenaHandle,
@@ -1122,7 +1120,6 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             .unwrap_or_else(ArenaHandle::dummy)
     }
 
-    #[allow(dead_code)]
     pub(super) fn static_prepared_execution_block_span(
         &self,
         instruction_address: u32,

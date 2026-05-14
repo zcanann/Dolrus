@@ -1,0 +1,26 @@
+Continued the prepared execution-block span lane by making the foreground prepared path consume a conservative handle span serially.
+
+Changes:
+- Exposed `static_prepared_execution_block_span_for_execution_address()` through the GBA machine/block-store boundary.
+- Added a serial prepared static execution-block span runner in `step.rs`.
+- The runner uses the existing prepared execution-block contracts and backends per member, but resolves the contiguous span once and advances through handles/address offsets without re-entering the PC-keyed prepared-source lookup between span members.
+- The span runner derives each member lease from one outer runtime-window lease, records per-entry runtime success feedback, stops transactionally on the first decline, and preserves ZII dummy-handle behavior.
+- Replaced the foreground single prepared-entry dispatch with the serial span runner, so single-entry spans keep the existing behavior while multi-entry straight-line spans retire as one prepared run step.
+- Added a regression proving four adjacent single-op prepared register entries execute after one prepared-source lookup instead of requiring a lookup per prepared entry.
+
+Architecture:
+- Moves `PreparedExecutionBlockSpan` from descriptor-only substrate into actual foreground execution.
+- Keeps correctness anchored in existing prepared block contracts, guards, leases, and backend validation instead of inventing a second execution proof path.
+- Keeps the span conservative: multi-entry joining still only comes from contiguous same-mode straight-line single-op fallthrough blocks built by the table.
+
+Larger capability advanced:
+- GBA CPU performance / prepared ARM7TDMI execution. This starts retiring contiguous prepared ARM/Thumb blocks as compact handle groups, reducing foreground PC lookup/probe churn on straight-line prepared code and setting up later wider serial, memcpy/SIMD, and parallel span backends.
+
+Verification:
+- cargo fmt --all
+- cargo test -p emulation-gba-machine prepared_static_span_run_executes_adjacent_single_op_entries_without_pc_relookup
+- cargo test -p emulation-gba-machine step_reuses_eventless_runtime_proof_across_adjacent_prepared_entries
+- cargo test -p emulation-gba-machine step_carries_eventless_runtime_proof_from_prepared_entry_to_scalar_fallthrough
+- cargo test -p emulation-gba-machine step_carries_eventless_runtime_proof_from_scalar_fallthrough_to_prepared_entry
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
