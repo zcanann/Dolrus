@@ -11,7 +11,8 @@ use emulation_gba_cartridge::{
 use emulation_gba_firmware::{GbaFirmware, GbaFirmwareImageKind};
 use emulation_gba_io::{
     GBA_IO_ADDRESSABLE_WINDOW_BYTE_COUNT, GBA_IO_REGISTER_DISPSTAT_OFFSET, GBA_IO_REGISTER_DMA0SAD_LO_OFFSET, GBA_IO_REGISTER_DMA3CNT_HI_OFFSET,
-    GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IF_OFFSET, GBA_IO_REGISTER_IME_OFFSET, GBA_IO_REGISTER_KEYINPUT_OFFSET, GBA_IO_REGISTER_VCOUNT_OFFSET,
+    GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IF_OFFSET, GBA_IO_REGISTER_IME_OFFSET, GBA_IO_REGISTER_KEYINPUT_OFFSET, GBA_IO_REGISTER_TM0CNT_HI_OFFSET,
+    GBA_IO_REGISTER_TM1CNT_HI_OFFSET, GBA_IO_REGISTER_TM2CNT_HI_OFFSET, GBA_IO_REGISTER_TM3CNT_HI_OFFSET, GBA_IO_REGISTER_VCOUNT_OFFSET,
     GBA_IO_REGISTER_WAITCNT_OFFSET, GbaDisplayControl, GbaIoRegisterBank,
 };
 
@@ -41,6 +42,7 @@ pub enum GbaMemoryMapDirectSafeLoadSurface {
     IoIfHalfword,
     IoImeHalfword,
     IoKeyinputHalfword,
+    IoTimerControlHalfword { local_address: u16 },
     IoVcountHalfword,
     IoWaitcntHalfword,
     Iwram { local_address: u32 },
@@ -533,7 +535,8 @@ impl GbaMemoryMap {
                         } else if aligned_address == GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_KEYINPUT_OFFSET) {
                             Some(GbaMemoryMapDirectSafeLoadSurface::IoKeyinputHalfword)
                         } else {
-                            None
+                            direct_safe_timer_control_register_halfword_local_address(aligned_address)
+                                .map(|local_address| GbaMemoryMapDirectSafeLoadSurface::IoTimerControlHalfword { local_address })
                         }
                     })),
                 Arm7tdmiMemoryAccessWidth::Word => Ok(direct_safe_dma_register_word_local_address(aligned_address)
@@ -848,6 +851,12 @@ impl GbaMemoryMap {
                 Arm7tdmiMemoryAccessWidth::Byte | Arm7tdmiMemoryAccessWidth::Word => {
                     Err(DolrusError::new("GBA memory map direct-safe KEYINPUT surface only supports halfword loads"))
                 }
+            },
+            GbaMemoryMapDirectSafeLoadSurface::IoTimerControlHalfword { local_address } => match access_width {
+                Arm7tdmiMemoryAccessWidth::Halfword => Ok(u32::from(self.io_register_bank()?.read_local_halfword_fast(local_address))),
+                Arm7tdmiMemoryAccessWidth::Byte | Arm7tdmiMemoryAccessWidth::Word => Err(DolrusError::new(
+                    "GBA memory map direct-safe timer control surface only supports halfword loads",
+                )),
             },
             GbaMemoryMapDirectSafeLoadSurface::IoVcountHalfword => match access_width {
                 Arm7tdmiMemoryAccessWidth::Halfword => Ok(u32::from(
@@ -2540,6 +2549,15 @@ fn direct_safe_dma_register_word_local_address(aligned_address: u32) -> Option<u
     let local_address = direct_safe_dma_register_halfword_local_address(aligned_address)?;
     let upper_halfword_address = aligned_address.checked_add(2)?;
     direct_safe_dma_register_halfword_local_address(upper_halfword_address)?;
+    Some(local_address)
+}
+
+fn direct_safe_timer_control_register_halfword_local_address(aligned_address: u32) -> Option<u16> {
+    let local_address = (aligned_address == GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_TM0CNT_HI_OFFSET))
+        .then_some(GBA_IO_REGISTER_TM0CNT_HI_OFFSET)
+        .or_else(|| (aligned_address == GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_TM1CNT_HI_OFFSET)).then_some(GBA_IO_REGISTER_TM1CNT_HI_OFFSET))
+        .or_else(|| (aligned_address == GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_TM2CNT_HI_OFFSET)).then_some(GBA_IO_REGISTER_TM2CNT_HI_OFFSET))
+        .or_else(|| (aligned_address == GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_TM3CNT_HI_OFFSET)).then_some(GBA_IO_REGISTER_TM3CNT_HI_OFFSET))?;
     Some(local_address)
 }
 

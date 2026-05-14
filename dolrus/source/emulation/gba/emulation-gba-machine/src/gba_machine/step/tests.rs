@@ -2479,6 +2479,57 @@ fn prepared_direct_memory_entry_executes_thumb_timer_word_store_with_runtime_flu
 }
 
 #[test]
+fn prepared_direct_memory_entry_executes_thumb_timer_control_halfword_load() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const TM0CNT_HI_ADDRESS: u32 = GBA_IO_START_ADDRESS + GBA_IO_REGISTER_TM0CNT_HI_OFFSET as u32;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0x8810u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    machine
+        .timer_controller
+        .write_control(machine.memory_map.io_register_bank_mut().unwrap(), GbaTimerId::Timer0, 0x0080)
+        .unwrap();
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+            1,
+            EffectGraphMemoryEffectLayout::direct_read(2, 0, 2, 0),
+        ),
+    ]);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| register_file.write_register(2, TM0CNT_HI_ADDRESS))
+        .unwrap();
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let prepared_run_step = machine
+        .execute_prepared_static_block_memory_effect_block_entry_run(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            64,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+            1,
+            ENTRY_ADDRESS + 6,
+        )
+        .unwrap()
+        .expect("expected prepared timer control halfword load to execute");
+
+    assert_eq!(prepared_run_step.executed_instruction_count(), 1);
+    assert!(!prepared_run_step.requires_runtime_flush_after_read());
+    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 0x0080);
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_entry_execution_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
+}
+
+#[test]
 fn prepared_direct_memory_entry_executes_thumb_audio_halfword_store_with_replay() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     const SOUNDCNT_X_ADDRESS: u32 = GBA_IO_START_ADDRESS + GBA_IO_REGISTER_SOUNDCNT_X_OFFSET as u32;

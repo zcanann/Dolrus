@@ -1,0 +1,33 @@
+Session checkpoint: prepared timer-control MMIO loads
+
+Goal
+- Continue raising analyzed ARM/Thumb effects into executable prepared blocks after clearing prepared timer MMIO stores.
+- Address the remaining Mario & Luigi timer-control read bucket at IO offset `0x102` without making live timer counters direct-safe.
+
+Changes
+- Added a narrow `IoTimerControlHalfword` direct-safe load surface for `TM0CNT_HI` through `TM3CNT_HI`.
+- Kept `TMxCNT_LO` reload/live-counter halfwords out of the direct-safe load surface.
+- Prepared direct-memory now treats timer-control halfword loads as runtime-quiet only when no DMA channel is pending.
+- Updated IO region facts for the new surface.
+- Added regressions for:
+  - the memory map exposing timer-control readback but not timer counter/reload reads;
+  - a prepared Thumb `LDRH` from `TM0CNT_HI` executing as a direct-memory entry.
+
+Verification
+- `cargo test -p emulation-gba-memory exposes_only_narrow_side_effect_free_mmio_load_surfaces -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_entry_executes_thumb_timer_control_halfword_load -- --nocapture`
+- `cargo test -p emulation-gba-machine thumb_timer -- --nocapture`
+- `cargo test --workspace`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures`
+
+Smoke notes
+- Mario smoke: `VisibleProgress`, frames=165, unique=64, first_nonblank_ms=3108.
+- The prior timer `0x102` direct-safe miss bucket is gone.
+- Newly visible small buckets:
+  - DMA store at `0x0D4=4`;
+  - sound load at `0x080=3`.
+- Prepared spans remain active: runs=200138, instr=1566816/max57, avg_instr_per_span=7.82.
+
+Next likely work
+- Inspect the newly exposed DMA store at `0x0D4`; this looks like another DMA destination/control surface case that may need the same active-tail safety reuse in a different shape or pending-DMA guard.
+- Be cautious with the sound load at `0x080`; unlike timer control reads, audio reads may need a more explicit audio runtime contract rather than a generic direct-safe surface.

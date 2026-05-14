@@ -92,6 +92,7 @@ fn prepared_direct_memory_load_surface_is_runtime_quiet(
         GbaMemoryMapDirectSafeLoadSurface::IoDmaHalfword { local_address } => {
             !dma_pending && prepared_direct_memory_dma_control_halfword_load_is_runtime_quiet(local_address)
         }
+        GbaMemoryMapDirectSafeLoadSurface::IoTimerControlHalfword { .. } => !dma_pending,
         GbaMemoryMapDirectSafeLoadSurface::IoByte { .. }
         | GbaMemoryMapDirectSafeLoadSurface::IoDispstatHalfword
         | GbaMemoryMapDirectSafeLoadSurface::IoDmaWord { .. }
