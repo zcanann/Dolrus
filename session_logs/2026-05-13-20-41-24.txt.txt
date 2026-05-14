@@ -1,0 +1,47 @@
+Session log: 2026-05-13 20:41:24
+
+Goal
+- Continue ARM/Thumb effect-block uplift toward executable chunks.
+- Pick up from the remaining Mario & Luigi fallback around thumb:081DA778.
+- Keep the change aligned with ZII/arena direction and avoid broad stale-architecture compatibility work.
+
+Context read
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-effect-execution-architecture.md
+- docs/architecture/plans/gba-performance-next-architecture-wins.md
+- Recent logs:
+  - session_logs/2026-05-13-20-22-33.txt.txt
+  - session_logs/2026-05-13-19-53-18.txt.txt
+
+Findings
+- The analyzed block at thumb:081DA778 is a DMA3 control polling loop:
+  - ldrh r0, [r2]
+  - and r0, r1
+  - cmp r0, #0
+  - bne back to the load
+- The effect-graph audit already published it as a prepared DirectMemory entry with a direct read layout and terminal branch contract.
+- Runtime declined it because prepared direct-memory reads treated every DMA halfword MMIO load as non-quiet.
+
+Changes
+- Narrowly allowed prepared direct-memory reads of DMA channel control halfwords when the DMA controller has no pending transfer.
+- Kept DMA words and non-control DMA halfwords rejected.
+- Threaded the pending-DMA check through the prepared direct-memory runtime-quiet load-surface guard.
+- Added a regression that imports the exact Thumb DMA control poll shape as a prepared direct-memory entry and executes through its terminal conditional branch.
+
+Smoke result
+- Command:
+  cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 3 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures
+- Visible progress: 99 frames, 17 unique, first nonblank at 1243ms.
+- The remaining thumb:081DA778 prepared fallback count dropped to 13 in this run.
+- Prepared fallbacks: 673.
+- Prepared fallback classes: direct_memory=481, block_memory=117, register_payload=75.
+- Runtime fallback reasons still include pending_dma=34 and runtime_guard=117, so the remaining 081DA778 hits appear to be real fences rather than the DMA control load-surface rejection fixed here.
+
+Verification
+- cargo test -p emulation-gba-machine prepared_direct_memory_entry_executes_thumb_dma_control_poll_terminal_branch
+- cargo run --release -p app-headless -- gba-boot-smoke ... Mario & Luigi ... performance-counters
+- cargo test --workspace
+
+Next useful continuation
+- Inspect the remaining thumb:081DA778 fallbacks under pending-DMA/runtime-guard conditions and decide whether the next win is a DMA service boundary improvement or a different direct-memory fallback such as thumb:081DA816.

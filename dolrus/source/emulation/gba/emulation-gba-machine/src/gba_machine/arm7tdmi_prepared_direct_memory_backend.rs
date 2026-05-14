@@ -10,6 +10,7 @@ use emulation_arm_interpreter::{
     evaluate_arm_shifted_register_operand,
 };
 use emulation_common_effect_graph_representations::{EffectGraphMemoryEffectLayout, EffectGraphPreparedExitContract};
+use emulation_gba_dma::GbaDmaChannelId;
 use emulation_gba_memory::GbaMemoryMapDirectSafeLoadSurface;
 
 use super::GbaMachine;
@@ -28,20 +29,31 @@ use crate::gba_machine_arm7tdmi_performance_counters::GbaMachineArm7tdmiPrepared
 
 const THUMB_LITERAL_LOAD_BASE_ADDRESS_MASK: u32 = 0xFFFF_FFFC;
 
-const fn prepared_direct_memory_load_surface_is_runtime_quiet(load_surface: GbaMemoryMapDirectSafeLoadSurface) -> bool {
-    !matches!(
-        load_surface,
+fn prepared_direct_memory_dma_control_halfword_load_is_runtime_quiet(local_address: u16) -> bool {
+    GbaDmaChannelId::ALL
+        .iter()
+        .any(|channel_id| channel_id.control_register_offset() == local_address)
+}
+
+fn prepared_direct_memory_load_surface_is_runtime_quiet(
+    load_surface: GbaMemoryMapDirectSafeLoadSurface,
+    dma_pending: bool,
+) -> bool {
+    match load_surface {
+        GbaMemoryMapDirectSafeLoadSurface::IoDmaHalfword { local_address } => {
+            !dma_pending && prepared_direct_memory_dma_control_halfword_load_is_runtime_quiet(local_address)
+        }
         GbaMemoryMapDirectSafeLoadSurface::IoByte { .. }
-            | GbaMemoryMapDirectSafeLoadSurface::IoDispstatHalfword
-            | GbaMemoryMapDirectSafeLoadSurface::IoDmaHalfword { .. }
-            | GbaMemoryMapDirectSafeLoadSurface::IoDmaWord { .. }
-            | GbaMemoryMapDirectSafeLoadSurface::IoIeHalfword
-            | GbaMemoryMapDirectSafeLoadSurface::IoIfHalfword
-            | GbaMemoryMapDirectSafeLoadSurface::IoImeHalfword
-            | GbaMemoryMapDirectSafeLoadSurface::IoKeyinputHalfword
-            | GbaMemoryMapDirectSafeLoadSurface::IoVcountHalfword
-            | GbaMemoryMapDirectSafeLoadSurface::IoWaitcntHalfword
-    )
+        | GbaMemoryMapDirectSafeLoadSurface::IoDispstatHalfword
+        | GbaMemoryMapDirectSafeLoadSurface::IoDmaWord { .. }
+        | GbaMemoryMapDirectSafeLoadSurface::IoIeHalfword
+        | GbaMemoryMapDirectSafeLoadSurface::IoIfHalfword
+        | GbaMemoryMapDirectSafeLoadSurface::IoImeHalfword
+        | GbaMemoryMapDirectSafeLoadSurface::IoKeyinputHalfword
+        | GbaMemoryMapDirectSafeLoadSurface::IoVcountHalfword
+        | GbaMemoryMapDirectSafeLoadSurface::IoWaitcntHalfword => false,
+        _ => true,
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -522,7 +534,7 @@ impl GbaMachine {
                     else {
                         return Ok(None);
                     };
-                    if !prepared_direct_memory_load_surface_is_runtime_quiet(load_surface) {
+                    if !prepared_direct_memory_load_surface_is_runtime_quiet(load_surface, self.dma_controller.pending_channel().is_some()) {
                         return Ok(None);
                     }
                     let loaded_value = self
@@ -785,7 +797,7 @@ impl GbaMachine {
             else {
                 return Ok(None);
             };
-            if !prepared_direct_memory_load_surface_is_runtime_quiet(load_surface) {
+            if !prepared_direct_memory_load_surface_is_runtime_quiet(load_surface, self.dma_controller.pending_channel().is_some()) {
                 return Ok(None);
             }
             let loaded_value = self
@@ -1066,7 +1078,7 @@ impl GbaMachine {
                     else {
                         return Ok(None);
                     };
-                    if !prepared_direct_memory_load_surface_is_runtime_quiet(load_surface) {
+                    if !prepared_direct_memory_load_surface_is_runtime_quiet(load_surface, self.dma_controller.pending_channel().is_some()) {
                         return Ok(None);
                     }
                     let loaded_value = self
