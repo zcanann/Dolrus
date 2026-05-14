@@ -12,7 +12,7 @@ use emulation_arm_interpreter::{
     ArmDataProcessingImmediateEffect, ArmDataProcessingRegisterEffect, ArmMultiplyEffect, ArmProgramStatusTransferEffect, ArmShiftAmount,
     ArmShiftedRegisterOperandSpec, ThumbAddressOperationEffect, ThumbDataProcessingEffect, ThumbHighRegisterEffectOperation, ThumbRegisterOperationEffect,
 };
-use emulation_common_effect_graph_representations::{EffectGraphBulkMemoryPlan, EffectGraphMemoryEffectLayout};
+use emulation_common_effect_graph_representations::{EffectGraphBulkMemoryPlan, EffectGraphMemoryEffectLayout, EffectGraphPreparedExitContract};
 use emulation_gba_cartridge::GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT;
 use emulation_gba_memory::GbaMemoryMap;
 use std::{
@@ -516,6 +516,106 @@ fn prepared_arm_register_effect_op_from_opcode_bits(opcode_bits: u32) -> Option<
         return Some(GbaMachineArm7tdmiPreparedRegisterEffectOp::ArmDataProcessingRegister(effect));
     }
     None
+}
+
+fn static_prepared_arm_register_terminal_branch_exit_contract(
+    terminal_instruction_address: u32,
+    opcode_bits: u32,
+) -> Option<EffectGraphPreparedExitContract> {
+    if opcode_bits & 0x0E00_0000 != 0x0A00_0000 || opcode_bits & (1 << 24) != 0 {
+        return None;
+    }
+    let target_instruction_address = arm_branch_target_instruction_address(terminal_instruction_address, opcode_bits);
+    let taken_program_counter = target_instruction_address.checked_add(ArmExecutionMode::Arm.instruction_width_bytes().checked_mul(2)?)?;
+    let condition = opcode_bits >> 28;
+    if condition == 0xE {
+        return Some(EffectGraphPreparedExitContract::unconditional_branch(
+            u64::from(terminal_instruction_address),
+            opcode_bits,
+            u64::from(taken_program_counter),
+        ));
+    }
+    if condition == 0xF {
+        return None;
+    }
+    Some(EffectGraphPreparedExitContract::conditional_branch(
+        u64::from(terminal_instruction_address),
+        opcode_bits,
+        u64::from(terminal_instruction_address.checked_add(ArmExecutionMode::Arm.instruction_width_bytes().checked_mul(3)?)?),
+        u64::from(taken_program_counter),
+    ))
+}
+
+fn static_prepared_thumb_register_terminal_branch_exit_contract(
+    terminal_instruction_address: u32,
+    opcode_bits: u16,
+) -> Option<EffectGraphPreparedExitContract> {
+    if opcode_bits & 0xF000 == 0xD000 && opcode_bits & 0x0F00 != 0x0F00 {
+        let target_instruction_address = thumb_conditional_branch_target_instruction_address(terminal_instruction_address, opcode_bits);
+        return Some(EffectGraphPreparedExitContract::conditional_branch(
+            u64::from(terminal_instruction_address),
+            u32::from(opcode_bits),
+            u64::from(
+                terminal_instruction_address.checked_add(
+                    ArmExecutionMode::Thumb
+                        .instruction_width_bytes()
+                        .checked_mul(3)?,
+                )?,
+            ),
+            u64::from(
+                target_instruction_address.checked_add(
+                    ArmExecutionMode::Thumb
+                        .instruction_width_bytes()
+                        .checked_mul(2)?,
+                )?,
+            ),
+        ));
+    }
+    if opcode_bits & 0xF800 == 0xE000 {
+        let target_instruction_address = thumb_unconditional_branch_target_instruction_address(terminal_instruction_address, opcode_bits);
+        return Some(EffectGraphPreparedExitContract::unconditional_branch(
+            u64::from(terminal_instruction_address),
+            u32::from(opcode_bits),
+            u64::from(
+                target_instruction_address.checked_add(
+                    ArmExecutionMode::Thumb
+                        .instruction_width_bytes()
+                        .checked_mul(2)?,
+                )?,
+            ),
+        ));
+    }
+    None
+}
+
+fn arm_branch_target_instruction_address(
+    instruction_address: u32,
+    opcode_bits: u32,
+) -> u32 {
+    let signed_offset = ((opcode_bits & 0x00FF_FFFF) as i32) << 8 >> 6;
+    instruction_address
+        .wrapping_add(8)
+        .wrapping_add(signed_offset as u32)
+}
+
+fn thumb_conditional_branch_target_instruction_address(
+    instruction_address: u32,
+    opcode_bits: u16,
+) -> u32 {
+    let signed_offset = ((opcode_bits & 0x00FF) as i8 as i16 as i32) << 1;
+    instruction_address
+        .wrapping_add(4)
+        .wrapping_add(signed_offset as u32)
+}
+
+fn thumb_unconditional_branch_target_instruction_address(
+    instruction_address: u32,
+    opcode_bits: u16,
+) -> u32 {
+    let signed_offset = ((opcode_bits & 0x07FF) as i16) << 5 >> 4;
+    instruction_address
+        .wrapping_add(4)
+        .wrapping_add(signed_offset as u32)
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -3127,6 +3227,45 @@ impl GbaMachine {
         }
     }
 
+    fn static_prepared_register_entry_import_from_runtime_run(
+        &self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        op_count: u16,
+    ) -> GbaMachineArm7tdmiPreparedRegisterEntryImport {
+        let exit_contract = self
+            .static_prepared_register_terminal_branch_exit_contract(instruction_address, execution_mode, op_count)
+            .unwrap_or_else(|| {
+                super::arm7tdmi_effect_block::static_fallthrough_exit_contract_for_prepared_entry(instruction_address, execution_mode, op_count)
+            });
+        GbaMachineArm7tdmiPreparedRegisterEntryImport::new_with_exit_contract(instruction_address, execution_mode, op_count, exit_contract)
+    }
+
+    fn static_prepared_register_terminal_branch_exit_contract(
+        &self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        op_count: u16,
+    ) -> Option<EffectGraphPreparedExitContract> {
+        let terminal_instruction_address = instruction_address.checked_add(u32::from(op_count).checked_mul(execution_mode.instruction_width_bytes())?)?;
+        match execution_mode {
+            ArmExecutionMode::Arm => {
+                let opcode_bits = self
+                    .memory_map
+                    .load_common_visible_rom_opcode_bits(terminal_instruction_address, Arm7tdmiMemoryAccessWidth::Word)
+                    .ok()?;
+                static_prepared_arm_register_terminal_branch_exit_contract(terminal_instruction_address, opcode_bits)
+            }
+            ArmExecutionMode::Thumb => {
+                let opcode_bits = self
+                    .memory_map
+                    .load_common_visible_rom_opcode_bits(terminal_instruction_address, Arm7tdmiMemoryAccessWidth::Halfword)
+                    .ok()? as u16;
+                static_prepared_thumb_register_terminal_branch_exit_contract(terminal_instruction_address, opcode_bits)
+            }
+        }
+    }
+
     fn static_prepared_arm_register_effect_payload_for_range(
         &self,
         instruction_address: u32,
@@ -3525,7 +3664,7 @@ impl GbaMachine {
             {
                 continue;
             }
-            register_entry_imports.push(GbaMachineArm7tdmiPreparedRegisterEntryImport::new(
+            register_entry_imports.push(self.static_prepared_register_entry_import_from_runtime_run(
                 instruction_address,
                 header.execution_mode,
                 register_only_run_op_count,

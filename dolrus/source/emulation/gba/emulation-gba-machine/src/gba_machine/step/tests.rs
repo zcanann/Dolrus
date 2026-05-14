@@ -612,6 +612,73 @@ fn prepared_register_payload_executes_terminal_thumb_conditional_branch_exit() {
 }
 
 #[test]
+fn prepared_register_payload_executes_hot_thumb_register_suffix_terminal_branch() {
+    const BRANCH_TARGET_ADDRESS: u32 = 0x0800_0000;
+    const ENTRY_ADDRESS: u32 = BRANCH_TARGET_ADDRESS + 6;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[6..8].copy_from_slice(&0x0C09u16.to_le_bytes());
+    rom_bytes[8..10].copy_from_slice(&0x4301u16.to_le_bytes());
+    rom_bytes[10..12].copy_from_slice(&0x3202u16.to_le_bytes());
+    rom_bytes[12..14].copy_from_slice(&0x1C58u16.to_le_bytes());
+    rom_bytes[14..16].copy_from_slice(&0x0600u16.to_le_bytes());
+    rom_bytes[16..18].copy_from_slice(&0x0E03u16.to_le_bytes());
+    rom_bytes[18..20].copy_from_slice(&0x2B0Fu16.to_le_bytes());
+    rom_bytes[20..22].copy_from_slice(&0xD9F4u16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    machine.import_static_arm7tdmi_prepared_register_entries(&[
+        GbaMachineArm7tdmiPreparedRegisterEntryImport::new_with_exit_contract(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            7,
+            EffectGraphPreparedExitContract::conditional_branch(
+                u64::from(ENTRY_ADDRESS + 14),
+                0xD9F4,
+                u64::from(ENTRY_ADDRESS + 20),
+                u64::from(BRANCH_TARGET_ADDRESS + 4),
+            ),
+        ),
+    ]);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, 0x1234)?;
+            register_file.write_register(1, 0xABCD_0000)?;
+            register_file.write_register(2, 8)?;
+            register_file.write_register(3, 3)
+        })
+        .unwrap();
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    assert_eq!(
+        machine
+            .prepared_register_effect_payload_for_execution_address(ENTRY_ADDRESS, ArmExecutionMode::Thumb)
+            .op_count(),
+        7
+    );
+    let prepared_run_step = machine
+        .execute_prepared_static_register_only_effect_block_entry_run(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 512, 7, ENTRY_ADDRESS + 18)
+        .unwrap()
+        .expect("expected hot prepared register suffix run to execute");
+
+    assert_eq!(prepared_run_step.executed_instruction_count(), 8);
+    assert_eq!(machine.arm7tdmi_prepared_register_payload_execution_count(), 1);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        BRANCH_TARGET_ADDRESS + 4
+    );
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_entry_execution_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 8);
+    assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
+}
+
+#[test]
 fn prepared_register_payload_executes_terminal_thumb_unconditional_branch_exit() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
@@ -4094,7 +4161,7 @@ fn step_carries_eventless_runtime_proof_from_scalar_fallthrough_to_prepared_entr
 
     let counters = machine.arm7tdmi_performance_counters();
     assert_eq!(counters.prepared_effect_block_entry_execution_count(), 2);
-    assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 3);
+    assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 4);
     assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
     assert!(u64::from(step_outcome.executed_arm7tdmi_instruction_count()) > counters.prepared_effect_block_entry_execution_instruction_count());
     assert_eq!(machine.arm7tdmi_prepared_static_scalar_runtime_quiet_window_reuse_count(), 2);

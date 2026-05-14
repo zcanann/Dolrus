@@ -1,0 +1,47 @@
+Session log: 2026-05-13 20:22:33
+
+Goal
+- Continue ARM/Thumb effect-block uplift toward executable chunks.
+- Focused on the hot Mario & Luigi Thumb loop around 081DA828, where the analyzer already found a direct-memory block but runtime still fell back inside the loop at 081DA82E.
+
+Context read
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/gba-effect-execution-architecture.md
+- docs/architecture/plans/gba-performance-next-architecture-wins.md
+- Recent logs:
+  - session_logs/2026-05-13-19-53-18.txt.txt
+  - session_logs/2026-05-13-19-44-33.txt.txt
+
+Changes
+- Runtime startup analysis now publishes register-tail prepared entries inside generic mixed memory/register blocks.
+  - For straight-line generic memory-effect blocks, it scans the analyzed block body, finds the last memory-effect instruction, and imports register-only suffix entries for the following instruction addresses.
+  - Those suffix entries preserve the original terminal branch exit contract, so entry-at-middle cases can execute through the branch instead of waiting for later refinement.
+- Cached runtime register-run imports now synthesize terminal branch exit contracts when the static instruction immediately after the run is a supported ARM/Thumb branch.
+  - This turns cached/preproved register runs before branches into executable payloads with real dynamic exits instead of plain fallthrough tapes.
+- Added focused regressions for the hot Thumb loop:
+  - Startup analysis imports the whole 081DA828-style mixed direct-memory loop body as one 10-op direct-memory prepared block.
+  - Startup analysis also imports the 081DA82E-style register tail with a 7-op payload and conditional branch exit.
+  - Machine backend executes the exact hot register suffix and terminal Thumb conditional branch.
+- Updated one runtime-proof test expectation because the new terminal branch import correctly carries one additional prepared instruction.
+
+Smoke result
+- Command:
+  cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 3 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures
+- Visible progress: 89 frames, 17 unique, first nonblank at 1471ms.
+- The hot prepared fallback at thumb:081DA82E disappeared from the top fallback PCs.
+- Prepared fallbacks dropped to 675 in the final run.
+- Register-payload fallbacks dropped to 73.
+- Prepared instruction share rose to 82.24%.
+- Old path instruction volume dropped to 2791.71/frame.
+- Runtime quiet queries dropped to 889.75/frame.
+
+Verification
+- cargo test -p emulation-gba-machine prepared_register_payload_executes_hot_thumb_register_suffix_terminal_branch
+- cargo test -p runtime-gba-session hot_mixed
+- cargo test -p runtime-gba-session hot_thumb
+- cargo run --release -p app-headless -- gba-boot-smoke ... Mario & Luigi ... performance-counters
+- cargo test --workspace
+
+Next useful continuation
+- The remaining top prepared fallback is now around thumb:081DA778 and direct-memory class fallbacks remain the largest bucket. Inspect that block next and decide whether it needs a similar alternate-entry import, a direct-memory payload support extension, or a runtime guard fix.
