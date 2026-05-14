@@ -951,6 +951,12 @@ fn collect_static_prepared_entry_imports_from_blocks(
             imports
                 .static_prepared_register_entry_imports
                 .push(entry_import);
+            collect_static_prepared_register_suffix_entry_imports_from_non_optimizable_register_block_into_vec(
+                rom_region,
+                block,
+                execution_mode,
+                &mut imports.static_prepared_register_entry_imports,
+            );
         }
     }
     imports
@@ -970,6 +976,7 @@ fn collect_static_prepared_entry_imports_from_blocks_into_scratch(
             collect_static_prepared_register_suffix_entry_imports_from_memory_block_into_scratch(rom_region, block, execution_mode, scratch);
         } else if let Some(entry_import) = static_prepared_register_entry_import_from_block(rom_region, block, execution_mode) {
             scratch.push_register(entry_import);
+            collect_static_prepared_register_suffix_entry_imports_from_non_optimizable_register_block_into_scratch(rom_region, block, execution_mode, scratch);
         }
     }
 }
@@ -979,7 +986,7 @@ fn static_prepared_register_entry_import_from_block(
     block: &EffectGraphBlock,
     execution_mode: emulation_arm_core::ArmExecutionMode,
 ) -> Option<GbaMachineArm7tdmiPreparedRegisterEntryImport> {
-    if !block.is_straight_line_optimizable_candidate() || block.has_memory_effect() {
+    if block.has_memory_effect() || (!block.is_straight_line_optimizable_candidate() && block.outgoing_edges().is_empty()) {
         return None;
     }
     let instruction_address = u32::try_from(block.start_address()).ok()?;
@@ -1015,6 +1022,67 @@ fn collect_static_prepared_register_suffix_entry_imports_from_memory_block_into_
     for entry_import in static_prepared_register_suffix_entry_imports_from_memory_block(rom_region, block, execution_mode) {
         scratch.push_register(entry_import);
     }
+}
+
+fn collect_static_prepared_register_suffix_entry_imports_from_non_optimizable_register_block_into_vec(
+    rom_region: EffectGraphExecutableRegion<'_>,
+    block: &EffectGraphBlock,
+    execution_mode: emulation_arm_core::ArmExecutionMode,
+    imports: &mut Vec<GbaMachineArm7tdmiPreparedRegisterEntryImport>,
+) {
+    for entry_import in static_prepared_register_suffix_entry_imports_from_non_optimizable_register_block(rom_region, block, execution_mode) {
+        imports.push(entry_import);
+    }
+}
+
+fn collect_static_prepared_register_suffix_entry_imports_from_non_optimizable_register_block_into_scratch(
+    rom_region: EffectGraphExecutableRegion<'_>,
+    block: &EffectGraphBlock,
+    execution_mode: emulation_arm_core::ArmExecutionMode,
+    scratch: &mut RuntimeGbaEffectGraphPreparedImportScratch,
+) {
+    for entry_import in static_prepared_register_suffix_entry_imports_from_non_optimizable_register_block(rom_region, block, execution_mode) {
+        scratch.push_register(entry_import);
+    }
+}
+
+fn static_prepared_register_suffix_entry_imports_from_non_optimizable_register_block(
+    rom_region: EffectGraphExecutableRegion<'_>,
+    block: &EffectGraphBlock,
+    execution_mode: emulation_arm_core::ArmExecutionMode,
+) -> Vec<GbaMachineArm7tdmiPreparedRegisterEntryImport> {
+    let mut imports = Vec::new();
+    if block.has_memory_effect() || block.is_straight_line_optimizable_candidate() || block.outgoing_edges().is_empty() {
+        return imports;
+    }
+    let instruction_width = u64::from(execution_mode.instruction_width_bytes());
+    if instruction_width == 0 {
+        return imports;
+    }
+    let Some(body_end_address) = static_prepared_register_suffix_body_end_address(block, instruction_width) else {
+        return imports;
+    };
+    let mut suffix_address = block.start_address().saturating_add(instruction_width);
+    while suffix_address < body_end_address {
+        let Some(op_count) = u16::try_from((body_end_address - suffix_address) / instruction_width).ok() else {
+            break;
+        };
+        if op_count == 0 {
+            break;
+        }
+        let Some(instruction_address) = u32::try_from(suffix_address).ok() else {
+            break;
+        };
+        let exit_contract = static_prepared_register_exit_contract(rom_region, block, instruction_address, execution_mode, op_count, instruction_width);
+        imports.push(GbaMachineArm7tdmiPreparedRegisterEntryImport::new_with_exit_contract(
+            instruction_address,
+            execution_mode,
+            op_count,
+            exit_contract,
+        ));
+        suffix_address = suffix_address.saturating_add(instruction_width);
+    }
+    imports
 }
 
 fn static_prepared_register_suffix_entry_imports_from_memory_block(
@@ -1126,9 +1194,6 @@ fn static_prepared_register_exit_contract(
         static_prepared_terminal_branch_exit_contract(rom_region, block, instruction_address, execution_mode, op_count, instruction_width)
     {
         return exit_contract;
-    }
-    if !block.outgoing_edges().is_empty() {
-        return EffectGraphPreparedExitContract::none();
     }
     EffectGraphPreparedExitContract::static_fallthrough(static_prepared_entry_fallthrough_program_counter(instruction_address, execution_mode, op_count))
 }
@@ -3059,6 +3124,36 @@ mod tests {
         assert_eq!(exit_contract.terminal_instruction_address(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 4);
         assert_eq!(exit_contract.terminal_opcode_bits(), 0xE7FC);
         assert_eq!(exit_contract.taken_program_counter(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 4);
+    }
+
+    #[test]
+    fn startup_analysis_imports_static_prepared_register_prefix_before_terminal_call_as_fallthrough() {
+        let mut rom_bytes = vec![0u8; 6];
+        rom_bytes[0..2].copy_from_slice(&0x4669u16.to_le_bytes());
+        rom_bytes[2..4].copy_from_slice(&0x2244u16.to_le_bytes());
+        rom_bytes[4..6].copy_from_slice(&0xF000u16.to_le_bytes());
+
+        let analysis = build_runtime_gba_effect_graph_startup_analysis(&rom_bytes, Some(rom_bytes.len()));
+        let imports: Vec<_> = analysis
+            .static_prepared_register_entry_imports()
+            .iter()
+            .copied()
+            .filter(|entry_import| entry_import.execution_mode() == ArmExecutionMode::Thumb)
+            .collect();
+
+        assert_eq!(imports.len(), 2);
+        assert_eq!(imports[0].instruction_address(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS as u32);
+        assert_eq!(imports[0].execution_mode(), ArmExecutionMode::Thumb);
+        assert_eq!(imports[0].op_count(), 2);
+        let exit_contract = imports[0].exit_contract();
+        assert_eq!(exit_contract.kind(), EffectGraphPreparedExitKind::StaticFallthrough);
+        assert_eq!(exit_contract.fallthrough_program_counter(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 8);
+        assert_eq!(imports[1].instruction_address(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS as u32 + 2);
+        assert_eq!(imports[1].execution_mode(), ArmExecutionMode::Thumb);
+        assert_eq!(imports[1].op_count(), 1);
+        let suffix_exit_contract = imports[1].exit_contract();
+        assert_eq!(suffix_exit_contract.kind(), EffectGraphPreparedExitKind::StaticFallthrough);
+        assert_eq!(suffix_exit_contract.fallthrough_program_counter(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 8);
     }
 
     #[test]

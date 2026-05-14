@@ -1,0 +1,44 @@
+Session log: 2026-05-13 20:47:47
+
+Goal
+- Continue ARM/Thumb effect-block uplift toward executable chunks.
+- Follow the next Mario & Luigi prepared fallback after the DMA control poll work.
+
+Context
+- Continued from commit 26d61e2a.
+- Inspected thumb:081DA814 and thumb:081DA816 after they appeared near the top of prepared fallback PCs.
+
+Findings
+- The local Thumb stream is a register setup immediately before a BL/call sequence:
+  - 081DA814: mov r1, sp
+  - 081DA816: mov r2, #0x44
+  - 081DA818: BL prefix
+- The effect-graph audit did not publish a memory entry here because this is not a memory block.
+- Startup analysis also skipped the register prefix because the terminal call made the whole block non-optimizable, even though the prefix itself is safe to execute and stop before the call.
+
+Changes
+- Startup analysis now imports register-only prefixes before non-optimizable terminal control flow as static-fallthrough prepared entries.
+- Added suffix imports for those non-optimizable register blocks so alternate entries like thumb:081DA816 can execute too.
+- Kept the suffix publication scoped to non-optimizable register blocks with outgoing control-flow edges, avoiding a broad suffix explosion for ordinary branch-prefix blocks.
+- Added a regression for a Thumb call setup prefix that verifies both the full prefix and one-instruction suffix import as static-fallthrough entries.
+
+Smoke result
+- Command:
+  cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 3 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures
+- The later smoke ended on the solid-white low-power wait path after visible output; that path is already a known boot-smoke classification wrinkle.
+- The important counter movement held:
+  - thumb:081DA814 and thumb:081DA816 disappeared from the top prepared fallback PCs.
+  - New nearby fallbacks surfaced at thumb:081DA80A and thumb:081DA80C.
+  - prepared_fallbacks=512 in that run.
+  - prepared_fallback_classes=[direct_memory=430,register_payload=45,block_memory=37].
+  - prepared_instr_share=89.96%.
+
+Verification
+- cargo test -p runtime-gba-session startup_analysis_imports_static_prepared_register_prefix_before_terminal_call_as_fallthrough
+- cargo test -p runtime-gba-session runtime_gba_effect_graph_startup_analysis
+- cargo run --release -p app-headless -- gba-boot-smoke ... Mario & Luigi ... performance-counters
+- cargo test --workspace
+
+Next useful continuation
+- Inspect thumb:081DA80A/thumb:081DA80C in the same setup path.
+- Also keep thumb:081DA778 in view; remaining hits there appear tied to pending-DMA/runtime guards rather than the DMA control load-surface rejection.
