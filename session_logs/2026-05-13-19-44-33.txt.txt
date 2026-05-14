@@ -1,0 +1,38 @@
+Session: 2026-05-13 19:44:33
+
+Goal
+- Continue the prepared ARM7TDMI executable-block lane by keeping serial prepared span execution isolated from the giant foreground step loop.
+
+Context Read
+- Re-read README.md and docs/architecture/dependency-rules.md.
+- Read the two newest session logs:
+  - 2026-05-13-19-37-18: span member run contracts moved behind the lease API.
+  - 2026-05-13-19-34-03: prepared static execution-block span run contract introduced.
+- Re-read docs/architecture/plans/gba-performance-next-architecture-wins.md and docs/architecture/gba-effect-execution-architecture.md.
+
+Changes
+- Added `step/prepared_static_span_execution.rs`.
+- Moved the prepared static execution-block span helpers out of `step.rs`:
+  - span lookup from instruction source
+  - backend-kind derivation
+  - op-count derivation
+  - source entry extraction
+  - span run contract construction
+  - serial span execution
+- Kept the callable surface narrow through the `step` module so existing tests and foreground flow still enter the same prepared-owned span executor.
+- Removed the now-unused `GbaMachineArm7tdmiActiveBlockTailRunStep` import from `step.rs`.
+
+Why This Matters
+- The serial prepared span executor is now a named module rather than another block of logic inside the runtime boundary loop. This makes the next work on whole-span lease decisions, profitable-prefix retirement, and eventual serial/parallel backend choices easier to evolve without mixing it into old active-tail/runtime plumbing.
+- This is not a speed win by itself; it is a checkpoint that keeps the executable-block path from becoming stale step-loop code.
+
+Verification
+- cargo fmt --all
+- cargo test -p emulation-gba-machine prepared_static_span_run_executes_adjacent_single_op_entries_without_pc_relookup
+- cargo test -p emulation-gba-machine static_rom_run_page_slots_expose_conservative_prepared_execution_block_spans
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+
+Result
+- All verification passed.
+- Workspace was ready for commit and push after this log.
