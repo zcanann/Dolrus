@@ -1,0 +1,20 @@
+Continued the prepared execution-block span work from the active GBA performance architecture plan.
+
+Changes:
+- Renamed the parked contiguous handle descriptor into `GbaMachineArm7tdmiPreparedExecutionBlockSpan` and kept `GbaMachineArm7tdmiParallelBlockSpan` as the future parallel alias.
+- Added offset-to-handle resolution for span descriptors, preserving ZII dummy behavior for empty spans and out-of-range offsets.
+- Added a conservative static ROM page-slot span builder that only emits a span when adjacent page slots point at valid same-generation contiguous execution-block arena handles.
+- Added focused tests for dummy spans, offset resolution, capped spans, skipped-slot rejection, and conservative contiguous span construction.
+
+Architecture:
+- Advances the active serial prepared execution-block span target in `docs/architecture/plans/gba-performance-next-architecture-wins.md`.
+- Keeps contiguity as a descriptor/cache property rather than a correctness proof: the static table only reports spans from already-published prepared entries and stops at the first missing or non-contiguous handle.
+- Keeps the path ZII-friendly: dummy handles/counts collapse to an empty descriptor and invalid handles do not become prepared hits.
+
+Larger capability advanced:
+- GBA CPU performance / prepared ARM7TDMI execution. This is substrate for retiring multiple prepared execution blocks per foreground decision before later memcpy/SIMD/parallel backends.
+
+Verification:
+- cargo fmt --all
+- cargo test -p emulation-gba-machine static_rom_run_page_slots_expose_conservative_prepared_execution_block_spans
+- cargo test --workspace
