@@ -1,0 +1,24 @@
+Session: prepared audio replay trailing-cycle fix
+
+Context:
+- Continued immediately after commit 844ef4fb.
+- Mario boot smoke exposed an over-strict assertion in prepared audio MMIO replay servicing.
+
+What changed:
+- Prepared audio replay runtime service now permits trailing retired cycles after the replayed audio instruction.
+- Runtime ordering is preserved as quiet prefix cycles, timed audio MMIO replay, then trailing cycles through normal runtime stepping.
+- The service still rejects replay payloads whose audio instruction extends past the prepared run boundary.
+
+Tests:
+- cargo test -p emulation-gba-machine audio_halfword_store_with_replay
+- cargo test --workspace
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures
+
+Result:
+- Mario smoke returned to VisibleProgress: frames=161, unique=63, first_nonblank_ms=3175.
+- Prepared spans active: runs=187180, instr=1524171/max57, avg_instr_per_span=8.14.
+- Replay path now reports a real audio_mmio_replay_segment=1 occurrence in rejected-proof sources.
+
+Next likely work:
+- Remaining prepared fallbacks are now dominated by DMA-post-instruction stores and BIOS-region loads/stores rather than sound MMIO.
+- Inspect DMA store fences around offsets 0x0D4/0x0C4/0x0D0 and decide whether prepared direct-memory should carry post-instruction DMA service payloads more precisely.

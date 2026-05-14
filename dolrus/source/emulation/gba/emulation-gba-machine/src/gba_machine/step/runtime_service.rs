@@ -872,11 +872,12 @@ pub(super) fn service_prepared_run_audio_mmio_replay_runtime_boundaries(
         .preceding_cycle_count()
         .checked_add(audio_mmio_replay_step.instruction_cycle_count())
         .ok_or_else(|| DolrusError::new("gba machine prepared audio MMIO replay cycle count overflowed"))?;
-    if replay_instruction_end_cycle_count != active_cycle_count {
+    if replay_instruction_end_cycle_count > active_cycle_count {
         return Err(DolrusError::new(
-            "gba machine prepared audio MMIO replay must end at the prepared run runtime boundary",
+            "gba machine prepared audio MMIO replay exceeded the prepared run runtime boundary",
         ));
     }
+    let trailing_cycle_count = active_cycle_count - replay_instruction_end_cycle_count;
 
     if post_instruction_dma_service_summary
         .is_some_and(|post_instruction_dma_service_summary| !post_instruction_dma_service_summary.audio_mmio_timed_replay_safe())
@@ -923,6 +924,14 @@ pub(super) fn service_prepared_run_audio_mmio_replay_runtime_boundaries(
         runtime_boundary_accumulator,
         audio_mmio_replay_step.replay_plan(),
         audio_mmio_replay_step.instruction_cycle_count(),
+        step_collection,
+    )?;
+    service_runtime_step_cycles(
+        machine,
+        step_outcome,
+        arm7tdmi_step_summary,
+        runtime_boundary_accumulator,
+        trailing_cycle_count,
         step_collection,
     )
 }
