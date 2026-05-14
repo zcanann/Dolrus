@@ -1,0 +1,39 @@
+Session focus:
+- Continued the ARM/Thumb executable effect block uplift from the prepared static span work.
+- Followed the active performance architecture direction: fewer foreground one-block decisions, longer prepared execution spans, and ZII-compatible arena handle behavior.
+
+Changes made:
+- Added a combined static prepared import path for register and block-memory entries.
+- The source machine now builds register and block-memory payload imports, merges them into one PC/mode ordered recording stream, and records the resulting execution-block handles in fallthrough order.
+- Updated runtime startup and refinement publication to use the combined prepared import path instead of importing all register entries before all block-memory entries.
+- Kept existing register-only and block-memory-only import APIs working by routing through the combined payload importer with an empty counterpart slice.
+- Added a regression covering the shape that motivated this: a register prepared entry, a later register prepared entry, and a block-memory entry in the middle now import as one contiguous mixed prepared span.
+
+Why it matters:
+- Prepared static spans require adjacent execution block arena handles. Separate register-then-memory import phases can allocate later register entries before intervening memory entries, causing a valid fallthrough chain to appear non-contiguous to the span executor.
+- This preserves the current compact span descriptor design rather than weakening it with scattered-handle spans.
+
+Verification:
+- cargo fmt
+- cargo test -p emulation-gba-machine combined_prepared_import_keeps_mixed_fallthrough_entries_contiguous -- --nocapture
+- cargo check -p runtime-gba-session
+- cargo test -p emulation-gba-machine prepared_static_span -- --nocapture
+- cargo test -p emulation-gba-machine import_static_arm7tdmi_prepared -- --nocapture
+- cargo test --workspace
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures
+
+Smoke result:
+- VisibleProgress
+- frames=168 unique=63 first_nonblank_ms=3067
+- prepared_instr_share=69.93%
+- old_path_instr/frame=4055.98
+- direct_safe/frame=1828.66
+- residual_generic/frame=30.69
+- prepared_payload_bytes=4390 prepared_payload_runs=371
+- prepared_static_execution_block_spans runs=202782 instr=1584830/max59 blocks=205702/max6 avg_instr_per_span=7.81 avg_blocks_per_span=1.01
+- direct_safe_miss_io_offsets=[0x0D4=2]
+
+Notes for next loop:
+- The combined import path fixed a concrete layout invariant bug and is covered by a regression, but the Mario smoke did not materially increase avg_blocks_per_span.
+- That suggests the dominant runtime shape is still mostly long single prepared blocks, not adjacent prepared blocks blocked by mixed import fragmentation.
+- Next likely target: inspect analyzer segmentation/import generation around hot mixed direct-memory/register loop bodies and determine whether related effects are being emitted as one useful prepared entry, split into isolated entries, or suppressed by fallback feedback.

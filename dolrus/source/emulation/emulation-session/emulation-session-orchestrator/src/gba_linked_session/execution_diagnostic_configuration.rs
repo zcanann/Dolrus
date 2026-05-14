@@ -190,6 +190,23 @@ impl GbaLinkedSession {
         Ok(())
     }
 
+    pub fn import_static_arm7tdmi_prepared_entries_for_all_machines(
+        &mut self,
+        register_entry_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
+        block_memory_entry_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
+    ) -> Result<(), DolrusError> {
+        let Some((source_machine, target_machines)) = self.machines.split_first_mut() else {
+            return Ok(());
+        };
+        let register_payload_imports = source_machine.static_arm7tdmi_prepared_register_payload_imports(register_entry_imports);
+        let block_memory_payload_imports = source_machine.static_arm7tdmi_prepared_block_memory_payload_imports(block_memory_entry_imports);
+        source_machine.import_static_arm7tdmi_prepared_payload_entries(&register_payload_imports, &block_memory_payload_imports);
+        let artifact = source_machine.static_arm7tdmi_prepared_effect_block_table_artifact();
+        attach_static_arm7tdmi_prepared_effect_block_table_artifact_to_machines(target_machines, &artifact);
+
+        Ok(())
+    }
+
     pub fn import_static_arm7tdmi_prepared_block_memory_entries_for_all_machines(
         &mut self,
         entry_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
