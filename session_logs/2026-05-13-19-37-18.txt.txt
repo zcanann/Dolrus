@@ -1,0 +1,31 @@
+Session: 2026-05-13 19:37:18
+
+Goal
+- Continue tightening the serial prepared execution-block span path toward a runtime-window lease contract.
+
+Context
+- The previous checkpoint introduced `GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract`.
+- The executor still derived per-member leases and entry run contracts directly in `step.rs`.
+
+Changes
+- Added `GbaMachineArm7tdmiPreparedRuntimeWindowLease::with_cycle_budget`.
+  - Preserves executable-region generation and stop kind while rebudgeting the remaining cycle lease for a span member.
+- Added `GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract::block_run_contract`.
+  - The span contract now builds each prepared execution-block member run contract.
+  - Instruction address derivation, static-exit PC derivation, and remaining-lease rebudgeting are owned by the span contract.
+- Simplified the serial span executor loop so it consumes span contract member contracts instead of manually rebuilding lease/address/exit details.
+
+Why This Matters
+- This keeps runtime-window details attached to the prepared span contract instead of scattered through the foreground step loop.
+- It is a small enabling move toward the next target: one span-level runtime-window lease with whole-span or profitable-prefix retirement.
+
+Verification
+- cargo fmt --all
+- cargo test -p emulation-gba-machine static_runtime_window_lease_is_compact_budget_guard
+- cargo test -p emulation-gba-machine prepared_static_span_run_executes_adjacent_single_op_entries_without_pc_relookup
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+
+Result
+- All verification passed.
+- Workspace was ready for commit and push after this log.

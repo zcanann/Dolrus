@@ -59,6 +59,17 @@ impl GbaMachineArm7tdmiPreparedRuntimeWindowLease {
         self.cycle_budget != 0
     }
 
+    pub(crate) const fn with_cycle_budget(
+        self,
+        cycle_budget: u32,
+    ) -> Self {
+        Self {
+            cycle_budget,
+            executable_region_generation: self.executable_region_generation,
+            stop_kind: self.stop_kind,
+        }
+    }
+
     pub(crate) const fn allows_cycle_count(
         self,
         cycle_count: u32,
@@ -91,6 +102,11 @@ mod tests {
         assert!(lease.has_cycle_budget());
         assert!(lease.allows_cycle_count(17));
         assert!(!lease.allows_cycle_count(18));
+        assert_eq!(lease.with_cycle_budget(9).cycle_budget(), 9);
+        assert_eq!(
+            lease.with_cycle_budget(9).executable_region_generation(),
+            GBA_ARM7TDMI_STATIC_EXECUTABLE_REGION_GENERATION
+        );
     }
 
     #[test]

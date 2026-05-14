@@ -144,6 +144,28 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
             u32::from(op_count).saturating_add(2),
         )
     }
+
+    pub(super) fn block_run_contract(
+        self,
+        backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
+        execution_block_handle: ArenaHandle,
+        execution_block: GbaMachineArm7tdmiExecutionBlock,
+        block_offset: u16,
+        op_count: u16,
+        remaining_cycle_budget: u32,
+    ) -> Result<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract, DolrusError> {
+        Ok(GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract::new(
+            backend_kind,
+            execution_block_handle,
+            execution_block,
+            self.instruction_address_for_block_offset(block_offset)?,
+            self.execution_mode,
+            self.runtime_window_lease
+                .with_cycle_budget(remaining_cycle_budget),
+            op_count,
+            self.static_exit_program_counter_for_block_offset(block_offset, op_count)?,
+        ))
+    }
 }
 
 impl GbaMachineArm7tdmiPreparedStaticEntryContract {

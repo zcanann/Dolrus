@@ -29,9 +29,7 @@ use super::arm7tdmi_irq_delivery::{
 use super::arm7tdmi_performance_handler_kind::performance_handler_kind;
 use super::arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedExecutionBackendKind;
 use super::arm7tdmi_prepared_runtime_window_lease::{GbaMachineArm7tdmiPreparedRuntimeWindowLease, GbaMachineArm7tdmiPreparedRuntimeWindowLeaseStopKind};
-use super::arm7tdmi_prepared_static_entry_contract::{
-    GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract, GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
-};
+use super::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract;
 use super::arm7tdmi_standard_execution_source::GbaMachineArm7tdmiStandardExecutionSource;
 use super::audio_dma_request::request_audio_dma_refills as request_special_audio_dma_refills;
 use super::audio_mmio_replay::{
@@ -606,23 +604,15 @@ fn execute_prepared_static_execution_block_span_run(
         if remaining_cycle_budget == 0 {
             break;
         }
-        let instruction_address = span_run_contract.instruction_address_for_block_offset(handle_offset)?;
-        let static_exit_program_counter = span_run_contract.static_exit_program_counter_for_block_offset(handle_offset, op_count)?;
-        let block_runtime_window_lease = GbaMachineArm7tdmiPreparedRuntimeWindowLease::new(
-            remaining_cycle_budget,
-            runtime_window_lease.executable_region_generation(),
-            runtime_window_lease.stop_kind(),
-        );
-        let run_contract = GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract::new(
+        let run_contract = span_run_contract.block_run_contract(
             prepared_static_execution_block_backend_kind(execution_block),
             execution_block_handle,
             execution_block,
-            instruction_address,
-            execution_mode,
-            block_runtime_window_lease,
+            handle_offset,
             op_count,
-            static_exit_program_counter,
-        );
+            remaining_cycle_budget,
+        )?;
+        let instruction_address = run_contract.entry_contract().instruction_address();
         let Some(prepared_run_step) = machine.execute_prepared_static_execution_block_entry_run(run_contract)? else {
             if total_executed_instruction_count == 0 {
                 return Ok(None);
