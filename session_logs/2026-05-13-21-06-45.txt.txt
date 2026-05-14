@@ -1,0 +1,47 @@
+Session log: 2026-05-13 21:06:45
+
+Goal
+- Continue the ARM/Thumb prepared-effect uplift loop after commit c08e6b1d.
+- Keep pushing analyzed ARM/Thumb code toward executable blocks, especially memcpy-like chunks.
+
+Context
+- Read README.md and docs/architecture/dependency-rules.md.
+- Read recent logs:
+  - session_logs/2026-05-13-20-56-27.txt.txt
+  - session_logs/2026-05-13-20-51-52.txt.txt
+
+Findings
+- The stable top Mario & Luigi fallback at thumb:081DA778 is still tied to pending-DMA/runtime fences, so I left it guarded.
+- The next non-DMA cluster was thumb:080187C0.
+- The ROM stream there is a repeated Thumb copy body:
+  - ldmia r0!, {r2}
+  - stmia r1!, {r2}
+- Startup analysis already had a special block-memory copy-pair importer, but it capped copy-pair runs at 16 pairs.
+- The hot body at thumb:080187C0 has 17 pairs, so the special copy import was truncated and a less useful generic entry could still win or fall back.
+
+Changes
+- Raised the Thumb single-register block-copy pair cap to the existing prepared op-count capacity (`GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT / 2`).
+- Added a startup-analysis regression for a 17-pair `C804/C104` copy body that imports as one block-memory copy entry:
+  - op_count=34
+  - layout copy(r0 -> r1 through r2, word width, 17 transfers)
+
+Smoke result
+- Command:
+  cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures
+- Visible progress: 162 frames, 63 unique, first nonblank at 3017ms.
+- Prepared copy payload increased from the pre-change smoke's `copy:46/23` to `copy:116/58`, confirming the longer copy body is now being raised and executed as memcpy-like prepared work.
+- Remaining top prepared fallback PC is still thumb:081DA778=26.
+- thumb:080187C0 dropped from 5 in the pre-change smoke to 2 in this run; the remaining hits appear to be runtime guard/budget cases rather than the old import cap.
+- prepared_instr_share=68.70%.
+
+Verification
+- cargo test -p runtime-gba-session startup_analysis_imports_long_thumb_single_register_block_copy_pairs
+- cargo test -p runtime-gba-session runtime_gba_effect_graph_startup_analysis
+- cargo test -p emulation-gba-machine prepared_block_memory_entry_executes_thumb_single_register_block_copy_pairs
+- cargo run --release -p app-headless -- gba-boot-smoke ... Mario & Luigi ... performance-counters
+- cargo test --workspace
+
+Next useful continuation
+- Keep thumb:081DA778 classified as a DMA/runtime fence until a scheduler-safe service-boundary improvement is clear.
+- The next useful non-DMA targets from the latest smoke are low-count fallbacks around thumb:080181B4 and thumb:08017A10/08017A22/08017A24.
+- Inspect whether those are block-copy/runtime-guard leftovers, stale generic direct-memory imports, or missing small direct-memory/register prefixes.

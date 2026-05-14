@@ -28,7 +28,7 @@ const GBA_EFFECT_GRAPH_SUMMARY_RANGE_TARGET_BLOCKS: usize = 1024;
 const GBA_EFFECT_GRAPH_IMPORT_RANGE_TARGET_BLOCKS: usize = 1024;
 const GBA_EFFECT_GRAPH_PARALLEL_MIN_RANGES: usize = 2;
 const GBA_EFFECT_GRAPH_THUMB_COPY_PAIR_MIN_PAIR_COUNT: usize = 4;
-const GBA_EFFECT_GRAPH_THUMB_COPY_PAIR_MAX_PAIR_COUNT: usize = 16;
+const GBA_EFFECT_GRAPH_THUMB_COPY_PAIR_MAX_PAIR_COUNT: usize = GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT / 2;
 const THUMB_BLOCK_TRANSFER_OPCODE_MASK: u16 = 0xF800;
 const THUMB_LOAD_MULTIPLE_OPCODE_BITS: u16 = 0xC800;
 const THUMB_STORE_MULTIPLE_OPCODE_BITS: u16 = 0xC000;
@@ -3367,6 +3367,36 @@ mod tests {
         assert_eq!(import.exit_contract().terminal_opcode_bits(), 0xD8F4);
         assert_eq!(import.exit_contract().fallthrough_program_counter(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 24);
         assert_eq!(import.exit_contract().taken_program_counter(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 4);
+    }
+
+    #[test]
+    fn startup_analysis_imports_long_thumb_single_register_block_copy_pairs() {
+        let pair_count = 17usize;
+        let mut rom_bytes = vec![0u8; pair_count * 4 + 2];
+        for pair_index in 0..pair_count {
+            let byte_offset = pair_index * 4;
+            rom_bytes[byte_offset..byte_offset + 2].copy_from_slice(&0xC804u16.to_le_bytes());
+            rom_bytes[byte_offset + 2..byte_offset + 4].copy_from_slice(&0xC104u16.to_le_bytes());
+        }
+
+        let analysis = build_runtime_gba_effect_graph_startup_analysis(&rom_bytes, Some(rom_bytes.len()));
+        let import = analysis
+            .static_prepared_block_memory_entry_imports()
+            .iter()
+            .find(|entry_import| {
+                entry_import.instruction_address() == GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS as u32
+                    && entry_import.execution_mode() == ArmExecutionMode::Thumb
+                    && entry_import.kind() == EffectGraphPreparedMemoryEntryKind::BlockMemory
+            })
+            .copied()
+            .expect("expected long Thumb copy-pair prepared block-memory entry");
+
+        assert_eq!(import.op_count(), 34);
+        assert_eq!(
+            import.memory_effect_layout(),
+            EffectGraphMemoryEffectLayout::copy(0, 1, 2, 4, pair_count as u32, 0, 0)
+        );
+        assert_eq!(import.exit_contract().fallthrough_program_counter(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 72);
     }
 
     #[test]
