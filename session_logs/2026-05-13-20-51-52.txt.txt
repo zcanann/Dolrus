@@ -1,0 +1,41 @@
+Session log: 2026-05-13 20:51:52
+
+Goal
+- Continue the ARM/Thumb effect-block uplift loop after call-prefix register imports.
+- Follow the newly exposed Mario & Luigi fallbacks at thumb:081DA80A and thumb:081DA80C.
+
+Context
+- Continued from commit 7c82bc55.
+- Re-audited thumb:081DA80A and thumb:081DA80C and dumped the nearby ROM stream.
+
+Findings
+- thumb:081DA80A/thumb:081DA80C are register tail entries inside a mixed memory/register block that ends at a BL prefix.
+- The backend can execute the specific register setup payload:
+  - mov r0, sp
+  - mov r1, r4
+- The remaining miss was publication: register-tail imports after memory effects were still limited to straight-line optimizable blocks, so mixed blocks ending in calls did not publish their safe register tails.
+
+Changes
+- Startup analysis now publishes register tails after the last memory effect for generic memory blocks that end in terminal control flow, even when the terminal call makes the full block non-optimizable.
+- The prepared entry still stops before the terminal call via static fallthrough; it does not try to execute BL inside the block.
+- Added a startup-analysis regression for memory-read + register-tail + terminal-call publication.
+- Added a machine regression proving the exact Thumb call-setup register payload executes as a static-fallthrough prepared register block.
+
+Smoke result
+- Command:
+  cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 3 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures
+- thumb:081DA80A and thumb:081DA80C disappeared from the top prepared fallback PCs.
+- prepared_fallbacks dropped to 115 in this short run.
+- prepared_fallback_classes=[direct_memory=108,register_payload=7].
+- prepared_fallback_pcs were led by thumb:081DA778=8, followed by isolated low-count entries.
+- prepared_instr_share=91.26%.
+
+Verification
+- cargo test -p runtime-gba-session startup_analysis_imports_register_tails_after_memory_before_terminal_call
+- cargo test -p emulation-gba-machine prepared_register_payload_executes_thumb_call_setup_prefix_static_fallthrough
+- cargo run --release -p app-headless -- gba-boot-smoke ... Mario & Luigi ... performance-counters
+- cargo test --workspace
+
+Next useful continuation
+- The dominant remaining prepared fallback is back to thumb:081DA778 and appears tied to pending DMA/runtime fences.
+- Other remaining low-count PCs include thumb:081DA84E and a handful around 08017A0A-08017A24.
