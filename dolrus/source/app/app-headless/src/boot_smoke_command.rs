@@ -320,6 +320,11 @@ pub struct BootSmokeRuntimeDiagnostics {
     arm7tdmi_prepared_effect_block_entry_execution_instruction_bucket_counts: Vec<BootSmokeNamedCounter>,
     arm7tdmi_prepared_effect_block_entry_execution_class_counts: Vec<BootSmokeNamedCounter>,
     arm7tdmi_prepared_effect_block_entry_execution_class_instruction_counts: Vec<BootSmokeNamedCounter>,
+    arm7tdmi_prepared_static_execution_block_span_run_count: u64,
+    arm7tdmi_prepared_static_execution_block_span_instruction_count: u64,
+    arm7tdmi_prepared_static_execution_block_span_max_instruction_count: u64,
+    arm7tdmi_prepared_static_execution_block_span_block_count: u64,
+    arm7tdmi_prepared_static_execution_block_span_max_block_count: u64,
     arm7tdmi_prepared_effect_block_payload_execution_count: u64,
     arm7tdmi_prepared_effect_block_payload_transfer_byte_count: u64,
     arm7tdmi_prepared_effect_block_payload_max_transfer_byte_count: u64,
@@ -876,6 +881,13 @@ impl BootSmokeRuntimeDiagnostics {
                 &GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ENTRY_CLASS_LABELS,
                 arm7tdmi_performance_counters.prepared_effect_block_entry_execution_class_instruction_counts(),
             ),
+            arm7tdmi_prepared_static_execution_block_span_run_count: arm7tdmi_performance_counters.prepared_static_execution_block_span_run_count(),
+            arm7tdmi_prepared_static_execution_block_span_instruction_count: arm7tdmi_performance_counters
+                .prepared_static_execution_block_span_instruction_count(),
+            arm7tdmi_prepared_static_execution_block_span_max_instruction_count: arm7tdmi_performance_counters
+                .prepared_static_execution_block_span_max_instruction_count(),
+            arm7tdmi_prepared_static_execution_block_span_block_count: arm7tdmi_performance_counters.prepared_static_execution_block_span_block_count(),
+            arm7tdmi_prepared_static_execution_block_span_max_block_count: arm7tdmi_performance_counters.prepared_static_execution_block_span_max_block_count(),
             arm7tdmi_prepared_effect_block_payload_execution_count: arm7tdmi_performance_counters.prepared_effect_block_payload_execution_count(),
             arm7tdmi_prepared_effect_block_payload_transfer_byte_count: arm7tdmi_performance_counters.prepared_effect_block_payload_transfer_byte_count(),
             arm7tdmi_prepared_effect_block_payload_max_transfer_byte_count: arm7tdmi_performance_counters
@@ -2426,6 +2438,22 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             top_named_counter_summary(&runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_execution_class_instruction_counts, 8,),
         );
         println!(
+            "  perf: prepared_static_execution_block_spans runs={} instr={}/max{} blocks={}/max{} avg_instr_per_span={} avg_blocks_per_span={}",
+            runtime_diagnostics.arm7tdmi_prepared_static_execution_block_span_run_count,
+            runtime_diagnostics.arm7tdmi_prepared_static_execution_block_span_instruction_count,
+            runtime_diagnostics.arm7tdmi_prepared_static_execution_block_span_max_instruction_count,
+            runtime_diagnostics.arm7tdmi_prepared_static_execution_block_span_block_count,
+            runtime_diagnostics.arm7tdmi_prepared_static_execution_block_span_max_block_count,
+            format_decimal_ratio(
+                runtime_diagnostics.arm7tdmi_prepared_static_execution_block_span_instruction_count,
+                runtime_diagnostics.arm7tdmi_prepared_static_execution_block_span_run_count,
+            ),
+            format_decimal_ratio(
+                runtime_diagnostics.arm7tdmi_prepared_static_execution_block_span_block_count,
+                runtime_diagnostics.arm7tdmi_prepared_static_execution_block_span_run_count,
+            ),
+        );
+        println!(
             "  perf: runtime exact={} failed_eventless={} hw_chunks={} eventless={} reasons=[{}] spans=[{}] stepper serial_batches={} parallel_batches={} serial_machines={} parallel_machines={} worker_dispatches={} timing_ns=serial:{},parallel_batch:{},dispatch:{},coordinator:{},wait:{},workers:{}",
             runtime_diagnostics.runtime_boundary_exact_cycle_count,
             runtime_diagnostics.runtime_boundary_failed_eventless_advance_count,
@@ -2785,6 +2813,22 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             top_named_counter_summary(&runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_execution_instruction_bucket_counts, 6,),
             top_named_counter_summary(&runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_execution_class_counts, 8,),
             top_named_counter_summary(&runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_execution_class_instruction_counts, 8,),
+        );
+        println!(
+            "  perf: prepared_span_compression runs={} instr={}/max{} blocks={}/max{} avg_instr_per_span={} avg_blocks_per_span={}",
+            runtime_diagnostics.arm7tdmi_prepared_static_execution_block_span_run_count,
+            runtime_diagnostics.arm7tdmi_prepared_static_execution_block_span_instruction_count,
+            runtime_diagnostics.arm7tdmi_prepared_static_execution_block_span_max_instruction_count,
+            runtime_diagnostics.arm7tdmi_prepared_static_execution_block_span_block_count,
+            runtime_diagnostics.arm7tdmi_prepared_static_execution_block_span_max_block_count,
+            format_decimal_ratio(
+                runtime_diagnostics.arm7tdmi_prepared_static_execution_block_span_instruction_count,
+                runtime_diagnostics.arm7tdmi_prepared_static_execution_block_span_run_count,
+            ),
+            format_decimal_ratio(
+                runtime_diagnostics.arm7tdmi_prepared_static_execution_block_span_block_count,
+                runtime_diagnostics.arm7tdmi_prepared_static_execution_block_span_run_count,
+            ),
         );
         println!(
             "  perf: all_machine_cache decode={}/{} rom_decode={}/{} shared_rom_decode_pages=hit:{},publish:{} block={}/{} rom_block={}/{} block_compile={}/{}/{} rom_block_compile={}/{}/{}",

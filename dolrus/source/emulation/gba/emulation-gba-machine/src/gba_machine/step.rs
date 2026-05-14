@@ -563,6 +563,7 @@ fn execute_prepared_static_execution_block_span_run(
     let instruction_width = execution_mode.instruction_width_bytes();
     let mut total_cycle_count = 0_u32;
     let mut total_executed_instruction_count = 0_u32;
+    let mut executed_block_count = 0_u16;
     for handle_offset in 0..span.count() {
         let execution_block_handle = span.handle_at_offset(handle_offset);
         if execution_block_handle.is_dummy() {
@@ -624,12 +625,19 @@ fn execute_prepared_static_execution_block_span_run(
         total_executed_instruction_count = total_executed_instruction_count
             .checked_add(prepared_run_step.executed_instruction_count())
             .ok_or_else(|| DolrusError::new("gba machine prepared static execution block span instruction count overflowed"))?;
+        executed_block_count = executed_block_count
+            .checked_add(1)
+            .ok_or_else(|| DolrusError::new("gba machine prepared static execution block span block count overflowed"))?;
         machine.record_prepared_static_entry_runtime_success_for_execution_address(instruction_address, execution_mode, run_cycle_count);
     }
 
     if total_executed_instruction_count == 0 {
         return Ok(None);
     }
+
+    machine
+        .arm7tdmi_performance_counters
+        .record_prepared_static_execution_block_span_run(executed_block_count, total_executed_instruction_count);
 
     Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new(
         total_cycle_count,

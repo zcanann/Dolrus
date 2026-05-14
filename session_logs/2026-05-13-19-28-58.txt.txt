@@ -1,0 +1,41 @@
+Session: 2026-05-13 19:28:58
+
+Goal
+- Continue moving ARM7TDMI execution toward analyzed, prepared executable effect blocks that can later become memcpy/SIMD/parallel chunks, while keeping ZII/generational arena conventions intact.
+
+Context Read
+- Re-read README.md and docs/architecture/dependency-rules.md per runbook.
+- Reviewed the two newest session logs:
+  - 2026-05-13-19-21-38: serial prepared execution-block span runner was added to the foreground path.
+  - 2026-05-13-18-59-01: prepared span construction was hardened around straight-line exit contracts.
+- Reviewed docs/architecture/plans/gba-performance-next-architecture-wins.md. The active lane called out making the new Serial PreparedExecutionBlockSpan path measurable before the next deletion/demotion pass.
+
+Changes
+- Added first-class ARM7TDMI performance counters for prepared static execution-block span runs:
+  - run count
+  - total instruction count
+  - max instructions per span
+  - total executed block count
+  - max blocks per span
+- Taught execute_prepared_static_execution_block_span_run to count successfully executed span members and record one span-owned run after the span returns useful work.
+- Extended the prepared static span regression to assert the span counters for four adjacent single-op Thumb entries, proving the span executor reports one run over four prepared blocks while still avoiding repeated PC-keyed lookup.
+- Exposed the new span counters through headless boot smoke runtime diagnostics and added concise perf lines:
+  - prepared_static_execution_block_spans
+  - prepared_span_compression
+- Added a performance counter reset regression proving the new counters preserve the enabled flag and reset to zero.
+
+Why This Matters
+- The previous checkpoint moved execution into a serial prepared span runner. This checkpoint makes that path observable separately from the individual prepared-entry backend counters, so future runs can see whether execution is actually being owned by prepared spans and whether multi-block spans are common enough to justify further demotion of older foreground paths.
+
+Verification
+- cargo fmt --all
+- cargo test -p emulation-gba-machine prepared_static_span_run_executes_adjacent_single_op_entries_without_pc_relookup
+- cargo test -p emulation-gba-machine prepared_static_execution_block_span_counters_reset_while_preserving_enabled_flag
+- cargo test -p app-headless performance_relevance_kpis_call_out_noise_payload
+- cargo test -p emulation-gba-machine
+- cargo test -p app-headless
+- cargo test --workspace
+
+Result
+- All verification passed.
+- Workspace was ready for commit and push after this log.

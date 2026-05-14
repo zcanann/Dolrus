@@ -1398,6 +1398,11 @@ pub struct GbaMachineArm7tdmiPerformanceCounters {
     prepared_effect_block_entry_execution_instruction_bucket_counts: [u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_RUN_LENGTH_BUCKET_COUNT],
     prepared_effect_block_entry_execution_class_counts: [u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ENTRY_CLASS_COUNT],
     prepared_effect_block_entry_execution_class_instruction_counts: [u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ENTRY_CLASS_COUNT],
+    prepared_static_execution_block_span_run_count: u64,
+    prepared_static_execution_block_span_instruction_count: u64,
+    prepared_static_execution_block_span_max_instruction_count: u64,
+    prepared_static_execution_block_span_block_count: u64,
+    prepared_static_execution_block_span_max_block_count: u64,
     prepared_effect_block_payload_execution_count: u64,
     prepared_effect_block_payload_transfer_byte_count: u64,
     prepared_effect_block_payload_max_transfer_byte_count: u64,
@@ -1635,6 +1640,26 @@ impl GbaMachineArm7tdmiPerformanceCounters {
 
     pub const fn prepared_effect_block_entry_execution_class_instruction_counts(&self) -> &[u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ENTRY_CLASS_COUNT] {
         &self.prepared_effect_block_entry_execution_class_instruction_counts
+    }
+
+    pub const fn prepared_static_execution_block_span_run_count(self) -> u64 {
+        self.prepared_static_execution_block_span_run_count
+    }
+
+    pub const fn prepared_static_execution_block_span_instruction_count(self) -> u64 {
+        self.prepared_static_execution_block_span_instruction_count
+    }
+
+    pub const fn prepared_static_execution_block_span_max_instruction_count(self) -> u64 {
+        self.prepared_static_execution_block_span_max_instruction_count
+    }
+
+    pub const fn prepared_static_execution_block_span_block_count(self) -> u64 {
+        self.prepared_static_execution_block_span_block_count
+    }
+
+    pub const fn prepared_static_execution_block_span_max_block_count(self) -> u64 {
+        self.prepared_static_execution_block_span_max_block_count
     }
 
     pub const fn prepared_effect_block_payload_execution_count(self) -> u64 {
@@ -2554,6 +2579,33 @@ impl GbaMachineArm7tdmiPerformanceCounters {
                 self.prepared_effect_block_entry_execution_class_counts[entry_class].saturating_add(1);
             self.prepared_effect_block_entry_execution_class_instruction_counts[entry_class] =
                 self.prepared_effect_block_entry_execution_class_instruction_counts[entry_class].saturating_add(instruction_count);
+        }
+    }
+
+    #[inline]
+    pub(crate) fn record_prepared_static_execution_block_span_run(
+        &mut self,
+        block_count: u16,
+        instruction_count: u32,
+    ) {
+        if self.enabled && block_count != 0 && instruction_count != 0 {
+            let block_count = u64::from(block_count);
+            let instruction_count = u64::from(instruction_count);
+            self.prepared_static_execution_block_span_run_count = self
+                .prepared_static_execution_block_span_run_count
+                .saturating_add(1);
+            self.prepared_static_execution_block_span_instruction_count = self
+                .prepared_static_execution_block_span_instruction_count
+                .saturating_add(instruction_count);
+            self.prepared_static_execution_block_span_max_instruction_count = self
+                .prepared_static_execution_block_span_max_instruction_count
+                .max(instruction_count);
+            self.prepared_static_execution_block_span_block_count = self
+                .prepared_static_execution_block_span_block_count
+                .saturating_add(block_count);
+            self.prepared_static_execution_block_span_max_block_count = self
+                .prepared_static_execution_block_span_max_block_count
+                .max(block_count);
         }
     }
 
@@ -3880,6 +3932,30 @@ mod tests {
             counters.prepared_effect_block_entry_execution_class_instruction_counts()[GbaMachineArm7tdmiPreparedEffectBlockEntryClass::BulkCopy.index()],
             2
         );
+    }
+
+    #[test]
+    fn prepared_static_execution_block_span_counters_reset_while_preserving_enabled_flag() {
+        let mut counters = GbaMachineArm7tdmiPerformanceCounters::default();
+        counters.set_enabled(true);
+
+        counters.record_prepared_static_execution_block_span_run(4, 7);
+        counters.record_prepared_static_execution_block_span_run(2, 3);
+
+        assert_eq!(counters.prepared_static_execution_block_span_run_count(), 2);
+        assert_eq!(counters.prepared_static_execution_block_span_instruction_count(), 10);
+        assert_eq!(counters.prepared_static_execution_block_span_max_instruction_count(), 7);
+        assert_eq!(counters.prepared_static_execution_block_span_block_count(), 6);
+        assert_eq!(counters.prepared_static_execution_block_span_max_block_count(), 4);
+
+        counters.reset_counts();
+
+        assert!(counters.enabled());
+        assert_eq!(counters.prepared_static_execution_block_span_run_count(), 0);
+        assert_eq!(counters.prepared_static_execution_block_span_instruction_count(), 0);
+        assert_eq!(counters.prepared_static_execution_block_span_max_instruction_count(), 0);
+        assert_eq!(counters.prepared_static_execution_block_span_block_count(), 0);
+        assert_eq!(counters.prepared_static_execution_block_span_max_block_count(), 0);
     }
 
     #[test]

@@ -3964,6 +3964,11 @@ fn prepared_static_span_run_executes_adjacent_single_op_entries_without_pc_reloo
     assert_eq!(counters.prepared_effect_block_entry_hit_count(), 1);
     assert_eq!(counters.prepared_effect_block_entry_execution_count(), 4);
     assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 4);
+    assert_eq!(counters.prepared_static_execution_block_span_run_count(), 1);
+    assert_eq!(counters.prepared_static_execution_block_span_instruction_count(), 4);
+    assert_eq!(counters.prepared_static_execution_block_span_max_instruction_count(), 4);
+    assert_eq!(counters.prepared_static_execution_block_span_block_count(), 4);
+    assert_eq!(counters.prepared_static_execution_block_span_max_block_count(), 4);
     assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
 }
 
