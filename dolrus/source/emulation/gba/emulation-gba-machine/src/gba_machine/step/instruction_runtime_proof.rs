@@ -439,6 +439,9 @@ pub(super) fn instruction_source_can_carry_runtime_quiet_window_with_safe_io_sto
         let Some(stored_value) = thumb_load_store_runtime_stored_value(machine, decoded_instruction.raw_opcode_bits as u16)? else {
             return Ok(false);
         };
+        if dma_word_setup_store_can_carry_runtime_quiet_window(machine, aligned_store_address, stored_value)? {
+            return Ok(true);
+        }
         return dma_word_count_control_store_can_carry_runtime_quiet_window(machine, aligned_store_address, stored_value);
     }
     if access_width == Arm7tdmiMemoryAccessWidth::Byte {
@@ -462,6 +465,9 @@ pub(super) fn instruction_source_can_carry_runtime_quiet_window_with_safe_io_sto
     };
     let stored_halfword = stored_value as u16;
     if interrupt_control_halfword_store_leaves_no_serviceable_pending_irq(machine, aligned_store_address, stored_halfword)? {
+        return Ok(true);
+    }
+    if dma_halfword_setup_store_can_carry_runtime_quiet_window(machine, aligned_store_address, stored_halfword)? {
         return Ok(true);
     }
 
@@ -540,6 +546,49 @@ pub(super) fn dma_word_count_control_store_can_carry_runtime_quiet_window(
 
     let stored_control = GbaDmaControl::new((stored_value >> 16) as u16).masked_for_channel(channel_id);
     Ok(!stored_control.enabled() || stored_control.timing() == GbaDmaTransferTiming::Immediate)
+}
+
+fn dma_halfword_setup_store_can_carry_runtime_quiet_window(
+    machine: &GbaMachine,
+    store_address: u32,
+    stored_value: u16,
+) -> Result<bool, DolrusError> {
+    let Some(register_offset) = store_address
+        .checked_sub(GBA_IO_START_ADDRESS)
+        .and_then(|local_address| u16::try_from(local_address).ok())
+    else {
+        return Ok(false);
+    };
+    let Some((_, register_kind)) = dma_halfword_register_kind(register_offset) else {
+        return Ok(false);
+    };
+    if register_kind == DmaHalfwordRegisterKind::Control {
+        return Ok(false);
+    }
+
+    machine.dma_halfword_store_can_execute_in_active_tail(store_address, stored_value)
+}
+
+fn dma_word_setup_store_can_carry_runtime_quiet_window(
+    machine: &GbaMachine,
+    store_address: u32,
+    stored_value: u32,
+) -> Result<bool, DolrusError> {
+    let Some(register_offset) = store_address
+        .checked_sub(GBA_IO_START_ADDRESS)
+        .and_then(|local_address| u16::try_from(local_address).ok())
+    else {
+        return Ok(false);
+    };
+    if !GbaDmaChannelId::ALL.iter().copied().any(|channel_id| {
+        let (source_low_offset, _) = channel_id.source_register_offsets();
+        let (destination_low_offset, _) = channel_id.destination_register_offsets();
+        register_offset == source_low_offset || register_offset == destination_low_offset
+    }) {
+        return Ok(false);
+    }
+
+    machine.dma_word_store_can_execute_in_active_tail(store_address, stored_value)
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

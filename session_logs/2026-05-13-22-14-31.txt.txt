@@ -1,0 +1,28 @@
+Session checkpoint: DMA setup store runtime proof
+
+Goal
+- Continue shrinking generic/direct-safe fallback around executable ARM7TDMI chunks after timer stores and timer-control loads cleared.
+- Chase the newly exposed Mario & Luigi DMA store miss at IO offset `0x0D4` (`DMA3SAD_LO`).
+
+Changes
+- Extended Thumb safe-IO runtime proof to allow DMA setup stores when the existing active-tail DMA safety predicate says they can execute.
+- Kept this limited to DMA setup halfword stores and DMA source/destination word stores.
+- Left DMA delayed/event control stores on their prior guarded path.
+- Pending-DMA cases still stay generic.
+- Updated regressions so DMA setup halfword/word stores carry runtime proofs with a DMA setup fence instead of being treated as unconditionally generic.
+
+Verification
+- `cargo test -p emulation-gba-machine dma_setup -- --nocapture`
+- `cargo test -p emulation-gba-machine thumb_dma -- --nocapture`
+- `cargo test --workspace`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures`
+
+Smoke notes
+- Mario smoke: `VisibleProgress`, frames=168, unique=64, first_nonblank_ms=3056.
+- The prior DMA `0x0D4` direct-safe store bucket is gone: `direct_safe_miss_io_offsets_store=[none]`.
+- Remaining direct-safe IO miss bucket is sound load `0x080=3`.
+- Prepared spans remain active: runs=202145, instr=1583070/max59, avg_instr_per_span=7.83.
+
+Next likely work
+- Inspect sound offset `0x080` reads. Do not expose audio reads as direct-safe unless the audio controller readback semantics are explicitly side-effect-free and compatible with the runtime-window contract.
+- If audio reads are not safe, switch to a prepared/audio replay or runtime-boundary representation instead of broadening the direct-safe IO surface.

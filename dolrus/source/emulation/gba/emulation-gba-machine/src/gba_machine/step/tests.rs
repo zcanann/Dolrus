@@ -12,10 +12,10 @@ use emulation_gba_cartridge::GbaCartridgeHeader;
 use emulation_gba_dma::GbaDmaChannelId;
 use emulation_gba_interrupts::{GbaInterruptKind, request_interrupt};
 use emulation_gba_io::{
-    GBA_IO_REGISTER_DMA1CNT_HI_OFFSET, GBA_IO_REGISTER_DMA3CNT_HI_OFFSET, GBA_IO_REGISTER_DMA3CNT_LO_OFFSET, GBA_IO_REGISTER_DMA3DAD_LO_OFFSET,
-    GBA_IO_REGISTER_DMA3SAD_LO_OFFSET, GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IME_OFFSET, GBA_IO_REGISTER_KEYINPUT_OFFSET,
-    GBA_IO_REGISTER_SOUND1CNT_HI_OFFSET, GBA_IO_REGISTER_SOUND1CNT_X_OFFSET, GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET, GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET,
-    GBA_IO_REGISTER_SOUNDCNT_X_OFFSET, GBA_IO_REGISTER_TM0CNT_HI_OFFSET, GBA_IO_REGISTER_TM0CNT_LO_OFFSET, GBA_IO_REGISTER_WAITCNT_OFFSET,
+    GBA_IO_REGISTER_DMA1CNT_HI_OFFSET, GBA_IO_REGISTER_DMA3CNT_HI_OFFSET, GBA_IO_REGISTER_DMA3CNT_LO_OFFSET, GBA_IO_REGISTER_DMA3SAD_LO_OFFSET,
+    GBA_IO_REGISTER_IE_OFFSET, GBA_IO_REGISTER_IME_OFFSET, GBA_IO_REGISTER_KEYINPUT_OFFSET, GBA_IO_REGISTER_SOUND1CNT_HI_OFFSET,
+    GBA_IO_REGISTER_SOUND1CNT_X_OFFSET, GBA_IO_REGISTER_SOUNDCNT_HI_OFFSET, GBA_IO_REGISTER_SOUNDCNT_LO_OFFSET, GBA_IO_REGISTER_SOUNDCNT_X_OFFSET,
+    GBA_IO_REGISTER_TM0CNT_HI_OFFSET, GBA_IO_REGISTER_TM0CNT_LO_OFFSET, GBA_IO_REGISTER_WAITCNT_OFFSET,
 };
 use emulation_gba_serial::{GbaSerialStepOutcome, GbaSerialTransferRequest};
 use emulation_gba_timers::GbaTimerId;
@@ -5332,7 +5332,7 @@ fn thumb_interrupt_store_sources_stay_generic_when_they_enable_a_pending_irq() {
 }
 
 #[test]
-fn thumb_dma_setup_store_sources_stay_generic_until_register_event_fences_are_proven() {
+fn thumb_dma_setup_halfword_store_sources_can_carry_runtime_proofs_with_dma_setup_fence() {
     let mut machine = GbaMachine::new().unwrap();
     let instruction_address = 0x0200_1000;
     let dma3_source_address = GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_DMA3SAD_LO_OFFSET);
@@ -5351,7 +5351,9 @@ fn thumb_dma_setup_store_sources_stay_generic_until_register_event_fences_are_pr
         .unwrap();
     let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::Standard;
 
-    assert!(!instruction_source_can_carry_runtime_quiet_window_with_safe_io_store(&machine, instruction_source, cached_decoded_instruction).unwrap());
+    assert!(instruction_source_can_carry_runtime_quiet_window_with_safe_io_store(&machine, instruction_source, cached_decoded_instruction).unwrap());
+    assert!(!instruction_source_is_runtime_prebatchable(instruction_source, cached_decoded_instruction));
+    assert!(!instruction_source_is_dma_quiet(instruction_source, cached_decoded_instruction));
 }
 
 #[test]
@@ -5462,16 +5464,16 @@ fn thumb_dma_count_control_word_store_sources_can_carry_runtime_proofs_without_s
 }
 
 #[test]
-fn thumb_dma_address_word_store_sources_stay_generic_until_register_event_fences_are_proven() {
+fn thumb_dma_setup_word_store_sources_can_carry_runtime_proofs_with_dma_setup_fence() {
     let mut machine = GbaMachine::new().unwrap();
     let instruction_address = 0x0200_1000;
-    let dma3_destination_address = GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_DMA3DAD_LO_OFFSET);
+    let dma3_source_address = GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_DMA3SAD_LO_OFFSET);
     let thumb_word_store = 0x6001;
     write_halfword(&mut machine, instruction_address, thumb_word_store);
     initialize_thumb_arm7tdmi_instruction_execution(&mut machine, instruction_address);
     machine
         .with_arm7tdmi_register_file_mut(|register_file| {
-            register_file.write_register(0, dma3_destination_address)?;
+            register_file.write_register(0, dma3_source_address)?;
             register_file.write_register(1, 0x0600_0000)
         })
         .unwrap();
@@ -5481,7 +5483,9 @@ fn thumb_dma_address_word_store_sources_stay_generic_until_register_event_fences
         .unwrap();
     let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::Standard;
 
-    assert!(!instruction_source_can_carry_runtime_quiet_window_with_safe_io_store(&machine, instruction_source, cached_decoded_instruction).unwrap());
+    assert!(instruction_source_can_carry_runtime_quiet_window_with_safe_io_store(&machine, instruction_source, cached_decoded_instruction).unwrap());
+    assert!(!instruction_source_is_runtime_prebatchable(instruction_source, cached_decoded_instruction));
+    assert!(!instruction_source_is_dma_quiet(instruction_source, cached_decoded_instruction));
 }
 
 #[test]
