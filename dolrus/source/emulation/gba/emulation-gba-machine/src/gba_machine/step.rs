@@ -954,6 +954,56 @@ fn execute_arm7tdmi_instruction_budget(
                         if !prepared_static_runtime_window.can_batch_cycles(run_cycle_count)? {
                             return Err(DolrusError::new("gba machine prepared static effect block exceeded its runtime window budget"));
                         }
+                        let run_requires_runtime_flush_after_read = prepared_run_step.requires_runtime_flush_after_read();
+                        let run_requires_post_instruction_dma_service = prepared_run_step.requires_post_instruction_dma_service();
+                        let post_instruction_dma_service_summary =
+                            if !run_requires_post_instruction_dma_service || machine.dma_controller.pending_channel().is_none() {
+                                None
+                            } else {
+                                Some(machine.service_all_pending_dma_transfers_with_audio_mmio_replay_summary_and_diagnostics(
+                                    step_collection.collect_dma_service_diagnostics(),
+                                )?)
+                            };
+                        arm7tdmi_step_summary.serviced_dma_transfer_count = arm7tdmi_step_summary
+                            .serviced_dma_transfer_count
+                            .checked_add(post_instruction_dma_service_summary.map_or(0, GbaMachineDmaServiceSummary::serviced_transfer_count))
+                            .ok_or_else(|| {
+                                DolrusError::new("gba machine ARM7TDMI step serviced DMA transfer count overflowed after prepared static effect block run")
+                            })?;
+                        if step_collection.collect_dma_service_diagnostics()
+                            && let Some(post_instruction_dma_service_summary) = post_instruction_dma_service_summary
+                        {
+                            record_dma_service_summary_diagnostics(&mut arm7tdmi_step_summary, post_instruction_dma_service_summary);
+                        }
+                        let post_instruction_dma_service_did_work = post_instruction_dma_service_summary.is_some_and(|summary| !summary.matches_idle_summary());
+                        if run_requires_runtime_flush_after_read || post_instruction_dma_service_did_work {
+                            if prepared_static_runtime_window.has_batched_cycles() {
+                                let batched_prepared_static_cycle_count = prepared_static_runtime_window.batched_cycle_count();
+                                machine
+                                    .arm7tdmi_performance_counters
+                                    .record_prepared_static_runtime_batch_flush(batched_prepared_static_cycle_count);
+                                consume_machine_active_cycles(machine, &mut arm7tdmi_step_summary, batched_prepared_static_cycle_count)?;
+                                prepared_static_runtime_window.flush_with_proven_quiet_window(
+                                    machine,
+                                    machine_step_outcome,
+                                    &mut arm7tdmi_step_summary,
+                                    &mut runtime_boundary_accumulator,
+                                    step_collection,
+                                )?;
+                            }
+                            consume_machine_active_cycles(machine, &mut arm7tdmi_step_summary, run_cycle_count)?;
+                            prepared_static_runtime_window.service_rejected_cycles_with_proven_quiet_window(
+                                machine,
+                                machine_step_outcome,
+                                &mut arm7tdmi_step_summary,
+                                &mut runtime_boundary_accumulator,
+                                run_cycle_count,
+                                step_collection,
+                                GbaMachineArm7tdmiRejectedProofRuntimeFlushSource::BatchedInstructionRuntime,
+                            )?;
+                            available_cycles -= run_cycle_count;
+                            break;
+                        }
                         prepared_static_runtime_window
                             .record_batched_cycles(run_cycle_count, "gba machine batched prepared static runtime cycle count overflowed")?;
                         available_cycles -= run_cycle_count;

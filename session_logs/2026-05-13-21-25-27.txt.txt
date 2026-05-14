@@ -1,0 +1,31 @@
+Session start context:
+- Continued after commit b5932483 with a clean worktree.
+- Re-read README prepared-execution guidance, docs/architecture/dependency-rules.md, and latest logs 2026-05-13-21-20-00.txt.txt / 2026-05-13-21-14-55.txt.txt.
+
+Work completed:
+- Wired prepared static run-step boundary flags into the foreground `step()` batching loop.
+- A prepared static run that requires runtime flush now stops reuse of the current prepared quiet-window proof, consumes its ARM-active cycles, and services runtime through the rejected-proof path.
+- A prepared static run that requests post-instruction DMA service now services pending DMA before deciding whether the prepared batch can stay batched.
+- Added a step-level regression proving an adjacent prepared block after a WAITCNT prepared store does not reuse the same prepared quiet window.
+
+Why this matters:
+- The prior checkpoint made serial spans preserve runtime-boundary flags, but the foreground prepared-static batching loop still needed to honor those flags.
+- This closes the real `step()` path, not just the direct span executor path, before we lean harder on larger prepared execution-block spans.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine step_flushes_prepared_static_runtime_boundary_before_reusing_quiet_window`
+- `cargo test -p emulation-gba-machine prepared_static_span_run`
+- `cargo test -p emulation-gba-machine step_carries_eventless_runtime_proof`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_entry_executes_thumb_waitcnt_halfword_store_with_runtime_flush`
+- `cargo test --workspace`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures`
+
+Smoke result:
+- VisibleProgress, frames=158, unique=64, first_nonblank_ms=3250.
+- Prepared spans remain active: runs=182634, instr=1498644/max57, blocks=184888/max5, avg_instr_per_span=8.20.
+- Fallback PCs still point at the audio/local cluster (`thumb:08017A2A/2C/2E`) plus DMA-fenced hot code (`thumb:081DA778`).
+
+Next continuation candidates:
+- Do not prepare audio stores until prepared run steps can carry or replay instruction audio-MMIO timing.
+- Continue reducing runtime-window tax by giving prepared spans stronger block-level lease/commit semantics.
