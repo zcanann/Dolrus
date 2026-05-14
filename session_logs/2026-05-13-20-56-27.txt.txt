@@ -1,0 +1,45 @@
+Session log: 2026-05-13 20:56:27
+
+Goal
+- Continue the ARM/Thumb prepared-effect uplift loop from commit 600913ba.
+- Chase the next remaining Mario & Luigi fallback after register tails before calls cleared.
+
+Context
+- Read README.md and docs/architecture/dependency-rules.md.
+- Read recent logs:
+  - session_logs/2026-05-13-20-51-52.txt.txt
+  - session_logs/2026-05-13-20-47-47.txt.txt
+
+Findings
+- thumb:081DA84E is a tiny epilogue prefix:
+  - add sp, #0x88
+  - pop {...}
+  - pop {r1}
+  - bx r1
+- The prepared execution model can safely run the leading register-only instruction and stop before the first memory/control instruction.
+- Startup analysis already had register tails after memory and register prefixes before terminal calls, but it did not publish register prefixes before the first memory effect inside mixed blocks.
+
+Changes
+- Startup analysis now imports a register-only prefix for any memory-effect block whose first instruction(s) precede the first memory effect.
+- The imported prefix uses a static-fallthrough exit contract, so it stops at the first memory instruction and lets the existing memory/control path handle the rest.
+- Added a regression for a Thumb `add sp` prefix before a `pop` block-memory instruction.
+
+Smoke result
+- Command:
+  cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures
+- Visible progress: 163 frames, 64 unique, first nonblank at 3146ms.
+- thumb:081DA84E disappeared from the top prepared fallback PCs.
+- Remaining top prepared fallback PC was thumb:081DA778=8.
+- prepared_fallbacks=934 over the longer run.
+- prepared_fallback_classes=[direct_memory=685,register_payload=134,block_memory=115].
+- prepared_instr_share=69.05%.
+
+Verification
+- cargo test -p runtime-gba-session startup_analysis_imports_register_prefix_before_first_memory_effect
+- cargo test -p runtime-gba-session runtime_gba_effect_graph_startup_analysis
+- cargo run --release -p app-headless -- gba-boot-smoke ... Mario & Luigi ... performance-counters
+- cargo test --workspace
+
+Next useful continuation
+- The only stable top PC left in this path is thumb:081DA778, which still appears tied to pending DMA/runtime fences.
+- Other top PCs are isolated one-count entries around 08017A0C-08017A24 and likely need fresh inspection after the DMA fence decision.
