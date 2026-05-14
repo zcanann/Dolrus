@@ -1,0 +1,51 @@
+Session: 2026-05-13 22:41:39
+
+Read before continuing:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-13-22-34-29.txt.txt
+- session_logs/2026-05-13-22-24-48.txt.txt
+
+Focus:
+- Continue the active CPU-performance plan from `docs/architecture/plans/gba-performance-next-architecture-wins.md`.
+- Move prepared execution toward larger durable execution-block spans rather than adding more one-op foreground probes.
+
+Changes:
+- Extended static prepared execution-block span discovery to join non-overlapping multi-op fallthrough entries.
+- The span builder now advances by cumulative guest instruction count instead of assuming every span member is one instruction.
+- The serial span executor now passes cumulative op offsets into each member run contract, so later blocks execute at the correct guest PC without relookup.
+- Updated the adjacent prepared-entry step test to assert the stronger behavior: two 2-op prepared entries now run as one span instead of relying on a second prepared-source loop and quiet-window reuse.
+- Added regressions for:
+  - descriptor construction over non-overlapping multi-op fallthrough entries;
+  - execution of adjacent multi-op prepared entries without PC relookup.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static_span_run_executes_adjacent_multi_op_entries_without_pc_relookup -- --nocapture`
+- `cargo test -p emulation-gba-machine static_rom_prepared_execution_block_spans_join_non_overlapping_multi_op_fallthrough_entries -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_static_span -- --nocapture`
+- `cargo test -p emulation-gba-machine static_rom_prepared_execution_block_spans -- --nocapture`
+- `cargo test -p emulation-gba-machine step_executes_adjacent_multi_op_prepared_entries_as_one_span -- --nocapture`
+- `cargo test --workspace`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures`
+
+Smoke result:
+- `VisibleProgress`
+- frames=172
+- unique=64
+- first_nonblank_ms=3008
+- prepared_instr_share=69.46%
+- old_path_instr/frame=4077.36
+- direct_safe/frame=1836.68
+- residual_generic/frame=30.57
+- prepared_static_execution_block_spans runs=203918 instr=1595209/max64 blocks=206835/max6 avg_instr_per_span=7.82 avg_blocks_per_span=1.01
+
+Notes:
+- Compared with the previous checkpoint smoke, old-path instructions/frame and direct-safe/frame moved down modestly.
+- Prepared payload is less noisy because more block/copy payloads executed in this run.
+- The DMA source setup store miss at `0x0D4=2` appeared again in this smoke. This miss has flickered across recent runs; do not broaden DMA setup semantics without checking pending-DMA state and proof fences.
+
+Next:
+- Keep pushing span execution toward fewer foreground decisions.
+- The live profile still has `avg_blocks_per_span=1.01`, so the next likely target is import/order/contiguity: discover why many adjacent prepared entries are not contiguous handles or are not emitted as non-overlapping fallthrough neighbors.
+- Continue treating active-tail/direct-safe execution as transitional fallback, not the destination.

@@ -130,6 +130,7 @@ pub(super) fn execute_prepared_static_execution_block_span_run(
     let mut total_cycle_count = 0_u32;
     let mut total_executed_instruction_count = 0_u32;
     let mut executed_block_count = 0_u16;
+    let mut block_op_offset = 0_u16;
     let mut requires_runtime_flush_after_read = false;
     let mut requires_post_instruction_dma_service = false;
     let mut audio_mmio_replay_step = None;
@@ -141,9 +142,6 @@ pub(super) fn execute_prepared_static_execution_block_span_run(
         let execution_block = machine.execution_block_for_execution_block_handle(execution_block_handle);
         let op_count = prepared_static_execution_block_op_count(machine, execution_block);
         if op_count == 0 {
-            break;
-        }
-        if handle_offset != 0 && op_count != 1 {
             break;
         }
         let Some(remaining_cycle_budget) = runtime_window_lease
@@ -159,7 +157,7 @@ pub(super) fn execute_prepared_static_execution_block_span_run(
             prepared_static_execution_block_backend_kind(execution_block),
             execution_block_handle,
             execution_block,
-            handle_offset,
+            block_op_offset,
             op_count,
             prepared_static_execution_block_descriptor_instruction_count(machine, execution_block, op_count),
             remaining_cycle_budget,
@@ -200,6 +198,10 @@ pub(super) fn execute_prepared_static_execution_block_span_run(
         if requires_runtime_flush_after_read || requires_post_instruction_dma_service {
             break;
         }
+        let Some(next_block_op_offset) = block_op_offset.checked_add(op_count) else {
+            break;
+        };
+        block_op_offset = next_block_op_offset;
     }
 
     if total_executed_instruction_count == 0 {
