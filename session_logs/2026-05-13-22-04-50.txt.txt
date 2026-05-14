@@ -1,0 +1,30 @@
+Session checkpoint: prepared timer MMIO stores
+
+Goal
+- Continue moving analyzed ARM/Thumb memory effects into executable prepared effect blocks without flattening timing-sensitive MMIO into ordinary direct-safe memory.
+- Pick up from the latest Mario & Luigi counters, where the remaining direct-safe IO store misses included timer offset `0x102`.
+
+Changes
+- Reused the active-tail timer store predicates inside prepared direct-memory execution.
+- Added prepared direct-memory execution for timer-owned halfword and word stores:
+  - stores run through the normal machine memory view, so timer controller ownership, masked control writes, visible reload behavior, IRQ synchronization, and runtime-deadline invalidation stay centralized;
+  - byte timer stores remain unsupported;
+  - timer stores return a runtime-flush boundary and do not request post-instruction DMA service.
+- Added focused prepared direct-memory regressions for:
+  - Thumb halfword store to `TM0CNT_HI`;
+  - Thumb word store to `TM0CNT_LO/TM0CNT_HI`.
+
+Verification
+- `cargo test -p emulation-gba-machine prepared_direct_memory_entry_executes_thumb_timer -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_entry_executes_thumb -- --nocapture`
+- `cargo test --workspace`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures`
+
+Smoke notes
+- Smoke exited successfully because visual failures were allowed, but this run classified as `EndedOnBlankFrame`.
+- The targeted timer store bucket cleared: `direct_safe_miss_io_offsets_store=[none]`.
+- Remaining relevant direct-safe IO misses are timer reads at `0x102`: `direct_safe_miss_io_offsets_load=[0x102=3]`.
+
+Next likely work
+- Investigate the remaining timer-control load bucket around `0x102`.
+- Do not make timer loads broadly runtime-quiet without a stronger event/deadline proof; the next useful slice is likely a bounded prepared/runtime-window contract for safe timer control reads or a decision to leave them as runtime-sensitive.
