@@ -130,6 +130,8 @@ pub(super) fn execute_prepared_static_execution_block_span_run(
     let mut total_cycle_count = 0_u32;
     let mut total_executed_instruction_count = 0_u32;
     let mut executed_block_count = 0_u16;
+    let mut requires_runtime_flush_after_read = false;
+    let mut requires_post_instruction_dma_service = false;
     for handle_offset in 0..span.count() {
         let execution_block_handle = span.handle_at_offset(handle_offset);
         if execution_block_handle.is_dummy() {
@@ -184,6 +186,11 @@ pub(super) fn execute_prepared_static_execution_block_span_run(
             .checked_add(1)
             .ok_or_else(|| DolrusError::new("gba machine prepared static execution block span block count overflowed"))?;
         machine.record_prepared_static_entry_runtime_success_for_execution_address(instruction_address, execution_mode, run_cycle_count);
+        requires_runtime_flush_after_read = prepared_run_step.requires_runtime_flush_after_read();
+        requires_post_instruction_dma_service = prepared_run_step.requires_post_instruction_dma_service();
+        if requires_runtime_flush_after_read || requires_post_instruction_dma_service {
+            break;
+        }
     }
 
     if total_executed_instruction_count == 0 {
@@ -193,6 +200,21 @@ pub(super) fn execute_prepared_static_execution_block_span_run(
     machine
         .arm7tdmi_performance_counters
         .record_prepared_static_execution_block_span_run(executed_block_count, total_executed_instruction_count);
+
+    if requires_runtime_flush_after_read {
+        return Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_runtime_flush_after_read(
+            total_cycle_count,
+            total_executed_instruction_count,
+            None,
+        )));
+    }
+    if requires_post_instruction_dma_service {
+        return Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_post_instruction_dma_service(
+            total_cycle_count,
+            total_executed_instruction_count,
+            None,
+        )));
+    }
 
     Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new(
         total_cycle_count,

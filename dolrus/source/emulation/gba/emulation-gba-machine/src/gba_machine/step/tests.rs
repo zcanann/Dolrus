@@ -4273,6 +4273,75 @@ fn prepared_static_span_run_allows_terminal_branch_descriptor_instruction() {
 }
 
 #[test]
+fn prepared_static_span_run_stops_after_runtime_flushing_member() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const WAITCNT_ADDRESS: u32 = GBA_IO_START_ADDRESS + GBA_IO_REGISTER_WAITCNT_OFFSET as u32;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0x8010u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0x3101u16.to_le_bytes());
+    rom_bytes[4..6].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+            1,
+            EffectGraphMemoryEffectLayout::direct_write(2, 0, 2, 0),
+        ),
+    ]);
+    machine.import_static_arm7tdmi_prepared_register_entries(&[GbaMachineArm7tdmiPreparedRegisterEntryImport::new(
+        ENTRY_ADDRESS + 2,
+        ArmExecutionMode::Thumb,
+        1,
+    )]);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, 0x0000_4014)?;
+            register_file.write_register(1, 7)?;
+            register_file.write_register(2, WAITCNT_ADDRESS)
+        })
+        .unwrap();
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap();
+    let span_run_contract = super::prepared_static_execution_block_span_run_contract_for_instruction_source(
+        &machine,
+        instruction_source,
+        GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(128),
+    )
+    .expect("expected prepared static span run contract");
+    assert_eq!(span_run_contract.span().count(), 2);
+    let prepared_run_step = super::execute_prepared_static_execution_block_span_run(&mut machine, span_run_contract)
+        .unwrap()
+        .expect("expected prepared static span to execute the runtime-flushing prefix");
+
+    assert_eq!(prepared_run_step.executed_instruction_count(), 1);
+    assert!(prepared_run_step.requires_runtime_flush_after_read());
+    assert!(!prepared_run_step.requires_post_instruction_dma_service());
+    assert_eq!(read_halfword(&machine, WAITCNT_ADDRESS), 0x4014);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 7);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        ENTRY_ADDRESS + 6
+    );
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_entry_execution_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 1);
+    assert_eq!(counters.prepared_static_execution_block_span_run_count(), 1);
+    assert_eq!(counters.prepared_static_execution_block_span_instruction_count(), 1);
+    assert_eq!(counters.prepared_static_execution_block_span_block_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
+}
+
+#[test]
 fn step_carries_eventless_runtime_proof_from_prepared_entry_to_scalar_fallthrough() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);

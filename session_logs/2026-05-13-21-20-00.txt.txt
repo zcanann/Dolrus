@@ -1,0 +1,30 @@
+Session start context:
+- Continued the prepared ARM/Thumb execution uplift loop after commit a8448170.
+- Re-read README.md, docs/architecture/dependency-rules.md, and latest session logs 2026-05-13-21-14-55.txt.txt / 2026-05-13-21-06-45.txt.txt.
+- The nearby Mario startup fallback cluster after WAITCNT touches SOUNDCNT_L. I left that out of prepared direct-memory execution because audio MMIO writes need per-instruction replay data that the current prepared run-step does not carry.
+
+Work completed:
+- Fixed prepared static execution-block span execution so a member run that requires runtime flush or post-instruction DMA service stops the span immediately.
+- The span result now preserves the member boundary flag instead of collapsing everything into a plain no-boundary run step.
+- Added a regression where a two-block prepared span starts with a WAITCNT halfword store and has an adjacent register block available. The span contract still sees both blocks, but execution commits only the WAITCNT store, returns a runtime-flush step, leaves the following register block untouched, and records a one-block span run.
+
+Why this matters:
+- The previous checkpoint taught prepared direct-memory to execute WAITCNT safely, but the already-wired serial span runner could over-chain past that IO boundary.
+- This keeps the serial span path compatible with hardware-observable prepared members, which is necessary before wider prepared spans can replace active-tail/direct-safe foreground churn.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static_span_run_stops_after_runtime_flushing_member`
+- `cargo test -p emulation-gba-machine prepared_static_span_run`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_entry_executes_thumb_waitcnt_halfword_store_with_runtime_flush`
+- `cargo test --workspace`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures`
+
+Smoke result:
+- VisibleProgress, frames=147, unique=57, first_nonblank_ms=3410.
+- Prepared spans are active: runs=176565, instr=1455918/max60, blocks=178674/max5, avg_instr_per_span=8.24.
+- `thumb:08017A10` remains gone; current local cluster fallback PCs include `thumb:08017A28`, `thumb:08017A2A`, `thumb:08017A2C`, and `thumb:08017A2E`.
+
+Next continuation candidates:
+- Add audio-MMIO replay carrying to prepared run steps before allowing prepared audio stores such as SOUNDCNT_L.
+- Alternatively continue the execution-block span plan by moving more span contracts to one lease/one commit behavior while preserving boundary stops.
