@@ -1,0 +1,27 @@
+Session start context:
+- Continued the ARM effect-block raising work from the latest architecture direction in README.md, dependency-rules.md, and recent session logs 2026-05-13-21-06-45.txt.txt / 2026-05-13-20-56-27.txt.txt.
+- Previous checkpoint widened Thumb copy-pair preparation so larger static copy bodies can execute as prepared direct-memory entries.
+
+Work completed:
+- Let prepared direct-memory execution safely perform Thumb halfword stores to WAITCNT.
+- Added a shared prepared direct-memory store helper that first uses the existing direct-safe store surface, then allows the already-approved WAITCNT active-tail IO store path.
+- When a prepared WAITCNT store executes, the run returns a runtime-flush step immediately after the store so later instructions are not speculatively executed past the IO side effect.
+- Covered the single-op prepared direct-memory path plus the composed/opcode direct-memory loops.
+- Added a regression test for `strh r0, [r2]` writing 0x4014 to WAITCNT from a prepared Thumb direct-memory entry.
+
+Owner-visible result:
+- The Mario & Luigi startup smoke no longer reports `thumb:08017A10` as a prepared fallback PC.
+- Prepared copy payload improved in the same smoke run to `copy:126/63` while remaining visibly booting.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_entry_executes_thumb_waitcnt_halfword_store_with_runtime_flush`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_entry`
+- `cargo test -p emulation-gba-machine prepared_static_span_run`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures`
+- `cargo test --workspace`
+
+Next continuation candidates:
+- The same startup cluster now falls through to later IO-facing PCs such as `thumb:08017A2A`, `thumb:08017A2C`, and `thumb:08017A2E`.
+- Inspect whether those are another conservative safe-IO store/load opportunity or whether they should stay behind runtime guards.
+- Re-check `thumb:080181B4` and the recurring `thumb:081DA778` fallback once the WAITCNT-local cluster is exhausted.

@@ -1,6 +1,6 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{
-    Arm7tdmiArmHalfwordSignedDataTransferOffset, Arm7tdmiArmHalfwordSignedDataTransferOpcode, Arm7tdmiArmSingleDataTransferOffset,
+    Arm7tdmiArmHalfwordSignedDataTransferOffset, Arm7tdmiArmHalfwordSignedDataTransferOpcode, Arm7tdmiArmSingleDataTransferOffset, Arm7tdmiMemory,
     Arm7tdmiArmSingleDataTransferOpcode, Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbLoadStoreOpcode, Arm7tdmiThumbLoadStoreOperation,
     decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode, decode_arm7tdmi_arm_single_data_transfer_opcode, decode_arm7tdmi_thumb_load_store_opcode,
 };
@@ -19,6 +19,7 @@ use super::arm7tdmi_direct_safe_load_value::{direct_safe_arm_halfword_signed_loa
 use super::arm7tdmi_effect_block::{GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload, GbaMachineArm7tdmiPreparedRegisterEffectOp};
 use super::arm7tdmi_instruction_addressing::advance_program_counter_for_sequential_execution;
 use super::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticEntryContract;
+use super::arm7tdmi_safe_io_store::waitcnt_halfword_store_can_execute_in_active_tail;
 use super::arm7tdmi_store_value::direct_safe_arm_store_value;
 use super::arm7tdmi_timing::{
     GbaMachineArm7tdmiAccessRegion, GbaMachineArm7tdmiFetchKind, GbaMachineArm7tdmiInstructionFetchTimingPlan,
@@ -387,6 +388,33 @@ fn prepared_arm_halfword_signed_load_opcode(
 }
 
 impl GbaMachine {
+    fn try_store_prepared_direct_memory_value(
+        &mut self,
+        data_address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+        store_value: u32,
+    ) -> Result<Option<bool>, DolrusError> {
+        if let Some(store_surface) = self
+            .memory_map
+            .direct_safe_store_surface(data_address, access_width)
+        {
+            self.invalidate_arm7tdmi_decode_cache_for_work_ram_write(data_address, access_width);
+            self.memory_map
+                .store_direct_safe_value(store_surface, access_width, store_value)?;
+            return Ok(Some(false));
+        }
+
+        if access_width == Arm7tdmiMemoryAccessWidth::Halfword && waitcnt_halfword_store_can_execute_in_active_tail(data_address) {
+            let mut execution_context = self.begin_arm7tdmi_execution_context();
+            execution_context
+                .memory_view
+                .store(data_address, access_width, store_value)?;
+            return Ok(Some(true));
+        }
+
+        Ok(None)
+    }
+
     pub(in crate::gba_machine) fn try_execute_prepared_static_composed_direct_memory_layout_effect_block_entry_run(
         &mut self,
         run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
@@ -448,6 +476,7 @@ impl GbaMachine {
         let mut total_cycle_count = 0u32;
         let mut executed_instruction_count = 0u32;
         let mut last_instruction_address = run_contract.instruction_address();
+        let mut requires_runtime_flush_after_store = false;
 
         if initial_fetch_kind == GbaMachineArm7tdmiFetchKind::NonSequential || self.arm7tdmi_sequential_fetch_queue.is_empty() {
             self.arm7tdmi_sequential_fetch_queue
@@ -542,22 +571,20 @@ impl GbaMachine {
                         .load_direct_safe_value(load_surface, access_width)?;
                     working_register_file.write_register(usize::from(data_register_index), loaded_value)?;
                 } else {
-                    let Some(store_surface) = self
-                        .memory_map
-                        .direct_safe_store_surface(data_address, access_width)
-                    else {
+                    let store_value = working_register_file.read_register(usize::from(data_register_index))?;
+                    let Some(store_requires_runtime_flush) = self.try_store_prepared_direct_memory_value(data_address, access_width, store_value)? else {
                         return Ok(None);
                     };
-                    let store_value = working_register_file.read_register(usize::from(data_register_index))?;
-                    self.invalidate_arm7tdmi_decode_cache_for_work_ram_write(data_address, access_width);
-                    self.memory_map
-                        .store_direct_safe_value(store_surface, access_width, store_value)?;
+                    requires_runtime_flush_after_store |= store_requires_runtime_flush;
                 }
                 advance_program_counter_for_sequential_execution(&mut working_register_file, run_contract.execution_mode())?;
                 total_cycle_count = next_total_cycle_count;
                 game_pak_prefetch_state = timing_outcome.game_pak_prefetch_state();
                 last_instruction_address = current_instruction_address;
                 executed_instruction_count = executed_instruction_count.saturating_add(1);
+                if requires_runtime_flush_after_store {
+                    break;
+                }
                 continue;
             }
 
@@ -686,6 +713,13 @@ impl GbaMachine {
         }
         self.arm7tdmi_performance_counters
             .record_prepared_effect_block_entry_execution_with_class(executed_instruction_count, GbaMachineArm7tdmiPreparedEffectBlockEntryClass::DirectMemory);
+        if requires_runtime_flush_after_store {
+            return Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_runtime_flush_after_read(
+                total_cycle_count,
+                executed_instruction_count,
+                None,
+            )));
+        }
         Ok(Some(run_contract.run_step(total_cycle_count, executed_instruction_count)))
     }
 
@@ -806,18 +840,27 @@ impl GbaMachine {
             self.arm7tdmi_register_file
                 .write_register(usize::from(data_register_index), loaded_value)?;
         } else {
-            let Some(store_surface) = self
-                .memory_map
-                .direct_safe_store_surface(data_address, access_width)
-            else {
-                return Ok(None);
-            };
             let stored_value = self
                 .arm7tdmi_register_file
                 .read_register(usize::from(data_register_index))?;
-            self.invalidate_arm7tdmi_decode_cache_for_work_ram_write(data_address, access_width);
-            self.memory_map
-                .store_direct_safe_value(store_surface, access_width, stored_value)?;
+            let Some(requires_runtime_flush_after_store) = self.try_store_prepared_direct_memory_value(data_address, access_width, stored_value)? else {
+                return Ok(None);
+            };
+            if requires_runtime_flush_after_store {
+                advance_program_counter_for_sequential_execution(&mut self.arm7tdmi_register_file, run_contract.execution_mode())?;
+                self.arm7tdmi_game_pak_prefetch_state = timing_outcome.game_pak_prefetch_state();
+                self.arm7tdmi_next_instruction_fetch_is_sequential = true;
+                self.arm7tdmi_sequential_fetch_queue
+                    .advance_after_sequential_execution(&mut self.memory_map, run_contract.execution_mode(), run_contract.instruction_address());
+                run_contract.validate_static_exit(self, "prepared direct-memory")?;
+                self.arm7tdmi_performance_counters
+                    .record_prepared_effect_block_entry_execution_with_class(1, GbaMachineArm7tdmiPreparedEffectBlockEntryClass::DirectMemory);
+                return Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_runtime_flush_after_read(
+                    timing_outcome.total_cycle_count(),
+                    1,
+                    None,
+                )));
+            }
         }
         advance_program_counter_for_sequential_execution(&mut self.arm7tdmi_register_file, run_contract.execution_mode())?;
         let mut game_pak_prefetch_state = timing_outcome.game_pak_prefetch_state();
@@ -895,6 +938,7 @@ impl GbaMachine {
         let mut register_op_offset = 0usize;
         let mut executed_instruction_count = 0u32;
         let mut last_instruction_address = run_contract.instruction_address();
+        let mut requires_runtime_flush_after_store = false;
 
         if initial_fetch_kind == GbaMachineArm7tdmiFetchKind::NonSequential || self.arm7tdmi_sequential_fetch_queue.is_empty() {
             self.arm7tdmi_sequential_fetch_queue
@@ -1105,19 +1149,14 @@ impl GbaMachine {
                     }
                     working_register_file.write_register(data_register_index, loaded_value)?;
                 } else {
-                    let Some(store_surface) = self
-                        .memory_map
-                        .direct_safe_store_surface(data_address, access_width)
-                    else {
-                        return Ok(None);
-                    };
                     let mut store_value = working_register_file.read_register(data_register_index)?;
                     if run_contract.execution_mode() == ArmExecutionMode::Arm {
                         store_value = direct_safe_arm_store_value(data_register_index, store_value);
                     }
-                    self.invalidate_arm7tdmi_decode_cache_for_work_ram_write(data_address, access_width);
-                    self.memory_map
-                        .store_direct_safe_value(store_surface, access_width, store_value)?;
+                    let Some(store_requires_runtime_flush) = self.try_store_prepared_direct_memory_value(data_address, access_width, store_value)? else {
+                        return Ok(None);
+                    };
+                    requires_runtime_flush_after_store |= store_requires_runtime_flush;
                     if writeback {
                         working_register_file.write_register(base_register_index, indexed_address)?;
                     }
@@ -1127,6 +1166,9 @@ impl GbaMachine {
                 game_pak_prefetch_state = timing_outcome.game_pak_prefetch_state();
                 last_instruction_address = current_instruction_address;
                 executed_instruction_count = executed_instruction_count.saturating_add(1);
+                if requires_runtime_flush_after_store {
+                    break;
+                }
                 continue;
             }
 
@@ -1252,6 +1294,13 @@ impl GbaMachine {
         }
         self.arm7tdmi_performance_counters
             .record_prepared_effect_block_entry_execution_with_class(executed_instruction_count, GbaMachineArm7tdmiPreparedEffectBlockEntryClass::DirectMemory);
+        if requires_runtime_flush_after_store {
+            return Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_runtime_flush_after_read(
+                total_cycle_count,
+                executed_instruction_count,
+                None,
+            )));
+        }
         Ok(Some(run_contract.run_step(total_cycle_count, executed_instruction_count)))
     }
 }
