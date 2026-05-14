@@ -29,7 +29,9 @@ use super::arm7tdmi_irq_delivery::{
 use super::arm7tdmi_performance_handler_kind::performance_handler_kind;
 use super::arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedExecutionBackendKind;
 use super::arm7tdmi_prepared_runtime_window_lease::{GbaMachineArm7tdmiPreparedRuntimeWindowLease, GbaMachineArm7tdmiPreparedRuntimeWindowLeaseStopKind};
-use super::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract;
+use super::arm7tdmi_prepared_static_entry_contract::{
+    GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract, GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
+};
 use super::arm7tdmi_standard_execution_source::GbaMachineArm7tdmiStandardExecutionSource;
 use super::audio_dma_request::request_audio_dma_refills as request_special_audio_dma_refills;
 use super::audio_mmio_replay::{
@@ -545,22 +547,40 @@ fn prepared_static_instruction_source_entry_parts(instruction_source: GbaMachine
     }
 }
 
-fn execute_prepared_static_execution_block_span_run(
-    machine: &mut GbaMachine,
+fn prepared_static_execution_block_span_run_contract_for_instruction_source(
+    machine: &GbaMachine,
     instruction_source: GbaMachineArm7tdmiInstructionExecutionSource,
     runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
-) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
+) -> Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract> {
     let Some((entry_instruction_address, execution_mode, entry_static_exit_program_counter)) =
         prepared_static_instruction_source_entry_parts(instruction_source)
     else {
-        return Ok(None);
+        return None;
     };
     let span = prepared_static_execution_block_span_for_instruction_source(machine, instruction_source);
     if span.first_handle().is_dummy() || span.is_empty() || !runtime_window_lease.has_cycle_budget() {
+        return None;
+    }
+    Some(GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract::new(
+        span,
+        entry_instruction_address,
+        execution_mode,
+        runtime_window_lease,
+        entry_static_exit_program_counter,
+    ))
+}
+
+fn execute_prepared_static_execution_block_span_run(
+    machine: &mut GbaMachine,
+    span_run_contract: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
+) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
+    let span = span_run_contract.span();
+    let runtime_window_lease = span_run_contract.runtime_window_lease();
+    if span.is_empty() || !runtime_window_lease.has_cycle_budget() {
         return Ok(None);
     }
 
-    let instruction_width = execution_mode.instruction_width_bytes();
+    let execution_mode = span_run_contract.execution_mode();
     let mut total_cycle_count = 0_u32;
     let mut total_executed_instruction_count = 0_u32;
     let mut executed_block_count = 0_u16;
@@ -586,12 +606,8 @@ fn execute_prepared_static_execution_block_span_run(
         if remaining_cycle_budget == 0 {
             break;
         }
-        let instruction_address = entry_instruction_address.wrapping_add(u32::from(handle_offset) * instruction_width);
-        let static_exit_program_counter = if handle_offset == 0 {
-            entry_static_exit_program_counter
-        } else {
-            static_fallthrough_program_counter_for_prepared_source(instruction_address, execution_mode, op_count)
-        };
+        let instruction_address = span_run_contract.instruction_address_for_block_offset(handle_offset)?;
+        let static_exit_program_counter = span_run_contract.static_exit_program_counter_for_block_offset(handle_offset, op_count)?;
         let block_runtime_window_lease = GbaMachineArm7tdmiPreparedRuntimeWindowLease::new(
             remaining_cycle_budget,
             runtime_window_lease.executable_region_generation(),
@@ -1093,7 +1109,15 @@ fn execute_arm7tdmi_instruction_budget(
                         if prepared_static_attempt.is_some_and(|(_, _, _, min_cycle_budget)| prepared_static_cycle_budget < min_cycle_budget) {
                             None
                         } else {
-                            execute_prepared_static_execution_block_span_run(machine, current_instruction_source, prepared_static_runtime_window_lease)?
+                            if let Some(span_run_contract) = prepared_static_execution_block_span_run_contract_for_instruction_source(
+                                machine,
+                                current_instruction_source,
+                                prepared_static_runtime_window_lease,
+                            ) {
+                                execute_prepared_static_execution_block_span_run(machine, span_run_contract)?
+                            } else {
+                                None
+                            }
                         };
                     if let Some(prepared_run_step) = prepared_run_step {
                         let run_cycle_count = prepared_run_step.cycle_count();

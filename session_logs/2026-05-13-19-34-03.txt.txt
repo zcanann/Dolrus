@@ -1,0 +1,33 @@
+Session: 2026-05-13 19:34:03
+
+Goal
+- Continue the prepared ARM7TDMI executable-block lane after measuring serial prepared execution-block spans.
+
+Context
+- The active architecture plan says the serial span path should move toward a block/span runtime-window contract rather than another foreground probe lane.
+- The prior checkpoint added span execution counters and headless reporting.
+
+Changes
+- Added `GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract`.
+  - Carries the prepared execution-block span descriptor.
+  - Carries the entry instruction address, execution mode, runtime-window lease, and first-block static exit PC.
+  - Owns block-offset instruction address and static-exit PC derivation.
+- Split span contract construction from span execution in `step.rs`.
+  - Current instruction sources are now translated into a span run contract first.
+  - The serial span executor consumes that contract instead of the raw instruction source.
+- Updated the prepared span regression to assert a four-block span contract before execution.
+
+Why This Matters
+- The foreground prepared span path now has a concrete contract object that owns the span descriptor plus runtime-window lease. That is the shape needed for the next step: asking once for the cycles a whole span intends to retire, then committing the whole span or a profitable prefix.
+- This keeps the code moving toward durable prepared executable artifacts instead of leaking instruction-source plumbing into the executor.
+
+Verification
+- cargo fmt --all
+- cargo test -p emulation-gba-machine prepared_static_span_run_executes_adjacent_single_op_entries_without_pc_relookup
+- cargo test -p emulation-gba-machine prepared_static_execution_block_span_counters_reset_while_preserving_enabled_flag
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+
+Result
+- All verification passed.
+- Workspace was ready for commit and push after this log.

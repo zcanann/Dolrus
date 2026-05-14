@@ -3943,13 +3943,16 @@ fn prepared_static_span_run_executes_adjacent_single_op_entries_without_pc_reloo
     machine.reset_arm7tdmi_performance_counters();
 
     let instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap();
-    let prepared_run_step = super::execute_prepared_static_execution_block_span_run(
-        &mut machine,
+    let span_run_contract = super::prepared_static_execution_block_span_run_contract_for_instruction_source(
+        &machine,
         instruction_source,
         GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(128),
     )
-    .unwrap()
-    .expect("expected prepared static span to execute");
+    .expect("expected prepared static span run contract");
+    assert_eq!(span_run_contract.span().count(), 4);
+    let prepared_run_step = super::execute_prepared_static_execution_block_span_run(&mut machine, span_run_contract)
+        .unwrap()
+        .expect("expected prepared static span to execute");
 
     assert_eq!(prepared_run_step.executed_instruction_count(), 4);
     assert_eq!(

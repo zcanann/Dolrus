@@ -4,7 +4,7 @@ use emulation_arm_core::ArmExecutionMode;
 
 use super::GbaMachine;
 use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
-use super::arm7tdmi_effect_block::GbaMachineArm7tdmiExecutionBlock;
+use super::arm7tdmi_effect_block::{GbaMachineArm7tdmiExecutionBlock, GbaMachineArm7tdmiPreparedExecutionBlockSpan};
 use super::arm7tdmi_instruction_addressing::{static_instruction_address_for_op, static_instruction_fetch_timing_plan};
 use super::arm7tdmi_prepared_execution_block::{GbaMachineArm7tdmiPreparedExecutionBlockExitKind, GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition};
 use super::arm7tdmi_prepared_execution_image_entry::{GbaMachineArm7tdmiPreparedExecutionBackendKind, GbaMachineArm7tdmiPreparedExecutionImageEntry};
@@ -26,6 +26,15 @@ pub(super) struct GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
     execution_block: GbaMachineArm7tdmiExecutionBlock,
     execution_image_entry: GbaMachineArm7tdmiPreparedExecutionImageEntry,
     runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
+    span: GbaMachineArm7tdmiPreparedExecutionBlockSpan,
+    entry_instruction_address: u32,
+    execution_mode: ArmExecutionMode,
+    runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
+    entry_static_exit_program_counter: u32,
 }
 
 impl GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
@@ -81,6 +90,59 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
 
     pub(super) const fn runtime_window_lease(self) -> GbaMachineArm7tdmiPreparedRuntimeWindowLease {
         self.runtime_window_lease
+    }
+}
+
+impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
+    pub(super) const fn new(
+        span: GbaMachineArm7tdmiPreparedExecutionBlockSpan,
+        entry_instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
+        entry_static_exit_program_counter: u32,
+    ) -> Self {
+        Self {
+            span,
+            entry_instruction_address,
+            execution_mode,
+            runtime_window_lease,
+            entry_static_exit_program_counter,
+        }
+    }
+
+    pub(super) const fn span(self) -> GbaMachineArm7tdmiPreparedExecutionBlockSpan {
+        self.span
+    }
+
+    pub(super) const fn execution_mode(self) -> ArmExecutionMode {
+        self.execution_mode
+    }
+
+    pub(super) const fn runtime_window_lease(self) -> GbaMachineArm7tdmiPreparedRuntimeWindowLease {
+        self.runtime_window_lease
+    }
+
+    pub(super) fn instruction_address_for_block_offset(
+        self,
+        block_offset: u16,
+    ) -> Result<u32, DolrusError> {
+        static_instruction_address_for_op(self.entry_instruction_address, self.execution_mode, u32::from(block_offset))
+    }
+
+    pub(super) fn static_exit_program_counter_for_block_offset(
+        self,
+        block_offset: u16,
+        op_count: u16,
+    ) -> Result<u32, DolrusError> {
+        if block_offset == 0 {
+            return Ok(self.entry_static_exit_program_counter);
+        }
+
+        static_instruction_address_for_op(
+            self.instruction_address_for_block_offset(block_offset)?,
+            self.execution_mode,
+            u32::from(op_count).saturating_add(2),
+        )
     }
 }
 
