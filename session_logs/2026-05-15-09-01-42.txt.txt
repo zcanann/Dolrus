@@ -1,0 +1,29 @@
+Session: Pre-materialize prepared runtime feedback pages
+
+Goal:
+- Continue enforcing the prepared-execution hot path rule: no heap allocation or storage growth during successful prepared block execution.
+- Move prepared runtime feedback storage toward generation/import-time allocation instead of lazy foreground materialization.
+
+Changes:
+- Added explicit constructors for prepared runtime reject and cycle feedback pages.
+- Added prepared runtime feedback page materialization for each static prepared run-page entry.
+- Register and direct-memory prepared imports now create reject, success-min-cycle, and runtime-cycle-floor feedback pages before execution can update them.
+- Kept fallback lazy allocation for compatibility with tests and non-import callers, but normal prepared entries now have their feedback storage ready before the hot path records success/reject/floor data.
+- Added regression coverage proving static register and direct-memory prepared entries materialize their feedback pages with the prepared entry import.
+
+Validation:
+- cargo test -p emulation-gba-machine prepared_static_runtime_feedback_pages_are_materialized_with_static_entries -- --nocapture
+- cargo test -p emulation-gba-machine prepared_effect_block_source_is_suppressed_after_runtime_rejects_and_reopened_after_success -- --nocapture
+- cargo test -p emulation-gba-machine prepared_static_min_cycle_budget_uses_learned_success_floor -- --nocapture
+- cargo test -p emulation-gba-machine prepared_static_span_run_executes_adjacent_multi_op_entries_without_pc_relookup -- --nocapture
+- cargo test --workspace
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures
+
+Smoke result:
+- VisibleProgress.
+- Clean rerun: frames=99, prepared_instr_share=74.16%, old_path_instr/frame=3836.04, runtime_quiet_queries/frame=1048.31, exact_runtime_boundaries/frame=1772.31.
+- Prepared span compression remained in the same band: avg_instr_per_span=8.67, avg_blocks_per_span=1.10.
+
+Notes:
+- This is an invariant/allocator-risk win, not a lease-length win. The next speed target remains reducing exact-boundary/runtime-window churn and active-tail/direct-safe fallback work.
+- The remaining profile still shows runtime_guard and cycle_budget prepared fallbacks. That is the next useful place to cut foreground waste.

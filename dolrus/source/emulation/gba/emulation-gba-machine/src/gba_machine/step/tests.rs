@@ -238,6 +238,36 @@ fn prepared_static_min_cycle_budget_uses_learned_success_floor() {
 }
 
 #[test]
+fn prepared_static_runtime_feedback_pages_are_materialized_with_static_entries() {
+    const REGISTER_ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const MEMORY_ENTRY_ADDRESS: u32 = 0x0800_1000;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0x1C00u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0x1C00u16.to_le_bytes());
+    rom_bytes[4..6].copy_from_slice(&0x1C00u16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+
+    machine.import_static_arm7tdmi_prepared_register_entries(&[GbaMachineArm7tdmiPreparedRegisterEntryImport::new(
+        REGISTER_ENTRY_ADDRESS,
+        ArmExecutionMode::Thumb,
+        3,
+    )]);
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout(
+            MEMORY_ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+            1,
+            EffectGraphMemoryEffectLayout::direct_read(2, 1, 4, 4),
+        ),
+    ]);
+
+    assert!(machine.prepared_static_runtime_feedback_pages_are_materialized_for_execution_address(REGISTER_ENTRY_ADDRESS, ArmExecutionMode::Thumb));
+    assert!(machine.prepared_static_runtime_feedback_pages_are_materialized_for_execution_address(MEMORY_ENTRY_ADDRESS, ArmExecutionMode::Thumb));
+}
+
+#[test]
 fn prepared_direct_memory_cycle_budget_reject_records_runtime_cycle_floor() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     const LOAD_BASE_ADDRESS: u32 = 0x0800_1000;

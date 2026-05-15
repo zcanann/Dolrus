@@ -3971,6 +3971,17 @@ impl GbaMachine {
             .prepared_static_runtime_min_cycle_count(instruction_address, execution_mode)
     }
 
+    #[cfg(test)]
+    pub(super) fn prepared_static_runtime_feedback_pages_are_materialized_for_execution_address(
+        &self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) -> bool {
+        self.arm7tdmi_block_store
+            .executable_effect_blocks
+            .prepared_static_runtime_feedback_pages_are_materialized(instruction_address, execution_mode)
+    }
+
     pub(super) fn record_prepared_static_entry_runtime_reject_for_execution_address(
         &mut self,
         instruction_address: u32,
