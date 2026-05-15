@@ -1,0 +1,35 @@
+Session focus:
+- Continued the prepared ARM/GBA effect-block uplift loop, following README.md, dependency-rules.md, and the two most recent session logs.
+- Finished a telemetry checkpoint that makes the remaining prepared fallback work more directly actionable.
+
+Changes:
+- Added focused boot-smoke report lines for the top prepared fallback PCs inside the hot remaining reason/class buckets:
+  - runtime_guard:block_memory
+  - cycle_budget:block_memory
+  - runtime_guard:register_payload
+  - cycle_budget:register_payload
+  - pending_dma:direct_memory
+- Reused the existing prefixed named-counter summarizer so the report prints only the PC suffixes inside each bucket.
+
+Mario & Luigi smoke, idle, 6s, performance counters:
+- Status: VisibleProgress
+- prepared_fallback_rate=0.98%
+- prepared_fallback_reasons=[runtime_guard=1444,cycle_budget=248,pending_dma=181]
+- prepared_fallback_classes=[block_memory=995,direct_memory=538,register_payload=340]
+- prepared_fallback_reason_classes=[runtime_guard:block_memory=863,runtime_guard:direct_memory=357,runtime_guard:register_payload=224,pending_dma:direct_memory=181,cycle_budget:block_memory=132,cycle_budget:register_payload=116]
+- prepared_unsupported_pcs=[none]
+- prepared_unsupported_register_pcs=[none]
+- arm7tdmi_prepared_runtime_guard_block_memory_pcs=[thumb:0801880E=125,thumb:080187DE=18,thumb:080187DA=15,thumb:080187CE=14,thumb:080187CA=13,thumb:080187D2=13,thumb:080187D6=13,thumb:08018802=1]
+- arm7tdmi_prepared_cycle_budget_block_memory_pcs=[thumb:081DA850=31,thumb:081DA852=17,thumb:0819ACA2=9,thumb:0819AC94=7,thumb:0819AF14=7,thumb:0801E7FC=5,thumb:0801A142=3,thumb:0819AA92=1]
+- arm7tdmi_prepared_runtime_guard_register_pcs=[thumb:0812341E=13,thumb:0801FD02=5,thumb:081DA76C=3,thumb:08019AAE=2,thumb:0819AE16=1,thumb:081DA842=1,thumb:081DA844=1,thumb:081DA846=1]
+- arm7tdmi_prepared_cycle_budget_register_pcs=[thumb:081DA76C=7,thumb:0812341E=4,thumb:08018DC0=1,thumb:0819B61E=1,thumb:081DA7DE=1,thumb:081DA7F2=1,thumb:081DA80C=1,thumb:081DA83A=1]
+- arm7tdmi_prepared_pending_direct_pcs=[thumb:081DA766=12,thumb:081DA770=11,thumb:081DA772=10,thumb:081DA774=10,thumb:081DA776=10,thumb:081DA764=8,thumb:081DA778=8,thumb:080185E2=1]
+
+Verification:
+- cargo fmt
+- cargo test -p app-headless top_named_counter_summary_with_prefix_strips_prefix_and_sorts
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures
+- cargo test --workspace
+
+Next:
+- Use the new focused PC buckets to split block-memory RuntimeGuard into concrete subreasons. The top target is thumb:0801880E in the long Thumb single-register block-copy path.

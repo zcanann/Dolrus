@@ -2855,6 +2855,46 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             ),
         );
         println!(
+            "  perf: arm7tdmi_prepared_runtime_guard_block_memory_pcs=[{}]",
+            top_named_counter_summary_with_prefix(
+                &runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_fallback_reason_class_pc_counts,
+                "runtime_guard:block_memory:",
+                8,
+            ),
+        );
+        println!(
+            "  perf: arm7tdmi_prepared_cycle_budget_block_memory_pcs=[{}]",
+            top_named_counter_summary_with_prefix(
+                &runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_fallback_reason_class_pc_counts,
+                "cycle_budget:block_memory:",
+                8,
+            ),
+        );
+        println!(
+            "  perf: arm7tdmi_prepared_runtime_guard_register_pcs=[{}]",
+            top_named_counter_summary_with_prefix(
+                &runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_fallback_reason_class_pc_counts,
+                "runtime_guard:register_payload:",
+                8,
+            ),
+        );
+        println!(
+            "  perf: arm7tdmi_prepared_cycle_budget_register_pcs=[{}]",
+            top_named_counter_summary_with_prefix(
+                &runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_fallback_reason_class_pc_counts,
+                "cycle_budget:register_payload:",
+                8,
+            ),
+        );
+        println!(
+            "  perf: arm7tdmi_prepared_pending_direct_pcs=[{}]",
+            top_named_counter_summary_with_prefix(
+                &runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_fallback_reason_class_pc_counts,
+                "pending_dma:direct_memory:",
+                8,
+            ),
+        );
+        println!(
             "  perf: arm7tdmi_serial_bulk_commit active_tail={}/{}/reject:{} reject_reasons=[{}]",
             runtime_diagnostics.arm7tdmi_runtime_safe_active_block_tail_serial_bulk_memory_commit_completed_count,
             runtime_diagnostics.arm7tdmi_runtime_safe_active_block_tail_serial_bulk_memory_commit_attempt_count,
