@@ -416,6 +416,23 @@ pub(super) fn service_runtime_step_cycles_with_proven_quiet_window_and_rejected_
                 had_proven_quiet_window = false;
             } else {
                 rejected_proof_reason = GbaMachineArm7tdmiRejectedProofRuntimeFlushReason::EventlessLiveMismatch;
+                record_failed_eventless_runtime_advance_if_collecting(step_outcome, step_collection);
+                *proven_quiet_window = GbaMachineLocalQuietWindowProof::default();
+                record_generic_runtime_flush_performance(
+                    machine,
+                    had_proven_quiet_window,
+                    rejected_proof_reason,
+                    rejected_proof_source,
+                    rejected_proof_handler_kind,
+                );
+                return drain_generic_runtime_boundaries(
+                    machine,
+                    step_outcome,
+                    arm7tdmi_step_summary,
+                    runtime_boundary_accumulator,
+                    active_cycle_count,
+                    step_collection,
+                );
             }
         }
 

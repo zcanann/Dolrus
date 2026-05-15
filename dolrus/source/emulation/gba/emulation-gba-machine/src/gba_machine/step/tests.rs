@@ -7675,7 +7675,7 @@ fn irq_entry_deadline_cycle_consume_uses_scheduler_proof_without_requery() {
 }
 
 #[test]
-fn irq_entry_deadline_cycle_consume_requeries_when_live_boundary_intervenes() {
+fn irq_entry_deadline_cycle_consume_drains_due_live_boundary_without_requery() {
     let mut machine = GbaMachine::new().unwrap();
     machine.arm7tdmi_irq_entry_delay_remaining_cycles = Some(3);
     let ppu_phase_edge_cycle_count = machine.ppu_controller.cycles_until_next_phase_edge();
@@ -7704,7 +7704,8 @@ fn irq_entry_deadline_cycle_consume_requeries_when_live_boundary_intervenes() {
     assert_eq!(available_cycles, 0);
     assert_eq!(performance_counters.proven_eventless_runtime_flush_count(), 0);
     assert_eq!(performance_counters.generic_runtime_flush_count(), 1);
-    assert_eq!(performance_counters.runtime_quiet_window_query_count(), 1);
+    assert_eq!(performance_counters.runtime_quiet_window_query_count(), 0);
+    assert_eq!(performance_counters.exact_runtime_boundary_cycle_count(), 1);
     assert_eq!(
         machine_step_outcome
             .runtime_boundary_diagnostics()
@@ -8248,6 +8249,45 @@ fn proven_eventless_quiet_window_rebases_to_live_safe_prefix_before_generic_rema
         0
     );
     assert_eq!(machine.timer_controller.cycles_until_next_eventless_boundary(), Some(2));
+    assert_eq!(stale_quiet_window, GbaMachineLocalQuietWindowProof::default());
+}
+
+#[test]
+fn rejected_eventless_quiet_window_with_due_live_boundary_drains_without_requery() {
+    let mut machine = GbaMachine::new().unwrap();
+    let ppu_phase_edge_cycle_count = machine.ppu_controller.cycles_until_next_phase_edge();
+    machine
+        .ppu_controller
+        .advance_cycles_without_phase_edge(ppu_phase_edge_cycle_count)
+        .unwrap();
+    let mut stale_quiet_window = GbaMachineLocalQuietWindowProof::capped_by_request(10);
+    let mut machine_step_outcome = crate::GbaMachineStepOutcome::default();
+    let mut arm7tdmi_step_summary = super::GbaMachineArm7tdmiStepSummary::default();
+    let mut runtime_boundary_accumulator = GbaMachineRuntimeBoundaryAccumulator::default();
+
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+    service_runtime_step_cycles_with_proven_quiet_window(
+        &mut machine,
+        &mut machine_step_outcome,
+        &mut arm7tdmi_step_summary,
+        &mut runtime_boundary_accumulator,
+        1,
+        crate::GbaMachineStepCollection::Full,
+        Some(&mut stale_quiet_window),
+    )
+    .unwrap();
+
+    let performance_counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(performance_counters.runtime_quiet_window_query_count(), 0);
+    assert_eq!(performance_counters.generic_runtime_flush_count(), 1);
+    assert_eq!(performance_counters.generic_runtime_flush_after_rejected_proof_count(), 1);
+    assert_eq!(
+        performance_counters.generic_runtime_flush_after_rejected_proof_reason_counts()
+            [GbaMachineArm7tdmiRejectedProofRuntimeFlushReason::EventlessLiveMismatch.index()],
+        1
+    );
+    assert_eq!(performance_counters.exact_runtime_boundary_cycle_count(), 1);
     assert_eq!(stale_quiet_window, GbaMachineLocalQuietWindowProof::default());
 }
 

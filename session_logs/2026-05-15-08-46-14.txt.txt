@@ -1,0 +1,55 @@
+Session focus:
+- Continued after a0cd3f93.
+- Targeted runtime proof rejection churn, specifically eventless_live_mismatch paths that opened a new quiet-window query only to discover a live eventful boundary was already due.
+
+Change:
+- In service_runtime_step_cycles_with_proven_quiet_window_and_rejected_handler, when a proven eventless window is rejected because no live eventless prefix remains, clear the stale proof, record the rejected-proof generic flush, and drain generic runtime boundaries directly.
+- This bypasses the redundant machine_local_runtime_quiet_window query that the generic prefix path would perform before reaching the same exact boundary drain.
+- Updated the IRQ-entry-deadline intervention test to expect zero quiet-window requery while still recording the exact PPU boundary.
+- Added a focused stale-proof test that verifies:
+  - runtime_quiet_window_query_count remains 0
+  - generic_runtime_flush_after_rejected_proof_count remains 1
+  - eventless_live_mismatch remains recorded
+  - exact_runtime_boundary_cycle_count remains 1
+
+Why:
+- The hot path should not ask "is there a quiet prefix?" after it already knows live hardware has no eventless prefix.
+- This removes a small but direct source of runtime quiet query churn without changing exact eventful boundary service.
+- It keeps diagnostics honest: the path is still counted as a rejected proof and still records failed eventless advance diagnostics when collecting.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine rejected_eventless_quiet_window_with_due_live_boundary_drains_without_requery -- --nocapture
+- cargo test -p emulation-gba-machine proven_eventless_quiet_window -- --nocapture
+- cargo test -p emulation-gba-machine irq_entry_deadline_cycle_consume_drains_due_live_boundary_without_requery -- --nocapture
+- cargo test --workspace
+
+Release smoke:
+- Command:
+  cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures
+- Post-build run:
+  - status: VisibleProgress
+  - frames: 88
+  - prepared_instr_share: 75.55%
+  - old_path_instr/frame: 3907.03
+  - runtime_quiet_queries/frame: 1000.34
+  - exact_runtime_boundaries/frame: 1789.35
+  - rejected_proof_reasons: eventless_live_mismatch=474, exact_boundary_prefix_mismatch=70, inner_boundary_prefix_mismatch=22
+- Clean rerun:
+  - status: VisibleProgress
+  - frames: 98
+  - prepared_instr_share: 71.10%
+  - old_path_instr/frame: 4556.84
+  - runtime_quiet_queries/frame: 1503.87
+  - exact_runtime_boundaries/frame: 1809.61
+  - rejected_proof_reasons: eventless_live_mismatch=529, exact_boundary_prefix_mismatch=98, inner_boundary_prefix_mismatch=39
+
+Performance note:
+- The smoke remains window-dependent, but the local waste is removed and covered by tests.
+- Exact boundary volume is unchanged, as expected; this patch removes a redundant requery before boundary drain.
+- The next larger target is not this one-off path but reducing the number of rejected proofs and exact-boundary services overall.
+
+Next recommended loop:
+- Apply the same scrutiny to exact_boundary_prefix_mismatch and inner_boundary_prefix_mismatch.
+- Look for cases where we can directly drain known live boundaries or rebase the proof without calling machine_local_runtime_quiet_window again.
+- Keep the hot path shape strict: prepared block check/execute/fallback, no allocation, no cloning, no foreground analysis.
