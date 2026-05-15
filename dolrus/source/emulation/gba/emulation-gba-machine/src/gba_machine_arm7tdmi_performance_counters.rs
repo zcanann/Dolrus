@@ -18,6 +18,8 @@ pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_STORE_FENCE_CLASS_CO
 pub const GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT: usize = 18;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ENTRY_CLASS_COUNT: usize = 9;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_COUNT: usize = 7;
+pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_CLASS_COUNT: usize =
+    GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_COUNT * GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ENTRY_CLASS_COUNT;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_PC_SAMPLE_COUNT: usize = 8;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_RUN_LENGTH_BUCKET_COUNT: usize = 6;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_GROUP_SERIAL_BULK_EXECUTION_REJECT_REASON_COUNT: usize = 10;
@@ -205,6 +207,16 @@ impl GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionRejectReason {
 }
 
 impl GbaMachineArm7tdmiPreparedEffectBlockFallbackReason {
+    pub const ALL: [Self; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_COUNT] = [
+        Self::EmptyRun,
+        Self::PendingDma,
+        Self::SourceMismatch,
+        Self::DecodeMiss,
+        Self::CycleBudget,
+        Self::RuntimeGuard,
+        Self::UnsupportedInstruction,
+    ];
+
     pub(crate) const fn counter_index(self) -> usize {
         match self {
             Self::EmptyRun => 0,
@@ -216,7 +228,29 @@ impl GbaMachineArm7tdmiPreparedEffectBlockFallbackReason {
             Self::UnsupportedInstruction => 6,
         }
     }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::EmptyRun => "empty_run",
+            Self::PendingDma => "pending_dma",
+            Self::SourceMismatch => "source_mismatch",
+            Self::DecodeMiss => "decode_miss",
+            Self::CycleBudget => "cycle_budget",
+            Self::RuntimeGuard => "runtime_guard",
+            Self::UnsupportedInstruction => "unsupported_instruction",
+        }
+    }
 }
+
+pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_LABELS: [&str; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_COUNT] = [
+    GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::EmptyRun.label(),
+    GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::PendingDma.label(),
+    GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::SourceMismatch.label(),
+    GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::DecodeMiss.label(),
+    GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::CycleBudget.label(),
+    GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::RuntimeGuard.label(),
+    GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::UnsupportedInstruction.label(),
+];
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum GbaMachineArm7tdmiPreparedEffectBlockRunLengthBucket {
@@ -1422,6 +1456,8 @@ pub struct GbaMachineArm7tdmiPerformanceCounters {
     prepared_effect_block_entry_fallback_count: u64,
     prepared_effect_block_entry_fallback_reason_counts: [u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_COUNT],
     prepared_effect_block_entry_fallback_class_counts: [u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ENTRY_CLASS_COUNT],
+    prepared_effect_block_entry_fallback_reason_class_counts:
+        [[u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ENTRY_CLASS_COUNT]; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_COUNT],
     prepared_effect_block_entry_fallback_pc_addresses: [u32; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_PC_SAMPLE_COUNT],
     prepared_effect_block_entry_fallback_pc_counts: [u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_PC_SAMPLE_COUNT],
     active_block_tail_generic_instruction_count: u64,
@@ -1736,6 +1772,12 @@ impl GbaMachineArm7tdmiPerformanceCounters {
 
     pub const fn prepared_effect_block_entry_fallback_class_counts(&self) -> &[u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ENTRY_CLASS_COUNT] {
         &self.prepared_effect_block_entry_fallback_class_counts
+    }
+
+    pub const fn prepared_effect_block_entry_fallback_reason_class_counts(
+        &self
+    ) -> &[[u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ENTRY_CLASS_COUNT]; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_COUNT] {
+        &self.prepared_effect_block_entry_fallback_reason_class_counts
     }
 
     pub const fn prepared_effect_block_entry_fallback_pc_addresses(self) -> [u32; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_PC_SAMPLE_COUNT] {
@@ -2751,7 +2793,11 @@ impl GbaMachineArm7tdmiPerformanceCounters {
     ) {
         if self.enabled {
             self.record_prepared_effect_block_entry_fallback_with_class(entry_class, instruction_address);
-            let counter = &mut self.prepared_effect_block_entry_fallback_reason_counts[reason.counter_index()];
+            let reason_index = reason.counter_index();
+            let entry_class_index = entry_class.index();
+            let counter = &mut self.prepared_effect_block_entry_fallback_reason_counts[reason_index];
+            *counter = counter.saturating_add(1);
+            let counter = &mut self.prepared_effect_block_entry_fallback_reason_class_counts[reason_index][entry_class_index];
             *counter = counter.saturating_add(1);
         }
     }

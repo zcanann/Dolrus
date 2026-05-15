@@ -4,13 +4,14 @@ use emulation_common_effect_graph_representations::{EffectGraphExecutableSpanLow
 use emulation_gba_input::GbaKey;
 use emulation_gba_machine::{
     GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_IO_HALFWORD_ADDRESS_COUNT, GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ENTRY_CLASS_LABELS,
-    GbaMachineArm7tdmiBlockFallbackReason, GbaMachineArm7tdmiBulkMemoryPlanGuardFailReason, GbaMachineArm7tdmiDirectSafeMemoryPlanMissAccessWidth,
-    GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason, GbaMachineArm7tdmiDirectSafeMemoryPlanMissStoreFenceClass, GbaMachineArm7tdmiDirectSafeSpanRunStopReason,
-    GbaMachineArm7tdmiPerformanceHandlerKind, GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionRejectReason,
-    GbaMachineArm7tdmiRejectedProofRuntimeFlushReason, GbaMachineArm7tdmiRejectedProofRuntimeFlushSource, GbaMachineArm7tdmiRuntimeBoundaryLiveReconcileSource,
-    GbaMachineArm7tdmiThumbBlockDataTransferShape, GbaMachineArm7tdmiThumbLoadStoreDmaAlignmentBucket, GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket,
-    GbaMachineArm7tdmiThumbLoadStoreDmaPendingBucket, GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket, GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket,
-    GbaMachineArm7tdmiThumbLoadStoreShape, GbaMachineStepCollection,
+    GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_LABELS, GbaMachineArm7tdmiBlockFallbackReason, GbaMachineArm7tdmiBulkMemoryPlanGuardFailReason,
+    GbaMachineArm7tdmiDirectSafeMemoryPlanMissAccessWidth, GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason,
+    GbaMachineArm7tdmiDirectSafeMemoryPlanMissStoreFenceClass, GbaMachineArm7tdmiDirectSafeSpanRunStopReason, GbaMachineArm7tdmiPerformanceHandlerKind,
+    GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionRejectReason, GbaMachineArm7tdmiRejectedProofRuntimeFlushReason,
+    GbaMachineArm7tdmiRejectedProofRuntimeFlushSource, GbaMachineArm7tdmiRuntimeBoundaryLiveReconcileSource, GbaMachineArm7tdmiThumbBlockDataTransferShape,
+    GbaMachineArm7tdmiThumbLoadStoreDmaAlignmentBucket, GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket, GbaMachineArm7tdmiThumbLoadStoreDmaPendingBucket,
+    GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket, GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket, GbaMachineArm7tdmiThumbLoadStoreShape,
+    GbaMachineStepCollection,
 };
 use runtime_gba_session::{
     RuntimeGbaEffectGraphBuildPhaseStats, RuntimeGbaEffectGraphRefinementProjection, RuntimeGbaEffectGraphStartupSummarySample,
@@ -344,6 +345,7 @@ pub struct BootSmokeRuntimeDiagnostics {
     arm7tdmi_prepared_effect_block_entry_fallback_count: u64,
     arm7tdmi_prepared_effect_block_entry_fallback_reason_counts: Vec<BootSmokeNamedCounter>,
     arm7tdmi_prepared_effect_block_entry_fallback_class_counts: Vec<BootSmokeNamedCounter>,
+    arm7tdmi_prepared_effect_block_entry_fallback_reason_class_counts: Vec<BootSmokeNamedCounter>,
     arm7tdmi_prepared_effect_block_entry_fallback_pc_counts: Vec<BootSmokeNamedCounter>,
     arm7tdmi_generic_cached_dispatch_instruction_count: u64,
     arm7tdmi_active_block_tail_generic_instruction_count: u64,
@@ -916,20 +918,17 @@ impl BootSmokeRuntimeDiagnostics {
                 .prepared_effect_block_payload_vector_lane_max_transfer_byte_count(),
             arm7tdmi_prepared_effect_block_entry_fallback_count: arm7tdmi_performance_counters.prepared_effect_block_entry_fallback_count(),
             arm7tdmi_prepared_effect_block_entry_fallback_reason_counts: named_counter_vec(
-                &[
-                    "empty_run",
-                    "pending_dma",
-                    "source_mismatch",
-                    "decode_miss",
-                    "cycle_budget",
-                    "runtime_guard",
-                    "unsupported_instruction",
-                ],
+                &GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_LABELS,
                 arm7tdmi_performance_counters.prepared_effect_block_entry_fallback_reason_counts(),
             ),
             arm7tdmi_prepared_effect_block_entry_fallback_class_counts: named_counter_vec(
                 &GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ENTRY_CLASS_LABELS,
                 arm7tdmi_performance_counters.prepared_effect_block_entry_fallback_class_counts(),
+            ),
+            arm7tdmi_prepared_effect_block_entry_fallback_reason_class_counts: nested_combined_named_counter_vec(
+                &GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_LABELS,
+                &GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ENTRY_CLASS_LABELS,
+                arm7tdmi_performance_counters.prepared_effect_block_entry_fallback_reason_class_counts(),
             ),
             arm7tdmi_prepared_effect_block_entry_fallback_pc_counts: thumb_pc_sample_counter_vec(
                 &arm7tdmi_performance_counters.prepared_effect_block_entry_fallback_pc_addresses(),
@@ -1455,6 +1454,26 @@ fn combined_named_counter_vec(
         })
         .zip(counts.iter().copied())
         .map(|(label, count)| BootSmokeNamedCounter { label, count })
+        .collect()
+}
+
+fn nested_combined_named_counter_vec<const PRIMARY_COUNT: usize, const SECONDARY_COUNT: usize>(
+    primary_labels: &[&str; PRIMARY_COUNT],
+    secondary_labels: &[&str; SECONDARY_COUNT],
+    counts: &[[u64; SECONDARY_COUNT]; PRIMARY_COUNT],
+) -> Vec<BootSmokeNamedCounter> {
+    primary_labels
+        .iter()
+        .enumerate()
+        .flat_map(|(primary_index, primary_label)| {
+            secondary_labels
+                .iter()
+                .enumerate()
+                .map(move |(secondary_index, secondary_label)| BootSmokeNamedCounter {
+                    label: format!("{primary_label}:{secondary_label}"),
+                    count: counts[primary_index][secondary_index],
+                })
+        })
         .collect()
 }
 
@@ -2775,6 +2794,10 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             runtime_diagnostics.arm7tdmi_active_block_tail_cursor_hit_count,
             runtime_diagnostics.arm7tdmi_active_block_tail_cursor_lookup_count,
             top_named_counter_summary(&runtime_diagnostics.arm7tdmi_fallback_reason_counts, 5),
+        );
+        println!(
+            "  perf: arm7tdmi_prepared_fallback_reason_classes=[{}]",
+            top_named_counter_summary(&runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_fallback_reason_class_counts, 8),
         );
         println!(
             "  perf: arm7tdmi_serial_bulk_commit active_tail={}/{}/reject:{} reject_reasons=[{}]",

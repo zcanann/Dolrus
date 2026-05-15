@@ -1,0 +1,53 @@
+Session: 2026-05-14 19:47:28
+
+Goal:
+- Continue prepared ARM7TDMI effect-block execution work from the cleaner fallback taxonomy.
+- Preserve enough diagnostics to choose actual executable lowering work rather than guessing from blended fallback totals.
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- Recent session logs:
+  - session_logs/2026-05-14-19-39-15.txt.txt
+  - session_logs/2026-05-14-19-32-20.txt.txt
+
+Changes:
+- Added a prepared fallback reason/class matrix to `GbaMachineArm7tdmiPerformanceCounters`.
+- Exported fallback reason labels beside the existing prepared entry class labels.
+- Added a separate boot-smoke output line:
+  - `perf: arm7tdmi_prepared_fallback_reason_classes=[...]`
+- Kept the matrix as nested fixed arrays so it stays ZII-friendly and avoids older Rust array-Default limits for `[u64; 63]`.
+
+Files changed:
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_arm7tdmi_performance_counters.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/lib.rs
+- dolrus/source/app/app-headless/src/boot_smoke_command.rs
+
+Verification:
+- cargo fmt
+- cargo test -p emulation-gba-machine unsupported_prepared_direct_memory_runtime_reject_suppresses_future_entry_selection -- --nocapture
+- cargo test -p app-headless top_named_counter_summary_reports_largest_nonzero_counters
+- cargo test --workspace
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures
+
+Smoke result:
+- Status: VisibleProgress
+- prepared_fallback_rate=0.47%
+- prepared_fallback_reasons=[runtime_guard=419,unsupported_instruction=305,pending_dma=108]
+- prepared_fallback_classes=[direct_memory=409,block_memory=316,register_payload=107]
+- prepared_fallback_reason_classes=[runtime_guard:direct_memory=301,unsupported_instruction:block_memory=198,runtime_guard:block_memory=118,pending_dma:direct_memory=108,unsupported_instruction:register_payload=107]
+- prepared_fallback_pcs=[thumb:0801880E=86,thumb:081DA852=9,thumb:081DA778=8,thumb:081DA800=7,thumb:080187F4=5,thumb:0812341E=4,thumb:08123410=2,thumb:0801E81E=1]
+
+Notes:
+- The dominant true unsupported prepared gap is now block-memory, not direct-memory.
+- Top unsupported-looking PC `0801880E` sits in a Thumb sequence:
+  - `C804` LDMIA r0!, {r2}
+  - `C104` STMIA r1!, {r2}
+  - `8800` LDRH r0, [r0]
+  - `8008` STRH r0, [r1]
+  - `4770` BX lr
+- That is a compact copy/writeback tail shape. The current prepared block-memory backend handles single block transfers, POP/BX tails, and copy-pair loops, but not a mixed block-transfer pair followed by scalar halfword load/store and return.
+
+Next:
+- Add a focused prepared execution path or import splitting strategy for the `0801880E` shape without weakening runtime guards.
+- Keep DMA/control-poll PCs (`081DA778` family) guarded.
