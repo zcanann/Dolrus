@@ -21,7 +21,8 @@ use emulation_gba_serial::{GbaSerialStepOutcome, GbaSerialTransferRequest};
 use emulation_gba_timers::GbaTimerId;
 
 use crate::gba_machine_arm7tdmi_performance_counters::{
-    GbaMachineArm7tdmiPreparedEffectBlockEntryClass, GbaMachineArm7tdmiPreparedEffectBlockFallbackReason, GbaMachineArm7tdmiRejectedProofRuntimeFlushReason,
+    GbaMachineArm7tdmiPreparedBlockMemoryRuntimeGuardReason, GbaMachineArm7tdmiPreparedEffectBlockEntryClass,
+    GbaMachineArm7tdmiPreparedEffectBlockFallbackReason, GbaMachineArm7tdmiRejectedProofRuntimeFlushReason,
 };
 
 use super::super::{
@@ -4020,6 +4021,16 @@ fn prepared_block_memory_thumb_load_multiple_runtime_reject_counts_runtime_guard
             [GbaMachineArm7tdmiPreparedEffectBlockEntryClass::BlockMemory.index()],
         1
     );
+    assert_eq!(
+        counters.prepared_block_memory_runtime_guard_reason_counts()
+            [GbaMachineArm7tdmiPreparedBlockMemoryRuntimeGuardReason::ThumbLoadMultipleLoadProofMissing.index()],
+        1
+    );
+    assert_eq!(
+        counters.prepared_block_memory_runtime_guard_reason_region_counts()
+            [GbaMachineArm7tdmiPreparedBlockMemoryRuntimeGuardReason::ThumbLoadMultipleLoadProofMissing.index()][0],
+        1
+    );
 }
 
 #[test]
@@ -4196,6 +4207,16 @@ fn prepared_block_memory_thumb_store_multiple_runtime_reject_counts_runtime_guar
     assert_eq!(
         counters.prepared_effect_block_entry_fallback_reason_class_counts()[GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::RuntimeGuard.counter_index()]
             [GbaMachineArm7tdmiPreparedEffectBlockEntryClass::BlockMemory.index()],
+        1
+    );
+    assert_eq!(
+        counters.prepared_block_memory_runtime_guard_reason_counts()
+            [GbaMachineArm7tdmiPreparedBlockMemoryRuntimeGuardReason::ThumbStoreMultipleStoreSurfaceUnavailable.index()],
+        1
+    );
+    assert_eq!(
+        counters.prepared_block_memory_runtime_guard_reason_region_counts()
+            [GbaMachineArm7tdmiPreparedBlockMemoryRuntimeGuardReason::ThumbStoreMultipleStoreSurfaceUnavailable.index()][4],
         1
     );
 }
@@ -4718,6 +4739,19 @@ fn prepared_thumb_copy_runtime_guard_reject_does_not_suppress_entry() {
         machine
             .arm7tdmi_performance_counters()
             .prepared_effect_block_entry_fallback_count(),
+        1
+    );
+    assert_eq!(
+        machine
+            .arm7tdmi_performance_counters()
+            .prepared_block_memory_runtime_guard_reason_counts()[GbaMachineArm7tdmiPreparedBlockMemoryRuntimeGuardReason::CopyPairUnalignedAddress.index()],
+        1
+    );
+    assert_eq!(
+        machine
+            .arm7tdmi_performance_counters()
+            .prepared_block_memory_runtime_guard_reason_region_counts()
+            [GbaMachineArm7tdmiPreparedBlockMemoryRuntimeGuardReason::CopyPairUnalignedAddress.index()][2],
         1
     );
     assert!(

@@ -21,7 +21,10 @@ use super::arm7tdmi_timing::{
     GbaMachineArm7tdmiFetchKind, GbaMachineArm7tdmiInstructionCycleCounter, direct_safe_load_block_transfer_materialized_instruction_timing_outcome,
     direct_safe_store_block_transfer_materialized_instruction_timing_outcome, register_only_materialized_instruction_timing_outcome,
 };
-use crate::gba_machine_arm7tdmi_performance_counters::{GbaMachineArm7tdmiPreparedEffectBlockEntryClass, GbaMachineArm7tdmiPreparedEffectBlockFallbackReason};
+use crate::gba_machine_arm7tdmi_performance_counters::{
+    GbaMachineArm7tdmiPreparedBlockMemoryRuntimeGuardReason, GbaMachineArm7tdmiPreparedEffectBlockEntryClass,
+    GbaMachineArm7tdmiPreparedEffectBlockFallbackReason,
+};
 
 const ARM_BLOCK_TRANSFER_MAX_REGISTER_COUNT: usize = 16;
 const THUMB_BLOCK_DATA_TRANSFER_TARGET_MASK: u32 = 0xFFFF_FFFE;
@@ -85,6 +88,17 @@ fn thumb_subtract_compare_immediate_loop_register(
 }
 
 impl GbaMachine {
+    fn reject_prepared_block_memory_runtime_guard(
+        &mut self,
+        run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
+        reason: GbaMachineArm7tdmiPreparedBlockMemoryRuntimeGuardReason,
+        guarded_address: Option<u32>,
+    ) -> GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt {
+        self.arm7tdmi_performance_counters
+            .record_prepared_block_memory_runtime_guard(reason, run_contract.instruction_address(), guarded_address);
+        GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Rejected(GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::RuntimeGuard)
+    }
+
     fn static_prepared_thumb_opcode_bits_for_op_index(
         &self,
         run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
@@ -194,8 +208,15 @@ impl GbaMachine {
         if source_address != Arm7tdmiMemoryAccessWidth::Word.aligned_address(source_address)
             || destination_address != Arm7tdmiMemoryAccessWidth::Word.aligned_address(destination_address)
         {
-            return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Rejected(
-                GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::RuntimeGuard,
+            let guarded_address = if source_address != Arm7tdmiMemoryAccessWidth::Word.aligned_address(source_address) {
+                source_address
+            } else {
+                destination_address
+            };
+            return Ok(self.reject_prepared_block_memory_runtime_guard(
+                run_contract,
+                GbaMachineArm7tdmiPreparedBlockMemoryRuntimeGuardReason::CopyPairUnalignedAddress,
+                Some(guarded_address),
             ));
         }
 
@@ -233,8 +254,10 @@ impl GbaMachine {
             };
             let load_timing_plan = run_contract.instruction_fetch_timing_plan_for_op_index(load_op_index)?;
             let Some(load_proof) = self.prove_direct_safe_load_region(source_address, Arm7tdmiMemoryAccessWidth::Word)? else {
-                return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Rejected(
-                    GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::RuntimeGuard,
+                return Ok(self.reject_prepared_block_memory_runtime_guard(
+                    run_contract,
+                    GbaMachineArm7tdmiPreparedBlockMemoryRuntimeGuardReason::CopyPairLoadProofMissing,
+                    Some(source_address),
                 ));
             };
             let load_timing_outcome = direct_safe_load_block_transfer_materialized_instruction_timing_outcome(
@@ -284,8 +307,10 @@ impl GbaMachine {
                 .memory_map
                 .direct_safe_word_store_surface(destination_address)
             else {
-                return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Rejected(
-                    GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::RuntimeGuard,
+                return Ok(self.reject_prepared_block_memory_runtime_guard(
+                    run_contract,
+                    GbaMachineArm7tdmiPreparedBlockMemoryRuntimeGuardReason::CopyPairStoreSurfaceUnavailable,
+                    Some(destination_address),
                 ));
             };
             let store_timing_outcome = direct_safe_store_block_transfer_materialized_instruction_timing_outcome(
@@ -700,8 +725,10 @@ impl GbaMachine {
             memory_effect_layout.block_transfer_increments_address(),
             memory_effect_layout.block_transfer_pre_indexes(),
         ) else {
-            return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Rejected(
-                GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::RuntimeGuard,
+            return Ok(self.reject_prepared_block_memory_runtime_guard(
+                run_contract,
+                GbaMachineArm7tdmiPreparedBlockMemoryRuntimeGuardReason::ThumbLoadMultipleStartAddressOverflow,
+                Some(base_address),
             ));
         };
         let aligned_start_address = Arm7tdmiMemoryAccessWidth::Word.aligned_address(start_address);
@@ -709,13 +736,17 @@ impl GbaMachine {
         let mut load_proofs = empty_direct_safe_arm_block_transfer_load_proofs();
         for transfer_index in 0..transfer_word_count {
             let Some(transfer_address) = checked_thumb_block_transfer_word_address(aligned_start_address, transfer_index) else {
-                return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Rejected(
-                    GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::RuntimeGuard,
+                return Ok(self.reject_prepared_block_memory_runtime_guard(
+                    run_contract,
+                    GbaMachineArm7tdmiPreparedBlockMemoryRuntimeGuardReason::ThumbLoadMultipleTransferAddressOverflow,
+                    Some(aligned_start_address),
                 ));
             };
             let Some(load_proof) = self.prove_direct_safe_load_region(transfer_address, Arm7tdmiMemoryAccessWidth::Word)? else {
-                return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Rejected(
-                    GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::RuntimeGuard,
+                return Ok(self.reject_prepared_block_memory_runtime_guard(
+                    run_contract,
+                    GbaMachineArm7tdmiPreparedBlockMemoryRuntimeGuardReason::ThumbLoadMultipleLoadProofMissing,
+                    Some(transfer_address),
                 ));
             };
             load_proofs[usize::from(transfer_index)] = Some(load_proof);
@@ -928,16 +959,20 @@ impl GbaMachine {
             memory_effect_layout.block_transfer_increments_address(),
             memory_effect_layout.block_transfer_pre_indexes(),
         ) else {
-            return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Rejected(
-                GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::RuntimeGuard,
+            return Ok(self.reject_prepared_block_memory_runtime_guard(
+                run_contract,
+                GbaMachineArm7tdmiPreparedBlockMemoryRuntimeGuardReason::ThumbStoreMultipleStartAddressOverflow,
+                Some(base_address),
             ));
         };
         let aligned_start_address = Arm7tdmiMemoryAccessWidth::Word.aligned_address(start_address);
 
         for transfer_index in 0..transfer_word_count {
             let Some(transfer_address) = checked_thumb_block_transfer_word_address(aligned_start_address, transfer_index) else {
-                return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Rejected(
-                    GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::RuntimeGuard,
+                return Ok(self.reject_prepared_block_memory_runtime_guard(
+                    run_contract,
+                    GbaMachineArm7tdmiPreparedBlockMemoryRuntimeGuardReason::ThumbStoreMultipleTransferAddressOverflow,
+                    Some(aligned_start_address),
                 ));
             };
             if self
@@ -945,8 +980,10 @@ impl GbaMachine {
                 .direct_safe_word_store_surface(transfer_address)
                 .is_none()
             {
-                return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Rejected(
-                    GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::RuntimeGuard,
+                return Ok(self.reject_prepared_block_memory_runtime_guard(
+                    run_contract,
+                    GbaMachineArm7tdmiPreparedBlockMemoryRuntimeGuardReason::ThumbStoreMultipleStoreSurfaceUnavailable,
+                    Some(transfer_address),
                 ));
             }
         }

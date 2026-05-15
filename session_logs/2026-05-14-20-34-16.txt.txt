@@ -1,0 +1,35 @@
+Session focus:
+- Continued the executable ARM/GBA effect-block uplift loop from the latest pushed checkpoint.
+- Took the new prepared fallback PC buckets one layer deeper for block-memory RuntimeGuard fallout.
+
+Changes:
+- Added a typed prepared block-memory runtime guard reason enum and exported labels.
+- Recorded prepared block-memory runtime guard reason counters, reason-PC samples, and reason-address-region counters.
+- Threaded the typed guard recording through prepared Thumb copy-pair, Thumb load-multiple, and Thumb store-multiple runtime guard sites.
+- Printed the new guard reason, PC, and region summaries in gba-boot-smoke.
+- Extended existing runtime-guard regression tests so copy-pair, LDMIA, and STMIA guard paths assert the new subreason and guarded region counters.
+
+Mario & Luigi smoke, idle, 6s, performance counters:
+- Status: VisibleProgress
+- prepared_fallback_rate=1.04%
+- prepared_fallback_reasons=[runtime_guard=1581,cycle_budget=342,pending_dma=240,unsupported_instruction=1]
+- prepared_fallback_classes=[block_memory=1133,direct_memory=596,register_payload=434,table_init=1]
+- prepared_fallback_reason_classes=[runtime_guard:block_memory=961,runtime_guard:direct_memory=356,runtime_guard:register_payload=264,pending_dma:direct_memory=240,cycle_budget:block_memory=172,cycle_budget:register_payload=170,unsupported_instruction:table_init=1]
+- prepared_block_memory_runtime_guard_reasons=[thumb_store_multiple_store_surface_unavailable=846,copy_pair_store_surface_unavailable=115]
+- prepared_block_memory_runtime_guard_regions=[thumb_store_multiple_store_surface_unavailable:io=846,copy_pair_store_surface_unavailable:io=115]
+- prepared_block_memory_runtime_guard_pcs=[thumb_store_multiple_store_surface_unavailable:thumb:0801880E=148,thumb_store_multiple_store_surface_unavailable:thumb:080187FA=144,thumb_store_multiple_store_surface_unavailable:thumb:08018802=140,thumb_store_multiple_store_surface_unavailable:thumb:080187FE=136,copy_pair_store_surface_unavailable:thumb:080187F4=10,...]
+- prepared_unsupported_pcs=[table_init:thumb:081DA9A2=1]
+
+Interpretation:
+- The top block-memory RuntimeGuard bucket is no longer ambiguous. It is an IO/MMIO store-surface guard from prepared Thumb store-multiple and copy-pair paths.
+- This should not be fixed by widening direct-safe memory stores blindly. The next enabling work is a prepared safe-IO block-store/copy-store path that preserves MMIO side effects and timing.
+
+Verification:
+- cargo fmt
+- cargo test -p emulation-gba-machine runtime_guard
+- cargo test -p app-headless top_named_counter_summary_with_prefix_strips_prefix_and_sorts
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures
+- cargo test --workspace
+
+Next:
+- Build or route a prepared block-memory safe-IO store backend for the hot Thumb STMIA/copy-pair IO stores, using the existing safe IO store machinery rather than treating IO as direct memory.
