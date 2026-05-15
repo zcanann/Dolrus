@@ -1,0 +1,46 @@
+Session focus:
+- Continued the executable ARM/GBA prepared-effect-block uplift loop from the direct-memory cycle-floor checkpoint.
+- Targeted the remaining prepared direct-memory `load_surface_runtime_eventful` IO guard bucket with diagnostics first, then a narrow allowlist for quiet read-only MMIO loads.
+
+Changes:
+- Added per-IO-halfword diagnostics for prepared direct-memory `LoadSurfaceRuntimeEventful` runtime guards.
+  - `app-headless` now prints `arm7tdmi_prepared_direct_memory_load_surface_runtime_eventful_io_offsets`.
+  - The counter stays separate from `StoreTargetUnavailable` so load and store guard work remain easy to split.
+- Allowed prepared direct-memory halfword reads of DISPSTAT, VCOUNT, and KEYINPUT when no DMA is pending.
+  - These execute only inside the existing prepared runtime-window lease.
+  - WAITCNT and DMA word/byte surfaces remain runtime-eventful and guarded.
+- Added regressions proving prepared Thumb halfword loads from DISPSTAT, VCOUNT, and KEYINPUT retire through the prepared direct-memory path without `LoadSurfaceRuntimeEventful` fallback.
+- Updated the stale unsupported-direct-memory suppression regression to use WAITCNT instead of KEYINPUT, since KEYINPUT is now intentionally executable in prepared direct-memory.
+
+Mario & Luigi smoke, idle, 6s, performance counters:
+- Diagnostic-only pre-change eventful IO load offsets were:
+  - `arm7tdmi_prepared_direct_memory_load_surface_runtime_eventful_io_offsets=[0x004=20,0x006=12,0x130=6,0x0DC=3,0x204=2]`
+- Final status: VisibleProgress
+- prepared_fallback_rate=0.46%
+- prepared_fallback_reasons=[runtime_guard=484,cycle_budget=309,pending_dma=183]
+- prepared_fallback_classes=[register_payload=445,direct_memory=362,block_memory=169]
+- prepared_direct_memory_runtime_guard_reasons=[cycle_budget_before_progress=148,load_surface_unavailable=20,store_target_unavailable=6,load_surface_runtime_eventful=5]
+- prepared_direct_memory_load_surface_runtime_eventful_io_offsets=[0x0DC=3,0x204=2]
+- prepared_direct_memory_store_target_unavailable_io_offsets=[0x0C4=5,0x0D0=1]
+- prepared_instr_share=73.68%
+- old_path_instr/frame=3657.92
+- runtime_quiet_queries/frame=2031.78
+
+Interpretation:
+- The top runtime-eventful direct-memory IO load offsets for DISPSTAT (0x004), VCOUNT (0x006), and KEYINPUT (0x130) disappeared from the smoke after the allowlist.
+- Remaining eventful direct-memory IO loads are 0x0DC and 0x204, which should stay conservative until their semantics are proven.
+- A broader experiment to apply the direct-memory cycle-floor idea to register and block-memory backends was tested earlier in this loop and backed out because smokes did not improve.
+
+Verification:
+- cargo fmt
+- cargo test -p emulation-gba-machine prepared_direct_memory_runtime_guard_records_eventful_io_load_offsets
+- cargo test -p emulation-gba-machine prepared_direct_memory_entry_executes_thumb_
+- cargo test -p emulation-gba-machine unsupported_prepared_direct_memory_runtime_reject_suppresses_future_entry_selection
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures
+- cargo test --workspace
+
+Next:
+- Investigate the remaining direct-memory eventful IO load offsets:
+  - 0x0DC appears DMA-adjacent and may need to remain guarded.
+  - 0x204 is WAITCNT and should likely stay eventful unless runtime-window timing and wait-state read semantics prove otherwise.
+- Continue reducing prepared fallback overhead from `cycle_budget_before_progress`, register-payload runtime guards, and block-memory cycle-budget exits.

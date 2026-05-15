@@ -355,6 +355,7 @@ pub struct BootSmokeRuntimeDiagnostics {
     arm7tdmi_prepared_direct_memory_runtime_guard_reason_counts: Vec<BootSmokeNamedCounter>,
     arm7tdmi_prepared_direct_memory_runtime_guard_reason_pc_counts: Vec<BootSmokeNamedCounter>,
     arm7tdmi_prepared_direct_memory_runtime_guard_reason_region_counts: Vec<BootSmokeNamedCounter>,
+    arm7tdmi_prepared_direct_memory_load_surface_runtime_eventful_io_halfword_address_counts: Vec<BootSmokeNamedCounter>,
     arm7tdmi_prepared_direct_memory_store_target_unavailable_io_halfword_address_counts: Vec<BootSmokeNamedCounter>,
     arm7tdmi_generic_cached_dispatch_instruction_count: u64,
     arm7tdmi_active_block_tail_generic_instruction_count: u64,
@@ -976,6 +977,9 @@ impl BootSmokeRuntimeDiagnostics {
                 &GBA_MACHINE_ARM7TDMI_PREPARED_DIRECT_MEMORY_RUNTIME_GUARD_REASON_LABELS,
                 &GBA_ADDRESS_REGION_LABELS,
                 arm7tdmi_performance_counters.prepared_direct_memory_runtime_guard_reason_region_counts(),
+            ),
+            arm7tdmi_prepared_direct_memory_load_surface_runtime_eventful_io_halfword_address_counts: io_halfword_address_counter_vec(
+                &arm7tdmi_performance_counters.prepared_direct_memory_load_surface_runtime_eventful_io_halfword_address_counts(),
             ),
             arm7tdmi_prepared_direct_memory_store_target_unavailable_io_halfword_address_counts: io_halfword_address_counter_vec(
                 &arm7tdmi_performance_counters.prepared_direct_memory_store_target_unavailable_io_halfword_address_counts(),
@@ -2922,6 +2926,13 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
         println!(
             "  perf: arm7tdmi_prepared_direct_memory_runtime_guard_regions=[{}]",
             top_named_counter_summary(&runtime_diagnostics.arm7tdmi_prepared_direct_memory_runtime_guard_reason_region_counts, 12,),
+        );
+        println!(
+            "  perf: arm7tdmi_prepared_direct_memory_load_surface_runtime_eventful_io_offsets=[{}]",
+            top_named_counter_summary(
+                &runtime_diagnostics.arm7tdmi_prepared_direct_memory_load_surface_runtime_eventful_io_halfword_address_counts,
+                8,
+            ),
         );
         println!(
             "  perf: arm7tdmi_prepared_direct_memory_store_target_unavailable_io_offsets=[{}]",

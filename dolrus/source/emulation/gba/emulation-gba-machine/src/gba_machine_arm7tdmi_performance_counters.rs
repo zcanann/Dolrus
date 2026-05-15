@@ -1618,6 +1618,7 @@ pub struct GbaMachineArm7tdmiPerformanceCounters {
         [[u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_PC_SAMPLE_COUNT]; GBA_MACHINE_ARM7TDMI_PREPARED_DIRECT_MEMORY_RUNTIME_GUARD_REASON_COUNT],
     prepared_direct_memory_runtime_guard_reason_region_counts:
         [[u64; GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ADDRESS_REGION_COUNT]; GBA_MACHINE_ARM7TDMI_PREPARED_DIRECT_MEMORY_RUNTIME_GUARD_REASON_COUNT],
+    prepared_direct_memory_load_surface_runtime_eventful_io_halfword_address_counts: [[u64; 32]; 16],
     prepared_direct_memory_store_target_unavailable_io_halfword_address_counts: [[u64; 32]; 16],
     active_block_tail_generic_instruction_count: u64,
     runtime_safe_active_block_tail_generic_instruction_count: u64,
@@ -2015,6 +2016,12 @@ impl GbaMachineArm7tdmiPerformanceCounters {
         self
     ) -> [u64; GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_IO_HALFWORD_ADDRESS_COUNT] {
         flattened_io_halfword_address_counts(self.prepared_direct_memory_store_target_unavailable_io_halfword_address_counts)
+    }
+
+    pub fn prepared_direct_memory_load_surface_runtime_eventful_io_halfword_address_counts(
+        self
+    ) -> [u64; GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_IO_HALFWORD_ADDRESS_COUNT] {
+        flattened_io_halfword_address_counts(self.prepared_direct_memory_load_surface_runtime_eventful_io_halfword_address_counts)
     }
 
     pub const fn runtime_safe_active_block_tail_direct_safe_instruction_stitch_count(self) -> u64 {
@@ -3079,6 +3086,14 @@ impl GbaMachineArm7tdmiPerformanceCounters {
                 let local_index = io_halfword_address_index % 32;
                 self.prepared_direct_memory_store_target_unavailable_io_halfword_address_counts[group_index][local_index] =
                     self.prepared_direct_memory_store_target_unavailable_io_halfword_address_counts[group_index][local_index].saturating_add(1);
+            }
+            if reason == GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::LoadSurfaceRuntimeEventful
+                && let Some(io_halfword_address_index) = direct_safe_miss_io_halfword_address_index(guarded_address)
+            {
+                let group_index = io_halfword_address_index / 32;
+                let local_index = io_halfword_address_index % 32;
+                self.prepared_direct_memory_load_surface_runtime_eventful_io_halfword_address_counts[group_index][local_index] =
+                    self.prepared_direct_memory_load_surface_runtime_eventful_io_halfword_address_counts[group_index][local_index].saturating_add(1);
             }
             record_address_sample(
                 &mut self.prepared_direct_memory_runtime_guard_reason_pc_addresses[reason_index],
@@ -4230,7 +4245,7 @@ mod tests {
         GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_GROUP_SERIAL_BULK_EXECUTION_REJECT_REASON_COUNT, GBA_MACHINE_ARM7TDMI_THUMB_LOAD_STORE_IO_ADDRESS_BUCKET_COUNT,
         GbaMachineArm7tdmiBulkMemoryPlanGuardFailReason, GbaMachineArm7tdmiDirectSafeMemoryPlanMissAccessWidth,
         GbaMachineArm7tdmiDirectSafeMemoryPlanMissEffectKind, GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason, GbaMachineArm7tdmiDirectSafeSpanRunStopReason,
-        GbaMachineArm7tdmiPerformanceCounters, GbaMachineArm7tdmiPreparedEffectBlockEntryClass,
+        GbaMachineArm7tdmiPerformanceCounters, GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason, GbaMachineArm7tdmiPreparedEffectBlockEntryClass,
         GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionRejectReason, GbaMachineArm7tdmiThumbBlockDataTransferShape,
         GbaMachineArm7tdmiThumbLoadStoreDmaAlignmentBucket, GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket, GbaMachineArm7tdmiThumbLoadStoreDmaPendingBucket,
         GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket, GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket, GbaMachineArm7tdmiThumbLoadStoreShape,
@@ -4264,6 +4279,30 @@ mod tests {
             counters.prepared_effect_block_entry_execution_class_instruction_counts()[GbaMachineArm7tdmiPreparedEffectBlockEntryClass::BulkCopy.index()],
             2
         );
+    }
+
+    #[test]
+    fn prepared_direct_memory_runtime_guard_records_eventful_io_load_offsets() {
+        let mut counters = GbaMachineArm7tdmiPerformanceCounters::default();
+        counters.set_enabled(true);
+
+        counters.record_prepared_direct_memory_runtime_guard(
+            GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::LoadSurfaceRuntimeEventful,
+            0x0800_0000,
+            Some(0x0400_0128),
+        );
+        counters.record_prepared_direct_memory_runtime_guard(
+            GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::StoreTargetUnavailable,
+            0x0800_0002,
+            Some(0x0400_00C4),
+        );
+
+        let eventful_load_counts = counters.prepared_direct_memory_load_surface_runtime_eventful_io_halfword_address_counts();
+        let store_target_counts = counters.prepared_direct_memory_store_target_unavailable_io_halfword_address_counts();
+        assert_eq!(eventful_load_counts[0x0128 / 2], 1);
+        assert_eq!(eventful_load_counts[0x00C4 / 2], 0);
+        assert_eq!(store_target_counts[0x00C4 / 2], 1);
+        assert_eq!(store_target_counts[0x0128 / 2], 0);
     }
 
     #[test]
