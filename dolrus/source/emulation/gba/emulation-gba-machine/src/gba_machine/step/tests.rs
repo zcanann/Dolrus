@@ -4023,6 +4023,59 @@ fn prepared_block_memory_entry_accepts_hot_thumb_pop_layout_shape() {
 }
 
 #[test]
+fn prepared_block_memory_thumb_store_multiple_runtime_reject_counts_runtime_guard() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0xC101u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
+            1,
+            EffectGraphMemoryEffectLayout::block_memory_with_kind(EffectGraphMemoryEffectKind::BlockWrite, 1, 1, 0, 4, 1),
+        ),
+    ]);
+    machine.set_execution_diagnostics_enabled(false);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, 0x1122_3344)?;
+            register_file.write_register(1, GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_KEYINPUT_OFFSET))
+        })
+        .unwrap();
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let prepared_run_step = machine
+        .execute_prepared_static_block_memory_effect_block_entry_run(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            64,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
+            1,
+            ENTRY_ADDRESS + 6,
+        )
+        .unwrap();
+
+    assert!(prepared_run_step.is_none());
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 1);
+    assert_eq!(
+        counters.prepared_effect_block_entry_fallback_reason_counts()[GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::RuntimeGuard.counter_index()],
+        1
+    );
+    assert_eq!(
+        counters.prepared_effect_block_entry_fallback_reason_class_counts()[GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::RuntimeGuard.counter_index()]
+            [GbaMachineArm7tdmiPreparedEffectBlockEntryClass::BlockMemory.index()],
+        1
+    );
+}
+
+#[test]
 fn prepared_block_memory_entry_executes_thumb_pop_indirect_branch_exit() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     const LOAD_ADDRESS: u32 = 0x0200_2000;

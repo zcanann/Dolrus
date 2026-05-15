@@ -293,10 +293,14 @@ impl GbaMachine {
                     {
                         return Ok(Some(prepared_run_step));
                     }
-                    if let Some(prepared_run_step) =
-                        self.try_execute_prepared_static_thumb_store_multiple_layout_effect_block_entry_run(run_contract, memory_effect_layout)?
-                    {
-                        return Ok(Some(prepared_run_step));
+                    match self.try_execute_prepared_static_thumb_store_multiple_layout_effect_block_entry_run(run_contract, memory_effect_layout)? {
+                        GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Executed(prepared_run_step) => return Ok(Some(prepared_run_step)),
+                        GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Rejected(reason) => {
+                            self.arm7tdmi_performance_counters
+                                .record_prepared_effect_block_entry_fallback_reason_with_class(reason, entry_class, instruction_address);
+                            return Ok(None);
+                        }
+                        GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined => {}
                     }
                     if let Some(prepared_run_step) =
                         self.try_execute_prepared_static_thumb_load_multiple_layout_effect_block_entry_run(run_contract, memory_effect_layout, exit_contract)?

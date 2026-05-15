@@ -1,0 +1,49 @@
+Session: 2026-05-14 19:51:29
+
+Goal:
+- Continue executable prepared block work from the new reason/class fallback matrix.
+- Separate real unsupported block-memory lowerings from runtime-surface guards.
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- Recent session logs:
+  - session_logs/2026-05-14-19-47-28.txt.txt
+  - session_logs/2026-05-14-19-39-15.txt.txt
+
+Changes:
+- Converted prepared Thumb store-multiple execution from `Option` to `GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt`.
+- Runtime store-surface declines now report `RuntimeGuard` instead of falling through to the generic unsupported block-memory fallback.
+- Tight cycle budget rejects report `CycleBudget`.
+- Existing shape mismatch and source mismatch cases still decline normally so true unsupported shapes remain visible.
+- Added a regression that stores through an IO address and asserts the prepared fallback lands in `runtime_guard:block_memory`.
+
+Files changed:
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_prepared_effect_entry_backend.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_prepared_block_memory_backend.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step/tests.rs
+
+Verification:
+- cargo fmt
+- cargo test -p emulation-gba-machine prepared_block_memory_thumb_store_multiple_runtime_reject_counts_runtime_guard -- --nocapture
+- cargo test -p emulation-gba-machine prepared_block_memory_entry_accepts_hot_thumb_store_multiple_shape -- --nocapture
+- cargo test --workspace
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures
+
+Smoke result:
+- Status: VisibleProgress
+- prepared_fallback_rate=0.78%
+- prepared_fallback_reasons=[runtime_guard=1246,unsupported_instruction=243,pending_dma=173,cycle_budget=25]
+- prepared_fallback_classes=[block_memory=1005,direct_memory=542,register_payload=138,table_init=2]
+- prepared_fallback_reason_classes=[runtime_guard:block_memory=877,runtime_guard:direct_memory=369,pending_dma:direct_memory=173,unsupported_instruction:register_payload=138,unsupported_instruction:block_memory=103,cycle_budget:block_memory=25,unsupported_instruction:table_init=2]
+- prepared_fallback_pcs=[thumb:080187FA=142,thumb:08018802=140,thumb:080187FE=139,thumb:0801880E=93,thumb:081DA778=8,thumb:0812341E=5,thumb:081DA800=3,thumb:0801EC58=1]
+
+Notes:
+- The prior `0801880E` unsupported block-memory signal was largely a runtime guard. That PC now moves into the runtime-guard block-memory bucket.
+- True unsupported block-memory is lower but still present. The nearby `080187FA/08018802/080187FE` PCs suggest the same copy/writeback routine has a broader mixed block/scalar shape that is not yet lifted as one executable block.
+- This change does not weaken guards or execute unsafe IO/DMA surfaces.
+
+Next:
+- Inspect the `080187FA-08018814` routine as a candidate mixed block/scalar prepared lowering:
+  - likely block transfer pair(s), scalar halfword load/store, and `BX lr`.
+- Keep the DMA/control-poll family (`081DA778`) guarded.
