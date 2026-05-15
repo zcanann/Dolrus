@@ -1171,6 +1171,9 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             }
             let next_instruction_address = instruction_address.wrapping_add(u32::from(span_op_count) * u32::from(execution_mode.instruction_width_bytes()));
             if !self.prepared_static_entry_has_fallthrough_exit(next_handle, next_instruction_address, execution_mode, next_op_count) {
+                if self.prepared_static_entry_has_dynamic_terminal_exit(next_handle, next_instruction_address, execution_mode, next_op_count) {
+                    span_count = span_count.saturating_add(1);
+                }
                 break;
             }
 
@@ -1223,6 +1226,33 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         exit_contract.is_static_fallthrough()
             && exit_contract.fallthrough_program_counter()
                 == static_fallthrough_program_counter_for_prepared_entry(instruction_address, execution_mode, op_count)
+    }
+
+    fn prepared_static_entry_has_dynamic_terminal_exit(
+        &self,
+        execution_block_handle: ArenaHandle,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        op_count: u16,
+    ) -> bool {
+        let execution_block = self.execution_block(execution_block_handle);
+        if op_count == 0 || self.prepared_static_entry_op_count_for_handle(execution_block_handle) != op_count {
+            return false;
+        }
+
+        let exit_contract = if execution_block.has_prepared_memory_entry() {
+            self.prepared_memory_effect_payload_for_handle(execution_block.prepared_memory_payload_handle())
+                .exit_contract()
+        } else {
+            self.prepared_register_effect_payload_for_handle(execution_block.prepared_register_payload_handle())
+                .exit_contract()
+        };
+        if !exit_contract.has_dynamic_exit() {
+            return false;
+        }
+
+        exit_contract.terminal_instruction_address()
+            == u64::from(instruction_address).saturating_add(u64::from(op_count).saturating_mul(u64::from(execution_mode.instruction_width_bytes())))
     }
 
     pub(super) fn execution_block(

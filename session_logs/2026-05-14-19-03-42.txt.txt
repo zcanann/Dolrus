@@ -1,0 +1,28 @@
+Session focus:
+- Continued the ARM7TDMI prepared execution work toward durable executable blocks/spans rather than more foreground probing.
+- Re-read the current architecture/runbook context and recent logs, then inspected the remaining hot Thumb block-transfer fallback path.
+
+Changes:
+- Allowed `GbaMachineArm7tdmiPreparedExecutionBlockSpan` discovery to include one dynamic terminal-exit prepared block as the final span member.
+  - The span still requires contiguous handles and fallthrough between earlier members.
+  - The terminal member must advertise a dynamic exit contract whose terminal instruction is exactly after that member's prepared body.
+  - This lets raised straight-line chunks retire "body + terminal branch descriptor" through one prepared span instead of forcing another foreground PC lookup for the branch block.
+- Added a regression proving a prepared register block followed by a direct-memory block with a terminal Thumb branch is discovered as a two-member span and executes as one prepared span.
+- Added a regression for lazy prepared import/execution of Thumb `POP {r4-r6}` (`0xBC70`) because recent smoke counters kept naming POP-like epilogues. The regression passes, confirming POP-low support is present and the remaining smoke fallbacks are contextual rather than missing opcode coverage.
+
+Verification:
+- `cargo fmt`
+- Focused tests:
+  - `cargo test -p emulation-gba-machine prepared_static_span_run_includes_terminal_branch_as_last_member -- --nocapture`
+  - `cargo test -p emulation-gba-machine prepared_source_lazily_imports_thumb_pop_low_register_entry -- --nocapture`
+- Full workspace:
+  - `cargo test --workspace`
+- Mario & Luigi idle smoke:
+  - First release smoke: `VisibleProgress`, prepared fallback rate `0.42%`, `arm7tdmi_no_proof_tbdt_pcs=[none]`, prepared span average `8.00` instr/span and `1.03` blocks/span.
+  - Warm rerun ended in the known solid-white/low-power wait bucket, still with `arm7tdmi_no_proof_tbdt_pcs=[none]`, prepared fallback rate `0.56%`, and prepared span average `7.79` instr/span and `1.04` blocks/span.
+
+Next likely work:
+- The biggest remaining profile shape is still the hot straight-line generic-memory regions around `thumb:081DA828-081DA83E` and similar ranges. Prepared spans are working, but most spans still contain one prepared block because the imported blocks are already large or adjacent terminal/block shapes remain sparse.
+- Useful next targets are not tiny single-op broadening unless tied to a hot region. Prefer either:
+  - importing/publishing larger prepared chunks from the hot startup summary regions, or
+  - removing stale active-tail/direct-safe foreground paths once a prepared-owned block/span covers their shape.
