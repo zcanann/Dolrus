@@ -2996,9 +2996,56 @@ impl GbaMachine {
         register_entry_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
         block_memory_entry_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
     ) {
-        let register_payload_imports = self.static_arm7tdmi_prepared_register_payload_imports(register_entry_imports);
-        let block_memory_payload_imports = self.static_arm7tdmi_prepared_block_memory_payload_imports(block_memory_entry_imports);
-        self.import_static_arm7tdmi_prepared_payload_entries(&register_payload_imports, &block_memory_payload_imports);
+        self.arm7tdmi_block_store
+            .executable_effect_blocks
+            .reserve_static_run_capacity(
+                register_entry_imports
+                    .len()
+                    .saturating_add(block_memory_entry_imports.len()),
+            );
+
+        if block_memory_entry_imports.is_empty() {
+            for entry_import in register_entry_imports.iter().copied() {
+                self.import_static_arm7tdmi_prepared_register_entry(entry_import);
+            }
+            return;
+        }
+        if register_entry_imports.is_empty() {
+            for entry_import in block_memory_entry_imports.iter().copied() {
+                self.import_static_arm7tdmi_prepared_block_memory_entry(entry_import);
+            }
+            return;
+        }
+
+        let mut register_index = 0;
+        let mut block_memory_index = 0;
+        while register_index < register_entry_imports.len() && block_memory_index < block_memory_entry_imports.len() {
+            let register_entry = register_entry_imports[register_index];
+            let block_memory_entry = block_memory_entry_imports[block_memory_index];
+            let register_key = (
+                register_entry.instruction_address(),
+                arm7tdmi_execution_mode_import_rank(register_entry.execution_mode()),
+                1u8,
+            );
+            let block_memory_key = (
+                block_memory_entry.instruction_address(),
+                arm7tdmi_execution_mode_import_rank(block_memory_entry.execution_mode()),
+                0u8,
+            );
+            if block_memory_key <= register_key {
+                self.import_static_arm7tdmi_prepared_block_memory_entry(block_memory_entry);
+                block_memory_index += 1;
+            } else {
+                self.import_static_arm7tdmi_prepared_register_entry(register_entry);
+                register_index += 1;
+            }
+        }
+        for entry_import in register_entry_imports[register_index..].iter().copied() {
+            self.import_static_arm7tdmi_prepared_register_entry(entry_import);
+        }
+        for entry_import in block_memory_entry_imports[block_memory_index..].iter().copied() {
+            self.import_static_arm7tdmi_prepared_block_memory_entry(entry_import);
+        }
     }
 
     pub fn static_arm7tdmi_prepared_register_payload_imports(

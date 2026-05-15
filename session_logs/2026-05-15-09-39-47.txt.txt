@@ -1,0 +1,24 @@
+Session: 2026-05-15 09:39:47
+
+Goal
+- Keep reducing prepared effect block import overhead and avoid foreground allocations on the path to executable ARM/GBA blocks.
+
+Changes
+- Changed `GbaMachine::import_static_arm7tdmi_prepared_entries` to stream sorted prepared entry imports directly.
+- Removed the common-path staging of `Vec<GbaMachineArm7tdmiPreparedRegisterPayloadImport>` and `Vec<GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport>` before recording entries.
+- The import still preserves deterministic block-memory-before-register ordering at matching address/mode, but payloads are now synthesized only when they are about to be recorded.
+- Existing payload-import APIs remain for callers/tests that already have payload objects.
+
+Verification
+- `cargo test -p emulation-gba-machine static_rom_payloads_are_available_from_page_handles_without_sorted_lookup` passed.
+- `cargo test -p runtime-gba-session startup_analysis_imports_static_prepared_direct_memory_entries` passed.
+- `cargo test --workspace` passed.
+- Release smoke:
+  - `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures`
+  - Result: `VisibleProgress`, frames=95, prepared_instr_share=75.07%, old_path_instr/frame=3745.52, runtime_quiet_queries/frame=961.53.
+
+Next Work
+- Continue squeezing import/build overhead:
+  - pre-size prepared payload arenas/pages from entry counts before recording;
+  - remove local Vec creation in startup-analysis suffix import helpers by pushing directly into scratch;
+  - keep direct execution admission simple until cycle budget prediction has a non-starving proof.
