@@ -9,6 +9,7 @@ use super::arm7tdmi_effect_block::{
     GbaMachineArm7tdmiPreparedMemoryEntryKind, GbaMachineArm7tdmiPreparedRegisterEffectPayload,
 };
 use super::arm7tdmi_prepared_block_memory_backend::GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt;
+use super::arm7tdmi_prepared_dense_memory_backend::GbaMachineArm7tdmiPreparedTableInitRunAttempt;
 use super::arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedExecutionBackendKind;
 use super::arm7tdmi_prepared_register_backend::GbaMachineArm7tdmiPreparedRegisterRunAttempt;
 use super::arm7tdmi_prepared_static_entry_contract::{
@@ -329,8 +330,14 @@ impl GbaMachine {
                     }
                 }
                 GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory => {
-                    if let Some(prepared_run_step) = self.try_execute_prepared_static_table_init_effect_block_entry_run(run_contract, memory_effect_layout)? {
-                        return Ok(Some(prepared_run_step));
+                    match self.try_execute_prepared_static_table_init_effect_block_entry_run(run_contract, memory_effect_layout)? {
+                        GbaMachineArm7tdmiPreparedTableInitRunAttempt::Executed(prepared_run_step) => return Ok(Some(prepared_run_step)),
+                        GbaMachineArm7tdmiPreparedTableInitRunAttempt::Rejected(reason) => {
+                            self.arm7tdmi_performance_counters
+                                .record_prepared_effect_block_entry_fallback_reason_with_class(reason, entry_class, instruction_address);
+                            return Ok(None);
+                        }
+                        GbaMachineArm7tdmiPreparedTableInitRunAttempt::Declined => {}
                     }
                     if let Some(prepared_run_step) = self.try_execute_prepared_static_bulk_memory_effect_block_entry_run(run_contract)? {
                         return Ok(Some(prepared_run_step));

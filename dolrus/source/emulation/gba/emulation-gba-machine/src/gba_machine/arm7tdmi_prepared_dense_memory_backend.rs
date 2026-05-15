@@ -8,39 +8,47 @@ use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
 use super::arm7tdmi_instruction_addressing::advance_program_counter_for_sequential_execution;
 use super::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticEntryContract;
 use super::arm7tdmi_timing::{GbaMachineArm7tdmiFetchKind, direct_safe_store_materialized_instruction_timing_outcome};
-use crate::gba_machine_arm7tdmi_performance_counters::GbaMachineArm7tdmiPreparedEffectBlockEntryClass;
+use crate::gba_machine_arm7tdmi_performance_counters::{GbaMachineArm7tdmiPreparedEffectBlockEntryClass, GbaMachineArm7tdmiPreparedEffectBlockFallbackReason};
+
+pub(in crate::gba_machine) enum GbaMachineArm7tdmiPreparedTableInitRunAttempt {
+    Executed(GbaMachineArm7tdmiActiveBlockTailRunStep),
+    Rejected(GbaMachineArm7tdmiPreparedEffectBlockFallbackReason),
+    Declined,
+}
 
 impl GbaMachine {
     pub(in crate::gba_machine) fn try_execute_prepared_static_table_init_effect_block_entry_run(
         &mut self,
         run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
         memory_effect_layout: EffectGraphMemoryEffectLayout,
-    ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
+    ) -> Result<GbaMachineArm7tdmiPreparedTableInitRunAttempt, DolrusError> {
         if self.execution_diagnostics_enabled() || run_contract.max_cycle_count() == 0 {
-            return Ok(None);
+            return Ok(GbaMachineArm7tdmiPreparedTableInitRunAttempt::Declined);
         }
         if memory_effect_layout.source_base_register_index().is_some()
             || memory_effect_layout.data_register_index().is_some()
             || memory_effect_layout.ordered_data_register_slots() == 0
             || memory_effect_layout.transfer_count() != u32::from(run_contract.op_count())
         {
-            return Ok(None);
+            return Ok(GbaMachineArm7tdmiPreparedTableInitRunAttempt::Declined);
         }
         let Some(destination_base_register_index) = memory_effect_layout.destination_base_register_index() else {
-            return Ok(None);
+            return Ok(GbaMachineArm7tdmiPreparedTableInitRunAttempt::Declined);
         };
         if destination_base_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX as u8 {
-            return Ok(None);
+            return Ok(GbaMachineArm7tdmiPreparedTableInitRunAttempt::Declined);
         }
         let access_width = match memory_effect_layout.access_byte_width() {
             1 => Arm7tdmiMemoryAccessWidth::Byte,
             2 => Arm7tdmiMemoryAccessWidth::Halfword,
             4 => Arm7tdmiMemoryAccessWidth::Word,
-            _ => return Ok(None),
+            _ => return Ok(GbaMachineArm7tdmiPreparedTableInitRunAttempt::Declined),
         };
 
         if !run_contract.validate_current_execution(self)? {
-            return Ok(None);
+            return Ok(GbaMachineArm7tdmiPreparedTableInitRunAttempt::Rejected(
+                GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::RuntimeGuard,
+            ));
         }
 
         let destination_base_address = self
@@ -48,7 +56,9 @@ impl GbaMachine {
             .read_register(usize::from(destination_base_register_index))?;
         let destination_start_address = destination_base_address.wrapping_add(memory_effect_layout.destination_start_offset());
         if destination_start_address != access_width.aligned_address(destination_start_address) {
-            return Ok(None);
+            return Ok(GbaMachineArm7tdmiPreparedTableInitRunAttempt::Rejected(
+                GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::RuntimeGuard,
+            ));
         }
 
         if !self.arm7tdmi_instruction_runtime_state.is_idle() {
@@ -68,10 +78,10 @@ impl GbaMachine {
 
         for transfer_index in 0..memory_effect_layout.transfer_count() {
             let Some(data_register_index) = memory_effect_layout.ordered_data_register_index(transfer_index) else {
-                return Ok(None);
+                return Ok(GbaMachineArm7tdmiPreparedTableInitRunAttempt::Declined);
             };
             if data_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX as u8 {
-                return Ok(None);
+                return Ok(GbaMachineArm7tdmiPreparedTableInitRunAttempt::Declined);
             }
             let data_address = destination_start_address
                 .checked_add(transfer_index.saturating_mul(access_byte_width))
@@ -82,7 +92,9 @@ impl GbaMachine {
                     .direct_safe_store_surface(data_address, access_width)
                     .is_none()
             {
-                return Ok(None);
+                return Ok(GbaMachineArm7tdmiPreparedTableInitRunAttempt::Rejected(
+                    GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::RuntimeGuard,
+                ));
             }
             let transfer_op_index =
                 u16::try_from(transfer_index).map_err(|_| DolrusError::new("gba machine prepared static table-init op index exceeded u16"))?;
@@ -107,7 +119,9 @@ impl GbaMachine {
                 .checked_add(timing_outcome.total_cycle_count())
                 .ok_or_else(|| DolrusError::new("gba machine prepared static table-init run cycle count overflowed"))?;
             if total_cycle_count > run_contract.max_cycle_count() {
-                return Ok(None);
+                return Ok(GbaMachineArm7tdmiPreparedTableInitRunAttempt::Rejected(
+                    GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::CycleBudget,
+                ));
             }
             game_pak_prefetch_state = timing_outcome.game_pak_prefetch_state();
             last_instruction_address = Some(instruction_address);
@@ -115,7 +129,7 @@ impl GbaMachine {
         }
 
         let Some(last_instruction_address) = last_instruction_address else {
-            return Ok(None);
+            return Ok(GbaMachineArm7tdmiPreparedTableInitRunAttempt::Declined);
         };
 
         for transfer_index in 0..memory_effect_layout.transfer_count() {
@@ -150,6 +164,8 @@ impl GbaMachine {
             .record_prepared_effect_block_entry_execution_with_class(executed_instruction_count, GbaMachineArm7tdmiPreparedEffectBlockEntryClass::TableInit);
         self.arm7tdmi_performance_counters
             .record_prepared_effect_block_payload_table_init_execution(transfer_byte_count);
-        Ok(Some(run_contract.run_step(total_cycle_count, executed_instruction_count)))
+        Ok(GbaMachineArm7tdmiPreparedTableInitRunAttempt::Executed(
+            run_contract.run_step(total_cycle_count, executed_instruction_count),
+        ))
     }
 }

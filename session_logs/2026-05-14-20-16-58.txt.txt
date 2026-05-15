@@ -1,0 +1,55 @@
+Session: 2026-05-14 20:16:58
+
+Goal:
+- Continue eliminating false unsupported prepared fallback buckets.
+- Split dense/table-init backend declines into real unsupported shapes versus guard and budget rejects.
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- Recent session logs:
+  - session_logs/2026-05-14-20-10-22.txt.txt
+  - session_logs/2026-05-14-20-06-19.txt.txt
+
+Changes:
+- Added `GbaMachineArm7tdmiPreparedTableInitRunAttempt` with `Executed`, `Rejected(reason)`, and `Declined` variants.
+- Converted prepared static table-init execution from `Option` to typed attempts.
+- Table-init shape mismatches still decline so imported bulk fill/copy plans can try.
+- Table-init current-execution, alignment, and direct-safe store-surface failures now report `RuntimeGuard`.
+- Tight table-init cycle budgets now report `CycleBudget`.
+- Added a regression asserting a too-tight table-init budget lands in `cycle_budget:table_init` without mutating memory.
+- Added a focused headless smoke line, `arm7tdmi_prepared_unsupported_pcs`, so future true unsupported buckets are not hidden below louder guard samples.
+
+Files changed:
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_prepared_dense_memory_backend.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_prepared_effect_entry_backend.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step/tests.rs
+- dolrus/source/app/app-headless/src/boot_smoke_command.rs
+
+Verification:
+- cargo fmt
+- cargo test -p emulation-gba-machine prepared_dense_memory_table_init -- --nocapture
+- cargo test -p emulation-gba-machine prepared_dense_memory_entry_executes_table_init_from_imported_layout -- --nocapture
+- cargo test -p emulation-gba-machine prepared_dense_memory_entry_executes_imported_bulk -- --nocapture
+- cargo test -p app-headless top_named_counter_summary_with_prefix_strips_prefix_and_sorts
+- cargo test --workspace
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures
+
+Smoke result:
+- Status: VisibleProgress
+- prepared_fallback_rate=0.95%
+- prepared_fallback_reasons=[runtime_guard=1517,cycle_budget=278,pending_dma=129]
+- prepared_fallback_classes=[block_memory=1063,direct_memory=452,register_payload=409]
+- prepared_fallback_reason_classes=[runtime_guard:block_memory=907,runtime_guard:direct_memory=323,runtime_guard:register_payload=287,cycle_budget:block_memory=156,pending_dma:direct_memory=129,cycle_budget:register_payload=122]
+- prepared_unsupported_pcs=[none]
+- prepared_unsupported_register_pcs=[none]
+
+Notes:
+- The previous `unsupported_instruction:table_init=1` bucket disappeared after the dense backend reported table-init guards and budget rejects directly.
+- Current Mario smoke has no true unsupported prepared fallback bucket in the printed reason matrix.
+- Remaining pressure is now guard/budget work, especially block-memory runtime guards, block-memory cycle budgets, and register-payload runtime guards.
+
+Next:
+- Investigate `runtime_guard:block_memory:thumb:080187FA/0801880E` to see if the guard reflects an unsafe surface, a stale layout shape, or a candidate for mixed scalar/block prepared lowering.
+- Investigate `runtime_guard:register_payload:thumb:0812341E` and `080189AC` for terminal-exit contract precision.
+- Consider budget-aware partial progress for block-memory and register-payload prepared runs once guard buckets stop hiding true missing executor support.

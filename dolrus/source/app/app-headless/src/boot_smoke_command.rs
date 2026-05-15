@@ -2839,6 +2839,14 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             top_named_counter_summary(&runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_fallback_reason_class_pc_counts, 16),
         );
         println!(
+            "  perf: arm7tdmi_prepared_unsupported_pcs=[{}]",
+            top_named_counter_summary_with_prefix(
+                &runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_fallback_reason_class_pc_counts,
+                "unsupported_instruction:",
+                8,
+            ),
+        );
+        println!(
             "  perf: arm7tdmi_prepared_unsupported_register_pcs=[{}]",
             top_named_counter_summary_with_prefix(
                 &runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_fallback_reason_class_pc_counts,

@@ -3660,6 +3660,62 @@ fn prepared_dense_memory_entry_executes_table_init_from_imported_layout() {
 }
 
 #[test]
+fn prepared_dense_memory_table_init_rejects_tight_cycle_budget_as_budget() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const STORE_ADDRESS: u32 = 0x0200_2000;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0x6051u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory,
+            1,
+            EffectGraphMemoryEffectLayout::table_init(2, 1u16 << 1, 1, 4, 1, 4),
+        ),
+    ]);
+    machine.set_execution_diagnostics_enabled(false);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(1, 0x1122_3344)?;
+            register_file.write_register(2, STORE_ADDRESS)
+        })
+        .unwrap();
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let prepared_run_step = machine
+        .execute_prepared_static_block_memory_effect_block_entry_run(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            1,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory,
+            1,
+            ENTRY_ADDRESS + 6,
+        )
+        .unwrap();
+
+    assert!(prepared_run_step.is_none());
+    assert_eq!(read_word(&machine, STORE_ADDRESS), 0);
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_entry_execution_count(), 0);
+    assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 1);
+    assert_eq!(
+        counters.prepared_effect_block_entry_fallback_reason_counts()[GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::CycleBudget.counter_index()],
+        1
+    );
+    assert_eq!(
+        counters.prepared_effect_block_entry_fallback_reason_class_counts()[GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::CycleBudget.counter_index()]
+            [GbaMachineArm7tdmiPreparedEffectBlockEntryClass::TableInit.index()],
+        1
+    );
+}
+
+#[test]
 fn prepared_block_memory_entry_accepts_hot_thumb_store_multiple_shape() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     const STORE_ADDRESS: u32 = 0x0200_2000;
