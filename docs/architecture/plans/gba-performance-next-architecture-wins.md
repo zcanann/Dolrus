@@ -59,17 +59,18 @@ ZII remains the handle model:
 - callers may operate on dummy instances safely.
 - dummy handles are not successes and must not trigger imports.
 
-## Immediate Priority: Remove Hot-Path Prepared Mutation
+## Recently Completed: Remove Hot-Path Prepared Mutation
 
-This comes before serial spans, SIMD, parallelism, or more backend broadening.
+This work is complete enough that it should not remain the active priority. Keep the invariants enforced, but do not spend more sessions here unless profiling shows a regression.
 
 ### 1. Kill `Arc::make_mut` For Static Prepared Tables
 
-Current red flags:
+Completed:
 
-- `GbaMachineArm7tdmiExecutableEffectBlockTable::static_prepared_mut`
-- `Arc::make_mut(&mut self.static_prepared)`
-- static prepared table clone/drop profile samples.
+- `GbaMachineArm7tdmiExecutableEffectBlockTable::static_prepared_mut` no longer calls `Arc::make_mut`.
+- shared ROM block metadata is immutable after publication.
+- warmup/preproof marks are machine-local instead of shared COW mutation.
+- `rg -n "Arc::make_mut" dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine -g "*.rs"` returns no matches.
 
 Target shape:
 
@@ -85,7 +86,7 @@ GbaMachineArm7tdmiPreparedExecutionImage {
 
 The image is machine-owned mutable state while building/importing, then execution reads it without COW. Shared ROM analysis may be `Arc`, but machine execution must not mutate shared `Arc` state.
 
-Acceptance:
+Regression gate:
 
 - `static_prepared_mut` is gone or no longer calls `Arc::make_mut`.
 - Importing a new analysis generation swaps or appends a prepared image explicitly.
@@ -94,11 +95,11 @@ Acceptance:
 
 ### 2. Stop Hot-Path Imports From Cached Block Runs
 
-Current red flags:
+Completed:
 
-- `import_static_prepared_entries_from_cached_block_runs`
-- `import_static_arm7tdmi_prepared_payload_entries`
-- import calls reachable from decode/block-cache execution paths.
+- startup/static warmup imports stream into the machine-owned prepared image outside normal foreground instruction execution.
+- foreground prepared entry import from cached block runs was removed from active stepping.
+- fast paths now choose prepared lookup or fallback instead of preparing as a side effect.
 
 Target shape:
 
@@ -114,13 +115,43 @@ background/startup/refinement:
   publish/import generation outside the instruction loop
 ```
 
-Acceptance:
+Regression gate:
 
 - A prepared miss never imports as a side effect of stepping one instruction.
 - Cached block compilation may record facts for later analysis, but it does not mutate prepared execution images in the foreground path.
 - Boot smoke/profile shows import functions disappear from the per-frame hot path.
 
-### 3. Reserve And Consolidate Prepared Storage
+## Active Priority: Make Foreground Dispatch Boring
+
+The current profile has moved from import/COW cost to proof/probe cost. The foreground path still pays too much for active-tail/direct-safe probing, per-member prepared guards, runtime quiet-window queries, and exact-boundary servicing around tiny chunks.
+
+Target foreground shape:
+
+```text
+source = prepared_lookup(pc, mode, generation)
+if source.hit:
+  run prepared block/span under one lease
+else:
+  fallback()
+```
+
+Work:
+
+- Guard a prepared span once at entry, then trust adjacent published fallthrough handles inside the span while still validating lease and descriptor limits.
+- Keep runtime-window proof at block/span boundaries, not per tiny member.
+- Fold or remove active-tail/direct-safe probes that duplicate prepared lookup.
+- Keep direct-safe/interpreter execution as fallback lanes, not always-proving peer fast paths.
+- Add or keep profile counters that make foreground prepared imports, COW mutation, runtime quiet queries, old-path instructions, and active-tail/direct-safe share visible.
+
+Acceptance:
+
+- `arm7tdmi_instruction_execution_source_for_current_execution` is mostly lookup/classification, not construction.
+- one prepared span retires multiple published handles without repeated current-PC guard work.
+- active-tail/direct-safe CPU share falls materially.
+- runtime quiet queries per frame fall materially as average prepared run size rises.
+- foreground import and COW counters remain zero.
+
+## Next Priority: Reserve And Consolidate Prepared Storage
 
 Current red flags:
 
@@ -140,31 +171,6 @@ Acceptance:
 - prepared import code reserves block, payload, key, handle, and page storage before inserting a batch.
 - steady-state execution does not grow arenas.
 - batch import does not repeatedly grow small vectors.
-
-## Second Priority: Simplify Foreground Dispatch
-
-After hot-path mutation is gone, the foreground step loop should become boring:
-
-```text
-source = prepared_lookup(pc, mode, generation)
-if source.hit:
-  try_run_prepared(source)
-else:
-  fallback()
-```
-
-Work:
-
-- Fold or remove active-tail/direct-safe probes that duplicate prepared lookup.
-- Keep direct-safe/interpreter code as fallback, not as an always-proving parallel fast path.
-- Keep runtime proof only at block guard/lease boundaries.
-- Add a profile assertion or counter line that reports foreground prepared imports and COW mutations as zero.
-
-Acceptance:
-
-- `arm7tdmi_instruction_execution_source_for_current_execution` is mostly lookup/classification, not construction.
-- active-tail/direct-safe CPU share falls materially.
-- foreground import and COW counters are zero in smoke.
 
 ## Third Priority: Larger Prepared Blocks
 

@@ -1,0 +1,33 @@
+Goal
+- Continue the prepared execution hot-path recovery work after import/COW removal.
+
+Changes
+- Updated `docs/architecture/plans/gba-performance-next-architecture-wins.md` to remove completed import/COW work from the active priority.
+- Reframed the active priority around boring foreground dispatch:
+  - prepared lookup/execute/fallback.
+  - runtime-window proof at block/span boundaries.
+  - no repeated active-tail/direct-safe probing as a peer fast path.
+  - foreground import/COW invariants remain regression gates.
+- Tried a narrow prepared-span optimization that skipped repeated current-PC entry guards for later span members.
+  - Focused prepared-span tests passed, but release smoke did not show a meaningful counter win.
+  - Reverted the code before checkpointing rather than committing a clever-looking no-op.
+
+Validation
+- cargo fmt
+- cargo test -p emulation-gba-machine prepared_static_span_run -- --nocapture
+- cargo test --workspace
+- release smoke, Mario & Luigi, idle, performance counters:
+  - with span guard experiment: old_path_instr/frame was roughly 5125.60 then 5356.42; runtime_quiet_queries/frame was roughly 1835.60 then 2029.38.
+  - after reverting experiment: old_path_instr/frame roughly 5213.91; runtime_quiet_queries/frame roughly 1920.66.
+
+Findings
+- The smoke remains dominated by tiny prepared spans plus runtime proof/probe work:
+  - avg prepared span blocks remains about 1.10.
+  - direct-safe and register-only old-path work are still thousands of instructions/frame.
+  - exact runtime boundaries remain about 1.8k/frame in this smoke band.
+- Repeated per-member guard shaving is too small and too indirect to be the next useful checkpoint.
+
+Next work
+- Grow the useful prepared span/block grain or delete a foreground probe lane that competes with prepared lookup.
+- Investigate why block-memory/direct-memory prepared spans average only about 1.1 blocks despite prepared instruction share near two thirds.
+- Keep docs honest: import/COW are regression gates now, not the active chase.
