@@ -29,11 +29,6 @@ use super::arm7tdmi_irq_delivery::{
 use super::arm7tdmi_performance_handler_kind::performance_handler_kind;
 use super::arm7tdmi_prepared_runtime_window_lease::{GbaMachineArm7tdmiPreparedRuntimeWindowLease, GbaMachineArm7tdmiPreparedRuntimeWindowLeaseStopKind};
 use super::arm7tdmi_standard_execution_source::GbaMachineArm7tdmiStandardExecutionSource;
-use super::arm7tdmi_timing::{
-    GbaMachineArm7tdmiAccessRegion, GbaMachineArm7tdmiFetchKind, GbaMachineArm7tdmiInstructionFetchTimingPlan,
-    direct_safe_load_materialized_instruction_timing_outcome, direct_safe_store_materialized_instruction_timing_outcome,
-    register_only_materialized_instruction_timing_outcome,
-};
 use super::audio_dma_request::request_audio_dma_refills as request_special_audio_dma_refills;
 use super::audio_mmio_replay::{
     GbaMachineInstructionAudioMmioReplayPlan, GbaMachineInstructionAudioMmioWriteEvent, GbaMachineInstructionAudioMmioWriteKind,
@@ -495,104 +490,13 @@ fn prepared_static_direct_memory_first_op_cycle_floor(
     memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
     payload: super::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedMemoryEffectPayload,
 ) -> Option<u32> {
-    if memory_entry_kind != GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory || payload.kind() != memory_entry_kind {
-        return None;
-    }
-    let layout = payload.memory_effect_layout();
-    if !layout.is_known() || layout.is_block_effect() {
-        return None;
-    }
-
-    let execution_block = machine.execution_block_for_execution_block_handle(execution_block_handle);
-    let direct_memory_payload = machine.prepared_direct_memory_effect_payload_for_payload_handle(execution_block.prepared_direct_memory_payload_handle());
-    if direct_memory_payload.op_count() == 0 || direct_memory_payload.memory_op_count() != 1 {
-        return None;
-    }
-
-    let instruction_fetch_timing_plan =
-        GbaMachineArm7tdmiInstructionFetchTimingPlan::new(GbaMachineArm7tdmiAccessRegion::from_address(instruction_address), execution_mode);
-    let fetch_kind = if machine.arm7tdmi_next_instruction_fetch_is_sequential {
-        GbaMachineArm7tdmiFetchKind::Sequential
-    } else {
-        GbaMachineArm7tdmiFetchKind::NonSequential
-    };
-    if direct_memory_payload.memory_op_offset() != 0 {
-        let timing_outcome = register_only_materialized_instruction_timing_outcome(
-            fetch_kind,
-            instruction_address,
-            instruction_fetch_timing_plan,
-            machine.arm7tdmi_game_pak_prefetch_state,
-            machine.arm7tdmi_timing_surface,
-            0,
-        )
-        .ok()?;
-        return Some(timing_outcome.total_cycle_count());
-    }
-
-    if layout.transfer_count() != 1 {
-        return None;
-    }
-    let is_read = layout.is_read_effect();
-    let is_write = layout.is_write_effect();
-    if is_read == is_write {
-        return None;
-    }
-    let data_register_index = layout.data_register_index()?;
-    if data_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX as u8 {
-        return None;
-    }
-
-    let access_width = match layout.access_byte_width() {
-        1 => Arm7tdmiMemoryAccessWidth::Byte,
-        2 => Arm7tdmiMemoryAccessWidth::Halfword,
-        4 => Arm7tdmiMemoryAccessWidth::Word,
-        _ => return None,
-    };
-    let instruction_access_width = instruction_fetch_timing_plan.access_width();
-    let (base_register_index, start_offset) = if is_read {
-        (layout.source_base_register_index()?, layout.source_start_offset())
-    } else {
-        let destination_base_register_index = layout.destination_base_register_index()?;
-        if destination_base_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX as u8 {
-            return None;
-        }
-        (destination_base_register_index, layout.destination_start_offset())
-    };
-    let data_address = machine
-        .arm7tdmi_register_file()
-        .read_register(usize::from(base_register_index))
-        .ok()?
-        .wrapping_add(start_offset);
-    if data_address != access_width.aligned_address(data_address) {
-        return None;
-    }
-
-    let timing_outcome = if is_read {
-        direct_safe_load_materialized_instruction_timing_outcome(
-            fetch_kind,
-            instruction_address,
-            instruction_fetch_timing_plan,
-            instruction_access_width,
-            data_address,
-            access_width,
-            machine.arm7tdmi_game_pak_prefetch_state,
-            machine.arm7tdmi_timing_surface,
-        )
-        .ok()?
-    } else {
-        direct_safe_store_materialized_instruction_timing_outcome(
-            fetch_kind,
-            instruction_address,
-            instruction_fetch_timing_plan,
-            instruction_access_width,
-            data_address,
-            access_width,
-            machine.arm7tdmi_game_pak_prefetch_state,
-            machine.arm7tdmi_timing_surface,
-        )
-        .ok()?
-    };
-    Some(timing_outcome.total_cycle_count())
+    machine.prepared_static_direct_memory_first_op_cycle_floor_for_execution_address(
+        instruction_address,
+        execution_mode,
+        execution_block_handle,
+        memory_entry_kind,
+        payload,
+    )
 }
 
 const fn prepared_static_runtime_window_lease_stop_kind(quiet_window: GbaMachineLocalQuietWindowProof) -> GbaMachineArm7tdmiPreparedRuntimeWindowLeaseStopKind {

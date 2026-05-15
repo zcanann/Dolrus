@@ -84,55 +84,6 @@ const THUMB_HIGH_REGISTER_OPERATION_MASK: u16 = 0x0300;
 const THUMB_HIGH_REGISTER_BRANCH_EXCHANGE_BITS: u16 = 0x0300;
 const THUMB_HIGH_REGISTER_DESTINATION_HIGH_BIT: u16 = 1 << 7;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum GbaMachineArm7tdmiPreparedPayloadImportSource {
-    Register(usize),
-    BlockMemory(usize),
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct GbaMachineArm7tdmiPreparedPayloadImportOrder {
-    instruction_address: u32,
-    execution_mode: ArmExecutionMode,
-    source: GbaMachineArm7tdmiPreparedPayloadImportSource,
-    import_index: usize,
-}
-
-impl GbaMachineArm7tdmiPreparedPayloadImportOrder {
-    const fn register(
-        import_index: usize,
-        payload_import: GbaMachineArm7tdmiPreparedRegisterPayloadImport,
-    ) -> Self {
-        let entry_import = payload_import.entry_import();
-        Self {
-            instruction_address: entry_import.instruction_address(),
-            execution_mode: entry_import.execution_mode(),
-            source: GbaMachineArm7tdmiPreparedPayloadImportSource::Register(import_index),
-            import_index,
-        }
-    }
-
-    const fn block_memory(
-        import_index: usize,
-        payload_import: GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport,
-    ) -> Self {
-        let entry_import = payload_import.entry_import();
-        Self {
-            instruction_address: entry_import.instruction_address(),
-            execution_mode: entry_import.execution_mode(),
-            source: GbaMachineArm7tdmiPreparedPayloadImportSource::BlockMemory(import_index),
-            import_index,
-        }
-    }
-
-    const fn source_rank(self) -> u8 {
-        match self.source {
-            GbaMachineArm7tdmiPreparedPayloadImportSource::BlockMemory(_) => 0,
-            GbaMachineArm7tdmiPreparedPayloadImportSource::Register(_) => 1,
-        }
-    }
-}
-
 const fn arm7tdmi_execution_mode_import_rank(execution_mode: ArmExecutionMode) -> u8 {
     match execution_mode {
         ArmExecutionMode::Arm => 0,
@@ -3098,43 +3049,37 @@ impl GbaMachine {
             return;
         }
 
-        let mut import_order = Vec::with_capacity(
-            register_payload_imports
-                .len()
-                .saturating_add(block_memory_payload_imports.len()),
-        );
-        import_order.extend(
-            register_payload_imports
-                .iter()
-                .copied()
-                .enumerate()
-                .map(|(import_index, payload_import)| GbaMachineArm7tdmiPreparedPayloadImportOrder::register(import_index, payload_import)),
-        );
-        import_order.extend(
-            block_memory_payload_imports
-                .iter()
-                .copied()
-                .enumerate()
-                .map(|(import_index, payload_import)| GbaMachineArm7tdmiPreparedPayloadImportOrder::block_memory(import_index, payload_import)),
-        );
-        import_order.sort_by_key(|ordered_import| {
-            (
-                ordered_import.instruction_address,
-                arm7tdmi_execution_mode_import_rank(ordered_import.execution_mode),
-                ordered_import.source_rank(),
-                ordered_import.import_index,
-            )
-        });
-
-        for ordered_import in import_order {
-            match ordered_import.source {
-                GbaMachineArm7tdmiPreparedPayloadImportSource::Register(import_index) => {
-                    self.import_static_arm7tdmi_prepared_register_payload_entry(register_payload_imports[import_index]);
-                }
-                GbaMachineArm7tdmiPreparedPayloadImportSource::BlockMemory(import_index) => {
-                    self.import_static_arm7tdmi_prepared_block_memory_payload_entry(block_memory_payload_imports[import_index]);
-                }
+        let mut register_index = 0;
+        let mut block_memory_index = 0;
+        while register_index < register_payload_imports.len() && block_memory_index < block_memory_payload_imports.len() {
+            let register_entry = register_payload_imports[register_index].entry_import();
+            let block_memory_entry = block_memory_payload_imports[block_memory_index].entry_import();
+            let register_key = (
+                register_entry.instruction_address(),
+                arm7tdmi_execution_mode_import_rank(register_entry.execution_mode()),
+                1u8,
+            );
+            let block_memory_key = (
+                block_memory_entry.instruction_address(),
+                arm7tdmi_execution_mode_import_rank(block_memory_entry.execution_mode()),
+                0u8,
+            );
+            if block_memory_key <= register_key {
+                self.import_static_arm7tdmi_prepared_block_memory_payload_entry(block_memory_payload_imports[block_memory_index]);
+                block_memory_index += 1;
+            } else {
+                self.import_static_arm7tdmi_prepared_register_payload_entry(register_payload_imports[register_index]);
+                register_index += 1;
             }
+        }
+        for payload_import in register_payload_imports[register_index..].iter().copied() {
+            self.import_static_arm7tdmi_prepared_register_payload_entry(payload_import);
+        }
+        for payload_import in block_memory_payload_imports[block_memory_index..]
+            .iter()
+            .copied()
+        {
+            self.import_static_arm7tdmi_prepared_block_memory_payload_entry(payload_import);
         }
     }
 

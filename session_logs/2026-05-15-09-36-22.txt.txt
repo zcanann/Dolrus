@@ -1,0 +1,35 @@
+Session: 2026-05-15 09:36:22
+
+Goal
+- Continue moving ARM/GBA execution toward machine-owned executable effect blocks with ZII handles and no hot-path allocation.
+
+Context Read
+- Used the existing README/dependency-rule/recent-log context from the active runbook state.
+- The latest good baseline had visible Mario & Luigi smoke progress around 90 frames and highlighted prepared import/clone/allocation overhead as a current problem.
+
+Changes
+- Removed the allocation and sort pass from `GbaMachine::import_static_arm7tdmi_prepared_payload_entries`.
+  - The register and block-memory prepared import lists are already merged by address/mode in startup analysis.
+  - Replaced the temporary `Vec<GbaMachineArm7tdmiPreparedPayloadImportOrder>` plus sort with a two-cursor merge.
+  - Preserves the old deterministic ordering rule: block-memory payload imports sort before register payload imports at the same address/mode.
+- Moved the known-layout direct-memory first-op cycle-floor helper out of the generic step loop and into the direct-memory backend.
+  - Keeps direct-memory timing knowledge with the direct-memory executor.
+  - Left behavior conservative: only known single-transfer direct-memory layouts compute this dynamic floor.
+
+Important Rejected Path
+- Tried broad opcode-direct first-op cycle-floor prediction for multi-memory direct payloads.
+- It reduced some `cycle_budget_before_progress` guards but caused visible smoke starvation/no-frame runs.
+- Backed it out. Do not reintroduce opcode-direct budget prediction without a stronger proof that it cannot skip hot prepared execution windows.
+
+Verification
+- `cargo test -p emulation-gba-machine static_rom_payloads_are_available_from_page_handles_without_sorted_lookup` passed.
+- `cargo test --workspace` passed.
+- Release smoke direct binary:
+  - `target\release\app-headless.exe gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures`
+  - Result: `VisibleProgress`, frames=89, unique=17, prepared_instr_share=75.32%, old_path_instr/frame=3938.71, runtime_quiet_queries/frame=1009.12.
+
+Next Work
+- Continue removing foreground/import overhead:
+  - avoid building register payload import Vecs where scratch streams can be imported directly;
+  - pre-size prepared payload arenas/pages from import counts before recording payloads;
+  - keep opcode-direct cycle-floor work on hold until there is a better non-starving admission proof.
