@@ -1169,12 +1169,7 @@ impl GbaMachineArm7tdmiPreparedStaticRuntimeFeedbackTable {
     }
 }
 
-#[derive(Clone, Debug, Default)]
-pub struct GbaMachineArm7tdmiStaticPreparedEffectBlockTableArtifact {
-    static_prepared: GbaMachineArm7tdmiStaticPreparedEffectBlockTable,
-}
-
-#[derive(Clone, Debug, Default)]
+#[derive(Debug, Default)]
 struct GbaMachineArm7tdmiStaticPreparedEffectBlockTable {
     prepared_register_payload_keys: Vec<GbaMachineArm7tdmiExecutableEffectBlockKey>,
     prepared_register_payload_handles: Vec<ArenaHandle>,
@@ -1240,20 +1235,6 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         self.arm_static_run_pages.clear();
         self.thumb_static_run_pages.clear();
         self.static_prepared.clear();
-        self.prepared_static_runtime_feedback.clear();
-    }
-
-    pub(super) fn static_prepared_artifact(&self) -> GbaMachineArm7tdmiStaticPreparedEffectBlockTableArtifact {
-        GbaMachineArm7tdmiStaticPreparedEffectBlockTableArtifact {
-            static_prepared: self.static_prepared.clone(),
-        }
-    }
-
-    pub(super) fn attach_static_prepared_artifact(
-        &mut self,
-        artifact: &GbaMachineArm7tdmiStaticPreparedEffectBlockTableArtifact,
-    ) {
-        self.static_prepared.clone_from(&artifact.static_prepared);
         self.prepared_static_runtime_feedback.clear();
     }
 
@@ -3341,49 +3322,6 @@ mod tests {
                 .thumb_runtime_cycle_floor_pages
                 .iter()
                 .all(Option::is_none)
-        );
-    }
-
-    #[test]
-    fn static_prepared_artifact_attaches_as_machine_owned_snapshot() {
-        let mut source = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
-        source.record_static_run(
-            0x0800_0020,
-            ArmExecutionMode::Thumb,
-            GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(2).unwrap(),
-        );
-
-        let artifact = source.static_prepared_artifact();
-        let mut attached = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
-        attached.attach_static_prepared_artifact(&artifact);
-
-        assert_eq!(attached.prepared_register_entry_op_count(0x0800_0020, ArmExecutionMode::Thumb), 2);
-        assert_eq!(
-            attached
-                .static_runs(0x0800_0020, ArmExecutionMode::Thumb)
-                .register_tape(),
-            None
-        );
-
-        attached.record_static_run(
-            0x0800_0020,
-            ArmExecutionMode::Thumb,
-            GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(5).unwrap(),
-        );
-
-        assert_eq!(attached.prepared_register_entry_op_count(0x0800_0020, ArmExecutionMode::Thumb), 5);
-        assert_eq!(source.prepared_register_entry_op_count(0x0800_0020, ArmExecutionMode::Thumb), 2);
-        assert_eq!(
-            attached
-                .static_runs(0x0800_0020, ArmExecutionMode::Thumb)
-                .register_tape(),
-            GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(5)
-        );
-        assert_eq!(
-            source
-                .static_runs(0x0800_0020, ArmExecutionMode::Thumb)
-                .register_tape(),
-            GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(2)
         );
     }
 }

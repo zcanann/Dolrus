@@ -41,7 +41,6 @@ use super::arm7tdmi_effect_block::{
     GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload, GbaMachineArm7tdmiPreparedExecutionBlockSpan, GbaMachineArm7tdmiPreparedMemoryEffectPayload,
     GbaMachineArm7tdmiPreparedMemoryEntry, GbaMachineArm7tdmiPreparedMemoryEntryKind, GbaMachineArm7tdmiPreparedRegisterEffectOp,
     GbaMachineArm7tdmiPreparedRegisterEffectPayload, GbaMachineArm7tdmiPreparedRegisterEntryImport, GbaMachineArm7tdmiPreparedRegisterPayloadImport,
-    GbaMachineArm7tdmiStaticPreparedEffectBlockTableArtifact,
 };
 use super::arm7tdmi_preproved_run::mark_preproved_memory_tail_direct_safe_run_op_counts;
 use super::arm7tdmi_rom_block_warmup::{
@@ -2962,21 +2961,6 @@ impl GbaMachine {
             self.arm7tdmi_block_store
                 .record_static_bulk_memory_plan(plan_import.instruction_address(), plan_import.execution_mode(), plan_import.plan());
         }
-    }
-
-    pub fn static_arm7tdmi_prepared_effect_block_table_artifact(&self) -> GbaMachineArm7tdmiStaticPreparedEffectBlockTableArtifact {
-        self.arm7tdmi_block_store
-            .executable_effect_blocks
-            .static_prepared_artifact()
-    }
-
-    pub fn attach_static_arm7tdmi_prepared_effect_block_table_artifact(
-        &mut self,
-        artifact: &GbaMachineArm7tdmiStaticPreparedEffectBlockTableArtifact,
-    ) {
-        self.arm7tdmi_block_store
-            .executable_effect_blocks
-            .attach_static_prepared_artifact(artifact);
     }
 
     pub fn import_static_arm7tdmi_prepared_register_entries(

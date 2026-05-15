@@ -1,0 +1,30 @@
+Session: 2026-05-15 10:02:11
+
+Goal
+- Remove the old deep-clone prepared table publication path from linked GBA prepared imports.
+
+Changes
+- Reworked `GbaLinkedSession::import_static_arm7tdmi_prepared_*_for_all_machines` to compute prepared payload imports once from the source machine and import those payload slices into every machine in parallel.
+- Removed the clone/attach static prepared table artifact path from `GbaMachine`.
+- Removed `GbaMachineArm7tdmiStaticPreparedEffectBlockTableArtifact`, its re-exports, and the clone-oriented unit test.
+- Left each machine with a machine-owned prepared execution image built through the same reservation/import path instead of a copied table snapshot.
+
+Verification
+- `cargo test -p emulation-session-orchestrator` passed.
+- `cargo test -p runtime-gba-session startup_analysis_imports_static_prepared` passed.
+- `cargo test -p emulation-gba-machine page_vector_reserve` passed.
+- `cargo test --workspace` passed.
+- Release smoke:
+  - `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures`
+  - Result: `VisibleProgress`, frames=219, prepared_instr_share=54.90%, old_path_instr/frame=5719.58, runtime_quiet_queries/frame=2136.26.
+- Multi-machine smoke:
+  - Same command with `--gba-count 4`.
+  - Result: command completed, but reported `NoFrameObserved` under allowed visual failures. Treat this as a coverage run for the multi-machine import path, not as a visual success signal.
+
+Notes
+- This is intentionally not a foreground hot-path change. It removes a stale architecture path that copied large prepared table structures and made clone/drop samples harder to eliminate.
+- `rg` now finds no prepared static table artifact or attach API references under `dolrus/source`.
+
+Next Work
+- Move back to the active foreground dispatch bottleneck: reduce active-tail/direct-safe proof/probe work and runtime quiet-window query volume.
+- Consider counters for prepared import allocation/growth now that imports use reservation and no clone artifact path remains.

@@ -4,7 +4,6 @@ use super::GbaLinkedSession;
 use emulation_gba_machine::{
     GbaMachineArm7tdmiBulkMemoryPlanImport, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedRegisterEntryImport,
     GbaMachineArm7tdmiRomBlockWarmupCandidate, GbaMachineArm7tdmiSharedRomBlockCache, GbaMachineArm7tdmiSharedRomDecodeCache,
-    GbaMachineArm7tdmiStaticPreparedEffectBlockTableArtifact,
 };
 use rayon::prelude::*;
 use std::sync::Arc;
@@ -179,13 +178,13 @@ impl GbaLinkedSession {
         &mut self,
         entry_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
     ) -> Result<(), DolrusError> {
-        let Some((source_machine, target_machines)) = self.machines.split_first_mut() else {
+        let Some(source_machine) = self.machines.first() else {
             return Ok(());
         };
         let payload_imports = source_machine.static_arm7tdmi_prepared_register_payload_imports(entry_imports);
-        source_machine.import_static_arm7tdmi_prepared_register_payload_entries(&payload_imports);
-        let artifact = source_machine.static_arm7tdmi_prepared_effect_block_table_artifact();
-        attach_static_arm7tdmi_prepared_effect_block_table_artifact_to_machines(target_machines, &artifact);
+        self.machines
+            .par_iter_mut()
+            .for_each(|machine| machine.import_static_arm7tdmi_prepared_register_payload_entries(&payload_imports));
 
         Ok(())
     }
@@ -195,14 +194,14 @@ impl GbaLinkedSession {
         register_entry_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
         block_memory_entry_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
     ) -> Result<(), DolrusError> {
-        let Some((source_machine, target_machines)) = self.machines.split_first_mut() else {
+        let Some(source_machine) = self.machines.first() else {
             return Ok(());
         };
         let register_payload_imports = source_machine.static_arm7tdmi_prepared_register_payload_imports(register_entry_imports);
         let block_memory_payload_imports = source_machine.static_arm7tdmi_prepared_block_memory_payload_imports(block_memory_entry_imports);
-        source_machine.import_static_arm7tdmi_prepared_payload_entries(&register_payload_imports, &block_memory_payload_imports);
-        let artifact = source_machine.static_arm7tdmi_prepared_effect_block_table_artifact();
-        attach_static_arm7tdmi_prepared_effect_block_table_artifact_to_machines(target_machines, &artifact);
+        self.machines
+            .par_iter_mut()
+            .for_each(|machine| machine.import_static_arm7tdmi_prepared_payload_entries(&register_payload_imports, &block_memory_payload_imports));
 
         Ok(())
     }
@@ -211,23 +210,14 @@ impl GbaLinkedSession {
         &mut self,
         entry_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
     ) -> Result<(), DolrusError> {
-        let Some((source_machine, target_machines)) = self.machines.split_first_mut() else {
+        let Some(source_machine) = self.machines.first() else {
             return Ok(());
         };
         let payload_imports = source_machine.static_arm7tdmi_prepared_block_memory_payload_imports(entry_imports);
-        source_machine.import_static_arm7tdmi_prepared_block_memory_payload_entries(&payload_imports);
-        let artifact = source_machine.static_arm7tdmi_prepared_effect_block_table_artifact();
-        attach_static_arm7tdmi_prepared_effect_block_table_artifact_to_machines(target_machines, &artifact);
+        self.machines
+            .par_iter_mut()
+            .for_each(|machine| machine.import_static_arm7tdmi_prepared_block_memory_payload_entries(&payload_imports));
 
         Ok(())
     }
-}
-
-fn attach_static_arm7tdmi_prepared_effect_block_table_artifact_to_machines(
-    machines: &mut [emulation_gba_machine::GbaMachine],
-    artifact: &GbaMachineArm7tdmiStaticPreparedEffectBlockTableArtifact,
-) {
-    machines
-        .par_iter_mut()
-        .for_each(|machine| machine.attach_static_arm7tdmi_prepared_effect_block_table_artifact(artifact));
 }
