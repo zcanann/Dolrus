@@ -1,0 +1,29 @@
+Session: 2026-05-15 10:58:23
+
+Goal
+- Continue the GBA executable effect-block performance work while preserving the prior direct-safe successor-speculation win.
+
+Context Read
+- Read `README.md`, `docs/architecture/dependency-rules.md`, and the two most recent session logs.
+- Continued from the active plan to reduce foreground active-tail/direct-safe proof/probe tax.
+
+Changes
+- Added a regression test proving direct-safe successor preproof is limited to spans sourced from executable effect blocks.
+- The test locks in the prior behavior change: cursor-sourced direct-safe fallback spans must not speculate successor proofs.
+
+Exploration / Reverted Work
+- Tried to make prepared-static source classification use execution-block payload handles before address/page payload lookups.
+- Reverted it before committing: release smoke failed to produce frames during the experiment, and after reverting the workspace was clean.
+- Takeaway: execution-block handles cannot be blindly treated as static prepared source authority. Any future handle-first lookup must distinguish published prepared-static payloads from transitional active-tail/direct-safe fallback payload state.
+
+Verification
+- `cargo test -p emulation-gba-machine direct_safe_successor_preproof_is_limited_to_executable_effect_block_spans` passed.
+- `cargo test --workspace` passed.
+- Release smoke command used during exploration:
+  - `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures`
+  - It returned `NoFrameObserved` even after the experiment was reverted and the worktree was clean. Treat this as a baseline anomaly to re-check next session before using this smoke for performance comparison.
+
+Next Work
+- Re-run the one-GBA release smoke from a clean tree and confirm whether the `NoFrameObserved` anomaly persists.
+- If it persists, debug smoke/session startup before using it as a performance gate.
+- Continue foreground dispatch work only with changes that preserve the hard separation between published prepared-static entries and fallback execution block metadata.

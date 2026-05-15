@@ -1534,6 +1534,31 @@ mod tests {
     }
 
     #[test]
+    fn direct_safe_successor_preproof_is_limited_to_executable_effect_block_spans() {
+        let cursor_span = GbaMachineArm7tdmiDirectSafeExecutableSpan {
+            memory_plan_kind: GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset,
+            next_instruction_address: 0x0800_0000,
+            remaining_op_count: 3,
+            direct_safe_item: None,
+            preproved_next_direct_safe_plan: None,
+            first_plan_proof_is_trusted_until_effect: false,
+            source: GbaMachineArm7tdmiDirectSafeExecutableSpanSource::Cursor,
+        };
+        let executable_effect_block_span = GbaMachineArm7tdmiDirectSafeExecutableSpan {
+            source: GbaMachineArm7tdmiDirectSafeExecutableSpanSource::ExecutableEffectBlock,
+            ..cursor_span
+        };
+        let single_op_executable_effect_block_span = GbaMachineArm7tdmiDirectSafeExecutableSpan {
+            remaining_op_count: 1,
+            ..executable_effect_block_span
+        };
+
+        assert!(!cursor_span.should_preprove_next_direct_safe_plan());
+        assert!(executable_effect_block_span.should_preprove_next_direct_safe_plan());
+        assert!(!single_op_executable_effect_block_span.should_preprove_next_direct_safe_plan());
+    }
+
+    #[test]
     fn active_tail_executable_span_candidate_consumes_direct_safe_span() {
         let mut candidate = GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
             direct_safe_span: GbaMachineArm7tdmiDirectSafeExecutableSpan::new(
