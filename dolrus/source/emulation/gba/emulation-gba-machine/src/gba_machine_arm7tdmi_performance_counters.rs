@@ -1460,6 +1460,12 @@ pub struct GbaMachineArm7tdmiPerformanceCounters {
         [[u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ENTRY_CLASS_COUNT]; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_COUNT],
     prepared_effect_block_entry_fallback_pc_addresses: [u32; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_PC_SAMPLE_COUNT],
     prepared_effect_block_entry_fallback_pc_counts: [u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_PC_SAMPLE_COUNT],
+    prepared_effect_block_entry_fallback_reason_class_pc_addresses: [[[u32; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_PC_SAMPLE_COUNT];
+        GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ENTRY_CLASS_COUNT];
+        GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_COUNT],
+    prepared_effect_block_entry_fallback_reason_class_pc_counts: [[[u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_PC_SAMPLE_COUNT];
+        GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ENTRY_CLASS_COUNT];
+        GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_COUNT],
     active_block_tail_generic_instruction_count: u64,
     runtime_safe_active_block_tail_generic_instruction_count: u64,
     runtime_safe_active_block_tail_stitch_count: u64,
@@ -1786,6 +1792,20 @@ impl GbaMachineArm7tdmiPerformanceCounters {
 
     pub const fn prepared_effect_block_entry_fallback_pc_counts(self) -> [u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_PC_SAMPLE_COUNT] {
         self.prepared_effect_block_entry_fallback_pc_counts
+    }
+
+    pub const fn prepared_effect_block_entry_fallback_reason_class_pc_addresses(
+        &self
+    ) -> &[[[u32; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_PC_SAMPLE_COUNT]; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ENTRY_CLASS_COUNT];
+         GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_COUNT] {
+        &self.prepared_effect_block_entry_fallback_reason_class_pc_addresses
+    }
+
+    pub const fn prepared_effect_block_entry_fallback_reason_class_pc_counts(
+        &self
+    ) -> &[[[u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_PC_SAMPLE_COUNT]; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ENTRY_CLASS_COUNT];
+         GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_COUNT] {
+        &self.prepared_effect_block_entry_fallback_reason_class_pc_counts
     }
 
     pub const fn runtime_safe_active_block_tail_direct_safe_instruction_stitch_count(self) -> u64 {
@@ -2799,6 +2819,11 @@ impl GbaMachineArm7tdmiPerformanceCounters {
             *counter = counter.saturating_add(1);
             let counter = &mut self.prepared_effect_block_entry_fallback_reason_class_counts[reason_index][entry_class_index];
             *counter = counter.saturating_add(1);
+            record_address_sample(
+                &mut self.prepared_effect_block_entry_fallback_reason_class_pc_addresses[reason_index][entry_class_index],
+                &mut self.prepared_effect_block_entry_fallback_reason_class_pc_counts[reason_index][entry_class_index],
+                instruction_address,
+            );
         }
     }
 

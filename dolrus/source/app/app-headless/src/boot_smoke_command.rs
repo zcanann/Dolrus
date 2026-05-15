@@ -347,6 +347,7 @@ pub struct BootSmokeRuntimeDiagnostics {
     arm7tdmi_prepared_effect_block_entry_fallback_class_counts: Vec<BootSmokeNamedCounter>,
     arm7tdmi_prepared_effect_block_entry_fallback_reason_class_counts: Vec<BootSmokeNamedCounter>,
     arm7tdmi_prepared_effect_block_entry_fallback_pc_counts: Vec<BootSmokeNamedCounter>,
+    arm7tdmi_prepared_effect_block_entry_fallback_reason_class_pc_counts: Vec<BootSmokeNamedCounter>,
     arm7tdmi_generic_cached_dispatch_instruction_count: u64,
     arm7tdmi_active_block_tail_generic_instruction_count: u64,
     arm7tdmi_runtime_safe_active_block_tail_generic_instruction_count: u64,
@@ -934,6 +935,12 @@ impl BootSmokeRuntimeDiagnostics {
                 &arm7tdmi_performance_counters.prepared_effect_block_entry_fallback_pc_addresses(),
                 &arm7tdmi_performance_counters.prepared_effect_block_entry_fallback_pc_counts(),
             ),
+            arm7tdmi_prepared_effect_block_entry_fallback_reason_class_pc_counts: nested_thumb_pc_sample_counter_vec(
+                &GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_LABELS,
+                &GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ENTRY_CLASS_LABELS,
+                arm7tdmi_performance_counters.prepared_effect_block_entry_fallback_reason_class_pc_addresses(),
+                arm7tdmi_performance_counters.prepared_effect_block_entry_fallback_reason_class_pc_counts(),
+            ),
             arm7tdmi_generic_cached_dispatch_instruction_count: arm7tdmi_performance_counters.generic_cached_dispatch_instruction_count(),
             arm7tdmi_active_block_tail_generic_instruction_count: arm7tdmi_performance_counters.active_block_tail_generic_instruction_count(),
             arm7tdmi_runtime_safe_active_block_tail_generic_instruction_count: arm7tdmi_performance_counters
@@ -1472,6 +1479,34 @@ fn nested_combined_named_counter_vec<const PRIMARY_COUNT: usize, const SECONDARY
                 .map(move |(secondary_index, secondary_label)| BootSmokeNamedCounter {
                     label: format!("{primary_label}:{secondary_label}"),
                     count: counts[primary_index][secondary_index],
+                })
+        })
+        .collect()
+}
+
+fn nested_thumb_pc_sample_counter_vec<const PRIMARY_COUNT: usize, const SECONDARY_COUNT: usize, const SAMPLE_COUNT: usize>(
+    primary_labels: &[&str; PRIMARY_COUNT],
+    secondary_labels: &[&str; SECONDARY_COUNT],
+    addresses: &[[[u32; SAMPLE_COUNT]; SECONDARY_COUNT]; PRIMARY_COUNT],
+    counts: &[[[u64; SAMPLE_COUNT]; SECONDARY_COUNT]; PRIMARY_COUNT],
+) -> Vec<BootSmokeNamedCounter> {
+    primary_labels
+        .iter()
+        .enumerate()
+        .flat_map(|(primary_index, primary_label)| {
+            secondary_labels
+                .iter()
+                .enumerate()
+                .flat_map(move |(secondary_index, secondary_label)| {
+                    addresses[primary_index][secondary_index]
+                        .iter()
+                        .copied()
+                        .zip(counts[primary_index][secondary_index].iter().copied())
+                        .filter(|(_, count)| *count != 0)
+                        .map(move |(address, count)| BootSmokeNamedCounter {
+                            label: format!("{primary_label}:{secondary_label}:thumb:{address:08X}"),
+                            count,
+                        })
                 })
         })
         .collect()
@@ -2800,6 +2835,18 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             top_named_counter_summary(&runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_fallback_reason_class_counts, 8),
         );
         println!(
+            "  perf: arm7tdmi_prepared_fallback_reason_class_pcs=[{}]",
+            top_named_counter_summary(&runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_fallback_reason_class_pc_counts, 16),
+        );
+        println!(
+            "  perf: arm7tdmi_prepared_unsupported_register_pcs=[{}]",
+            top_named_counter_summary_with_prefix(
+                &runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_fallback_reason_class_pc_counts,
+                "unsupported_instruction:register_payload:",
+                8,
+            ),
+        );
+        println!(
             "  perf: arm7tdmi_serial_bulk_commit active_tail={}/{}/reject:{} reject_reasons=[{}]",
             runtime_diagnostics.arm7tdmi_runtime_safe_active_block_tail_serial_bulk_memory_commit_completed_count,
             runtime_diagnostics.arm7tdmi_runtime_safe_active_block_tail_serial_bulk_memory_commit_attempt_count,
@@ -2983,6 +3030,36 @@ fn top_named_counter_summary(
         .join(",")
 }
 
+fn top_named_counter_summary_with_prefix(
+    counters: &[BootSmokeNamedCounter],
+    prefix: &str,
+    max_counter_count: usize,
+) -> String {
+    let mut non_zero_counters: Vec<_> = counters
+        .iter()
+        .filter(|counter| counter.count != 0 && counter.label.starts_with(prefix))
+        .collect();
+    non_zero_counters.sort_by(|left, right| {
+        right
+            .count
+            .cmp(&left.count)
+            .then_with(|| left.label.cmp(&right.label))
+    });
+    if non_zero_counters.is_empty() {
+        return "none".to_string();
+    }
+
+    non_zero_counters
+        .into_iter()
+        .take(max_counter_count)
+        .map(|counter| {
+            let label = counter.label.strip_prefix(prefix).unwrap_or(&counter.label);
+            format!("{}={}", label, counter.count)
+        })
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
 fn top_effect_graph_summary_shape_summary(
     counters: &[BootSmokeEffectGraphSummaryShapeCounter],
     max_counter_count: usize,
@@ -3109,7 +3186,7 @@ mod tests {
         BootSmokeNamedCounter, BootSmokeOptions, BootSmokePerformanceRelevanceKpis, BootSmokeRuntimeDiagnostics, BootSmokeScenario, BootSmokeStatus,
         BootSmokeStepCollection, DEFAULT_BOOT_SMOKE_GBA_COUNT, DEFAULT_TAP_PRESS_MILLISECONDS, DEFAULT_TAP_RELEASE_MILLISECONDS, GBA_RAW_WHITE_COLOR,
         apply_boot_smoke_rom_sampling, classify_boot_smoke_quiet_failure_bucket, classify_boot_smoke_status, format_decimal_ratio, format_percentage,
-        named_counter_count, parse_boot_smoke_options, top_named_counter_summary,
+        named_counter_count, parse_boot_smoke_options, top_named_counter_summary, top_named_counter_summary_with_prefix,
     };
     use emulation_gba_input::GbaKey;
     use std::{path::PathBuf, time::Duration};
@@ -3336,6 +3413,29 @@ mod tests {
         }];
 
         assert_eq!(top_named_counter_summary(&counters, 4), "none");
+    }
+
+    #[test]
+    fn top_named_counter_summary_with_prefix_strips_prefix_and_sorts() {
+        let counters = vec![
+            BootSmokeNamedCounter {
+                label: "unsupported_instruction:register_payload:thumb:08000004".to_string(),
+                count: 2,
+            },
+            BootSmokeNamedCounter {
+                label: "runtime_guard:block_memory:thumb:08000000".to_string(),
+                count: 9,
+            },
+            BootSmokeNamedCounter {
+                label: "unsupported_instruction:register_payload:thumb:08000002".to_string(),
+                count: 4,
+            },
+        ];
+
+        assert_eq!(
+            top_named_counter_summary_with_prefix(&counters, "unsupported_instruction:register_payload:", 2),
+            "thumb:08000002=4,thumb:08000004=2"
+        );
     }
 
     #[test]

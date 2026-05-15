@@ -1,0 +1,48 @@
+Session: 2026-05-14 20:06:19
+
+Goal:
+- Continue executable prepared ARM7TDMI work after block-memory fallback cleanup.
+- Identify the next real `unsupported_instruction:register_payload` target without losing reason/class attribution.
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- Recent session logs:
+  - session_logs/2026-05-14-19-55-20.txt.txt
+  - session_logs/2026-05-14-19-51-29.txt.txt
+
+Changes:
+- Added prepared fallback PC attribution keyed by fallback reason and prepared entry class in `GbaMachineArm7tdmiPerformanceCounters`.
+- Surfaced the nested attribution in `gba-boot-smoke` as `arm7tdmi_prepared_fallback_reason_class_pcs`.
+- Added a focused smoke line for the current true unknown bucket: `arm7tdmi_prepared_unsupported_register_pcs`.
+- Added a unit test for the prefix-filtered named counter summary used by the focused line.
+
+Files changed:
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_arm7tdmi_performance_counters.rs
+- dolrus/source/app/app-headless/src/boot_smoke_command.rs
+
+Verification:
+- cargo fmt
+- cargo test -p app-headless top_named_counter_summary_with_prefix_strips_prefix_and_sorts
+- cargo test -p emulation-gba-machine prepared_block_memory_thumb_load_multiple_runtime_reject_counts_runtime_guard -- --nocapture
+- cargo test --workspace
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures
+
+Smoke result:
+- Status: VisibleProgress
+- prepared_fallback_rate=0.71%
+- prepared_fallback_reasons=[runtime_guard=886,pending_dma=76,unsupported_instruction=66,cycle_budget=42]
+- prepared_fallback_classes=[block_memory=659,direct_memory=345,register_payload=66]
+- prepared_fallback_reason_classes=[runtime_guard:block_memory=617,runtime_guard:direct_memory=269,pending_dma:direct_memory=76,unsupported_instruction:register_payload=66,cycle_budget:block_memory=42]
+- prepared_fallback_reason_class_pcs=[runtime_guard:block_memory:thumb:080187FA=66,runtime_guard:block_memory:thumb:080187D2=15,runtime_guard:block_memory:thumb:080187CA=14,runtime_guard:block_memory:thumb:080187DE=14,runtime_guard:block_memory:thumb:080187CE=13,cycle_budget:block_memory:thumb:081DA850=12,runtime_guard:block_memory:thumb:080187D6=11,runtime_guard:block_memory:thumb:080187DA=11,runtime_guard:direct_memory:thumb:081DA800=11,pending_dma:direct_memory:thumb:081DA772=10,pending_dma:direct_memory:thumb:081DA774=10,pending_dma:direct_memory:thumb:081DA776=10,pending_dma:direct_memory:thumb:081DA766=9,pending_dma:direct_memory:thumb:081DA768=9,pending_dma:direct_memory:thumb:081DA770=9,pending_dma:direct_memory:thumb:081DA778=8]
+- prepared_unsupported_register_pcs=[thumb:0812341E=4,thumb:081DA76C=3,thumb:080007EC=2,thumb:0819AC9C=2,thumb:08123416=1,thumb:0812343C=1,thumb:081DA7DE=1,thumb:081DA83A=1]
+
+Notes:
+- The old generic fallback PC list was blended and hid the register-payload target behind runtime-guard block-memory PCs.
+- The current register-payload "unsupported" PC is the prepared payload entry PC, not necessarily the exact operation that made the backend decline.
+- Quick ROM byte inspection around the top entries shows normal Thumb register/control-flow payloads mixed with branch/terminal behavior, so the next useful cut is classification, not a speculative one-op lowering.
+
+Next:
+- Convert `try_execute_prepared_static_register_payload_effect_block_entry_run` from `Option` to a typed attempt result, mirroring the block-memory cleanup.
+- Reclassify register-payload declines into `CycleBudget`, `RuntimeGuard`, and true `UnsupportedInstruction` where possible.
+- After the register backend has typed declines, use `arm7tdmi_prepared_unsupported_register_pcs` to pick the first remaining real unsupported register payload shape.
