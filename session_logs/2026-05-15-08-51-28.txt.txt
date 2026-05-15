@@ -1,0 +1,27 @@
+Session: Direct-drain rejected prefix mismatches
+
+Goal:
+- Continue moving ARM7TDMI execution toward executable effect blocks with a hot path that is only "check for executable/prepared block, otherwise fall back."
+- Remove runtime proof tax that does not produce executable work.
+
+Changes:
+- Extended the rejected-proven-runtime fast fallback in runtime_service.rs so ExactBoundaryPrefixMismatch and InnerBoundaryPrefixMismatch now record rejected-proof performance data and drain exact runtime boundaries directly.
+- Preserved exact boundary servicing and rejected-proof diagnostics while avoiding a second machine_local_runtime_quiet_window query after the already-known prefix mismatch.
+- Refactored the EventlessLiveMismatch path through the same helper to keep the rejection-to-drain behavior centralized.
+- Added regression coverage proving the exact and inner prefix mismatch paths do not requery quiet windows and still count the rejected-proof reason.
+
+Validation:
+- cargo test -p emulation-gba-machine proven_exact_eventful_quiet_window_rechecks_live_timer_boundary_before_prefix -- --nocapture
+- cargo test -p emulation-gba-machine proven_inner_eventful_quiet_window_drains_live_prefix_mismatch_without_requery -- --nocapture
+- cargo test -p emulation-gba-machine rejected_eventless_quiet_window_with_due_live_boundary_drains_without_requery -- --nocapture
+- cargo test --workspace
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures
+
+Smoke result:
+- VisibleProgress.
+- Clean rerun: frames=89, prepared_instr_share=75.79%, old_path_instr/frame=3827.10, runtime_quiet_queries/frame=972.62, exact_runtime_boundaries/frame=1778.06.
+- Rejected proof reasons still surface: eventless_live_mismatch=741, exact_boundary_prefix_mismatch=68, inner_boundary_prefix_mismatch=34.
+
+Notes:
+- This does not change the fundamental exact-boundary volume; it removes pointless proof-loop work after rejection.
+- The next meaningful target is still the runtime tax around exact boundary service and active-tail/direct-safe fallback, especially where cycle-budget/runtime_guard fallbacks prevent prepared blocks from staying on the fast path.

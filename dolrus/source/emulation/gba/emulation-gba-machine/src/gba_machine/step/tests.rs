@@ -8668,6 +8668,58 @@ fn proven_exact_eventful_quiet_window_rechecks_live_timer_boundary_before_prefix
     let performance_counters = machine.arm7tdmi_performance_counters();
     assert_eq!(performance_counters.proven_exact_boundary_runtime_flush_count(), 0);
     assert_eq!(performance_counters.generic_runtime_flush_count(), 1);
+    assert_eq!(performance_counters.runtime_quiet_window_query_count(), 0);
+    assert_eq!(
+        performance_counters.generic_runtime_flush_after_rejected_proof_reason_counts()
+            [GbaMachineArm7tdmiRejectedProofRuntimeFlushReason::ExactBoundaryPrefixMismatch.index()],
+        1
+    );
+    assert!(
+        machine_step_outcome
+            .runtime_boundary_diagnostics()
+            .failed_eventless_advance_count()
+            != 0
+    );
+}
+
+#[test]
+fn proven_inner_eventful_quiet_window_drains_live_prefix_mismatch_without_requery() {
+    let mut machine = GbaMachine::new().unwrap();
+    let mut proven_quiet_window =
+        GbaMachineLocalQuietWindowProof::stopped_by_boundary(GbaMachineRuntimeBoundary::new(3, GbaMachineRuntimeBoundaryReason::PpuPhaseEdge));
+    machine
+        .timer_controller
+        .write_reload(GbaTimerId::Timer0, 0xFFFE);
+    machine
+        .timer_controller
+        .write_control(machine.memory_map.io_register_bank_mut().unwrap(), GbaTimerId::Timer0, 0x0080)
+        .unwrap();
+    let mut machine_step_outcome = crate::GbaMachineStepOutcome::default();
+    let mut arm7tdmi_step_summary = super::GbaMachineArm7tdmiStepSummary::default();
+    let mut runtime_boundary_accumulator = GbaMachineRuntimeBoundaryAccumulator::default();
+
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+    service_runtime_step_cycles_with_proven_quiet_window(
+        &mut machine,
+        &mut machine_step_outcome,
+        &mut arm7tdmi_step_summary,
+        &mut runtime_boundary_accumulator,
+        4,
+        crate::GbaMachineStepCollection::Full,
+        Some(&mut proven_quiet_window),
+    )
+    .unwrap();
+
+    let performance_counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(performance_counters.proven_exact_boundary_runtime_flush_count(), 0);
+    assert_eq!(performance_counters.generic_runtime_flush_count(), 1);
+    assert_eq!(performance_counters.runtime_quiet_window_query_count(), 0);
+    assert_eq!(
+        performance_counters.generic_runtime_flush_after_rejected_proof_reason_counts()
+            [GbaMachineArm7tdmiRejectedProofRuntimeFlushReason::InnerBoundaryPrefixMismatch.index()],
+        1
+    );
     assert!(
         machine_step_outcome
             .runtime_boundary_diagnostics()

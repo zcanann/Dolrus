@@ -418,20 +418,17 @@ pub(super) fn service_runtime_step_cycles_with_proven_quiet_window_and_rejected_
                 rejected_proof_reason = GbaMachineArm7tdmiRejectedProofRuntimeFlushReason::EventlessLiveMismatch;
                 record_failed_eventless_runtime_advance_if_collecting(step_outcome, step_collection);
                 *proven_quiet_window = GbaMachineLocalQuietWindowProof::default();
-                record_generic_runtime_flush_performance(
-                    machine,
-                    had_proven_quiet_window,
-                    rejected_proof_reason,
-                    rejected_proof_source,
-                    rejected_proof_handler_kind,
-                );
-                return drain_generic_runtime_boundaries(
+                return record_rejected_proven_runtime_flush_and_drain_boundaries(
                     machine,
                     step_outcome,
                     arm7tdmi_step_summary,
                     runtime_boundary_accumulator,
                     active_cycle_count,
                     step_collection,
+                    had_proven_quiet_window,
+                    rejected_proof_reason,
+                    rejected_proof_source,
+                    rejected_proof_handler_kind,
                 );
             }
         }
@@ -443,6 +440,19 @@ pub(super) fn service_runtime_step_cycles_with_proven_quiet_window_and_rejected_
             if !eventless_prefix_is_safe {
                 rejected_proof_reason = GbaMachineArm7tdmiRejectedProofRuntimeFlushReason::ExactBoundaryPrefixMismatch;
                 record_failed_eventless_runtime_advance_if_collecting(step_outcome, step_collection);
+                *proven_quiet_window = GbaMachineLocalQuietWindowProof::default();
+                return record_rejected_proven_runtime_flush_and_drain_boundaries(
+                    machine,
+                    step_outcome,
+                    arm7tdmi_step_summary,
+                    runtime_boundary_accumulator,
+                    active_cycle_count,
+                    step_collection,
+                    had_proven_quiet_window,
+                    rejected_proof_reason,
+                    rejected_proof_source,
+                    rejected_proof_handler_kind,
+                );
             } else {
                 if eventless_advance_cycle_count != 0 {
                     service_proven_eventless_runtime_advance(
@@ -476,6 +486,19 @@ pub(super) fn service_runtime_step_cycles_with_proven_quiet_window_and_rejected_
             if !eventless_prefix_is_safe {
                 rejected_proof_reason = GbaMachineArm7tdmiRejectedProofRuntimeFlushReason::InnerBoundaryPrefixMismatch;
                 record_failed_eventless_runtime_advance_if_collecting(step_outcome, step_collection);
+                *proven_quiet_window = GbaMachineLocalQuietWindowProof::default();
+                return record_rejected_proven_runtime_flush_and_drain_boundaries(
+                    machine,
+                    step_outcome,
+                    arm7tdmi_step_summary,
+                    runtime_boundary_accumulator,
+                    active_cycle_count,
+                    step_collection,
+                    had_proven_quiet_window,
+                    rejected_proof_reason,
+                    rejected_proof_source,
+                    rejected_proof_handler_kind,
+                );
             } else {
                 if eventless_advance_cycle_count != 0 {
                     service_proven_eventless_runtime_advance(
@@ -603,6 +626,35 @@ fn service_generic_runtime_step_cycles(
         return Ok(());
     }
 
+    drain_generic_runtime_boundaries(
+        machine,
+        step_outcome,
+        arm7tdmi_step_summary,
+        runtime_boundary_accumulator,
+        active_cycle_count,
+        step_collection,
+    )
+}
+
+fn record_rejected_proven_runtime_flush_and_drain_boundaries(
+    machine: &mut GbaMachine,
+    step_outcome: &mut GbaMachineStepOutcome,
+    arm7tdmi_step_summary: &mut GbaMachineArm7tdmiStepSummary,
+    runtime_boundary_accumulator: &mut GbaMachineRuntimeBoundaryAccumulator,
+    active_cycle_count: u32,
+    step_collection: GbaMachineStepCollection,
+    had_proven_quiet_window: bool,
+    rejected_proof_reason: GbaMachineArm7tdmiRejectedProofRuntimeFlushReason,
+    rejected_proof_source: Option<GbaMachineArm7tdmiRejectedProofRuntimeFlushSource>,
+    rejected_proof_handler_kind: Option<DecodedHandlerKind>,
+) -> Result<(), DolrusError> {
+    record_generic_runtime_flush_performance(
+        machine,
+        had_proven_quiet_window,
+        rejected_proof_reason,
+        rejected_proof_source,
+        rejected_proof_handler_kind,
+    );
     drain_generic_runtime_boundaries(
         machine,
         step_outcome,
