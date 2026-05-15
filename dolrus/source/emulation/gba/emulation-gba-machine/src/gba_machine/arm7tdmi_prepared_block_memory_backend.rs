@@ -626,7 +626,7 @@ impl GbaMachine {
         run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
         memory_effect_layout: emulation_common_effect_graph_representations::EffectGraphMemoryEffectLayout,
         exit_contract: EffectGraphPreparedExitContract,
-    ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
+    ) -> Result<GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt, DolrusError> {
         if self.execution_diagnostics_enabled()
             || run_contract.execution_mode() != ArmExecutionMode::Thumb
             || run_contract.max_cycle_count() == 0
@@ -642,16 +642,16 @@ impl GbaMachine {
             || !memory_effect_layout.block_transfer_increments_address()
             || memory_effect_layout.block_transfer_pre_indexes()
         {
-            return Ok(None);
+            return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
         }
         let Some(source_base_register_index) = memory_effect_layout.source_base_register_index() else {
-            return Ok(None);
+            return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
         };
         let Some(destination_base_register_index) = memory_effect_layout.destination_base_register_index() else {
-            return Ok(None);
+            return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
         };
         if source_base_register_index != destination_base_register_index || memory_effect_layout.data_register_mask() == 0 {
-            return Ok(None);
+            return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
         }
         let loads_program_counter = memory_effect_layout.data_register_mask() & (1u16 << ARM_PROGRAM_COUNTER_REGISTER_INDEX) != 0;
         let is_load_multiple = !loads_program_counter && destination_base_register_index <= 7 && memory_effect_layout.data_register_mask() & !0x00FF == 0;
@@ -660,33 +660,33 @@ impl GbaMachine {
         if (!is_load_multiple && !is_pop)
             || (memory_effect_layout.block_transfer_writes_back() && memory_effect_layout.data_register_mask() & (1u16 << destination_base_register_index) != 0)
         {
-            return Ok(None);
+            return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
         }
 
         let transfer_word_count = u8::try_from(memory_effect_layout.transfer_count())
             .map_err(|_| DolrusError::new("gba machine prepared Thumb load-multiple transfer count exceeded u8"))?;
         let register_walk_plan = Arm7tdmiThumbBlockDataTransferRegisterWalkPlan::new(memory_effect_layout.data_register_mask());
         if register_walk_plan.register_count() != transfer_word_count {
-            return Ok(None);
+            return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
         }
         for transfer_index in 0..transfer_word_count {
             let register_index = u8::try_from(register_walk_plan.register_index_at(transfer_index))
                 .map_err(|_| DolrusError::new("gba machine prepared Thumb load-multiple register index exceeded u8"))?;
             if memory_effect_layout.ordered_data_register_index(u32::from(transfer_index)) != Some(register_index) {
-                return Ok(None);
+                return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
             }
         }
 
         if !run_contract.validate_current_execution(self)? {
-            return Ok(None);
+            return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
         }
         let standard_execution_source = run_contract.source_for_op_index(0)?;
         let Some(cached_decoded_instruction) = self.peek_cached_arm7tdmi_decoded_instruction_for_standard_execution_source(standard_execution_source)? else {
-            return Ok(None);
+            return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
         };
         if !prepared_thumb_block_transfer_layout_matches_current_instruction(cached_decoded_instruction, destination_base_register_index, memory_effect_layout)
         {
-            return Ok(None);
+            return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
         }
 
         let base_address = self
@@ -700,17 +700,23 @@ impl GbaMachine {
             memory_effect_layout.block_transfer_increments_address(),
             memory_effect_layout.block_transfer_pre_indexes(),
         ) else {
-            return Ok(None);
+            return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Rejected(
+                GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::RuntimeGuard,
+            ));
         };
         let aligned_start_address = Arm7tdmiMemoryAccessWidth::Word.aligned_address(start_address);
 
         let mut load_proofs = empty_direct_safe_arm_block_transfer_load_proofs();
         for transfer_index in 0..transfer_word_count {
             let Some(transfer_address) = checked_thumb_block_transfer_word_address(aligned_start_address, transfer_index) else {
-                return Ok(None);
+                return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Rejected(
+                    GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::RuntimeGuard,
+                ));
             };
             let Some(load_proof) = self.prove_direct_safe_load_region(transfer_address, Arm7tdmiMemoryAccessWidth::Word)? else {
-                return Ok(None);
+                return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Rejected(
+                    GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::RuntimeGuard,
+                ));
             };
             load_proofs[usize::from(transfer_index)] = Some(load_proof);
         }
@@ -774,7 +780,9 @@ impl GbaMachine {
             ));
         }
         if total_cycle_count > run_contract.max_cycle_count() {
-            return Ok(None);
+            return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Rejected(
+                GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::CycleBudget,
+            ));
         }
 
         for transfer_index in 0..transfer_word_count {
@@ -843,7 +851,9 @@ impl GbaMachine {
             .record_prepared_effect_block_entry_execution_with_class(executed_instruction_count, GbaMachineArm7tdmiPreparedEffectBlockEntryClass::BlockMemory);
         self.arm7tdmi_performance_counters
             .record_prepared_effect_block_payload_block_transfer_execution(u64::from(transfer_byte_count));
-        Ok(Some(run_contract.run_step(total_cycle_count, executed_instruction_count)))
+        Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Executed(
+            run_contract.run_step(total_cycle_count, executed_instruction_count),
+        ))
     }
 
     pub(in crate::gba_machine) fn try_execute_prepared_static_thumb_store_multiple_layout_effect_block_entry_run(

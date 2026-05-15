@@ -1,0 +1,47 @@
+Session: 2026-05-14 19:55:20
+
+Goal:
+- Continue cleaning up prepared block-memory fallback classification so remaining unsupported buckets represent real missing executable lowering.
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- Recent session logs:
+  - session_logs/2026-05-14-19-51-29.txt.txt
+  - session_logs/2026-05-14-19-47-28.txt.txt
+
+Changes:
+- Converted prepared Thumb load-multiple execution from `Option` to `GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt`.
+- Direct-safe proof misses and address-surface rejects now report `RuntimeGuard`.
+- Tight cycle budget rejects now report `CycleBudget`.
+- Shape/source mismatches still decline normally so true unsupported lowering remains visible.
+- Added a regression for a prepared Thumb load-multiple from an unsupported BIOS surface, asserting `runtime_guard:block_memory`.
+
+Files changed:
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_prepared_effect_entry_backend.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_prepared_block_memory_backend.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step/tests.rs
+
+Verification:
+- cargo fmt
+- cargo test -p emulation-gba-machine prepared_block_memory_thumb_load_multiple_runtime_reject_counts_runtime_guard -- --nocapture
+- cargo test -p emulation-gba-machine prepared_block_memory_entry_accepts_hot_thumb_load_multiple_layout_shape -- --nocapture
+- cargo test --workspace
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures
+
+Smoke result:
+- Status: VisibleProgress
+- prepared_fallback_rate=0.75%
+- prepared_fallback_reasons=[runtime_guard=1124,pending_dma=101,unsupported_instruction=100,cycle_budget=96]
+- prepared_fallback_classes=[block_memory=911,direct_memory=410,register_payload=100]
+- prepared_fallback_reason_classes=[runtime_guard:block_memory=815,runtime_guard:direct_memory=309,pending_dma:direct_memory=101,unsupported_instruction:register_payload=100,cycle_budget:block_memory=96]
+- prepared_fallback_pcs=[thumb:08018802=114,thumb:080187FE=113,thumb:08123410=13,thumb:081DA850=11,thumb:081DA778=8,thumb:081DA800=4,thumb:0812341E=3,thumb:080192FC=1]
+
+Notes:
+- True unsupported block-memory dropped out of the top reason/class matrix after the load/store multiple guard cleanup.
+- Remaining block-memory pressure is runtime guard plus cycle budget, not missing LDM/STM execution support.
+- The next true unsupported bucket is register-payload. The next block-memory performance lane is budget-aware chunking or safe-surface widening, not opcode support.
+
+Next:
+- Inspect `unsupported_instruction:register_payload` to identify the next executable register tail shape.
+- Separately, investigate whether block-memory cycle-budget rejects can commit partial progress safely without creating hidden state hazards.
