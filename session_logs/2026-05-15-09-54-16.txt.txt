@@ -1,0 +1,27 @@
+Session: 2026-05-15 09:54:16
+
+Goal
+- Continue removing avoidable allocation from prepared ARM7TDMI executable effect block import.
+
+Changes
+- Added batch-derived page-vector reservation for static prepared register and block-memory imports.
+- Wired page-vector reservation into register-entry, block-memory-entry, combined-entry, register-payload, block-memory-payload, and combined-payload import paths.
+- Reserved static-run, prepared-entry, prepared-payload, and runtime-feedback page vectors from incoming import addresses before recording starts.
+- Kept actual boxed lookup pages lazy so large sparse ROM address ranges do not materialize untouched pages.
+- Added tests that verify reservation grows lookup vectors without allocating/materializing pages.
+
+Verification
+- `cargo test -p emulation-gba-machine page_vector_reserve` passed.
+- `cargo test --workspace` passed.
+- Release smoke:
+  - `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures`
+  - Result: `VisibleProgress`, frames=129, prepared_instr_share=64.20%, old_path_instr/frame=5286.12, runtime_quiet_queries/frame=2046.51.
+
+Notes
+- This continues the previous arena pre-reservation work. Arena and key storage were pre-sized first; this checkpoint removes the parallel source of repeated Vec growth in the lookup page vectors during import.
+- The release smoke remains workload-mix sensitive and should not be treated as a precise speed benchmark.
+
+Next Work
+- Add or consult allocation counters around prepared import to confirm page-vector growth is quiet.
+- Investigate remaining clone/COW paths in prepared static artifact attach/import, especially anything still touching `Arc::make_mut`.
+- Continue shrinking active-tail/direct-safe foreground probe work toward the intended prepared-block lookup/execute/fallback shape.

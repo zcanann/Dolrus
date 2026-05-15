@@ -826,6 +826,47 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpan {
 #[allow(dead_code)]
 pub(super) type GbaMachineArm7tdmiParallelBlockSpan = GbaMachineArm7tdmiPreparedExecutionBlockSpan;
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+struct GbaMachineArm7tdmiPreparedPageVectorReserve {
+    arm_page_count: usize,
+    thumb_page_count: usize,
+}
+
+impl GbaMachineArm7tdmiPreparedPageVectorReserve {
+    fn observe_entry(
+        &mut self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) {
+        let Some((page_index, _)) = prepared_register_entry_page_slot(instruction_address, execution_mode) else {
+            return;
+        };
+        let page_count = page_index.saturating_add(1);
+        match execution_mode {
+            ArmExecutionMode::Arm => self.arm_page_count = self.arm_page_count.max(page_count),
+            ArmExecutionMode::Thumb => self.thumb_page_count = self.thumb_page_count.max(page_count),
+        }
+    }
+
+    fn reserve_vecs<T>(
+        self,
+        arm_pages: &mut Vec<Option<T>>,
+        thumb_pages: &mut Vec<Option<T>>,
+    ) {
+        reserve_prepared_page_vec_len(arm_pages, self.arm_page_count);
+        reserve_prepared_page_vec_len(thumb_pages, self.thumb_page_count);
+    }
+}
+
+fn reserve_prepared_page_vec_len<T>(
+    pages: &mut Vec<Option<T>>,
+    page_count: usize,
+) {
+    if pages.len() < page_count {
+        pages.resize_with(page_count, || None);
+    }
+}
+
 #[derive(Debug, Default)]
 struct GbaMachineArm7tdmiPreparedStaticRuntimeFeedbackTable {
     arm_reject_pages: Vec<Option<GbaMachineArm7tdmiPreparedStaticRuntimeRejectPage>>,
@@ -844,6 +885,15 @@ impl GbaMachineArm7tdmiPreparedStaticRuntimeFeedbackTable {
         self.thumb_success_min_cycle_pages.clear();
         self.arm_runtime_cycle_floor_pages.clear();
         self.thumb_runtime_cycle_floor_pages.clear();
+    }
+
+    fn reserve_entry_page_vector_capacity(
+        &mut self,
+        page_reserve: GbaMachineArm7tdmiPreparedPageVectorReserve,
+    ) {
+        page_reserve.reserve_vecs(&mut self.arm_reject_pages, &mut self.thumb_reject_pages);
+        page_reserve.reserve_vecs(&mut self.arm_success_min_cycle_pages, &mut self.thumb_success_min_cycle_pages);
+        page_reserve.reserve_vecs(&mut self.arm_runtime_cycle_floor_pages, &mut self.thumb_runtime_cycle_floor_pages);
     }
 
     fn ensure_entry_pages(
@@ -1281,6 +1331,94 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
                     .saturating_add(additional_memory_payload_count)
                     .saturating_add(1),
             );
+    }
+
+    pub(super) fn reserve_static_prepared_register_entry_import_page_vector_capacity(
+        &mut self,
+        entry_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
+    ) {
+        let mut page_reserve = GbaMachineArm7tdmiPreparedPageVectorReserve::default();
+        for entry_import in entry_imports.iter().copied() {
+            page_reserve.observe_entry(entry_import.instruction_address(), entry_import.execution_mode());
+        }
+        self.reserve_static_prepared_register_page_vector_capacity(page_reserve);
+    }
+
+    pub(super) fn reserve_static_prepared_register_payload_import_page_vector_capacity(
+        &mut self,
+        payload_imports: &[GbaMachineArm7tdmiPreparedRegisterPayloadImport],
+    ) {
+        let mut page_reserve = GbaMachineArm7tdmiPreparedPageVectorReserve::default();
+        for payload_import in payload_imports.iter().copied() {
+            let entry_import = payload_import.entry_import();
+            page_reserve.observe_entry(entry_import.instruction_address(), entry_import.execution_mode());
+        }
+        self.reserve_static_prepared_register_page_vector_capacity(page_reserve);
+    }
+
+    pub(super) fn reserve_static_prepared_block_memory_entry_import_page_vector_capacity(
+        &mut self,
+        entry_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
+    ) {
+        let mut page_reserve = GbaMachineArm7tdmiPreparedPageVectorReserve::default();
+        for entry_import in entry_imports.iter().copied() {
+            page_reserve.observe_entry(entry_import.instruction_address(), entry_import.execution_mode());
+        }
+        self.reserve_static_prepared_block_memory_page_vector_capacity(page_reserve);
+    }
+
+    pub(super) fn reserve_static_prepared_block_memory_payload_import_page_vector_capacity(
+        &mut self,
+        payload_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport],
+    ) {
+        let mut page_reserve = GbaMachineArm7tdmiPreparedPageVectorReserve::default();
+        for payload_import in payload_imports.iter().copied() {
+            let entry_import = payload_import.entry_import();
+            page_reserve.observe_entry(entry_import.instruction_address(), entry_import.execution_mode());
+        }
+        self.reserve_static_prepared_block_memory_page_vector_capacity(page_reserve);
+    }
+
+    fn reserve_static_prepared_register_page_vector_capacity(
+        &mut self,
+        page_reserve: GbaMachineArm7tdmiPreparedPageVectorReserve,
+    ) {
+        page_reserve.reserve_vecs(&mut self.arm_static_run_pages, &mut self.thumb_static_run_pages);
+        self.prepared_static_runtime_feedback
+            .reserve_entry_page_vector_capacity(page_reserve);
+
+        let static_prepared = self.static_prepared_mut();
+        page_reserve.reserve_vecs(
+            &mut static_prepared.arm_prepared_register_entry_pages,
+            &mut static_prepared.thumb_prepared_register_entry_pages,
+        );
+        page_reserve.reserve_vecs(
+            &mut static_prepared.arm_prepared_register_payload_pages,
+            &mut static_prepared.thumb_prepared_register_payload_pages,
+        );
+    }
+
+    fn reserve_static_prepared_block_memory_page_vector_capacity(
+        &mut self,
+        page_reserve: GbaMachineArm7tdmiPreparedPageVectorReserve,
+    ) {
+        page_reserve.reserve_vecs(&mut self.arm_static_run_pages, &mut self.thumb_static_run_pages);
+        self.prepared_static_runtime_feedback
+            .reserve_entry_page_vector_capacity(page_reserve);
+
+        let static_prepared = self.static_prepared_mut();
+        page_reserve.reserve_vecs(
+            &mut static_prepared.arm_prepared_block_memory_entry_pages,
+            &mut static_prepared.thumb_prepared_block_memory_entry_pages,
+        );
+        page_reserve.reserve_vecs(
+            &mut static_prepared.arm_prepared_direct_memory_payload_pages,
+            &mut static_prepared.thumb_prepared_direct_memory_payload_pages,
+        );
+        page_reserve.reserve_vecs(
+            &mut static_prepared.arm_prepared_memory_payload_pages,
+            &mut static_prepared.thumb_prepared_memory_payload_pages,
+        );
     }
 
     pub(super) fn record_static_run(
@@ -3082,6 +3220,128 @@ mod tests {
         assert!(table.keys.capacity() >= 4);
         assert!(table.execution_block_handles.capacity() >= 4);
         assert!(table.execution_block_arena.capacity() >= 5);
+    }
+
+    #[test]
+    fn static_prepared_register_import_page_vector_reserve_sizes_lookup_vectors_without_materializing_pages() {
+        let mut table = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
+        let imports = [
+            GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_1000, ArmExecutionMode::Arm, 1),
+            GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_3000, ArmExecutionMode::Thumb, 2),
+        ];
+
+        table.reserve_static_prepared_register_entry_import_page_vector_capacity(&imports);
+
+        assert_eq!(table.arm_static_run_pages.len(), 2);
+        assert_eq!(table.thumb_static_run_pages.len(), 4);
+        assert_eq!(table.static_prepared.arm_prepared_register_entry_pages.len(), 2);
+        assert_eq!(table.static_prepared.thumb_prepared_register_entry_pages.len(), 4);
+        assert_eq!(table.static_prepared.arm_prepared_register_payload_pages.len(), 2);
+        assert_eq!(
+            table
+                .static_prepared
+                .thumb_prepared_register_payload_pages
+                .len(),
+            4
+        );
+        assert!(table.arm_static_run_pages.iter().all(Option::is_none));
+        assert!(table.thumb_static_run_pages.iter().all(Option::is_none));
+        assert!(
+            table
+                .static_prepared
+                .thumb_prepared_register_entry_pages
+                .iter()
+                .all(Option::is_none)
+        );
+        assert_eq!(
+            table
+                .static_prepared
+                .arm_prepared_block_memory_entry_pages
+                .len(),
+            0
+        );
+        assert_eq!(table.prepared_static_runtime_feedback.arm_reject_pages.len(), 2);
+        assert_eq!(table.prepared_static_runtime_feedback.thumb_reject_pages.len(), 4);
+        assert!(
+            table
+                .prepared_static_runtime_feedback
+                .thumb_reject_pages
+                .iter()
+                .all(Option::is_none)
+        );
+    }
+
+    #[test]
+    fn static_prepared_block_memory_import_page_vector_reserve_sizes_memory_vectors_without_materializing_pages() {
+        let mut table = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
+        let imports = [
+            GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new(0x0800_2000, ArmExecutionMode::Arm, 1),
+            GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_dense_memory(0x0800_4000, ArmExecutionMode::Thumb, 3),
+        ];
+
+        table.reserve_static_prepared_block_memory_entry_import_page_vector_capacity(&imports);
+
+        assert_eq!(table.arm_static_run_pages.len(), 3);
+        assert_eq!(table.thumb_static_run_pages.len(), 5);
+        assert_eq!(
+            table
+                .static_prepared
+                .arm_prepared_block_memory_entry_pages
+                .len(),
+            3
+        );
+        assert_eq!(
+            table
+                .static_prepared
+                .thumb_prepared_block_memory_entry_pages
+                .len(),
+            5
+        );
+        assert_eq!(
+            table
+                .static_prepared
+                .arm_prepared_direct_memory_payload_pages
+                .len(),
+            3
+        );
+        assert_eq!(
+            table
+                .static_prepared
+                .thumb_prepared_direct_memory_payload_pages
+                .len(),
+            5
+        );
+        assert_eq!(table.static_prepared.arm_prepared_memory_payload_pages.len(), 3);
+        assert_eq!(table.static_prepared.thumb_prepared_memory_payload_pages.len(), 5);
+        assert!(
+            table
+                .static_prepared
+                .thumb_prepared_memory_payload_pages
+                .iter()
+                .all(Option::is_none)
+        );
+        assert_eq!(table.static_prepared.arm_prepared_register_entry_pages.len(), 0);
+        assert_eq!(
+            table
+                .prepared_static_runtime_feedback
+                .arm_runtime_cycle_floor_pages
+                .len(),
+            3
+        );
+        assert_eq!(
+            table
+                .prepared_static_runtime_feedback
+                .thumb_runtime_cycle_floor_pages
+                .len(),
+            5
+        );
+        assert!(
+            table
+                .prepared_static_runtime_feedback
+                .thumb_runtime_cycle_floor_pages
+                .iter()
+                .all(Option::is_none)
+        );
     }
 
     #[test]

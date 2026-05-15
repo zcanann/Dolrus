@@ -2989,6 +2989,9 @@ impl GbaMachine {
         self.arm7tdmi_block_store
             .executable_effect_blocks
             .reserve_static_prepared_payload_capacity(entry_imports.len(), 0, 0);
+        self.arm7tdmi_block_store
+            .executable_effect_blocks
+            .reserve_static_prepared_register_entry_import_page_vector_capacity(entry_imports);
         for entry_import in entry_imports.iter().copied() {
             self.import_static_arm7tdmi_prepared_register_entry(entry_import);
         }
@@ -3009,6 +3012,12 @@ impl GbaMachine {
         self.arm7tdmi_block_store
             .executable_effect_blocks
             .reserve_static_prepared_payload_capacity(register_entry_imports.len(), block_memory_entry_imports.len(), block_memory_entry_imports.len());
+        self.arm7tdmi_block_store
+            .executable_effect_blocks
+            .reserve_static_prepared_register_entry_import_page_vector_capacity(register_entry_imports);
+        self.arm7tdmi_block_store
+            .executable_effect_blocks
+            .reserve_static_prepared_block_memory_entry_import_page_vector_capacity(block_memory_entry_imports);
 
         if block_memory_entry_imports.is_empty() {
             for entry_import in register_entry_imports.iter().copied() {
@@ -3095,6 +3104,12 @@ impl GbaMachine {
                 block_memory_payload_imports.len(),
                 block_memory_payload_imports.len(),
             );
+        self.arm7tdmi_block_store
+            .executable_effect_blocks
+            .reserve_static_prepared_register_payload_import_page_vector_capacity(register_payload_imports);
+        self.arm7tdmi_block_store
+            .executable_effect_blocks
+            .reserve_static_prepared_block_memory_payload_import_page_vector_capacity(block_memory_payload_imports);
 
         if block_memory_payload_imports.is_empty() {
             for payload_import in register_payload_imports.iter().copied() {
@@ -3500,6 +3515,9 @@ impl GbaMachine {
         self.arm7tdmi_block_store
             .executable_effect_blocks
             .reserve_static_prepared_payload_capacity(0, entry_imports.len(), entry_imports.len());
+        self.arm7tdmi_block_store
+            .executable_effect_blocks
+            .reserve_static_prepared_block_memory_entry_import_page_vector_capacity(entry_imports);
         for entry_import in entry_imports.iter().copied() {
             self.import_static_arm7tdmi_prepared_block_memory_entry(entry_import);
         }
@@ -3552,6 +3570,9 @@ impl GbaMachine {
         self.arm7tdmi_block_store
             .executable_effect_blocks
             .reserve_static_prepared_payload_capacity(0, payload_imports.len(), payload_imports.len());
+        self.arm7tdmi_block_store
+            .executable_effect_blocks
+            .reserve_static_prepared_block_memory_payload_import_page_vector_capacity(payload_imports);
         for payload_import in payload_imports.iter().copied() {
             self.import_static_arm7tdmi_prepared_block_memory_payload_entry(payload_import);
         }
