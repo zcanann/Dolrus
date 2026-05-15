@@ -7,7 +7,6 @@ use emulation_common_effect_graph_representations::{
     EffectGraphBulkMemoryPlan, EffectGraphMemoryEffectLayout, EffectGraphPreparedEntryKey, EffectGraphPreparedExitContract,
     EffectGraphPreparedMemoryEntryContract, EffectGraphPreparedMemoryEntryKind, EffectGraphPreparedRegisterEntryContract, EffectInstructionSet,
 };
-use std::sync::Arc;
 
 pub(super) const GBA_ARM7TDMI_STATIC_EXECUTABLE_REGION_GENERATION: u32 = 0;
 const GBA_ARM7TDMI_STATIC_ROM_BASE_ADDRESS: u32 = 0x0800_0000;
@@ -960,7 +959,7 @@ impl GbaMachineArm7tdmiPreparedStaticRuntimeFeedbackTable {
 
 #[derive(Clone, Debug, Default)]
 pub struct GbaMachineArm7tdmiStaticPreparedEffectBlockTableArtifact {
-    static_prepared: Arc<GbaMachineArm7tdmiStaticPreparedEffectBlockTable>,
+    static_prepared: GbaMachineArm7tdmiStaticPreparedEffectBlockTable,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -1017,7 +1016,7 @@ pub(super) struct GbaMachineArm7tdmiExecutableEffectBlockTable {
     execution_block_arena: Arena<GbaMachineArm7tdmiExecutionBlock>,
     arm_static_run_pages: Vec<Option<GbaMachineArm7tdmiExecutionBlockHandlePage>>,
     thumb_static_run_pages: Vec<Option<GbaMachineArm7tdmiExecutionBlockHandlePage>>,
-    static_prepared: Arc<GbaMachineArm7tdmiStaticPreparedEffectBlockTable>,
+    static_prepared: GbaMachineArm7tdmiStaticPreparedEffectBlockTable,
     prepared_static_runtime_feedback: GbaMachineArm7tdmiPreparedStaticRuntimeFeedbackTable,
 }
 
@@ -1028,17 +1027,13 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         self.execution_block_arena.reset();
         self.arm_static_run_pages.clear();
         self.thumb_static_run_pages.clear();
-        if let Some(static_prepared) = Arc::get_mut(&mut self.static_prepared) {
-            static_prepared.clear();
-        } else {
-            self.static_prepared = Arc::new(GbaMachineArm7tdmiStaticPreparedEffectBlockTable::default());
-        }
+        self.static_prepared.clear();
         self.prepared_static_runtime_feedback.clear();
     }
 
     pub(super) fn static_prepared_artifact(&self) -> GbaMachineArm7tdmiStaticPreparedEffectBlockTableArtifact {
         GbaMachineArm7tdmiStaticPreparedEffectBlockTableArtifact {
-            static_prepared: Arc::clone(&self.static_prepared),
+            static_prepared: self.static_prepared.clone(),
         }
     }
 
@@ -1046,7 +1041,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         &mut self,
         artifact: &GbaMachineArm7tdmiStaticPreparedEffectBlockTableArtifact,
     ) {
-        self.static_prepared = Arc::clone(&artifact.static_prepared);
+        self.static_prepared.clone_from(&artifact.static_prepared);
         self.prepared_static_runtime_feedback.clear();
     }
 
@@ -1055,7 +1050,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
     }
 
     fn static_prepared_mut(&mut self) -> &mut GbaMachineArm7tdmiStaticPreparedEffectBlockTable {
-        Arc::make_mut(&mut self.static_prepared)
+        &mut self.static_prepared
     }
 
     pub(super) fn reserve_static_run_capacity(
@@ -2830,7 +2825,7 @@ mod tests {
     }
 
     #[test]
-    fn static_prepared_artifact_can_be_shared_and_late_mutation_forks() {
+    fn static_prepared_artifact_attaches_as_machine_owned_snapshot() {
         let mut source = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
         source.record_static_run(
             0x0800_0020,

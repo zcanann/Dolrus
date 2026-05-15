@@ -6349,7 +6349,7 @@ fn step_carries_eventless_runtime_proof_from_scalar_fallthrough_to_prepared_entr
 
     let counters = machine.arm7tdmi_performance_counters();
     assert_eq!(counters.prepared_effect_block_entry_execution_count(), 2);
-    assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 4);
+    assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 2);
     assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
     assert!(u64::from(step_outcome.executed_arm7tdmi_instruction_count()) > counters.prepared_effect_block_entry_execution_instruction_count());
     assert_eq!(machine.arm7tdmi_prepared_static_scalar_runtime_quiet_window_reuse_count(), 2);
@@ -6467,7 +6467,7 @@ fn step_intercepts_carried_active_tail_with_prepared_tail_pop_program_counter_en
 }
 
 #[test]
-fn prepared_source_lazily_imports_thumb_pop_program_counter_entry() {
+fn prepared_source_does_not_lazily_import_thumb_pop_program_counter_entry() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     const TAIL_ADDRESS: u32 = ENTRY_ADDRESS + 2;
     const LOAD_ADDRESS: u32 = 0x0200_2000;
@@ -6487,36 +6487,22 @@ fn prepared_source_lazily_imports_thumb_pop_program_counter_entry() {
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry {
-        instruction_address,
-        memory_entry_kind,
-        remaining_op_count,
-        ..
-    } = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap()
-    else {
-        panic!("expected lazy POP-PC prepared import to be selected");
-    };
-    assert_eq!(instruction_address, TAIL_ADDRESS);
-    assert_eq!(memory_entry_kind, GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory);
-    assert_eq!(remaining_op_count, 1);
+    let instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap();
 
-    machine.step(64).unwrap();
-
+    assert!(!matches!(
+        instruction_source,
+        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry { .. }
+    ));
     assert_eq!(
         machine
-            .arm7tdmi_register_file()
-            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
-            .unwrap(),
-        TARGET_ADDRESS + 4
+            .prepared_memory_entry_for_execution_address(TAIL_ADDRESS, ArmExecutionMode::Thumb)
+            .op_count(),
+        0
     );
-    let counters = machine.arm7tdmi_performance_counters();
-    assert_eq!(counters.prepared_effect_block_payload_block_transfer_count(), 1);
-    assert_eq!(counters.prepared_effect_block_payload_block_transfer_byte_count(), 4);
-    assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
 }
 
 #[test]
-fn prepared_source_lazily_imports_thumb_pop_low_register_entry() {
+fn prepared_source_does_not_lazily_import_thumb_pop_low_register_entry() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     const TAIL_ADDRESS: u32 = ENTRY_ADDRESS + 2;
     const LOAD_ADDRESS: u32 = 0x0200_2000;
@@ -6537,43 +6523,25 @@ fn prepared_source_lazily_imports_thumb_pop_low_register_entry() {
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry {
-        instruction_address,
-        memory_entry_kind,
-        remaining_op_count,
-        ..
-    } = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap()
-    else {
-        panic!("expected lazy POP low-register prepared import to be selected");
-    };
-    assert_eq!(instruction_address, TAIL_ADDRESS);
-    assert_eq!(memory_entry_kind, GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory);
-    assert_eq!(remaining_op_count, 1);
+    let instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap();
 
-    machine.step(64).unwrap();
-
-    assert_eq!(machine.arm7tdmi_register_file().read_register(4).unwrap(), 0x1122_3344);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(5).unwrap(), 0x5566_7788);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(6).unwrap(), 0x99AA_BBCC);
+    assert!(!matches!(
+        instruction_source,
+        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry { .. }
+    ));
     assert_eq!(
         machine
-            .arm7tdmi_register_file()
-            .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
-            .unwrap(),
-        LOAD_ADDRESS + 12
+            .prepared_memory_entry_for_execution_address(TAIL_ADDRESS, ArmExecutionMode::Thumb)
+            .op_count(),
+        0
     );
-    let counters = machine.arm7tdmi_performance_counters();
-    assert_eq!(counters.prepared_effect_block_payload_block_transfer_count(), 1);
-    assert_eq!(counters.prepared_effect_block_payload_block_transfer_byte_count(), 12);
-    assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
 }
 
 #[test]
-fn prepared_source_lazily_imports_thumb_push_entry() {
+fn prepared_source_does_not_lazily_import_thumb_push_entry() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     const TAIL_ADDRESS: u32 = ENTRY_ADDRESS + 2;
     const STACK_END_ADDRESS: u32 = 0x0200_200A;
-    const ALIGNED_TRANSFER_ADDRESS: u32 = 0x0200_2000;
     let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
     rom_bytes[0..2].copy_from_slice(&0x1C00u16.to_le_bytes());
     rom_bytes[2..4].copy_from_slice(&0xB510u16.to_le_bytes());
@@ -6592,38 +6560,22 @@ fn prepared_source_lazily_imports_thumb_push_entry() {
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry {
-        instruction_address,
-        memory_entry_kind,
-        remaining_op_count,
-        ..
-    } = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap()
-    else {
-        panic!("expected lazy PUSH prepared import to be selected");
-    };
-    assert_eq!(instruction_address, TAIL_ADDRESS);
-    assert_eq!(memory_entry_kind, GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory);
-    assert_eq!(remaining_op_count, 1);
+    let instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap();
 
-    machine.step(64).unwrap();
-
-    assert_eq!(read_word(&machine, ALIGNED_TRANSFER_ADDRESS), 0x1122_3344);
-    assert_eq!(read_word(&machine, ALIGNED_TRANSFER_ADDRESS + 4), 0x5566_7788);
+    assert!(!matches!(
+        instruction_source,
+        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry { .. }
+    ));
     assert_eq!(
         machine
-            .arm7tdmi_register_file()
-            .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
-            .unwrap(),
-        STACK_END_ADDRESS - 8
+            .prepared_memory_entry_for_execution_address(TAIL_ADDRESS, ArmExecutionMode::Thumb)
+            .op_count(),
+        0
     );
-    let counters = machine.arm7tdmi_performance_counters();
-    assert_eq!(counters.prepared_effect_block_payload_block_transfer_count(), 1);
-    assert_eq!(counters.prepared_effect_block_payload_block_transfer_byte_count(), 8);
-    assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
 }
 
 #[test]
-fn prepared_source_lazily_imports_thumb_load_multiple_base_in_list_entry() {
+fn prepared_source_does_not_lazily_import_thumb_load_multiple_base_in_list_entry() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     const TAIL_ADDRESS: u32 = ENTRY_ADDRESS + 2;
     const LOAD_ADDRESS: u32 = 0x0200_2000;
@@ -6643,27 +6595,18 @@ fn prepared_source_lazily_imports_thumb_load_multiple_base_in_list_entry() {
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry {
-        instruction_address,
-        memory_entry_kind,
-        remaining_op_count,
-        ..
-    } = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap()
-    else {
-        panic!("expected lazy base-in-list LDM prepared import to be selected");
-    };
-    assert_eq!(instruction_address, TAIL_ADDRESS);
-    assert_eq!(memory_entry_kind, GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory);
-    assert_eq!(remaining_op_count, 1);
+    let instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap();
 
-    machine.step(64).unwrap();
-
-    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 0x1122_3344);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 0x5566_7788);
-    let counters = machine.arm7tdmi_performance_counters();
-    assert_eq!(counters.prepared_effect_block_payload_block_transfer_count(), 1);
-    assert_eq!(counters.prepared_effect_block_payload_block_transfer_byte_count(), 8);
-    assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
+    assert!(!matches!(
+        instruction_source,
+        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry { .. }
+    ));
+    assert_eq!(
+        machine
+            .prepared_memory_entry_for_execution_address(TAIL_ADDRESS, ArmExecutionMode::Thumb)
+            .op_count(),
+        0
+    );
 }
 
 #[test]

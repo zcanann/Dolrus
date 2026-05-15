@@ -1,0 +1,51 @@
+Goal
+- Continue the ARM executable effect block uplift with the long-term 10x performance view.
+- Remove hot-path work that exists only because prepared entries are imported lazily during foreground execution.
+- Preserve ZII/default dummy behavior while avoiding needless Arc/COW/cloning in the effect block tables.
+
+Context read
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-15-07-36-59.txt.txt
+- session_logs/2026-05-14-22-20-25.txt.txt
+
+Changes
+- Replaced the static prepared effect block table's Arc storage with machine-owned table storage.
+  - Removed Arc::make_mut from GbaMachineArm7tdmiExecutableEffectBlockTable::static_prepared_mut.
+  - Static prepared artifacts are now explicit snapshots attached with clone_from rather than shared COW state.
+- Removed foreground prepared import side effects from cached block activation/decode.
+  - activate_arm7tdmi_block_tail_cursor_for_execution no longer imports prepared entries after compiling a block.
+  - cached_arm7tdmi_block_decoded_instruction_for_execution no longer imports prepared entries after compiling a block.
+  - Deleted the private import_static_prepared_entries_from_cached_block_runs helper.
+- Removed lazy prepared Thumb block-transfer import from instruction source lookup.
+  - prepared_static_instruction_execution_source_for_address_and_mode now reports a miss instead of decoding/importing/recursing on the foreground path.
+  - Deleted import_static_prepared_thumb_block_transfer_entry_for_decoded_instruction.
+- Updated tests to make the desired invariant hard to regress.
+  - Old lazy prepared-source tests now assert that POP/PUSH/LDM foreground lookup does not create a prepared memory entry.
+  - ROM block foreground decode now asserts that direct-memory prepared entries stay empty.
+  - Warmup tests now distinguish foreground decode from explicit warmup import.
+  - Scalar-to-prepared runtime proof carry expectations were adjusted for the removal of hidden prepared imports.
+
+Validation
+- cargo fmt
+- cargo test -p emulation-gba-machine prepared_source_does_not_lazily_import -- --nocapture
+- cargo test -p emulation-gba-machine rom_block_compile_does_not_import_prepared_direct_memory_from_foreground_decode -- --nocapture
+- cargo test -p emulation-gba-machine arm7tdmi_effect_block::tests -- --nocapture
+- cargo test -p emulation-gba-machine rom_block_warmup_candidate_marks_existing_aliased_block_from_candidate_address -- --nocapture
+- cargo test -p emulation-gba-machine preproved_memory_tail_warmup_reports_entry_direct_safe_memory_run_count -- --nocapture
+- cargo test -p emulation-gba-machine step_carries_eventless_runtime_proof_from_scalar_fallthrough_to_prepared_entry -- --nocapture
+- cargo test --workspace
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures
+
+Smoke notes
+- Mario & Luigi reached VisibleProgress.
+- Prepared instruction share: 80.15%.
+- Prepared payload: 103784 bytes over 9569 runs.
+- Old path remains substantial: 5241.10 instructions/frame.
+- Runtime tax remains substantial: 1434.68 quiet queries/frame and 1787.64 exact runtime boundaries/frame.
+
+Next work
+- Remove the remaining foreground allocation/cloning costs around static prepared import staging.
+- Make startup/refinement import produce durable tables and handles without Vec building on instruction-facing paths.
+- Reduce runtime boundary tax for prepared entries; hot execution should be check prepared block, execute it, or fall back.
+- Keep moving work out of activation/decode and into explicit warmup/startup/refinement lanes.

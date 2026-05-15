@@ -149,17 +149,6 @@ fn prepared_static_instruction_execution_source_for_address_and_mode(
             static_exit_program_counter,
         });
     }
-    if let Some(decoded_instruction) = machine
-        .peek_cached_arm7tdmi_decoded_instruction_for_standard_execution_source(GbaMachineArm7tdmiStandardExecutionSource::new(
-            instruction_address,
-            execution_mode,
-        ))
-        .ok()
-        .flatten()
-        && machine.import_static_prepared_thumb_block_transfer_entry_for_decoded_instruction(instruction_address, execution_mode, decoded_instruction)
-    {
-        return prepared_static_instruction_execution_source_for_address_and_mode(machine, instruction_address, execution_mode, record_lookup, false);
-    }
     if record_lookup && record_miss {
         machine
             .arm7tdmi_performance_counters

@@ -460,13 +460,13 @@ fn rom_block_warmup_candidate_marks_existing_aliased_block_from_candidate_addres
     assert_eq!(machine.cached_arm7tdmi_block_count(), 1);
     assert_eq!(
         machine.prepared_register_entry_op_count_for_execution_address(0x0800_0000, ArmExecutionMode::Thumb),
-        8
+        0
     );
     assert_eq!(
         machine
             .prepared_register_effect_payload_for_execution_address(0x0800_0000, ArmExecutionMode::Thumb)
             .op_count(),
-        8
+        0
     );
 
     let warmed = machine
@@ -538,7 +538,7 @@ fn rom_block_warmup_candidate_marks_existing_aliased_block_from_candidate_addres
 }
 
 #[test]
-fn rom_block_compile_imports_prepared_direct_memory_from_compiled_runs() {
+fn rom_block_compile_does_not_import_prepared_direct_memory_from_foreground_decode() {
     let mut rom_bytes = build_test_cartridge_rom();
     rom_bytes[0..2].copy_from_slice(&0x6001u16.to_le_bytes());
     rom_bytes[2..4].copy_from_slice(&0x6041u16.to_le_bytes());
@@ -551,25 +551,25 @@ fn rom_block_compile_imports_prepared_direct_memory_from_compiled_runs() {
         .unwrap();
 
     let prepared_entry = machine.prepared_memory_entry_for_execution_address(0x0800_0000, ArmExecutionMode::Thumb);
-    assert_eq!(prepared_entry.kind(), GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory);
-    assert_eq!(prepared_entry.op_count(), 3);
+    assert_eq!(prepared_entry.kind(), GbaMachineArm7tdmiPreparedMemoryEntryKind::None);
+    assert_eq!(prepared_entry.op_count(), 0);
     assert_eq!(
         machine
             .prepared_direct_memory_effect_payload_for_execution_address(0x0800_0000, ArmExecutionMode::Thumb)
             .op_count(),
-        3
+        0
     );
     assert_eq!(
         machine
             .prepared_memory_entry_for_execution_address(0x0800_0002, ArmExecutionMode::Thumb)
             .op_count(),
-        2
+        0
     );
     assert_eq!(
         machine
             .prepared_direct_memory_effect_payload_for_execution_address(0x0800_0002, ArmExecutionMode::Thumb)
             .op_count(),
-        2
+        0
     );
     assert_eq!(
         machine.prepared_register_entry_op_count_for_execution_address(0x0800_0000, ArmExecutionMode::Thumb),
@@ -672,6 +672,23 @@ fn preproved_memory_tail_warmup_reports_entry_direct_safe_memory_run_count() {
         .cached_arm7tdmi_block_decoded_instruction_for_execution(None, ArmExecutionMode::Thumb, 0x0800_0000)
         .unwrap();
 
+    let second_machine_prepared_entry = second_machine.prepared_memory_entry_for_execution_address(0x0800_0000, ArmExecutionMode::Thumb);
+    assert_eq!(second_machine_prepared_entry.kind(), GbaMachineArm7tdmiPreparedMemoryEntryKind::None);
+    assert_eq!(second_machine_prepared_entry.op_count(), 0);
+    assert_eq!(
+        second_machine
+            .prepared_direct_memory_effect_payload_for_execution_address(0x0800_0000, ArmExecutionMode::Thumb)
+            .op_count(),
+        0
+    );
+    let second_machine_outcome = second_machine
+        .warm_arm7tdmi_rom_block_cache_for_execution_candidate_with_outcome(
+            GbaMachineArm7tdmiRomBlockWarmupCandidate::new(0x0800_0000, ArmExecutionMode::Thumb, 2).with_memory_effect_start(),
+        )
+        .unwrap();
+
+    assert!(second_machine_outcome.warmed());
+    assert_eq!(second_machine_outcome.direct_safe_memory_plan_run_op_count(), 2);
     assert_eq!(
         cached_rom_block_preproved_memory_tail_direct_safe_run_count(&second_machine, 0x0800_0000, ArmExecutionMode::Thumb, 0),
         2

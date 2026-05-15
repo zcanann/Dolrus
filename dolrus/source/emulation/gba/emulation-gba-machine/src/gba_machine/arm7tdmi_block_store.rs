@@ -3045,7 +3045,6 @@ impl GbaMachine {
             let Some(block_handle) = block_lookup.block_handle else {
                 return Ok(None);
             };
-            self.import_static_prepared_entries_from_cached_block_runs(block_handle);
             block_handle
         };
 
@@ -3145,7 +3144,6 @@ impl GbaMachine {
             return Ok(None);
         };
 
-        self.import_static_prepared_entries_from_cached_block_runs(compiled_block_handle);
         let first_block_op = self
             .arm7tdmi_block_store
             .begin_block_cursor_for_instruction_address(&mut self.arm7tdmi_active_block_cursor, compiled_block_handle, instruction_address);
@@ -3774,17 +3772,6 @@ impl GbaMachine {
         }
     }
 
-    fn import_static_prepared_entries_from_cached_block_runs(
-        &mut self,
-        block_handle: ArenaHandle,
-    ) {
-        let register_entry_imports = self.static_prepared_register_entry_imports_from_cached_block_prepared_register_runs(block_handle);
-        let direct_memory_entry_imports = self.static_prepared_direct_memory_entry_imports_from_cached_block_direct_memory_runs(block_handle);
-        let mut block_memory_entry_imports = direct_memory_entry_imports;
-        block_memory_entry_imports.extend(self.static_prepared_thumb_block_transfer_entry_imports_from_cached_block(block_handle));
-        self.import_static_arm7tdmi_prepared_entries(&register_entry_imports, &block_memory_entry_imports);
-    }
-
     fn static_prepared_register_entry_imports_from_cached_block_prepared_register_runs(
         &mut self,
         block_handle: ArenaHandle,
@@ -4071,23 +4058,6 @@ impl GbaMachine {
             ),
             exit_contract,
         ))
-    }
-
-    pub(super) fn import_static_prepared_thumb_block_transfer_entry_for_decoded_instruction(
-        &mut self,
-        instruction_address: u32,
-        execution_mode: ArmExecutionMode,
-        decoded_instruction: CachedDecodedInstruction,
-    ) -> bool {
-        if execution_mode != ArmExecutionMode::Thumb {
-            return false;
-        }
-        let block_op = DecodedBlockOp::from_decoded_instruction(instruction_address, decoded_instruction);
-        let Some(entry_import) = self.static_prepared_thumb_block_transfer_entry_import_from_block_op(block_op) else {
-            return false;
-        };
-        self.import_static_arm7tdmi_prepared_block_memory_entries(&[entry_import]);
-        true
     }
 
     pub(super) fn execution_block_handle_for_execution_address(
