@@ -1753,7 +1753,7 @@ fn thumb_block_transfer_shape_can_import_as_prepared(
             if base_register_index == 13 {
                 return register_list & !POP_REGISTER_MASK == 0;
             }
-            base_register_index <= 7 && register_list & !LOW_REGISTER_MASK == 0 && register_list & (1u16 << base_register_index) == 0
+            base_register_index <= 7 && register_list & !LOW_REGISTER_MASK == 0
         }
         EffectGraphMemoryEffectKind::BlockWrite => {
             if base_register_index == 13 {
@@ -3325,6 +3325,33 @@ mod tests {
         assert!(layout.block_transfer_increments_address());
         assert!(!layout.block_transfer_pre_indexes());
         assert!(layout.block_transfer_writes_back());
+    }
+
+    #[test]
+    fn startup_analysis_imports_thumb_load_multiple_base_in_list_without_writeback() {
+        let mut rom_bytes = vec![0u8; 2];
+        rom_bytes[0..2].copy_from_slice(&0xC903u16.to_le_bytes());
+
+        let analysis = build_runtime_gba_effect_graph_startup_analysis(&rom_bytes, Some(rom_bytes.len()));
+        let imports: Vec<_> = analysis
+            .static_prepared_block_memory_entry_imports()
+            .iter()
+            .copied()
+            .filter(|entry_import| entry_import.execution_mode() == ArmExecutionMode::Thumb)
+            .collect();
+
+        assert_eq!(imports.len(), 1);
+        assert_eq!(imports[0].instruction_address(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS as u32);
+        assert_eq!(imports[0].kind(), EffectGraphPreparedMemoryEntryKind::BlockMemory);
+        assert_eq!(imports[0].op_count(), 1);
+        let layout = imports[0].memory_effect_layout();
+        assert_eq!(layout.source_base_register_index(), Some(1));
+        assert_eq!(layout.data_register_mask(), 0x0003);
+        assert_eq!(layout.ordered_data_register_index(0), Some(0));
+        assert_eq!(layout.ordered_data_register_index(1), Some(1));
+        assert!(layout.block_transfer_increments_address());
+        assert!(!layout.block_transfer_pre_indexes());
+        assert!(!layout.block_transfer_writes_back());
     }
 
     #[test]

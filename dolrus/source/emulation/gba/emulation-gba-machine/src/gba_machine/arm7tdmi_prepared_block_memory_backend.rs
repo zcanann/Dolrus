@@ -640,7 +640,6 @@ impl GbaMachine {
             || memory_effect_layout.destination_start_offset() != 0
             || !memory_effect_layout.block_transfer_increments_address()
             || memory_effect_layout.block_transfer_pre_indexes()
-            || !memory_effect_layout.block_transfer_writes_back()
         {
             return Ok(None);
         }
@@ -657,7 +656,9 @@ impl GbaMachine {
         let is_load_multiple = !loads_program_counter && destination_base_register_index <= 7 && memory_effect_layout.data_register_mask() & !0x00FF == 0;
         let is_pop = destination_base_register_index == ARM_STACK_POINTER_REGISTER_INDEX as u8
             && memory_effect_layout.data_register_mask() & !((1u16 << ARM_PROGRAM_COUNTER_REGISTER_INDEX) | 0x00FF) == 0;
-        if (!is_load_multiple && !is_pop) || memory_effect_layout.data_register_mask() & (1u16 << destination_base_register_index) != 0 {
+        if (!is_load_multiple && !is_pop)
+            || (memory_effect_layout.block_transfer_writes_back() && memory_effect_layout.data_register_mask() & (1u16 << destination_base_register_index) != 0)
+        {
             return Ok(None);
         }
 
@@ -785,10 +786,12 @@ impl GbaMachine {
             self.arm7tdmi_register_file
                 .write_register(register_index, loaded_value)?;
         }
-        let base_writeback_value =
-            direct_safe_arm_block_transfer_writeback_value(base_address, transfer_byte_count, memory_effect_layout.block_transfer_increments_address());
-        self.arm7tdmi_register_file
-            .write_register(usize::from(destination_base_register_index), base_writeback_value)?;
+        if memory_effect_layout.block_transfer_writes_back() {
+            let base_writeback_value =
+                direct_safe_arm_block_transfer_writeback_value(base_address, transfer_byte_count, memory_effect_layout.block_transfer_increments_address());
+            self.arm7tdmi_register_file
+                .write_register(usize::from(destination_base_register_index), base_writeback_value)?;
+        }
         if loads_program_counter {
             let target_instruction_address = self
                 .arm7tdmi_register_file

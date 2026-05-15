@@ -3978,15 +3978,20 @@ impl GbaMachine {
         }
 
         let opcode = decode_arm7tdmi_thumb_block_data_transfer_opcode(block_op.raw_opcode_bits as u16)?;
-        let (effect_kind, base_register_index, register_list, increment_address, pre_index) = match opcode {
+        let (effect_kind, base_register_index, register_list, increment_address, pre_index, writes_back) = match opcode {
             Arm7tdmiThumbBlockDataTransferOpcode::Load {
                 base_register_index,
                 register_list,
                 increment_address: true,
                 pre_index: false,
-            } if thumb_load_block_transfer_can_import_as_prepared(base_register_index, register_list) => {
-                (EffectGraphMemoryEffectKind::BlockRead, base_register_index as u8, register_list, true, false)
-            }
+            } if thumb_load_block_transfer_can_import_as_prepared(base_register_index, register_list) => (
+                EffectGraphMemoryEffectKind::BlockRead,
+                base_register_index as u8,
+                register_list,
+                true,
+                false,
+                thumb_load_block_transfer_writes_back(base_register_index, register_list),
+            ),
             Arm7tdmiThumbBlockDataTransferOpcode::Store {
                 base_register_index,
                 register_list,
@@ -3998,6 +4003,7 @@ impl GbaMachine {
                 register_list,
                 increment_address,
                 pre_index,
+                true,
             ),
             _ => return None,
         };
@@ -4016,7 +4022,7 @@ impl GbaMachine {
                 register_list.count_ones(),
                 increment_address,
                 pre_index,
-                true,
+                writes_back,
             ),
         ))
     }
@@ -4904,7 +4910,14 @@ fn thumb_load_block_transfer_can_import_as_prepared(
     if base_register_index == ARM_STACK_POINTER_REGISTER_INDEX {
         return register_list & !POP_REGISTER_MASK == 0;
     }
-    base_register_index <= 7 && register_list & !LOW_REGISTER_MASK == 0 && register_list & (1u16 << base_register_index) == 0
+    base_register_index <= 7 && register_list & !LOW_REGISTER_MASK == 0
+}
+
+fn thumb_load_block_transfer_writes_back(
+    base_register_index: usize,
+    register_list: u16,
+) -> bool {
+    base_register_index == ARM_STACK_POINTER_REGISTER_INDEX || register_list & (1u16 << base_register_index) == 0
 }
 
 fn thumb_store_block_transfer_can_import_as_prepared(

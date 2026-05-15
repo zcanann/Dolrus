@@ -1,0 +1,25 @@
+Session focus:
+- Continued widening executable Thumb block-transfer coverage after the previous checkpoint.
+- Targeted the remaining conservative gap where Thumb LDM with the base register in the register list was skipped.
+
+Changes:
+- Prepared Thumb load-multiple entries now support `load_skips_base_writeback` shapes.
+- Lazy Thumb block-transfer import now emits `writes_back=false` for low-register LDM when the base register is in the loaded register list.
+- Startup opcode-derived Thumb block-transfer imports now accept the same base-in-list LDM shape.
+- Added tests for direct prepared execution, lazy import, and startup import of `LDMIA r1!, {r0, r1}` with skipped writeback.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine "thumb_load_multiple_base_in_list" -- --nocapture`
+- `cargo test -p runtime-gba-session startup_analysis_imports_thumb_load_multiple_base_in_list_without_writeback -- --nocapture`
+- `cargo test --workspace`
+- Mario & Luigi idle smoke:
+  - Command: `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures`
+  - Warm result: VisibleProgress.
+  - Warm run: frames=99, unique=17, first_nonblank_ms=4049.
+  - Prepared payload: 153704 bytes / 13986 runs; block payload: 153684 bytes / 13976 runs.
+  - Prepared fallback rate: 0.47%.
+  - `arm7tdmi_no_proof_tbdt_pcs=[none]`.
+
+Notes / next work:
+- Remaining hot prepared fallback PCs include direct-memory and block-memory entries around `0801880E`, `081DA778`, `081DA850`, and nearby epilogue code. The next useful pass is to classify those by reason/class or lift the epilogue pattern that does POP/POP/BX as a dynamic terminal chunk if the prepared-exit contract grows indirect-branch support.
