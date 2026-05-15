@@ -3767,6 +3767,60 @@ fn prepared_block_memory_entry_accepts_hot_thumb_store_multiple_shape() {
 }
 
 #[test]
+fn prepared_block_memory_entry_executes_thumb_store_multiple_safe_io_timer_word_with_runtime_flush() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const TM0CNT_LO_ADDRESS: u32 = GBA_IO_START_ADDRESS + GBA_IO_REGISTER_TM0CNT_LO_OFFSET as u32;
+    const TM0CNT_HI_ADDRESS: u32 = GBA_IO_START_ADDRESS + GBA_IO_REGISTER_TM0CNT_HI_OFFSET as u32;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0xC101u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
+            1,
+            EffectGraphMemoryEffectLayout::block_memory_with_kind(EffectGraphMemoryEffectKind::BlockWrite, 1, 1, 0, 4, 1),
+        ),
+    ]);
+    machine.set_execution_diagnostics_enabled(false);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, 0x0080_1234)?;
+            register_file.write_register(1, TM0CNT_LO_ADDRESS)
+        })
+        .unwrap();
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let prepared_run_step = machine
+        .execute_prepared_static_block_memory_effect_block_entry_run(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            64,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
+            1,
+            ENTRY_ADDRESS + 6,
+        )
+        .unwrap()
+        .expect("expected prepared hot store-multiple safe-IO timer word store to execute");
+
+    assert_eq!(prepared_run_step.executed_instruction_count(), 1);
+    assert!(prepared_run_step.requires_runtime_flush_after_read());
+    assert!(!prepared_run_step.requires_post_instruction_dma_service());
+    assert_eq!(read_halfword(&machine, TM0CNT_LO_ADDRESS), 0x1234);
+    assert_eq!(read_halfword(&machine, TM0CNT_HI_ADDRESS), 0x0080);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), TM0CNT_LO_ADDRESS + 4);
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_payload_block_transfer_count(), 1);
+    assert_eq!(counters.prepared_effect_block_payload_block_transfer_byte_count(), 4);
+    assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
+}
+
+#[test]
 fn prepared_block_memory_entry_accepts_hot_thumb_push_shape() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     const STACK_END_ADDRESS: u32 = 0x0200_2008;

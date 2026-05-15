@@ -221,6 +221,15 @@ pub(super) fn execute_prepared_static_execution_block_span_run(
                 audio_mmio_replay_step,
             )));
         }
+        if requires_post_instruction_dma_service {
+            return Ok(Some(
+                GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_runtime_flush_after_read_and_post_instruction_dma_service(
+                    total_cycle_count,
+                    total_executed_instruction_count,
+                    None,
+                ),
+            ));
+        }
         return Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_runtime_flush_after_read(
             total_cycle_count,
             total_executed_instruction_count,

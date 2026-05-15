@@ -1,5 +1,7 @@
 use common_errors::DolrusError;
-use emulation_arm_arm7tdmi::{Arm7tdmiArmBlockDataTransferRegisterWalkPlan, Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbBlockDataTransferRegisterWalkPlan};
+use emulation_arm_arm7tdmi::{
+    Arm7tdmiArmBlockDataTransferRegisterWalkPlan, Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbBlockDataTransferRegisterWalkPlan,
+};
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode};
 use emulation_arm_interpreter::{ThumbDataProcessingEffect, prepare_program_counter_for_control_transfer, should_execute_arm_opcode};
 use emulation_common_effect_graph_representations::EffectGraphPreparedExitContract;
@@ -16,6 +18,7 @@ use super::arm7tdmi_prepared_block_memory_layout::{
     prepared_arm_block_transfer_layout_matches_current_instruction, prepared_thumb_block_transfer_layout_matches_current_instruction,
 };
 use super::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticEntryContract;
+use super::arm7tdmi_safe_io_store::{safe_io_thumb_store_requires_post_instruction_dma_service, safe_io_thumb_store_requires_runtime_flush_after_store};
 use super::arm7tdmi_store_value::direct_safe_arm_store_value;
 use super::arm7tdmi_timing::{
     GbaMachineArm7tdmiFetchKind, GbaMachineArm7tdmiInstructionCycleCounter, direct_safe_load_block_transfer_materialized_instruction_timing_outcome,
@@ -966,6 +969,8 @@ impl GbaMachine {
             ));
         };
         let aligned_start_address = Arm7tdmiMemoryAccessWidth::Word.aligned_address(start_address);
+        let mut requires_post_instruction_dma_service = false;
+        let mut requires_runtime_flush_after_store = false;
 
         for transfer_index in 0..transfer_word_count {
             let Some(transfer_address) = checked_thumb_block_transfer_word_address(aligned_start_address, transfer_index) else {
@@ -978,14 +983,23 @@ impl GbaMachine {
             if self
                 .memory_map
                 .direct_safe_word_store_surface(transfer_address)
-                .is_none()
+                .is_some()
             {
+                continue;
+            }
+            let register_index = register_walk_plan.register_index_at(transfer_index);
+            let stored_value = self.arm7tdmi_register_file.read_register(register_index)?;
+            if !self.safe_io_thumb_store_can_execute_in_active_tail(transfer_address, Arm7tdmiMemoryAccessWidth::Word, stored_value)? {
                 return Ok(self.reject_prepared_block_memory_runtime_guard(
                     run_contract,
                     GbaMachineArm7tdmiPreparedBlockMemoryRuntimeGuardReason::ThumbStoreMultipleStoreSurfaceUnavailable,
                     Some(transfer_address),
                 ));
             }
+            requires_post_instruction_dma_service |=
+                safe_io_thumb_store_requires_post_instruction_dma_service(transfer_address, Arm7tdmiMemoryAccessWidth::Word, stored_value);
+            requires_runtime_flush_after_store |=
+                safe_io_thumb_store_requires_runtime_flush_after_store(transfer_address, Arm7tdmiMemoryAccessWidth::Word, stored_value);
         }
 
         if !self.arm7tdmi_instruction_runtime_state.is_idle() {
@@ -1027,15 +1041,18 @@ impl GbaMachine {
         for transfer_index in 0..transfer_word_count {
             let transfer_address = checked_thumb_block_transfer_word_address(aligned_start_address, transfer_index)
                 .ok_or_else(|| DolrusError::new("gba machine prepared Thumb store-multiple transfer address overflowed during execution"))?;
-            let store_surface = self
-                .memory_map
-                .direct_safe_word_store_surface(transfer_address)
-                .ok_or_else(|| DolrusError::new("gba machine prepared Thumb store-multiple store surface was no longer available"))?;
             let register_index = register_walk_plan.register_index_at(transfer_index);
             let stored_value = self.arm7tdmi_register_file.read_register(register_index)?;
-            self.invalidate_arm7tdmi_decode_cache_for_work_ram_write(transfer_address, Arm7tdmiMemoryAccessWidth::Word);
-            self.memory_map
-                .store_direct_safe_word(store_surface, stored_value)?;
+            if let Some(store_surface) = self.memory_map.direct_safe_word_store_surface(transfer_address) {
+                self.invalidate_arm7tdmi_decode_cache_for_work_ram_write(transfer_address, Arm7tdmiMemoryAccessWidth::Word);
+                self.memory_map
+                    .store_direct_safe_word(store_surface, stored_value)?;
+            } else {
+                let mut execution_context = self.begin_arm7tdmi_execution_context();
+                execution_context
+                    .memory_view
+                    .store(transfer_address, Arm7tdmiMemoryAccessWidth::Word, stored_value)?;
+            }
         }
         let base_writeback_value =
             direct_safe_arm_block_transfer_writeback_value(base_address, transfer_byte_count, memory_effect_layout.block_transfer_increments_address());
@@ -1054,6 +1071,21 @@ impl GbaMachine {
             .record_prepared_effect_block_entry_execution_with_class(1, GbaMachineArm7tdmiPreparedEffectBlockEntryClass::BlockMemory);
         self.arm7tdmi_performance_counters
             .record_prepared_effect_block_payload_block_transfer_execution(u64::from(transfer_byte_count));
+        if requires_runtime_flush_after_store && requires_post_instruction_dma_service {
+            return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Executed(
+                GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_runtime_flush_after_read_and_post_instruction_dma_service(total_cycle_count, 1, None),
+            ));
+        }
+        if requires_runtime_flush_after_store {
+            return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Executed(
+                GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_runtime_flush_after_read(total_cycle_count, 1, None),
+            ));
+        }
+        if requires_post_instruction_dma_service {
+            return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Executed(
+                GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_post_instruction_dma_service(total_cycle_count, 1, None),
+            ));
+        }
         Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Executed(
             run_contract.run_step(total_cycle_count, 1),
         ))

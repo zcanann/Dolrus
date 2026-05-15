@@ -1,0 +1,42 @@
+Session focus:
+- Continued the executable ARM/GBA effect-block uplift loop from the latest prepared block-memory runtime guard checkpoint.
+- Removed the largest prepared block-memory IO guard bucket by letting prepared Thumb store-multiple execute safe machine-owned MMIO word stores.
+
+Changes:
+- Routed prepared Thumb STMIA block stores per transfer:
+  - Direct-safe memory stores still use direct store surfaces and invalidate decode cache for work-RAM writes.
+  - Store transfers without direct surfaces can now execute through the existing safe-IO word store predicate and MMIO store path.
+- Carried safe-IO runtime-boundary facts out of prepared block-memory execution:
+  - runtime flush after timer/audio/PPU/non-immediate DMA style stores
+  - post-instruction DMA service after immediate DMA control stores
+  - both flags can now survive a prepared span return instead of one masking the other.
+- Added a regression proving prepared Thumb STMIA to Timer0 MMIO executes without fallback, writes both timer halfwords, advances base writeback, and requests a runtime flush.
+- Kept the existing unsafe KEYINPUT prepared STMIA runtime-guard regression intact.
+
+Mario & Luigi smoke, idle, 6s, performance counters:
+- Status: VisibleProgress
+- prepared_fallback_rate=0.61%
+- prepared_fallback_reasons=[runtime_guard=782,cycle_budget=314,pending_dma=128]
+- prepared_fallback_classes=[direct_memory=495,register_payload=440,block_memory=289]
+- prepared_fallback_reason_classes=[runtime_guard:direct_memory=367,runtime_guard:register_payload=303,cycle_budget:block_memory=177,cycle_budget:register_payload=137,pending_dma:direct_memory=128,runtime_guard:block_memory=112]
+- prepared_block_memory_runtime_guard_reasons=[copy_pair_store_surface_unavailable=112]
+- prepared_block_memory_runtime_guard_regions=[copy_pair_store_surface_unavailable:io=112]
+- prepared_block_memory_runtime_guard_pcs=[copy_pair_store_surface_unavailable:thumb:080187D0=8,copy_pair_store_surface_unavailable:thumb:080187E0=8,copy_pair_store_surface_unavailable:thumb:080187E4=8,copy_pair_store_surface_unavailable:thumb:080187E8=8,copy_pair_store_surface_unavailable:thumb:080187EC=8,copy_pair_store_surface_unavailable:thumb:080187F0=8,copy_pair_store_surface_unavailable:thumb:080187F4=8,copy_pair_store_surface_unavailable:thumb:080187C4=1]
+
+Interpretation:
+- The previous top block-memory guard bucket, thumb_store_multiple_store_surface_unavailable=846, is gone in this smoke.
+- Prepared fallback rate moved from the prior 1.04% checkpoint to 0.61% on the same Mario idle smoke.
+- The remaining block-memory IO guard is now the Thumb single-register copy-pair store path. It should reuse the same safe-IO store semantics, but it must preserve partial-copy/cycle-budget behavior.
+
+Verification:
+- cargo fmt
+- cargo test -p emulation-gba-machine prepared_block_memory_entry_executes_thumb_store_multiple_safe_io_timer_word_with_runtime_flush
+- cargo test -p emulation-gba-machine prepared_block_memory_thumb_store_multiple_runtime_reject_counts_runtime_guard
+- cargo test -p emulation-gba-machine prepared_block_memory_entry_accepts_hot_thumb_store_multiple_shape
+- cargo test -p emulation-gba-machine runtime_guard
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures
+- cargo test --workspace
+
+Next:
+- Implement prepared safe-IO store support for the Thumb single-register copy-pair backend.
+- The copy-pair path is trickier than STMIA because it supports repeated load/store pairs, partial progress when the cycle budget ends, and optional loop-control instructions. Start by handling non-audio safe-IO stores with runtime-boundary flags and stop after the first boundary-producing pair.
