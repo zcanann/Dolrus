@@ -4276,6 +4276,63 @@ fn prepared_block_memory_entry_accepts_hot_thumb_store_multiple_shape() {
 }
 
 #[test]
+fn prepared_block_memory_thumb_store_multiple_cycle_budget_reject_records_runtime_cycle_floor() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const STORE_ADDRESS: u32 = 0x0200_2000;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0xC101u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
+            1,
+            EffectGraphMemoryEffectLayout::block_memory_with_kind(EffectGraphMemoryEffectKind::BlockWrite, 1, 1, 0, 4, 1),
+        ),
+    ]);
+    machine.set_execution_diagnostics_enabled(false);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, 0x1122_3344)?;
+            register_file.write_register(1, STORE_ADDRESS)
+        })
+        .unwrap();
+    let instruction_source = super::prepared_static_instruction_execution_source_for_current_execution_without_recording_lookup(&mut machine)
+        .unwrap()
+        .unwrap();
+    let initial_min_cycle_budget = super::prepared_static_min_cycle_budget(&machine, instruction_source);
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let prepared_run_step = machine
+        .execute_prepared_static_block_memory_effect_block_entry_run(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            initial_min_cycle_budget - 1,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
+            1,
+            ENTRY_ADDRESS + 6,
+        )
+        .unwrap();
+
+    assert!(prepared_run_step.is_none());
+    assert_eq!(read_word(&machine, STORE_ADDRESS), 0);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), STORE_ADDRESS);
+    assert!(super::prepared_static_min_cycle_budget(&machine, instruction_source) > initial_min_cycle_budget);
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 1);
+    assert_eq!(
+        counters.prepared_effect_block_entry_fallback_reason_class_counts()[GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::CycleBudget.counter_index()]
+            [GbaMachineArm7tdmiPreparedEffectBlockEntryClass::BlockMemory.index()],
+        1
+    );
+}
+
+#[test]
 fn prepared_block_memory_entry_executes_thumb_store_multiple_safe_io_timer_word_with_runtime_flush() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     const TM0CNT_LO_ADDRESS: u32 = GBA_IO_START_ADDRESS + GBA_IO_REGISTER_TM0CNT_LO_OFFSET as u32;
@@ -4524,6 +4581,73 @@ fn prepared_block_memory_entry_accepts_hot_thumb_load_multiple_layout_shape() {
     assert_eq!(counters.prepared_effect_block_payload_block_transfer_count(), 1);
     assert_eq!(counters.prepared_effect_block_payload_block_transfer_byte_count(), 8);
     assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
+}
+
+#[test]
+fn prepared_block_memory_thumb_load_multiple_cycle_budget_reject_records_runtime_cycle_floor() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const LOAD_ADDRESS: u32 = 0x0200_2000;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0xCB03u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
+            1,
+            EffectGraphMemoryEffectLayout::block_memory_with_kind_and_addressing(
+                EffectGraphMemoryEffectKind::BlockRead,
+                3,
+                (1u16 << 0) | (1u16 << 1),
+                1 << 4,
+                4,
+                2,
+                true,
+                false,
+                true,
+            ),
+        ),
+    ]);
+    machine.set_execution_diagnostics_enabled(false);
+    write_word(&mut machine, LOAD_ADDRESS, 0x1122_3344);
+    write_word(&mut machine, LOAD_ADDRESS + 4, 0x5566_7788);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| register_file.write_register(3, LOAD_ADDRESS))
+        .unwrap();
+    let instruction_source = super::prepared_static_instruction_execution_source_for_current_execution_without_recording_lookup(&mut machine)
+        .unwrap()
+        .unwrap();
+    let initial_min_cycle_budget = super::prepared_static_min_cycle_budget(&machine, instruction_source);
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let prepared_run_step = machine
+        .execute_prepared_static_block_memory_effect_block_entry_run(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            initial_min_cycle_budget - 1,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
+            1,
+            ENTRY_ADDRESS + 6,
+        )
+        .unwrap();
+
+    assert!(prepared_run_step.is_none());
+    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 0);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 0);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(3).unwrap(), LOAD_ADDRESS);
+    assert!(super::prepared_static_min_cycle_budget(&machine, instruction_source) > initial_min_cycle_budget);
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 1);
+    assert_eq!(
+        counters.prepared_effect_block_entry_fallback_reason_class_counts()[GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::CycleBudget.counter_index()]
+            [GbaMachineArm7tdmiPreparedEffectBlockEntryClass::BlockMemory.index()],
+        1
+    );
 }
 
 #[test]

@@ -1,0 +1,39 @@
+Continued the prepared ARM/GBA effect-block performance pass, targeting remaining repeat hot-path work rather than adding new fallback machinery.
+
+Context:
+- Previous checkpoint taught register prepared entries to record a runtime cycle floor when a zero-progress cycle-budget reject proves the current lease is too small.
+- The latest smoke still showed block-memory cycle-budget fallbacks as one of the loud remaining prepared fallback classes.
+
+Changes:
+- Added block-memory runtime cycle-floor recording in `arm7tdmi_prepared_block_memory_backend.rs`.
+- Zero-progress cycle-budget rejects now record the actual required cycle floor for:
+  - Thumb single-register block copy load before first committed pair.
+  - Thumb single-register block copy store before first committed pair.
+  - Thumb load-multiple full-instruction reject.
+  - Thumb store-multiple full-instruction reject.
+- Added focused regression tests for Thumb load-multiple and store-multiple block-memory cycle-budget rejects:
+  - The prepared attempt returns `None`.
+  - Architectural registers/memory are not mutated.
+  - The fallback is counted as `cycle_budget:block_memory`.
+  - The next prepared minimum cycle budget is raised by the learned floor.
+
+Validation:
+- `cargo test -p emulation-gba-machine prepared_block_memory_thumb_store_multiple_cycle_budget_reject_records_runtime_cycle_floor`
+- `cargo test -p emulation-gba-machine prepared_block_memory_thumb_load_multiple_cycle_budget_reject_records_runtime_cycle_floor`
+- `cargo test --workspace`
+- Release smoke:
+  `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures`
+
+Smoke result:
+- `VisibleProgress`
+- frames=91
+- prepared_instr_share=75.69%
+- old_path_instr/frame=3758.18
+- runtime_quiet_queries/frame=966.91
+- exact_runtime_boundaries/frame=1721.06
+- prepared_fallbacks=335
+- prepared_fallback_reason_classes=[runtime_guard:direct_memory=112,cycle_budget:block_memory=96,runtime_guard:register_payload=96,cycle_budget:register_payload=28,unsupported_instruction:table_init=3]
+- `arm7tdmi_prepared_block_memory_runtime_guard_reasons=[none]`
+
+Next:
+- Continue collapsing repeat hot-path probes. The newest smoke is still led by direct-memory `cycle_budget_before_progress=111` and register runtime guards at hot PCs, while block-memory cycle-budget remains present but smaller.
