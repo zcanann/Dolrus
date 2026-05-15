@@ -137,8 +137,9 @@ fn prepared_direct_memory_load_surface_is_runtime_quiet(
         | GbaMemoryMapDirectSafeLoadSurface::IoTimerControlHalfword { .. } => !dma_pending,
         GbaMemoryMapDirectSafeLoadSurface::IoDispstatHalfword
         | GbaMemoryMapDirectSafeLoadSurface::IoKeyinputHalfword
-        | GbaMemoryMapDirectSafeLoadSurface::IoVcountHalfword => !dma_pending,
-        GbaMemoryMapDirectSafeLoadSurface::IoByte { .. } | GbaMemoryMapDirectSafeLoadSurface::IoWaitcntHalfword => false,
+        | GbaMemoryMapDirectSafeLoadSurface::IoVcountHalfword
+        | GbaMemoryMapDirectSafeLoadSurface::IoWaitcntHalfword => !dma_pending,
+        GbaMemoryMapDirectSafeLoadSurface::IoByte { .. } => false,
         _ => true,
     }
 }

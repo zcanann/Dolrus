@@ -995,7 +995,7 @@ fn prepared_direct_memory_import_skips_unsupported_layout_only_entry() {
 fn unsupported_prepared_direct_memory_runtime_reject_suppresses_future_entry_selection() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
-    rom_bytes[0..2].copy_from_slice(&0x8801u16.to_le_bytes());
+    rom_bytes[0..2].copy_from_slice(&0x7801u16.to_le_bytes());
     let mut machine = GbaMachine::new().unwrap();
     machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
     machine.set_execution_diagnostics_enabled(false);
@@ -1007,7 +1007,7 @@ fn unsupported_prepared_direct_memory_runtime_reject_suppresses_future_entry_sel
     )]);
     initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
     machine
-        .with_arm7tdmi_register_file_mut(|register_file| register_file.write_register(0, GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET)))
+        .with_arm7tdmi_register_file_mut(|register_file| register_file.write_register(0, GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_VCOUNT_OFFSET)))
         .unwrap();
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
@@ -2893,6 +2893,21 @@ fn prepared_direct_memory_entry_executes_thumb_key_input_halfword_load() {
             .memory_map
             .with_io_register_bank_mut(|register_bank| {
                 register_bank.set_key_input_register_value(KEYINPUT_TEST_VALUE);
+                Ok(())
+            })
+            .unwrap();
+    });
+}
+
+#[test]
+fn prepared_direct_memory_entry_executes_thumb_waitcnt_halfword_load() {
+    const WAITCNT_TEST_VALUE: u16 = 0x4014;
+
+    assert_prepared_direct_memory_thumb_io_halfword_load_executes(GBA_IO_REGISTER_WAITCNT_OFFSET, WAITCNT_TEST_VALUE, |machine| {
+        machine
+            .memory_map
+            .with_io_register_bank_mut(|register_bank| {
+                register_bank.write_halfword(u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET), WAITCNT_TEST_VALUE)?;
                 Ok(())
             })
             .unwrap();
