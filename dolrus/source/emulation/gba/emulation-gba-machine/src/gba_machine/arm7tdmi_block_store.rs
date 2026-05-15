@@ -3241,8 +3241,19 @@ impl GbaMachine {
         &mut self,
         entry_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
     ) {
-        let payload_imports = self.static_arm7tdmi_prepared_register_payload_imports(entry_imports);
-        self.import_static_arm7tdmi_prepared_payload_entries(&payload_imports, &[]);
+        self.arm7tdmi_block_store
+            .executable_effect_blocks
+            .reserve_static_run_capacity(entry_imports.len());
+        for entry_import in entry_imports.iter().copied() {
+            let register_effect_payload = self.static_prepared_register_effect_payload(entry_import);
+            if register_effect_payload.op_count() == 0 {
+                continue;
+            }
+            self.import_static_arm7tdmi_prepared_register_payload_entry(GbaMachineArm7tdmiPreparedRegisterPayloadImport::new(
+                entry_import,
+                register_effect_payload,
+            ));
+        }
     }
 
     pub fn import_static_arm7tdmi_prepared_entries(
@@ -3289,6 +3300,19 @@ impl GbaMachine {
                     .len()
                     .saturating_add(block_memory_payload_imports.len()),
             );
+
+        if block_memory_payload_imports.is_empty() {
+            for payload_import in register_payload_imports.iter().copied() {
+                self.import_static_arm7tdmi_prepared_register_payload_entry(payload_import);
+            }
+            return;
+        }
+        if register_payload_imports.is_empty() {
+            for payload_import in block_memory_payload_imports.iter().copied() {
+                self.import_static_arm7tdmi_prepared_block_memory_payload_entry(payload_import);
+            }
+            return;
+        }
 
         let mut import_order = Vec::with_capacity(
             register_payload_imports

@@ -1,0 +1,24 @@
+Goal
+- Continue reducing avoidable prepared effect block import overhead after removing foreground prepared entry imports.
+
+Changes
+- Added a direct import path for register-only prepared entry imports.
+  - import_static_arm7tdmi_prepared_register_entries now builds each register payload and records it directly.
+  - This removes the temporary payload Vec and the follow-on import-order Vec for the register-only case.
+- Added single-kind fast paths to import_static_arm7tdmi_prepared_payload_entries.
+  - Register-only payload batches import directly.
+  - Block-memory-only payload batches import directly.
+  - The allocation/sort merge path remains only for mixed register and block-memory batches.
+
+Validation
+- cargo fmt
+- cargo test -p emulation-gba-machine arm7tdmi_effect_block::tests -- --nocapture
+- cargo test -p emulation-gba-machine step_enters_prepared_effect_block_from_current_pc -- --nocapture
+- cargo test -p emulation-gba-machine step_executes_adjacent_multi_op_prepared_entries_as_one_span -- --nocapture
+- cargo test -p runtime-gba-session runtime_gba_effect_graph_startup_analysis::tests::startup_analysis_imports_static_prepared_direct_memory_entries -- --nocapture
+- cargo test --workspace
+
+Next work
+- Continue replacing temporary Vec-returning cached-block import builders with direct streaming import helpers.
+- Remove remaining shared-ROM metadata Arc::make_mut uses if they are still in performance-relevant warmup paths.
+- Keep the instruction path constrained to prepared-block lookup, execute, or scalar fallback.
