@@ -11,6 +11,7 @@ use emulation_arm_interpreter::{
 };
 use emulation_common_effect_graph_representations::{EffectGraphMemoryEffectLayout, EffectGraphPreparedExitContract};
 use emulation_gba_dma::GbaDmaChannelId;
+use emulation_gba_io::GBA_IO_REGISTER_KEYCNT_OFFSET;
 use emulation_gba_memory::GbaMemoryMapDirectSafeLoadSurface;
 
 use super::GbaMachine;
@@ -38,6 +39,8 @@ use crate::gba_machine_arm7tdmi_performance_counters::{
 };
 
 const THUMB_LITERAL_LOAD_BASE_ADDRESS_MASK: u32 = 0xFFFF_FFFC;
+const GBA_IO_START_ADDRESS: u32 = 0x0400_0000;
+const GBA_IO_REGISTER_KEYCNT_ADDRESS: u32 = GBA_IO_START_ADDRESS + GBA_IO_REGISTER_KEYCNT_OFFSET as u32;
 
 struct PreparedDirectMemoryStoreExecution {
     audio_mmio_replay_plan: Option<GbaMachineInstructionAudioMmioReplayPlan>,
@@ -166,6 +169,13 @@ fn prepared_direct_memory_ppu_store_can_execute(
         Arm7tdmiMemoryAccessWidth::Word => ppu_word_store_can_execute_in_active_tail(data_address),
         Arm7tdmiMemoryAccessWidth::Byte => false,
     }
+}
+
+fn prepared_direct_memory_key_control_store_can_execute(
+    data_address: u32,
+    access_width: Arm7tdmiMemoryAccessWidth,
+) -> bool {
+    access_width == Arm7tdmiMemoryAccessWidth::Halfword && data_address == GBA_IO_REGISTER_KEYCNT_ADDRESS
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -612,6 +622,11 @@ impl GbaMachine {
             execution_context
                 .memory_view
                 .store(data_address, access_width, store_value)?;
+            return Ok(Some(PreparedDirectMemoryStoreExecution::runtime_boundary_without_replay(true, false)));
+        }
+
+        if prepared_direct_memory_key_control_store_can_execute(data_address, access_width) {
+            self.write_key_control(store_value as u16)?;
             return Ok(Some(PreparedDirectMemoryStoreExecution::runtime_boundary_without_replay(true, false)));
         }
 

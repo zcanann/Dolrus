@@ -1,0 +1,38 @@
+Session focus:
+- Continued immediately after the prepared direct-memory safe-IO checkpoint.
+- Removed the KEYCNT portion of the remaining prepared direct-memory `store_target_unavailable:io` bucket.
+
+Changes:
+- Added a prepared direct-memory KEYCNT store path:
+  - recognizes halfword stores to IO offset 0x132.
+  - routes through `GbaMachine::write_key_control` so keypad IRQ latch/refresh behavior stays centralized.
+  - returns a runtime flush boundary after the prepared store.
+- Added a regression proving a prepared Thumb direct-memory halfword store to KEYCNT executes, updates the register, requests a runtime flush, and does not count as `StoreTargetUnavailable`.
+
+Mario & Luigi smoke, idle, 6s, performance counters:
+- Status: VisibleProgress
+- prepared_fallback_rate=0.46%
+- prepared_fallback_reasons=[runtime_guard=451,cycle_budget=251,pending_dma=165]
+- prepared_fallback_classes=[direct_memory=374,register_payload=366,block_memory=127]
+- prepared_fallback_reason_classes=[runtime_guard:register_payload=242,runtime_guard:direct_memory=209,pending_dma:direct_memory=165,cycle_budget:block_memory=127,cycle_budget:register_payload=124]
+- prepared_block_memory_runtime_guard_reasons=[none]
+- prepared_direct_memory_runtime_guard_reasons=[cycle_budget_before_progress=139,load_surface_runtime_eventful=35,load_surface_unavailable=26,store_target_unavailable=9]
+- prepared_direct_memory_store_target_unavailable_io_offsets=[0x0C4=5,0x140=3,0x0D0=1]
+
+Interpretation:
+- KEYCNT (0x132) disappeared from the prepared direct-memory store-target guard offsets.
+- Remaining direct-memory store-target IO guards are:
+  - DMA count/control state gates at 0x0C4 and 0x0D0.
+  - JOYCNT at 0x140, which should be routed through serial ownership if we decide it is safe.
+- Direct-safe generic diagnostics now also show DMA post-instruction stores at 0x0D4; that is adjacent but separate from the prepared direct-memory guard work.
+
+Verification:
+- cargo fmt
+- cargo test -p emulation-gba-machine prepared_direct_memory_entry_executes_thumb_key_control_halfword_store_with_runtime_flush
+- cargo test -p emulation-gba-machine prepared_direct_memory_entry_executes_thumb_interrupt_control_halfword_store_with_runtime_flush
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures
+- cargo test --workspace
+
+Next:
+- Investigate JOYCNT (0x140) prepared direct-memory stores. They should probably go through the serial controller's write path and force a runtime boundary.
+- Keep DMA count/control guards conservative unless the existing DMA safe-IO predicates can distinguish delayed-vs-immediate service without hiding pending DMA work.
