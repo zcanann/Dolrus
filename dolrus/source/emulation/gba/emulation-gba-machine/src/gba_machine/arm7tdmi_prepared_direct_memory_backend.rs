@@ -527,6 +527,18 @@ impl GbaMachine {
             .record_prepared_direct_memory_runtime_guard(reason, run_contract.instruction_address(), guarded_address);
     }
 
+    fn record_prepared_direct_memory_runtime_cycle_floor(
+        &mut self,
+        run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
+        cycle_count: u32,
+    ) {
+        self.record_prepared_static_entry_runtime_cycle_floor_for_execution_address(
+            run_contract.instruction_address(),
+            run_contract.execution_mode(),
+            cycle_count,
+        );
+    }
+
     fn try_store_prepared_direct_memory_value(
         &mut self,
         data_address: u32,
@@ -797,6 +809,7 @@ impl GbaMachine {
                     .ok_or_else(|| DolrusError::new("gba machine prepared composed direct-memory cycle count overflowed"))?;
                 if next_total_cycle_count > run_contract.max_cycle_count() {
                     if executed_instruction_count == 0 {
+                        self.record_prepared_direct_memory_runtime_cycle_floor(run_contract, instruction_cycle_count);
                         self.record_prepared_direct_memory_runtime_guard(
                             run_contract,
                             GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::CycleBudgetBeforeProgress,
@@ -905,6 +918,7 @@ impl GbaMachine {
                 .ok_or_else(|| DolrusError::new("gba machine prepared composed direct-memory cycle count overflowed"))?;
             if next_total_cycle_count > run_contract.max_cycle_count() {
                 if executed_instruction_count == 0 {
+                    self.record_prepared_direct_memory_runtime_cycle_floor(run_contract, instruction_cycle_count);
                     self.record_prepared_direct_memory_runtime_guard(
                         run_contract,
                         GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::CycleBudgetBeforeProgress,
@@ -1146,7 +1160,12 @@ impl GbaMachine {
                 timing_surface,
             )?
         };
-        if timing_outcome.total_cycle_count() == 0 || timing_outcome.total_cycle_count() > run_contract.max_cycle_count() {
+        let instruction_cycle_count = timing_outcome.total_cycle_count();
+        if instruction_cycle_count == 0 {
+            return Ok(None);
+        }
+        if instruction_cycle_count > run_contract.max_cycle_count() {
+            self.record_prepared_direct_memory_runtime_cycle_floor(run_contract, instruction_cycle_count);
             return Ok(None);
         }
 
@@ -1499,6 +1518,7 @@ impl GbaMachine {
                     .ok_or_else(|| DolrusError::new("gba machine prepared opcode direct-memory cycle count overflowed"))?;
                 if next_total_cycle_count > run_contract.max_cycle_count() {
                     if executed_instruction_count == 0 {
+                        self.record_prepared_direct_memory_runtime_cycle_floor(run_contract, instruction_cycle_count);
                         self.record_prepared_direct_memory_runtime_guard(
                             run_contract,
                             GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::CycleBudgetBeforeProgress,
@@ -1627,6 +1647,7 @@ impl GbaMachine {
                 .ok_or_else(|| DolrusError::new("gba machine prepared opcode direct-memory cycle count overflowed"))?;
             if next_total_cycle_count > run_contract.max_cycle_count() {
                 if executed_instruction_count == 0 {
+                    self.record_prepared_direct_memory_runtime_cycle_floor(run_contract, instruction_cycle_count);
                     self.record_prepared_direct_memory_runtime_guard(
                         run_contract,
                         GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::CycleBudgetBeforeProgress,

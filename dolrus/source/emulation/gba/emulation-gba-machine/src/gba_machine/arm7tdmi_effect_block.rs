@@ -892,6 +892,31 @@ impl GbaMachineArm7tdmiPreparedStaticRuntimeFeedbackTable {
         }
     }
 
+    fn record_runtime_cycle_floor(
+        &mut self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        cycle_count: u32,
+    ) {
+        let Some((page_index, slot_index)) = prepared_register_entry_page_slot(instruction_address, execution_mode) else {
+            return;
+        };
+        if cycle_count == 0 {
+            return;
+        }
+        let clamped_cycle_count = u16::try_from(cycle_count).unwrap_or(u16::MAX);
+        let pages = self.success_min_cycle_pages_mut(execution_mode);
+        if pages.len() <= page_index {
+            pages.resize_with(page_index.saturating_add(1), || None);
+        }
+        let page = pages[page_index].get_or_insert_with(|| Box::new([0; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]));
+        page[slot_index] = if page[slot_index] == 0 {
+            clamped_cycle_count
+        } else {
+            page[slot_index].min(clamped_cycle_count)
+        };
+    }
+
     fn reject_pages(
         &self,
         execution_mode: ArmExecutionMode,
@@ -1683,6 +1708,16 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
     ) {
         self.prepared_static_runtime_feedback
             .record_runtime_success(instruction_address, execution_mode, cycle_count);
+    }
+
+    pub(super) fn record_prepared_static_entry_runtime_cycle_floor(
+        &mut self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        cycle_count: u32,
+    ) {
+        self.prepared_static_runtime_feedback
+            .record_runtime_cycle_floor(instruction_address, execution_mode, cycle_count);
     }
 
     #[cfg(test)]

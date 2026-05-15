@@ -4192,6 +4192,17 @@ impl GbaMachine {
             .record_prepared_static_entry_runtime_success(instruction_address, execution_mode, cycle_count);
     }
 
+    pub(super) fn record_prepared_static_entry_runtime_cycle_floor_for_execution_address(
+        &mut self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        cycle_count: u32,
+    ) {
+        self.arm7tdmi_block_store
+            .executable_effect_blocks
+            .record_prepared_static_entry_runtime_cycle_floor(instruction_address, execution_mode, cycle_count);
+    }
+
     pub(super) fn prepared_memory_effect_payload_for_execution_address(
         &self,
         instruction_address: u32,

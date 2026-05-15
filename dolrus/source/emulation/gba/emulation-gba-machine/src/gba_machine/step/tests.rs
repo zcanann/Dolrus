@@ -221,6 +221,58 @@ fn prepared_static_min_cycle_budget_uses_learned_success_floor() {
     machine.record_prepared_static_entry_runtime_success_for_execution_address(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 25);
 
     assert_eq!(super::prepared_static_min_cycle_budget(&machine, instruction_source), 18);
+
+    machine.record_prepared_static_entry_runtime_cycle_floor_for_execution_address(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 25);
+
+    assert_eq!(super::prepared_static_min_cycle_budget(&machine, instruction_source), 18);
+}
+
+#[test]
+fn prepared_direct_memory_cycle_budget_reject_records_runtime_cycle_floor() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const LOAD_BASE_ADDRESS: u32 = 0x0800_1000;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0x6851u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+            1,
+            EffectGraphMemoryEffectLayout::direct_read(2, 1, 4, 4),
+        ),
+    ]);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| register_file.write_register(2, LOAD_BASE_ADDRESS))
+        .unwrap();
+    let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry {
+        instruction_address: ENTRY_ADDRESS,
+        execution_mode: ArmExecutionMode::Thumb,
+        execution_block_handle: ArenaHandle::dummy(),
+        memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+        remaining_op_count: 1,
+        static_exit_program_counter: ENTRY_ADDRESS + 6,
+    };
+    let initial_min_cycle_budget = super::prepared_static_min_cycle_budget(&machine, instruction_source);
+
+    let prepared_run_step = machine
+        .execute_prepared_static_block_memory_effect_block_entry_run(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            initial_min_cycle_budget,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+            1,
+            ENTRY_ADDRESS + 6,
+        )
+        .unwrap();
+
+    assert!(prepared_run_step.is_none());
+    assert!(super::prepared_static_min_cycle_budget(&machine, instruction_source) > initial_min_cycle_budget);
 }
 
 #[test]

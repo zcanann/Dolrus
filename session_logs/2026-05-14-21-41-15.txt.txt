@@ -1,0 +1,46 @@
+Session focus:
+- Continued the executable ARM/GBA effect-block uplift loop after the JOYCNT direct-memory checkpoint.
+- Pivoted from the remaining conservative DMA store guards to the larger prepared direct-memory `cycle_budget_before_progress` bucket.
+
+Changes:
+- Added prepared static runtime cycle-floor feedback:
+  - records a minimum observed cycle requirement when a prepared direct-memory entry proves that its first op cannot fit in the current runtime-window lease.
+  - feeds that learned floor into future prepared-static entry selection so tiny quiet windows skip impossible prepared attempts instead of repeatedly entering and guard-failing.
+  - keeps the floor opportunistic: lower successful timings still win, so one slower dynamic state does not permanently overconstrain the entry.
+- Wired direct-memory budget-before-progress exits in the layout, composed-layout, and opcode-direct-memory backends into the new feedback path.
+- Added regressions for:
+  - preserving the lower learned success floor when a later floor observation is higher.
+  - recording a stronger floor from a direct-memory cycle-budget reject.
+
+Mario & Luigi smoke, idle, 6s, performance counters:
+- Status: VisibleProgress
+- prepared_fallback_rate=0.32%
+- prepared_fallback_reasons=[runtime_guard=215,cycle_budget=183,pending_dma=108]
+- prepared_fallback_classes=[direct_memory=241,register_payload=153,block_memory=112]
+- prepared_fallback_reason_classes=[runtime_guard:direct_memory=133,cycle_budget:block_memory=112,pending_dma:direct_memory=108,runtime_guard:register_payload=82,cycle_budget:register_payload=71]
+- prepared_direct_memory_runtime_guard_reasons=[cycle_budget_before_progress=71,load_surface_runtime_eventful=31,load_surface_unavailable=25,store_target_unavailable=6]
+- prepared_direct_memory_runtime_guard_regions=[cycle_budget_before_progress:game_pak_wait0=33,load_surface_runtime_eventful:io=31,cycle_budget_before_progress:iwram=18,load_surface_unavailable:bios=14,load_surface_unavailable:io=11,cycle_budget_before_progress:ewram=8,cycle_budget_before_progress:bios=7,store_target_unavailable:io=6,cycle_budget_before_progress:io=4,cycle_budget_before_progress:save_or_gpio=1]
+- prepared_direct_memory_store_target_unavailable_io_offsets=[0x0C4=5,0x0D0=1]
+- prepared_instr_share=85.53%
+- old_path_instr/frame=2239.50
+- runtime_quiet_queries/frame=999.56
+
+Interpretation:
+- The direct-memory cycle-budget guard bucket fell from the previous fresh pre-change smoke's 145 to 71 in the final smoke run.
+- This is not executing across unsafe runtime boundaries; it avoids known-impossible prepared attempts until the runtime window is large enough.
+- Remaining direct-memory store-target guards are still the DMA-adjacent 0x0C4 and 0x0D0 offsets and should remain conservative unless DMA service safety can be proven.
+- Remaining direct-memory cycle-budget guards are now smaller but still visible; the next useful target is likely richer lease sizing or first-op cost prediction by address region/timing surface.
+
+Verification:
+- cargo fmt
+- cargo test -p emulation-gba-machine prepared_static_min_cycle_budget_uses_learned_success_floor
+- cargo test -p emulation-gba-machine prepared_direct_memory_cycle_budget_reject_records_runtime_cycle_floor
+- cargo test -p emulation-gba-machine prepared_direct_memory_entry_commits_composed_prefix_when_later_op_exceeds_budget
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures
+- cargo test --workspace
+
+Next:
+- Continue reducing prepared fallback overhead from the dominant remaining sources:
+  - block-memory and register-payload cycle-budget fallbacks.
+  - direct-memory load-surface runtime-eventful IO guards, if safe narrow IO read paths exist.
+  - direct-memory first-op cost prediction by runtime address/timing surface, if the learned floor is still too reactive.
