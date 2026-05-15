@@ -3499,6 +3499,7 @@ impl GbaMachine {
         }
         let mut memory_op_mask = 0u64;
         let mut requires_opcode_direct_execution = false;
+        let varied_direct_memory_opcode_can_use_opcode_direct_execution = memory_effect_layout_is_static_preparable && entry_import.op_count() > 1;
         let mut register_ops = [GbaMachineArm7tdmiPreparedRegisterEffectOp::None; GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT];
         let mut register_op_count = 0usize;
         for op_offset in 0..usize::from(entry_import.op_count()) {
@@ -3516,7 +3517,10 @@ impl GbaMachine {
                     if memory_effect_layout_is_static_preparable {
                         if prepared_arm_direct_memory_opcode_matches_layout(opcode_bits, memory_effect_layout) {
                             true
-                        } else if prepared_arm_direct_memory_opcode_requires_opcode_direct_execution(opcode_bits) {
+                        } else if prepared_arm_direct_memory_opcode_requires_opcode_direct_execution(opcode_bits)
+                            || (varied_direct_memory_opcode_can_use_opcode_direct_execution
+                                && prepared_arm_direct_memory_opcode_is_static_preparable(opcode_bits))
+                        {
                             requires_opcode_direct_execution = true;
                             true
                         } else {
@@ -3539,7 +3543,10 @@ impl GbaMachine {
                     if memory_effect_layout_is_static_preparable {
                         if prepared_thumb_direct_memory_opcode_matches_layout(opcode_bits, memory_effect_layout) {
                             true
-                        } else if prepared_thumb_direct_memory_opcode_requires_opcode_direct_execution(opcode_bits) {
+                        } else if prepared_thumb_direct_memory_opcode_requires_opcode_direct_execution(opcode_bits)
+                            || (varied_direct_memory_opcode_can_use_opcode_direct_execution
+                                && prepared_thumb_direct_memory_opcode_is_static_preparable(opcode_bits))
+                        {
                             requires_opcode_direct_execution = true;
                             true
                         } else {

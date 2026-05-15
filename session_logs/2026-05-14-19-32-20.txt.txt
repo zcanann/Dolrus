@@ -1,0 +1,30 @@
+Session focus:
+- Continued prepared ARM7TDMI execution lifting after the Thumb `BX` terminal-exit checkpoint.
+- Avoided weakening the recurring `thumb:081DA778` DMA/runtime fence and instead inspected the next current unsupported prepared fallback, `thumb:08123410`.
+
+Changes:
+- Broadened static prepared direct-memory payload construction for varied multi-memory entries with a known aggregate layout.
+  - Previously, if a generic memory block had a known layout, every direct-memory opcode in the prepared range had to match that one layout unless the opcode already required opcode-direct execution.
+  - This rejected useful pointer-chase blocks such as literal-load pointer, load pointer, load field, compare, terminal branch.
+  - The payload builder now marks any static-preparable direct-memory opcode in a varied multi-op direct-memory entry as opcode-direct when it does not match the aggregate layout.
+  - The execution backend already applies opcode-specific addressing and direct-safe/runtime-quiet guards per memory op, so this keeps the long-term safety boundary in the executor rather than inventing a duplicate special case.
+- Added a regression for a Thumb literal pointer chase with a known final halfword-load layout and terminal conditional branch.
+
+Verification:
+- `cargo fmt`
+- Focused tests:
+  - `cargo test -p emulation-gba-machine prepared_direct_memory_entry_executes_varied_thumb_pointer_chase_with_known_layout -- --nocapture`
+  - `cargo test -p emulation-gba-machine prepared_direct_memory_entry_executes_thumb_literal_load_without_aggregate_layout`
+- Full workspace:
+  - `cargo test --workspace`
+- Mario & Luigi idle smoke:
+  - Command: `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures`
+  - Result: `VisibleProgress`.
+  - Prepared fallback rate: `0.63%`.
+  - Prepared fallback PCs still include `thumb:08123410=8`, so the live path likely reaches a runtime-guarded or non-quiet surface rather than the synthetic EWRAM-safe pointer chase covered by the new regression.
+  - `arm7tdmi_no_proof_tbdt_pcs=[none]`.
+
+Next likely work:
+- Classify prepared direct-memory backend declines more precisely. Right now many safe "decline" cases are reported as `unsupported_instruction`, which makes guarded MMIO/pending-DMA paths look like missing opcode support.
+- Keep `thumb:081DA778` treated as a real DMA/runtime fence unless a scheduler-safe service-boundary improvement emerges.
+- Continue preferring durable executable-block broadening over forcing MMIO polls through prepared paths.
