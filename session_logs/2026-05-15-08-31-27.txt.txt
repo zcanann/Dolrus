@@ -1,0 +1,58 @@
+Session focus:
+- Continued from commit 56cd3a02 after the runtime cycle floor checkpoint.
+- Investigated the next prepared-execution waste source: shallow prepared static span grain.
+
+Change:
+- Removed the assumption that a prepared span's later blocks can be derived from first arena handle + offset.
+- Changed static prepared span discovery to join fallthrough PC-page entries even when their arena handles are not contiguous.
+- Changed prepared static span execution to resolve each later block handle by static instruction address rather than handle arithmetic.
+- Removed the misleading handle_at_offset helper so prepared spans cannot casually regain an arena-order dependency.
+- Added a test proving non-contiguous arena handles still form a two-block prepared span.
+
+Why:
+- Arena handle order is an allocation artifact, not program order.
+- Prepared imports can be grouped by kind, warmed from sampled hot windows, or otherwise inserted out of PC order.
+- Requiring adjacent PCs to have adjacent handles fragments spans and works against ZII/generational arenas by smuggling layout assumptions into execution.
+- The long-term model should let pages/arenas pack similar data together while executable spans follow analyzed code order.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine static_rom_prepared_execution_block_spans -- --nocapture
+- cargo test -p emulation-gba-machine prepared_static_span_run -- --nocapture
+- cargo test --workspace
+
+Release smoke:
+- Command:
+  cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures
+- First post-build run:
+  - status: VisibleProgress
+  - frames: 85
+  - prepared_instr_share: 75.99%
+  - old_path_instr/frame: 3941.36
+  - runtime_quiet_queries/frame: 1029.65
+  - exact_runtime_boundaries/frame: 1785.89
+  - avg_instr_per_span: 8.80
+  - avg_blocks_per_span: 1.10
+  - max span blocks: 3
+- Clean rerun:
+  - status: VisibleProgress
+  - frames: 100
+  - prepared_instr_share: 71.48%
+  - old_path_instr/frame: 4360.11
+  - runtime_quiet_queries/frame: 1387.87
+  - exact_runtime_boundaries/frame: 1773.03
+  - avg_instr_per_span: 8.61
+  - avg_blocks_per_span: 1.10
+  - max span blocks: 4
+
+Performance note:
+- This is primarily an architecture/guardrail fix rather than a clear immediate smoke win.
+- The smoke is noisy across six-second windows, and average span block count remains about 1.10.
+- The important improvement is removing an invalid arena-order constraint so future prepared imports and code-order span execution can compose without forcing allocation order.
+
+Next recommended loop:
+- Continue attacking actual hot-path tax:
+  - exact runtime boundary service remains about 1.77k/frame
+  - runtime quiet queries vary but remain high
+  - prepared span grain still averages only about 1.10 blocks/span
+- A stronger next step is to make span discovery/execution carry a page-resolved static-entry cursor or small no-allocation handle window, so execution does not pay repeated address lookups while still avoiding arena-order assumptions.

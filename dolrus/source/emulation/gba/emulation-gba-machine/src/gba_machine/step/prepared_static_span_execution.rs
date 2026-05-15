@@ -135,7 +135,12 @@ pub(super) fn execute_prepared_static_execution_block_span_run(
     let mut requires_post_instruction_dma_service = false;
     let mut audio_mmio_replay_step = None;
     for handle_offset in 0..span.count() {
-        let execution_block_handle = span.handle_at_offset(handle_offset);
+        let instruction_address = span_run_contract.instruction_address_for_block_offset(block_op_offset)?;
+        let execution_block_handle = if handle_offset == 0 {
+            span.first_handle()
+        } else {
+            machine.execution_block_handle_for_execution_address(instruction_address, execution_mode)
+        };
         if execution_block_handle.is_dummy() {
             break;
         }
@@ -162,7 +167,6 @@ pub(super) fn execute_prepared_static_execution_block_span_run(
             prepared_static_execution_block_descriptor_instruction_count(machine, execution_block, op_count),
             remaining_cycle_budget,
         )?;
-        let instruction_address = run_contract.entry_contract().instruction_address();
         let Some(prepared_run_step) = machine.execute_prepared_static_execution_block_entry_run(run_contract)? else {
             if total_executed_instruction_count == 0 {
                 return Ok(None);
