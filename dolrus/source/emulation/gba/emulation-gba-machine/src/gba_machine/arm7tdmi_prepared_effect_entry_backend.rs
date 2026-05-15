@@ -31,6 +31,20 @@ fn prepared_memory_layout_is_copy_payload(memory_effect_layout: emulation_common
         && memory_effect_layout.transfer_byte_count() >= 16
 }
 
+fn declined_prepared_memory_entry_fallback_reason(
+    memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
+    prepared_memory_payload: GbaMachineArm7tdmiPreparedMemoryEffectPayload,
+    prepared_direct_memory_payload: GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload,
+) -> GbaMachineArm7tdmiPreparedEffectBlockFallbackReason {
+    if memory_entry_kind == GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory
+        && prepared_memory_payload.op_count() != 0
+        && prepared_direct_memory_payload.op_count() != 0
+    {
+        return GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::RuntimeGuard;
+    }
+    GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::UnsupportedInstruction
+}
+
 impl GbaMachine {
     pub(super) fn execute_prepared_static_execution_block_entry_run(
         &mut self,
@@ -309,12 +323,9 @@ impl GbaMachine {
         } else {
             self.record_prepared_static_entry_runtime_reject_until_suppressed_for_execution_address(instruction_address, execution_mode);
         }
+        let fallback_reason = declined_prepared_memory_entry_fallback_reason(memory_entry_kind, prepared_memory_payload, prepared_direct_memory_payload);
         self.arm7tdmi_performance_counters
-            .record_prepared_effect_block_entry_fallback_reason_with_class(
-                GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::UnsupportedInstruction,
-                entry_class,
-                instruction_address,
-            );
+            .record_prepared_effect_block_entry_fallback_reason_with_class(fallback_reason, entry_class, instruction_address);
         Ok(None)
     }
 }

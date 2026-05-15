@@ -20,7 +20,9 @@ use emulation_gba_io::{
 use emulation_gba_serial::{GbaSerialStepOutcome, GbaSerialTransferRequest};
 use emulation_gba_timers::GbaTimerId;
 
-use crate::gba_machine_arm7tdmi_performance_counters::{GbaMachineArm7tdmiPreparedEffectBlockEntryClass, GbaMachineArm7tdmiRejectedProofRuntimeFlushReason};
+use crate::gba_machine_arm7tdmi_performance_counters::{
+    GbaMachineArm7tdmiPreparedEffectBlockEntryClass, GbaMachineArm7tdmiPreparedEffectBlockFallbackReason, GbaMachineArm7tdmiRejectedProofRuntimeFlushReason,
+};
 
 use super::super::{
     GbaMachine, GbaMachineArm7tdmiBulkMemoryPlanImport, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedMemoryEntryKind,
@@ -962,6 +964,12 @@ fn unsupported_prepared_direct_memory_runtime_reject_suppresses_future_entry_sel
         machine
             .arm7tdmi_performance_counters()
             .prepared_effect_block_entry_fallback_count(),
+        1
+    );
+    assert_eq!(
+        machine
+            .arm7tdmi_performance_counters()
+            .prepared_effect_block_entry_fallback_reason_counts()[GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::RuntimeGuard.counter_index()],
         1
     );
     assert!(

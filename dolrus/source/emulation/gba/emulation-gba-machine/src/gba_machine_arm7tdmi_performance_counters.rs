@@ -205,7 +205,7 @@ impl GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionRejectReason {
 }
 
 impl GbaMachineArm7tdmiPreparedEffectBlockFallbackReason {
-    const fn counter_index(self) -> usize {
+    pub(crate) const fn counter_index(self) -> usize {
         match self {
             Self::EmptyRun => 0,
             Self::PendingDma => 1,

@@ -1,0 +1,46 @@
+Session: 2026-05-14 19:39:15
+
+Goal:
+- Continue moving ARM7TDMI execution toward analyzed executable effect blocks and clearer prepared-block diagnostics.
+- Preserve the long-term path toward memcpy/SIMD/parallelizable chunks by separating true missing lowering support from runtime-guard declines.
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- Recent session logs:
+  - session_logs/2026-05-14-19-32-20.txt.txt
+  - session_logs/2026-05-14-19-22-52.txt.txt
+
+Changes:
+- Reclassified declined prepared direct-memory entries with both an aggregate memory payload and opcode-direct payload as RuntimeGuard instead of UnsupportedInstruction.
+- Kept entries that never built an executable direct-memory payload classified as UnsupportedInstruction.
+- Made the prepared fallback reason counter index visible inside the crate for tests without adding a new public API method.
+- Extended the runtime-reject suppression test to assert that a guarded KEYINPUT direct-memory decline increments RuntimeGuard.
+
+Files changed:
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_prepared_effect_entry_backend.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step/tests.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_arm7tdmi_performance_counters.rs
+
+Verification:
+- cargo fmt
+- cargo test -p emulation-gba-machine unsupported_prepared_direct_memory_runtime_reject_suppresses_future_entry_selection -- --nocapture
+- cargo test --workspace
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures
+
+Smoke result:
+- Status: VisibleProgress
+- prepared_fallback_rate=0.58%
+- prepared_fallback_reasons=[unsupported_instruction=454,runtime_guard=393,pending_dma=86]
+- prepared_fallback_classes=[block_memory=493,direct_memory=365,register_payload=74,table_init=1]
+- prepared_fallback_pcs=[thumb:081DA850=10,thumb:081DA778=8,thumb:081DA776=7,thumb:081DA76C=5,thumb:08123410=4,thumb:08017A72=1,thumb:08017A74=1,thumb:0801880E=1]
+- arm7tdmi_no_proof_tbdt_pcs=[none]
+
+Notes:
+- This did not directly remove live fallbacks. It made the fallback taxonomy honest enough to distinguish built payloads that hit runtime guard surfaces from truly unsupported prepared lowering.
+- The remaining thumb:08123410 prepared fallback now appears lower-frequency and likely runtime-surface dependent rather than a synthetic pointer-chase preparation gap.
+- thumb:081DA778/081DA776/081DA76C remain DMA/control-poll adjacent and should stay guarded unless we build a scheduler-safe boundary for them.
+
+Next:
+- Use the cleaner unsupported_instruction bucket to inspect remaining true misses, especially block-memory and register-payload prepared fallback surfaces.
+- Prefer executable lowering support or safe runtime-boundary improvements over weakening direct-memory guards.
