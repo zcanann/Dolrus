@@ -1,0 +1,40 @@
+Session focus:
+- Continued ARM7TDMI prepared execution work toward executable effect blocks raised from analyzed Thumb/ARM code.
+- Picked up the recent POP/POP/BX epilogue hotspot and added the smallest durable execution-contract shape needed for it: Thumb `BX` as an indirect terminal exit.
+
+Changes:
+- Added `EffectGraphPreparedExitKind::IndirectBranch` and `EffectGraphPreparedExitContract::indirect_branch`.
+  - Indirect exits are dynamic exits, but carry no static taken/fallthrough PC because the target comes from a register at runtime.
+- Taught the prepared Thumb terminal branch backend to execute indirect terminal exits through the Thumb register-operation interpreter.
+  - This handles `BX rm` and preserves the dynamic target execution mode, including Thumb-to-ARM exchange.
+- Let prepared Thumb register-entry imports recognize terminal `BX` as an indirect exit contract.
+- Let Thumb block-transfer prepared imports attach an indirect terminal exit when a one-op block transfer is immediately followed by `BX`.
+  - This is wired both through startup analysis imports and lazy machine-side block-transfer import from decoded block ops.
+- Extended the Thumb load-multiple/POP prepared block backend so non-PC-load block transfers can execute an attached terminal branch exit after validating the normal static post-POP PC.
+- Added regressions for:
+  - the indirect exit contract shape,
+  - executing `POP {r1}; BX r1` as one prepared block-memory entry,
+  - executing a prepared span for `POP {r4-r6}; POP {r1}; BX r1`,
+  - startup analysis importing a Thumb POP entry with an indirect branch exit.
+
+Verification:
+- `cargo fmt`
+- Focused tests:
+  - `cargo test -p emulation-common-effect-graph-representations prepared_exit_contract_uses_zero_as_noop`
+  - `cargo test -p emulation-gba-machine prepared_block_memory_entry_executes_thumb_pop_indirect_branch_exit -- --nocapture`
+  - `cargo test -p emulation-gba-machine prepared_static_span_run_includes_thumb_pop_indirect_branch_as_last_member -- --nocapture`
+  - `cargo test -p runtime-gba-session startup_analysis_imports_thumb_pop_indirect_branch_exit -- --nocapture`
+- Full workspace:
+  - `cargo test --workspace`
+- Mario & Luigi idle smoke:
+  - Command: `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures`
+  - Result: `VisibleProgress`.
+  - Prepared fallback rate: `0.51%`.
+  - `arm7tdmi_no_proof_tbdt_pcs=[none]`.
+  - Prepared span average: `8.03` instr/span and `1.04` blocks/span.
+  - Remaining named prepared fallback PCs include `thumb:081DA778` but no longer include the prior `thumb:081DA850` POP-low entry.
+
+Next likely work:
+- The next meaningful win is still around the hot mixed/generic memory regions, especially `thumb:081DA828-081DA83E`.
+- Remaining `thumb:081DA778` block-memory fallback should be classified after this indirect-exit lift; it may now be a runtime guard or a neighboring block-transfer shape rather than the terminal `BX` contract itself.
+- Prefer larger prepared/imported chunks from hot startup summary regions over broadening isolated opcodes unless a smoke profile ties them to owner-visible execution.

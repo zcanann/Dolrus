@@ -285,7 +285,7 @@ impl GbaMachine {
                         return Ok(Some(prepared_run_step));
                     }
                     if let Some(prepared_run_step) =
-                        self.try_execute_prepared_static_thumb_load_multiple_layout_effect_block_entry_run(run_contract, memory_effect_layout)?
+                        self.try_execute_prepared_static_thumb_load_multiple_layout_effect_block_entry_run(run_contract, memory_effect_layout, exit_contract)?
                     {
                         return Ok(Some(prepared_run_step));
                     }

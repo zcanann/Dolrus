@@ -78,6 +78,11 @@ const THUMB_REGISTER_ALU_CLASS_BITS: u16 = 0x4000;
 const THUMB_REGISTER_ALU_OPERATION_MASK: u16 = 0x03C0;
 const THUMB_MULTIPLY_CLASS_MASK: u16 = 0xFFC0;
 const THUMB_MULTIPLY_CLASS_BITS: u16 = 0x4340;
+const THUMB_HIGH_REGISTER_CLASS_MASK: u16 = 0xFC00;
+const THUMB_HIGH_REGISTER_CLASS_BITS: u16 = 0x4400;
+const THUMB_HIGH_REGISTER_OPERATION_MASK: u16 = 0x0300;
+const THUMB_HIGH_REGISTER_BRANCH_EXCHANGE_BITS: u16 = 0x0300;
+const THUMB_HIGH_REGISTER_DESTINATION_HIGH_BIT: u16 = 1 << 7;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum GbaMachineArm7tdmiPreparedPayloadImportSource {
@@ -608,6 +613,12 @@ fn static_prepared_thumb_register_terminal_branch_exit_contract(
     terminal_instruction_address: u32,
     opcode_bits: u16,
 ) -> Option<EffectGraphPreparedExitContract> {
+    if thumb_branch_exchange_opcode_can_import_as_indirect_exit(opcode_bits) {
+        return Some(EffectGraphPreparedExitContract::indirect_branch(
+            u64::from(terminal_instruction_address),
+            u32::from(opcode_bits),
+        ));
+    }
     if opcode_bits & 0xF000 == 0xD000 && opcode_bits & 0x0F00 != 0x0F00 {
         let target_instruction_address = thumb_conditional_branch_target_instruction_address(terminal_instruction_address, opcode_bits);
         return Some(EffectGraphPreparedExitContract::conditional_branch(
@@ -644,6 +655,12 @@ fn static_prepared_thumb_register_terminal_branch_exit_contract(
         ));
     }
     None
+}
+
+const fn thumb_branch_exchange_opcode_can_import_as_indirect_exit(opcode_bits: u16) -> bool {
+    opcode_bits & THUMB_HIGH_REGISTER_CLASS_MASK == THUMB_HIGH_REGISTER_CLASS_BITS
+        && opcode_bits & THUMB_HIGH_REGISTER_OPERATION_MASK == THUMB_HIGH_REGISTER_BRANCH_EXCHANGE_BITS
+        && opcode_bits & THUMB_HIGH_REGISTER_DESTINATION_HIGH_BIT == 0
 }
 
 fn arm_branch_target_instruction_address(
@@ -4008,7 +4025,28 @@ impl GbaMachine {
             _ => return None,
         };
 
-        Some(GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout(
+        let exit_contract = self
+            .memory_map
+            .load_common_visible_rom_opcode_bits(
+                block_op
+                    .instruction_address
+                    .checked_add(ArmExecutionMode::Thumb.instruction_width_bytes())?,
+                Arm7tdmiMemoryAccessWidth::Halfword,
+            )
+            .ok()
+            .map(|opcode_bits| opcode_bits as u16)
+            .filter(|opcode_bits| thumb_branch_exchange_opcode_can_import_as_indirect_exit(*opcode_bits))
+            .map(|opcode_bits| {
+                EffectGraphPreparedExitContract::indirect_branch(
+                    u64::from(block_op.instruction_address) + u64::from(ArmExecutionMode::Thumb.instruction_width_bytes()),
+                    u32::from(opcode_bits),
+                )
+            })
+            .unwrap_or_else(|| {
+                super::arm7tdmi_effect_block::static_fallthrough_exit_contract_for_prepared_entry(block_op.instruction_address, ArmExecutionMode::Thumb, 1)
+            });
+
+        Some(GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout_and_exit_contract(
             block_op.instruction_address,
             ArmExecutionMode::Thumb,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
@@ -4024,6 +4062,7 @@ impl GbaMachine {
                 pre_index,
                 writes_back,
             ),
+            exit_contract,
         ))
     }
 

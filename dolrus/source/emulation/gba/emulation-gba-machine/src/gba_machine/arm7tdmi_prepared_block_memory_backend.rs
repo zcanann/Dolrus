@@ -625,6 +625,7 @@ impl GbaMachine {
         &mut self,
         run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
         memory_effect_layout: emulation_common_effect_graph_representations::EffectGraphMemoryEffectLayout,
+        exit_contract: EffectGraphPreparedExitContract,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
         if self.execution_diagnostics_enabled()
             || run_contract.execution_mode() != ArmExecutionMode::Thumb
@@ -766,7 +767,7 @@ impl GbaMachine {
                 self.arm7tdmi_timing_surface,
             )?
         };
-        let total_cycle_count = timing_outcome.total_cycle_count();
+        let mut total_cycle_count = timing_outcome.total_cycle_count();
         if total_cycle_count == 0 {
             return Err(DolrusError::new(
                 "gba machine ARM7TDMI timing recorded a zero-cycle prepared Thumb load-multiple instruction",
@@ -804,24 +805,45 @@ impl GbaMachine {
 
         self.arm7tdmi_game_pak_prefetch_state = timing_outcome.game_pak_prefetch_state();
         self.arm7tdmi_next_instruction_fetch_is_sequential = true;
+        let mut terminal_branch_exit = None;
         if loads_program_counter {
             self.clear_active_arm7tdmi_block_cursor();
             self.latch_external_bios_prefetch_after_bios_control_transfer(run_contract.instruction_address())?;
             self.arm7tdmi_sequential_fetch_queue.clear();
         } else {
-            self.arm7tdmi_sequential_fetch_queue
-                .advance_after_sequential_execution(&mut self.memory_map, run_contract.execution_mode(), run_contract.instruction_address());
-        }
-
-        if !loads_program_counter {
             run_contract.validate_static_exit(self, "prepared Thumb load-multiple")?;
+            if exit_contract.has_dynamic_exit() && total_cycle_count < run_contract.max_cycle_count() {
+                let mut working_register_file = self.arm7tdmi_register_file.clone();
+                terminal_branch_exit = self.try_execute_prepared_thumb_terminal_branch_exit(
+                    run_contract,
+                    exit_contract,
+                    &mut working_register_file,
+                    self.arm7tdmi_game_pak_prefetch_state,
+                    self.arm7tdmi_timing_surface,
+                    total_cycle_count,
+                )?;
+                if let Some(exit) = terminal_branch_exit {
+                    total_cycle_count = total_cycle_count
+                        .checked_add(exit.cycle_count)
+                        .ok_or_else(|| DolrusError::new("gba machine prepared Thumb load-multiple terminal branch cycle count overflowed"))?;
+                    self.arm7tdmi_register_file = working_register_file;
+                    self.arm7tdmi_game_pak_prefetch_state = exit.game_pak_prefetch_state;
+                }
+            }
+            if let Some(exit) = terminal_branch_exit {
+                self.apply_prepared_terminal_branch_queue_action(exit.queue_action)?;
+            } else {
+                self.arm7tdmi_sequential_fetch_queue
+                    .advance_after_sequential_execution(&mut self.memory_map, run_contract.execution_mode(), run_contract.instruction_address());
+            }
         }
 
+        let executed_instruction_count = if terminal_branch_exit.is_some() { 2 } else { 1 };
         self.arm7tdmi_performance_counters
-            .record_prepared_effect_block_entry_execution_with_class(1, GbaMachineArm7tdmiPreparedEffectBlockEntryClass::BlockMemory);
+            .record_prepared_effect_block_entry_execution_with_class(executed_instruction_count, GbaMachineArm7tdmiPreparedEffectBlockEntryClass::BlockMemory);
         self.arm7tdmi_performance_counters
             .record_prepared_effect_block_payload_block_transfer_execution(u64::from(transfer_byte_count));
-        Ok(Some(run_contract.run_step(total_cycle_count, 1)))
+        Ok(Some(run_contract.run_step(total_cycle_count, executed_instruction_count)))
     }
 
     pub(in crate::gba_machine) fn try_execute_prepared_static_thumb_store_multiple_layout_effect_block_entry_run(

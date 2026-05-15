@@ -54,6 +54,7 @@ pub enum EffectGraphPreparedExitKind {
     StaticFallthrough,
     ConditionalBranch,
     UnconditionalBranch,
+    IndirectBranch,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -124,6 +125,22 @@ impl EffectGraphPreparedExitContract {
         }
     }
 
+    pub const fn indirect_branch(
+        terminal_instruction_address: u64,
+        terminal_opcode_bits: u32,
+    ) -> Self {
+        if terminal_instruction_address == 0 || terminal_opcode_bits == 0 {
+            return Self::none();
+        }
+        Self {
+            kind: EffectGraphPreparedExitKind::IndirectBranch,
+            terminal_instruction_address,
+            terminal_opcode_bits,
+            fallthrough_program_counter: 0,
+            taken_program_counter: 0,
+        }
+    }
+
     pub const fn kind(self) -> EffectGraphPreparedExitKind {
         self.kind
     }
@@ -155,7 +172,7 @@ impl EffectGraphPreparedExitContract {
     pub const fn has_dynamic_exit(self) -> bool {
         matches!(
             self.kind,
-            EffectGraphPreparedExitKind::ConditionalBranch | EffectGraphPreparedExitKind::UnconditionalBranch
+            EffectGraphPreparedExitKind::ConditionalBranch | EffectGraphPreparedExitKind::UnconditionalBranch | EffectGraphPreparedExitKind::IndirectBranch
         )
     }
 }
@@ -354,6 +371,7 @@ mod tests {
         let static_exit = EffectGraphPreparedExitContract::static_fallthrough(0x0800_0008);
         let dynamic_exit = EffectGraphPreparedExitContract::conditional_branch(0x0800_0004, 0xD101, 0x0800_0008, 0x0800_0010);
         let unconditional_exit = EffectGraphPreparedExitContract::unconditional_branch(0x0800_0004, 0xE7FC, 0x0800_0000);
+        let indirect_exit = EffectGraphPreparedExitContract::indirect_branch(0x0800_0004, 0x4708);
 
         assert!(none.is_noop());
         assert_eq!(none.kind(), EffectGraphPreparedExitKind::None);
@@ -368,6 +386,12 @@ mod tests {
         assert_eq!(unconditional_exit.kind(), EffectGraphPreparedExitKind::UnconditionalBranch);
         assert_eq!(unconditional_exit.fallthrough_program_counter(), 0);
         assert_eq!(unconditional_exit.taken_program_counter(), 0x0800_0000);
+        assert!(indirect_exit.has_dynamic_exit());
+        assert_eq!(indirect_exit.kind(), EffectGraphPreparedExitKind::IndirectBranch);
+        assert_eq!(indirect_exit.terminal_instruction_address(), 0x0800_0004);
+        assert_eq!(indirect_exit.terminal_opcode_bits(), 0x4708);
+        assert_eq!(indirect_exit.fallthrough_program_counter(), 0);
+        assert_eq!(indirect_exit.taken_program_counter(), 0);
     }
 
     #[test]

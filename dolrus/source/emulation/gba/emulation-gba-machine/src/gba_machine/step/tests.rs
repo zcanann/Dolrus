@@ -3945,6 +3945,80 @@ fn prepared_block_memory_entry_accepts_hot_thumb_pop_layout_shape() {
 }
 
 #[test]
+fn prepared_block_memory_entry_executes_thumb_pop_indirect_branch_exit() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const LOAD_ADDRESS: u32 = 0x0200_2000;
+    const TARGET_ADDRESS: u32 = 0x0800_0020;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0xBC02u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0x4708u16.to_le_bytes());
+    rom_bytes[0x20..0x22].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout_and_exit_contract(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
+            1,
+            EffectGraphMemoryEffectLayout::block_memory_with_kind_and_addressing(
+                EffectGraphMemoryEffectKind::BlockRead,
+                ARM_STACK_POINTER_REGISTER_INDEX as u8,
+                1u16 << 1,
+                1,
+                4,
+                1,
+                true,
+                false,
+                true,
+            ),
+            EffectGraphPreparedExitContract::indirect_branch(u64::from(ENTRY_ADDRESS + 2), 0x4708),
+        ),
+    ]);
+    machine.set_execution_diagnostics_enabled(false);
+    write_word(&mut machine, LOAD_ADDRESS, TARGET_ADDRESS | 1);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| register_file.write_register(ARM_STACK_POINTER_REGISTER_INDEX, LOAD_ADDRESS))
+        .unwrap();
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let prepared_run_step = machine
+        .execute_prepared_static_block_memory_effect_block_entry_run(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            128,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
+            1,
+            ENTRY_ADDRESS + 6,
+        )
+        .unwrap()
+        .expect("expected prepared pop plus indirect branch exit to execute");
+
+    assert_eq!(prepared_run_step.executed_instruction_count(), 2);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), TARGET_ADDRESS | 1);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
+            .unwrap(),
+        LOAD_ADDRESS + 4
+    );
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        TARGET_ADDRESS + 4
+    );
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_payload_block_transfer_count(), 1);
+    assert_eq!(counters.prepared_effect_block_payload_block_transfer_byte_count(), 4);
+    assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
+}
+
+#[test]
 fn prepared_block_memory_entry_accepts_hot_thumb_pop_program_counter_layout_shape() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     const LOAD_ADDRESS: u32 = 0x0200_2000;
@@ -5127,6 +5201,98 @@ fn prepared_static_span_run_includes_terminal_branch_as_last_member() {
     let counters = machine.arm7tdmi_performance_counters();
     assert_eq!(counters.prepared_effect_block_entry_execution_count(), 2);
     assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 3);
+    assert_eq!(counters.prepared_static_execution_block_span_run_count(), 1);
+    assert_eq!(counters.prepared_static_execution_block_span_instruction_count(), 3);
+    assert_eq!(counters.prepared_static_execution_block_span_block_count(), 2);
+    assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
+}
+
+#[test]
+fn prepared_static_span_run_includes_thumb_pop_indirect_branch_as_last_member() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const LOAD_ADDRESS: u32 = 0x0200_2000;
+    const TARGET_ADDRESS: u32 = 0x0800_0020;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0xBC70u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0xBC02u16.to_le_bytes());
+    rom_bytes[4..6].copy_from_slice(&0x4708u16.to_le_bytes());
+    rom_bytes[0x20..0x22].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
+            1,
+            EffectGraphMemoryEffectLayout::block_memory_with_kind_and_addressing(
+                EffectGraphMemoryEffectKind::BlockRead,
+                ARM_STACK_POINTER_REGISTER_INDEX as u8,
+                (1u16 << 4) | (1u16 << 5) | (1u16 << 6),
+                4 | (5 << 4) | (6 << 8),
+                4,
+                3,
+                true,
+                false,
+                true,
+            ),
+        ),
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout_and_exit_contract(
+            ENTRY_ADDRESS + 2,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
+            1,
+            EffectGraphMemoryEffectLayout::block_memory_with_kind_and_addressing(
+                EffectGraphMemoryEffectKind::BlockRead,
+                ARM_STACK_POINTER_REGISTER_INDEX as u8,
+                1u16 << 1,
+                1,
+                4,
+                1,
+                true,
+                false,
+                true,
+            ),
+            EffectGraphPreparedExitContract::indirect_branch(u64::from(ENTRY_ADDRESS + 4), 0x4708),
+        ),
+    ]);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    write_word(&mut machine, LOAD_ADDRESS, 0x1111_1111);
+    write_word(&mut machine, LOAD_ADDRESS + 4, 0x2222_2222);
+    write_word(&mut machine, LOAD_ADDRESS + 8, 0x3333_3333);
+    write_word(&mut machine, LOAD_ADDRESS + 12, TARGET_ADDRESS | 1);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| register_file.write_register(ARM_STACK_POINTER_REGISTER_INDEX, LOAD_ADDRESS))
+        .unwrap();
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap();
+    let span_run_contract = super::prepared_static_execution_block_span_run_contract_for_instruction_source(
+        &machine,
+        instruction_source,
+        GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(128),
+    )
+    .expect("expected prepared static span run contract");
+    assert_eq!(span_run_contract.span().count(), 2);
+    let prepared_run_step = super::execute_prepared_static_execution_block_span_run(&mut machine, span_run_contract)
+        .unwrap()
+        .expect("expected prepared span ending in pop plus indirect branch to execute");
+
+    assert_eq!(prepared_run_step.executed_instruction_count(), 3);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(4).unwrap(), 0x1111_1111);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(5).unwrap(), 0x2222_2222);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(6).unwrap(), 0x3333_3333);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), TARGET_ADDRESS | 1);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        TARGET_ADDRESS + 4
+    );
+    let counters = machine.arm7tdmi_performance_counters();
     assert_eq!(counters.prepared_static_execution_block_span_run_count(), 1);
     assert_eq!(counters.prepared_static_execution_block_span_instruction_count(), 3);
     assert_eq!(counters.prepared_static_execution_block_span_block_count(), 2);

@@ -1,6 +1,9 @@
 use common_errors::DolrusError;
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode, ArmRegisterFile};
-use emulation_arm_interpreter::{ArmBranchExecutionOutcome, ThumbBranchExecutionOutcome, try_execute_arm_branch_opcode, try_execute_thumb_branch_opcode};
+use emulation_arm_interpreter::{
+    ArmBranchExecutionOutcome, ThumbBranchExecutionOutcome, ThumbRegisterOperationExecutionOutcome, try_execute_arm_branch_opcode,
+    try_execute_thumb_branch_opcode, try_execute_thumb_register_operation_opcode,
+};
 use emulation_common_effect_graph_representations::{EffectGraphPreparedExitContract, EffectGraphPreparedExitKind};
 
 use super::GbaMachine;
@@ -150,6 +153,39 @@ impl GbaMachine {
             ArmExecutionMode::Thumb,
         );
         let mut branch_register_file = working_register_file.clone();
+        if exit_contract.kind() == EffectGraphPreparedExitKind::IndirectBranch {
+            let Some(ThumbRegisterOperationExecutionOutcome::BranchTaken {
+                target_instruction_address,
+                target_execution_mode,
+            }) = try_execute_thumb_register_operation_opcode(&mut branch_register_file, terminal_opcode_bits)?
+            else {
+                return Ok(None);
+            };
+            let mut cycle_counter = GbaMachineArm7tdmiInstructionCycleCounter::new_with_timing_surface(
+                GbaMachineArm7tdmiFetchKind::Sequential,
+                terminal_instruction_address,
+                ArmExecutionMode::Thumb,
+                instruction_fetch_timing_plan.access_width(),
+                instruction_fetch_timing_plan.access_region(),
+                game_pak_prefetch_state,
+                timing_surface,
+            );
+            cycle_counter.record_current_instruction_fetch_with_current_timing_surface()?;
+            cycle_counter.record_control_transfer_pipeline_refill_with_current_timing_surface(target_instruction_address, target_execution_mode)?;
+            let timing_outcome = cycle_counter.finish();
+            let branch_exit = GbaMachinePreparedTerminalBranchExit {
+                cycle_count: timing_outcome.total_cycle_count(),
+                game_pak_prefetch_state: timing_outcome.game_pak_prefetch_state(),
+                queue_action: GbaMachinePreparedTerminalBranchQueueAction::ControlTransfer {
+                    instruction_address: terminal_instruction_address,
+                },
+            };
+            if branch_exit.cycle_count == 0 || prefix_cycle_count.saturating_add(branch_exit.cycle_count) > run_contract.max_cycle_count() {
+                return Ok(None);
+            }
+            *working_register_file = branch_register_file;
+            return Ok(Some(branch_exit));
+        }
         let Some(branch_outcome) = try_execute_thumb_branch_opcode(&mut branch_register_file, terminal_opcode_bits)? else {
             return Ok(None);
         };
