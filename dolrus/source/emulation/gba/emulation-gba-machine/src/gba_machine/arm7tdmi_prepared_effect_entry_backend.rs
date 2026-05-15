@@ -10,6 +10,7 @@ use super::arm7tdmi_effect_block::{
 };
 use super::arm7tdmi_prepared_block_memory_backend::GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt;
 use super::arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedExecutionBackendKind;
+use super::arm7tdmi_prepared_register_backend::GbaMachineArm7tdmiPreparedRegisterRunAttempt;
 use super::arm7tdmi_prepared_static_entry_contract::{
     GbaMachineArm7tdmiPreparedStaticEntryContract, GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract,
 };
@@ -138,8 +139,19 @@ impl GbaMachine {
             return Ok(None);
         }
 
-        if let Some(prepared_run_step) = self.try_execute_prepared_static_register_payload_effect_block_entry_run(run_contract, prepared_register_payload)? {
-            return Ok(Some(prepared_run_step));
+        match self.try_execute_prepared_static_register_payload_effect_block_entry_run(run_contract, prepared_register_payload)? {
+            GbaMachineArm7tdmiPreparedRegisterRunAttempt::Executed(prepared_run_step) => return Ok(Some(prepared_run_step)),
+            GbaMachineArm7tdmiPreparedRegisterRunAttempt::Rejected(reason) => {
+                self.record_prepared_static_entry_runtime_reject_until_suppressed_for_execution_address(instruction_address, execution_mode);
+                self.arm7tdmi_performance_counters
+                    .record_prepared_effect_block_entry_fallback_reason_with_class(
+                        reason,
+                        GbaMachineArm7tdmiPreparedEffectBlockEntryClass::RegisterPayload,
+                        instruction_address,
+                    );
+                return Ok(None);
+            }
+            GbaMachineArm7tdmiPreparedRegisterRunAttempt::Declined => {}
         }
 
         self.record_prepared_static_entry_runtime_reject_until_suppressed_for_execution_address(instruction_address, execution_mode);

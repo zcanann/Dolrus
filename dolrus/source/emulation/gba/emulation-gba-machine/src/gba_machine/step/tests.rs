@@ -437,6 +437,15 @@ fn prepared_register_payload_declines_without_mutating_when_cycle_budget_is_too_
     let counters = machine.arm7tdmi_performance_counters();
     assert_eq!(counters.prepared_effect_block_entry_execution_count(), 0);
     assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 1);
+    assert_eq!(
+        counters.prepared_effect_block_entry_fallback_reason_counts()[GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::CycleBudget.counter_index()],
+        1
+    );
+    assert_eq!(
+        counters.prepared_effect_block_entry_fallback_reason_class_counts()[GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::CycleBudget.counter_index()]
+            [GbaMachineArm7tdmiPreparedEffectBlockEntryClass::RegisterPayload.index()],
+        1
+    );
 }
 
 #[test]

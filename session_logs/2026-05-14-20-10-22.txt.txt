@@ -1,0 +1,51 @@
+Session: 2026-05-14 20:10:22
+
+Goal:
+- Continue after prepared fallback PC attribution.
+- Remove false `unsupported_instruction:register_payload` pressure by classifying register backend declines.
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- Recent session logs:
+  - session_logs/2026-05-14-20-06-19.txt.txt
+  - session_logs/2026-05-14-19-55-20.txt.txt
+
+Changes:
+- Added `GbaMachineArm7tdmiPreparedRegisterRunAttempt` with `Executed`, `Rejected(reason)`, and `Declined` variants.
+- Converted `try_execute_prepared_static_register_payload_effect_block_entry_run` from `Option` to typed attempts.
+- Classified register payload current-execution validation failures as `RuntimeGuard`.
+- Classified too-tight first-instruction register payload budgets as `CycleBudget`.
+- Classified dynamic terminal-exit register payload rejects as `RuntimeGuard` instead of falling through to unsupported.
+- Updated the prepared effect entry backend to record typed register-payload rejection reasons.
+- Strengthened the register cycle-budget regression to assert `cycle_budget:register_payload`.
+
+Files changed:
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_prepared_effect_entry_backend.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_prepared_register_backend.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step/tests.rs
+
+Verification:
+- cargo fmt
+- cargo test -p emulation-gba-machine prepared_register_payload -- --nocapture
+- cargo test -p emulation-gba-machine prepared_register_payload_declines_without_mutating_when_cycle_budget_is_too_small -- --nocapture
+- cargo test --workspace
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures
+
+Smoke result:
+- Status: VisibleProgress
+- prepared_fallback_rate=1.06%
+- prepared_fallback_reasons=[runtime_guard=1748,cycle_budget=317,pending_dma=176,unsupported_instruction=1]
+- prepared_fallback_classes=[block_memory=1254,direct_memory=553,register_payload=434,table_init=1]
+- prepared_fallback_reason_classes=[runtime_guard:block_memory=1078,runtime_guard:direct_memory=377,runtime_guard:register_payload=293,cycle_budget:block_memory=176,pending_dma:direct_memory=176,cycle_budget:register_payload=141,unsupported_instruction:table_init=1]
+- prepared_unsupported_register_pcs=[none]
+
+Notes:
+- The prior `unsupported_instruction:register_payload` bucket was classification noise, not a missing register opcode lowering.
+- Remaining register-payload pressure is split between runtime guards and cycle budget.
+- The only remaining true unsupported bucket in this smoke is now `unsupported_instruction:table_init=1`.
+
+Next:
+- Inspect `unsupported_instruction:table_init=1` if it persists across another smoke.
+- Investigate `runtime_guard:register_payload` top PCs, especially `0801FD02` and `0812341E`, to decide whether the terminal-exit contract can be made more precise or whether these should remain guarded.
+- Consider budget-aware register-payload chunking if `cycle_budget:register_payload` remains material.

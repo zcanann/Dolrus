@@ -8,24 +8,32 @@ use super::arm7tdmi_effect_block::{GbaMachineArm7tdmiPreparedRegisterEffectOp, G
 use super::arm7tdmi_instruction_addressing::advance_program_counter_for_sequential_execution;
 use super::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticEntryContract;
 use super::arm7tdmi_timing::{GbaMachineArm7tdmiFetchKind, register_only_materialized_instruction_timing_outcome};
-use crate::gba_machine_arm7tdmi_performance_counters::GbaMachineArm7tdmiPreparedEffectBlockEntryClass;
+use crate::gba_machine_arm7tdmi_performance_counters::{GbaMachineArm7tdmiPreparedEffectBlockEntryClass, GbaMachineArm7tdmiPreparedEffectBlockFallbackReason};
+
+pub(in crate::gba_machine) enum GbaMachineArm7tdmiPreparedRegisterRunAttempt {
+    Executed(GbaMachineArm7tdmiActiveBlockTailRunStep),
+    Rejected(GbaMachineArm7tdmiPreparedEffectBlockFallbackReason),
+    Declined,
+}
 
 impl GbaMachine {
     pub(super) fn try_execute_prepared_static_register_payload_effect_block_entry_run(
         &mut self,
         run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
         payload: GbaMachineArm7tdmiPreparedRegisterEffectPayload,
-    ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
+    ) -> Result<GbaMachineArm7tdmiPreparedRegisterRunAttempt, DolrusError> {
         if run_contract.max_cycle_count() == 0
             || payload.op_count() == 0
             || payload.op_count() != run_contract.op_count()
             || self.execution_diagnostics_enabled()
         {
-            return Ok(None);
+            return Ok(GbaMachineArm7tdmiPreparedRegisterRunAttempt::Declined);
         }
 
         if !run_contract.validate_current_execution(self)? {
-            return Ok(None);
+            return Ok(GbaMachineArm7tdmiPreparedRegisterRunAttempt::Rejected(
+                GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::RuntimeGuard,
+            ));
         }
 
         self.refresh_arm7tdmi_timing_surface_from_register_bank_if_needed()?;
@@ -44,7 +52,7 @@ impl GbaMachine {
         for op_offset in 0..usize::from(payload.op_count()) {
             let op = payload.op(op_offset);
             if matches!(op, GbaMachineArm7tdmiPreparedRegisterEffectOp::None) {
-                return Ok(None);
+                return Ok(GbaMachineArm7tdmiPreparedRegisterRunAttempt::Declined);
             }
             let op_index = u16::try_from(op_offset).map_err(|_| DolrusError::new("gba machine prepared static register payload op offset exceeded u16"))?;
             let current_instruction_address = run_contract.instruction_address_for_op_index(op_index)?;
@@ -73,7 +81,9 @@ impl GbaMachine {
                 .ok_or_else(|| DolrusError::new("gba machine prepared static register payload cycle count overflowed"))?;
             if next_total_cycle_count > run_contract.max_cycle_count() {
                 if executed_instruction_count == 0 {
-                    return Ok(None);
+                    return Ok(GbaMachineArm7tdmiPreparedRegisterRunAttempt::Rejected(
+                        GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::CycleBudget,
+                    ));
                 }
                 break;
             }
@@ -84,7 +94,7 @@ impl GbaMachine {
                         effect.apply(&mut working_register_file)?,
                         ArmDataProcessingExecutionOutcome::ProgramCounterWrite { .. }
                     ) {
-                        return Ok(None);
+                        return Ok(GbaMachineArm7tdmiPreparedRegisterRunAttempt::Declined);
                     }
                 }
                 GbaMachineArm7tdmiPreparedRegisterEffectOp::ArmDataProcessingRegister(effect) => {
@@ -92,7 +102,7 @@ impl GbaMachine {
                         effect.apply(&mut working_register_file)?,
                         ArmDataProcessingExecutionOutcome::ProgramCounterWrite { .. }
                     ) {
-                        return Ok(None);
+                        return Ok(GbaMachineArm7tdmiPreparedRegisterRunAttempt::Declined);
                     }
                 }
                 GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbAddressOperation(effect) => {
@@ -107,10 +117,10 @@ impl GbaMachine {
                         outcome,
                         ThumbRegisterOperationExecutionOutcome::ProgramCounterWrite { .. } | ThumbRegisterOperationExecutionOutcome::BranchTaken { .. }
                     ) {
-                        return Ok(None);
+                        return Ok(GbaMachineArm7tdmiPreparedRegisterRunAttempt::Declined);
                     }
                 }
-                GbaMachineArm7tdmiPreparedRegisterEffectOp::None => return Ok(None),
+                GbaMachineArm7tdmiPreparedRegisterEffectOp::None => return Ok(GbaMachineArm7tdmiPreparedRegisterRunAttempt::Declined),
             }
             advance_program_counter_for_sequential_execution(&mut working_register_file, run_contract.execution_mode())?;
 
@@ -123,7 +133,7 @@ impl GbaMachine {
         if executed_instruction_count == u32::from(payload.op_count())
             && working_register_file.read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)? != run_contract.static_exit_program_counter()
         {
-            return Ok(None);
+            return Ok(GbaMachineArm7tdmiPreparedRegisterRunAttempt::Declined);
         }
         let mut branch_register_file = working_register_file.clone();
         let terminal_branch_exit = if executed_instruction_count == u32::from(payload.op_count()) {
@@ -153,11 +163,17 @@ impl GbaMachine {
                 .checked_add(terminal_branch_exit.cycle_count)
                 .ok_or_else(|| DolrusError::new("gba machine prepared static register terminal branch cycle count overflowed"))?;
             if total_cycle_count > run_contract.max_cycle_count() {
-                return Ok(None);
+                return Ok(GbaMachineArm7tdmiPreparedRegisterRunAttempt::Rejected(
+                    GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::CycleBudget,
+                ));
             }
             self.arm7tdmi_register_file = branch_register_file;
             game_pak_prefetch_state = terminal_branch_exit.game_pak_prefetch_state;
             executed_instruction_count = executed_instruction_count.saturating_add(1);
+        } else if executed_instruction_count == u32::from(payload.op_count()) && payload.exit_contract().has_dynamic_exit() {
+            return Ok(GbaMachineArm7tdmiPreparedRegisterRunAttempt::Rejected(
+                GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::RuntimeGuard,
+            ));
         } else {
             self.arm7tdmi_register_file = working_register_file;
         }
@@ -186,6 +202,8 @@ impl GbaMachine {
                 GbaMachineArm7tdmiPreparedEffectBlockEntryClass::RegisterPayload,
             );
 
-        Ok(Some(run_contract.run_step(total_cycle_count, executed_instruction_count)))
+        Ok(GbaMachineArm7tdmiPreparedRegisterRunAttempt::Executed(
+            run_contract.run_step(total_cycle_count, executed_instruction_count),
+        ))
     }
 }
