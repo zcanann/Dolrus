@@ -242,6 +242,8 @@ impl GbaMachine {
         let mut total_cycle_count = 0u32;
         let mut executed_instruction_count = 0u32;
         let mut executed_pair_count = 0u32;
+        let mut requires_post_instruction_dma_service = false;
+        let mut requires_runtime_flush_after_store = false;
         let mut completed_copy_body = true;
 
         for pair_index in 0..transfer_word_count {
@@ -306,15 +308,20 @@ impl GbaMachine {
             let store_op_index = load_op_index + 1;
             let store_instruction_address = run_contract.instruction_address_for_op_index(store_op_index)?;
             let store_timing_plan = run_contract.instruction_fetch_timing_plan_for_op_index(store_op_index)?;
-            let Some(store_surface) = self
+            let store_surface = self
                 .memory_map
-                .direct_safe_word_store_surface(destination_address)
-            else {
-                return Ok(self.reject_prepared_block_memory_runtime_guard(
-                    run_contract,
-                    GbaMachineArm7tdmiPreparedBlockMemoryRuntimeGuardReason::CopyPairStoreSurfaceUnavailable,
-                    Some(destination_address),
-                ));
+                .direct_safe_word_store_surface(destination_address);
+            let store_uses_safe_io = if store_surface.is_some() {
+                false
+            } else {
+                if !self.safe_io_thumb_store_can_execute_in_active_tail(destination_address, Arm7tdmiMemoryAccessWidth::Word, loaded_value)? {
+                    return Ok(self.reject_prepared_block_memory_runtime_guard(
+                        run_contract,
+                        GbaMachineArm7tdmiPreparedBlockMemoryRuntimeGuardReason::CopyPairStoreSurfaceUnavailable,
+                        Some(destination_address),
+                    ));
+                }
+                true
             };
             let store_timing_outcome = direct_safe_store_block_transfer_materialized_instruction_timing_outcome(
                 GbaMachineArm7tdmiFetchKind::Sequential,
@@ -347,15 +354,34 @@ impl GbaMachine {
                 completed_copy_body = false;
                 break;
             }
-            self.invalidate_arm7tdmi_decode_cache_for_work_ram_write(destination_address, Arm7tdmiMemoryAccessWidth::Word);
-            self.memory_map
-                .store_direct_safe_word(store_surface, loaded_value)?;
+            if let Some(store_surface) = store_surface {
+                self.invalidate_arm7tdmi_decode_cache_for_work_ram_write(destination_address, Arm7tdmiMemoryAccessWidth::Word);
+                self.memory_map
+                    .store_direct_safe_word(store_surface, loaded_value)?;
+            } else if store_uses_safe_io {
+                let mut execution_context = self.begin_arm7tdmi_execution_context();
+                execution_context
+                    .memory_view
+                    .store(destination_address, Arm7tdmiMemoryAccessWidth::Word, loaded_value)?;
+                requires_post_instruction_dma_service |=
+                    safe_io_thumb_store_requires_post_instruction_dma_service(destination_address, Arm7tdmiMemoryAccessWidth::Word, loaded_value);
+                requires_runtime_flush_after_store |=
+                    safe_io_thumb_store_requires_runtime_flush_after_store(destination_address, Arm7tdmiMemoryAccessWidth::Word, loaded_value);
+            } else {
+                return Err(DolrusError::new(
+                    "gba machine prepared Thumb copy-pair store reached an unclassified store target",
+                ));
+            }
             destination_address = destination_address.wrapping_add(4);
             working_register_file.write_register(usize::from(destination_base_register_index), destination_address)?;
             advance_program_counter_for_sequential_execution(&mut working_register_file, run_contract.execution_mode())?;
             game_pak_prefetch_state = store_timing_outcome.game_pak_prefetch_state();
             executed_instruction_count = executed_instruction_count.saturating_add(2);
             executed_pair_count = executed_pair_count.saturating_add(1);
+            if requires_runtime_flush_after_store || requires_post_instruction_dma_service {
+                completed_copy_body = false;
+                break;
+            }
         }
 
         if completed_copy_body && loop_control_op_count == 2 {
@@ -444,6 +470,25 @@ impl GbaMachine {
             .record_prepared_effect_block_entry_execution_with_class(executed_instruction_count, GbaMachineArm7tdmiPreparedEffectBlockEntryClass::BlockMemory);
         self.arm7tdmi_performance_counters
             .record_prepared_effect_block_payload_copy_execution(u64::from(executed_pair_count.saturating_mul(4)));
+        if requires_runtime_flush_after_store && requires_post_instruction_dma_service {
+            return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Executed(
+                GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_runtime_flush_after_read_and_post_instruction_dma_service(
+                    total_cycle_count,
+                    executed_instruction_count,
+                    None,
+                ),
+            ));
+        }
+        if requires_runtime_flush_after_store {
+            return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Executed(
+                GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_runtime_flush_after_read(total_cycle_count, executed_instruction_count, None),
+            ));
+        }
+        if requires_post_instruction_dma_service {
+            return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Executed(
+                GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_post_instruction_dma_service(total_cycle_count, executed_instruction_count, None),
+            ));
+        }
         Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Executed(
             run_contract.run_step(total_cycle_count, executed_instruction_count),
         ))

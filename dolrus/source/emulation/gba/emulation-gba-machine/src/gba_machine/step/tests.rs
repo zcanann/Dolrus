@@ -4741,6 +4741,67 @@ fn prepared_block_memory_entry_executes_thumb_single_register_block_copy_pairs()
 }
 
 #[test]
+fn prepared_block_memory_entry_executes_thumb_single_register_copy_pair_to_safe_io_timer_word() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const LOAD_ADDRESS: u32 = 0x0200_2000;
+    const TM0CNT_LO_ADDRESS: u32 = GBA_IO_START_ADDRESS + GBA_IO_REGISTER_TM0CNT_LO_OFFSET as u32;
+    const TM0CNT_HI_ADDRESS: u32 = GBA_IO_START_ADDRESS + GBA_IO_REGISTER_TM0CNT_HI_OFFSET as u32;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0xCB01u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0xC101u16.to_le_bytes());
+    rom_bytes[4..6].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
+            2,
+            EffectGraphMemoryEffectLayout::copy(3, 1, 0, 4, 1, 0, 0),
+        ),
+    ]);
+    machine.set_execution_diagnostics_enabled(false);
+    write_word(&mut machine, LOAD_ADDRESS, 0x0080_1234);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(1, TM0CNT_LO_ADDRESS)?;
+            register_file.write_register(3, LOAD_ADDRESS)
+        })
+        .unwrap();
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let prepared_run_step = machine
+        .execute_prepared_static_block_memory_effect_block_entry_run(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            128,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
+            2,
+            ENTRY_ADDRESS + 8,
+        )
+        .unwrap()
+        .expect("expected prepared Thumb copy pair to execute safe-IO timer word store");
+
+    assert_eq!(prepared_run_step.executed_instruction_count(), 2);
+    assert!(prepared_run_step.requires_runtime_flush_after_read());
+    assert!(!prepared_run_step.requires_post_instruction_dma_service());
+    assert_eq!(read_halfword(&machine, TM0CNT_LO_ADDRESS), 0x1234);
+    assert_eq!(read_halfword(&machine, TM0CNT_HI_ADDRESS), 0x0080);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 0x0080_1234);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), TM0CNT_LO_ADDRESS + 4);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(3).unwrap(), LOAD_ADDRESS + 4);
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_entry_execution_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 2);
+    assert_eq!(counters.prepared_effect_block_payload_copy_count(), 1);
+    assert_eq!(counters.prepared_effect_block_payload_copy_transfer_byte_count(), 4);
+    assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
+}
+
+#[test]
 fn prepared_thumb_copy_runtime_guard_reject_does_not_suppress_entry() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     const LOAD_ADDRESS: u32 = 0x0200_2000;

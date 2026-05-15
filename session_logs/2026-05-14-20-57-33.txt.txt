@@ -1,0 +1,48 @@
+Session focus:
+- Continued the executable ARM/GBA effect-block uplift loop after the prepared Thumb STMIA safe-IO checkpoint.
+- Removed the remaining prepared block-memory IO RuntimeGuard bucket by teaching the Thumb single-register copy-pair backend to execute safe-IO word stores.
+
+Changes:
+- Routed prepared Thumb single-register copy-pair stores per pair:
+  - Direct-safe memory stores still use direct store surfaces and work-RAM decode invalidation.
+  - Store targets without direct surfaces can now execute through the existing safe-IO word store predicate and MMIO store path.
+- Preserved copy-pair partial-progress behavior:
+  - load/store pair timing is still budgeted before the store commits.
+  - a boundary-producing safe-IO store commits the pair, advances source/destination writeback and PC, then stops the prepared run before later pairs or loop-control instructions.
+- Propagated safe-IO runtime flush and post-instruction DMA flags from copy-pair prepared runs.
+- Added a regression proving a prepared Thumb LDMIA/STMIA copy pair can copy one word from EWRAM into Timer0 MMIO, update both base registers, count prepared copy payload bytes, and request a runtime flush.
+
+Mario & Luigi smoke, idle, 6s, performance counters:
+- Status: VisibleProgress
+- prepared_fallback_rate=0.55%
+- prepared_fallback_reasons=[runtime_guard=668,cycle_budget=283,pending_dma=181]
+- prepared_fallback_classes=[direct_memory=552,register_payload=427,block_memory=153]
+- prepared_fallback_reason_classes=[runtime_guard:direct_memory=371,runtime_guard:register_payload=297,pending_dma:direct_memory=181,cycle_budget:block_memory=153,cycle_budget:register_payload=130]
+- prepared_block_memory_runtime_guard_reasons=[none]
+- prepared_block_memory_runtime_guard_regions=[none]
+- prepared_block_memory_runtime_guard_pcs=[none]
+- prepared_runtime_guard_block_memory_pcs=[none]
+- prepared_payload copy=3034/765, block=247044/23580
+
+Interpretation:
+- Both previously measured block-memory IO guard buckets are now gone in this smoke:
+  - thumb_store_multiple_store_surface_unavailable
+  - copy_pair_store_surface_unavailable
+- Remaining block-memory fallback is now cycle-budget, not RuntimeGuard. This suggests the next prepared-block-memory gains are less about missing safety and more about span sizing/runtime-window economics.
+- The remaining runtime_guard work has shifted to direct_memory and register_payload.
+
+Verification:
+- cargo fmt
+- cargo test -p emulation-gba-machine prepared_block_memory_entry_executes_thumb_single_register_copy_pair_to_safe_io_timer_word
+- cargo test -p emulation-gba-machine prepared_block_memory_entry_executes_thumb_single_register_block_copy_pairs
+- cargo test -p emulation-gba-machine prepared_thumb_copy_loop_body_commits_when_terminal_branch_exceeds_budget
+- cargo test -p emulation-gba-machine prepared_thumb_copy_runtime_guard_reject_does_not_suppress_entry
+- cargo test -p emulation-gba-machine runtime_guard
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures
+- cargo test --workspace
+
+Next:
+- Use the latest smoke counters to choose between:
+  - direct_memory runtime guards around thumb:08123410 and pending DMA hot PCs, or
+  - block-memory cycle-budget fallout around thumb:081DA850/081DA852.
+- Prefer direct_memory runtime guards first if they are safe-IO or runtime-window artifacts, because block-memory runtime safety is now clean and direct_memory still accounts for the largest RuntimeGuard class.
