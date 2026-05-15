@@ -985,88 +985,6 @@ impl Arm7tdmiSharedRomBlockPreproofMetadata {
             memory_tail_direct_safe_run_op_counts: Arc::from(vec![0; op_count].into_boxed_slice()),
         }
     }
-
-    fn with_preproved_runtime_safe_run_op_count(
-        &self,
-        prepared_metadata: &Arm7tdmiSharedRomBlockPreparedMetadata,
-        block_op_index: usize,
-        max_effect_op_count: u16,
-    ) -> Option<Self> {
-        let mut runtime_safe_run_op_counts = self.runtime_safe_run_op_counts.to_vec();
-        mark_shared_rom_preproved_runtime_safe_run_op_count(&mut runtime_safe_run_op_counts, prepared_metadata, block_op_index, max_effect_op_count)?;
-        Some(Self {
-            runtime_safe_run_op_counts: Arc::from(runtime_safe_run_op_counts.into_boxed_slice()),
-            memory_tail_direct_safe_run_op_counts: Arc::clone(&self.memory_tail_direct_safe_run_op_counts),
-        })
-    }
-
-    fn with_preproved_memory_tail_direct_safe_run_op_count(
-        &self,
-        block_op_index: usize,
-        direct_safe_memory_plan_run_op_count: u16,
-    ) -> Option<Self> {
-        let mut memory_tail_direct_safe_run_op_counts = self.memory_tail_direct_safe_run_op_counts.to_vec();
-        mark_shared_rom_preproved_memory_tail_direct_safe_run_op_count(
-            &mut memory_tail_direct_safe_run_op_counts,
-            block_op_index,
-            direct_safe_memory_plan_run_op_count,
-        )?;
-        Some(Self {
-            runtime_safe_run_op_counts: Arc::clone(&self.runtime_safe_run_op_counts),
-            memory_tail_direct_safe_run_op_counts: Arc::from(memory_tail_direct_safe_run_op_counts.into_boxed_slice()),
-        })
-    }
-}
-
-fn mark_shared_rom_preproved_runtime_safe_run_op_count(
-    runtime_safe_run_op_counts: &mut [u16],
-    prepared_metadata: &Arm7tdmiSharedRomBlockPreparedMetadata,
-    block_op_index: usize,
-    max_effect_op_count: u16,
-) -> Option<u16> {
-    if max_effect_op_count == 0 {
-        return None;
-    }
-    prepared_metadata.ops.get(block_op_index)?;
-    let preproved_effect_op_count = usize::from(max_effect_op_count).min(prepared_metadata.ops.len().checked_sub(block_op_index)?);
-    let run_end_index = block_op_index.checked_add(preproved_effect_op_count)?;
-    for op_index in block_op_index..run_end_index {
-        let runtime_safe_op_count = prepared_metadata
-            .ops
-            .get(op_index)?
-            .runtime_safe_active_tail_op_count;
-        if runtime_safe_op_count == 0 {
-            continue;
-        }
-
-        let remaining_preproved_effect_op_count = u16::try_from(run_end_index.checked_sub(op_index)?).ok()?;
-        let preproved_runtime_safe_run_op_count = runtime_safe_run_op_counts.get_mut(op_index)?;
-        *preproved_runtime_safe_run_op_count = (*preproved_runtime_safe_run_op_count).max(runtime_safe_op_count.min(remaining_preproved_effect_op_count));
-    }
-
-    Some(max_effect_op_count)
-}
-
-fn mark_shared_rom_preproved_memory_tail_direct_safe_run_op_count(
-    memory_tail_direct_safe_run_op_counts: &mut [u16],
-    block_op_index: usize,
-    direct_safe_memory_plan_run_op_count: u16,
-) -> Option<u16> {
-    memory_tail_direct_safe_run_op_counts.get(block_op_index)?;
-    let run_op_count = usize::from(direct_safe_memory_plan_run_op_count);
-    let run_end_index = block_op_index.checked_add(run_op_count)?;
-    if run_end_index > memory_tail_direct_safe_run_op_counts.len() {
-        return None;
-    }
-
-    for (op_offset, preproof_run_op_count) in memory_tail_direct_safe_run_op_counts[block_op_index..run_end_index]
-        .iter_mut()
-        .enumerate()
-    {
-        *preproof_run_op_count = direct_safe_memory_plan_run_op_count.saturating_sub(u16::try_from(op_offset).ok()?);
-    }
-
-    Some(direct_safe_memory_plan_run_op_count)
 }
 
 #[derive(Clone, Debug)]
@@ -1099,68 +1017,6 @@ impl Arm7tdmiSharedRomBlockMetadata {
             prepared_metadata: Arc::new(prepared_metadata),
             preproof_metadata,
         })
-    }
-
-    #[cfg(test)]
-    fn with_preproved_memory_tail_direct_safe_run_op_count(
-        &self,
-        block_op_index: usize,
-        direct_safe_memory_plan_run_op_count: u16,
-    ) -> Option<Self> {
-        let preproof_metadata = self
-            .preproof_metadata
-            .with_preproved_memory_tail_direct_safe_run_op_count(block_op_index, direct_safe_memory_plan_run_op_count)?;
-        Some(Self {
-            start_address: self.start_address,
-            execution_mode: self.execution_mode,
-            exit_kind: self.exit_kind,
-            prefix_metadata: self.prefix_metadata,
-            ops: Arc::clone(&self.ops),
-            prepared_metadata: Arc::clone(&self.prepared_metadata),
-            preproof_metadata,
-        })
-    }
-
-    fn mark_preproved_memory_tail_direct_safe_run_op_count(
-        &mut self,
-        block_op_index: usize,
-        direct_safe_memory_plan_run_op_count: u16,
-    ) -> Option<u16> {
-        self.preproof_metadata = self
-            .preproof_metadata
-            .with_preproved_memory_tail_direct_safe_run_op_count(block_op_index, direct_safe_memory_plan_run_op_count)?;
-        Some(direct_safe_memory_plan_run_op_count)
-    }
-
-    #[cfg(test)]
-    fn with_preproved_runtime_safe_run_op_count(
-        &self,
-        block_op_index: usize,
-        max_effect_op_count: u16,
-    ) -> Option<Self> {
-        let preproof_metadata = self
-            .preproof_metadata
-            .with_preproved_runtime_safe_run_op_count(&self.prepared_metadata, block_op_index, max_effect_op_count)?;
-        Some(Self {
-            start_address: self.start_address,
-            execution_mode: self.execution_mode,
-            exit_kind: self.exit_kind,
-            prefix_metadata: self.prefix_metadata,
-            ops: Arc::clone(&self.ops),
-            prepared_metadata: Arc::clone(&self.prepared_metadata),
-            preproof_metadata,
-        })
-    }
-
-    fn mark_preproved_runtime_safe_run_op_count(
-        &mut self,
-        block_op_index: usize,
-        max_effect_op_count: u16,
-    ) -> Option<u16> {
-        self.preproof_metadata = self
-            .preproof_metadata
-            .with_preproved_runtime_safe_run_op_count(&self.prepared_metadata, block_op_index, max_effect_op_count)?;
-        Some(max_effect_op_count)
     }
 }
 
@@ -1240,38 +1096,6 @@ impl Arm7tdmiSharedRomBlockLane {
         } else {
             Ok(Arm7tdmiSharedRomBlockAccess::Published(Some(metadata)))
         }
-    }
-
-    fn mark_preproved_memory_tail_direct_safe_run_op_count(
-        &self,
-        start_address: u32,
-        direct_safe_memory_plan_run_op_count: u16,
-    ) -> Option<u16> {
-        let mut entries_by_start_address = match self.entries_by_start_address.write() {
-            Ok(guard) => guard,
-            Err(poisoned_guard) => poisoned_guard.into_inner(),
-        };
-        let metadata = match entries_by_start_address.get_mut(&start_address)? {
-            Arm7tdmiSharedRomBlockEntry::Positive(metadata) => metadata,
-            Arm7tdmiSharedRomBlockEntry::Negative => return None,
-        };
-        Arc::make_mut(metadata).mark_preproved_memory_tail_direct_safe_run_op_count(0, direct_safe_memory_plan_run_op_count)
-    }
-
-    fn mark_preproved_runtime_safe_run_op_count(
-        &self,
-        start_address: u32,
-        max_effect_op_count: u16,
-    ) -> Option<u16> {
-        let mut entries_by_start_address = match self.entries_by_start_address.write() {
-            Ok(guard) => guard,
-            Err(poisoned_guard) => poisoned_guard.into_inner(),
-        };
-        let metadata = match entries_by_start_address.get_mut(&start_address)? {
-            Arm7tdmiSharedRomBlockEntry::Positive(metadata) => metadata,
-            Arm7tdmiSharedRomBlockEntry::Negative => return None,
-        };
-        Arc::make_mut(metadata).mark_preproved_runtime_safe_run_op_count(0, max_effect_op_count)
     }
 
     #[cfg(test)]
@@ -2007,21 +1831,6 @@ impl GbaMachineArm7tdmiBlockStore {
         Some(())
     }
 
-    fn mark_shared_rom_block_entry_preproved_runtime_safe_run_op_counts(
-        &self,
-        lane_selector: Arm7tdmiBlockLaneSelector,
-        start_address: u32,
-        max_effect_op_count: u16,
-    ) -> Option<u16> {
-        let shared_rom = self.shared_rom.as_deref()?;
-        let shared_rom_block_lane = match lane_selector {
-            Arm7tdmiBlockLaneSelector::ArmRom => &shared_rom.arm_rom,
-            Arm7tdmiBlockLaneSelector::ThumbRom => &shared_rom.thumb_rom,
-            _ => return None,
-        };
-        shared_rom_block_lane.mark_preproved_runtime_safe_run_op_count(start_address, max_effect_op_count)
-    }
-
     fn block_header_and_op_offset_for_instruction_address(
         &self,
         block_handle: ArenaHandle,
@@ -2263,24 +2072,6 @@ impl GbaMachineArm7tdmiBlockStore {
             prefix_metadata: metadata.prefix_metadata,
             execution_region_proof,
         }))
-    }
-
-    fn mark_shared_rom_block_entry_preproved_memory_tail_direct_safe_run_op_count(
-        &self,
-        lane_selector: Arm7tdmiBlockLaneSelector,
-        start_address: u32,
-        direct_safe_memory_plan_run_op_count: u16,
-    ) -> Option<u16> {
-        if direct_safe_memory_plan_run_op_count == 0 {
-            return None;
-        }
-        let shared_rom = self.shared_rom.as_deref()?;
-        let shared_rom_block_lane = match lane_selector {
-            Arm7tdmiBlockLaneSelector::ArmRom => &shared_rom.arm_rom,
-            Arm7tdmiBlockLaneSelector::ThumbRom => &shared_rom.thumb_rom,
-            _ => return None,
-        };
-        shared_rom_block_lane.mark_preproved_memory_tail_direct_safe_run_op_count(start_address, direct_safe_memory_plan_run_op_count)
     }
 
     fn record_executable_effect_block_run(
@@ -3777,25 +3568,17 @@ impl GbaMachine {
     fn warmup_candidate_direct_safe_memory_plan_run_op_count(
         &mut self,
         candidate: GbaMachineArm7tdmiRomBlockWarmupCandidate,
-        lane_selector: Arm7tdmiBlockLaneSelector,
+        _lane_selector: Arm7tdmiBlockLaneSelector,
         block_handle: ArenaHandle,
     ) -> u16 {
         let instruction_address = candidate.instruction_address();
         self.arm7tdmi_block_store
             .mark_cached_block_preproved_runtime_safe_run_op_counts(block_handle, instruction_address, candidate.effect_instruction_count());
-        self.arm7tdmi_block_store
-            .mark_shared_rom_block_entry_preproved_runtime_safe_run_op_counts(lane_selector, instruction_address, candidate.effect_instruction_count());
         if candidate.starts_at_memory_effect() {
             let direct_safe_memory_plan_run_op_count = self
                 .arm7tdmi_block_store
                 .mark_cached_block_preproved_memory_tail_direct_safe_run_op_count(block_handle, instruction_address)
                 .unwrap_or_default();
-            self.arm7tdmi_block_store
-                .mark_shared_rom_block_entry_preproved_memory_tail_direct_safe_run_op_count(
-                    lane_selector,
-                    instruction_address,
-                    direct_safe_memory_plan_run_op_count,
-                );
             self.arm7tdmi_block_store.record_executable_effect_block_run(
                 instruction_address,
                 candidate.execution_mode(),

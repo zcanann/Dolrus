@@ -1,0 +1,28 @@
+Goal
+- Remove remaining shared ROM metadata clone-on-write mutation from the GBA block/prepared warmup path.
+
+Changes
+- Made shared ROM block metadata immutable after publication.
+  - Removed shared ROM lane preproof mutation methods.
+  - Removed Arm7tdmiSharedRomBlockMetadata COW-style preproof upgrade helpers.
+  - Removed shared preproof mutation calls from warm_arm7tdmi_rom_block_cache_for_execution_candidate_with_outcome.
+- Warmup/preproof marks are now local machine block-store state.
+  - Machines still share immutable decoded/prepared ROM block facts through the shared ROM cache.
+  - Machines no longer mutate shared ROM metadata to publish warmup-derived preproof counts.
+- Updated tests away from shared preproof mutation expectations.
+  - Shared metadata now asserts empty preproof state at publication.
+  - Existing second-machine warmup coverage still proves a second machine can explicitly warm from shared immutable block facts.
+
+Validation
+- cargo fmt
+- cargo test -p emulation-gba-machine shared_rom_metadata_publishes_without_preproof_mutation_hooks -- --nocapture
+- cargo test -p emulation-gba-machine shared_common_visible_rom_block_cache_reuses_conservative_block_metadata_across_machines -- --nocapture
+- cargo test -p emulation-gba-machine preproved_memory_tail_warmup_reports_entry_direct_safe_memory_run_count -- --nocapture
+- cargo test -p emulation-gba-machine rom_block_warmup_candidate_marks_existing_aliased_block_from_candidate_address -- --nocapture
+- cargo test --workspace
+- Verified `rg -n "Arc::make_mut" dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine -g "*.rs"` returns no matches.
+
+Next work
+- Measure whether prepared import functions are gone from per-frame profile after foreground import removal.
+- Start reducing runtime quiet-window and exact-boundary tax for prepared execution.
+- Keep shared analysis immutable; any machine-owned warmup/preproof state should live in machine-local prepared/block-store storage.
