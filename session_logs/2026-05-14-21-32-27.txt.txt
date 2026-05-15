@@ -1,0 +1,37 @@
+Session focus:
+- Continued the executable ARM/GBA effect-block uplift loop from the KEYCNT direct-memory checkpoint.
+- Removed the prepared direct-memory JOYCNT `store_target_unavailable:io` bucket by routing it through the machine-owned serial MMIO path.
+
+Changes:
+- Added a prepared direct-memory JOYCNT store path:
+  - recognizes halfword stores to IO offset 0x140.
+  - routes through the ARM7TDMI memory view so serial-controller ownership and mode-dependent JOYCNT behavior stay centralized.
+  - returns a runtime flush boundary after the prepared store.
+- Added a regression proving a prepared Thumb direct-memory halfword store to JOYCNT executes in JoyBus mode, updates the register, requests a runtime flush, and does not count as `StoreTargetUnavailable`.
+
+Mario & Luigi smoke, idle, 6s, performance counters:
+- Status: VisibleProgress
+- prepared_fallback_rate=0.38%
+- prepared_fallback_reasons=[runtime_guard=404,cycle_budget=229,pending_dma=78,unsupported_instruction=1]
+- prepared_fallback_classes=[direct_memory=301,register_payload=291,block_memory=119,table_init=1]
+- prepared_fallback_reason_classes=[runtime_guard:direct_memory=223,runtime_guard:register_payload=181,cycle_budget:block_memory=119,cycle_budget:register_payload=110,pending_dma:direct_memory=78,unsupported_instruction:table_init=1]
+- prepared_block_memory_runtime_guard_reasons=[none]
+- prepared_direct_memory_runtime_guard_reasons=[cycle_budget_before_progress=159,load_surface_runtime_eventful=36,load_surface_unavailable=22,store_target_unavailable=6]
+- prepared_direct_memory_store_target_unavailable_io_offsets=[0x0C4=5,0x0D0=1]
+
+Interpretation:
+- JOYCNT (0x140) disappeared from the prepared direct-memory store-target guard offsets.
+- The remaining direct-memory store-target IO guards are DMA-adjacent offsets 0x0C4 and 0x0D0.
+- Keep those DMA guards conservative unless the existing DMA safe-IO predicates can prove the prepared store will not hide pending or immediate DMA service.
+- `cycle_budget_before_progress` is now the largest direct-memory runtime guard bucket and likely points at span sizing/runtime-window economics rather than another missing IO store route.
+
+Verification:
+- cargo fmt
+- cargo test -p emulation-gba-machine prepared_direct_memory_entry_executes_thumb_joy_control_halfword_store_with_runtime_flush
+- cargo test -p emulation-gba-machine prepared_direct_memory_entry_executes_thumb_key_control_halfword_store_with_runtime_flush
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures
+- cargo test --workspace
+
+Next:
+- Investigate whether DMA count/control stores at 0x0C4 and 0x0D0 are genuinely blocked by pending service semantics or if a narrower safe prepared path exists.
+- If DMA remains correctly guarded, pivot to the dominant direct-memory `cycle_budget_before_progress` bucket and inspect prepared-span sizing/runtime-window selection.

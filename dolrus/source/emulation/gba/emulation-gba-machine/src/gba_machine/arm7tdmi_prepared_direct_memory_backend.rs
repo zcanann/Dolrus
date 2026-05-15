@@ -11,7 +11,7 @@ use emulation_arm_interpreter::{
 };
 use emulation_common_effect_graph_representations::{EffectGraphMemoryEffectLayout, EffectGraphPreparedExitContract};
 use emulation_gba_dma::GbaDmaChannelId;
-use emulation_gba_io::GBA_IO_REGISTER_KEYCNT_OFFSET;
+use emulation_gba_io::{GBA_IO_REGISTER_JOYCNT_OFFSET, GBA_IO_REGISTER_KEYCNT_OFFSET};
 use emulation_gba_memory::GbaMemoryMapDirectSafeLoadSurface;
 
 use super::GbaMachine;
@@ -40,6 +40,7 @@ use crate::gba_machine_arm7tdmi_performance_counters::{
 
 const THUMB_LITERAL_LOAD_BASE_ADDRESS_MASK: u32 = 0xFFFF_FFFC;
 const GBA_IO_START_ADDRESS: u32 = 0x0400_0000;
+const GBA_IO_REGISTER_JOYCNT_ADDRESS: u32 = GBA_IO_START_ADDRESS + GBA_IO_REGISTER_JOYCNT_OFFSET as u32;
 const GBA_IO_REGISTER_KEYCNT_ADDRESS: u32 = GBA_IO_START_ADDRESS + GBA_IO_REGISTER_KEYCNT_OFFSET as u32;
 
 struct PreparedDirectMemoryStoreExecution {
@@ -176,6 +177,13 @@ fn prepared_direct_memory_key_control_store_can_execute(
     access_width: Arm7tdmiMemoryAccessWidth,
 ) -> bool {
     access_width == Arm7tdmiMemoryAccessWidth::Halfword && data_address == GBA_IO_REGISTER_KEYCNT_ADDRESS
+}
+
+fn prepared_direct_memory_joy_control_store_can_execute(
+    data_address: u32,
+    access_width: Arm7tdmiMemoryAccessWidth,
+) -> bool {
+    access_width == Arm7tdmiMemoryAccessWidth::Halfword && data_address == GBA_IO_REGISTER_JOYCNT_ADDRESS
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -627,6 +635,14 @@ impl GbaMachine {
 
         if prepared_direct_memory_key_control_store_can_execute(data_address, access_width) {
             self.write_key_control(store_value as u16)?;
+            return Ok(Some(PreparedDirectMemoryStoreExecution::runtime_boundary_without_replay(true, false)));
+        }
+
+        if prepared_direct_memory_joy_control_store_can_execute(data_address, access_width) {
+            let mut execution_context = self.begin_arm7tdmi_execution_context();
+            execution_context
+                .memory_view
+                .store(data_address, access_width, store_value)?;
             return Ok(Some(PreparedDirectMemoryStoreExecution::runtime_boundary_without_replay(true, false)));
         }
 
