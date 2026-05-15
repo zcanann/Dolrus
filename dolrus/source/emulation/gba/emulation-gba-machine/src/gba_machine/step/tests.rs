@@ -3691,6 +3691,75 @@ fn prepared_block_memory_entry_accepts_hot_thumb_push_shape() {
 }
 
 #[test]
+fn prepared_block_memory_entry_aligns_misaligned_thumb_push_transfer_address() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const STACK_END_ADDRESS: u32 = 0x0200_200A;
+    const ALIGNED_TRANSFER_ADDRESS: u32 = 0x0200_2000;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0xB510u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
+            1,
+            EffectGraphMemoryEffectLayout::block_memory_with_kind_and_addressing(
+                EffectGraphMemoryEffectKind::BlockWrite,
+                ARM_STACK_POINTER_REGISTER_INDEX as u8,
+                (1u16 << 4) | (1u16 << ARM_LINK_REGISTER_INDEX),
+                4 | (u64::from(ARM_LINK_REGISTER_INDEX as u8) << 4),
+                4,
+                2,
+                false,
+                true,
+                true,
+            ),
+        ),
+    ]);
+    machine.set_execution_diagnostics_enabled(false);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(4, 0x1122_3344)?;
+            register_file.write_register(ARM_LINK_REGISTER_INDEX, 0x5566_7788)?;
+            register_file.write_register(ARM_STACK_POINTER_REGISTER_INDEX, STACK_END_ADDRESS)
+        })
+        .unwrap();
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let prepared_run_step = machine
+        .execute_prepared_static_block_memory_effect_block_entry_run(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            64,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
+            1,
+            ENTRY_ADDRESS + 6,
+        )
+        .unwrap()
+        .expect("expected prepared misaligned push to execute");
+
+    assert_eq!(prepared_run_step.executed_instruction_count(), 1);
+    assert_eq!(read_word(&machine, ALIGNED_TRANSFER_ADDRESS), 0x1122_3344);
+    assert_eq!(read_word(&machine, ALIGNED_TRANSFER_ADDRESS + 4), 0x5566_7788);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
+            .unwrap(),
+        STACK_END_ADDRESS - 8
+    );
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_payload_block_transfer_count(), 1);
+    assert_eq!(counters.prepared_effect_block_payload_block_transfer_byte_count(), 8);
+    assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
+}
+
+#[test]
 fn prepared_block_memory_entry_accepts_hot_thumb_load_multiple_layout_shape() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     const LOAD_ADDRESS: u32 = 0x0200_2000;
@@ -3876,6 +3945,81 @@ fn prepared_block_memory_entry_accepts_hot_thumb_pop_program_counter_layout_shap
             .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
             .unwrap(),
         LOAD_ADDRESS + 8
+    );
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        TARGET_ADDRESS + 4
+    );
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_payload_block_transfer_count(), 1);
+    assert_eq!(counters.prepared_effect_block_payload_block_transfer_byte_count(), 8);
+    assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
+}
+
+#[test]
+fn prepared_block_memory_entry_aligns_misaligned_thumb_pop_program_counter_transfer_address() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const STACK_ADDRESS: u32 = 0x0200_2002;
+    const ALIGNED_TRANSFER_ADDRESS: u32 = 0x0200_2000;
+    const TARGET_ADDRESS: u32 = 0x0800_0020;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0xBD01u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    rom_bytes[0x20..0x22].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
+            1,
+            EffectGraphMemoryEffectLayout::block_memory_with_kind_and_addressing(
+                EffectGraphMemoryEffectKind::BlockRead,
+                ARM_STACK_POINTER_REGISTER_INDEX as u8,
+                (1u16 << 0) | (1u16 << ARM_PROGRAM_COUNTER_REGISTER_INDEX),
+                u64::from(ARM_PROGRAM_COUNTER_REGISTER_INDEX as u8) << 4,
+                4,
+                2,
+                true,
+                false,
+                true,
+            ),
+        ),
+    ]);
+    machine.set_execution_diagnostics_enabled(false);
+    write_word(&mut machine, ALIGNED_TRANSFER_ADDRESS, 0x1122_3344);
+    write_word(&mut machine, ALIGNED_TRANSFER_ADDRESS + 4, TARGET_ADDRESS | 1);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| register_file.write_register(ARM_STACK_POINTER_REGISTER_INDEX, STACK_ADDRESS))
+        .unwrap();
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let prepared_run_step = machine
+        .execute_prepared_static_block_memory_effect_block_entry_run(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            128,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
+            1,
+            ENTRY_ADDRESS + 6,
+        )
+        .unwrap()
+        .expect("expected prepared misaligned pop-PC to execute");
+
+    assert_eq!(prepared_run_step.executed_instruction_count(), 1);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 0x1122_3344);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
+            .unwrap(),
+        STACK_ADDRESS + 8
     );
     assert_eq!(
         machine
@@ -5205,6 +5349,60 @@ fn prepared_source_lazily_imports_thumb_pop_program_counter_entry() {
     let counters = machine.arm7tdmi_performance_counters();
     assert_eq!(counters.prepared_effect_block_payload_block_transfer_count(), 1);
     assert_eq!(counters.prepared_effect_block_payload_block_transfer_byte_count(), 4);
+    assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
+}
+
+#[test]
+fn prepared_source_lazily_imports_thumb_push_entry() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const TAIL_ADDRESS: u32 = ENTRY_ADDRESS + 2;
+    const STACK_END_ADDRESS: u32 = 0x0200_200A;
+    const ALIGNED_TRANSFER_ADDRESS: u32 = 0x0200_2000;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0x1C00u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0xB510u16.to_le_bytes());
+    rom_bytes[4..6].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, TAIL_ADDRESS);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(4, 0x1122_3344)?;
+            register_file.write_register(ARM_LINK_REGISTER_INDEX, 0x5566_7788)?;
+            register_file.write_register(ARM_STACK_POINTER_REGISTER_INDEX, STACK_END_ADDRESS)
+        })
+        .unwrap();
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry {
+        instruction_address,
+        memory_entry_kind,
+        remaining_op_count,
+        ..
+    } = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap()
+    else {
+        panic!("expected lazy PUSH prepared import to be selected");
+    };
+    assert_eq!(instruction_address, TAIL_ADDRESS);
+    assert_eq!(memory_entry_kind, GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory);
+    assert_eq!(remaining_op_count, 1);
+
+    machine.step(64).unwrap();
+
+    assert_eq!(read_word(&machine, ALIGNED_TRANSFER_ADDRESS), 0x1122_3344);
+    assert_eq!(read_word(&machine, ALIGNED_TRANSFER_ADDRESS + 4), 0x5566_7788);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_STACK_POINTER_REGISTER_INDEX)
+            .unwrap(),
+        STACK_END_ADDRESS - 8
+    );
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_payload_block_transfer_count(), 1);
+    assert_eq!(counters.prepared_effect_block_payload_block_transfer_byte_count(), 8);
     assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
 }
 

@@ -498,14 +498,12 @@ impl GbaMachine {
         ) else {
             return Ok(None);
         };
-        if start_address != Arm7tdmiMemoryAccessWidth::Word.aligned_address(start_address) {
-            return Ok(None);
-        }
+        let aligned_start_address = Arm7tdmiMemoryAccessWidth::Word.aligned_address(start_address);
 
         let mut load_proofs = empty_direct_safe_arm_block_transfer_load_proofs();
         if memory_effect_layout.is_read_effect() {
             for transfer_index in 0..transfer_word_count {
-                let Some(transfer_address) = checked_block_transfer_word_address(start_address, transfer_index) else {
+                let Some(transfer_address) = checked_block_transfer_word_address(aligned_start_address, transfer_index) else {
                     return Ok(None);
                 };
                 let Some(load_proof) = self.prove_direct_safe_load_region(transfer_address, Arm7tdmiMemoryAccessWidth::Word)? else {
@@ -515,7 +513,7 @@ impl GbaMachine {
             }
         } else {
             for transfer_index in 0..transfer_word_count {
-                let Some(transfer_address) = checked_block_transfer_word_address(start_address, transfer_index) else {
+                let Some(transfer_address) = checked_block_transfer_word_address(aligned_start_address, transfer_index) else {
                     return Ok(None);
                 };
                 if self
@@ -548,7 +546,7 @@ impl GbaMachine {
                 run_contract.instruction_address(),
                 instruction_fetch_timing_plan,
                 instruction_fetch_timing_plan.access_width(),
-                start_address,
+                aligned_start_address,
                 transfer_word_count,
                 self.arm7tdmi_game_pak_prefetch_state,
                 self.arm7tdmi_timing_surface,
@@ -559,7 +557,7 @@ impl GbaMachine {
                 run_contract.instruction_address(),
                 instruction_fetch_timing_plan,
                 instruction_fetch_timing_plan.access_width(),
-                start_address,
+                aligned_start_address,
                 transfer_word_count,
                 self.arm7tdmi_game_pak_prefetch_state,
                 self.arm7tdmi_timing_surface,
@@ -588,7 +586,7 @@ impl GbaMachine {
             }
         } else {
             for transfer_index in 0..transfer_word_count {
-                let transfer_address = checked_block_transfer_word_address(start_address, transfer_index)
+                let transfer_address = checked_block_transfer_word_address(aligned_start_address, transfer_index)
                     .ok_or_else(|| DolrusError::new("gba machine prepared ARM block-transfer address overflowed during execution"))?;
                 let store_surface = self
                     .memory_map
@@ -692,9 +690,6 @@ impl GbaMachine {
         let base_address = self
             .arm7tdmi_register_file
             .read_register(usize::from(destination_base_register_index))?;
-        if base_address != Arm7tdmiMemoryAccessWidth::Word.aligned_address(base_address) {
-            return Ok(None);
-        }
         let transfer_byte_count = u32::try_from(memory_effect_layout.transfer_byte_count())
             .map_err(|_| DolrusError::new("gba machine prepared Thumb load-multiple transfer byte count exceeded u32"))?;
         let Some(start_address) = direct_safe_arm_block_transfer_start_address(
@@ -705,13 +700,11 @@ impl GbaMachine {
         ) else {
             return Ok(None);
         };
-        if start_address != Arm7tdmiMemoryAccessWidth::Word.aligned_address(start_address) {
-            return Ok(None);
-        }
+        let aligned_start_address = Arm7tdmiMemoryAccessWidth::Word.aligned_address(start_address);
 
         let mut load_proofs = empty_direct_safe_arm_block_transfer_load_proofs();
         for transfer_index in 0..transfer_word_count {
-            let Some(transfer_address) = checked_thumb_block_transfer_word_address(start_address, transfer_index) else {
+            let Some(transfer_address) = checked_thumb_block_transfer_word_address(aligned_start_address, transfer_index) else {
                 return Ok(None);
             };
             let Some(load_proof) = self.prove_direct_safe_load_region(transfer_address, Arm7tdmiMemoryAccessWidth::Word)? else {
@@ -747,7 +740,7 @@ impl GbaMachine {
             cycle_counter.record_current_instruction_fetch_with_current_timing_surface()?;
             cycle_counter.buffer_block_transfer_prefetch_overlap();
             for transfer_index in 0..transfer_word_count {
-                let transfer_address = checked_thumb_block_transfer_word_address(start_address, transfer_index)
+                let transfer_address = checked_thumb_block_transfer_word_address(aligned_start_address, transfer_index)
                     .ok_or_else(|| DolrusError::new("gba machine prepared Thumb load-multiple transfer address overflowed during timing"))?;
                 cycle_counter.record_data_load_with_current_timing_surface(transfer_address, Arm7tdmiMemoryAccessWidth::Word)?;
             }
@@ -766,7 +759,7 @@ impl GbaMachine {
                 run_contract.instruction_address(),
                 instruction_fetch_timing_plan,
                 instruction_fetch_timing_plan.access_width(),
-                start_address,
+                aligned_start_address,
                 transfer_word_count,
                 self.arm7tdmi_game_pak_prefetch_state,
                 self.arm7tdmi_timing_surface,
@@ -892,9 +885,6 @@ impl GbaMachine {
         let base_address = self
             .arm7tdmi_register_file
             .read_register(usize::from(destination_base_register_index))?;
-        if base_address != Arm7tdmiMemoryAccessWidth::Word.aligned_address(base_address) {
-            return Ok(None);
-        }
         let transfer_byte_count = u32::try_from(memory_effect_layout.transfer_byte_count())
             .map_err(|_| DolrusError::new("gba machine prepared Thumb store-multiple transfer byte count exceeded u32"))?;
         let Some(start_address) = direct_safe_arm_block_transfer_start_address(
@@ -905,12 +895,10 @@ impl GbaMachine {
         ) else {
             return Ok(None);
         };
-        if start_address != Arm7tdmiMemoryAccessWidth::Word.aligned_address(start_address) {
-            return Ok(None);
-        }
+        let aligned_start_address = Arm7tdmiMemoryAccessWidth::Word.aligned_address(start_address);
 
         for transfer_index in 0..transfer_word_count {
-            let Some(transfer_address) = checked_thumb_block_transfer_word_address(start_address, transfer_index) else {
+            let Some(transfer_address) = checked_thumb_block_transfer_word_address(aligned_start_address, transfer_index) else {
                 return Ok(None);
             };
             if self
@@ -941,7 +929,7 @@ impl GbaMachine {
             run_contract.instruction_address(),
             instruction_fetch_timing_plan,
             instruction_fetch_timing_plan.access_width(),
-            start_address,
+            aligned_start_address,
             transfer_word_count,
             self.arm7tdmi_game_pak_prefetch_state,
             self.arm7tdmi_timing_surface,
@@ -957,7 +945,7 @@ impl GbaMachine {
         }
 
         for transfer_index in 0..transfer_word_count {
-            let transfer_address = checked_thumb_block_transfer_word_address(start_address, transfer_index)
+            let transfer_address = checked_thumb_block_transfer_word_address(aligned_start_address, transfer_index)
                 .ok_or_else(|| DolrusError::new("gba machine prepared Thumb store-multiple transfer address overflowed during execution"))?;
             let store_surface = self
                 .memory_map

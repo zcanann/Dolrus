@@ -156,7 +156,7 @@ fn prepared_static_instruction_execution_source_for_address_and_mode(
         ))
         .ok()
         .flatten()
-        && machine.import_static_prepared_thumb_pop_pc_entry_for_decoded_instruction(instruction_address, execution_mode, decoded_instruction)
+        && machine.import_static_prepared_thumb_block_transfer_entry_for_decoded_instruction(instruction_address, execution_mode, decoded_instruction)
     {
         return prepared_static_instruction_execution_source_for_address_and_mode(machine, instruction_address, execution_mode, record_lookup, false);
     }

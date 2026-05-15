@@ -7,7 +7,7 @@ use emulation_arm_arm7tdmi::{
     decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode, decode_arm7tdmi_arm_single_data_transfer_opcode,
     decode_arm7tdmi_thumb_block_data_transfer_opcode, decode_arm7tdmi_thumb_load_store_opcode,
 };
-use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode};
+use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode};
 use emulation_arm_interpreter::{
     ArmDataProcessingImmediateEffect, ArmDataProcessingRegisterEffect, ArmMultiplyEffect, ArmProgramStatusTransferEffect, ArmShiftAmount,
     ArmShiftedRegisterOperandSpec, ThumbAddressOperationEffect, ThumbDataProcessingEffect, ThumbHighRegisterEffectOperation, ThumbRegisterOperationEffect,
@@ -3736,13 +3736,13 @@ impl GbaMachine {
                 direct_memory_entry_imports.push(entry_import);
             }
             direct_memory_entry_imports.extend(self.static_prepared_direct_memory_entry_imports_from_cached_block_direct_memory_runs(block_handle));
-            direct_memory_entry_imports.extend(self.static_prepared_thumb_pop_pc_entry_imports_from_cached_block(block_handle));
+            direct_memory_entry_imports.extend(self.static_prepared_thumb_block_transfer_entry_imports_from_cached_block(block_handle));
             let register_entry_imports = self.static_prepared_register_entry_imports_from_cached_block_prepared_register_runs(block_handle);
             self.import_static_arm7tdmi_prepared_entries(&register_entry_imports, &direct_memory_entry_imports);
             direct_safe_memory_plan_run_op_count
         } else {
             let register_entry_imports = self.static_prepared_register_entry_imports_from_cached_block_prepared_register_runs(block_handle);
-            let block_memory_entry_imports = self.static_prepared_thumb_pop_pc_entry_imports_from_cached_block(block_handle);
+            let block_memory_entry_imports = self.static_prepared_thumb_block_transfer_entry_imports_from_cached_block(block_handle);
             self.import_static_arm7tdmi_prepared_entries(&register_entry_imports, &block_memory_entry_imports);
             self.arm7tdmi_block_store
                 .cached_block_direct_safe_memory_plan_run_op_count(block_handle, instruction_address)
@@ -3757,7 +3757,7 @@ impl GbaMachine {
         let register_entry_imports = self.static_prepared_register_entry_imports_from_cached_block_prepared_register_runs(block_handle);
         let direct_memory_entry_imports = self.static_prepared_direct_memory_entry_imports_from_cached_block_direct_memory_runs(block_handle);
         let mut block_memory_entry_imports = direct_memory_entry_imports;
-        block_memory_entry_imports.extend(self.static_prepared_thumb_pop_pc_entry_imports_from_cached_block(block_handle));
+        block_memory_entry_imports.extend(self.static_prepared_thumb_block_transfer_entry_imports_from_cached_block(block_handle));
         self.import_static_arm7tdmi_prepared_entries(&register_entry_imports, &block_memory_entry_imports);
     }
 
@@ -3924,7 +3924,7 @@ impl GbaMachine {
         ))
     }
 
-    fn static_prepared_thumb_pop_pc_entry_imports_from_cached_block(
+    fn static_prepared_thumb_block_transfer_entry_imports_from_cached_block(
         &mut self,
         block_handle: ArenaHandle,
     ) -> Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport> {
@@ -3953,7 +3953,7 @@ impl GbaMachine {
             let Some(block_op) = self.arm7tdmi_block_store.ops.block_op(block_op_index) else {
                 return Vec::new();
             };
-            let Some(entry_import) = self.static_prepared_thumb_pop_pc_entry_import_from_block_op(block_op) else {
+            let Some(entry_import) = self.static_prepared_thumb_block_transfer_entry_import_from_block_op(block_op) else {
                 continue;
             };
             entry_imports.push(entry_import);
@@ -3962,23 +3962,11 @@ impl GbaMachine {
         entry_imports
     }
 
-    fn static_prepared_thumb_pop_pc_entry_import_from_block_op(
+    fn static_prepared_thumb_block_transfer_entry_import_from_block_op(
         &mut self,
         block_op: DecodedBlockOp,
     ) -> Option<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport> {
         if block_op.handler_kind != DecodedHandlerKind::ThumbBlockDataTransfer {
-            return None;
-        }
-        let Some(Arm7tdmiThumbBlockDataTransferOpcode::Load {
-            base_register_index: ARM_STACK_POINTER_REGISTER_INDEX,
-            register_list,
-            increment_address: true,
-            pre_index: false,
-        }) = decode_arm7tdmi_thumb_block_data_transfer_opcode(block_op.raw_opcode_bits as u16)
-        else {
-            return None;
-        };
-        if register_list & (1u16 << ARM_PROGRAM_COUNTER_REGISTER_INDEX) == 0 {
             return None;
         }
         if self
@@ -3989,26 +3977,51 @@ impl GbaMachine {
             return None;
         }
 
+        let opcode = decode_arm7tdmi_thumb_block_data_transfer_opcode(block_op.raw_opcode_bits as u16)?;
+        let (effect_kind, base_register_index, register_list, increment_address, pre_index) = match opcode {
+            Arm7tdmiThumbBlockDataTransferOpcode::Load {
+                base_register_index,
+                register_list,
+                increment_address: true,
+                pre_index: false,
+            } if thumb_load_block_transfer_can_import_as_prepared(base_register_index, register_list) => {
+                (EffectGraphMemoryEffectKind::BlockRead, base_register_index as u8, register_list, true, false)
+            }
+            Arm7tdmiThumbBlockDataTransferOpcode::Store {
+                base_register_index,
+                register_list,
+                increment_address,
+                pre_index,
+            } if thumb_store_block_transfer_can_import_as_prepared(base_register_index, register_list, increment_address, pre_index) => (
+                EffectGraphMemoryEffectKind::BlockWrite,
+                base_register_index as u8,
+                register_list,
+                increment_address,
+                pre_index,
+            ),
+            _ => return None,
+        };
+
         Some(GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout(
             block_op.instruction_address,
             ArmExecutionMode::Thumb,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
             1,
             EffectGraphMemoryEffectLayout::block_memory_with_kind_and_addressing(
-                EffectGraphMemoryEffectKind::BlockRead,
-                ARM_STACK_POINTER_REGISTER_INDEX as u8,
+                effect_kind,
+                base_register_index,
                 register_list,
                 ordered_thumb_block_transfer_register_slots(register_list),
                 4,
                 register_list.count_ones(),
-                true,
-                false,
+                increment_address,
+                pre_index,
                 true,
             ),
         ))
     }
 
-    pub(super) fn import_static_prepared_thumb_pop_pc_entry_for_decoded_instruction(
+    pub(super) fn import_static_prepared_thumb_block_transfer_entry_for_decoded_instruction(
         &mut self,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
@@ -4018,7 +4031,7 @@ impl GbaMachine {
             return false;
         }
         let block_op = DecodedBlockOp::from_decoded_instruction(instruction_address, decoded_instruction);
-        let Some(entry_import) = self.static_prepared_thumb_pop_pc_entry_import_from_block_op(block_op) else {
+        let Some(entry_import) = self.static_prepared_thumb_block_transfer_entry_import_from_block_op(block_op) else {
             return false;
         };
         self.import_static_arm7tdmi_prepared_block_memory_entries(&[entry_import]);
@@ -4877,6 +4890,38 @@ fn thumb_block_data_transfer_can_attempt_direct_safe_memory_plan(raw_opcode_bits
         }) => register_list != 0,
         _ => false,
     }
+}
+
+fn thumb_load_block_transfer_can_import_as_prepared(
+    base_register_index: usize,
+    register_list: u16,
+) -> bool {
+    const LOW_REGISTER_MASK: u16 = 0x00FF;
+    const POP_REGISTER_MASK: u16 = LOW_REGISTER_MASK | (1u16 << ARM_PROGRAM_COUNTER_REGISTER_INDEX);
+    if register_list == 0 {
+        return false;
+    }
+    if base_register_index == ARM_STACK_POINTER_REGISTER_INDEX {
+        return register_list & !POP_REGISTER_MASK == 0;
+    }
+    base_register_index <= 7 && register_list & !LOW_REGISTER_MASK == 0 && register_list & (1u16 << base_register_index) == 0
+}
+
+fn thumb_store_block_transfer_can_import_as_prepared(
+    base_register_index: usize,
+    register_list: u16,
+    increment_address: bool,
+    pre_index: bool,
+) -> bool {
+    const LOW_REGISTER_MASK: u16 = 0x00FF;
+    const PUSH_REGISTER_MASK: u16 = LOW_REGISTER_MASK | (1u16 << ARM_LINK_REGISTER_INDEX);
+    if register_list == 0 {
+        return false;
+    }
+    if base_register_index == ARM_STACK_POINTER_REGISTER_INDEX {
+        return !increment_address && pre_index && register_list & !PUSH_REGISTER_MASK == 0;
+    }
+    base_register_index <= 7 && increment_address && !pre_index && register_list & !LOW_REGISTER_MASK == 0 && register_list & (1u16 << base_register_index) == 0
 }
 
 fn ordered_thumb_block_transfer_register_slots(register_list: u16) -> u64 {

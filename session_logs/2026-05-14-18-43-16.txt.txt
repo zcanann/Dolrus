@@ -1,0 +1,39 @@
+Session focus:
+- Continued the ARM/Thumb raising work toward executable effect blocks.
+- Investigated the failed broad Thumb block-transfer import from the previous checkpoint.
+- Fixed prepared block-transfer execution so aligned bus addresses and misaligned writeback semantics match the interpreter instead of rejecting hot stack shapes.
+
+Changes:
+- Prepared ARM/Thumb block-transfer backends now align the transfer start address used for proof, timing, load, and store surfaces while preserving writeback from the original base address.
+- Generalized lazy prepared import from only Thumb POP-PC to supported Thumb block-transfer shapes:
+  - POP/POP-PC through SP.
+  - PUSH through SP.
+  - LDM/STM low-register forms when the base register is not in the register list.
+- Startup effect-graph imports now build Thumb block-transfer prepared entries from the opcode-derived shape instead of the generic block-memory candidate layout.
+- Removed the redundant POP-PC-only startup collector; the general Thumb block-transfer collector covers it.
+- Stopped importing unsupported Thumb STM base-in-list shapes that the prepared backend intentionally declines.
+
+Tests added/updated:
+- Prepared misaligned Thumb PUSH transfer address test.
+- Prepared misaligned Thumb POP-PC transfer address test.
+- Lazy prepared Thumb PUSH import test.
+- Startup Thumb block-memory import test now uses a backend-supported STM shape instead of base-in-list.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_aligns_misaligned_thumb -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_source_lazily_imports_thumb -- --nocapture`
+- `cargo test -p runtime-gba-session startup_analysis_imports -- --nocapture`
+- `cargo test --workspace`
+- Mario & Luigi idle smoke:
+  - Command: `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures`
+  - Result: VisibleProgress.
+  - Warm run: frames=115, unique=25, first_nonblank_ms=3932.
+  - Prepared payload: 176218 bytes / 16297 runs; block payload: 176116 bytes / 16246 runs.
+  - Prepared fallback rate: 0.61%.
+  - Hot `thumb:081DA72E` PUSH fallback from the previous broad-import experiment is gone.
+  - `arm7tdmi_no_proof_tbdt_pcs=[none]`.
+
+Notes / next work:
+- Remaining prepared fallbacks are no longer dominated by the stale hot PUSH case; current hot fallback PCs are smaller and should be inspected separately.
+- Startup still identifies larger straight-line block-memory candidate spans. We now import executable per-op Thumb block transfers from opcode shape; a future step can decide whether to build true multi-op executable block-transfer spans instead of only single-op entries.
