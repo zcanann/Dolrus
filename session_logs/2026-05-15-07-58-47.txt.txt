@@ -1,0 +1,34 @@
+Goal
+- Continue reducing prepared execution staging overhead with the long-term target hot path: prepared lookup, execute, or fallback.
+
+Context read
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-15-07-52-46.txt.txt
+- session_logs/2026-05-15-07-49-41.txt.txt
+- docs/architecture/plans/gba-performance-next-architecture-wins.md
+
+Changes
+- Replaced cached-block warmup import list builders with direct streaming import helpers.
+  - Warmup now reserves static prepared run capacity from cached block op count.
+  - Direct-memory warmup candidates import prepared block-memory entries directly.
+  - Cached direct-memory runs import directly while walking cached block ops.
+  - Cached Thumb block-transfer runs import directly while walking cached block ops.
+  - Cached register-only runs import directly while walking cached block ops.
+- Added single-entry import helpers for prepared register and block-memory entries.
+  - Public batch APIs still exist for startup/refinement publication.
+  - Shared payload filtering now lives in one block-memory payload helper used by both batch and direct import.
+- Removed the warmup path's temporary Vec staging for cached-block register/direct-memory/block-transfer imports.
+
+Validation
+- cargo fmt
+- cargo test -p emulation-gba-machine rom_block_warmup_candidate_marks_existing_aliased_block_from_candidate_address -- --nocapture
+- cargo test -p emulation-gba-machine preproved_memory_tail_warmup_reports_entry_direct_safe_memory_run_count -- --nocapture
+- cargo test -p emulation-gba-machine active_tail_effect_block_runs_carry_static_bulk_memory_plan_or_noop -- --nocapture
+- cargo test -p emulation-gba-machine step_uses_prepared_direct_memory_imported_from_direct_safe_warmup -- --nocapture
+- cargo test --workspace
+
+Next work
+- Inspect whether shared ROM metadata Arc::make_mut is performance-relevant or only publication-side.
+- Continue consolidating prepared staging storage so import batches pre-reserve payload/page/arena storage from generation facts rather than growing piecemeal.
+- Reduce runtime boundary/quiet-window tax now that foreground prepared imports are removed.
