@@ -1,0 +1,25 @@
+Session: 2026-05-15 09:45:28
+
+Goal
+- Reduce allocator traffic during prepared effect block import, especially arena growth from prepared payload insertion.
+
+Changes
+- Added `GbaMachineArm7tdmiExecutableEffectBlockTable::reserve_static_prepared_payload_capacity`.
+- Pre-sizes prepared register payload keys/handles/arena, direct-memory payload keys/handles/arena, and memory payload keys/handles/arena.
+- Called the reserve from prepared register, block-memory, combined entry, and payload import paths using conservative upper bounds.
+- This keeps ZII arena handles intact while making expected capacity explicit before recording starts.
+
+Verification
+- `cargo test -p emulation-gba-machine executable_effect_block_table_reserves_key_handle_and_execution_block_storage_together` passed.
+- `cargo test --workspace` passed.
+- Release smoke:
+  - `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures`
+  - Result: `VisibleProgress`, frames=145, prepared_instr_share=62.58%, old_path_instr/frame=5281.77, runtime_quiet_queries/frame=2050.96.
+
+Notes
+- Frame progress improved in this run, but the per-frame instruction mix varied because more frames elapsed. This needs comparison against a fixed instruction/cycle benchmark before interpreting as a direct speedup.
+
+Next Work
+- Add/consult allocation counters for prepared import to verify arena growth is gone.
+- Consider page-vector pre-sizing from address ranges rather than only arena/key reserves.
+- Investigate prepared backend register-file cloning once import allocation is quieter.

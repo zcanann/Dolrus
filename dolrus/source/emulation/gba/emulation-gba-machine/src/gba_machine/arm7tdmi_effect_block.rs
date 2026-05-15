@@ -1229,6 +1229,60 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         );
     }
 
+    pub(super) fn reserve_static_prepared_payload_capacity(
+        &mut self,
+        additional_register_payload_count: usize,
+        additional_direct_memory_payload_count: usize,
+        additional_memory_payload_count: usize,
+    ) {
+        let static_prepared = self.static_prepared_mut();
+        static_prepared
+            .prepared_register_payload_keys
+            .reserve(additional_register_payload_count);
+        static_prepared
+            .prepared_register_payload_handles
+            .reserve(additional_register_payload_count);
+        static_prepared
+            .prepared_register_payload_arena
+            .ensure_min_capacity(
+                static_prepared
+                    .prepared_register_payload_handles
+                    .len()
+                    .saturating_add(additional_register_payload_count)
+                    .saturating_add(1),
+            );
+        static_prepared
+            .prepared_direct_memory_payload_keys
+            .reserve(additional_direct_memory_payload_count);
+        static_prepared
+            .prepared_direct_memory_payload_handles
+            .reserve(additional_direct_memory_payload_count);
+        static_prepared
+            .prepared_direct_memory_payload_arena
+            .ensure_min_capacity(
+                static_prepared
+                    .prepared_direct_memory_payload_handles
+                    .len()
+                    .saturating_add(additional_direct_memory_payload_count)
+                    .saturating_add(1),
+            );
+        static_prepared
+            .prepared_memory_payload_keys
+            .reserve(additional_memory_payload_count);
+        static_prepared
+            .prepared_memory_payload_handles
+            .reserve(additional_memory_payload_count);
+        static_prepared
+            .prepared_memory_payload_arena
+            .ensure_min_capacity(
+                static_prepared
+                    .prepared_memory_payload_handles
+                    .len()
+                    .saturating_add(additional_memory_payload_count)
+                    .saturating_add(1),
+            );
+    }
+
     pub(super) fn record_static_run(
         &mut self,
         instruction_address: u32,
