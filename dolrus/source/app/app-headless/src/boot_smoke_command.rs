@@ -4,14 +4,15 @@ use emulation_common_effect_graph_representations::{EffectGraphExecutableSpanLow
 use emulation_gba_input::GbaKey;
 use emulation_gba_machine::{
     GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_IO_HALFWORD_ADDRESS_COUNT, GBA_MACHINE_ARM7TDMI_PREPARED_BLOCK_MEMORY_RUNTIME_GUARD_REASON_LABELS,
-    GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ENTRY_CLASS_LABELS, GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_LABELS,
-    GbaMachineArm7tdmiBlockFallbackReason, GbaMachineArm7tdmiBulkMemoryPlanGuardFailReason, GbaMachineArm7tdmiDirectSafeMemoryPlanMissAccessWidth,
-    GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason, GbaMachineArm7tdmiDirectSafeMemoryPlanMissStoreFenceClass, GbaMachineArm7tdmiDirectSafeSpanRunStopReason,
-    GbaMachineArm7tdmiPerformanceHandlerKind, GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionRejectReason,
-    GbaMachineArm7tdmiRejectedProofRuntimeFlushReason, GbaMachineArm7tdmiRejectedProofRuntimeFlushSource, GbaMachineArm7tdmiRuntimeBoundaryLiveReconcileSource,
-    GbaMachineArm7tdmiThumbBlockDataTransferShape, GbaMachineArm7tdmiThumbLoadStoreDmaAlignmentBucket, GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket,
-    GbaMachineArm7tdmiThumbLoadStoreDmaPendingBucket, GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket, GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket,
-    GbaMachineArm7tdmiThumbLoadStoreShape, GbaMachineStepCollection,
+    GBA_MACHINE_ARM7TDMI_PREPARED_DIRECT_MEMORY_RUNTIME_GUARD_REASON_LABELS, GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ENTRY_CLASS_LABELS,
+    GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_LABELS, GbaMachineArm7tdmiBlockFallbackReason, GbaMachineArm7tdmiBulkMemoryPlanGuardFailReason,
+    GbaMachineArm7tdmiDirectSafeMemoryPlanMissAccessWidth, GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason,
+    GbaMachineArm7tdmiDirectSafeMemoryPlanMissStoreFenceClass, GbaMachineArm7tdmiDirectSafeSpanRunStopReason, GbaMachineArm7tdmiPerformanceHandlerKind,
+    GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionRejectReason, GbaMachineArm7tdmiRejectedProofRuntimeFlushReason,
+    GbaMachineArm7tdmiRejectedProofRuntimeFlushSource, GbaMachineArm7tdmiRuntimeBoundaryLiveReconcileSource, GbaMachineArm7tdmiThumbBlockDataTransferShape,
+    GbaMachineArm7tdmiThumbLoadStoreDmaAlignmentBucket, GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket, GbaMachineArm7tdmiThumbLoadStoreDmaPendingBucket,
+    GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket, GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket, GbaMachineArm7tdmiThumbLoadStoreShape,
+    GbaMachineStepCollection,
 };
 use runtime_gba_session::{
     RuntimeGbaEffectGraphBuildPhaseStats, RuntimeGbaEffectGraphRefinementProjection, RuntimeGbaEffectGraphStartupSummarySample,
@@ -351,6 +352,10 @@ pub struct BootSmokeRuntimeDiagnostics {
     arm7tdmi_prepared_block_memory_runtime_guard_reason_counts: Vec<BootSmokeNamedCounter>,
     arm7tdmi_prepared_block_memory_runtime_guard_reason_pc_counts: Vec<BootSmokeNamedCounter>,
     arm7tdmi_prepared_block_memory_runtime_guard_reason_region_counts: Vec<BootSmokeNamedCounter>,
+    arm7tdmi_prepared_direct_memory_runtime_guard_reason_counts: Vec<BootSmokeNamedCounter>,
+    arm7tdmi_prepared_direct_memory_runtime_guard_reason_pc_counts: Vec<BootSmokeNamedCounter>,
+    arm7tdmi_prepared_direct_memory_runtime_guard_reason_region_counts: Vec<BootSmokeNamedCounter>,
+    arm7tdmi_prepared_direct_memory_store_target_unavailable_io_halfword_address_counts: Vec<BootSmokeNamedCounter>,
     arm7tdmi_generic_cached_dispatch_instruction_count: u64,
     arm7tdmi_active_block_tail_generic_instruction_count: u64,
     arm7tdmi_runtime_safe_active_block_tail_generic_instruction_count: u64,
@@ -957,6 +962,23 @@ impl BootSmokeRuntimeDiagnostics {
                 &GBA_MACHINE_ARM7TDMI_PREPARED_BLOCK_MEMORY_RUNTIME_GUARD_REASON_LABELS,
                 &GBA_ADDRESS_REGION_LABELS,
                 arm7tdmi_performance_counters.prepared_block_memory_runtime_guard_reason_region_counts(),
+            ),
+            arm7tdmi_prepared_direct_memory_runtime_guard_reason_counts: named_counter_vec(
+                &GBA_MACHINE_ARM7TDMI_PREPARED_DIRECT_MEMORY_RUNTIME_GUARD_REASON_LABELS,
+                arm7tdmi_performance_counters.prepared_direct_memory_runtime_guard_reason_counts(),
+            ),
+            arm7tdmi_prepared_direct_memory_runtime_guard_reason_pc_counts: labeled_thumb_pc_sample_counter_vec(
+                &GBA_MACHINE_ARM7TDMI_PREPARED_DIRECT_MEMORY_RUNTIME_GUARD_REASON_LABELS,
+                arm7tdmi_performance_counters.prepared_direct_memory_runtime_guard_reason_pc_addresses(),
+                arm7tdmi_performance_counters.prepared_direct_memory_runtime_guard_reason_pc_counts(),
+            ),
+            arm7tdmi_prepared_direct_memory_runtime_guard_reason_region_counts: nested_combined_named_counter_vec(
+                &GBA_MACHINE_ARM7TDMI_PREPARED_DIRECT_MEMORY_RUNTIME_GUARD_REASON_LABELS,
+                &GBA_ADDRESS_REGION_LABELS,
+                arm7tdmi_performance_counters.prepared_direct_memory_runtime_guard_reason_region_counts(),
+            ),
+            arm7tdmi_prepared_direct_memory_store_target_unavailable_io_halfword_address_counts: io_halfword_address_counter_vec(
+                &arm7tdmi_performance_counters.prepared_direct_memory_store_target_unavailable_io_halfword_address_counts(),
             ),
             arm7tdmi_generic_cached_dispatch_instruction_count: arm7tdmi_performance_counters.generic_cached_dispatch_instruction_count(),
             arm7tdmi_active_block_tail_generic_instruction_count: arm7tdmi_performance_counters.active_block_tail_generic_instruction_count(),
@@ -2888,6 +2910,25 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
         println!(
             "  perf: arm7tdmi_prepared_block_memory_runtime_guard_regions=[{}]",
             top_named_counter_summary(&runtime_diagnostics.arm7tdmi_prepared_block_memory_runtime_guard_reason_region_counts, 12,),
+        );
+        println!(
+            "  perf: arm7tdmi_prepared_direct_memory_runtime_guard_reasons=[{}]",
+            top_named_counter_summary(&runtime_diagnostics.arm7tdmi_prepared_direct_memory_runtime_guard_reason_counts, 8,),
+        );
+        println!(
+            "  perf: arm7tdmi_prepared_direct_memory_runtime_guard_pcs=[{}]",
+            top_named_counter_summary(&runtime_diagnostics.arm7tdmi_prepared_direct_memory_runtime_guard_reason_pc_counts, 16,),
+        );
+        println!(
+            "  perf: arm7tdmi_prepared_direct_memory_runtime_guard_regions=[{}]",
+            top_named_counter_summary(&runtime_diagnostics.arm7tdmi_prepared_direct_memory_runtime_guard_reason_region_counts, 12,),
+        );
+        println!(
+            "  perf: arm7tdmi_prepared_direct_memory_store_target_unavailable_io_offsets=[{}]",
+            top_named_counter_summary(
+                &runtime_diagnostics.arm7tdmi_prepared_direct_memory_store_target_unavailable_io_halfword_address_counts,
+                8,
+            ),
         );
         println!(
             "  perf: arm7tdmi_prepared_unsupported_pcs=[{}]",

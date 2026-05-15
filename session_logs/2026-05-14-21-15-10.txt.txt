@@ -1,0 +1,54 @@
+Session focus:
+- Continued the executable ARM/GBA effect-block uplift loop from the direct-memory runtime guard checkpoint.
+- Removed most of the prepared direct-memory IO store-target guard bucket by executing safe PPU and interrupt-control halfword stores from prepared direct-memory entries.
+
+Changes:
+- Added prepared direct-memory runtime guard telemetry:
+  - reason counts for current-execution mismatch, unaligned address, cycle budget before progress, unavailable/runtime-eventful load surface, unavailable store target, unsupported opcode shape, register-op control flow, and empty register payload ops.
+  - reason PC samples and guarded-address region buckets.
+  - boot-smoke output for direct-memory guard reasons, PCs, and regions.
+- Added a narrow follow-up diagnostic for the remaining prepared direct-memory `store_target_unavailable` IO guards:
+  - `arm7tdmi_prepared_direct_memory_store_target_unavailable_io_offsets`.
+- Routed prepared direct-memory safe IO stores through already-owned machine paths:
+  - PPU halfword/word stores execute with a runtime flush boundary.
+  - Interrupt-control halfword stores execute only when the existing IRQ-safety predicate says the write does not leave a serviceable pending IRQ; they still produce a runtime flush boundary.
+- Preserved the existing direct-safe RAM store path, audio materialized replay path, DMA path, WAITCNT path, and timer path.
+- Added regressions for:
+  - prepared Thumb direct-memory PPU halfword store to DISPCNT with runtime flush.
+  - prepared Thumb direct-memory interrupt-control halfword store to IE with runtime flush.
+  - direct-memory runtime guard telemetry for eventful IO loads.
+
+Mario & Luigi smoke, idle, 6s, performance counters:
+- Status: VisibleProgress
+- prepared_fallback_rate=0.45%
+- prepared_fallback_reasons=[runtime_guard=490,cycle_budget=274,pending_dma=150]
+- prepared_fallback_classes=[register_payload=376,direct_memory=372,block_memory=166]
+- prepared_fallback_reason_classes=[runtime_guard:register_payload=268,runtime_guard:direct_memory=222,cycle_budget:block_memory=166,pending_dma:direct_memory=150,cycle_budget:register_payload=108]
+- prepared_block_memory_runtime_guard_reasons=[none]
+- prepared_direct_memory_runtime_guard_reasons=[cycle_budget_before_progress=145,load_surface_runtime_eventful=43,load_surface_unavailable=22,store_target_unavailable=12]
+- prepared_direct_memory_runtime_guard_regions=[cycle_budget_before_progress:game_pak_wait0=64,load_surface_runtime_eventful:io=43,cycle_budget_before_progress:ewram=37,cycle_budget_before_progress:iwram=35,load_surface_unavailable:bios=14,store_target_unavailable:io=12,cycle_budget_before_progress:io=8,load_surface_unavailable:io=8,cycle_budget_before_progress:save_or_gpio=1]
+- prepared_direct_memory_store_target_unavailable_io_offsets=[0x0C4=5,0x132=3,0x140=3,0x0D0=1]
+
+Interpretation:
+- The previous direct-memory `store_target_unavailable:io` bucket was 121 after PPU-only handling and 134 before that; with interrupt-control handling it is now 12 in the same smoke shape.
+- Block-memory runtime guards remain gone.
+- Remaining direct-memory IO store guards are now exact offsets rather than an opaque region count. Next likely work:
+  - 0x0C4 and 0x0D0 look like DMA count/control setup surfaces that need careful DMA state semantics.
+  - 0x132 and 0x140 are non-core display/timer/audio ownership territory and should be checked against the IO register map before executing in prepared code.
+- I briefly tested interrupt-control stores as runtime-quiet; Mario smoke produced NoFrameObserved. Keeping a runtime flush boundary restored visible progress, so the safer boundary form is the checkpoint.
+
+Verification:
+- cargo fmt
+- cargo test -p emulation-gba-machine prepared_direct_memory_entry_executes_thumb_ppu_halfword_store_with_runtime_flush
+- cargo test -p emulation-gba-machine prepared_direct_memory_entry_executes_thumb_interrupt_control_halfword_store_with_runtime_flush
+- cargo test -p emulation-gba-machine prepared_direct_memory_entry_executes_thumb_timer_halfword_store_with_runtime_flush
+- cargo test -p emulation-gba-machine unsupported_prepared_direct_memory_runtime_reject_suppresses_future_entry_selection
+- cargo test -p app-headless top_named_counter_summary_with_prefix_strips_prefix_and_sorts
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures
+- cargo test --workspace
+
+Next:
+- Continue reducing prepared direct-memory runtime guards from the new offset view:
+  - start with DMA count/control word stores around 0x0C4 and 0x0D0 if they can reuse the existing DMA safe-IO predicates without making delayed DMA service ambiguous.
+  - keep 0x132/0x140 guarded until their ownership and side effects are clear.
+- Separately, `cycle_budget_before_progress` is now the largest direct-memory guard and may need span sizing/runtime-window economics rather than more IO store support.

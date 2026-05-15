@@ -22,6 +22,7 @@ use super::arm7tdmi_instruction_addressing::advance_program_counter_for_sequenti
 use super::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticEntryContract;
 use super::arm7tdmi_safe_io_store::{
     audio_byte_store_can_execute_in_active_tail, audio_halfword_store_can_execute_in_active_tail, audio_word_store_can_execute_in_active_tail,
+    interrupt_control_halfword_store_can_execute_in_active_tail, ppu_halfword_store_can_execute_in_active_tail, ppu_word_store_can_execute_in_active_tail,
     safe_io_thumb_store_requires_post_instruction_dma_service, safe_io_thumb_store_requires_runtime_flush_after_store,
     timer_halfword_store_can_execute_in_active_tail, timer_word_store_can_execute_in_active_tail, waitcnt_halfword_store_can_execute_in_active_tail,
 };
@@ -32,7 +33,9 @@ use super::arm7tdmi_timing::{
     register_only_materialized_instruction_timing_outcome,
 };
 use super::audio_mmio_replay::GbaMachineInstructionAudioMmioReplayPlan;
-use crate::gba_machine_arm7tdmi_performance_counters::GbaMachineArm7tdmiPreparedEffectBlockEntryClass;
+use crate::gba_machine_arm7tdmi_performance_counters::{
+    GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason, GbaMachineArm7tdmiPreparedEffectBlockEntryClass,
+};
 
 const THUMB_LITERAL_LOAD_BASE_ADDRESS_MASK: u32 = 0xFFFF_FFFC;
 
@@ -150,6 +153,17 @@ fn prepared_direct_memory_timer_store_can_execute(
     match access_width {
         Arm7tdmiMemoryAccessWidth::Halfword => timer_halfword_store_can_execute_in_active_tail(data_address),
         Arm7tdmiMemoryAccessWidth::Word => timer_word_store_can_execute_in_active_tail(data_address),
+        Arm7tdmiMemoryAccessWidth::Byte => false,
+    }
+}
+
+fn prepared_direct_memory_ppu_store_can_execute(
+    data_address: u32,
+    access_width: Arm7tdmiMemoryAccessWidth,
+) -> bool {
+    match access_width {
+        Arm7tdmiMemoryAccessWidth::Halfword => ppu_halfword_store_can_execute_in_active_tail(data_address),
+        Arm7tdmiMemoryAccessWidth::Word => ppu_word_store_can_execute_in_active_tail(data_address),
         Arm7tdmiMemoryAccessWidth::Byte => false,
     }
 }
@@ -485,6 +499,16 @@ fn prepared_arm_halfword_signed_load_opcode(
 }
 
 impl GbaMachine {
+    fn record_prepared_direct_memory_runtime_guard(
+        &mut self,
+        run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
+        reason: GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason,
+        guarded_address: Option<u32>,
+    ) {
+        self.arm7tdmi_performance_counters
+            .record_prepared_direct_memory_runtime_guard(reason, run_contract.instruction_address(), guarded_address);
+    }
+
     fn try_store_prepared_direct_memory_value(
         &mut self,
         data_address: u32,
@@ -556,6 +580,17 @@ impl GbaMachine {
             )));
         }
 
+        if access_width == Arm7tdmiMemoryAccessWidth::Halfword && interrupt_control_halfword_store_can_execute_in_active_tail(data_address) {
+            if !self.interrupt_control_halfword_store_leaves_no_serviceable_pending_irq(data_address, store_value as u16)? {
+                return Ok(None);
+            }
+            let mut execution_context = self.begin_arm7tdmi_execution_context();
+            execution_context
+                .memory_view
+                .store(data_address, access_width, store_value)?;
+            return Ok(Some(PreparedDirectMemoryStoreExecution::runtime_boundary_without_replay(true, false)));
+        }
+
         if access_width == Arm7tdmiMemoryAccessWidth::Halfword && waitcnt_halfword_store_can_execute_in_active_tail(data_address) {
             let mut execution_context = self.begin_arm7tdmi_execution_context();
             execution_context
@@ -565,6 +600,14 @@ impl GbaMachine {
         }
 
         if prepared_direct_memory_timer_store_can_execute(data_address, access_width) {
+            let mut execution_context = self.begin_arm7tdmi_execution_context();
+            execution_context
+                .memory_view
+                .store(data_address, access_width, store_value)?;
+            return Ok(Some(PreparedDirectMemoryStoreExecution::runtime_boundary_without_replay(true, false)));
+        }
+
+        if prepared_direct_memory_ppu_store_can_execute(data_address, access_width) {
             let mut execution_context = self.begin_arm7tdmi_execution_context();
             execution_context
                 .memory_view
@@ -621,6 +664,11 @@ impl GbaMachine {
             _ => return Ok(None),
         };
         if !run_contract.validate_current_execution(self)? {
+            self.record_prepared_direct_memory_runtime_guard(
+                run_contract,
+                GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::CurrentExecutionMismatch,
+                None,
+            );
             return Ok(None);
         }
 
@@ -675,6 +723,11 @@ impl GbaMachine {
                     destination_base_address.wrapping_add(memory_effect_layout.destination_start_offset())
                 };
                 if data_address != access_width.aligned_address(data_address) {
+                    self.record_prepared_direct_memory_runtime_guard(
+                        run_contract,
+                        GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::UnalignedAddress,
+                        Some(data_address),
+                    );
                     return Ok(None);
                 }
 
@@ -713,6 +766,11 @@ impl GbaMachine {
                     .ok_or_else(|| DolrusError::new("gba machine prepared composed direct-memory cycle count overflowed"))?;
                 if next_total_cycle_count > run_contract.max_cycle_count() {
                     if executed_instruction_count == 0 {
+                        self.record_prepared_direct_memory_runtime_guard(
+                            run_contract,
+                            GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::CycleBudgetBeforeProgress,
+                            Some(data_address),
+                        );
                         return Ok(None);
                     }
                     break;
@@ -723,9 +781,19 @@ impl GbaMachine {
                         .memory_map
                         .direct_safe_load_surface(data_address, access_width)?
                     else {
+                        self.record_prepared_direct_memory_runtime_guard(
+                            run_contract,
+                            GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::LoadSurfaceUnavailable,
+                            Some(data_address),
+                        );
                         return Ok(None);
                     };
                     if !prepared_direct_memory_load_surface_is_runtime_quiet(load_surface, self.dma_controller.pending_channel().is_some()) {
+                        self.record_prepared_direct_memory_runtime_guard(
+                            run_contract,
+                            GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::LoadSurfaceRuntimeEventful,
+                            Some(data_address),
+                        );
                         return Ok(None);
                     }
                     let loaded_value = self
@@ -745,6 +813,11 @@ impl GbaMachine {
                         game_pak_prefetch_state,
                     )?
                     else {
+                        self.record_prepared_direct_memory_runtime_guard(
+                            run_contract,
+                            GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::StoreTargetUnavailable,
+                            Some(data_address),
+                        );
                         return Ok(None);
                     };
                     if let Some(materialized_timing_outcome) = store_execution.materialized_timing_outcome {
@@ -801,6 +874,11 @@ impl GbaMachine {
                 .ok_or_else(|| DolrusError::new("gba machine prepared composed direct-memory cycle count overflowed"))?;
             if next_total_cycle_count > run_contract.max_cycle_count() {
                 if executed_instruction_count == 0 {
+                    self.record_prepared_direct_memory_runtime_guard(
+                        run_contract,
+                        GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::CycleBudgetBeforeProgress,
+                        None,
+                    );
                     return Ok(None);
                 }
                 break;
@@ -812,6 +890,11 @@ impl GbaMachine {
                         effect.apply(&mut working_register_file)?,
                         ArmDataProcessingExecutionOutcome::ProgramCounterWrite { .. }
                     ) {
+                        self.record_prepared_direct_memory_runtime_guard(
+                            run_contract,
+                            GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::RegisterOpControlFlow,
+                            None,
+                        );
                         return Ok(None);
                     }
                 }
@@ -820,6 +903,11 @@ impl GbaMachine {
                         effect.apply(&mut working_register_file)?,
                         ArmDataProcessingExecutionOutcome::ProgramCounterWrite { .. }
                     ) {
+                        self.record_prepared_direct_memory_runtime_guard(
+                            run_contract,
+                            GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::RegisterOpControlFlow,
+                            None,
+                        );
                         return Ok(None);
                     }
                 }
@@ -835,10 +923,22 @@ impl GbaMachine {
                         outcome,
                         ThumbRegisterOperationExecutionOutcome::ProgramCounterWrite { .. } | ThumbRegisterOperationExecutionOutcome::BranchTaken { .. }
                     ) {
+                        self.record_prepared_direct_memory_runtime_guard(
+                            run_contract,
+                            GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::RegisterOpControlFlow,
+                            None,
+                        );
                         return Ok(None);
                     }
                 }
-                GbaMachineArm7tdmiPreparedRegisterEffectOp::None => return Ok(None),
+                GbaMachineArm7tdmiPreparedRegisterEffectOp::None => {
+                    self.record_prepared_direct_memory_runtime_guard(
+                        run_contract,
+                        GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::RegisterPayloadEmptyOp,
+                        None,
+                    );
+                    return Ok(None);
+                }
             }
             advance_program_counter_for_sequential_execution(&mut working_register_file, run_contract.execution_mode())?;
 
@@ -1158,6 +1258,11 @@ impl GbaMachine {
             return Ok(None);
         }
         if !run_contract.validate_current_execution(self)? {
+            self.record_prepared_direct_memory_runtime_guard(
+                run_contract,
+                GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::CurrentExecutionMismatch,
+                None,
+            );
             return Ok(None);
         }
 
@@ -1204,6 +1309,11 @@ impl GbaMachine {
                                 .memory_map
                                 .load_common_visible_rom_opcode_bits(current_instruction_address, Arm7tdmiMemoryAccessWidth::Word)?;
                             let Some(opcode) = prepared_arm_direct_memory_opcode(opcode_bits) else {
+                                self.record_prepared_direct_memory_runtime_guard(
+                                    run_contract,
+                                    GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::OpcodeShapeUnsupported,
+                                    None,
+                                );
                                 return Ok(None);
                             };
                             (
@@ -1223,6 +1333,11 @@ impl GbaMachine {
                                 .load_common_visible_rom_opcode_bits(current_instruction_address, Arm7tdmiMemoryAccessWidth::Halfword)?
                                 as u16;
                             let Some(opcode) = decode_arm7tdmi_thumb_load_store_opcode(opcode_bits) else {
+                                self.record_prepared_direct_memory_runtime_guard(
+                                    run_contract,
+                                    GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::OpcodeShapeUnsupported,
+                                    None,
+                                );
                                 return Ok(None);
                             };
                             let (base_register_index, data_register_index, address_offset, operation, load_transform) = match opcode {
@@ -1310,6 +1425,11 @@ impl GbaMachine {
                 };
                 let data_address = if pre_index { indexed_address } else { base_address };
                 if data_address != access_width.aligned_address(data_address) {
+                    self.record_prepared_direct_memory_runtime_guard(
+                        run_contract,
+                        GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::UnalignedAddress,
+                        Some(data_address),
+                    );
                     return Ok(None);
                 }
 
@@ -1348,6 +1468,11 @@ impl GbaMachine {
                     .ok_or_else(|| DolrusError::new("gba machine prepared opcode direct-memory cycle count overflowed"))?;
                 if next_total_cycle_count > run_contract.max_cycle_count() {
                     if executed_instruction_count == 0 {
+                        self.record_prepared_direct_memory_runtime_guard(
+                            run_contract,
+                            GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::CycleBudgetBeforeProgress,
+                            Some(data_address),
+                        );
                         return Ok(None);
                     }
                     break;
@@ -1358,9 +1483,19 @@ impl GbaMachine {
                         .memory_map
                         .direct_safe_load_surface(data_address, access_width)?
                     else {
+                        self.record_prepared_direct_memory_runtime_guard(
+                            run_contract,
+                            GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::LoadSurfaceUnavailable,
+                            Some(data_address),
+                        );
                         return Ok(None);
                     };
                     if !prepared_direct_memory_load_surface_is_runtime_quiet(load_surface, self.dma_controller.pending_channel().is_some()) {
+                        self.record_prepared_direct_memory_runtime_guard(
+                            run_contract,
+                            GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::LoadSurfaceRuntimeEventful,
+                            Some(data_address),
+                        );
                         return Ok(None);
                     }
                     let loaded_value = self
@@ -1402,6 +1537,11 @@ impl GbaMachine {
                         game_pak_prefetch_state,
                     )?
                     else {
+                        self.record_prepared_direct_memory_runtime_guard(
+                            run_contract,
+                            GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::StoreTargetUnavailable,
+                            Some(data_address),
+                        );
                         return Ok(None);
                     };
                     if let Some(materialized_timing_outcome) = store_execution.materialized_timing_outcome {
@@ -1456,6 +1596,11 @@ impl GbaMachine {
                 .ok_or_else(|| DolrusError::new("gba machine prepared opcode direct-memory cycle count overflowed"))?;
             if next_total_cycle_count > run_contract.max_cycle_count() {
                 if executed_instruction_count == 0 {
+                    self.record_prepared_direct_memory_runtime_guard(
+                        run_contract,
+                        GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::CycleBudgetBeforeProgress,
+                        None,
+                    );
                     return Ok(None);
                 }
                 break;
@@ -1467,6 +1612,11 @@ impl GbaMachine {
                         effect.apply(&mut working_register_file)?,
                         ArmDataProcessingExecutionOutcome::ProgramCounterWrite { .. }
                     ) {
+                        self.record_prepared_direct_memory_runtime_guard(
+                            run_contract,
+                            GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::RegisterOpControlFlow,
+                            None,
+                        );
                         return Ok(None);
                     }
                 }
@@ -1475,6 +1625,11 @@ impl GbaMachine {
                         effect.apply(&mut working_register_file)?,
                         ArmDataProcessingExecutionOutcome::ProgramCounterWrite { .. }
                     ) {
+                        self.record_prepared_direct_memory_runtime_guard(
+                            run_contract,
+                            GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::RegisterOpControlFlow,
+                            None,
+                        );
                         return Ok(None);
                     }
                 }
@@ -1490,10 +1645,22 @@ impl GbaMachine {
                         outcome,
                         ThumbRegisterOperationExecutionOutcome::ProgramCounterWrite { .. } | ThumbRegisterOperationExecutionOutcome::BranchTaken { .. }
                     ) {
+                        self.record_prepared_direct_memory_runtime_guard(
+                            run_contract,
+                            GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::RegisterOpControlFlow,
+                            None,
+                        );
                         return Ok(None);
                     }
                 }
-                GbaMachineArm7tdmiPreparedRegisterEffectOp::None => return Ok(None),
+                GbaMachineArm7tdmiPreparedRegisterEffectOp::None => {
+                    self.record_prepared_direct_memory_runtime_guard(
+                        run_contract,
+                        GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::RegisterPayloadEmptyOp,
+                        None,
+                    );
+                    return Ok(None);
+                }
             }
             advance_program_counter_for_sequential_execution(&mut working_register_file, run_contract.execution_mode())?;
 
