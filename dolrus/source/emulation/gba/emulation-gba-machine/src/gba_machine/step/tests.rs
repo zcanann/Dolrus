@@ -3114,6 +3114,70 @@ fn prepared_direct_memory_entry_executes_thumb_dma_control_poll_terminal_branch(
 }
 
 #[test]
+fn prepared_direct_memory_entry_executes_thumb_ime_poll_terminal_branch() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    let ime_address = GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_IME_OFFSET);
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0x8810u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0x4008u16.to_le_bytes());
+    rom_bytes[4..6].copy_from_slice(&0x2800u16.to_le_bytes());
+    rom_bytes[6..8].copy_from_slice(&0xD1FBu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout_and_exit_contract(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+            3,
+            EffectGraphMemoryEffectLayout::direct_read(2, 0, 2, 0),
+            EffectGraphPreparedExitContract::conditional_branch(
+                u64::from(ENTRY_ADDRESS + 6),
+                0xD1FB,
+                u64::from(ENTRY_ADDRESS + 12),
+                u64::from(ENTRY_ADDRESS + 4),
+            ),
+        ),
+    ]);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    write_halfword(&mut machine, ime_address, 0);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(1, 0x0001)?;
+            register_file.write_register(2, ime_address)
+        })
+        .unwrap();
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let prepared_run_step = machine
+        .execute_prepared_static_block_memory_effect_block_entry_run(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            64,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+            3,
+            ENTRY_ADDRESS + 10,
+        )
+        .unwrap()
+        .expect("expected prepared direct-memory IME poll run to execute");
+
+    assert_eq!(prepared_run_step.executed_instruction_count(), 4);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        ENTRY_ADDRESS + 12
+    );
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_entry_execution_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 4);
+    assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
+}
+
+#[test]
 fn prepared_direct_memory_entry_executes_terminal_thumb_unconditional_branch_exit() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     const LOAD_BASE_ADDRESS: u32 = 0x0200_2000;
@@ -5090,6 +5154,55 @@ fn step_intercepts_carried_active_tail_with_prepared_tail_pop_program_counter_en
             .unwrap(),
         TARGET_ADDRESS + 4
     );
+    assert_eq!(counters.prepared_effect_block_payload_block_transfer_count(), 1);
+    assert_eq!(counters.prepared_effect_block_payload_block_transfer_byte_count(), 4);
+    assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
+}
+
+#[test]
+fn prepared_source_lazily_imports_thumb_pop_program_counter_entry() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const TAIL_ADDRESS: u32 = ENTRY_ADDRESS + 2;
+    const LOAD_ADDRESS: u32 = 0x0200_2000;
+    const TARGET_ADDRESS: u32 = 0x0800_0020;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0x1C00u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0xBD00u16.to_le_bytes());
+    rom_bytes[0x20..0x22].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    write_word(&mut machine, LOAD_ADDRESS, TARGET_ADDRESS | 1);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, TAIL_ADDRESS);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| register_file.write_register(ARM_STACK_POINTER_REGISTER_INDEX, LOAD_ADDRESS))
+        .unwrap();
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry {
+        instruction_address,
+        memory_entry_kind,
+        remaining_op_count,
+        ..
+    } = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap()
+    else {
+        panic!("expected lazy POP-PC prepared import to be selected");
+    };
+    assert_eq!(instruction_address, TAIL_ADDRESS);
+    assert_eq!(memory_entry_kind, GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory);
+    assert_eq!(remaining_op_count, 1);
+
+    machine.step(64).unwrap();
+
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        TARGET_ADDRESS + 4
+    );
+    let counters = machine.arm7tdmi_performance_counters();
     assert_eq!(counters.prepared_effect_block_payload_block_transfer_count(), 1);
     assert_eq!(counters.prepared_effect_block_payload_block_transfer_byte_count(), 4);
     assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);

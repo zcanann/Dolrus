@@ -1,0 +1,30 @@
+Session focus:
+- Continued executable ARM/Thumb effect-block uplift toward prepared execution images.
+- Chased live smoke residuals rather than further prepared-entry ordering cleanup.
+
+Changes:
+- Allowed prepared direct-memory runs to treat interrupt-control halfword reads (`IE`, `IF`, `IME`) as runtime-quiet when no DMA is pending.
+  - This lets direct-memory prepared blocks execute IME/interrupt-control polling loops instead of declining back to scalar execution.
+  - Added `prepared_direct_memory_entry_executes_thumb_ime_poll_terminal_branch`.
+- Added live/lazy prepared import for Thumb POP-PC block-memory instructions.
+  - Source selection now decodes the current instruction when no prepared entry exists; if it is a Thumb POP-PC, the machine publishes a prepared block-memory entry and immediately selects it.
+  - Also added cached-block POP-PC import helpers for compiled blocks that do contain POP-PC ops.
+  - Added `prepared_source_lazily_imports_thumb_pop_program_counter_entry`.
+
+Verification:
+- `cargo fmt`
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_entry_executes_thumb_ime_poll_terminal_branch -- --nocapture`
+- `cargo test -p emulation-gba-machine step_intercepts_carried_active_tail_with_prepared_tail_pop_program_counter_entry -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_source_lazily_imports_thumb_pop_program_counter_entry -- --nocapture`
+- `cargo test --workspace`
+- Mario smoke:
+  - Command: `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures`
+  - Result: `VisibleProgress`, frames=168, unique=63, first_nonblank_ms=3085.
+  - `arm7tdmi_no_proof_tbdt_pcs=[none]` after lazy POP-PC import.
+  - Prepared block-memory payload rose to 4148 bytes / 321 runs in this smoke.
+  - Residual generic remained about 30.88 instr/frame; remaining Thumb block-data-transfer residue is rejected-proof rather than no-proof.
+
+Notes:
+- POP-PC was not entering ROM warmup when it was the first op, so cached-block-only publication was insufficient. The lazy source-selection import is the durable fix for that class.
+- The next useful target is not handle contiguity. Prepared spans are still about 7.8 instructions and about 1 block/span; remaining wins are likely larger dynamic branch traces or reducing runtime-window/exact-boundary tax around prepared/direct-safe loops.

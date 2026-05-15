@@ -84,6 +84,19 @@ fn prepared_direct_memory_dma_control_halfword_load_is_runtime_quiet(local_addre
         .any(|channel_id| channel_id.control_register_offset() == local_address)
 }
 
+const fn prepared_direct_memory_interrupt_control_load_is_runtime_quiet(
+    load_surface: GbaMemoryMapDirectSafeLoadSurface,
+    dma_pending: bool,
+) -> bool {
+    !dma_pending
+        && matches!(
+            load_surface,
+            GbaMemoryMapDirectSafeLoadSurface::IoIeHalfword
+                | GbaMemoryMapDirectSafeLoadSurface::IoIfHalfword
+                | GbaMemoryMapDirectSafeLoadSurface::IoImeHalfword
+        )
+}
+
 fn prepared_direct_memory_load_surface_is_runtime_quiet(
     load_surface: GbaMemoryMapDirectSafeLoadSurface,
     dma_pending: bool,
@@ -92,15 +105,15 @@ fn prepared_direct_memory_load_surface_is_runtime_quiet(
         GbaMemoryMapDirectSafeLoadSurface::IoDmaHalfword { local_address } => {
             !dma_pending && prepared_direct_memory_dma_control_halfword_load_is_runtime_quiet(local_address)
         }
+        GbaMemoryMapDirectSafeLoadSurface::IoIeHalfword
+        | GbaMemoryMapDirectSafeLoadSurface::IoIfHalfword
+        | GbaMemoryMapDirectSafeLoadSurface::IoImeHalfword => prepared_direct_memory_interrupt_control_load_is_runtime_quiet(load_surface, dma_pending),
         GbaMemoryMapDirectSafeLoadSurface::IoSoundPsgMixControlByte { .. }
         | GbaMemoryMapDirectSafeLoadSurface::IoSoundPsgMixControlHalfword
         | GbaMemoryMapDirectSafeLoadSurface::IoTimerControlHalfword { .. } => !dma_pending,
         GbaMemoryMapDirectSafeLoadSurface::IoByte { .. }
         | GbaMemoryMapDirectSafeLoadSurface::IoDispstatHalfword
         | GbaMemoryMapDirectSafeLoadSurface::IoDmaWord { .. }
-        | GbaMemoryMapDirectSafeLoadSurface::IoIeHalfword
-        | GbaMemoryMapDirectSafeLoadSurface::IoIfHalfword
-        | GbaMemoryMapDirectSafeLoadSurface::IoImeHalfword
         | GbaMemoryMapDirectSafeLoadSurface::IoKeyinputHalfword
         | GbaMemoryMapDirectSafeLoadSurface::IoVcountHalfword
         | GbaMemoryMapDirectSafeLoadSurface::IoWaitcntHalfword => false,
