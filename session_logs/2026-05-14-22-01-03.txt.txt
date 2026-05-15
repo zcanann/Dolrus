@@ -1,0 +1,47 @@
+Session focus:
+- Continued reducing prepared direct-memory runtime-eventful IO load guards after the DISPSTAT/VCOUNT/KEYINPUT checkpoint.
+- Targeted the remaining `0x0DC` eventful load offset from the Mario smoke.
+
+Changes:
+- Broadened prepared direct-memory DMA reads:
+  - DMA halfword loads are runtime-quiet when the local address is one of a DMA source, destination, count, or control register halfword and no DMA is pending.
+  - DMA word loads are runtime-quiet when both covered halfwords are recognized DMA register halfwords and no DMA is pending.
+- Kept DMA reads guarded by pending-DMA state. DMA stores remain conservative, and WAITCNT remains eventful.
+- Added prepared direct-memory regressions for:
+  - a DMA2 count halfword load.
+  - a DMA2 count/control word load.
+
+Mario & Luigi smoke, idle, 6s, performance counters:
+- Previous checkpoint eventful IO load offsets:
+  - `arm7tdmi_prepared_direct_memory_load_surface_runtime_eventful_io_offsets=[0x0DC=3,0x204=2]`
+- Final status: VisibleProgress
+- prepared_fallback_rate=0.44%
+- prepared_fallback_reasons=[runtime_guard=572,cycle_budget=331,pending_dma=91]
+- prepared_fallback_classes=[register_payload=516,direct_memory=297,block_memory=181]
+- prepared_direct_memory_runtime_guard_reasons=[cycle_budget_before_progress=178,load_surface_unavailable=20,store_target_unavailable=6,load_surface_runtime_eventful=2]
+- prepared_direct_memory_load_surface_runtime_eventful_io_offsets=[0x204=2]
+- prepared_direct_memory_store_target_unavailable_io_offsets=[0x0C4=5,0x0D0=1]
+- prepared_instr_share=72.31%
+- old_path_instr/frame=3755.84
+- runtime_quiet_queries/frame=2059.00
+
+Interpretation:
+- The DMA count/control eventful read at 0x0DC disappeared from the prepared direct-memory eventful load bucket.
+- The only remaining runtime-eventful direct-memory IO load offset in this smoke is WAITCNT at 0x204.
+- WAITCNT should stay guarded unless we prove the prepared read cannot observe a stale wait-state/prefetch timing surface.
+
+Verification:
+- cargo fmt
+- cargo test -p emulation-gba-machine prepared_direct_memory_entry_executes_thumb_dma_count_halfword_load
+- cargo test -p emulation-gba-machine prepared_direct_memory_entry_executes_thumb_dma_count_control_word_load
+- cargo test -p emulation-gba-machine prepared_direct_memory_entry_executes_thumb_
+- cargo test -p emulation-gba-machine unsupported_prepared_direct_memory_runtime_reject_suppresses_future_entry_selection
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures
+- cargo test --workspace
+
+Next:
+- Leave WAITCNT prepared loads conservative for now.
+- The next useful targets are no longer the eventful-load IO bucket, but the larger prepared fallback sources:
+  - direct-memory `cycle_budget_before_progress`.
+  - register-payload runtime guards.
+  - block-memory cycle-budget exits.

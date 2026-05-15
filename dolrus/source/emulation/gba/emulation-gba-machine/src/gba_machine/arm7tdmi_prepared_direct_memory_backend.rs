@@ -85,10 +85,26 @@ impl PreparedDirectMemoryStoreExecution {
     }
 }
 
-fn prepared_direct_memory_dma_control_halfword_load_is_runtime_quiet(local_address: u16) -> bool {
-    GbaDmaChannelId::ALL
-        .iter()
-        .any(|channel_id| channel_id.control_register_offset() == local_address)
+fn prepared_direct_memory_dma_halfword_load_is_runtime_quiet(local_address: u16) -> bool {
+    GbaDmaChannelId::ALL.iter().any(|channel_id| {
+        let (source_lo_offset, source_hi_offset) = channel_id.source_register_offsets();
+        let (destination_lo_offset, destination_hi_offset) = channel_id.destination_register_offsets();
+        local_address == source_lo_offset
+            || local_address == source_hi_offset
+            || local_address == destination_lo_offset
+            || local_address == destination_hi_offset
+            || local_address == channel_id.transfer_unit_count_register_offset()
+            || local_address == channel_id.control_register_offset()
+    })
+}
+
+fn prepared_direct_memory_dma_word_load_is_runtime_quiet(local_address: u16) -> bool {
+    let Some(upper_halfword_address) = local_address.checked_add(2) else {
+        return false;
+    };
+
+    prepared_direct_memory_dma_halfword_load_is_runtime_quiet(local_address)
+        && prepared_direct_memory_dma_halfword_load_is_runtime_quiet(upper_halfword_address)
 }
 
 const fn prepared_direct_memory_interrupt_control_load_is_runtime_quiet(
@@ -110,8 +126,9 @@ fn prepared_direct_memory_load_surface_is_runtime_quiet(
 ) -> bool {
     match load_surface {
         GbaMemoryMapDirectSafeLoadSurface::IoDmaHalfword { local_address } => {
-            !dma_pending && prepared_direct_memory_dma_control_halfword_load_is_runtime_quiet(local_address)
+            !dma_pending && prepared_direct_memory_dma_halfword_load_is_runtime_quiet(local_address)
         }
+        GbaMemoryMapDirectSafeLoadSurface::IoDmaWord { local_address } => !dma_pending && prepared_direct_memory_dma_word_load_is_runtime_quiet(local_address),
         GbaMemoryMapDirectSafeLoadSurface::IoIeHalfword
         | GbaMemoryMapDirectSafeLoadSurface::IoIfHalfword
         | GbaMemoryMapDirectSafeLoadSurface::IoImeHalfword => prepared_direct_memory_interrupt_control_load_is_runtime_quiet(load_surface, dma_pending),
@@ -121,9 +138,7 @@ fn prepared_direct_memory_load_surface_is_runtime_quiet(
         GbaMemoryMapDirectSafeLoadSurface::IoDispstatHalfword
         | GbaMemoryMapDirectSafeLoadSurface::IoKeyinputHalfword
         | GbaMemoryMapDirectSafeLoadSurface::IoVcountHalfword => !dma_pending,
-        GbaMemoryMapDirectSafeLoadSurface::IoByte { .. }
-        | GbaMemoryMapDirectSafeLoadSurface::IoDmaWord { .. }
-        | GbaMemoryMapDirectSafeLoadSurface::IoWaitcntHalfword => false,
+        GbaMemoryMapDirectSafeLoadSurface::IoByte { .. } | GbaMemoryMapDirectSafeLoadSurface::IoWaitcntHalfword => false,
         _ => true,
     }
 }
