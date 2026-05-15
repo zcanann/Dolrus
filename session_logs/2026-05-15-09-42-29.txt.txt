@@ -1,0 +1,23 @@
+Session: 2026-05-15 09:42:29
+
+Goal
+- Continue removing avoidable allocation from executable effect block analysis/import paths.
+
+Changes
+- Reworked startup-analysis register suffix import collection so scratch paths push imports directly.
+- Removed temporary Vec construction for memory-block and non-optimizable-register-block suffix imports in the scratch collectors.
+- The Vec-oriented collectors still exist for partition-local parallel output, but the serial/scratch path no longer allocates just to immediately append.
+
+Verification
+- `cargo test -p runtime-gba-session startup_analysis_imports_register_tails_after_memory_before_terminal_call` passed.
+- `cargo test -p runtime-gba-session startup_analysis_imports_static_prepared_register_prefix_before_terminal_branch` passed.
+- `cargo test --workspace` passed.
+- Release smoke:
+  - `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures`
+  - Result: `VisibleProgress`, frames=92, prepared_instr_share=75.22%, old_path_instr/frame=3845.02, runtime_quiet_queries/frame=983.10.
+
+Next Work
+- Keep trimming startup/build allocations:
+  - move partition-local output away from Vec when possible;
+  - pre-size prepared payload arenas/pages before import recording;
+  - investigate register-file cloning inside prepared backends after the import path stops dominating.

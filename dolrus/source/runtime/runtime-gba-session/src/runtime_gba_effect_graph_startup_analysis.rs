@@ -1021,9 +1021,9 @@ fn collect_static_prepared_register_suffix_entry_imports_from_memory_block_into_
     execution_mode: emulation_arm_core::ArmExecutionMode,
     imports: &mut Vec<GbaMachineArm7tdmiPreparedRegisterEntryImport>,
 ) {
-    for entry_import in static_prepared_register_suffix_entry_imports_from_memory_block(rom_region, block, execution_mode) {
+    for_each_static_prepared_register_suffix_entry_import_from_memory_block(rom_region, block, execution_mode, |entry_import| {
         imports.push(entry_import);
-    }
+    });
 }
 
 fn collect_static_prepared_register_suffix_entry_imports_from_memory_block_into_scratch(
@@ -1032,9 +1032,9 @@ fn collect_static_prepared_register_suffix_entry_imports_from_memory_block_into_
     execution_mode: emulation_arm_core::ArmExecutionMode,
     scratch: &mut RuntimeGbaEffectGraphPreparedImportScratch,
 ) {
-    for entry_import in static_prepared_register_suffix_entry_imports_from_memory_block(rom_region, block, execution_mode) {
+    for_each_static_prepared_register_suffix_entry_import_from_memory_block(rom_region, block, execution_mode, |entry_import| {
         scratch.push_register(entry_import);
-    }
+    });
 }
 
 fn static_prepared_register_prefix_entry_import_from_memory_block(
@@ -1076,9 +1076,9 @@ fn collect_static_prepared_register_suffix_entry_imports_from_non_optimizable_re
     execution_mode: emulation_arm_core::ArmExecutionMode,
     imports: &mut Vec<GbaMachineArm7tdmiPreparedRegisterEntryImport>,
 ) {
-    for entry_import in static_prepared_register_suffix_entry_imports_from_non_optimizable_register_block(rom_region, block, execution_mode) {
+    for_each_static_prepared_register_suffix_entry_import_from_non_optimizable_register_block(rom_region, block, execution_mode, |entry_import| {
         imports.push(entry_import);
-    }
+    });
 }
 
 fn collect_static_prepared_register_suffix_entry_imports_from_non_optimizable_register_block_into_scratch(
@@ -1087,26 +1087,26 @@ fn collect_static_prepared_register_suffix_entry_imports_from_non_optimizable_re
     execution_mode: emulation_arm_core::ArmExecutionMode,
     scratch: &mut RuntimeGbaEffectGraphPreparedImportScratch,
 ) {
-    for entry_import in static_prepared_register_suffix_entry_imports_from_non_optimizable_register_block(rom_region, block, execution_mode) {
+    for_each_static_prepared_register_suffix_entry_import_from_non_optimizable_register_block(rom_region, block, execution_mode, |entry_import| {
         scratch.push_register(entry_import);
-    }
+    });
 }
 
-fn static_prepared_register_suffix_entry_imports_from_non_optimizable_register_block(
+fn for_each_static_prepared_register_suffix_entry_import_from_non_optimizable_register_block(
     rom_region: EffectGraphExecutableRegion<'_>,
     block: &EffectGraphBlock,
     execution_mode: emulation_arm_core::ArmExecutionMode,
-) -> Vec<GbaMachineArm7tdmiPreparedRegisterEntryImport> {
-    let mut imports = Vec::new();
+    mut visit: impl FnMut(GbaMachineArm7tdmiPreparedRegisterEntryImport),
+) {
     if block.has_memory_effect() || block.is_straight_line_optimizable_candidate() || block.outgoing_edges().is_empty() {
-        return imports;
+        return;
     }
     let instruction_width = u64::from(execution_mode.instruction_width_bytes());
     if instruction_width == 0 {
-        return imports;
+        return;
     }
     let Some(body_end_address) = static_prepared_register_suffix_body_end_address(block, instruction_width) else {
-        return imports;
+        return;
     };
     let mut suffix_address = block.start_address().saturating_add(instruction_width);
     while suffix_address < body_end_address {
@@ -1120,7 +1120,7 @@ fn static_prepared_register_suffix_entry_imports_from_non_optimizable_register_b
             break;
         };
         let exit_contract = static_prepared_register_exit_contract(rom_region, block, instruction_address, execution_mode, op_count, instruction_width);
-        imports.push(GbaMachineArm7tdmiPreparedRegisterEntryImport::new_with_exit_contract(
+        visit(GbaMachineArm7tdmiPreparedRegisterEntryImport::new_with_exit_contract(
             instruction_address,
             execution_mode,
             op_count,
@@ -1128,28 +1128,27 @@ fn static_prepared_register_suffix_entry_imports_from_non_optimizable_register_b
         ));
         suffix_address = suffix_address.saturating_add(instruction_width);
     }
-    imports
 }
 
-fn static_prepared_register_suffix_entry_imports_from_memory_block(
+fn for_each_static_prepared_register_suffix_entry_import_from_memory_block(
     rom_region: EffectGraphExecutableRegion<'_>,
     block: &EffectGraphBlock,
     execution_mode: emulation_arm_core::ArmExecutionMode,
-) -> Vec<GbaMachineArm7tdmiPreparedRegisterEntryImport> {
-    let mut imports = Vec::new();
+    mut visit: impl FnMut(GbaMachineArm7tdmiPreparedRegisterEntryImport),
+) {
     let can_import_suffix = block.is_straight_line_optimizable_candidate() || !block.outgoing_edges().is_empty();
     if !can_import_suffix || !block.has_memory_effect() || block.memory_effect_pattern() != EffectGraphMemoryEffectPattern::GenericMemoryEffect {
-        return imports;
+        return;
     }
     let instruction_width = u64::from(execution_mode.instruction_width_bytes());
     if instruction_width == 0 {
-        return imports;
+        return;
     }
     let Some(body_end_address) = static_prepared_register_suffix_body_end_address(block, instruction_width) else {
-        return imports;
+        return;
     };
     let Some(last_memory_effect_address) = static_prepared_last_memory_effect_address(rom_region, block, execution_mode, body_end_address) else {
-        return imports;
+        return;
     };
     let mut suffix_address = last_memory_effect_address.saturating_add(instruction_width);
     while suffix_address < body_end_address {
@@ -1163,7 +1162,7 @@ fn static_prepared_register_suffix_entry_imports_from_memory_block(
             break;
         };
         let exit_contract = static_prepared_register_exit_contract(rom_region, block, instruction_address, execution_mode, op_count, instruction_width);
-        imports.push(GbaMachineArm7tdmiPreparedRegisterEntryImport::new_with_exit_contract(
+        visit(GbaMachineArm7tdmiPreparedRegisterEntryImport::new_with_exit_contract(
             instruction_address,
             execution_mode,
             op_count,
@@ -1171,7 +1170,6 @@ fn static_prepared_register_suffix_entry_imports_from_memory_block(
         ));
         suffix_address = suffix_address.saturating_add(instruction_width);
     }
-    imports
 }
 
 fn static_prepared_register_suffix_body_end_address(
