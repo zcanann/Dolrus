@@ -574,6 +574,14 @@ fn prepared_register_payload_declines_without_mutating_when_cycle_budget_is_too_
             [GbaMachineArm7tdmiPreparedEffectBlockEntryClass::RegisterPayload.index()],
         1
     );
+    let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry {
+        instruction_address: ENTRY_ADDRESS,
+        execution_mode: ArmExecutionMode::Thumb,
+        execution_block_handle: ArenaHandle::dummy(),
+        remaining_op_count: 1,
+        static_exit_program_counter: ENTRY_ADDRESS + 6,
+    };
+    assert!(super::prepared_static_min_cycle_budget(&machine, instruction_source) > 1);
 }
 
 #[test]

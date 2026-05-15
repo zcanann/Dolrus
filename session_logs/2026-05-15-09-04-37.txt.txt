@@ -1,0 +1,23 @@
+Session: Learn register prepared cycle floors
+
+Goal:
+- Reduce repeat prepared fallback attempts when a runtime lease is too small to retire even the first register-only prepared instruction.
+- Keep prepared execution feedback useful without adding new foreground probe lanes.
+
+Changes:
+- Register-only prepared payload execution now records a runtime cycle floor when it rejects before first progress because the cycle budget is too small.
+- This matches the existing direct-memory behavior and feeds prepared_static_min_cycle_budget so later attempts can skip known-too-small leases earlier.
+- Extended the register cycle-budget regression test to assert the learned floor raises the minimum prepared budget.
+
+Validation:
+- cargo test -p emulation-gba-machine prepared_register_payload_declines_without_mutating_when_cycle_budget_is_too_small -- --nocapture
+- cargo test --workspace
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures
+
+Smoke result:
+- VisibleProgress.
+- Run: frames=99, prepared_instr_share=73.85%, old_path_instr/frame=3891.38, runtime_quiet_queries/frame=1068.84, exact_runtime_boundaries/frame=1776.28.
+- Short smoke remains dominated by direct-memory runtime_guard and block-memory cycle_budget fallbacks; this change is targeted at avoiding repeated register-only under-budget retries.
+
+Next:
+- The remaining useful target is still the direct-memory cycle_budget_before_progress path and block-memory cycle-budget floor learning.
