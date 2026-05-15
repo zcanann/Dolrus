@@ -38,6 +38,18 @@ No crate may depend on a sibling purely for convenience if the dependency crosse
 - If behavior augments a running emulation session with tooling, TAS, debugging, snapshots, or tracing, it belongs in `runtime/*`.
 - If code is experimental or its long-term home is unclear, start in `experiments/*` and promote it later.
 
+## Prepared execution hot-path rules
+
+Prepared execution exists to remove foreground work. The steady-state machine step must have the shape "check for prepared execution block, execute it, or fall back." These are architecture rules, not tuning preferences:
+
+- Foreground execution must not import prepared entries, build payloads, analyze code, lower effects, sort/deduplicate imports, or mutate published analysis.
+- Foreground execution must not clone prepared execution tables, call clone-on-write APIs such as `Arc::make_mut`, or mutate shared prepared state.
+- Machine-owned prepared execution images may be mutable while staging/importing a generation, then execution reads them through handles without COW.
+- Shared/off-thread prepared analysis may use immutable sharing, but console execution must not mutate that shared object.
+- Arenas used by prepared execution should be coarse, pre-reserved by batch/generation, and packed by access pattern. Arena growth during steady-state execution is a bug unless a session log explains the exceptional hardware reason.
+- ZII handles are the default nullable model. A zero/dummy handle returns a default no-op/not-a-hit instance and should not require null-check scaffolding.
+- Active-tail, direct-safe, and interpreter execution are fallback lanes. They should not grow new foreground probe systems that duplicate prepared lookup.
+
 ## File and module rules
 
 - Do not place implementations in `mod.rs` or `lib.rs`.

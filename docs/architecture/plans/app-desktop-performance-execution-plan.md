@@ -1,6 +1,8 @@
 # App Desktop Render Execution Plan
 
-Status: execution plan.
+Status: parked.
+
+Current note: the latest app-desktop profile is dominated by GBA CPU execution, not native-shell rendering. Do not resume this render plan while `step_into_with_collection`, active-tail/direct-safe execution, foreground prepared imports, or prepared-table COW/allocation dominate the desktop profile. The active performance plan is `gba-performance-next-architecture-wins.md`.
 
 Purpose: define the next execution sequence for `app-desktop` based on the current native-shell profile, not on the older render-path assumptions.
 

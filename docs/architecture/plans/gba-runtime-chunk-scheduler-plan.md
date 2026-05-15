@@ -1,40 +1,37 @@
 # GBA Runtime Chunk Scheduler Plan
 
-Status: parked supporting note.
+Status: parked.
 
-The scheduler work already moved the runtime path toward explicit deadlines and lighter edge summaries. Runtime-window tax is still visible in profiles, but the next useful scheduler work is not another generic scheduler polish pass.
+The scheduler is not the active speed lane by itself. Runtime-window work matters only when it lets prepared execution blocks or spans retire more guest work per foreground decision.
 
-## Current Position
+## Current Rule
 
-Runtime-window work matters when it becomes a contract consumed by prepared blocks:
+Do not optimize the scheduler to make the old instruction-shaped loop prettier. The active foreground shape must become:
 
 ```text
 prepared block/span wants N cycles
   -> acquire exact safe runtime-window lease
-  -> execute whole block/span or profitable prefix
-  -> commit deterministic prefix once or decline transactionally
+  -> execute block/span or profitable prefix
+  -> commit once at a deterministic boundary
 ```
 
-It does not matter enough when it only makes the old instruction-shaped active-tail loop a little cheaper.
+## Resume Only For These Tasks
 
-## Already Established
+- block/span runtime-window lease API.
+- profitable-prefix commit for a prepared block/span.
+- exact stop reasons for prepared block/span decline.
+- deletion of duplicated runtime-boundary predicates made unreachable by prepared block execution.
 
-- Runtime boundaries have explicit reason vocabulary.
-- The machine has deadline/cache concepts for PPU, timers, audio, serial, IRQ delay, and audio MMIO replay.
-- Eventless advancement can use a resolved deadline instead of asking every subsystem from scratch.
-- Boundary servicing is separated from quiet advancement.
-- Edge summaries replaced heavier chunk materialization in the common path.
+Do not resume for:
 
-## Resume Only For Prepared Blocks
+- active-tail micro-polish.
+- one-op quiet-window tuning.
+- more runtime counters without deleting foreground work.
 
-Resume this plan when implementing one of these:
+Acceptance when resumed:
 
-- A runtime-window lease API used by prepared register/direct-memory/block tapes.
-- A runtime-window lease API used by serial prepared execution-block spans.
-- Profitable-prefix commit when a prepared block only partially fits the current window.
-- Exact stop reasons that explain why a prepared block declined or exited.
-- Removal of duplicated predicate-style orchestration made unreachable by prepared block execution.
-
-Do not spend another session on scheduler micro-polish unless it reduces `runtime_quiet_queries/frame`, `exact_runtime_boundaries/frame`, or active-tail/direct-safe profile share.
+- `runtime_quiet_queries/frame` falls.
+- exact-boundary service falls.
+- active-tail/direct-safe CPU share falls.
 
 Active direction: `docs/architecture/plans/gba-performance-next-architecture-wins.md`.

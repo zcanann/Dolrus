@@ -2,16 +2,18 @@
 
 Status: retired.
 
-This was a reasonable supporting idea when the hot path still looked like "make active-tail cursor execution ask fewer questions." The latest profile says that shape is itself the problem.
+Prefix metadata is not an active plan. It is useful only if it feeds immutable prepared execution image construction.
 
-Do not resume this as an independent plan.
+Allowed uses:
 
-Prefix metadata is useful only when it feeds one of these active goals:
+- proving a prepared block contract before publication.
+- computing a prepared block first fence or exit contract.
+- summarizing a non-preparable range so analysis stops retrying it.
 
-- Building a PC-keyed prepared block/tape.
-- Proving a static exit or first runtime fence for a prepared block.
-- Summarizing a non-preparable range so future analysis stops retrying it.
+Disallowed uses:
 
-Do not add prefix facts just to make the active-tail cursor loop slightly smarter. That keeps execution instruction-shaped and does not aim at the 10x target.
+- making active-tail cursor execution ask slightly fewer questions.
+- adding foreground probes.
+- importing or mutating prepared entries during instruction stepping.
 
-Current active direction: `docs/architecture/plans/gba-performance-next-architecture-wins.md`.
+Active direction: `docs/architecture/plans/gba-performance-next-architecture-wins.md`.

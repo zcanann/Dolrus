@@ -45,19 +45,18 @@ This document gives agents a concrete bring-up sequence for GBA work so that por
 
 ## Current CPU Execution Focus
 
-The active GBA CPU task is no longer "make the ARM interpreter increment PC faster" or "add one more prepared special case." It is:
+The active GBA CPU task is no longer "make the ARM interpreter increment PC faster," "add one more prepared special case," or "parallelize analysis before execution is cheap." It is:
 
 ```text
-ROM ranges -> parallel effect analysis/lowering -> deterministic prepared imports -> run those entries from {pc, mode}
+pc/mode/generation -> prepared execution block handle -> cheap guard/lease -> execute or fall back
 ```
 
 Immediate work:
 
-- Follow `docs/architecture/plans/gba-effect-block-parallel-build-plan.md`.
-- Split ROM startup/refinement work into independent ARM/Thumb executable ranges.
-- Build instruction facts, block summaries, prepared imports, and bulk-plan imports in worker-local buffers.
-- Merge results deterministically by `{generation, mode, entry_pc}`.
-- Treat hotness/prewarm as scheduling priority only, not semantic eligibility.
-- Delete sidecar graph machinery when it does not lead to a prepared effect entry or a non-preparable range summary.
-- Do not add foreground active-tail metadata probes as a substitute for prepared effect execution.
+- Follow `docs/architecture/plans/gba-performance-next-architecture-wins.md`.
+- Remove foreground prepared imports.
+- Remove `Arc::make_mut` / clone-on-write from prepared execution image state.
+- Make prepared storage coarse, pre-reserved, and generation-owned so arenas rarely grow.
+- Delete sidecar graph machinery when it does not lead to a prepared execution block, a bulk backend, or a non-preparable range summary.
+- Do not add foreground active-tail metadata probes as a substitute for prepared execution.
 - Keep interpreter execution as the exact fallback effect, not the primary architecture.

@@ -1,0 +1,52 @@
+Session: 2026-05-15 07:36:59
+
+Goal
+- Rewrite `docs/architecture/plans/*.md` around the owner profile showing the prepared/effect-block path has caused a 2-3x slowdown.
+- Remove completed/stale work from the active plan and make foreground import/COW/allocation errors harder to repeat.
+
+Profile diagnosis captured
+- `step_into_with_collection` dominates app-desktop CPU.
+- Active-tail/direct-safe execution is still the main execution engine.
+- Foreground prepared import functions are visible in the profile:
+  - `import_static_arm7tdmi_prepared_payload_entries`
+  - `import_static_prepared_entries_from_cached_block_runs`
+- Prepared static table clone-on-write and memory churn are visible:
+  - `static_prepared_mut`
+  - `Arc::make_mut`
+  - static prepared table drops
+  - arena/vector growth and allocator calls.
+
+Docs changed
+- Rewrote `docs/architecture/plans/gba-performance-next-architecture-wins.md` as the active CPU performance recovery plan.
+  - Immediate priority is now removing hot-path prepared mutation/imports/allocation.
+  - Serial spans, bulk backends, and parallel spans are explicitly lower priority until prepared images are immutable and cheap to enter.
+- Rewrote `docs/architecture/plans/README.md` to point all CPU work to the new active plan and mark stale lanes as parked/retired.
+- Rewrote/trimmed parked CPU notes:
+  - `gba-effect-block-parallel-build-plan.md`
+  - `gba-runtime-chunk-scheduler-plan.md`
+  - `arm7tdmi-execution-model-plan.md`
+  - `arm7tdmi-block-prefix-metadata-plan.md`
+- Updated `gba-porting-order.md` so its CPU focus no longer points to build parallelism first.
+- Marked desktop render and PPU plans as parked/supporting while CPU execution dominates:
+  - `app-desktop-performance-execution-plan.md`
+  - `gba-ppu-renderer-plan.md`
+  - `gba-ppu-scaleout-plan.md`
+- Added durable prepared-execution hot-path rules to `docs/architecture/dependency-rules.md`.
+
+New non-negotiables captured
+- Foreground execution may look up a prepared execution block and run it, or fall back.
+- Foreground execution must not import prepared entries, analyze/lower code, sort/dedup, allocate, grow arenas, clone prepared tables, or mutate shared prepared state.
+- `GbaMachine` prepared execution image state should be machine-owned and read-only during execution.
+- Shared analysis may be immutable/shared, but machine execution must not mutate shared `Arc` state.
+- Arenas should be coarse, pre-reserved by batch/generation, and grow rarely outside staging/import boundaries.
+- ZII dummy handles remain the nullable/no-op model.
+
+Verification
+- `git diff --check`
+- No Rust tests run; this was documentation-only.
+
+Next
+- Implement the first active plan item:
+  - remove `Arc::make_mut` from `GbaMachineArm7tdmiExecutableEffectBlockTable::static_prepared_mut`,
+  - split prepared-image staging/import from foreground execution,
+  - stop `import_static_prepared_entries_from_cached_block_runs` and `import_static_arm7tdmi_prepared_payload_entries` from appearing in the instruction-step hot path.

@@ -1,6 +1,8 @@
 # GBA PPU Renderer Plan
 
-Status: execution plan.
+Status: parked.
+
+Current note: keep this renderer plan as the next PPU lane, but do not treat it as the active performance lane while app/headless profiles are dominated by ARM7TDMI execution, foreground prepared imports, active-tail/direct-safe proof, and prepared-image allocation/COW. Resume when PPU work is again the measured top cost.
 
 Purpose: rearchitect the GBA PPU scanline renderer so it scales toward many simultaneous GBAs without paying planner-heavy per-pixel costs on every visible line.
 

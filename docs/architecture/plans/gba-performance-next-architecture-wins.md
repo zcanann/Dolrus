@@ -1,98 +1,220 @@
 # GBA Performance Architecture Wins
 
-Status: active CPU performance plan.
+Status: active CPU performance recovery plan.
 
-This is the plan to get real speed, not prettier counters. Historical checkpoint detail belongs in `session_logs/`; this file is deliberately kept short so the next agent does not continue a dead lane by accident.
+This plan supersedes older prepared-entry broadening, active-tail metadata, runtime-scheduler polish, and build-parallelism plans. The current profile shows that Dolrus slowed down because it is paying for the old instruction-shaped execution path and the new prepared/effect-block machinery at the same time.
 
-Durable architecture lives in `docs/architecture/gba-effect-execution-architecture.md`.
+Durable prepared-execution architecture lives in `docs/architecture/gba-effect-execution-architecture.md`. Session detail belongs in `session_logs/`.
 
-## Current Read
+## Current Profile Read
 
-The latest owner profile shows that the emulator is still dominated by instruction-shaped active-tail/direct-safe execution:
+The latest owner profile is the current ground truth:
 
-- `execute_runtime_safe_active_block_tail_loop`: about 60% total CPU.
-- `execute_active_tail_effect_block_run`: about 45%.
-- `execute_direct_safe_cursor_span_run`: about 36%.
-- `execute_current_trusted_direct_safe_span_step`: about 26%.
-- Direct-safe plan execution/proof/preparation/cursor helpers together are a major foreground cost.
-- Prepared backends are visible, but they are not yet the dominant execution engine.
-- Runtime-window and exact-boundary work are still thousands of foreground decisions per frame.
-- PPU/rendering is real work, but CPU execution shape is the larger 10x lever right now.
+- `GbaMachine::step_into_with_collection`: about 87% total CPU.
+- `execute_runtime_safe_active_block_tail_loop`: about 53%.
+- `execute_active_tail_effect_block_run`: about 43%.
+- `execute_direct_safe_cursor_span_run`: about 37%.
+- `execute_current_trusted_direct_safe_span_step`: about 28%.
+- `import_static_arm7tdmi_prepared_payload_entries`: about 8%.
+- `import_static_prepared_entries_from_cached_block_runs`: about 7%.
+- `static_prepared_mut` / `Arc::make_mut`: about 4%.
+- Static prepared table drops, `Vec` growth, arena inserts, allocator calls, and `vcruntime`/`ntdll` memory routines are visible in the profile.
 
-Conclusion: the current work raised prepared coverage, but did not change the main runtime shape enough. More one-op prepared rows, more cursor probes, more successor carry, and more classification counters are not the 10x path.
+Diagnosis:
 
-## Debug-Speed Position
+```text
+The foreground path is still proving, preparing, importing, cloning, allocating, and then often falling back.
+That is not executable effect-block architecture.
+```
 
-Full-speed debug-mode GBA is a target, not something to hand-wave away. A 1999 handheld should not need release-only magic to be usable.
-
-The real constraint is that an unoptimized Rust debug build makes deep tiny-call hot loops brutally expensive. That is not a reason to give up; it means the architecture and build profile must stop depending on thousands of small foreground decisions per frame.
-
-Debug-speed work counts when it does one of these:
-
-- Runs larger guest ranges per foreground Rust call.
-- Keeps emulation crates optimized in a debug-friendly profile while preserving symbols and debuggability.
-- Removes dynamic proof/probe/cursor chains from the normal path.
-- Measures debug and release separately, so we stop hiding debug pain behind release smokes.
-
-Debug-speed work does not count when it only shaves a helper inside the old per-op shape.
-
-## Retired From The Active CPU Plan
-
-Do not spend new sessions on these unless they directly feed a prepared-owned block executor:
-
-- Tiny prepared-entry import broadening.
-- Active-tail successor carry depth.
-- Prefix metadata as an independent plan.
-- Foreground executable-span probing that is not a PC-keyed prepared entry lookup.
-- Startup parallelism before the foreground executor shape changes.
-- Scheduler micro-polish before prepared blocks consume runtime windows as a block contract.
-- Counter-only changes that raise prepared share while old-path instructions or quiet-window queries stay flat.
-
-The old docs `arm7tdmi-execution-model-plan.md`, `arm7tdmi-block-prefix-metadata-plan.md`, and `gba-runtime-chunk-scheduler-plan.md` are now supporting/retired notes, not active ladders.
-
-## The 10x Path
-
-The target foreground shape is:
+The target hot path is:
 
 ```text
 pc/mode/generation
-  -> prepared block handle
-  -> one runtime-window lease
-  -> execute 20-200 summarized effects
-  -> one commit of registers, memory, cycles, and exit PC
+  -> execution block handle
+  -> cheap guard/lease
+  -> execute prepared artifact
+  -> commit or fall back
 ```
 
-The shape we must escape is:
+Anything else in the steady-state foreground path is suspect until proven necessary.
+
+## Non-Negotiable Hot-Path Rules
+
+These rules are hard requirements for all remaining CPU performance work:
+
+- No prepared imports from the foreground instruction step.
+- No analysis, lowering, payload construction, or "maybe prepare this now" work in the foreground step.
+- No `Arc::make_mut`, clone-on-write, or shared-table mutation in `GbaMachine` execution.
+- No `Arc` inside the machine-owned prepared execution image unless the data is immutable and never COW-mutated by execution.
+- No arena growth in steady-state execution. Arenas are pre-reserved during image build/import or grow only at generation publication boundaries.
+- No micro arenas for every tiny payload family if one coarse prepared-image arena or a few role-specific arenas can hold adjacent data with handles.
+- No heap allocation, `Vec` growth, boxed page churn, formatting, sorting, or dedup in a successful prepared-block execution.
+- No foreground probe lane without a deletion plan for the older lane it replaces.
+- No "prepared share" victory unless old-path instructions, active-tail/direct-safe CPU, runtime quiet queries, or wall time also falls.
+
+ZII remains the handle model:
+
+- zero/dummy handles resolve to default no-op/not-a-hit instances.
+- callers may operate on dummy instances safely.
+- dummy handles are not successes and must not trigger imports.
+
+## Immediate Priority: Remove Hot-Path Prepared Mutation
+
+This comes before serial spans, SIMD, parallelism, or more backend broadening.
+
+### 1. Kill `Arc::make_mut` For Static Prepared Tables
+
+Current red flags:
+
+- `GbaMachineArm7tdmiExecutableEffectBlockTable::static_prepared_mut`
+- `Arc::make_mut(&mut self.static_prepared)`
+- static prepared table clone/drop profile samples.
+
+Target shape:
 
 ```text
-pc
-  -> active-tail cursor
-  -> prove/probe/prepare next op
-  -> execute one-ish op
-  -> service runtime
-  -> reconstruct/consume cursor
-  -> repeat
+GbaMachineArm7tdmiPreparedExecutionImage {
+  generation,
+  execution_blocks,
+  payload_storage,
+  pc_mode_pages,
+  runtime_feedback,
+}
 ```
 
-The block does not have to start heroic. The first win can be boring: a hot straight-line ROM block with register ops and direct-safe memory ops, a static exit PC, and a cheap decline path. What matters is that it is prepared-owned and entered as one executable block, not rediscovered through transient direct-safe span machinery.
+The image is machine-owned mutable state while building/importing, then execution reads it without COW. Shared ROM analysis may be `Arc`, but machine execution must not mutate shared `Arc` state.
 
-## Execution Block Handle Model
+Acceptance:
 
-The concrete storage shape should move toward a durable execution-block arena:
+- `static_prepared_mut` is gone or no longer calls `Arc::make_mut`.
+- Importing a new analysis generation swaps or appends a prepared image explicitly.
+- Steady-state execution does not clone or drop prepared tables.
+- Profile no longer shows static prepared COW/drop as a material cost.
+
+### 2. Stop Hot-Path Imports From Cached Block Runs
+
+Current red flags:
+
+- `import_static_prepared_entries_from_cached_block_runs`
+- `import_static_arm7tdmi_prepared_payload_entries`
+- import calls reachable from decode/block-cache execution paths.
+
+Target shape:
 
 ```text
-ExecutionBlockArena
-  handle -> prepared executable artifact
+foreground:
+  lookup prepared handle
+  if hit: execute
+  else: fallback interpreter/direct-safe path
 
-Prepared entry table
-  {pc, mode, generation} -> ExecutionBlockHandle
+background/startup/refinement:
+  analyze immutable code
+  build imports in staging buffers
+  publish/import generation outside the instruction loop
 ```
 
-The PC lookup is unavoidable because guest code can branch anywhere. The win is that a hit returns a durable prepared artifact that can retire a useful range instead of rebuilding active-tail/direct-safe candidates in the foreground.
+Acceptance:
 
-When analysis proves a group, allocate its execution blocks contiguously where practical. Contiguity is a cache and descriptor win, not the proof itself. The proof still comes from the effect graph: same generation, known footprints, no barriers, compatible runtime-window contract, and deterministic commit behavior.
+- A prepared miss never imports as a side effect of stepping one instruction.
+- Cached block compilation may record facts for later analysis, but it does not mutate prepared execution images in the foreground path.
+- Boot smoke/profile shows import functions disappear from the per-frame hot path.
 
-Parallel work should use a narrow descriptor:
+### 3. Reserve And Consolidate Prepared Storage
+
+Current red flags:
+
+- arena insert/grow samples.
+- page-vector clone/drop samples.
+- separate tiny payload arenas that grow independently during imports.
+
+Target shape:
+
+- one execution-block arena.
+- one or a few coarse payload arenas grouped by access pattern, not by historical implementation accident.
+- page tables pre-sized from ROM/executable region facts when possible.
+- imports estimate capacity before recording entries.
+
+Acceptance:
+
+- prepared import code reserves block, payload, key, handle, and page storage before inserting a batch.
+- steady-state execution does not grow arenas.
+- batch import does not repeatedly grow small vectors.
+
+## Second Priority: Simplify Foreground Dispatch
+
+After hot-path mutation is gone, the foreground step loop should become boring:
+
+```text
+source = prepared_lookup(pc, mode, generation)
+if source.hit:
+  try_run_prepared(source)
+else:
+  fallback()
+```
+
+Work:
+
+- Fold or remove active-tail/direct-safe probes that duplicate prepared lookup.
+- Keep direct-safe/interpreter code as fallback, not as an always-proving parallel fast path.
+- Keep runtime proof only at block guard/lease boundaries.
+- Add a profile assertion or counter line that reports foreground prepared imports and COW mutations as zero.
+
+Acceptance:
+
+- `arm7tdmi_instruction_execution_source_for_current_execution` is mostly lookup/classification, not construction.
+- active-tail/direct-safe CPU share falls materially.
+- foreground import and COW counters are zero in smoke.
+
+## Third Priority: Larger Prepared Blocks
+
+Only after the image is immutable and cheap to enter should we resume span work.
+
+Target:
+
+```text
+PreparedExecutionBlockSpan {
+  first_handle: ExecutionBlockHandle,
+  count: u16,
+}
+```
+
+Rules:
+
+- Contiguity is a descriptor/cache win, not proof.
+- The first executor may be serial.
+- Execute conservative straight-line/fallthrough handle groups first.
+- One lease should cover a profitable block/span prefix.
+- Commit state at deterministic boundaries, not after every tiny proof.
+
+Acceptance:
+
+- `avg_blocks_per_span` rises because execution consumes prepared handle groups.
+- `runtime_quiet_queries/frame` and exact-boundary services fall.
+- old-path instruction/frame falls.
+
+## Fourth Priority: Bulk Backends
+
+Once prepared image entry is cheap and blocks are large enough, lower hot contracts into boring kernels:
+
+- memcpy-style copy.
+- memset/fill.
+- table init.
+- direct safe RAM/ROM load/store sequences.
+- BIOS/SWI equivalent fast paths when fully modeled.
+- SIMD only where data is contiguous and lane-shaped.
+
+Acceptance:
+
+- backend choice happens from already-published contracts/plans.
+- no backend performs analysis or proof by looking backward into instruction facts.
+- payload bytes and prepared share rise only with wall-time or old-path reductions.
+
+## Fifth Priority: Parallel Spans
+
+Parallel execution is not the next fix. Use it only after serial prepared spans are profitable.
+
+Target:
 
 ```text
 ParallelBlockSpan {
@@ -101,138 +223,42 @@ ParallelBlockSpan {
 }
 ```
 
-This means "the contiguous execution blocks `first_handle..first_handle + count` were proven safe to execute in parallel." It does not mean any arbitrary adjacent handles are safe. ZII makes handle iteration safe; dependency proofs make execution correct.
+Rules:
 
-Most execution blocks will still run serially. That is fine. A serial `ExecutionBlock` still removes foreground proof/probe/cursor churn. `ParallelBlockSpan` is the later backend for the subset of hot, fat, independent blocks where worker dispatch is profitable.
+- emitted only from footprint/barrier proofs.
+- worker dispatch only when chunk size beats scheduling overhead.
+- deterministic commit remains machine-owned.
 
-## Current Implementation Checkpoint
+## Work Explicitly Removed From The Active Plan
 
-The prepared static path now has the core durable-handle pieces in place:
+Do not spend sessions on these as standalone tasks:
 
-- `GbaMachineArm7tdmiExecutionBlock` stores register-tape facts, prepared-memory entry facts, and prepared payload handles.
-- Static prepared register and memory imports allocate non-dummy execution-block handles.
-- Prepared instruction sources carry execution-block handles.
-- The foreground step loop resolves an execution block once and builds a `GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract`.
-- The prepared static backend enters through `execute_prepared_static_execution_block_entry_run`.
-- The backend consumes the execution-block view and payload handles instead of rediscovering payloads by `pc + mode`.
-- Old raw PC/mode prepared backend wrappers are test-only compatibility hooks.
-
-This is useful substrate, but it is still one block at a time. The next target is to consume compact handle groups serially before attempting parallel execution.
-
-## Next Code Targets
-
-### 1. Serial PreparedExecutionBlockSpan
-
-Introduce a compact descriptor for a contiguous run of prepared execution-block handles and execute it serially first.
-
-Required properties:
-
-- Use a narrow descriptor such as `PreparedExecutionBlockSpan { first_handle, count }`.
-- The first implementation may be serial and same-thread only.
-- The span must be emitted only by analysis/import code that knows the blocks are contiguous and same-mode/same-generation.
-- Do not treat contiguity as a correctness proof. For the first serial span, require a conservative straight-line/fallthrough chain and reject on branch/event/runtime barriers.
-- Build run contracts/views from handles once, then execute through `execute_prepared_static_execution_block_entry_run`.
-- Commit the same visible state as executing those prepared blocks one at a time.
-- Stop cleanly at the first decline and return the next scalar PC/fallback state.
-- Preserve ZII: dummy/zero handles resolve to default no-op/not-a-hit behavior.
-
-Where to start:
-
-- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_effect_block.rs`
-- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_prepared_static_entry_contract.rs`
-- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_prepared_effect_entry_backend.rs`
-- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs`
-
-First useful tests:
-
-- A span descriptor with a dummy handle/count returns empty/no-op.
-- Two contiguous prepared register-only blocks can be resolved into execution-block run contracts.
-- A serial span executes the same final registers/PC/cycles as the existing one-block prepared path.
-- A mixed register/memory span either executes conservatively or declines before mutation.
-
-Success is fewer foreground prepared-source decisions for hot straight-line prepared code, not parallelism yet.
-
-### 2. Runtime Window Lease For ExecutionBlock Spans
-
-Execution blocks/spans should ask once for the cycles they intend to retire.
-
-Required properties:
-
-- A prepared block/span receives a max safe cycle window before mutation.
-- If the whole span fits, it commits once per deterministic commit boundary.
-- If only a profitable prefix fits, it commits that prefix and exits with the next scalar PC.
-- If the first op cannot fit, it declines transactionally.
-- Exact hardware boundaries remain exact; this is a lease, not a license to step over events.
-
-Success is runtime quiet queries/frame and exact-boundary service falling together.
-
-### 3. ParallelBlockSpan Descriptor
-
-Add the narrow parallel descriptor after the serial span path works.
-
-Required properties:
-
-- `ParallelBlockSpan { first_handle, count }` describes a contiguous proven range in the execution-block arena.
-- The span is emitted only when footprints prove read/write independence and no ordering barriers.
-- The foreground machine owns time, runtime-window lease, worker dispatch, join, deterministic commit, and final PC.
-- The initial executor may run spans serially while preserving the same descriptor and proof.
-- Worker dispatch is used only when the span is large enough to beat scheduling overhead.
-
-Success is not "parallel exists." Success is that the same block arena can support serial, memcpy/SIMD, and parallel backends without returning to active-tail discovery.
-
-### 4. Debug-Friendly Perf Profile
-
-Add or tighten a dev profile that keeps the hot emulation crates optimized while retaining debug info.
-
-Required properties:
-
-- Easy command for owner profiling, separate from full release.
-- Symbols remain useful.
-- GBA core crates do not run through fully unoptimized tiny-call debug hot loops.
-- Debug and release smoke output both report the same performance KPIs.
-
-Success is owner-visible debug speed improving without losing the ability to diagnose behavior.
-
-### 5. Delete Or Demote Old Foreground Paths
-
-After prepared execution-block spans own a hot shape, remove the equivalent foreground probe path or demote it to fallback-only.
-
-Required properties:
-
-- No duplicate "maybe this can execute faster" probes in the normal path.
-- ZII handles return dummy no-op prepared blocks; dummy lookups are not successes.
-- Fallback interpreter remains correct and boring.
-
-Success is simpler profile topology, not more branches inside the old topology.
+- one more prepared special-case import.
+- active-tail successor carry depth.
+- prefix metadata that only helps cursor execution.
+- runtime scheduler micro-polish outside block/span leases.
+- startup parallelism while foreground execution still imports/COW-mutates.
+- counter-only work.
+- new small arenas or payload-specific storage without a capacity and locality reason.
 
 ## Measurement Gate
 
-Keep a change only if at least one of these moves in a real smoke/profile:
+Keep a change only if one of these moves in real smoke/profile:
 
+- wall-clock speed improves.
 - `old_path_instr/frame` falls materially.
-- `direct_safe/frame` falls materially.
-- `register_only/frame` falls materially.
+- `direct_safe/frame` or active-tail CPU falls materially.
 - `runtime_quiet_queries/frame` falls materially.
-- `exact_runtime_boundaries/frame` falls materially.
-- The active-tail/direct-safe profile buckets shrink.
-- Debug-profile wall-clock speed improves.
+- exact-boundary services fall materially.
+- foreground prepared imports are zero.
+- foreground prepared-image COW/clone/drop is zero.
+- arena growth/allocation disappears from steady-state execution.
 
-Prepared instruction share and payload bytes are useful only when one of the above also moves.
-
-Recommended smoke shape:
+Recommended smoke:
 
 ```text
 cd dolrus
-cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 3 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures --json-out "..\captures\<name>.json"
+cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures
 ```
 
-Use four-GBA smoke for production-like sanity. Add a debug/dev-fast smoke once the debug-friendly profile exists.
-
-## Non-Negotiables
-
-- Preserve ARM7TDMI PC/pipeline semantics.
-- Preserve visible timing, DMA, IRQ, timer, serial, audio, PPU, low-power, BIOS, cartridge, and self-modifying-code behavior.
-- Keep mutable hardware execution single-owner and deterministic.
-- Shared/off-thread work may prepare immutable ROM facts only.
-- Common effect vocabulary belongs in `emulation-common-effect-graph-representations`; adjacent common analysis/publication transforms belong in `emulation-common-effect-graph-pipeline`; GBA prepared-image construction and execution belongs in `emulation-gba-machine`.
-- No new foreground probe lane without a deletion plan for the old lane.
+Use the owner desktop profile for final validation because the current slowdown is visible in `app-desktop`, not just headless smoke.

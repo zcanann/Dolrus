@@ -1,6 +1,8 @@
 # GBA PPU Scale-Out Plan
 
-Status: execution plan.
+Status: supporting guardrail.
+
+Current note: PPU scale-out remains a real long-term constraint, but it is not the active performance lane while CPU execution and prepared-image mutation dominate the profile. Use this document only to judge PPU work once PPU is again the measured bottleneck.
 
 Purpose: keep the GBA PPU cheap enough that "6 GBAs plus a GC emulator" still feels like normal operation instead of an emergency optimization scenario.
 
