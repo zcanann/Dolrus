@@ -447,7 +447,7 @@ fn prepared_static_min_cycle_budget(
             execution_block_handle: _,
             remaining_op_count,
             ..
-        } => u32::from(remaining_op_count).max(machine.prepared_static_success_min_cycle_count_for_execution_address(instruction_address, execution_mode)),
+        } => u32::from(remaining_op_count).max(machine.prepared_static_runtime_min_cycle_count_for_execution_address(instruction_address, execution_mode)),
         GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry {
             instruction_address,
             execution_mode,
@@ -481,7 +481,7 @@ fn prepared_static_min_cycle_budget(
             u32::from(remaining_op_count)
                 .saturating_add(memory_cycle_floor)
                 .max(direct_memory_first_op_cycle_floor)
-                .max(machine.prepared_static_success_min_cycle_count_for_execution_address(instruction_address, execution_mode))
+                .max(machine.prepared_static_runtime_min_cycle_count_for_execution_address(instruction_address, execution_mode))
         }
         _ => 0,
     }

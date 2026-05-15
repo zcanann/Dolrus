@@ -230,7 +230,11 @@ fn prepared_static_min_cycle_budget_uses_learned_success_floor() {
 
     machine.record_prepared_static_entry_runtime_cycle_floor_for_execution_address(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 25);
 
-    assert_eq!(super::prepared_static_min_cycle_budget(&machine, instruction_source), 18);
+    assert_eq!(super::prepared_static_min_cycle_budget(&machine, instruction_source), 25);
+
+    machine.record_prepared_static_entry_runtime_success_for_execution_address(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 16);
+
+    assert_eq!(super::prepared_static_min_cycle_budget(&machine, instruction_source), 25);
 }
 
 #[test]

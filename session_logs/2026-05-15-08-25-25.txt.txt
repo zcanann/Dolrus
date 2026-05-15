@@ -1,0 +1,61 @@
+Session focus:
+- Continued the executable effect block performance push after the prepared import/COW cleanup.
+- Targeted a remaining waste source in prepared static execution: repeated retries below a runtime-observed cycle floor.
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-15-08-13-47.txt.txt
+- session_logs/2026-05-15-08-04-15.txt.txt
+- Recent commits through f0c7d59d Refresh prepared execution performance priorities.
+
+Changes:
+- Split learned prepared success minimum cycles from runtime before-progress cycle floors.
+- Added separate ARM/Thumb runtime cycle floor feedback pages to GbaMachineArm7tdmiPreparedStaticRuntimeFeedbackTable.
+- Changed record_runtime_cycle_floor to record a monotonic max floor instead of polluting success-min data.
+- Changed prepared_static_min_cycle_budget to use runtime_min_cycle_count, the max of success-min and runtime floor.
+- Removed the old exposed success-min query from the execution path.
+- Updated the focused test so a runtime floor of 25 raises the min budget and a later success at 16 does not lower that runtime floor.
+
+Why:
+- The prior feedback collapsed two different facts into one page:
+  - successful minimum cycle count, which should shrink toward the cheapest successful prepared run
+  - before-progress runtime floor, which should prevent retrying below an observed dynamic threshold
+- Recording before-progress as success-min with min semantics let prepared direct-memory entries keep reattempting too early.
+- This was hot-path waste: not useful execution, not fallback, just repeated guard/proof churn.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine prepared_static_min_cycle_budget -- --nocapture
+- cargo test -p emulation-gba-machine prepared_direct_memory -- --nocapture
+- cargo test --workspace
+
+Release smoke:
+- Command:
+  cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures
+- Clean rerun result:
+  - status: VisibleProgress
+  - frames: 90
+  - prepared_instr_share: 74.62%
+  - old_path_instr/frame: 3986.04
+  - register_only/frame: 2483.56
+  - direct_safe/frame: 1461.46
+  - residual_generic/frame: 41.01
+  - runtime_quiet_queries/frame: 999.10
+  - exact_runtime_boundaries/frame: 1777.31
+  - prepared_payload: 1604.95B/frame
+  - avg_instr_per_span: 8.67
+  - avg_blocks_per_span: 1.10
+  - prepared_fallback_rate: 0.22%
+  - prepared_direct_memory_runtime_guard_reasons: cycle_budget_before_progress=99, load_surface_unavailable=1
+
+Performance note:
+- This moved the idle smoke from the previous checkpoint band of roughly 5.1k-5.3k old-path instructions/frame and about 1.8k-2.0k quiet queries/frame to about 4.0k old-path instructions/frame and 999 quiet queries/frame.
+- Remaining hot costs are now clearer:
+  - exact runtime boundaries remain high at about 1.78k/frame
+  - prepared spans remain shallow at about 1.10 blocks/span
+  - direct-safe/register-only fallback remains the next dispatch source after prepared execution
+
+Next recommended loop:
+- Attack exact runtime boundary tax or span grain next.
+- The most promising next target is avoiding per-instruction runtime boundary service when the active/prepared tail has a proven quiet window, without adding allocation, Arc, clone, or per-op proof work to the hot path.
