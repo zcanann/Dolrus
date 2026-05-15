@@ -1,0 +1,34 @@
+Session: 2026-05-15 10:11:05
+
+Goal
+- Continue the GBA executable effect-block performance work by removing foreground active-tail/direct-safe fallback proof waste.
+
+Context Read
+- Read `README.md`, `docs/architecture/dependency-rules.md`, and the two most recent session logs.
+- Followed `docs/architecture/plans/gba-performance-next-architecture-wins.md`: prioritize boring foreground dispatch work and shrink active-tail/direct-safe proof/probe tax.
+
+Changes
+- Changed executable direct-memory pre-register proof misses to return `DirectSafeCursorIneligible`.
+  - This preserves the existing "do not attempt register-only for this memory cursor" behavior.
+  - It avoids immediately retrying the same trusted direct-safe proof through the cursor observer after the executable direct-memory proof has already missed.
+- Limited direct-safe successor preproof to spans sourced from executable direct-memory effect blocks.
+  - Cursor-sourced direct-safe spans are the old fallback lane and no longer speculate the next memory proof before each effect.
+  - They still prove the next cursor after executing the current effect, so correctness remains on the normal fallback path.
+
+Verification
+- `cargo test -p emulation-gba-machine arm7tdmi_executable_span` passed.
+- `cargo test --workspace` passed.
+- Release smoke:
+  - `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures`
+  - Result: `VisibleProgress`, frames=163, prepared_instr_share=61.07%, old_path_instr/frame=5228.29, runtime_quiet_queries/frame=2023.39.
+  - Direct-safe successor speculation dropped from the prior same-session smoke's `prepared:4218,hit:1122,miss:124164` to `prepared:0,hit:0,miss:0`.
+
+Notes
+- This is a long-term architecture cleanup rather than a short-term special case: executable effect blocks may still use successor preproof, but the old direct-safe cursor fallback no longer does speculative work that the smoke showed was almost all misses.
+- The release smoke is workload-sensitive; treat the zeroed successor-miss counter as the primary win for this slice.
+
+Next Work
+- Continue shrinking foreground dispatch tax:
+  - Reduce active-tail/direct-safe proof/probe share where there is no executable effect block.
+  - Reduce runtime quiet-window and exact-boundary query volume around tiny chunks.
+  - Add counters if needed to keep foreground import/build/allocation/COW work visible and out of the hot path.
