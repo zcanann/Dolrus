@@ -1,0 +1,42 @@
+Session: 2026-05-14 22:20:25
+
+Goal
+- Continue moving ARM/GBA analysis toward executable effect blocks, keeping stale paths out of the hot route and preserving the ZII/generational-handle direction.
+
+Changes
+- Added a runtime-aware prepared-static minimum cycle budget for direct-memory prepared entries.
+- The scheduler now uses the execution block handle to read the prepared direct-memory payload handle and estimate the first materialized op cycle count before opening/running a prepared block.
+- Covered both first-op shapes:
+  - memory op first: use direct-safe load/store timing when the layout is known, aligned, single-transfer, and read-only or write-only.
+  - register prefix first: use register-only materialized timing, including read/write direct-memory layouts where the first op does not need a data address.
+- Kept unsupported/complex shapes as fallbacks to the previous static floor rather than widening speculative behavior.
+
+Why
+- Recent smoke logs had direct-memory `cycle_budget_before_progress` as the loudest remaining prepared direct-memory runtime guard.
+- That guard means the scheduler allowed a prepared run whose first materialized op could not fit in the lease. Estimating the first-op timing at scheduling time avoids entering the backend just to reject before progress.
+
+Tests
+- `cargo test -p emulation-gba-machine prepared_direct_memory_cycle_budget_reject_records_runtime_cycle_floor -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_min_cycle_budget_uses_register_prefix_first_op_floor -- --nocapture`
+- `cargo test --workspace`
+
+Mario & Luigi smoke
+- Command: `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures`
+- Status: VisibleProgress.
+- Final pass after prefix handling:
+  - `prepared_fallback_rate=0.42%`
+  - `prepared_static_execution_block_spans avg_instr_per_span=7.71 avg_blocks_per_span=1.06`
+  - `prepared_direct_memory_runtime_guard_reasons=[cycle_budget_before_progress=157,load_surface_unavailable=22,store_target_unavailable=6]`
+  - Previous checkpoint was `cycle_budget_before_progress=167`, so this is a modest reduction, not a full cleanup.
+- An intermediate memory-first-only attempt produced `cycle_budget_before_progress=175`; extending the floor to register prefixes brought it down to 157.
+
+Files
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step.rs`
+- `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step/tests.rs`
+
+Next
+- The direct-memory cycle-budget bucket still exists and likely needs either richer multi-op minimum-budget estimation or tighter classification of scheduler-vs-backend leases.
+- The smoke now points more strongly at block-memory cycle-budget exits:
+  - `cycle_budget:block_memory` is a larger prepared fallback class than direct-memory runtime guards.
+  - Hot PCs include `thumb:081DA850`, `thumb:081DA852`, and related Mario startup/idle regions.
+- Remaining direct-memory store-target unavailable IO offsets are still DMA setup/control stores: `0x0C4=5`, `0x0D0=1`.

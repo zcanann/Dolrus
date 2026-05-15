@@ -1,6 +1,7 @@
 use common_types::ArenaHandle;
 use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
 use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode};
+use emulation_arm_interpreter::ThumbAddressOperationEffect;
 use emulation_common_effect_graph_pipeline::{
     EffectGraphBulkMemoryPlan, EffectGraphBulkMemoryPlanKind, EffectGraphBulkMemoryPlans, EffectGraphDenseMemoryExecutorContracts, EffectGraphExecutableRegion,
     EffectGraphExecutableRegionMutability, EffectGraphInstructionClass, EffectGraphInstructionEdges, EffectGraphInstructionFacts, EffectGraphMemoryEffectKind,
@@ -32,6 +33,10 @@ use super::super::{
     GbaMachineArm7tdmiPreparedRegisterEntryImport, GbaMachineArm7tdmiRomBlockWarmupCandidate,
     arm7tdmi_bulk_memory_plan_guard::GbaMachineArm7tdmiBulkMemoryPlanGuardResult,
     arm7tdmi_decode_cache::DecodedHandlerKind,
+    arm7tdmi_effect_block::{
+        GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport, GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload, GbaMachineArm7tdmiPreparedRegisterEffectOp,
+        GbaMachineArm7tdmiPreparedRegisterEffectPayload,
+    },
     arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState,
     arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedExecutionBackendKind,
     arm7tdmi_prepared_runtime_window_lease::{GbaMachineArm7tdmiPreparedRuntimeWindowLease, GbaMachineArm7tdmiPreparedRuntimeWindowLeaseStopKind},
@@ -251,21 +256,17 @@ fn prepared_direct_memory_cycle_budget_reject_records_runtime_cycle_floor() {
     machine
         .with_arm7tdmi_register_file_mut(|register_file| register_file.write_register(2, LOAD_BASE_ADDRESS))
         .unwrap();
-    let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry {
-        instruction_address: ENTRY_ADDRESS,
-        execution_mode: ArmExecutionMode::Thumb,
-        execution_block_handle: ArenaHandle::dummy(),
-        memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
-        remaining_op_count: 1,
-        static_exit_program_counter: ENTRY_ADDRESS + 6,
-    };
+    let instruction_source = super::prepared_static_instruction_execution_source_for_current_execution_without_recording_lookup(&mut machine)
+        .unwrap()
+        .unwrap();
     let initial_min_cycle_budget = super::prepared_static_min_cycle_budget(&machine, instruction_source);
+    assert!(initial_min_cycle_budget > 2);
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
             ENTRY_ADDRESS,
             ArmExecutionMode::Thumb,
-            initial_min_cycle_budget,
+            initial_min_cycle_budget - 1,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
             1,
             ENTRY_ADDRESS + 6,
@@ -273,7 +274,45 @@ fn prepared_direct_memory_cycle_budget_reject_records_runtime_cycle_floor() {
         .unwrap();
 
     assert!(prepared_run_step.is_none());
-    assert!(super::prepared_static_min_cycle_budget(&machine, instruction_source) > initial_min_cycle_budget);
+    assert_eq!(super::prepared_static_min_cycle_budget(&machine, instruction_source), initial_min_cycle_budget);
+}
+
+#[test]
+fn prepared_direct_memory_min_cycle_budget_uses_register_prefix_first_op_floor() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0x1C00u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0x6851u16.to_le_bytes());
+    rom_bytes[4..6].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    let register_payload = GbaMachineArm7tdmiPreparedRegisterEffectPayload::from_ops(&[
+        GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbAddressOperation(ThumbAddressOperationEffect::AddToRegister {
+            destination_register_index: 2,
+            base_register_index: 2,
+            immediate_offset: 4,
+        }),
+    ]);
+    machine.import_static_arm7tdmi_prepared_payload_entries(
+        &[],
+        &[GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport::new(
+            GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout(
+                ENTRY_ADDRESS,
+                ArmExecutionMode::Thumb,
+                GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+                2,
+                EffectGraphMemoryEffectLayout::direct_read(2, 1, 4, 4),
+            ),
+            GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::new_with_opcode_direct_requirement(2, 1 << 1, register_payload, false),
+        )],
+    );
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    let instruction_source = super::prepared_static_instruction_execution_source_for_current_execution_without_recording_lookup(&mut machine)
+        .unwrap()
+        .unwrap();
+
+    assert!(super::prepared_static_min_cycle_budget(&machine, instruction_source) > 3);
 }
 
 #[test]
