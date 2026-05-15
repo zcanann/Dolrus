@@ -136,10 +136,11 @@ pub(super) fn execute_prepared_static_execution_block_span_run(
     let mut audio_mmio_replay_step = None;
     for handle_offset in 0..span.count() {
         let instruction_address = span_run_contract.instruction_address_for_block_offset(block_op_offset)?;
-        let execution_block_handle = if handle_offset == 0 {
-            span.first_handle()
-        } else {
+        let span_handle = span.handle_at_offset(handle_offset);
+        let execution_block_handle = if span_handle.is_dummy() {
             machine.execution_block_handle_for_execution_address(instruction_address, execution_mode)
+        } else {
+            span_handle
         };
         if execution_block_handle.is_dummy() {
             break;

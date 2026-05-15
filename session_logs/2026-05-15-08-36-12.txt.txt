@@ -1,0 +1,58 @@
+Session focus:
+- Continued after commit 3fda308f.
+- Tightened prepared static spans so address-order spans do not pay an address lookup for every later member.
+
+Change:
+- Added a fixed inline handle window to GbaMachineArm7tdmiPreparedExecutionBlockSpan.
+- Span discovery now records each joined PC-order handle into the span as it walks static run pages.
+- Span execution now consumes inline span handles when present and falls back to static address lookup only for offsets beyond the inline window.
+- Kept the span constructor test-only so production code uses explicit span construction from discovered handles.
+
+Why:
+- The previous checkpoint correctly removed the invalid arena-contiguous-handle assumption, but span execution would then lookup later members by PC.
+- This patch keeps the correct address-order semantics while avoiding repeated lookup cost for normal spans.
+- It stays allocation-free: the span carries a small fixed array of ArenaHandle values, defaulting to dummy handles under ZII.
+- Current smoke spans have max block counts in the 3-5 range, so an inline window of 8 covers observed prepared spans without heap traffic.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine static_rom_prepared_execution_block_spans -- --nocapture
+- cargo test -p emulation-gba-machine prepared_static_span_run -- --nocapture
+- cargo test --workspace
+
+Release smoke:
+- Command:
+  cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 6 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures
+- Post-build run:
+  - status: VisibleProgress
+  - frames: 96
+  - prepared_instr_share: 74.85%
+  - old_path_instr/frame: 3751.68
+  - runtime_quiet_queries/frame: 966.26
+  - exact_runtime_boundaries/frame: 1779.64
+  - avg_instr_per_span: 8.75
+  - avg_blocks_per_span: 1.10
+  - max span blocks: 3
+- Clean rerun:
+  - status: EndedOnSolidWhiteFrame after visible progress
+  - quiet_bucket: low-power-waiting-for-interrupt
+  - frames: 103
+  - prepared_instr_share: 67.51%
+  - old_path_instr/frame: 5225.57
+  - runtime_quiet_queries/frame: 1999.86
+  - exact_runtime_boundaries/frame: 1780.73
+  - avg_instr_per_span: 8.49
+  - avg_blocks_per_span: 1.10
+  - max span blocks: 5
+
+Performance note:
+- The smoke remains noisy across six-second windows and game state affects the per-frame ratios.
+- The patch is still valuable because it keeps the previous address-order fix allocation-free and removes the lookup penalty for observed span sizes.
+- The max span block count reaching 5 confirms the inline window is covering real spans, but avg_blocks_per_span remains about 1.10.
+
+Next recommended loop:
+- Move off span metadata and attack the bigger measured tax:
+  - exact runtime boundaries remain about 1.78k/frame
+  - runtime quiet queries still range from about 966/frame to about 2.0k/frame depending on the window
+  - rejected proof reasons are dominated by eventless_live_mismatch and exact_boundary_prefix_mismatch
+- Look for a way to carry/rebase proven quiet windows across prepared/static runs without generic fallback requery, while preserving exact eventful boundary handling.
