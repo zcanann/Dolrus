@@ -1,0 +1,20 @@
+Goal:
+- Continue reducing raw prepared lookup surfaces around active-tail fallback lanes.
+
+Changes:
+- Replaced the public prepared lookup helper that accepted raw `(instruction_address, execution_mode)` with an active-tail cursor shaped helper.
+- Updated active-tail execution to pass `GbaMachineArm7tdmiActiveBlockTailCursor` directly when probing for a prepared static entry.
+- Kept the private address/mode lookup boundary inside `instruction_runtime_proof.rs`, where the actual table lookup still belongs.
+
+Why:
+- Active-tail code already carries a cursor descriptor, so it should not decompose it into raw fields just to ask whether prepared execution can take over.
+- This trims one more old-style raw helper surface from the prepared/active-tail handoff, which supports the plan goal of making foreground dispatch lookup-oriented and easy to audit.
+
+Verification:
+- `cargo fmt` from `dolrus/`: passed.
+- `cargo test -p emulation-gba-machine active_tail` from `dolrus/`: passed, 13 tests.
+- `cargo test --workspace` from `dolrus/`: passed.
+
+Next:
+- Keep debt cleanup focused on prepared-path boundaries.
+- Good next candidates are test-only raw payload lookup helpers and repeated direct `{pc, mode}` assertions in prepared tests; convert only where a source/contract/cursor descriptor naturally exists, and leave storage-key tests raw when they are intentionally testing table addressing.

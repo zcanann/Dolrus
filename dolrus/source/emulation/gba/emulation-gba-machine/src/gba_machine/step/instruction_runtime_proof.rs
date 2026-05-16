@@ -45,14 +45,18 @@ pub(super) fn prepared_static_instruction_execution_source_for_current_execution
     ))
 }
 
-pub(super) fn prepared_static_instruction_execution_source_for_instruction_address(
+pub(super) fn prepared_static_instruction_execution_source_for_active_tail_cursor(
     machine: &mut GbaMachine,
-    instruction_address: u32,
-    execution_mode: ArmExecutionMode,
+    active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
     record_lookup: bool,
     record_miss: bool,
 ) -> Option<GbaMachineArm7tdmiInstructionExecutionSource> {
-    prepared_static_instruction_execution_source_for_address_and_mode(machine, instruction_address, execution_mode, record_lookup, record_miss)
+    prepared_static_instruction_execution_source_for_standard_execution_source(
+        machine,
+        GbaMachineArm7tdmiStandardExecutionSource::new(active_block_tail_cursor.instruction_address(), active_block_tail_cursor.execution_mode()),
+        record_lookup,
+        record_miss,
+    )
 }
 
 pub(super) fn record_prepared_static_instruction_execution_source_lookup(
