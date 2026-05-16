@@ -21,9 +21,7 @@ use super::arm7tdmi_active_block_tail::{
 };
 use super::arm7tdmi_block_store::GbaMachineArm7tdmiBlockMemoryPlanKind;
 use super::arm7tdmi_decode_cache::{CachedDecodedInstruction, DecodedHandlerKind};
-use super::arm7tdmi_effect_block::{
-    GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_INLINE_MEMBER_COUNT, GbaMachineArm7tdmiPreparedMemoryEffectPayload, GbaMachineArm7tdmiPreparedMemoryEntryKind,
-};
+use super::arm7tdmi_effect_block::{GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_INLINE_MEMBER_COUNT, GbaMachineArm7tdmiPreparedMemoryEffectPayload};
 use super::arm7tdmi_irq_delivery::{
     arm7tdmi_low_power_state_wake_condition_is_met, consume_arm7tdmi_irq_entry_delay_cycles, service_pending_arm7tdmi_interrupt_request,
     service_pending_arm7tdmi_interrupt_request_if_delay_elapsed, synchronize_arm7tdmi_irq_entry_delay,
@@ -433,8 +431,6 @@ fn prepared_static_min_cycle_budget(
     machine: &GbaMachine,
     prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
 ) -> u32 {
-    let instruction_address = prepared_static_source.instruction_address();
-    let execution_mode = prepared_static_source.execution_mode();
     let execution_block_handle = prepared_static_source.execution_block_handle();
     let runtime_min_cycle_count = machine.prepared_static_runtime_min_cycle_count_for_source(prepared_static_source);
     let prepared_memory_entry = machine
@@ -458,15 +454,9 @@ fn prepared_static_min_cycle_budget(
         } else {
             0
         };
-        let direct_memory_first_op_cycle_floor = prepared_static_direct_memory_first_op_cycle_floor(
-            machine,
-            instruction_address,
-            execution_mode,
-            execution_block_handle,
-            memory_entry_kind,
-            payload,
-        )
-        .unwrap_or(0);
+        let direct_memory_first_op_cycle_floor = machine
+            .prepared_static_direct_memory_first_op_cycle_floor_for_source(prepared_static_source, memory_entry_kind, payload)
+            .unwrap_or(0);
         u32::from(remaining_op_count)
             .saturating_add(memory_cycle_floor)
             .max(direct_memory_first_op_cycle_floor)
@@ -513,23 +503,6 @@ fn prepared_static_memory_payload_for_execution_block(
 ) -> GbaMachineArm7tdmiPreparedMemoryEffectPayload {
     let execution_block = machine.execution_block_for_execution_block_handle(execution_block_handle);
     machine.prepared_memory_effect_payload_for_payload_handle(execution_block.prepared_memory_payload_handle())
-}
-
-fn prepared_static_direct_memory_first_op_cycle_floor(
-    machine: &GbaMachine,
-    instruction_address: u32,
-    execution_mode: ArmExecutionMode,
-    execution_block_handle: ArenaHandle,
-    memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
-    payload: super::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedMemoryEffectPayload,
-) -> Option<u32> {
-    machine.prepared_static_direct_memory_first_op_cycle_floor_for_execution_address(
-        instruction_address,
-        execution_mode,
-        execution_block_handle,
-        memory_entry_kind,
-        payload,
-    )
 }
 
 const fn prepared_static_runtime_window_lease_stop_kind(quiet_window: GbaMachineLocalQuietWindowProof) -> GbaMachineArm7tdmiPreparedRuntimeWindowLeaseStopKind {

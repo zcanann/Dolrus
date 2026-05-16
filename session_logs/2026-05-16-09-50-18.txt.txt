@@ -1,0 +1,22 @@
+Goal:
+- Continue prepared-path tech debt cleanup where it directly supports boring foreground dispatch.
+
+Changes:
+- Added a source-shaped direct-memory first-op cycle-floor helper.
+- Updated prepared static minimum-cycle budgeting to carry `GbaMachineArm7tdmiPreparedStaticBlockEntrySource` into the direct-memory floor query instead of decomposing it to raw address/mode/handle fields.
+- Removed the now-empty local forwarding helper in `step.rs`.
+- Made raw prepared runtime feedback helpers and the raw direct-memory cycle-floor helper private implementation details where only descriptor-shaped wrappers should be used outside the owning file.
+
+Why:
+- The prepared path should keep source descriptors intact until the actual storage/key boundary.
+- Making raw helper surfaces private prevents future code from casually growing new address/mode plumbing around prepared execution feedback and budgeting.
+- This is small debt removal, but it keeps the path toward executable prepared blocks easier to reason about.
+
+Verification:
+- `cargo fmt` from `dolrus/`: passed.
+- `cargo test -p emulation-gba-machine prepared_static_min_cycle_budget` from `dolrus/`: passed, 1 test.
+- `cargo test --workspace` from `dolrus/`: passed.
+
+Next:
+- Keep paying down descriptor/raw boundary debt before feature work.
+- Likely next targets are public test payload lookup helpers and prepared instruction-source lookup helpers; keep true `{pc, mode}` table-key APIs, but hide raw helper forms when descriptor-shaped wrappers are now the intended surface.

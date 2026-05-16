@@ -24,7 +24,7 @@ use super::arm7tdmi_effect_block::{
     GbaMachineArm7tdmiPreparedRegisterEffectOp,
 };
 use super::arm7tdmi_instruction_addressing::advance_program_counter_for_sequential_execution;
-use super::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticEntryContract;
+use super::arm7tdmi_prepared_static_entry_contract::{GbaMachineArm7tdmiPreparedStaticBlockEntrySource, GbaMachineArm7tdmiPreparedStaticEntryContract};
 use super::arm7tdmi_safe_io_store::{
     audio_byte_store_can_execute_in_active_tail, audio_halfword_store_can_execute_in_active_tail, audio_word_store_can_execute_in_active_tail,
     interrupt_control_halfword_store_can_execute_in_active_tail, ppu_halfword_store_can_execute_in_active_tail, ppu_word_store_can_execute_in_active_tail,
@@ -555,7 +555,7 @@ impl GbaMachine {
         self.record_prepared_static_entry_runtime_cycle_floor_for_entry_contract(run_contract, cycle_count);
     }
 
-    pub(super) fn prepared_static_direct_memory_first_op_cycle_floor_for_execution_address(
+    fn prepared_static_direct_memory_first_op_cycle_floor_for_execution_address(
         &self,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
@@ -653,6 +653,21 @@ impl GbaMachine {
             .ok()?
         };
         Some(timing_outcome.total_cycle_count())
+    }
+
+    pub(super) fn prepared_static_direct_memory_first_op_cycle_floor_for_source(
+        &self,
+        prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
+        memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
+        memory_payload: GbaMachineArm7tdmiPreparedMemoryEffectPayload,
+    ) -> Option<u32> {
+        self.prepared_static_direct_memory_first_op_cycle_floor_for_execution_address(
+            prepared_static_source.instruction_address(),
+            prepared_static_source.execution_mode(),
+            prepared_static_source.execution_block_handle(),
+            memory_entry_kind,
+            memory_payload,
+        )
     }
 
     fn try_store_prepared_direct_memory_value(

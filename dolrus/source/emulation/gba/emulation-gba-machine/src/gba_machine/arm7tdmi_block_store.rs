@@ -3990,7 +3990,7 @@ impl GbaMachine {
             .prepared_static_entry_is_runtime_suppressed(instruction_address, execution_mode)
     }
 
-    pub(super) fn prepared_static_runtime_min_cycle_count_for_execution_address(
+    fn prepared_static_runtime_min_cycle_count_for_execution_address(
         &self,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
@@ -4011,7 +4011,7 @@ impl GbaMachine {
     }
 
     #[cfg(test)]
-    pub(super) fn prepared_static_runtime_feedback_pages_are_materialized_for_execution_address(
+    fn prepared_static_runtime_feedback_pages_are_materialized_for_execution_address(
         &self,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
@@ -4032,7 +4032,7 @@ impl GbaMachine {
         )
     }
 
-    pub(super) fn record_prepared_static_entry_runtime_reject_for_execution_address(
+    fn record_prepared_static_entry_runtime_reject_for_execution_address(
         &mut self,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
@@ -4069,7 +4069,7 @@ impl GbaMachine {
         );
     }
 
-    pub(super) fn record_prepared_static_entry_runtime_reject_until_suppressed_for_execution_address(
+    fn record_prepared_static_entry_runtime_reject_until_suppressed_for_execution_address(
         &mut self,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
@@ -4089,7 +4089,7 @@ impl GbaMachine {
         );
     }
 
-    pub(super) fn record_prepared_static_entry_runtime_success_for_execution_address(
+    fn record_prepared_static_entry_runtime_success_for_execution_address(
         &mut self,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
@@ -4125,7 +4125,7 @@ impl GbaMachine {
         );
     }
 
-    pub(super) fn record_prepared_static_entry_runtime_cycle_floor_for_execution_address(
+    fn record_prepared_static_entry_runtime_cycle_floor_for_execution_address(
         &mut self,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
