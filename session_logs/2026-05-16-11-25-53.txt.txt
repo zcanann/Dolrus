@@ -1,0 +1,18 @@
+Goal:
+- Keep moving prepared static span execution toward backend-shaped executable blocks.
+
+Changes:
+- Extracted the current serial member loop into `execute_prepared_static_serial_execution_block_span_run`.
+- Left `execute_prepared_static_execution_block_span_run` as the contract validation, backend invocation, performance recording, and final run-step assembly boundary.
+
+Why:
+- This creates the first explicit span-level executor seam without changing behavior.
+- Future prepared-owned serial, memcpy, SIMD, or parallel backends can return the same span run facts instead of duplicating foreground loop bookkeeping.
+
+Verification:
+- cargo fmt
+- cargo test -p emulation-gba-machine prepared_static
+- cargo test --workspace
+
+Next:
+- The next useful work is to add a real backend choice surface for spans, initially with only `Serial`, then grow it toward bulk/memcpy candidates once a contract can select them from published span facts.

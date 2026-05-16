@@ -159,6 +159,20 @@ pub(super) fn execute_prepared_static_execution_block_span_run(
         return Ok(None);
     }
 
+    let Some(span_run_facts) = execute_prepared_static_serial_execution_block_span_run(machine, span_run_contract)? else {
+        return Ok(None);
+    };
+    span_run_facts.record_performance_counters(machine);
+    Ok(Some(span_run_facts.into_run_step()))
+}
+
+fn execute_prepared_static_serial_execution_block_span_run(
+    machine: &mut GbaMachine,
+    span_run_contract: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
+) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunFacts>, DolrusError> {
+    let span = span_run_contract.span();
+    let span_descriptor = span_run_contract.span_descriptor();
+    let runtime_window_lease = span_run_contract.runtime_window_lease();
     let mut span_run_facts = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunFacts::default();
     let mut block_op_offset = 0_u16;
     for handle_offset in 0..span_descriptor.block_count() {
@@ -200,6 +214,5 @@ pub(super) fn execute_prepared_static_execution_block_span_run(
         return Ok(None);
     }
 
-    span_run_facts.record_performance_counters(machine);
-    Ok(Some(span_run_facts.into_run_step()))
+    Ok(Some(span_run_facts))
 }
