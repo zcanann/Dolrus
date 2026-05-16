@@ -1,0 +1,20 @@
+Goal
+- Continue simplifying active-tail execution so prepared executable blocks can become the dominant path.
+
+Changes
+- Extracted direct-memory observation and register-only trust setup into `execute_active_tail_observed_effect_block_run`.
+- Kept the active-tail loop focused on phase selection while the helper owns direct-safe/register setup before dispatching the existing effect-block run.
+
+Why
+- Active-tail execution still carries old transition machinery.
+- Separating observed direct/register execution from prepared bulk execution makes the remaining debt easier to see and reduces risk when adding more prepared backends.
+
+Verification
+- cargo fmt
+- cargo test -p emulation-gba-machine active_tail
+- cargo test -p emulation-gba-machine prepared_bulk
+- cargo test -p emulation-gba-machine prepared_static
+- cargo test --workspace
+
+Next
+- Continue reducing the active-tail loop until prepared lookup, prepared bulk execution, and fallback execution have explicit, narrow responsibilities.

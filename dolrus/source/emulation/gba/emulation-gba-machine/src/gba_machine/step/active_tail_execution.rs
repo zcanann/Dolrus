@@ -71,31 +71,14 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
         )? {
             prepared_bulk_effect_run_dispatch
         } else {
-            let executable_direct_memory_plan_observation = active_executable_span_candidate.observe_executable_direct_memory_plan_before_register_only_probe(
-                machine,
-                active_block_tail_cursor,
-                effect_block_runs.direct_memory_plan(),
-            )?;
-            let pre_register_direct_safe_observation = if executable_direct_memory_plan_observation.should_skip_register_only_probe() {
-                executable_direct_memory_plan_observation
-            } else {
-                active_executable_span_candidate.observe_direct_safe_cursor_before_register_only_probe(machine, active_block_tail_cursor)?
-            };
-            let direct_safe_executable_span_is_active = active_executable_span_candidate.should_skip_register_only_probe();
-            let current_register_only_run_setup_is_trusted = if direct_safe_executable_span_is_active {
-                false
-            } else {
-                core::mem::take(&mut register_only_run_setup_is_trusted)
-            };
-            execute_active_tail_effect_block_run(
+            execute_active_tail_observed_effect_block_run(
                 machine,
                 &mut active_executable_span_candidate,
                 active_block_tail_cursor,
                 effect_block_runs,
-                pre_register_direct_safe_observation,
                 runtime_safe_run_cycle_budget,
                 remaining_op_count,
-                current_register_only_run_setup_is_trusted,
+                &mut register_only_run_setup_is_trusted,
             )?
         };
         let (runtime_safe_tail_run_step, direct_safe_executable_span_is_active) = match effect_run_dispatch {
@@ -635,6 +618,44 @@ fn try_execute_active_tail_prepared_bulk_memory_plan_run(
         step: Some(prepared_bulk_run_step),
         direct_memory_plan_was_active: false,
     }))
+}
+
+fn execute_active_tail_observed_effect_block_run(
+    machine: &mut GbaMachine,
+    active_executable_span_candidate: &mut GbaMachineArm7tdmiActiveTailExecutableSpanCandidate,
+    active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    effect_block_runs: GbaMachineArm7tdmiActiveTailExecutableEffectBlockRuns,
+    runtime_safe_run_cycle_budget: u32,
+    remaining_op_count: u16,
+    register_only_run_setup_is_trusted: &mut bool,
+) -> Result<GbaMachineArm7tdmiActiveTailEffectRunDispatch, DolrusError> {
+    let executable_direct_memory_plan_observation = active_executable_span_candidate.observe_executable_direct_memory_plan_before_register_only_probe(
+        machine,
+        active_block_tail_cursor,
+        effect_block_runs.direct_memory_plan(),
+    )?;
+    let pre_register_direct_safe_observation = if executable_direct_memory_plan_observation.should_skip_register_only_probe() {
+        executable_direct_memory_plan_observation
+    } else {
+        active_executable_span_candidate.observe_direct_safe_cursor_before_register_only_probe(machine, active_block_tail_cursor)?
+    };
+    let direct_safe_executable_span_is_active = active_executable_span_candidate.should_skip_register_only_probe();
+    let current_register_only_run_setup_is_trusted = if direct_safe_executable_span_is_active {
+        false
+    } else {
+        core::mem::take(register_only_run_setup_is_trusted)
+    };
+
+    execute_active_tail_effect_block_run(
+        machine,
+        active_executable_span_candidate,
+        active_block_tail_cursor,
+        effect_block_runs,
+        pre_register_direct_safe_observation,
+        runtime_safe_run_cycle_budget,
+        remaining_op_count,
+        current_register_only_run_setup_is_trusted,
+    )
 }
 
 fn execute_active_tail_effect_block_run(
