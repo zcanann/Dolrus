@@ -61,6 +61,7 @@ mod active_tail_execution;
 mod instruction_audio_mmio_replay;
 mod instruction_direct_safe_runtime_proof;
 mod instruction_execution_source;
+mod instruction_runtime_prebatch_policy;
 mod instruction_runtime_proof;
 mod instruction_thumb_load_store_runtime;
 mod prepared_static_cycle_budget;
@@ -81,6 +82,7 @@ use self::active_tail_execution::{
 use self::instruction_audio_mmio_replay::*;
 use self::instruction_direct_safe_runtime_proof::*;
 use self::instruction_execution_source::*;
+use self::instruction_runtime_prebatch_policy::*;
 use self::instruction_runtime_proof::*;
 use self::instruction_thumb_load_store_runtime::*;
 use self::prepared_static_cycle_budget::*;

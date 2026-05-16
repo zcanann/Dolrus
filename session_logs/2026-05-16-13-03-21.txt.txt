@@ -1,0 +1,22 @@
+Goal
+- Finish the current runtime-service debt pass and decide whether to return to prepared execution storage/import work.
+
+Changes
+- Added `step/instruction_runtime_prebatch_policy.rs` for instruction prebatch eligibility and quiet-window prebatch policy.
+- Removed prebatch policy from `step/runtime_service.rs`.
+- Wired the new module through `step.rs`.
+
+Why
+- Prebatch eligibility is instruction classification policy, not runtime boundary service.
+- After this split, `runtime_service.rs` now contains the generic exact/eventless boundary service core instead of mixed instruction, audio replay, diagnostics, cycle accounting, and prebatch responsibilities.
+- This is sufficient debt cleanup for the current pass; further splitting can wait unless a concrete prepared execution change reveals a new blocker.
+
+Verification
+- cargo fmt
+- cargo test -p emulation-gba-machine runtime_boundary
+- cargo test -p emulation-gba-machine runtime_proof
+- cargo test -p emulation-gba-machine prepared_static
+- cargo test --workspace
+
+Next
+- Return to prepared execution work, with the next likely target being prepared storage/import reservation and consolidation so steady-state execution keeps arenas and page vectors out of the hot path.
