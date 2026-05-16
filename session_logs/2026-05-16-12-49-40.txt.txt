@@ -1,0 +1,21 @@
+Goal
+- Finish separating runtime proof policy from direct-safe memory proof details.
+
+Changes
+- Added `step/instruction_direct_safe_runtime_proof.rs` for direct-safe store proof helpers.
+- Moved ARM single/halfword store address proof, ARM block store proof, and Thumb block store proof out of `instruction_runtime_proof.rs`.
+- Left `instruction_runtime_proof.rs` as a compact generic predicate/policy module.
+
+Why
+- Direct-safe memory proof is a fallback lane, not the prepared execution dispatch policy.
+- Keeping fallback proof mechanics isolated makes it easier to shrink them as prepared execution blocks replace active-tail/direct-safe behavior.
+
+Verification
+- cargo fmt
+- cargo test -p emulation-gba-machine direct_safe
+- cargo test -p emulation-gba-machine runtime_proof
+- cargo test -p emulation-gba-machine prepared_static
+- cargo test --workspace
+
+Next
+- Continue reducing large fallback modules, then move back toward prepared execution image/import work once the debt no longer obscures the prepared path.
