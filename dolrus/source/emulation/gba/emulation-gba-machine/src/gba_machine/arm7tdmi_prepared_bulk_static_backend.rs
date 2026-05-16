@@ -19,21 +19,21 @@ use super::arm7tdmi_timing::{
 use crate::gba_machine_arm7tdmi_performance_counters::GbaMachineArm7tdmiPreparedEffectBlockEntryClass;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct GbaMachineArm7tdmiPreparedStaticBulkFillTimingRun {
+pub(in crate::gba_machine) struct GbaMachineArm7tdmiPreparedStaticBulkFillTimingRun {
     timing_cursor: GbaMachineArm7tdmiPreparedStaticBulkFillTimingCursor,
     run_cycle_count: u32,
     last_instruction_address: u32,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct GbaMachineArm7tdmiPreparedStaticBulkFillTimingCursor {
+pub(in crate::gba_machine) struct GbaMachineArm7tdmiPreparedStaticBulkFillTimingCursor {
     fetch_kind: GbaMachineArm7tdmiFetchKind,
     game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
     total_cycle_count: u32,
 }
 
 impl GbaMachineArm7tdmiPreparedStaticBulkFillTimingCursor {
-    fn from_machine(machine: &GbaMachine) -> Self {
+    pub(in crate::gba_machine) fn from_machine(machine: &GbaMachine) -> Self {
         let fetch_kind = if machine.arm7tdmi_next_instruction_fetch_is_sequential {
             GbaMachineArm7tdmiFetchKind::Sequential
         } else {
@@ -48,6 +48,16 @@ impl GbaMachineArm7tdmiPreparedStaticBulkFillTimingCursor {
 
     const fn game_pak_prefetch_state(self) -> Option<GbaMachineArm7tdmiGamePakPrefetchState> {
         self.game_pak_prefetch_state
+    }
+}
+
+impl GbaMachineArm7tdmiPreparedStaticBulkFillTimingRun {
+    pub(in crate::gba_machine) const fn timing_cursor(self) -> GbaMachineArm7tdmiPreparedStaticBulkFillTimingCursor {
+        self.timing_cursor
+    }
+
+    pub(in crate::gba_machine) const fn run_cycle_count(self) -> u32 {
+        self.run_cycle_count
     }
 }
 
@@ -157,21 +167,25 @@ impl GbaMachine {
         Ok(Some(run_contract.run_step(timing_run.run_cycle_count, executed_instruction_count)))
     }
 
-    fn try_time_prepared_static_bulk_fill_execution(
-        &mut self,
-        static_bulk_run_contract: GbaMachineArm7tdmiPreparedStaticBulkFillRunContract,
-    ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticBulkFillTimingRun>, DolrusError> {
+    pub(in crate::gba_machine) fn prepared_static_bulk_fill_timing_cursor_from_current_machine(
+        &mut self
+    ) -> Result<GbaMachineArm7tdmiPreparedStaticBulkFillTimingCursor, DolrusError> {
         if !self.arm7tdmi_instruction_runtime_state.is_idle() {
             self.arm7tdmi_instruction_runtime_state.reset();
         }
         self.refresh_arm7tdmi_timing_surface_from_register_bank_if_needed()?;
-        self.try_time_prepared_static_bulk_fill_execution_from_cursor(
-            static_bulk_run_contract,
-            GbaMachineArm7tdmiPreparedStaticBulkFillTimingCursor::from_machine(self),
-        )
+        Ok(GbaMachineArm7tdmiPreparedStaticBulkFillTimingCursor::from_machine(self))
     }
 
-    fn try_time_prepared_static_bulk_fill_execution_from_cursor(
+    fn try_time_prepared_static_bulk_fill_execution(
+        &mut self,
+        static_bulk_run_contract: GbaMachineArm7tdmiPreparedStaticBulkFillRunContract,
+    ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticBulkFillTimingRun>, DolrusError> {
+        let timing_cursor = self.prepared_static_bulk_fill_timing_cursor_from_current_machine()?;
+        self.try_time_prepared_static_bulk_fill_execution_from_cursor(static_bulk_run_contract, timing_cursor)
+    }
+
+    pub(in crate::gba_machine) fn try_time_prepared_static_bulk_fill_execution_from_cursor(
         &self,
         static_bulk_run_contract: GbaMachineArm7tdmiPreparedStaticBulkFillRunContract,
         mut timing_cursor: GbaMachineArm7tdmiPreparedStaticBulkFillTimingCursor,

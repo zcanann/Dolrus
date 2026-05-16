@@ -1,0 +1,18 @@
+Session focus:
+- Finished wiring the dense static bulk fill path from appendable contracts into an actual fused payload commit.
+
+Changes:
+- Exposed the prepared static fill timing cursor/run within the GBA machine layer so span execution can time accumulated members without committing them.
+- Added a current-machine timing cursor helper that resets stale instruction runtime state and refreshes timing surfaces before dense fill timing.
+- Changed static fill appendability to compare immediate fallthrough instruction addresses instead of final static exits, which lets real dense span members append.
+- Reworked the dense memory span fill accumulator to hold member contracts/op counts, advance the span cursor while memory writes are deferred, and flush accumulated fills.
+- When more than one compatible fill is accumulated, the span runner now commits the combined fill contract once, then records per-member span facts using the precomputed member timing deltas.
+- Updated the adjacent dense fill span test to assert the fused behavior: one prepared entry execution and one fill payload commit for two span members / four instructions.
+
+Verification:
+- Ran `cargo fmt --all`.
+- Ran focused `cargo test -p emulation-gba-machine prepared_dense_memory_span_run_executes_adjacent_bulk_fill_members`.
+- Ran `cargo test --workspace` from `dolrus/`; all tests passed with no warnings.
+
+Next:
+- Clean up the new span flush path if it grows further, then extend the same fused-run shape toward longer fill chains and eventually dense copy/memcpy-style prepared chunks.

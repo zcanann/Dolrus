@@ -156,8 +156,11 @@ impl GbaMachineArm7tdmiPreparedStaticBulkFillRunContract {
     ) -> bool {
         let static_contract = self.static_contract();
         let next_static_contract = next.static_contract();
+        let Ok(fallthrough_instruction_address) = static_contract.instruction_address_for_op_index(static_contract.op_count()) else {
+            return false;
+        };
         if static_contract.execution_mode() != next_static_contract.execution_mode()
-            || static_contract.static_exit_program_counter() != next_static_contract.instruction_address()
+            || fallthrough_instruction_address != next_static_contract.instruction_address()
         {
             return false;
         }

@@ -4117,9 +4117,9 @@ fn prepared_dense_memory_span_run_executes_adjacent_bulk_fill_members() {
         ENTRY_ADDRESS + 12
     );
     let counters = machine.arm7tdmi_performance_counters();
-    assert_eq!(counters.prepared_effect_block_entry_execution_count(), 2);
+    assert_eq!(counters.prepared_effect_block_entry_execution_count(), 1);
     assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 4);
-    assert_eq!(counters.prepared_effect_block_payload_fill_count(), 2);
+    assert_eq!(counters.prepared_effect_block_payload_fill_count(), 1);
     assert_eq!(counters.runtime_safe_active_block_tail_bulk_memory_plan_execution_prepared_fill_count(), 2);
     assert_eq!(counters.prepared_static_execution_block_span_run_count(), 1);
     assert_eq!(counters.prepared_static_execution_block_span_instruction_count(), 4);
