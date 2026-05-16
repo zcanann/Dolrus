@@ -1,0 +1,21 @@
+Goal:
+- Purge stale profile data and completed-work history from the only active prepared-execution plan.
+
+Changes:
+- Removed the `Current Profile Read` section from `docs/architecture/plans/prepared-execution.md`.
+- Removed the completed hot-path mutation/import cleanup archive from the active plan.
+- Reworded the active priority so it describes the desired foreground-dispatch shape instead of citing an old profile.
+- Left measurement guidance in place, but made fresh profiling explicit instead of treating an old snapshot as ground truth.
+
+Why:
+- The active plan should steer current execution work, not preserve stale telemetry or already-finished work.
+- Completed work is recoverable from git history and session logs.
+- Keeping the plan lean makes it harder for future sessions to resume dead cleanup instead of pushing toward executable prepared blocks and spans.
+
+Verification:
+- `rg` for stale/current profile headings, completed-section markers, and old percentage snippets in `prepared-execution.md` found no old profile section or completed-work archive.
+- `git diff --check` passed aside from the expected line-ending warning for the edited Markdown file.
+- No Rust verification was run; this was docs-only cleanup.
+
+Next:
+- Continue from the active plan's first priority: make foreground dispatch boring by collapsing proof/probe plumbing around prepared block/span lookup and execution.

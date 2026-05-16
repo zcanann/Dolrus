@@ -2,32 +2,11 @@
 
 Status: active CPU performance recovery plan.
 
-This is the only active plan under `docs/architecture/plans/`. The current profile shows that Dolrus slowed down because it is paying for the old instruction-shaped execution path and the new prepared/effect-block machinery at the same time.
+This is the only active plan under `docs/architecture/plans/`. Keep it focused on current prepared-execution direction, not completed work or stale profile snapshots.
 
 Durable prepared-execution architecture lives in `docs/architecture/gba-effect-execution-architecture.md`. Session detail belongs in `session_logs/`.
 
-## Current Profile Read
-
-The latest owner profile is the current ground truth:
-
-- `GbaMachine::step_into_with_collection`: about 87% total CPU.
-- `execute_runtime_safe_active_block_tail_loop`: about 53%.
-- `execute_active_tail_effect_block_run`: about 43%.
-- `execute_direct_safe_cursor_span_run`: about 37%.
-- `execute_current_trusted_direct_safe_span_step`: about 28%.
-- `import_static_arm7tdmi_prepared_payload_entries`: about 8%.
-- `import_static_prepared_entries_from_cached_block_runs`: about 7%.
-- `static_prepared_mut` / `Arc::make_mut`: about 4%.
-- Static prepared table drops, `Vec` growth, arena inserts, allocator calls, and `vcruntime`/`ntdll` memory routines are visible in the profile.
-
-Diagnosis:
-
-```text
-The foreground path is still proving, preparing, importing, cloning, allocating, and then often falling back.
-That is not executable effect-block architecture.
-```
-
-The target hot path is:
+The target hot path remains:
 
 ```text
 pc/mode/generation
@@ -59,71 +38,9 @@ ZII remains the handle model:
 - callers may operate on dummy instances safely.
 - dummy handles are not successes and must not trigger imports.
 
-## Recently Completed: Remove Hot-Path Prepared Mutation
-
-This work is complete enough that it should not remain the active priority. Keep the invariants enforced, but do not spend more sessions here unless profiling shows a regression.
-
-### 1. Kill `Arc::make_mut` For Static Prepared Tables
-
-Completed:
-
-- `GbaMachineArm7tdmiExecutableEffectBlockTable::static_prepared_mut` no longer calls `Arc::make_mut`.
-- shared ROM block metadata is immutable after publication.
-- warmup/preproof marks are machine-local instead of shared COW mutation.
-- `rg -n "Arc::make_mut" dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine -g "*.rs"` returns no matches.
-
-Target shape:
-
-```text
-GbaMachineArm7tdmiPreparedExecutionImage {
-  generation,
-  execution_blocks,
-  payload_storage,
-  pc_mode_pages,
-  runtime_feedback,
-}
-```
-
-The image is machine-owned mutable state while building/importing, then execution reads it without COW. Shared ROM analysis may be `Arc`, but machine execution must not mutate shared `Arc` state.
-
-Regression gate:
-
-- `static_prepared_mut` is gone or no longer calls `Arc::make_mut`.
-- Importing a new analysis generation swaps or appends a prepared image explicitly.
-- Steady-state execution does not clone or drop prepared tables.
-- Profile no longer shows static prepared COW/drop as a material cost.
-
-### 2. Stop Hot-Path Imports From Cached Block Runs
-
-Completed:
-
-- startup/static warmup imports stream into the machine-owned prepared image outside normal foreground instruction execution.
-- foreground prepared entry import from cached block runs was removed from active stepping.
-- fast paths now choose prepared lookup or fallback instead of preparing as a side effect.
-
-Target shape:
-
-```text
-foreground:
-  lookup prepared handle
-  if hit: execute
-  else: fallback interpreter/direct-safe path
-
-background/startup/refinement:
-  analyze immutable code
-  build imports in staging buffers
-  publish/import generation outside the instruction loop
-```
-
-Regression gate:
-
-- A prepared miss never imports as a side effect of stepping one instruction.
-- Cached block compilation may record facts for later analysis, but it does not mutate prepared execution images in the foreground path.
-- Boot smoke/profile shows import functions disappear from the per-frame hot path.
-
 ## Active Priority: Make Foreground Dispatch Boring
 
-The current profile has moved from import/COW cost to proof/probe cost. The foreground path still pays too much for active-tail/direct-safe probing, per-member prepared guards, runtime quiet-window queries, and exact-boundary servicing around tiny chunks.
+The foreground path should stop behaving like a proof/probe pipeline. Prepared execution should be selected by lookup, guarded once for the chosen block or span, and then retired without rebuilding confidence at every tiny boundary.
 
 Target foreground shape:
 
@@ -267,4 +184,4 @@ cd dolrus
 cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 10 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures
 ```
 
-Use the owner desktop profile for final validation because the current slowdown is visible in `app-desktop`, not just headless smoke.
+Use a fresh owner desktop profile for final validation when desktop-specific slowdown is suspected; do not treat old profile snapshots in this file as ground truth.
