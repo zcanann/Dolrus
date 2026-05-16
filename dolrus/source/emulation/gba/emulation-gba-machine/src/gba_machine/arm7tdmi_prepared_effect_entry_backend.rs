@@ -102,7 +102,7 @@ impl GbaMachine {
             return Ok(None);
         }
         let prepared_run_step = self.execute_prepared_static_register_only_effect_block_entry_contract_run(entry_contract, prepared_register_payload)?;
-        validate_prepared_static_execution_block_run_contract(run_contract, prepared_run_step)
+        validate_prepared_static_execution_block_run_contract(self, run_contract, prepared_run_step)
     }
 
     #[cfg(test)]
@@ -196,7 +196,7 @@ impl GbaMachine {
             prepared_memory_payload,
             prepared_direct_memory_payload,
         )?;
-        validate_prepared_static_execution_block_run_contract(run_contract, prepared_run_step)
+        validate_prepared_static_execution_block_run_contract(self, run_contract, prepared_run_step)
     }
 
     #[cfg(test)]
@@ -362,6 +362,7 @@ impl GbaMachine {
 }
 
 fn validate_prepared_static_execution_block_run_contract(
+    machine: &GbaMachine,
     run_contract: GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract,
     prepared_run_step: Option<GbaMachineArm7tdmiActiveBlockTailRunStep>,
 ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
@@ -387,5 +388,73 @@ fn validate_prepared_static_execution_block_run_contract(
         ));
     }
 
+    if run_contract
+        .execution_image_entry()
+        .requires_static_fallthrough_exit_validation(prepared_run_step.executed_instruction_count())
+    {
+        run_contract
+            .entry_contract()
+            .validate_static_exit(machine, "prepared static execution block")?;
+    }
+
     Ok(Some(prepared_run_step))
+}
+
+#[cfg(test)]
+mod tests {
+    use common_types::ArenaHandle;
+    use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
+
+    use super::super::arm7tdmi_effect_block::GbaMachineArm7tdmiExecutionBlock;
+    use super::super::arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedExecutionBackendKind;
+    use super::super::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
+    use super::*;
+
+    fn test_run_contract(descriptor_instruction_count: u16) -> GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
+        GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract::new_with_descriptor_instruction_count(
+            GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly,
+            ArenaHandle::dummy(),
+            GbaMachineArm7tdmiExecutionBlock::default(),
+            0x0800_0000,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(16),
+            2,
+            descriptor_instruction_count,
+            0x0800_0008,
+        )
+    }
+
+    #[test]
+    fn run_contract_validator_requires_static_exit_for_completed_fallthrough_body() {
+        let mut machine = GbaMachine::new().unwrap();
+        machine
+            .with_arm7tdmi_register_file_mut(|register_file| register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, 0x0800_0006))
+            .unwrap();
+        let prepared_run_step = GbaMachineArm7tdmiActiveBlockTailRunStep::new(5, 2, None);
+
+        let validation = validate_prepared_static_execution_block_run_contract(&machine, test_run_contract(2), Some(prepared_run_step));
+
+        assert!(validation.is_err());
+    }
+
+    #[test]
+    fn run_contract_validator_allows_prefix_and_branch_exits_without_static_fallthrough_pc() {
+        let mut machine = GbaMachine::new().unwrap();
+        machine
+            .with_arm7tdmi_register_file_mut(|register_file| register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, 0x0800_0006))
+            .unwrap();
+        let prefix_run_step = GbaMachineArm7tdmiActiveBlockTailRunStep::new(3, 1, None);
+        let branch_run_step = GbaMachineArm7tdmiActiveBlockTailRunStep::new(7, 3, None);
+
+        assert!(
+            validate_prepared_static_execution_block_run_contract(&machine, test_run_contract(2), Some(prefix_run_step))
+                .unwrap()
+                .is_some()
+        );
+        assert!(
+            validate_prepared_static_execution_block_run_contract(&machine, test_run_contract(3), Some(branch_run_step))
+                .unwrap()
+                .is_some()
+        );
+    }
 }

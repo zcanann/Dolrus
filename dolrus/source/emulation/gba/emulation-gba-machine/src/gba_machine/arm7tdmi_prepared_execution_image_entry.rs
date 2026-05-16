@@ -85,6 +85,18 @@ impl GbaMachineArm7tdmiPreparedExecutionImageEntry {
         self.execution_block_descriptor
             .allows_executed_instruction_count(executed_instruction_count)
     }
+
+    pub(crate) const fn requires_static_fallthrough_exit_validation(
+        self,
+        executed_instruction_count: u32,
+    ) -> bool {
+        match self.backend_kind {
+            GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly => self
+                .execution_block_descriptor
+                .requires_static_fallthrough_exit_validation(executed_instruction_count, self.entry_contract.op_count()),
+            GbaMachineArm7tdmiPreparedExecutionBackendKind::BlockMemory => false,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -125,6 +137,8 @@ mod tests {
         assert_eq!(descriptor.cycle_envelope().max_cycle_count(), 13);
         assert!(image_entry.allows_executed_instruction_count(5));
         assert!(!image_entry.allows_executed_instruction_count(6));
+        assert!(!image_entry.requires_static_fallthrough_exit_validation(4));
+        assert!(image_entry.requires_static_fallthrough_exit_validation(5));
         assert_eq!(image_entry.entry_contract(), entry_contract);
     }
 
@@ -146,5 +160,24 @@ mod tests {
         assert_eq!(image_entry.execution_block_descriptor().instruction_count(), 4);
         assert!(image_entry.allows_executed_instruction_count(4));
         assert!(!image_entry.allows_executed_instruction_count(5));
+        assert!(!image_entry.requires_static_fallthrough_exit_validation(3));
+        assert!(!image_entry.requires_static_fallthrough_exit_validation(4));
+    }
+
+    #[test]
+    fn static_image_entry_leaves_block_memory_exit_validation_to_memory_backends() {
+        let runtime_window_lease = GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(13);
+        let entry_contract = GbaMachineArm7tdmiPreparedStaticEntryContract::new(0x0800_0300, ArmExecutionMode::Thumb, 13, 1, 0x0800_0306);
+
+        let image_entry = GbaMachineArm7tdmiPreparedExecutionImageEntry::from_static_entry_contract(
+            GbaMachineArm7tdmiPreparedExecutionBackendKind::BlockMemory,
+            entry_contract,
+            runtime_window_lease.executable_region_generation(),
+            GbaMachineArm7tdmiPreparedExecutionBlockExitKind::StaticFallthrough,
+            GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition::None,
+        );
+
+        assert!(image_entry.allows_executed_instruction_count(1));
+        assert!(!image_entry.requires_static_fallthrough_exit_validation(1));
     }
 }

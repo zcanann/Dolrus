@@ -141,6 +141,17 @@ impl GbaMachineArm7tdmiPreparedExecutionBlock {
     ) -> bool {
         executed_instruction_count <= self.instruction_count as u32
     }
+
+    pub(crate) const fn requires_static_fallthrough_exit_validation(
+        self,
+        executed_instruction_count: u32,
+        entry_op_count: u16,
+    ) -> bool {
+        match self.exit_kind {
+            GbaMachineArm7tdmiPreparedExecutionBlockExitKind::StaticFallthrough => executed_instruction_count == entry_op_count as u32,
+            _ => false,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -393,6 +404,24 @@ mod tests {
         assert_eq!(block.first_barrier(), GbaMachineArm7tdmiPreparedExecutionBlockBarrier::None);
         assert_eq!(block.exit_kind(), GbaMachineArm7tdmiPreparedExecutionBlockExitKind::StaticFallthrough);
         assert_eq!(block.fallback_condition(), GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition::None);
+    }
+
+    #[test]
+    fn static_fallthrough_descriptor_requires_exit_validation_only_after_complete_body() {
+        let entry_contract = GbaMachineArm7tdmiPreparedStaticEntryContract::new(0x0800_0000, ArmExecutionMode::Thumb, 8, 2, 0x0800_0008);
+        let fallthrough_block = entry_contract.prepared_execution_block_descriptor(
+            GbaMachineArm7tdmiPreparedExecutionBlockExitKind::StaticFallthrough,
+            GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition::None,
+        );
+        let branch_block = entry_contract.prepared_execution_block_descriptor(
+            GbaMachineArm7tdmiPreparedExecutionBlockExitKind::StaticBranch,
+            GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition::None,
+        );
+
+        assert!(!fallthrough_block.requires_static_fallthrough_exit_validation(1, entry_contract.op_count()));
+        assert!(fallthrough_block.requires_static_fallthrough_exit_validation(2, entry_contract.op_count()));
+        assert!(!branch_block.requires_static_fallthrough_exit_validation(2, entry_contract.op_count()));
+        assert!(!branch_block.requires_static_fallthrough_exit_validation(3, entry_contract.op_count()));
     }
 
     #[test]

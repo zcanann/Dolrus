@@ -1,0 +1,29 @@
+Goal:
+- Add a small safety prerequisite for future prepared span guard/lease reduction: completed register-only prepared blocks should validate their static fallthrough exits at the shared prepared block boundary.
+
+Changes:
+- Added descriptor logic that identifies when a static-fallthrough descriptor has completed its body and therefore needs final PC validation.
+- Taught prepared execution image entries to require that validation only for register-only backends; block-memory/direct-memory exits remain owned by their specialized memory backends because PC loads and other memory-shaped exits can be legal control transfers.
+- Extended the shared prepared execution block run-contract validator to check the static exit for completed register-only fallthroughs after lease and descriptor-count validation.
+- Added focused tests for completed fallthrough validation, prefix commits, terminal branch descriptors, and block-memory backend ownership.
+
+Why:
+- Future span-level guard/lease reuse needs clean member-level exit invariants before we remove per-member checks.
+- This keeps the invariant attached to prepared execution descriptors instead of being only an incidental register-payload backend detail.
+
+Verification:
+- cargo fmt --all
+- cargo test -p emulation-gba-machine run_contract_validator
+- cargo test -p emulation-gba-machine static_fallthrough_descriptor_requires_exit_validation_only_after_complete_body
+- cargo test -p emulation-gba-machine static_image_entry
+- cargo test -p emulation-gba-machine step_intercepts_carried_active_tail_with_prepared_tail_pop_program_counter_entry
+- cargo test -p emulation-gba-machine prepared_register_payload
+- cargo test -p emulation-gba-machine prepared_static_span_run
+- cargo test -p emulation-gba-machine prepared_effect_block_source
+- cargo test --workspace
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 10 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures
+  - VisibleProgress, frames=404, prepared_instr_share=49.46%, old_path_instr/frame=5530.84, runtime_quiet_queries/frame=2129.50, exact_runtime_boundaries/frame=1843.68.
+
+Next:
+- Continue collapsing foreground runtime-window/quiet-query work around prepared spans now that selected sources, payload handles, runtime floors, and register fallthrough exits are less tied to stale PC-side lookups.
+- A good next target is a narrow runtime-window lease reuse slice for adjacent prepared span members, keeping memory/backend exit ownership explicit.
