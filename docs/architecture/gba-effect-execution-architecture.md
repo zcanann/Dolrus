@@ -2,7 +2,7 @@
 
 Status: durable architecture handoff.
 
-This document is the starting point for agents working on GBA CPU performance. Read it with `README.md`, `docs/architecture/dependency-rules.md`, and the two newest session logs. The active execution plan is `docs/architecture/plans/gba-performance-next-architecture-wins.md`.
+This document is the durable architecture handoff for GBA CPU performance. Read it with `README.md`, `docs/architecture/dependency-rules.md`, `docs/architecture/plans/prepared-execution.md`, and the two newest session logs.
 
 ## Goal
 
@@ -56,7 +56,7 @@ Original interpretation:
 - Most old-path work is register-only and direct-safe active-tail execution.
 - Prepared block payload exists, but the backend is still too old-shaped to pay off.
 
-Since that capture, the repo has moved structurally and has also raised prepared coverage with real prepared register, direct-memory, block-memory, and bulk-memory payloads. Cached prepared interpreter fallbacks and diagnostic-only foreground prepared side paths have been removed. Startup/refinement construction still has a partitioned worker-pipeline plan in `docs/architecture/plans/gba-effect-block-parallel-build-plan.md`, but the latest runtime profile shifts the immediate priority back to foreground execution shape. Boot time is good enough for now; the hot loop still spends too much time proving, probing, preparing, and consuming active-tail/direct-safe cursor state one op at a time.
+Since that capture, the repo has moved structurally and has also raised prepared coverage with real prepared register, direct-memory, block-memory, and bulk-memory payloads. Cached prepared interpreter fallbacks and diagnostic-only foreground prepared side paths have been removed. Boot time is good enough for now; the hot loop still spends too much time proving, probing, preparing, and consuming active-tail/direct-safe cursor state one op at a time.
 
 The serial prepared-effect pipeline established this shape:
 
@@ -312,7 +312,7 @@ Startup has two different ownership modes. A known cohort, such as a TAS playbac
 
 ## Next Work
 
-The next agent should start from `docs/architecture/plans/gba-performance-next-architecture-wins.md`. Do not add another counter-only/import-only change unless it produces a larger real executable payload or removes foreground old-path/runtime-window work.
+The next agent should start from `docs/architecture/plans/prepared-execution.md`. Do not add another counter-only/import-only change unless it produces a larger real executable payload or removes foreground old-path/runtime-window work.
 
 Recommended next bundle:
 

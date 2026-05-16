@@ -1,0 +1,23 @@
+Goal:
+- Kill stale plan-file tech debt so agents stop treating parked or retired work as active direction.
+
+Changes:
+- Renamed the active CPU performance plan to `docs/architecture/plans/prepared-execution.md`.
+- Deleted all other plan files under `docs/architecture/plans/` except `README.md`.
+- Updated `docs/architecture/plans/README.md` to state that `prepared-execution.md` is the only active plan and that parked/historical notes belong in session logs or durable architecture docs.
+- Updated `README.md`, `docs/architecture/README.md`, and `docs/architecture/gba-effect-execution-architecture.md` to reference the single active prepared-execution plan.
+- Removed all references to the deleted plan filenames.
+
+Why:
+- The repo had too many plan files, most of them parked or explicitly stale, which made it too easy to resume dead work.
+- The current direction is prepared execution: make foreground dispatch boring, delete old hot-path proof/probe/import/mutation work, then build larger executable blocks/spans.
+- Keeping only the plan scaffold plus the prepared-execution plan makes the next task obvious.
+
+Verification:
+- `rg --files docs\architecture\plans | sort`: only `README.md` and `prepared-execution.md` remain.
+- `rg` for deleted plan filenames under `README.md docs`: no matches.
+- No Rust verification was run; this was docs-only cleanup.
+
+Next:
+- Continue from `docs/architecture/plans/prepared-execution.md`.
+- Prefer deleting or demoting old foreground execution/probe paths over adding new sidecar plans or counters.

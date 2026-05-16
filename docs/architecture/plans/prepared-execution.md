@@ -1,8 +1,8 @@
-# GBA Performance Architecture Wins
+# Prepared Execution Plan
 
 Status: active CPU performance recovery plan.
 
-This plan supersedes older prepared-entry broadening, active-tail metadata, runtime-scheduler polish, and build-parallelism plans. The current profile shows that Dolrus slowed down because it is paying for the old instruction-shaped execution path and the new prepared/effect-block machinery at the same time.
+This is the only active plan under `docs/architecture/plans/`. The current profile shows that Dolrus slowed down because it is paying for the old instruction-shaped execution path and the new prepared/effect-block machinery at the same time.
 
 Durable prepared-execution architecture lives in `docs/architecture/gba-effect-execution-architecture.md`. Session detail belongs in `session_logs/`.
 

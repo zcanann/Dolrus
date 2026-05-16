@@ -4,21 +4,13 @@ This directory is for living plans only. Session history and finished checkpoint
 
 ## Active Plan
 
-- `gba-performance-next-architecture-wins.md`: current CPU performance recovery plan. Start here for ARM7TDMI/effect-block work.
+- `prepared-execution.md`: the only active plan. Start here for ARM7TDMI/effect-block work.
 
 The current priority is not more prepared-entry broadening. The current priority is deleting hot-path prepared imports, clone-on-write prepared tables, allocation/growth, and repeated proof/probe work.
 
-## Supporting Or Parked Plans
+## Plan Policy
 
-- `gba-porting-order.md`: GBA bring-up sequence. Its CPU focus now points back to the active performance plan.
-- `gba-effect-block-parallel-build-plan.md`: parked until foreground execution consumes immutable prepared images cheaply.
-- `gba-runtime-chunk-scheduler-plan.md`: parked unless implementing a block/span runtime-window lease.
-- `arm7tdmi-execution-model-plan.md`: retired substrate note.
-- `arm7tdmi-block-prefix-metadata-plan.md`: retired substrate note.
-- `app-desktop-performance-execution-plan.md`: parked while desktop CPU is dominated by GBA execution, not shell rendering.
-- `app-desktop-shell-migration-plan.md`: app shell plan; resume only for owner-visible launch/workspace work.
-- `gba-ppu-renderer-plan.md`: PPU renderer plan; resume when PPU is again the dominant measured cost.
-- `gba-ppu-scaleout-plan.md`: PPU scale-out guardrails; supporting only.
+Do not add parked, historical, or maybe-later plan files. If a note is durable architecture, put it in `docs/architecture/`. If it is a completed checkpoint or branch-specific handoff, put it in `session_logs/`. If it competes with prepared execution as the active work plan, it does not belong here.
 
 ## Hot-Path Plan Rules
 

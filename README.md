@@ -189,7 +189,7 @@ Additionally, mid/low level abstractions are deliberately omitted here. Many of 
 Operational note:
 - `docs/architecture/dependency-rules.md` defines layer boundaries and placement rules.
 - `docs/architecture/README.md` distinguishes durable architecture/reference docs from task plans.
-- `docs/architecture/plans/gba-porting-order.md` defines the default GBA bring-up sequence.
+- `docs/architecture/plans/prepared-execution.md` defines the active prepared-execution work plan.
 - `docs/decisions/` stores ADRs when architecture decisions need to be locked in.
 - `session_logs/` is the default handoff surface between autonomous sessions; lane-scoped worktrees may instead use `session_logs/<lane>/` so concurrent agents do not trample each other's handoff logs.
 
@@ -524,9 +524,7 @@ dolrus/
     |   |-- gba-effect-execution-architecture.md
     |   |-- plans/
     |   |   |-- README.md
-    |   |   |-- gba-porting-order.md
-    |   |   |-- gba-performance-next-architecture-wins.md
-    |   |   `-- ...
+    |   |   `-- prepared-execution.md
     |   `-- ...
     `-- decisions/                                                    # ADRs (one decision per file).
 ```

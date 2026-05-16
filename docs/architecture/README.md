@@ -2,7 +2,7 @@
 
 This directory is for durable architecture and reference material. These docs describe rules, boundaries, and target shapes that should remain true across many sessions.
 
-Use `docs/architecture/plans/` for active task lists, migration plans, performance logs, and phase-driven execution notes.
+Use `docs/architecture/plans/` only for the current prepared-execution plan scaffold. Session history and completed plan notes belong in `session_logs/`.
 
 ## Durable Architecture
 
@@ -13,5 +13,4 @@ Use `docs/architecture/plans/` for active task lists, migration plans, performan
 
 ## Plans
 
-See `plans/README.md` for active and historical execution plans.
-
+See `plans/README.md` and `plans/prepared-execution.md` for the active execution plan.
