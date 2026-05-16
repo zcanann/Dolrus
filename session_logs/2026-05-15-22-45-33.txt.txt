@@ -1,0 +1,25 @@
+Goal:
+- Remove the stale PC/mode fallback from prepared static span execution by making spans advertise only execution blocks they can name by owned handle.
+
+Changes:
+- Changed `GbaMachineArm7tdmiPreparedExecutionBlockSpan::push_handle` to return whether a non-dummy handle was actually stored.
+- Capped prepared span `count` to the inline handle storage, so a span never claims members that would later need rediscovery through PC/mode lookup.
+- Stopped prepared span construction when no owned inline slot remains.
+- Removed the execution-time repair path that replaced dummy span handles with `execution_block_handle_for_execution_address`.
+- Added a regression test proving overlarge span construction stops at the owned inline handle capacity and returns a dummy handle past the cap.
+
+Why:
+- A prepared span should be handle-owned at execution time. Dummy handle means no-op/end-of-span under ZII, not "perform hidden lookup by address."
+- This keeps the hot execution path moving toward explicit executable effect block contracts instead of side-channel rediscovery.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine prepared_block_span_count_is_capped_to_owned_inline_handles`
+- `cargo test -p emulation-gba-machine static_rom_prepared_execution_block_spans`
+- `cargo test -p emulation-gba-machine prepared_static_span_run`
+- `cargo test --workspace`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 10 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures`
+  - VisibleProgress, frames=397, prepared_instr_share=49.42%, old_path_instr/frame=5566.71, runtime_quiet_queries/frame=2152.12, exact_runtime_boundaries/frame=1823.85.
+
+Next:
+- Continue moving per-member execution facts into owned span/member descriptors so execution does not need to rediscover payload/member facts by PC/mode or other side channels.

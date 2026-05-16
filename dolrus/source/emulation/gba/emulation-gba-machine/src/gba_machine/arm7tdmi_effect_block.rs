@@ -762,7 +762,9 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpan {
             } else {
                 ArenaHandle::dummy()
             };
-            span.push_handle(handle);
+            if !span.push_handle(handle) {
+                break;
+            }
             handle_offset = handle_offset.saturating_add(1);
         }
         span
@@ -777,17 +779,19 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpan {
     fn push_handle(
         &mut self,
         handle: ArenaHandle,
-    ) {
+    ) -> bool {
         if handle.is_dummy() {
-            return;
+            return false;
         }
+        let Some(inline_handle) = self.inline_handles.get_mut(self.count as usize) else {
+            return false;
+        };
         if self.count == 0 {
             self.first_handle = handle;
         }
-        if let Some(inline_handle) = self.inline_handles.get_mut(self.count as usize) {
-            *inline_handle = handle;
-        }
+        *inline_handle = handle;
         self.count = self.count.saturating_add(1);
+        true
     }
 
     pub(super) const fn first_handle(self) -> ArenaHandle {
@@ -1538,7 +1542,9 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
                 break;
             }
 
-            span.push_handle(next_handle);
+            if !span.push_handle(next_handle) {
+                break;
+            }
             let Some(next_span_op_count) = span_op_count.checked_add(next_op_count) else {
                 break;
             };
@@ -2510,6 +2516,22 @@ mod tests {
         assert_eq!(span.handle_at_offset(0), first_handle);
         assert_eq!(span.handle_at_offset(4), ArenaHandle::new(11, 8));
         assert_eq!(span.handle_at_offset(5), ArenaHandle::dummy());
+    }
+
+    #[test]
+    fn prepared_block_span_count_is_capped_to_owned_inline_handles() {
+        let first_handle = ArenaHandle::new(11, 4);
+        let span = GbaMachineArm7tdmiPreparedExecutionBlockSpan::new(first_handle, 64);
+
+        assert_eq!(span.count(), GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_INLINE_HANDLE_COUNT as u16);
+        assert_eq!(
+            span.handle_at_offset(GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_INLINE_HANDLE_COUNT as u16 - 1),
+            ArenaHandle::new(11, 11)
+        );
+        assert_eq!(
+            span.handle_at_offset(GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_INLINE_HANDLE_COUNT as u16),
+            ArenaHandle::dummy()
+        );
     }
 
     #[test]
