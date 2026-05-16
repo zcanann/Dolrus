@@ -1,5 +1,4 @@
 use super::*;
-use crate::gba_machine::arm7tdmi_effect_block::{GbaMachineArm7tdmiExecutionBlock, GbaMachineArm7tdmiPreparedRegisterEffectPayload};
 use crate::gba_machine::arm7tdmi_safe_io_store::{
     audio_byte_store_can_execute_in_active_tail, audio_halfword_store_can_execute_in_active_tail, audio_word_store_can_execute_in_active_tail,
     timer_halfword_store_can_execute_in_active_tail, timer_word_store_can_execute_in_active_tail,
@@ -132,31 +131,15 @@ fn prepared_static_instruction_execution_source_for_address_and_mode(
     }
 
     let execution_block_handle = machine.execution_block_handle_for_execution_address(instruction_address, execution_mode);
-    let execution_block = machine.execution_block_for_execution_block_handle(execution_block_handle);
-    let prepared_memory_entry = execution_block.prepared_memory_entry();
-    let prepared_block_memory_op_count = prepared_memory_entry.op_count();
-    if prepared_block_memory_op_count != 0 {
-        if record_lookup {
-            machine
-                .arm7tdmi_performance_counters
-                .record_prepared_effect_block_entry_lookup(prepared_block_memory_op_count);
-        }
-        return Some(GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(
-            GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new(instruction_address, execution_mode, execution_block_handle),
-        ));
-    }
-
-    let prepared_register_payload = prepared_static_register_entry_payload(machine, execution_block);
-    let prepared_entry_op_count = prepared_register_payload.op_count();
+    let prepared_static_source = GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new(instruction_address, execution_mode, execution_block_handle);
+    let prepared_entry_op_count = prepared_static_entry_op_count_for_source(machine, prepared_static_source);
     if prepared_entry_op_count != 0 {
         if record_lookup {
             machine
                 .arm7tdmi_performance_counters
                 .record_prepared_effect_block_entry_lookup(prepared_entry_op_count);
         }
-        return Some(GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(
-            GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new(instruction_address, execution_mode, execution_block_handle),
-        ));
+        return Some(GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(prepared_static_source));
     }
     if record_lookup && record_miss {
         machine
@@ -164,13 +147,6 @@ fn prepared_static_instruction_execution_source_for_address_and_mode(
             .record_prepared_effect_block_entry_lookup(0);
     }
     None
-}
-
-fn prepared_static_register_entry_payload(
-    machine: &GbaMachine,
-    execution_block: GbaMachineArm7tdmiExecutionBlock,
-) -> GbaMachineArm7tdmiPreparedRegisterEffectPayload {
-    machine.prepared_register_effect_payload_for_payload_handle(execution_block.prepared_register_payload_handle())
 }
 
 const fn instruction_address_can_have_static_prepared_entry(instruction_address: u32) -> bool {

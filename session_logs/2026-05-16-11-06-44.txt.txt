@@ -1,0 +1,20 @@
+Goal:
+- Continue reducing debt that blocks prepared ARM blocks from becoming executable chunks.
+
+Changes:
+- Collapsed prepared-static instruction source selection onto `prepared_static_entry_op_count_for_source`.
+- Removed a duplicate memory-entry/register-payload decision tree from `instruction_runtime_proof`.
+- Removed the now-unused local register payload helper and imports.
+
+Why:
+- Runtime source selection should construct one prepared source descriptor and ask source-shaped helpers about it.
+- Keeping the memory-first/register-fallback op-count policy in one place reduces drift as new executable block backends are added.
+
+Verification:
+- cargo fmt
+- cargo test -p emulation-gba-machine prepared_static
+- cargo test --workspace
+
+Status:
+- Debt is not addressed sufficiently yet, but the prepared-static foreground runner and source lookup boundary are less tangled.
+- Next pass should reassess whether remaining raw lookup APIs are test/storage boundaries or still leaking into hot foreground dispatch.
