@@ -1,0 +1,36 @@
+Session log 2026-05-16 13:45:24
+
+Read:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-16-13-42-05.txt.txt
+- session_logs/2026-05-16-13-38-48.txt.txt
+- docs/architecture/plans/prepared-execution.md
+
+Goal:
+- Continue cutting stale prepared/direct-safe debt where it blocks the prepared execution direction.
+- Prefer small, validated deletions over speculative rewrites after the main span debt checkpoints.
+
+Work completed:
+- Removed a duplicate test-only active-tail current-execution matcher from the direct-safe block memory planner.
+- The test-only direct-safe current-execution proof path now uses the centralized `direct_safe_active_tail_cursor_matches_current_execution` helper that production direct-safe code already uses.
+- The test-only proof-from-current-execution helper now derives the live instruction address through the shared instruction-address helper instead of manually subtracting PC pipeline offsets.
+
+Why this matters:
+- One less hand-rolled current-PC proof remains in the direct-safe/prepared neighborhood.
+- Test-only direct-safe scaffolding now exercises the same current-execution primitive used by production code, reducing drift.
+- This is a small cleanup, but it fits the debt-burn rule: remove stale duplicate proof machinery instead of letting it keep accreting.
+
+Verification:
+- cargo test -p emulation-gba-machine direct_safe -- --nocapture
+- cargo test -p emulation-gba-machine block_memory_plan -- --nocapture
+- cargo test -p emulation-gba-machine prepared_block_memory -- --nocapture
+- cargo test --workspace
+
+Result:
+- All focused tests passed.
+- Full workspace tests passed.
+
+Next useful work:
+- The immediate prepared-span debt addressed this pass is in good enough shape to move back toward executable prepared chunks.
+- Next productive work should be feature-forward: expand the dense bulk span backend toward actual fused fill/copy span execution, or profile/smoke the current checkpoints before further cleanup.

@@ -5,8 +5,6 @@ use emulation_arm_arm7tdmi::{
     decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode, decode_arm7tdmi_arm_single_data_transfer_opcode, decode_arm7tdmi_thumb_load_store_opcode,
 };
 use emulation_arm_core::ARM_PROGRAM_COUNTER_REGISTER_INDEX;
-#[cfg(test)]
-use emulation_arm_core::ArmExecutionMode;
 use emulation_arm_interpreter::{
     ArmShiftAmount, ArmShiftType, ArmShiftedRegisterOperandSpec, evaluate_arm_shifted_register_operand, should_execute_arm_opcode,
 };
@@ -20,6 +18,8 @@ use super::arm7tdmi_decode_cache::CachedDecodedInstruction;
 #[cfg(test)]
 use super::arm7tdmi_execution_region_facts::GbaMachineDirectSafeRegionFacts;
 use super::arm7tdmi_execution_region_facts::{GbaMachineDirectSafeLoadProof, GbaMachineDirectSafeStoreProof};
+#[cfg(test)]
+use super::arm7tdmi_instruction_addressing::instruction_address_for_execution;
 
 const THUMB_LITERAL_LOAD_BASE_ADDRESS_MASK: u32 = 0xFFFF_FFFC;
 
@@ -364,7 +364,7 @@ impl GbaMachine {
         &self,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
     ) -> Result<Option<GbaMachineArm7tdmiDirectSafeBlockMemoryPlan>, DolrusError> {
-        if !self.active_block_tail_cursor_matches_current_execution(active_block_tail_cursor)? {
+        if !self.direct_safe_active_tail_cursor_matches_current_execution(active_block_tail_cursor)? {
             return Ok(None);
         }
 
@@ -957,30 +957,6 @@ impl GbaMachine {
     }
 
     #[cfg(test)]
-    fn active_block_tail_cursor_matches_current_execution(
-        &self,
-        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
-    ) -> Result<bool, DolrusError> {
-        let execution_mode = self
-            .arm7tdmi_register_file
-            .program_status_register()
-            .execution_mode();
-        if active_block_tail_cursor.execution_mode() != execution_mode {
-            return Ok(false);
-        }
-
-        let program_counter_value = self
-            .arm7tdmi_register_file
-            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)?;
-        let current_instruction_address = match execution_mode {
-            ArmExecutionMode::Arm => program_counter_value.wrapping_sub(Arm7tdmiMemoryAccessWidth::Word.byte_count().wrapping_mul(2)),
-            ArmExecutionMode::Thumb => program_counter_value.wrapping_sub(Arm7tdmiMemoryAccessWidth::Halfword.byte_count().wrapping_mul(2)),
-        };
-
-        Ok(active_block_tail_cursor.instruction_address() == current_instruction_address)
-    }
-
-    #[cfg(test)]
     pub(super) fn prove_direct_safe_arm7tdmi_block_memory_plan_for_current_execution(
         &self
     ) -> Result<Option<GbaMachineArm7tdmiDirectSafeBlockMemoryPlan>, DolrusError> {
@@ -988,13 +964,7 @@ impl GbaMachine {
             .arm7tdmi_register_file
             .program_status_register()
             .execution_mode();
-        let program_counter_value = self
-            .arm7tdmi_register_file
-            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)?;
-        let instruction_address = match execution_mode {
-            ArmExecutionMode::Arm => program_counter_value.wrapping_sub(Arm7tdmiMemoryAccessWidth::Word.byte_count().wrapping_mul(2)),
-            ArmExecutionMode::Thumb => program_counter_value.wrapping_sub(Arm7tdmiMemoryAccessWidth::Halfword.byte_count().wrapping_mul(2)),
-        };
+        let instruction_address = instruction_address_for_execution(&self.arm7tdmi_register_file, execution_mode)?;
 
         let Some(active_block_tail_cursor) = self.active_arm7tdmi_block_tail_cursor_for_execution(execution_mode, instruction_address) else {
             return Ok(None);
