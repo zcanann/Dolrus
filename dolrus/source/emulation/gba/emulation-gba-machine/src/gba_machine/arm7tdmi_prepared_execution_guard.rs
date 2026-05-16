@@ -17,10 +17,15 @@ impl GbaMachineArm7tdmiPreparedExecutionGuard {
         entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
         executable_region_generation: u32,
     ) -> Self {
+        let requirements = if entry_contract.requires_current_execution_source_validation() {
+            GbaMachineArm7tdmiPreparedExecutionGuardRequirements::static_entry()
+        } else {
+            GbaMachineArm7tdmiPreparedExecutionGuardRequirements::trusted_static_entry_source()
+        };
         Self {
             entry_source: GbaMachineArm7tdmiStandardExecutionSource::new(entry_contract.instruction_address(), entry_contract.execution_mode()),
             executable_region_generation,
-            requirements: GbaMachineArm7tdmiPreparedExecutionGuardRequirements::static_entry(),
+            requirements,
         }
     }
 
@@ -29,7 +34,11 @@ impl GbaMachineArm7tdmiPreparedExecutionGuard {
         machine: &GbaMachine,
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
     ) -> Result<bool, DolrusError> {
-        let current_source = machine.standard_arm7tdmi_execution_source_for_current_execution()?;
+        let current_source = if self.requirements.requires_entry_source() {
+            machine.standard_arm7tdmi_execution_source_for_current_execution()?
+        } else {
+            self.entry_source
+        };
         Ok(matches!(
             self.evaluate(current_source, runtime_window_lease),
             GbaMachineArm7tdmiPreparedExecutionGuardResult::Allowed
@@ -76,6 +85,12 @@ impl GbaMachineArm7tdmiPreparedExecutionGuardRequirements {
         }
     }
 
+    const fn trusted_static_entry_source() -> Self {
+        Self {
+            bitmask: Self::EXECUTABLE_REGION_GENERATION_BIT | Self::OPEN_RUNTIME_WINDOW_BIT,
+        }
+    }
+
     const fn requires_entry_source(self) -> bool {
         self.bitmask & Self::ENTRY_SOURCE_BIT != 0
     }
@@ -110,7 +125,9 @@ mod tests {
     use crate::gba_machine::arm7tdmi_prepared_runtime_window_lease::{
         GbaMachineArm7tdmiPreparedRuntimeWindowLease, GbaMachineArm7tdmiPreparedRuntimeWindowLeaseStopKind,
     };
-    use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticEntryContract;
+    use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::{
+        GbaMachineArm7tdmiPreparedStaticEntryContract, GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract,
+    };
     use crate::gba_machine::arm7tdmi_standard_execution_source::GbaMachineArm7tdmiStandardExecutionSource;
 
     #[test]
@@ -134,6 +151,38 @@ mod tests {
         assert_eq!(
             guard.evaluate(GbaMachineArm7tdmiStandardExecutionSource::new(0x0800_0102, ArmExecutionMode::Thumb), lease),
             GbaMachineArm7tdmiPreparedExecutionGuardResult::Rejected(GbaMachineArm7tdmiPreparedExecutionGuardRejection::EntrySourceChanged)
+        );
+    }
+
+    #[test]
+    fn trusted_span_fallthrough_guard_skips_entry_source_check_but_keeps_generation_and_window() {
+        let lease = GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(9);
+        let guard = GbaMachineArm7tdmiPreparedExecutionGuard::from_static_entry_contract(
+            GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract::new_with_descriptor_instruction_count_and_trusted_span_fallthrough_entry_source(
+                crate::gba_machine::arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly,
+                common_types::ArenaHandle::dummy(),
+                crate::gba_machine::arm7tdmi_effect_block::GbaMachineArm7tdmiExecutionBlock::default(),
+                0x0800_0100,
+                ArmExecutionMode::Thumb,
+                lease,
+                3,
+                3,
+                0x0800_0108,
+            )
+            .entry_contract(),
+            lease.executable_region_generation(),
+        );
+
+        assert_eq!(
+            guard.evaluate(GbaMachineArm7tdmiStandardExecutionSource::new(0x0800_0200, ArmExecutionMode::Thumb), lease),
+            GbaMachineArm7tdmiPreparedExecutionGuardResult::Allowed
+        );
+        assert_eq!(
+            guard.evaluate(
+                GbaMachineArm7tdmiStandardExecutionSource::new(0x0800_0200, ArmExecutionMode::Thumb),
+                GbaMachineArm7tdmiPreparedRuntimeWindowLease::default()
+            ),
+            GbaMachineArm7tdmiPreparedExecutionGuardResult::Rejected(GbaMachineArm7tdmiPreparedExecutionGuardRejection::RuntimeWindowClosed)
         );
     }
 

@@ -206,6 +206,9 @@ pub(super) fn execute_prepared_static_execution_block_span_run(
         if requires_runtime_flush_after_read || requires_post_instruction_dma_service {
             break;
         }
+        if prepared_run_step.executed_instruction_count() != u32::from(op_count) {
+            break;
+        }
         let Some(next_block_op_offset) = block_op_offset.checked_add(op_count) else {
             break;
         };

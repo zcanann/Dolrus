@@ -6046,6 +6046,90 @@ fn step_executes_adjacent_multi_op_prepared_entries_as_one_span() {
 }
 
 #[test]
+fn prepared_static_span_run_stops_after_prefix_member_without_trusting_next_entry() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+
+    fn build_machine() -> GbaMachine {
+        let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+        rom_bytes[0..2].copy_from_slice(&0x21ABu16.to_le_bytes());
+        rom_bytes[2..4].copy_from_slice(&0x3102u16.to_le_bytes());
+        rom_bytes[4..6].copy_from_slice(&0x2204u16.to_le_bytes());
+        rom_bytes[6..8].copy_from_slice(&0xE7FEu16.to_le_bytes());
+        let mut machine = GbaMachine::new().unwrap();
+        machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+        machine.set_execution_diagnostics_enabled(false);
+        machine.import_static_arm7tdmi_prepared_register_entries(&[
+            GbaMachineArm7tdmiPreparedRegisterEntryImport::new(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 2),
+            GbaMachineArm7tdmiPreparedRegisterEntryImport::new(ENTRY_ADDRESS + 4, ArmExecutionMode::Thumb, 1),
+        ]);
+        initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+        machine.set_arm7tdmi_performance_counters_enabled(true);
+        machine.reset_arm7tdmi_performance_counters();
+        machine
+    }
+
+    let mut full_budget_machine = build_machine();
+    let full_instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(&mut full_budget_machine).unwrap();
+    let full_span_run_contract = super::prepared_static_execution_block_span_run_contract_for_instruction_source(
+        &full_budget_machine,
+        full_instruction_source,
+        GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(64),
+    )
+    .expect("expected full-budget prepared static span run contract");
+    let full_run_step = super::execute_prepared_static_execution_block_span_run(&mut full_budget_machine, full_span_run_contract)
+        .unwrap()
+        .expect("expected full-budget prepared static span to execute");
+    assert_eq!(full_run_step.executed_instruction_count(), 3);
+
+    let mut prefix_run = None;
+    for cycle_budget in 1..full_run_step.cycle_count() {
+        let mut prefix_budget_machine = build_machine();
+        let instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(&mut prefix_budget_machine).unwrap();
+        let span_run_contract = super::prepared_static_execution_block_span_run_contract_for_instruction_source(
+            &prefix_budget_machine,
+            instruction_source,
+            GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(cycle_budget),
+        )
+        .expect("expected prefix-budget prepared static span run contract");
+        let Some(prefix_run_step) = super::execute_prepared_static_execution_block_span_run(&mut prefix_budget_machine, span_run_contract).unwrap() else {
+            continue;
+        };
+        if prefix_run_step.executed_instruction_count() == 1 {
+            prefix_run = Some((prefix_budget_machine, prefix_run_step));
+            break;
+        }
+    }
+
+    let (prefix_budget_machine, prefix_run_step) = prefix_run.expect("expected a budget that commits only the first span member prefix");
+    assert_eq!(prefix_run_step.executed_instruction_count(), 1);
+    assert_eq!(
+        prefix_budget_machine
+            .arm7tdmi_register_file()
+            .read_register(1)
+            .unwrap(),
+        0xAB
+    );
+    assert_eq!(
+        prefix_budget_machine
+            .arm7tdmi_register_file()
+            .read_register(2)
+            .unwrap(),
+        0
+    );
+    assert_eq!(
+        prefix_budget_machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        ENTRY_ADDRESS + 6
+    );
+    let counters = prefix_budget_machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_static_execution_block_span_run_count(), 1);
+    assert_eq!(counters.prepared_static_execution_block_span_instruction_count(), 1);
+    assert_eq!(counters.prepared_static_execution_block_span_block_count(), 1);
+}
+
+#[test]
 fn prepared_static_span_run_executes_adjacent_single_op_entries_without_pc_relookup() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);

@@ -1,0 +1,36 @@
+Goal:
+- Reduce redundant per-member current-source validation inside prepared static execution spans without weakening correctness.
+
+Changes:
+- Added explicit prepared entry source-validation modes:
+  - `CurrentExecution` for normal standalone/entry execution.
+  - `TrustedSpanFallthrough` for later span members reached by a completed fallthrough member.
+- Taught prepared execution guards to skip only the entry-source check for trusted span fallthrough members while keeping runtime-window and executable-generation checks.
+- Made span block-run contracts mark only non-entry members as trusted fallthrough members.
+- Stopped prepared span execution after a member commits only a prefix, because the next static block address is no longer proven.
+- Added regression coverage for trusted span guard behavior, span contract wiring, prepared span continuation, and prefix-member stopping.
+
+Why:
+- The old per-member current-source revalidation was serving two jobs: catching real partial-member exits and redundantly proving fallthrough for already-completed members.
+- Splitting those jobs lets future span/lease work keep a cheaper trusted-member path while preserving the important stop-on-prefix safety property.
+
+Verification:
+- cargo fmt --all
+- cargo test -p emulation-gba-machine trusted_span_fallthrough_guard
+- cargo test -p emulation-gba-machine span_member_contracts_trust_only_fallthrough_members_after_the_entry_block
+- cargo test -p emulation-gba-machine run_contract_validator
+- cargo test -p emulation-gba-machine prepared_static_span_run_stops_after_prefix_member_without_trusting_next_entry
+- cargo test -p emulation-gba-machine prepared_static_span_run
+- cargo test -p emulation-gba-machine prepared_register_payload
+- cargo test -p emulation-gba-machine prepared_effect_block_source
+- cargo test -p emulation-gba-machine step_executes_adjacent_multi_op_prepared_entries_as_one_span
+- cargo test -p emulation-gba-machine step_intercepts_carried_active_tail_with_prepared_tail_pop_program_counter_entry
+- cargo test --workspace
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 10 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures
+  - First smoke exposed a real unsafe continuation after a prefix member: `prepared Thumb load-multiple exited at 0819AB20 instead of static exit 0819AB2C`.
+  - Fixed by stopping spans after partial member commits.
+  - Rerun VisibleProgress, frames=414, prepared_instr_share=46.88%, old_path_instr/frame=6209.62, runtime_quiet_queries/frame=2601.27, exact_runtime_boundaries/frame=1854.12.
+
+Next:
+- Continue moving span execution toward a single entry guard plus descriptor-owned member contracts.
+- The next useful slice is likely moving more member facts into the span/contract so span execution does less per-member payload rediscovery while still stopping on partial commits, dynamic exits, DMA, and runtime flushes.
