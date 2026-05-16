@@ -1,0 +1,24 @@
+Goal
+- Continue reducing runtime/fallback debt until prepared dispatch is easier to inspect and extend.
+
+Changes
+- Added `step/runtime_instruction_boundaries.rs` for instruction runtime boundary service and prepared-run audio-MMIO replay boundary service.
+- Moved the test-only `instruction_audio_mmio_replay_is_allowed` helper with that boundary logic.
+- Removed those responsibilities from `step/runtime_service.rs`.
+- Wired the new module through `step.rs`.
+
+Why
+- Audio-MMIO replay boundary service is an instruction/prepared-run concern layered on top of the generic runtime boundary drain.
+- Moving it out leaves `runtime_service.rs` much closer to the exact/eventless runtime boundary core.
+- This lowers the cost of inspecting prepared static foreground behavior because audio replay fallback handling no longer hides inside the generic service file.
+
+Verification
+- cargo fmt
+- cargo test -p emulation-gba-machine runtime_boundary
+- cargo test -p emulation-gba-machine runtime_proof
+- cargo test -p emulation-gba-machine audio_mmio
+- cargo test -p emulation-gba-machine prepared_static
+- cargo test --workspace
+
+Next
+- Split the tiny prebatch policy out of `runtime_service.rs`, then reassess whether runtime debt is sufficiently addressed to move back to prepared storage/import consolidation.

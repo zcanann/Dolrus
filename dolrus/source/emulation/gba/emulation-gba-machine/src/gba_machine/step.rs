@@ -70,6 +70,7 @@ mod prepared_static_span_execution;
 mod runtime_cycle_accounting;
 mod runtime_flush_diagnostics;
 mod runtime_hardware;
+mod runtime_instruction_boundaries;
 mod runtime_service;
 mod runtime_window;
 use self::active_tail_execution::{
@@ -89,6 +90,7 @@ use self::prepared_static_span_execution::*;
 use self::runtime_cycle_accounting::*;
 use self::runtime_flush_diagnostics::*;
 use self::runtime_hardware::*;
+use self::runtime_instruction_boundaries::*;
 use self::runtime_service::*;
 use self::runtime_window::*;
 
