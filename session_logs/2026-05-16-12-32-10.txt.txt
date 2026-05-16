@@ -1,0 +1,20 @@
+Goal
+- Continue burning active-tail execution debt that slows the prepared executable-block path.
+
+Changes
+- Extracted active-tail prepared bulk memory probing, guarding, contract creation, execution, and fallback-counter recording into `try_execute_active_tail_prepared_bulk_memory_plan_run`.
+- Left the main runtime-safe active-tail loop responsible for choosing between prepared bulk execution and the existing direct-safe/register fallback paths.
+
+Why
+- The loop was mixing strategy selection with bulk-memory backend details.
+- Prepared bulk memory now has a clearer execution seam for future memcpy/SIMD/vector backend work without changing hot-path behavior.
+
+Verification
+- cargo fmt
+- cargo test -p emulation-gba-machine prepared_bulk
+- cargo test -p emulation-gba-machine active_tail
+- cargo test -p emulation-gba-machine prepared_dense_memory
+- cargo test --workspace
+
+Next
+- Keep collapsing active-tail execution into explicit prepared/direct-safe/register phases, then move more real work behind prepared lookup -> lease -> execute.
