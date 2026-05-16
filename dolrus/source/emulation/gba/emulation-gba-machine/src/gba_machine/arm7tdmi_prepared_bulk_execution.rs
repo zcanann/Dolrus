@@ -150,6 +150,33 @@ impl GbaMachineArm7tdmiPreparedStaticBulkFillRunContract {
         self.prepared_fill.transfer_count()
     }
 
+    pub(crate) fn can_append_fill(
+        self,
+        next: Self,
+    ) -> bool {
+        let static_contract = self.static_contract();
+        let next_static_contract = next.static_contract();
+        if static_contract.execution_mode() != next_static_contract.execution_mode()
+            || static_contract.static_exit_program_counter() != next_static_contract.instruction_address()
+        {
+            return false;
+        }
+
+        let prepared_fill = self.prepared_fill();
+        let next_prepared_fill = next.prepared_fill();
+        if prepared_fill.access_width() != next_prepared_fill.access_width() || prepared_fill.data_value() != next_prepared_fill.data_value() {
+            return false;
+        }
+
+        let Ok(transfer_byte_count) = u32::try_from(prepared_fill.transfer_byte_count()) else {
+            return false;
+        };
+        prepared_fill
+            .destination_start_address()
+            .checked_add(transfer_byte_count)
+            == Some(next_prepared_fill.destination_start_address())
+    }
+
     pub(super) fn member_payload_ref(self) -> Result<EffectGraphPreparedEffectGroupMemberPayloadRef, DolrusError> {
         Ok(EffectGraphPreparedEffectGroupMemberPayloadRef::bulk_memory(
             u64::from(self.static_contract.instruction_address()),
@@ -167,6 +194,22 @@ impl GbaMachineArm7tdmiPreparedStaticBulkFillRunContract {
 pub(super) enum GbaMachineArm7tdmiPreparedStaticBulkMemoryRunContract {
     Fill(GbaMachineArm7tdmiPreparedStaticBulkFillRunContract),
     Copy(GbaMachineArm7tdmiPreparedStaticBulkCopyRunContract),
+}
+
+impl GbaMachineArm7tdmiPreparedStaticBulkMemoryRunContract {
+    pub(crate) const fn as_fill(self) -> Option<GbaMachineArm7tdmiPreparedStaticBulkFillRunContract> {
+        match self {
+            Self::Fill(fill_run_contract) => Some(fill_run_contract),
+            Self::Copy(_) => None,
+        }
+    }
+
+    pub(super) const fn executed_instruction_count(self) -> u32 {
+        match self {
+            Self::Fill(fill_run_contract) => fill_run_contract.executed_instruction_count(),
+            Self::Copy(copy_run_contract) => copy_run_contract.executed_instruction_count(),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -328,5 +371,65 @@ impl GbaMachineArm7tdmiPreparedStaticBulkCopyRunContract {
     fn source_instruction_count(self) -> Result<u16, DolrusError> {
         u16::try_from(self.executed_instruction_count())
             .map_err(|_| DolrusError::new("gba machine prepared static bulk copy source instruction count exceeded u16"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use emulation_arm_core::ArmExecutionMode;
+
+    use super::*;
+
+    fn static_fill_run_contract(
+        instruction_address: u32,
+        static_exit_program_counter: u32,
+        destination_start_address: u32,
+        transfer_count: u32,
+        data_value: u32,
+    ) -> GbaMachineArm7tdmiPreparedStaticBulkFillRunContract {
+        GbaMachineArm7tdmiPreparedBulkFillExecution::new(
+            Arm7tdmiMemoryAccessWidth::Word,
+            destination_start_address,
+            transfer_count,
+            u64::from(transfer_count) * u64::from(Arm7tdmiMemoryAccessWidth::Word.byte_count()),
+            data_value,
+            EffectGraphPreparedVectorLanePlan::noop(),
+            EffectGraphBulkMemoryPlanFootprints::default(),
+        )
+        .try_build_static_run_contract(GbaMachineArm7tdmiPreparedStaticEntryContract::new(
+            instruction_address,
+            ArmExecutionMode::Thumb,
+            64,
+            u16::try_from(transfer_count).expect("test transfer count fits u16"),
+            static_exit_program_counter,
+        ))
+        .expect("test fill run contract is valid")
+    }
+
+    #[test]
+    fn adjacent_static_fill_run_contracts_can_append_when_data_and_destinations_are_contiguous() {
+        let first = static_fill_run_contract(0x0800_0000, 0x0800_0004, 0x0200_0000, 2, 0xAABB_CCDD);
+        let second = static_fill_run_contract(0x0800_0004, 0x0800_0008, 0x0200_0008, 2, 0xAABB_CCDD);
+
+        assert!(first.can_append_fill(second));
+    }
+
+    #[test]
+    fn adjacent_static_fill_run_contracts_reject_noncontiguous_memory_or_different_data() {
+        let first = static_fill_run_contract(0x0800_0000, 0x0800_0004, 0x0200_0000, 2, 0xAABB_CCDD);
+        let memory_gap = static_fill_run_contract(0x0800_0004, 0x0800_0008, 0x0200_000C, 2, 0xAABB_CCDD);
+        let different_data = static_fill_run_contract(0x0800_0004, 0x0800_0008, 0x0200_0008, 2, 0x1122_3344);
+
+        assert!(!first.can_append_fill(memory_gap));
+        assert!(!first.can_append_fill(different_data));
+    }
+
+    #[test]
+    fn static_bulk_memory_run_contract_reports_fill_shape() {
+        let fill = static_fill_run_contract(0x0800_0000, 0x0800_0004, 0x0200_0000, 2, 0xAABB_CCDD);
+        let run_contract = GbaMachineArm7tdmiPreparedStaticBulkMemoryRunContract::Fill(fill);
+
+        assert_eq!(run_contract.as_fill(), Some(fill));
+        assert_eq!(run_contract.executed_instruction_count(), 2);
     }
 }
