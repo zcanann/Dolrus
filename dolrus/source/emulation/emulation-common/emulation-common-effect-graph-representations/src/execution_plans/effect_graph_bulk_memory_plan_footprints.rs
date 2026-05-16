@@ -35,6 +35,19 @@ impl EffectGraphBulkMemoryPlanFootprints {
         }
     }
 
+    pub const fn fill(
+        register_guard_footprint: EffectGraphEffectFootprint,
+        destination_start_address: u64,
+        transfer_byte_count: u64,
+    ) -> Self {
+        Self {
+            register_guard_footprint,
+            source_footprint: EffectGraphEffectFootprint::noop(),
+            destination_footprint: EffectGraphEffectFootprint::memory_write(destination_start_address, transfer_byte_count),
+            barrier_footprint: EffectGraphEffectFootprint::noop(),
+        }
+    }
+
     pub const fn register_guard_footprint(self) -> EffectGraphEffectFootprint {
         self.register_guard_footprint
     }

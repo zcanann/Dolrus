@@ -1,0 +1,19 @@
+Session focus:
+- Continued the prepared-execution work toward fused dense bulk fill execution.
+
+Changes:
+- Added a public bulk fill footprint constructor in the common effect graph representations.
+- Added `EffectGraphPreparedVectorLanePlan::preferred_fill` and routed bulk fill plan construction through it so fused fills use the same lane-size policy as normal plans.
+- Added a static entry contract helper for preserving entry-source validation while changing op count and static exit.
+- Added `try_append_fill` on prepared static fill run contracts. It validates contiguous compatible fills, preserves guard footprint compatibility, combines transfer counts/bytes, rebuilds the destination footprint, and promotes vector lanes for the combined fill.
+- Changed the dense memory span fill accumulator to keep the combined appended fill contract instead of only counting compatible members.
+
+Why:
+- The span loop now has a real executable contract shape for adjacent fill members. This removes the count-only append detector and sets up the next step: committing the combined fill once while still recording member feedback.
+
+Verification:
+- Ran `cargo fmt --all`.
+- Ran `cargo test --workspace` from `dolrus/`; all tests passed with no warnings.
+
+Next:
+- Teach the dense memory span runner to flush the accumulator through a fused static bulk fill execution path when the combined fill member count is greater than one.

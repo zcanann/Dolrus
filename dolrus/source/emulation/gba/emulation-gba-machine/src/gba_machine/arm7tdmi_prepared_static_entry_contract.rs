@@ -349,6 +349,20 @@ impl GbaMachineArm7tdmiPreparedStaticEntryContract {
         }
     }
 
+    pub(super) const fn with_op_count_and_static_exit_program_counter(
+        self,
+        op_count: u16,
+        static_exit_program_counter: u32,
+    ) -> Self {
+        Self {
+            source: self.source,
+            max_cycle_count: self.max_cycle_count,
+            op_count,
+            static_exit_program_counter,
+            entry_source_validation: self.entry_source_validation,
+        }
+    }
+
     pub(super) const fn instruction_address(self) -> u32 {
         self.source.instruction_address()
     }

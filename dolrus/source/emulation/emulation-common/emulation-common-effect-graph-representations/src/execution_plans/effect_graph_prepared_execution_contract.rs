@@ -189,6 +189,13 @@ impl EffectGraphPreparedVectorLanePlan {
         )
     }
 
+    pub fn preferred_fill(transfer_byte_count: u64) -> Self {
+        let Some(lane_byte_width) = preferred_vector_lane_byte_width(transfer_byte_count) else {
+            return Self::default();
+        };
+        Self::fill(transfer_byte_count, lane_byte_width, lane_byte_width)
+    }
+
     fn new(
         kind: EffectGraphPreparedVectorLaneKind,
         transfer_byte_count: u64,
@@ -250,6 +257,18 @@ impl EffectGraphPreparedVectorLanePlan {
 
     pub const fn overlap_safe(self) -> bool {
         self.overlap_safe
+    }
+}
+
+const fn preferred_vector_lane_byte_width(transfer_byte_count: u64) -> Option<u8> {
+    if transfer_byte_count >= 64 {
+        Some(64)
+    } else if transfer_byte_count >= 32 {
+        Some(32)
+    } else if transfer_byte_count >= 16 {
+        Some(16)
+    } else {
+        None
     }
 }
 

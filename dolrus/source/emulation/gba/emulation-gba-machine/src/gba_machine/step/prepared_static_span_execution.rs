@@ -66,7 +66,7 @@ impl GbaMachineArm7tdmiPreparedStaticDenseBulkMemorySpanMemberRunContract {
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 struct GbaMachineArm7tdmiPreparedStaticDenseBulkMemorySpanFillRunAccumulator {
-    last_fill_run_contract: Option<GbaMachineArm7tdmiPreparedStaticBulkFillRunContract>,
+    combined_fill_run_contract: Option<GbaMachineArm7tdmiPreparedStaticBulkFillRunContract>,
     member_count: u16,
 }
 
@@ -75,23 +75,25 @@ impl GbaMachineArm7tdmiPreparedStaticDenseBulkMemorySpanFillRunAccumulator {
         &mut self,
         fill_run_contract: GbaMachineArm7tdmiPreparedStaticBulkFillRunContract,
     ) -> Result<u16, DolrusError> {
-        if self
-            .last_fill_run_contract
-            .is_some_and(|last_fill_run_contract| !last_fill_run_contract.can_append_fill(fill_run_contract))
-        {
-            self.member_count = 0;
-        }
-
+        self.combined_fill_run_contract = match self.combined_fill_run_contract {
+            Some(combined_fill_run_contract) => match combined_fill_run_contract.try_append_fill(fill_run_contract) {
+                Some(appended_fill_run_contract) => Some(appended_fill_run_contract),
+                None => {
+                    self.member_count = 0;
+                    Some(fill_run_contract)
+                }
+            },
+            None => Some(fill_run_contract),
+        };
         self.member_count = self
             .member_count
             .checked_add(1)
             .ok_or_else(|| DolrusError::new("gba machine prepared static dense bulk fill accumulator member count overflowed"))?;
-        self.last_fill_run_contract = Some(fill_run_contract);
         Ok(self.member_count)
     }
 
     fn clear(&mut self) {
-        self.last_fill_run_contract = None;
+        self.combined_fill_run_contract = None;
         self.member_count = 0;
     }
 }

@@ -177,7 +177,7 @@ fn prepared_vector_lane_plan_from_contract(
         return EffectGraphPreparedVectorLanePlan::default();
     };
     match kind {
-        EffectGraphBulkMemoryPlanKind::Fill => EffectGraphPreparedVectorLanePlan::fill(contract.transfer_byte_count(), lane_byte_width, lane_byte_width),
+        EffectGraphBulkMemoryPlanKind::Fill => EffectGraphPreparedVectorLanePlan::preferred_fill(contract.transfer_byte_count()),
         EffectGraphBulkMemoryPlanKind::Copy => EffectGraphPreparedVectorLanePlan::copy(
             contract.transfer_byte_count(),
             lane_byte_width,

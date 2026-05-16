@@ -167,6 +167,12 @@ impl GbaMachineArm7tdmiPreparedStaticBulkFillRunContract {
         if prepared_fill.access_width() != next_prepared_fill.access_width() || prepared_fill.data_value() != next_prepared_fill.data_value() {
             return false;
         }
+        if prepared_fill.footprints().has_barrier()
+            || next_prepared_fill.footprints().has_barrier()
+            || prepared_fill.footprints().register_guard_footprint() != next_prepared_fill.footprints().register_guard_footprint()
+        {
+            return false;
+        }
 
         let Ok(transfer_byte_count) = u32::try_from(prepared_fill.transfer_byte_count()) else {
             return false;
@@ -175,6 +181,42 @@ impl GbaMachineArm7tdmiPreparedStaticBulkFillRunContract {
             .destination_start_address()
             .checked_add(transfer_byte_count)
             == Some(next_prepared_fill.destination_start_address())
+    }
+
+    pub(super) fn try_append_fill(
+        self,
+        next: Self,
+    ) -> Option<Self> {
+        if !self.can_append_fill(next) {
+            return None;
+        }
+        let prepared_fill = self.prepared_fill();
+        let next_prepared_fill = next.prepared_fill();
+        let transfer_count = prepared_fill
+            .transfer_count()
+            .checked_add(next_prepared_fill.transfer_count())?;
+        let transfer_byte_count = prepared_fill
+            .transfer_byte_count()
+            .checked_add(next_prepared_fill.transfer_byte_count())?;
+        let op_count = u16::try_from(transfer_count).ok()?;
+        let static_contract = self
+            .static_contract()
+            .with_op_count_and_static_exit_program_counter(op_count, next.static_contract().static_exit_program_counter());
+        let footprints = EffectGraphBulkMemoryPlanFootprints::fill(
+            prepared_fill.footprints().register_guard_footprint(),
+            u64::from(prepared_fill.destination_start_address()),
+            transfer_byte_count,
+        );
+        let prepared_fill = GbaMachineArm7tdmiPreparedBulkFillExecution::new(
+            prepared_fill.access_width(),
+            prepared_fill.destination_start_address(),
+            transfer_count,
+            transfer_byte_count,
+            prepared_fill.data_value(),
+            EffectGraphPreparedVectorLanePlan::preferred_fill(transfer_byte_count),
+            footprints,
+        );
+        prepared_fill.try_build_static_run_contract(static_contract)
     }
 
     pub(super) fn member_payload_ref(self) -> Result<EffectGraphPreparedEffectGroupMemberPayloadRef, DolrusError> {
@@ -412,6 +454,29 @@ mod tests {
         let second = static_fill_run_contract(0x0800_0004, 0x0800_0008, 0x0200_0008, 2, 0xAABB_CCDD);
 
         assert!(first.can_append_fill(second));
+    }
+
+    #[test]
+    fn adjacent_static_fill_run_contracts_append_into_one_contiguous_fill() {
+        let first = static_fill_run_contract(0x0800_0000, 0x0800_0004, 0x0200_0000, 2, 0xAABB_CCDD);
+        let second = static_fill_run_contract(0x0800_0004, 0x0800_0008, 0x0200_0008, 2, 0xAABB_CCDD);
+
+        let appended = first
+            .try_append_fill(second)
+            .expect("adjacent compatible fills append");
+
+        assert_eq!(appended.static_contract().instruction_address(), 0x0800_0000);
+        assert_eq!(appended.static_contract().op_count(), 4);
+        assert_eq!(appended.static_contract().static_exit_program_counter(), 0x0800_0008);
+        assert_eq!(appended.prepared_fill().destination_start_address(), 0x0200_0000);
+        assert_eq!(appended.prepared_fill().transfer_count(), 4);
+        assert_eq!(appended.prepared_fill().transfer_byte_count(), 16);
+        assert_eq!(appended.prepared_fill().data_value(), 0xAABB_CCDD);
+        assert!(!appended.prepared_fill().vector_lane_plan().is_noop());
+        assert_eq!(
+            appended.prepared_fill().footprints().destination_footprint(),
+            emulation_common_effect_graph_representations::EffectGraphEffectFootprint::memory_write(0x0200_0000, 16)
+        );
     }
 
     #[test]
