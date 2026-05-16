@@ -59,7 +59,10 @@ pub(super) fn record_prepared_static_instruction_execution_source_lookup(
     machine: &mut GbaMachine,
     instruction_source: GbaMachineArm7tdmiInstructionExecutionSource,
 ) {
-    let op_count = prepared_static_entry_op_count_for_instruction_source(machine, instruction_source);
+    let Some(prepared_static_source) = instruction_source.prepared_static_block_entry_source() else {
+        return;
+    };
+    let op_count = prepared_static_entry_op_count_for_source(machine, prepared_static_source);
     if op_count == 0 {
         return;
     }

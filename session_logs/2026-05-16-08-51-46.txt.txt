@@ -1,0 +1,21 @@
+Goal:
+- Remove the remaining instruction-source wrapper around prepared static entry op-count lookup.
+
+Changes:
+- Deleted `prepared_static_entry_op_count_for_instruction_source`.
+- Updated prepared-source lookup recording to unwrap `GbaMachineArm7tdmiPreparedStaticBlockEntrySource` at the boundary and then call the descriptor-native op-count helper.
+- Updated source-selection and prepared-entry execution tests to assert op counts through `prepared_static_entry_op_count_for_source`.
+
+Why:
+- Prepared op-count lookup only needs the execution block handle carried by the prepared descriptor. Keeping a wrapper that accepts all instruction-source variants encouraged prepared helpers to depend on stale foreground enum plumbing.
+- The only broad-enum touch now lives at the source-recording boundary, where it belongs.
+
+Verification:
+- `cargo test -p emulation-gba-machine prepared_effect_block_source`: passed, 6 tests.
+- `cargo test -p emulation-gba-machine prepared_block_memory_source_uses_execution_block_payload_after_pc_payload_lookup_is_stale`: passed.
+- `cargo test -p emulation-gba-machine prepared_register_payload_executes_thumb_call_setup_prefix_static_fallthrough`: passed.
+- `cargo test --workspace` from `dolrus/`: passed.
+
+Next:
+- Continue following the prepared descriptor into static entry run-contract construction.
+- Look for helpers that still reconstruct `{instruction_address, execution_mode, execution_block_handle}` from wider state after the prepared source is already known.

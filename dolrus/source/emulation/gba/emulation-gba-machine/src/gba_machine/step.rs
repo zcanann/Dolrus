@@ -529,16 +529,6 @@ fn prepared_static_entry_op_count_for_source(
     }
 }
 
-fn prepared_static_entry_op_count_for_instruction_source(
-    machine: &GbaMachine,
-    instruction_source: GbaMachineArm7tdmiInstructionExecutionSource,
-) -> u16 {
-    match instruction_source.prepared_static_block_entry_source() {
-        Some(prepared_static_source) => prepared_static_entry_op_count_for_source(machine, prepared_static_source),
-        None => 0,
-    }
-}
-
 fn prepared_static_register_op_count_for_execution_block_handle(
     machine: &GbaMachine,
     execution_block_handle: ArenaHandle,

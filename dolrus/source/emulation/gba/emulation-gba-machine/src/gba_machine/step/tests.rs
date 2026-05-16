@@ -112,7 +112,7 @@ fn prepared_effect_block_source_is_selected_by_current_pc() {
     assert_eq!(prepared_static_source.instruction_address(), ENTRY_ADDRESS);
     assert_eq!(prepared_static_source.execution_mode(), ArmExecutionMode::Thumb);
     assert!(!prepared_static_source.execution_block_handle().is_dummy());
-    assert_eq!(super::prepared_static_entry_op_count_for_instruction_source(&machine, instruction_source), 2);
+    assert_eq!(super::prepared_static_entry_op_count_for_source(&machine, prepared_static_source), 2);
     let counters = machine.arm7tdmi_performance_counters();
     assert_eq!(counters.prepared_effect_block_entry_lookup_count(), 1);
     assert_eq!(counters.prepared_effect_block_entry_hit_count(), 1);
@@ -190,7 +190,7 @@ fn prepared_effect_block_source_prefers_memory_entry_over_register_entry_at_same
             .kind(),
         GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory
     );
-    assert_eq!(super::prepared_static_entry_op_count_for_instruction_source(&machine, instruction_source), 2);
+    assert_eq!(super::prepared_static_entry_op_count_for_source(&machine, prepared_static_source), 2);
 }
 
 #[test]
@@ -458,7 +458,7 @@ fn prepared_effect_block_source_executes_and_advances_pc() {
     let prepared_static_source = instruction_source
         .prepared_static_block_entry_source()
         .expect("expected PC-keyed prepared effect block source");
-    let remaining_op_count = super::prepared_static_entry_op_count_for_instruction_source(&machine, instruction_source);
+    let remaining_op_count = super::prepared_static_entry_op_count_for_source(&machine, prepared_static_source);
     let execution_block_handle = prepared_static_source.execution_block_handle();
     let execution_block = machine.execution_block_for_execution_block_handle(execution_block_handle);
     let run_contract = GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract::new(
@@ -525,7 +525,7 @@ fn prepared_register_payload_executes_single_thumb_address_operation() {
     let prepared_static_source = instruction_source
         .prepared_static_block_entry_source()
         .expect("expected PC-keyed prepared register source");
-    let remaining_op_count = super::prepared_static_entry_op_count_for_instruction_source(&machine, instruction_source);
+    let remaining_op_count = super::prepared_static_entry_op_count_for_source(&machine, prepared_static_source);
     let prepared_run_step = machine
         .execute_prepared_static_register_only_effect_block_entry_run(
             prepared_static_source.instruction_address(),
@@ -1270,7 +1270,7 @@ fn prepared_block_memory_entry_source_executes_and_advances_pc() {
     let prepared_static_source = instruction_source
         .prepared_static_block_entry_source()
         .expect("expected PC-keyed prepared block-memory source");
-    let remaining_op_count = super::prepared_static_entry_op_count_for_instruction_source(&machine, instruction_source);
+    let remaining_op_count = super::prepared_static_entry_op_count_for_source(&machine, prepared_static_source);
     let execution_block_handle = prepared_static_source.execution_block_handle();
     let execution_block = machine.execution_block_for_execution_block_handle(execution_block_handle);
     let run_contract = GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract::new(
