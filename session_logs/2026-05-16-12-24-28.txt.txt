@@ -1,0 +1,24 @@
+Goal
+- Widen dense prepared span execution so `DenseMemorySerial` is not a single-block-only backend hook.
+
+Changes
+- Refactored prepared static span execution around a shared member runner.
+- Dense span execution now walks all uniform dense members and tries the prepared bulk memory executor for each member before falling back to the normal prepared entry executor.
+- Preserved serial span behavior for non-dense spans and preserved table-init / conservative fallback behavior for dense members without bulk coverage.
+- Added a two-member dense span test that imports adjacent bulk fill plans, executes both members through one dense span, and verifies memory writes, PC advance, bulk counters, and span counters.
+
+Why
+- Dense prepared spans should move toward executable copy/fill chunks across larger runs, not just a single-entry special case.
+- This keeps the backend choice attached to actual execution behavior while leaving room for later fusion across members.
+
+Verification
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_dense_memory_span_run_executes_adjacent_bulk_fill_members`
+- `cargo test -p emulation-gba-machine prepared_dense_memory_span_run_executes_imported_bulk_fill_plan`
+- `cargo test -p emulation-gba-machine prepared_dense_memory`
+- `cargo test -p emulation-gba-machine prepared_static`
+- `cargo test --workspace`
+
+Next
+- Consider whether adjacent dense fill/copy members can be represented as one fused span-level contract instead of repeated member-level bulk execution.
+- Keep trimming foreground/probe debt around active-tail/direct-safe fallback paths.
