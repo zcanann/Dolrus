@@ -1,0 +1,20 @@
+Goal:
+- Continue moving prepared static spans toward whole-range executable artifacts.
+
+Changes:
+- Added `GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunFacts` inside the span executor.
+- Moved cycle-count accumulation, executed-instruction accumulation, block-count accumulation, runtime-flush flags, post-instruction DMA flags, audio replay offsetting, performance recording, and final run-step construction behind that facts value.
+- Kept the serial member loop behavior intact while making the output shape reusable by future aggregate span backends.
+
+Why:
+- A future prepared-owned serial/memcpy/SIMD/parallel span backend should be able to produce one run-facts value rather than mimic the current entry loop's scattered bookkeeping.
+- This keeps the foreground span path shaped around an executable range and a result, not only a list of member side effects.
+
+Verification:
+- cargo fmt
+- cargo test -p emulation-gba-machine prepared_static
+- cargo test --workspace
+
+Next:
+- Continue using the span descriptor plus run facts to move validation and execution toward aggregate span backends.
+- The next high-value step is likely a first span-level executor boundary that can run the existing serial loop behind a backend-like interface before adding memcpy/SIMD choices.
