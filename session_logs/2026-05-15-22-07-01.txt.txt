@@ -1,0 +1,38 @@
+Goal
+- Continue moving prepared ARM execution toward executable-block-owned dispatch data and away from stale PC/mode lookup fallbacks.
+
+Context read
+- README.md prepared execution architecture notes.
+- docs/architecture/dependency-rules.md prepared execution hot-path rules.
+- session_logs/2026-05-15-21-59-55.txt.txt
+- session_logs/2026-05-15-21-28-31.txt.txt
+
+Changes
+- Removed production fallback from prepared static source selection to PC/mode prepared memory entries.
+- Removed production fallback from prepared register and block-memory payload selection to PC/mode payload lookup.
+- Prepared register and block-memory dispatch now use the payload handles carried by the selected execution block.
+- Prepared block-memory min-cycle budgeting now reads the selected execution block payload handle directly.
+- Marked address-based register and block-memory payload lookup wrappers as test-only, matching their remaining use as fixtures/regression probes.
+
+Why this matters
+- Once dispatch has selected an execution block handle, the block is now the authority for prepared entry and payload data.
+- PC/mode lookup tables remain indexes and test fixtures instead of backup authority for foreground execution.
+- This better honors ZII: dummy handles resolve to default no-op payloads rather than triggering a second lookup path that can hide missing handle ownership.
+- The workspace warning caused by newly dead production wrappers is gone.
+
+Smoke
+- First release gba-boot-smoke on Mario & Luigi - Superstar Saga (USA), idle, performance counters, ended on the known intermittent solid-white quiet bucket with frames=404, prepared_instr_share=47.81%, old_path_instr/frame=6033.66, runtime_quiet_queries/frame=2518.32.
+- Immediate rerun returned VisibleProgress with frames=400, prepared_instr_share=50.12%, old_path_instr/frame=5485.16, runtime_quiet_queries/frame=2139.30, exact_runtime_boundaries/frame=1823.27.
+
+Verification
+- cargo fmt --all
+- cargo test -p emulation-gba-machine prepared_effect_block_source
+- cargo test -p emulation-gba-machine prepared_block_memory_source_uses_execution_block_payload_after_pc_payload_lookup_is_stale
+- cargo test -p emulation-gba-machine static_rom_prepared_execution_block_spans
+- cargo test --workspace
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 10 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures
+
+Next
+- Continue reducing foreground quiet-query and direct-safe tax.
+- Look at the remaining direct-memory address payload lookup path and whether it can become handle-owned/test-only like register and block-memory.
+- Runtime-window lease reuse remains a likely next target once stale lookup dependencies stop hiding selected-block ownership gaps.

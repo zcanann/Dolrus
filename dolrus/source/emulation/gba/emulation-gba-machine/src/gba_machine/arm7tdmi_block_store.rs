@@ -4056,6 +4056,7 @@ impl GbaMachine {
             .record_prepared_static_entry_runtime_cycle_floor(instruction_address, execution_mode, cycle_count);
     }
 
+    #[cfg(test)]
     pub(super) fn prepared_memory_effect_payload_for_execution_address(
         &self,
         instruction_address: u32,
@@ -4105,6 +4106,7 @@ impl GbaMachine {
             .prepared_direct_memory_effect_payload_for_handle(payload_handle)
     }
 
+    #[cfg(test)]
     pub(super) fn prepared_register_effect_payload_for_execution_address(
         &self,
         instruction_address: u32,

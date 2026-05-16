@@ -451,7 +451,7 @@ fn prepared_static_min_cycle_budget(
             remaining_op_count,
             ..
         } => {
-            let payload = prepared_static_memory_payload_for_execution_block(machine, execution_block_handle, instruction_address, execution_mode);
+            let payload = prepared_static_memory_payload_for_execution_block(machine, execution_block_handle);
             let layout = payload.memory_effect_layout();
             let memory_cycle_floor = if payload.kind() == memory_entry_kind && layout.is_known() {
                 if !layout.is_block_effect() && layout.is_read_effect() && layout.is_write_effect() {
@@ -485,16 +485,9 @@ fn prepared_static_min_cycle_budget(
 fn prepared_static_memory_payload_for_execution_block(
     machine: &GbaMachine,
     execution_block_handle: ArenaHandle,
-    instruction_address: u32,
-    execution_mode: ArmExecutionMode,
 ) -> GbaMachineArm7tdmiPreparedMemoryEffectPayload {
     let execution_block = machine.execution_block_for_execution_block_handle(execution_block_handle);
-    let payload = machine.prepared_memory_effect_payload_for_payload_handle(execution_block.prepared_memory_payload_handle());
-    if payload.op_count() != 0 {
-        return payload;
-    }
-
-    machine.prepared_memory_effect_payload_for_execution_address(instruction_address, execution_mode)
+    machine.prepared_memory_effect_payload_for_payload_handle(execution_block.prepared_memory_payload_handle())
 }
 
 fn prepared_static_direct_memory_first_op_cycle_floor(

@@ -110,12 +110,7 @@ fn prepared_static_instruction_execution_source_for_address_and_mode(
 
     let execution_block_handle = machine.execution_block_handle_for_execution_address(instruction_address, execution_mode);
     let execution_block = machine.execution_block_for_execution_block_handle(execution_block_handle);
-    let execution_block_prepared_memory_entry = execution_block.prepared_memory_entry();
-    let prepared_memory_entry = if execution_block_prepared_memory_entry.op_count() != 0 {
-        execution_block_prepared_memory_entry
-    } else {
-        machine.prepared_memory_entry_for_execution_address(instruction_address, execution_mode)
-    };
+    let prepared_memory_entry = execution_block.prepared_memory_entry();
     let prepared_block_memory_op_count = prepared_memory_entry.op_count();
     if prepared_block_memory_op_count != 0 {
         if record_lookup {
@@ -123,7 +118,7 @@ fn prepared_static_instruction_execution_source_for_address_and_mode(
                 .arm7tdmi_performance_counters
                 .record_prepared_effect_block_entry_lookup(prepared_block_memory_op_count);
         }
-        let prepared_memory_payload = prepared_static_memory_entry_payload(machine, execution_block, instruction_address, execution_mode);
+        let prepared_memory_payload = prepared_static_memory_entry_payload(machine, execution_block);
         let static_exit_program_counter = prepared_static_memory_entry_fallthrough_program_counter(
             prepared_memory_payload,
             instruction_address,
@@ -140,7 +135,7 @@ fn prepared_static_instruction_execution_source_for_address_and_mode(
         });
     }
 
-    let prepared_register_payload = prepared_static_register_entry_payload(machine, execution_block, instruction_address, execution_mode);
+    let prepared_register_payload = prepared_static_register_entry_payload(machine, execution_block);
     let prepared_entry_op_count = prepared_register_payload.op_count();
     if prepared_entry_op_count != 0 {
         if record_lookup {
@@ -169,29 +164,15 @@ fn prepared_static_instruction_execution_source_for_address_and_mode(
 fn prepared_static_register_entry_payload(
     machine: &GbaMachine,
     execution_block: GbaMachineArm7tdmiExecutionBlock,
-    instruction_address: u32,
-    execution_mode: ArmExecutionMode,
 ) -> GbaMachineArm7tdmiPreparedRegisterEffectPayload {
-    let payload = machine.prepared_register_effect_payload_for_payload_handle(execution_block.prepared_register_payload_handle());
-    if payload.op_count() != 0 {
-        return payload;
-    }
-
-    machine.prepared_register_effect_payload_for_execution_address(instruction_address, execution_mode)
+    machine.prepared_register_effect_payload_for_payload_handle(execution_block.prepared_register_payload_handle())
 }
 
 fn prepared_static_memory_entry_payload(
     machine: &GbaMachine,
     execution_block: GbaMachineArm7tdmiExecutionBlock,
-    instruction_address: u32,
-    execution_mode: ArmExecutionMode,
 ) -> GbaMachineArm7tdmiPreparedMemoryEffectPayload {
-    let payload = machine.prepared_memory_effect_payload_for_payload_handle(execution_block.prepared_memory_payload_handle());
-    if payload.op_count() != 0 {
-        return payload;
-    }
-
-    machine.prepared_memory_effect_payload_for_execution_address(instruction_address, execution_mode)
+    machine.prepared_memory_effect_payload_for_payload_handle(execution_block.prepared_memory_payload_handle())
 }
 
 fn prepared_static_register_entry_fallthrough_program_counter(
