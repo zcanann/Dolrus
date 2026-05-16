@@ -2,186 +2,104 @@
 
 Status: active CPU performance recovery plan.
 
-This is the only active plan under `docs/architecture/plans/`. Keep it focused on current prepared-execution direction, not completed work or stale profile snapshots.
+This is the only active execution plan under `docs/architecture/plans/`. Keep it durable: architecture intent belongs here, session detail belongs in `session_logs/`, and profile snapshots belong outside the plan.
 
-Durable prepared-execution architecture lives in `docs/architecture/gba-effect-execution-architecture.md`. Session detail belongs in `session_logs/`.
+Durable prepared-execution architecture lives in `docs/architecture/gba-effect-execution-architecture.md`.
 
-The target hot path remains:
+## Target Shape
+
+Foreground execution should be boring:
 
 ```text
 pc/mode/generation
-  -> execution block handle
+  -> prepared lookup
   -> cheap guard/lease
   -> execute prepared artifact
   -> commit or fall back
 ```
 
-Anything else in the steady-state foreground path is suspect until proven necessary.
+The fast path consumes already-published prepared artifacts. It does not analyze, import, lower, allocate, or rebuild confidence one tiny instruction at a time.
 
-## Non-Negotiable Hot-Path Rules
+## Hot-Path Rules
 
-These rules are hard requirements for all remaining CPU performance work:
+- No prepared imports from foreground instruction stepping.
+- No analysis, lowering, sorting, dedup, formatting, heap allocation, or arena growth in successful prepared execution.
+- No clone-on-write mutation of prepared images during execution.
+- No `Arc::make_mut` or shared prepared-table mutation in `GbaMachine` execution.
+- No foreground probe lane without a deletion path for the older lane it replaces.
+- Direct-safe and interpreter execution are fallbacks, not permanent peer fast paths.
+- ZII remains the handle model: zero/dummy handles resolve to no-op defaults, are safe to operate on, and are not successes.
 
-- No prepared imports from the foreground instruction step.
-- No analysis, lowering, payload construction, or "maybe prepare this now" work in the foreground step.
-- No `Arc::make_mut`, clone-on-write, or shared-table mutation in `GbaMachine` execution.
-- No `Arc` inside the machine-owned prepared execution image unless the data is immutable and never COW-mutated by execution.
-- No arena growth in steady-state execution. Arenas are pre-reserved during image build/import or grow only at generation publication boundaries.
-- No micro arenas for every tiny payload family if one coarse prepared-image arena or a few role-specific arenas can hold adjacent data with handles.
-- No heap allocation, `Vec` growth, boxed page churn, formatting, sorting, or dedup in a successful prepared-block execution.
-- No foreground probe lane without a deletion plan for the older lane it replaces.
-- No "prepared share" victory unless old-path instructions, active-tail/direct-safe CPU, runtime quiet queries, or wall time also falls.
+## Priority Order
 
-ZII remains the handle model:
+1. Make prepared dispatch cheap.
 
-- zero/dummy handles resolve to default no-op/not-a-hit instances.
-- callers may operate on dummy instances safely.
-- dummy handles are not successes and must not trigger imports.
-
-## Active Priority: Make Foreground Dispatch Boring
-
-The foreground path should stop behaving like a proof/probe pipeline. Prepared execution should be selected by lookup, guarded once for the chosen block or span, and then retired without rebuilding confidence at every tiny boundary.
-
-Target foreground shape:
-
-```text
-source = prepared_lookup(pc, mode, generation)
-if source.hit:
-  run prepared block/span under one lease
-else:
-  fallback()
-```
-
-Work:
-
-- Guard a prepared span once at entry, then trust adjacent published fallthrough handles inside the span while still validating lease and descriptor limits.
-- Keep runtime-window proof at block/span boundaries, not per tiny member.
-- Fold or remove active-tail/direct-safe probes that duplicate prepared lookup.
-- Keep direct-safe/interpreter execution as fallback lanes, not always-proving peer fast paths.
-- Add or keep profile counters that make foreground prepared imports, COW mutation, runtime quiet queries, old-path instructions, and active-tail/direct-safe share visible.
+Prepared execution should be selected by lookup, guarded once, and retired under one lease. Span execution should trust published adjacent fallthrough handles while still respecting descriptor limits, scheduler deadlines, invalidation, and fallback conditions.
 
 Acceptance:
+- prepared span entry replaces repeated per-member current-PC guard/probe work.
+- average prepared instructions per foreground decision rises.
+- active-tail/direct-safe CPU share falls.
+- runtime quiet queries and exact-boundary services fall.
 
-- `arm7tdmi_instruction_execution_source_for_current_execution` is mostly lookup/classification, not construction.
-- one prepared span retires multiple published handles without repeated current-PC guard work.
-- active-tail/direct-safe CPU share falls materially.
-- runtime quiet queries per frame fall materially as average prepared run size rises.
-- foreground import and COW counters remain zero.
+2. Make prepared storage boring.
 
-## Next Priority: Reserve And Consolidate Prepared Storage
-
-Current red flags:
-
-- arena insert/grow samples.
-- page-vector clone/drop samples.
-- separate tiny payload arenas that grow independently during imports.
-
-Target shape:
-
-- one execution-block arena.
-- one or a few coarse payload arenas grouped by access pattern, not by historical implementation accident.
-- page tables pre-sized from ROM/executable region facts when possible.
-- imports estimate capacity before recording entries.
+Prepared image storage should be coarse, pre-reserved, and machine-owned. Imports may grow storage at publication/import boundaries; steady-state execution must not.
 
 Acceptance:
+- batch imports reserve block, payload, key, handle, and page storage before insertion.
+- payload families are consolidated by access pattern rather than historical accident.
+- arena/vector growth disappears from steady-state execution profiles.
 
-- prepared import code reserves block, payload, key, handle, and page storage before inserting a batch.
-- steady-state execution does not grow arenas.
-- batch import does not repeatedly grow small vectors.
+3. Grow serial prepared spans.
 
-## Third Priority: Larger Prepared Blocks
-
-Only after the image is immutable and cheap to enter should we resume span work.
-
-Target:
-
-```text
-PreparedExecutionBlockSpan {
-  first_handle: ExecutionBlockHandle,
-  count: u16,
-}
-```
-
-Rules:
-
-- Contiguity is a descriptor/cache win, not proof.
-- The first executor may be serial.
-- Execute conservative straight-line/fallthrough handle groups first.
-- One lease should cover a profitable block/span prefix.
-- Commit state at deterministic boundaries, not after every tiny proof.
+Use compact span descriptors over contiguous prepared handles. Contiguity is a cache/layout win; contracts and footprints decide safety. Start serial, keep deterministic commit machine-owned, and use one lease for profitable prefixes.
 
 Acceptance:
+- spans retire multiple prepared handles per entry decision.
+- old-path instruction count falls.
+- runtime-window service cost falls because prepared run size rises.
 
-- `avg_blocks_per_span` rises because execution consumes prepared handle groups.
-- `runtime_quiet_queries/frame` and exact-boundary services fall.
-- old-path instruction/frame falls.
+4. Lower hot contracts into bulk backends.
 
-## Fourth Priority: Bulk Backends
-
-Once prepared image entry is cheap and blocks are large enough, lower hot contracts into boring kernels:
-
-- memcpy-style copy.
-- memset/fill.
+Once entry/span overhead is cheap enough, use already-published contracts to run boring kernels:
+- fill/memset.
+- copy/memcpy.
 - table init.
 - direct safe RAM/ROM load/store sequences.
-- BIOS/SWI equivalent fast paths when fully modeled.
-- SIMD only where data is contiguous and lane-shaped.
+- legal BIOS/SWI equivalents when fully modeled.
+- SIMD only when data is contiguous and lane-shaped.
 
 Acceptance:
+- backend choice uses published plans/contracts only.
+- payload bytes rise together with wall-time improvement or old-path reduction.
+- backend execution does not perform proof or analysis by looking backward into instruction facts.
 
-- backend choice happens from already-published contracts/plans.
-- no backend performs analysis or proof by looking backward into instruction facts.
-- payload bytes and prepared share rise only with wall-time or old-path reductions.
+5. Add parallel spans only after serial spans are profitable.
 
-## Fifth Priority: Parallel Spans
+Parallel execution requires footprint/barrier proofs, deterministic machine-owned commit, and chunk sizes large enough to beat scheduling overhead.
 
-Parallel execution is not the next fix. Use it only after serial prepared spans are profitable.
+## Non-Goals
 
-Target:
-
-```text
-ParallelBlockSpan {
-  first_handle: ExecutionBlockHandle,
-  count: u16,
-}
-```
-
-Rules:
-
-- emitted only from footprint/barrier proofs.
-- worker dispatch only when chunk size beats scheduling overhead.
-- deterministic commit remains machine-owned.
-
-## Work Explicitly Removed From The Active Plan
-
-Do not spend sessions on these as standalone tasks:
-
+Do not spend standalone sessions on:
 - one more prepared special-case import.
 - active-tail successor carry depth.
 - prefix metadata that only helps cursor execution.
 - runtime scheduler micro-polish outside block/span leases.
-- startup parallelism while foreground execution still imports/COW-mutates.
+- startup parallelism while foreground execution still imports, mutates shared prepared images, or repeatedly probes.
 - counter-only work.
-- new small arenas or payload-specific storage without a capacity and locality reason.
+- new tiny arenas or payload-specific storage without a capacity and locality reason.
 
 ## Measurement Gate
 
-Keep a change only if one of these moves in real smoke/profile:
-
+Keep a CPU performance change only when at least one durable metric moves:
 - wall-clock speed improves.
-- `old_path_instr/frame` falls materially.
-- `direct_safe/frame` or active-tail CPU falls materially.
-- `runtime_quiet_queries/frame` falls materially.
-- exact-boundary services fall materially.
-- foreground prepared imports are zero.
-- foreground prepared-image COW/clone/drop is zero.
-- arena growth/allocation disappears from steady-state execution.
+- old-path instructions per frame fall.
+- active-tail/direct-safe share falls.
+- runtime quiet queries per frame fall.
+- exact-boundary service cost falls.
+- foreground prepared imports remain zero.
+- foreground prepared-image COW/clone/drop remains zero.
+- steady-state arena/vector growth disappears.
 
-Recommended smoke:
-
-```text
-cd dolrus
-cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 10 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures
-```
-
-Use a fresh owner desktop profile for final validation when desktop-specific slowdown is suspected; do not treat old profile snapshots in this file as ground truth.
+Use fresh profiles and smoke runs as evidence. Do not encode profile snapshots in this plan.

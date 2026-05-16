@@ -1,0 +1,15 @@
+Session focus:
+- Cut down and reprioritized the active prepared-execution plan after reviewing the latest owner profile.
+
+Changes:
+- Rewrote `docs/architecture/plans/prepared-execution.md` as a durable operating plan rather than a profile-tied handoff.
+- Centered the plan on the invariant foreground target: prepared lookup, cheap guard/lease, prepared artifact execution, commit or fallback.
+- Reprioritized the work as dispatch/span overhead first, prepared storage second, serial span growth third, bulk kernels fourth, and parallel spans last.
+- Removed stale/profile-specific details and the hardcoded smoke command from the active plan.
+- Kept durable hot-path rules, non-goals, ZII handle expectations, and measurement gates.
+
+Verification:
+- Documentation-only change; no Rust tests were run.
+
+Next:
+- Continue with prepared dispatch/span overhead reduction before adding more bulk backend special cases.
