@@ -1,0 +1,22 @@
+Goal:
+- Give prepared static span backend selection a real backend-shape fact to consume.
+
+Changes:
+- Added a compact backend-kind bit summary to `GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor`.
+- Exposed the summary as `GbaMachineArm7tdmiPreparedExecutionBlockSpanBackendMix` with `Empty`, `RegisterOnly`, `BlockMemory`, and `Mixed` shapes.
+- Updated span descriptor construction to record backend mix while walking contiguous members.
+- Wired `GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice::for_descriptor` to branch from descriptor backend mix instead of ignoring the descriptor.
+- Added descriptor tests for mixed register/block-memory spans and uniform block-memory spans.
+
+Why:
+- The span backend selector now has the first concrete selection surface needed for future dense memory copy/fill, SIMD, or parallel span candidates.
+- The current backend remains `Serial`, preserving execution behavior while avoiding another placeholder-only layer.
+
+Verification:
+- cargo fmt
+- cargo test -p emulation-gba-machine static_rom_prepared_execution_block_span_descriptor
+- cargo test -p emulation-gba-machine prepared_static
+- cargo test --workspace
+
+Next:
+- Enrich span descriptors with memory-layout summaries from block-memory members so `for_descriptor` can identify uniform dense copy/fill candidates without peeking backward into payloads during foreground execution.

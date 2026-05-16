@@ -847,6 +847,24 @@ pub(super) struct GbaMachineArm7tdmiPreparedExecutionBlockSpan {
 }
 
 pub(super) const GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_INLINE_MEMBER_COUNT: usize = 8;
+const GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_REGISTER_ONLY_BACKEND_BIT: u8 = 1 << 0;
+const GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_BLOCK_MEMORY_BACKEND_BIT: u8 = 1 << 1;
+
+const fn prepared_execution_block_span_backend_kind_bit(backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind) -> u8 {
+    match backend_kind {
+        GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly => GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_REGISTER_ONLY_BACKEND_BIT,
+        GbaMachineArm7tdmiPreparedExecutionBackendKind::BlockMemory => GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_BLOCK_MEMORY_BACKEND_BIT,
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) enum GbaMachineArm7tdmiPreparedExecutionBlockSpanBackendMix {
+    #[default]
+    Empty,
+    RegisterOnly,
+    BlockMemory,
+    Mixed,
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor {
@@ -856,6 +874,7 @@ pub(super) struct GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor {
     block_count: u16,
     op_count: u16,
     descriptor_instruction_count: u16,
+    backend_kind_mask: u8,
     static_exit_program_counter: u32,
 }
 
@@ -868,6 +887,7 @@ impl Default for GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor {
             block_count: 0,
             op_count: 0,
             descriptor_instruction_count: 0,
+            backend_kind_mask: 0,
             static_exit_program_counter: 0,
         }
     }
@@ -881,6 +901,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor {
         block_count: u16,
         op_count: u16,
         descriptor_instruction_count: u16,
+        backend_kind_mask: u8,
         static_exit_program_counter: u32,
     ) -> Self {
         Self {
@@ -890,6 +911,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor {
             block_count,
             op_count,
             descriptor_instruction_count,
+            backend_kind_mask,
             static_exit_program_counter,
         }
     }
@@ -915,6 +937,15 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor {
 
     pub(super) const fn block_count(self) -> u16 {
         self.block_count
+    }
+
+    pub(super) const fn backend_mix(self) -> GbaMachineArm7tdmiPreparedExecutionBlockSpanBackendMix {
+        match self.backend_kind_mask {
+            0 => GbaMachineArm7tdmiPreparedExecutionBlockSpanBackendMix::Empty,
+            GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_REGISTER_ONLY_BACKEND_BIT => GbaMachineArm7tdmiPreparedExecutionBlockSpanBackendMix::RegisterOnly,
+            GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_BLOCK_MEMORY_BACKEND_BIT => GbaMachineArm7tdmiPreparedExecutionBlockSpanBackendMix::BlockMemory,
+            _ => GbaMachineArm7tdmiPreparedExecutionBlockSpanBackendMix::Mixed,
+        }
     }
 
     #[cfg(test)]
@@ -1014,6 +1045,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpan {
         let mut block_count = 0_u16;
         let mut op_count = 0_u16;
         let mut descriptor_instruction_count = 0_u16;
+        let mut backend_kind_mask = 0_u8;
         let mut static_exit_program_counter = 0_u32;
         while block_count < self.count {
             let member = self.member_at_offset(block_count);
@@ -1032,6 +1064,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpan {
             };
 
             descriptor_instruction_count = descriptor_instruction_count.max(member_descriptor_instruction_end);
+            backend_kind_mask |= prepared_execution_block_span_backend_kind_bit(member.backend_kind());
             static_exit_program_counter = member.static_exit_program_counter();
             op_count = next_op_count;
             block_count = block_count.saturating_add(1);
@@ -1048,6 +1081,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpan {
             block_count,
             op_count,
             descriptor_instruction_count,
+            backend_kind_mask,
             static_exit_program_counter,
         )
     }
@@ -3211,6 +3245,40 @@ mod tests {
         assert_eq!(descriptor.block_count(), 2);
         assert_eq!(descriptor.op_count(), 5);
         assert_eq!(descriptor.descriptor_instruction_count(), 5);
+        assert_eq!(descriptor.backend_mix(), GbaMachineArm7tdmiPreparedExecutionBlockSpanBackendMix::Mixed);
+        assert_eq!(
+            GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor::default().backend_mix(),
+            GbaMachineArm7tdmiPreparedExecutionBlockSpanBackendMix::Empty
+        );
+        assert_eq!(descriptor.static_exit_program_counter(), 0x0800_0016);
+    }
+
+    #[test]
+    fn static_rom_prepared_execution_block_span_descriptor_tracks_uniform_backend_mix() {
+        let mut table = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
+
+        table.record_static_prepared_memory_entry_with_layout(
+            0x0800_0008,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
+            2,
+            EffectGraphMemoryEffectLayout::fill(2, 1, 4, 2, 0),
+        );
+        table.record_static_prepared_memory_entry_with_layout(
+            0x0800_000C,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
+            3,
+            EffectGraphMemoryEffectLayout::fill(3, 1, 4, 2, 0),
+        );
+
+        let span = table.static_prepared_execution_block_span(0x0800_0008, ArmExecutionMode::Thumb, 8);
+        let descriptor = span.descriptor();
+
+        assert_eq!(descriptor.first_handle(), table.static_run_handle(0x0800_0008, ArmExecutionMode::Thumb));
+        assert_eq!(descriptor.block_count(), 2);
+        assert_eq!(descriptor.op_count(), 5);
+        assert_eq!(descriptor.backend_mix(), GbaMachineArm7tdmiPreparedExecutionBlockSpanBackendMix::BlockMemory);
         assert_eq!(descriptor.static_exit_program_counter(), 0x0800_0016);
     }
 

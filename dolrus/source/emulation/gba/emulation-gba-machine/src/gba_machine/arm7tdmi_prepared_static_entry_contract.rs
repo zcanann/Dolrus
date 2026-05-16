@@ -5,8 +5,8 @@ use emulation_arm_core::ArmExecutionMode;
 use super::GbaMachine;
 use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
 use super::arm7tdmi_effect_block::{
-    GbaMachineArm7tdmiExecutionBlock, GbaMachineArm7tdmiPreparedExecutionBlockSpan, GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor,
-    GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
+    GbaMachineArm7tdmiExecutionBlock, GbaMachineArm7tdmiPreparedExecutionBlockSpan, GbaMachineArm7tdmiPreparedExecutionBlockSpanBackendMix,
+    GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor, GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
 };
 use super::arm7tdmi_instruction_addressing::{static_instruction_address_for_op, static_instruction_fetch_timing_plan};
 use super::arm7tdmi_prepared_execution_block::{GbaMachineArm7tdmiPreparedExecutionBlockExitKind, GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition};
@@ -287,8 +287,13 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
 }
 
 impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice {
-    const fn for_descriptor(_span_descriptor: GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor) -> Self {
-        Self::Serial
+    const fn for_descriptor(span_descriptor: GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor) -> Self {
+        match span_descriptor.backend_mix() {
+            GbaMachineArm7tdmiPreparedExecutionBlockSpanBackendMix::Empty
+            | GbaMachineArm7tdmiPreparedExecutionBlockSpanBackendMix::RegisterOnly
+            | GbaMachineArm7tdmiPreparedExecutionBlockSpanBackendMix::BlockMemory
+            | GbaMachineArm7tdmiPreparedExecutionBlockSpanBackendMix::Mixed => Self::Serial,
+        }
     }
 }
 
