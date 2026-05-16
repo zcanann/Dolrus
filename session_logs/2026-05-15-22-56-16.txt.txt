@@ -1,0 +1,21 @@
+Goal:
+- Align the advertised prepared static span maximum with the number of inline span members the descriptor can actually own.
+
+Changes:
+- Renamed the span inline capacity constant around members rather than handles.
+- Exposed the inline member capacity to the step module.
+- Changed `GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT` from the stale value of 64 to the owned inline member capacity.
+
+Why:
+- After the span became handle/member-owned, a caller-level limit of 64 was misleading. The span can own eight inline members today, and the stepper should request that honest capacity instead of relying on construction to reject overflow.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine prepared_block_span_count_is_capped_to_owned_inline_handles`
+- `cargo test -p emulation-gba-machine prepared_static_span_run`
+- `cargo test --workspace`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 10 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures`
+  - VisibleProgress, frames=411, prepared_instr_share=46.99%, old_path_instr/frame=6194.29, runtime_quiet_queries/frame=2606.78, exact_runtime_boundaries/frame=1857.96.
+
+Next:
+- Continue reducing hot-path prepared execution side-table dependence, with runtime feedback and entry-source selection as likely next places to inspect.
