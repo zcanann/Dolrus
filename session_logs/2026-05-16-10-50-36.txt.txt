@@ -1,0 +1,19 @@
+Goal:
+- Continue paying down prepared execution tech debt that blocks cleaner executable-block work.
+
+Changes:
+- Added `step/prepared_static_foreground_run.rs`.
+- Moved the prepared-static foreground run, DMA-after-run, runtime flush, quiet-window carry, and loop-control handling out of the main `step.rs` instruction loop.
+- Replaced the inlined prepared-static run block in `step.rs` with a small call returning `FallThroughToScalar`, `ContinueInstructionLoop`, or `BreakInstructionLoop`.
+
+Why:
+- `step.rs` was carrying too much of the prepared execution hot path directly in the foreground loop.
+- A named prepared-static foreground runner gives us a cleaner place to evolve memcpy/SIMD/chunk/span behavior without expanding the already-large orchestration loop.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static`
+- `cargo test --workspace`
+
+Next:
+- Debt is still not sufficiently addressed. The next useful pass is to split helper responsibilities inside the new foreground runner, especially repeated batch-flush handling and post-run DMA/runtime-boundary service decisions, so the runner becomes a readable dispatch surface instead of another monolith.
