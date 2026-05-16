@@ -412,13 +412,7 @@ enum GbaMachineArm7tdmiInstructionExecutionSource {
     StandardWithPosition(GbaMachineArm7tdmiStandardExecutionSource),
     ActiveBlockTail(GbaMachineArm7tdmiActiveBlockTailCursor),
     TrustedActiveBlockTail(GbaMachineArm7tdmiActiveBlockTailCursor),
-    PreparedStaticRegisterBlockEntry {
-        instruction_address: u32,
-        execution_mode: ArmExecutionMode,
-        execution_block_handle: ArenaHandle,
-        runtime_min_cycle_count: u32,
-    },
-    PreparedStaticBlockMemoryEntry {
+    PreparedStaticBlockEntry {
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
         execution_block_handle: ArenaHandle,
@@ -435,12 +429,7 @@ fn prepared_static_min_cycle_budget(
     instruction_source: GbaMachineArm7tdmiInstructionExecutionSource,
 ) -> u32 {
     match instruction_source {
-        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry {
-            execution_block_handle,
-            runtime_min_cycle_count,
-            ..
-        } => u32::from(prepared_static_register_op_count_for_execution_block_handle(machine, execution_block_handle)).max(runtime_min_cycle_count),
-        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry {
+        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry {
             instruction_address,
             execution_mode,
             execution_block_handle,
@@ -451,33 +440,37 @@ fn prepared_static_min_cycle_budget(
                 .execution_block_for_execution_block_handle(execution_block_handle)
                 .prepared_memory_entry();
             let remaining_op_count = prepared_memory_entry.op_count();
-            let memory_entry_kind = prepared_memory_entry.kind();
-            let payload = prepared_static_memory_payload_for_execution_block(machine, execution_block_handle);
-            let layout = payload.memory_effect_layout();
-            let memory_cycle_floor = if payload.kind() == memory_entry_kind && layout.is_known() {
-                if !layout.is_block_effect() && layout.is_read_effect() && layout.is_write_effect() {
-                    layout.transfer_count().saturating_mul(8)
-                } else if layout.is_block_effect() || layout.is_read_effect() || layout.is_write_effect() {
-                    layout.transfer_count()
+            if remaining_op_count == 0 {
+                u32::from(prepared_static_register_op_count_for_execution_block_handle(machine, execution_block_handle)).max(runtime_min_cycle_count)
+            } else {
+                let memory_entry_kind = prepared_memory_entry.kind();
+                let payload = prepared_static_memory_payload_for_execution_block(machine, execution_block_handle);
+                let layout = payload.memory_effect_layout();
+                let memory_cycle_floor = if payload.kind() == memory_entry_kind && layout.is_known() {
+                    if !layout.is_block_effect() && layout.is_read_effect() && layout.is_write_effect() {
+                        layout.transfer_count().saturating_mul(8)
+                    } else if layout.is_block_effect() || layout.is_read_effect() || layout.is_write_effect() {
+                        layout.transfer_count()
+                    } else {
+                        0
+                    }
                 } else {
                     0
-                }
-            } else {
-                0
-            };
-            let direct_memory_first_op_cycle_floor = prepared_static_direct_memory_first_op_cycle_floor(
-                machine,
-                instruction_address,
-                execution_mode,
-                execution_block_handle,
-                memory_entry_kind,
-                payload,
-            )
-            .unwrap_or(0);
-            u32::from(remaining_op_count)
-                .saturating_add(memory_cycle_floor)
-                .max(direct_memory_first_op_cycle_floor)
-                .max(runtime_min_cycle_count)
+                };
+                let direct_memory_first_op_cycle_floor = prepared_static_direct_memory_first_op_cycle_floor(
+                    machine,
+                    instruction_address,
+                    execution_mode,
+                    execution_block_handle,
+                    memory_entry_kind,
+                    payload,
+                )
+                .unwrap_or(0);
+                u32::from(remaining_op_count)
+                    .saturating_add(memory_cycle_floor)
+                    .max(direct_memory_first_op_cycle_floor)
+                    .max(runtime_min_cycle_count)
+            }
         }
         _ => 0,
     }
@@ -488,11 +481,13 @@ fn prepared_static_entry_op_count_for_instruction_source(
     instruction_source: GbaMachineArm7tdmiInstructionExecutionSource,
 ) -> u16 {
     match instruction_source {
-        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry { execution_block_handle, .. } => {
-            prepared_static_register_op_count_for_execution_block_handle(machine, execution_block_handle)
-        }
-        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry { execution_block_handle, .. } => {
-            prepared_static_memory_op_count_for_execution_block_handle(machine, execution_block_handle)
+        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry { execution_block_handle, .. } => {
+            let memory_op_count = prepared_static_memory_op_count_for_execution_block_handle(machine, execution_block_handle);
+            if memory_op_count != 0 {
+                memory_op_count
+            } else {
+                prepared_static_register_op_count_for_execution_block_handle(machine, execution_block_handle)
+            }
         }
         _ => 0,
     }
@@ -957,22 +952,10 @@ fn execute_arm7tdmi_instruction_budget(
         loop {
             if matches!(
                 current_instruction_source,
-                GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry { .. }
-                    | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry { .. }
+                GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry { .. }
             ) {
                 let prepared_static_attempt = match current_instruction_source {
-                    GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry {
-                        instruction_address,
-                        execution_mode,
-                        execution_block_handle,
-                        ..
-                    } => Some((
-                        instruction_address,
-                        execution_mode,
-                        execution_block_handle,
-                        prepared_static_min_cycle_budget(machine, current_instruction_source),
-                    )),
-                    GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry {
+                    GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry {
                         instruction_address,
                         execution_mode,
                         execution_block_handle,
@@ -1100,8 +1083,7 @@ fn execute_arm7tdmi_instruction_budget(
                             current_instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(machine)?;
                             if matches!(
                                 current_instruction_source,
-                                GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry { .. }
-                                    | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry { .. }
+                                GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry { .. }
                             ) {
                                 #[cfg(test)]
                                 {
@@ -1173,10 +1155,7 @@ fn execute_arm7tdmi_instruction_budget(
                 GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(standard_execution_source) => {
                     machine.peek_cached_arm7tdmi_decoded_instruction_for_standard_execution_source(standard_execution_source)?
                 }
-                GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry { .. } => {
-                    machine.peek_cached_arm7tdmi_decoded_instruction_for_current_execution()?
-                }
-                GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry { .. } => {
+                GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry { .. } => {
                     machine.peek_cached_arm7tdmi_decoded_instruction_for_current_execution()?
                 }
                 GbaMachineArm7tdmiInstructionExecutionSource::ActiveBlockTail(cursor)
@@ -1222,8 +1201,7 @@ fn execute_arm7tdmi_instruction_budget(
 
             let prepared_effect_block_entry = matches!(
                 current_instruction_source,
-                GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry { .. }
-                    | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry { .. }
+                GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry { .. }
             );
             let runtime_safe_tail_entry = match current_instruction_source {
                 GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { cursor, remaining_op_count }
@@ -1251,8 +1229,7 @@ fn execute_arm7tdmi_instruction_budget(
                 };
                 if matches!(
                     next_instruction_source,
-                    GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry { .. }
-                        | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry { .. }
+                    GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry { .. }
                 ) && batched_instruction_runtime_cycle_count == 0
                     && batched_prepared_static_runtime_cycle_count == 0
                     && batched_instruction_runtime_quiet_window.cycle_count() != 0
@@ -1312,10 +1289,7 @@ fn execute_arm7tdmi_instruction_budget(
                     carried_next_tail_cursor = Some(next_tail_cursor);
                     instruction_step
                 }
-                GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry { .. } => {
-                    machine.execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_hint(cached_decoded_instruction_hint)?
-                }
-                GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry { .. } => {
+                GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry { .. } => {
                     machine.execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_hint(cached_decoded_instruction_hint)?
                 }
                 GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { cursor, .. } => {

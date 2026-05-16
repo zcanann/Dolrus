@@ -12,13 +12,7 @@ fn prepared_static_execution_block_span_for_instruction_source(
     instruction_source: GbaMachineArm7tdmiInstructionExecutionSource,
 ) -> GbaMachineArm7tdmiPreparedExecutionBlockSpan {
     match instruction_source {
-        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry {
-            instruction_address,
-            execution_mode,
-            execution_block_handle,
-            ..
-        }
-        | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry {
+        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry {
             instruction_address,
             execution_mode,
             execution_block_handle,

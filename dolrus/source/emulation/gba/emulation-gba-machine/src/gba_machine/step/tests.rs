@@ -88,7 +88,7 @@ fn prepared_effect_block_source_is_selected_by_current_pc() {
 
     let instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap();
 
-    let GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry {
+    let GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry {
         instruction_address,
         execution_mode,
         execution_block_handle,
@@ -131,7 +131,7 @@ fn prepared_effect_block_source_ignores_unprepared_register_run_at_current_pc() 
 
     assert!(!matches!(
         instruction_source,
-        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry { .. }
+        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry { .. }
     ));
     assert_eq!(
         machine.prepared_register_entry_op_count_for_execution_address(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
@@ -166,7 +166,7 @@ fn prepared_effect_block_source_prefers_memory_entry_over_register_entry_at_same
 
     let instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap();
 
-    let GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry {
+    let GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry {
         instruction_address,
         execution_mode,
         execution_block_handle,
@@ -263,7 +263,7 @@ fn prepared_static_min_cycle_budget_uses_source_runtime_floor() {
         3,
     )]);
     let execution_block_handle = machine.execution_block_handle_for_execution_address(ENTRY_ADDRESS, ArmExecutionMode::Thumb);
-    let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry {
+    let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry {
         instruction_address: ENTRY_ADDRESS,
         execution_mode: ArmExecutionMode::Thumb,
         execution_block_handle,
@@ -272,7 +272,7 @@ fn prepared_static_min_cycle_budget_uses_source_runtime_floor() {
 
     assert_eq!(super::prepared_static_min_cycle_budget(&machine, instruction_source), 3);
 
-    let source_with_learned_success_floor = GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry {
+    let source_with_learned_success_floor = GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry {
         instruction_address: ENTRY_ADDRESS,
         execution_mode: ArmExecutionMode::Thumb,
         execution_block_handle,
@@ -281,7 +281,7 @@ fn prepared_static_min_cycle_budget_uses_source_runtime_floor() {
 
     assert_eq!(super::prepared_static_min_cycle_budget(&machine, source_with_learned_success_floor), 18);
 
-    let source_with_recorded_cycle_floor = GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry {
+    let source_with_recorded_cycle_floor = GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry {
         instruction_address: ENTRY_ADDRESS,
         execution_mode: ArmExecutionMode::Thumb,
         execution_block_handle,
@@ -398,7 +398,7 @@ fn prepared_block_memory_source_uses_execution_block_payload_after_pc_payload_lo
         .unwrap();
     assert!(matches!(
         instruction_source,
-        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry { .. }
+        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry { .. }
     ));
     assert_eq!(super::prepared_static_min_cycle_budget(&machine, instruction_source), initial_min_cycle_budget);
 }
@@ -465,7 +465,7 @@ fn prepared_effect_block_source_executes_and_advances_pc() {
     machine.reset_arm7tdmi_performance_counters();
 
     let instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap();
-    let GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry {
+    let GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry {
         instruction_address,
         execution_mode,
         execution_block_handle,
@@ -538,7 +538,7 @@ fn prepared_register_payload_executes_single_thumb_address_operation() {
         1
     );
     let instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap();
-    let GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry {
+    let GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry {
         instruction_address,
         execution_mode,
         execution_block_handle: _,
@@ -669,7 +669,7 @@ fn prepared_register_payload_declines_without_mutating_when_cycle_budget_is_too_
             [GbaMachineArm7tdmiPreparedEffectBlockEntryClass::RegisterPayload.index()],
         1
     );
-    let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry {
+    let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry {
         instruction_address: ENTRY_ADDRESS,
         execution_mode: ArmExecutionMode::Thumb,
         execution_block_handle: ArenaHandle::dummy(),
@@ -1127,7 +1127,7 @@ fn prepared_register_import_skips_unsupported_payload() {
 
     assert!(!matches!(
         instruction_source,
-        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry { .. }
+        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry { .. }
     ));
     let counters = machine.arm7tdmi_performance_counters();
     assert_eq!(counters.prepared_effect_block_entry_hit_count(), 0);
@@ -1159,7 +1159,7 @@ fn prepared_direct_memory_import_skips_unsupported_layout_only_entry() {
 
     assert!(!matches!(
         instruction_source,
-        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry { .. }
+        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry { .. }
     ));
     let counters = machine.arm7tdmi_performance_counters();
     assert_eq!(counters.prepared_effect_block_entry_hit_count(), 0);
@@ -1251,7 +1251,7 @@ fn prepared_dense_memory_import_skips_entry_without_layout_or_bulk_plan() {
 
     assert!(!matches!(
         instruction_source,
-        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry { .. }
+        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry { .. }
     ));
     let counters = machine.arm7tdmi_performance_counters();
     assert_eq!(counters.prepared_effect_block_entry_hit_count(), 0);
@@ -1289,7 +1289,7 @@ fn prepared_block_memory_entry_source_executes_and_advances_pc() {
     machine.reset_arm7tdmi_performance_counters();
 
     let instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap();
-    let GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry {
+    let GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry {
         instruction_address,
         execution_mode,
         execution_block_handle,
@@ -6842,7 +6842,7 @@ fn prepared_source_does_not_lazily_import_thumb_pop_program_counter_entry() {
 
     assert!(!matches!(
         instruction_source,
-        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry { .. }
+        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry { .. }
     ));
     assert_eq!(
         machine
@@ -6878,7 +6878,7 @@ fn prepared_source_does_not_lazily_import_thumb_pop_low_register_entry() {
 
     assert!(!matches!(
         instruction_source,
-        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry { .. }
+        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry { .. }
     ));
     assert_eq!(
         machine
@@ -6915,7 +6915,7 @@ fn prepared_source_does_not_lazily_import_thumb_push_entry() {
 
     assert!(!matches!(
         instruction_source,
-        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry { .. }
+        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry { .. }
     ));
     assert_eq!(
         machine
@@ -6950,7 +6950,7 @@ fn prepared_source_does_not_lazily_import_thumb_load_multiple_base_in_list_entry
 
     assert!(!matches!(
         instruction_source,
-        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry { .. }
+        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry { .. }
     ));
     assert_eq!(
         machine

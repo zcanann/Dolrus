@@ -1,0 +1,25 @@
+Goal:
+- Continue collapsing prepared ARM execution source metadata into a handle-backed selected prepared entry.
+
+Changes:
+- Replaced the separate `PreparedStaticRegisterBlockEntry` and `PreparedStaticBlockMemoryEntry` instruction source variants with one `PreparedStaticBlockEntry`.
+- Updated prepared static min-cycle budgeting to derive whether the selected block is memory-backed or register-backed from the execution block handle.
+- Updated prepared source op-count lookup to prefer the prepared memory entry when present and otherwise fall back to the prepared register payload.
+- Removed duplicate prepared-entry match arms from the step loop, runtime proof helpers, and prepared span lookup.
+- Updated tests to treat register-vs-memory as a property of the prepared execution block instead of a property of the transient source variant.
+
+Why:
+- The instruction source now identifies the prepared execution block selected for the current PC/mode and no longer duplicates backend class state.
+- This is closer to the README architecture: prepared execution images own payload/backend facts; foreground stepping carries compact handles and runtime floors.
+- The shape also fits ZII better because dummy handles can continue to fall through to default prepared block state without special null branches.
+
+Verification:
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 10 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures`
+  - Result: `VisibleProgress`, 428 frames, 145 unique nonblank frames, prepared instruction share 46.04%, prepared payload 79795.00 B/s.
+
+Next:
+- Look for remaining prepared-source fields that are derivable from execution block handles or runtime feedback pages.
+- Consider extracting a tiny prepared-source descriptor helper only if it removes more duplicated address/mode/handle tuple unpacking without adding an abstraction tax.
+- Continue shrinking direct-safe/runtime-safe fallback state after prepared-entry ownership is fully handle-driven.

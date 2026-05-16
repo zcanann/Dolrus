@@ -113,7 +113,7 @@ fn prepared_static_instruction_execution_source_for_address_and_mode(
                 .arm7tdmi_performance_counters
                 .record_prepared_effect_block_entry_lookup(prepared_block_memory_op_count);
         }
-        return Some(GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry {
+        return Some(GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry {
             instruction_address,
             execution_mode,
             execution_block_handle,
@@ -129,7 +129,7 @@ fn prepared_static_instruction_execution_source_for_address_and_mode(
                 .arm7tdmi_performance_counters
                 .record_prepared_effect_block_entry_lookup(prepared_entry_op_count);
         }
-        return Some(GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry {
+        return Some(GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry {
             instruction_address,
             execution_mode,
             execution_block_handle,
@@ -175,8 +175,7 @@ pub(super) fn instruction_source_is_runtime_prebatchable(
 ) -> bool {
     match instruction_source {
         GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { .. }
-        | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry { .. }
-        | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry { .. } => true,
+        | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry { .. } => true,
         GbaMachineArm7tdmiInstructionExecutionSource::Standard
         | GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(_)
         | GbaMachineArm7tdmiInstructionExecutionSource::TrustedActiveBlockTail(_)
@@ -190,8 +189,7 @@ pub(super) fn instruction_source_can_carry_runtime_quiet_window(
 ) -> bool {
     match instruction_source {
         GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { .. }
-        | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry { .. }
-        | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry { .. } => true,
+        | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry { .. } => true,
         GbaMachineArm7tdmiInstructionExecutionSource::Standard
         | GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(_)
         | GbaMachineArm7tdmiInstructionExecutionSource::TrustedActiveBlockTail(_)
@@ -212,8 +210,7 @@ pub(super) fn instruction_source_can_carry_runtime_quiet_window_with_direct_safe
     if matches!(
         instruction_source,
         GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { .. }
-            | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry { .. }
-            | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry { .. }
+            | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry { .. }
     ) {
         return Ok(false);
     }
@@ -363,8 +360,7 @@ pub(super) fn instruction_source_can_carry_runtime_quiet_window_with_safe_io_sto
     if matches!(
         instruction_source,
         GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { .. }
-            | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry { .. }
-            | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry { .. }
+            | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry { .. }
     ) {
         return Ok(false);
     }
@@ -819,8 +815,7 @@ pub(super) fn instruction_source_is_dma_quiet(
 ) -> bool {
     match instruction_source {
         GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { .. }
-        | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry { .. } => true,
-        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry { .. } => true,
+        | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry { .. } => true,
         GbaMachineArm7tdmiInstructionExecutionSource::Standard
         | GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(_)
         | GbaMachineArm7tdmiInstructionExecutionSource::TrustedActiveBlockTail(_)
