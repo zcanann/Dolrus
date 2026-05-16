@@ -1,0 +1,22 @@
+Goal
+- Continue paying down fallback/runtime debt that obscures prepared execution dispatch.
+
+Changes
+- Added `step/runtime_cycle_accounting.rs` for active-cycle accounting, elapsed-cycle advancement, low-power/idle active-cycle conversion, active-tail cycle flushing, and IRQ-entry-deadline cycle consumption.
+- Removed those helpers from `step/runtime_service.rs`.
+- Wired the new module through `step.rs`.
+
+Why
+- Runtime boundary service should focus on servicing exact/eventless hardware boundaries.
+- Active-cycle accounting is shared plumbing used by prepared, active-tail, and scalar fallback lanes.
+- Keeping the accounting separate makes it easier to keep prepared execution focused on lookup, lease, execute, and commit/fallback without hiding extra proof/service work in the foreground path.
+
+Verification
+- cargo fmt
+- cargo test -p emulation-gba-machine runtime_boundary
+- cargo test -p emulation-gba-machine runtime_proof
+- cargo test -p emulation-gba-machine prepared_static
+- cargo test --workspace
+
+Next
+- Continue splitting `runtime_service.rs` around prebatch policy, boundary diagnostics, and generic boundary drains until the hot path can be inspected without wading through fallback service mechanics.
