@@ -529,16 +529,16 @@ fn prepared_register_payload_executes_single_thumb_address_operation() {
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    assert_eq!(
-        machine
-            .prepared_register_effect_payload_for_execution_address(ENTRY_ADDRESS, ArmExecutionMode::Thumb)
-            .op_count(),
-        1
-    );
     let instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap();
     let prepared_static_source = instruction_source
         .prepared_static_block_entry_source()
         .expect("expected PC-keyed prepared register source");
+    assert_eq!(
+        machine
+            .prepared_register_effect_payload_for_source(prepared_static_source)
+            .op_count(),
+        1
+    );
     let remaining_op_count = super::prepared_static_entry_op_count_for_source(&machine, prepared_static_source);
     let prepared_run_step = machine
         .execute_prepared_static_register_only_effect_block_entry_run(prepared_static_source, 64, remaining_op_count, ENTRY_ADDRESS + 6)
@@ -585,19 +585,15 @@ fn prepared_register_payload_executes_single_thumb_data_processing_operation() {
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
+    let prepared_static_source = prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb);
     assert_eq!(
         machine
-            .prepared_register_effect_payload_for_execution_address(ENTRY_ADDRESS, ArmExecutionMode::Thumb)
+            .prepared_register_effect_payload_for_source(prepared_static_source)
             .op_count(),
         1
     );
     let prepared_run_step = machine
-        .execute_prepared_static_register_only_effect_block_entry_run(
-            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
-            64,
-            1,
-            ENTRY_ADDRESS + 6,
-        )
+        .execute_prepared_static_register_only_effect_block_entry_run(prepared_static_source, 64, 1, ENTRY_ADDRESS + 6)
         .unwrap()
         .expect("expected prepared register payload run to execute");
 
@@ -748,19 +744,15 @@ fn prepared_register_payload_executes_multi_op_thumb_data_processing_block() {
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
+    let prepared_static_source = prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb);
     assert_eq!(
         machine
-            .prepared_register_effect_payload_for_execution_address(ENTRY_ADDRESS, ArmExecutionMode::Thumb)
+            .prepared_register_effect_payload_for_source(prepared_static_source)
             .op_count(),
         2
     );
     let prepared_run_step = machine
-        .execute_prepared_static_register_only_effect_block_entry_run(
-            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
-            64,
-            2,
-            ENTRY_ADDRESS + 8,
-        )
+        .execute_prepared_static_register_only_effect_block_entry_run(prepared_static_source, 64, 2, ENTRY_ADDRESS + 8)
         .unwrap()
         .expect("expected multi-op prepared register payload run to execute");
 
@@ -964,19 +956,15 @@ fn prepared_register_payload_executes_hot_thumb_register_suffix_terminal_branch(
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
+    let prepared_static_source = prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb);
     assert_eq!(
         machine
-            .prepared_register_effect_payload_for_execution_address(ENTRY_ADDRESS, ArmExecutionMode::Thumb)
+            .prepared_register_effect_payload_for_source(prepared_static_source)
             .op_count(),
         7
     );
     let prepared_run_step = machine
-        .execute_prepared_static_register_only_effect_block_entry_run(
-            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
-            512,
-            7,
-            ENTRY_ADDRESS + 18,
-        )
+        .execute_prepared_static_register_only_effect_block_entry_run(prepared_static_source, 512, 7, ENTRY_ADDRESS + 18)
         .unwrap()
         .expect("expected hot prepared register suffix run to execute");
 
@@ -1065,19 +1053,15 @@ fn prepared_register_payload_executes_arm_data_processing_block() {
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
+    let prepared_static_source = prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Arm);
     assert_eq!(
         machine
-            .prepared_register_effect_payload_for_execution_address(ENTRY_ADDRESS, ArmExecutionMode::Arm)
+            .prepared_register_effect_payload_for_source(prepared_static_source)
             .op_count(),
         2
     );
     let prepared_run_step = machine
-        .execute_prepared_static_register_only_effect_block_entry_run(
-            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Arm),
-            64,
-            2,
-            ENTRY_ADDRESS + 16,
-        )
+        .execute_prepared_static_register_only_effect_block_entry_run(prepared_static_source, 64, 2, ENTRY_ADDRESS + 16)
         .unwrap()
         .expect("expected prepared ARM register payload run to execute");
 

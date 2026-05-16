@@ -1,0 +1,19 @@
+Goal:
+- Keep prepared-path test scaffolding aligned with descriptor-first execution surfaces.
+
+Changes:
+- Updated prepared register execution tests in `step/tests.rs` to assert payload readiness through `prepared_register_effect_payload_for_source`.
+- Reused the same prepared source descriptor for payload assertions and test-only prepared run execution.
+- Left remaining raw prepared table assertions in `step/tests.rs` alone where they intentionally verify that no lazy import populated the `{pc, mode}` table.
+
+Why:
+- Tests that execute prepared sources should reinforce source-shaped flow instead of reaching back into raw address/mode payload helpers.
+- The remaining raw lookups are table-state assertions, not run-contract plumbing, so converting them would hide what those tests are checking.
+
+Verification:
+- `cargo fmt` from `dolrus/`: passed.
+- `cargo test -p emulation-gba-machine prepared_register_payload_executes` from `dolrus/`: passed, 9 tests.
+- `cargo test --workspace` from `dolrus/`: passed.
+
+Next:
+- Debt is not fully addressed yet. The next useful cleanup is likely around repeated prepared source construction in tests and helper naming/visibility: keep raw `{pc, mode}` APIs only for genuine table-key assertions, and make source/contract helpers the default for anything that runs or budgets prepared execution.
