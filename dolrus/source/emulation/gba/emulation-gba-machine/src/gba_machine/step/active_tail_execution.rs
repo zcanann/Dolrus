@@ -37,9 +37,11 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
     }
     let mut active_executable_span_candidate = GbaMachineArm7tdmiActiveTailExecutableSpanCandidate::default();
     loop {
-        if let Some(prepared_instruction_source) =
-            prepared_static_instruction_execution_source_for_active_tail_cursor(machine, active_block_tail_cursor, false, false)
-        {
+        if let Some(prepared_instruction_source) = prepared_static_instruction_execution_source_for_active_tail_cursor(
+            machine,
+            active_block_tail_cursor,
+            GbaMachineArm7tdmiPreparedStaticLookupRecording::Silent,
+        ) {
             flush_active_tail_cycles_and_runtime_window(
                 machine,
                 machine_step_outcome,
@@ -714,7 +716,9 @@ fn active_tail_run_op_count_capped_before_prepared_entry(
     let Some(next_tail_cursor) = active_block_tail_cursor.trusted_next_tail_cursor_after_one_op() else {
         return run_op_count;
     };
-    if prepared_static_instruction_execution_source_for_active_tail_cursor(machine, next_tail_cursor, false, false).is_some() {
+    if prepared_static_instruction_execution_source_for_active_tail_cursor(machine, next_tail_cursor, GbaMachineArm7tdmiPreparedStaticLookupRecording::Silent)
+        .is_some()
+    {
         return 1;
     }
 
@@ -891,9 +895,11 @@ pub(super) fn next_active_block_tail_execution_source_from_carried_cursor(
         )?;
         return Ok(None);
     };
-    if let Some(prepared_instruction_source) =
-        prepared_static_instruction_execution_source_for_active_tail_cursor(machine, active_block_tail_cursor, false, false)
-    {
+    if let Some(prepared_instruction_source) = prepared_static_instruction_execution_source_for_active_tail_cursor(
+        machine,
+        active_block_tail_cursor,
+        GbaMachineArm7tdmiPreparedStaticLookupRecording::Silent,
+    ) {
         instruction_runtime_window.flush_with_proven_quiet_window(
             machine,
             machine_step_outcome,

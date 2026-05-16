@@ -1,0 +1,20 @@
+Goal
+- Replace ambiguous prepared static lookup recording booleans with explicit policy.
+
+Changes
+- Added `GbaMachineArm7tdmiPreparedStaticLookupRecording`.
+- Replaced the `record_lookup` / `record_miss` boolean pair in prepared static lookup helpers.
+- Active-tail intercept probes now request silent lookup explicitly and keep lookup-counter recording on the prepared execution handoff path.
+
+Why
+- Foreground prepared lookup should read as lookup/classification, not as a boolean switchboard.
+- This makes hit/miss counter behavior explicit while preserving current hot-path behavior.
+
+Verification
+- cargo fmt
+- cargo test -p emulation-gba-machine prepared_static
+- cargo test -p emulation-gba-machine active_tail
+- cargo test --workspace
+
+Next
+- Continue trimming active-tail/direct-safe probe debt and moving work behind prepared lookup -> lease -> execute.
