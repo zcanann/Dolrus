@@ -1,0 +1,21 @@
+Goal
+- Separate safe-IO/thumb-load-store runtime proof helpers from direct memory proof logic.
+
+Changes
+- Added `step/instruction_thumb_load_store_runtime.rs` for thumb load/store runtime access helpers, safe-IO proof predicates, DMA register proof helpers, and thumb load/store runtime diagnostics.
+- Removed those helpers from `instruction_runtime_proof.rs`.
+- Wired the new module through `step.rs`.
+
+Why
+- Direct-safe memory proof and safe-IO/runtime-fence proof are different responsibilities.
+- Keeping thumb load/store runtime decoding together makes future executable effect block imports easier to reason about.
+
+Verification
+- cargo fmt
+- cargo test -p emulation-gba-machine runtime_proof
+- cargo test -p emulation-gba-machine direct_safe
+- cargo test -p emulation-gba-machine safe_io
+- cargo test --workspace
+
+Next
+- Continue carving proof/import/runtime modules around executable effect block responsibilities instead of legacy dispatch groupings.
