@@ -3949,7 +3949,7 @@ impl GbaMachine {
             .execution_block(execution_block_handle)
     }
 
-    pub(super) fn static_prepared_execution_block_span_for_execution_address_and_handle(
+    fn static_prepared_execution_block_span_for_execution_address_and_handle(
         &self,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
@@ -3959,6 +3959,19 @@ impl GbaMachine {
         self.arm7tdmi_block_store
             .executable_effect_blocks
             .static_prepared_execution_block_span_from_handle(instruction_address, execution_mode, execution_block_handle, max_count)
+    }
+
+    pub(super) fn static_prepared_execution_block_span_for_source(
+        &self,
+        prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
+        max_count: u16,
+    ) -> GbaMachineArm7tdmiPreparedExecutionBlockSpan {
+        self.static_prepared_execution_block_span_for_execution_address_and_handle(
+            prepared_static_source.instruction_address(),
+            prepared_static_source.execution_mode(),
+            prepared_static_source.execution_block_handle(),
+            max_count,
+        )
     }
 
     pub(super) fn prepared_register_entry_op_count_for_execution_address(

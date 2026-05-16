@@ -13,12 +13,7 @@ fn prepared_static_execution_block_span_for_source(
     machine: &GbaMachine,
     prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
 ) -> GbaMachineArm7tdmiPreparedExecutionBlockSpan {
-    machine.static_prepared_execution_block_span_for_execution_address_and_handle(
-        prepared_static_source.instruction_address(),
-        prepared_static_source.execution_mode(),
-        prepared_static_source.execution_block_handle(),
-        GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT,
-    )
+    machine.static_prepared_execution_block_span_for_source(prepared_static_source, GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT)
 }
 
 pub(super) fn prepared_static_execution_block_span_run_contract_for_source(

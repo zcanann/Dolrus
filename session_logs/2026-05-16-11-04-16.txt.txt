@@ -1,0 +1,20 @@
+Goal:
+- Continue controlled cleanup that unblocks prepared ARM execution blocks becoming executable chunks.
+
+Changes:
+- Added a source-shaped prepared static span accessor on the GBA block store.
+- Made the raw address/mode/handle static span lookup private to the store implementation.
+- Updated prepared static span execution to ask for a span from the prepared source descriptor.
+
+Why:
+- Prepared execution flow should carry intent through source descriptors instead of leaking raw lookup coordinates through runner code.
+- This keeps the foreground runner closer to the eventual executable-block/chunk backend shape.
+
+Verification:
+- cargo fmt
+- cargo test -p emulation-gba-machine prepared_static
+- cargo test --workspace
+
+Status:
+- Debt is not addressed sufficiently yet.
+- Next likely pass: inspect remaining raw lookup leaks and only keep the ones that are storage-test boundaries or table construction.
