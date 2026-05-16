@@ -34,16 +34,6 @@ impl GbaMachine {
         self.try_execute_prepared_static_bulk_memory_run_contract(static_bulk_run_contract)
     }
 
-    pub(in crate::gba_machine) fn try_execute_prepared_static_bulk_memory_effect_block_entry_run_after_span_entry_guard(
-        &mut self,
-        run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
-    ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
-        let Some(static_bulk_run_contract) = self.try_prepare_prepared_static_bulk_memory_effect_block_entry_run_after_span_entry_guard(run_contract)? else {
-            return Ok(None);
-        };
-        self.try_execute_prepared_static_bulk_memory_run_contract(static_bulk_run_contract)
-    }
-
     pub(in crate::gba_machine) fn try_prepare_prepared_static_bulk_memory_effect_block_entry_run_after_span_entry_guard(
         &mut self,
         run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,

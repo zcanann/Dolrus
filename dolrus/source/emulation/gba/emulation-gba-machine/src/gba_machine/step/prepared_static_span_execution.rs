@@ -353,7 +353,10 @@ fn execute_prepared_static_dense_bulk_memory_execution_block_span_member_run(
     remaining_cycle_budget: u32,
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberRun>, DolrusError> {
     let entry_contract = span_run_contract.entry_contract(span_member, remaining_cycle_budget);
-    let Some(prepared_run_step) = machine.try_execute_prepared_static_bulk_memory_effect_block_entry_run_after_span_entry_guard(entry_contract)? else {
+    let Some(static_bulk_run_contract) = machine.try_prepare_prepared_static_bulk_memory_effect_block_entry_run_after_span_entry_guard(entry_contract)? else {
+        return Ok(None);
+    };
+    let Some(prepared_run_step) = machine.try_execute_prepared_static_bulk_memory_run_contract(static_bulk_run_contract)? else {
         return Ok(None);
     };
     if prepared_run_step.executed_instruction_count() != u32::from(span_member.op_count()) {
