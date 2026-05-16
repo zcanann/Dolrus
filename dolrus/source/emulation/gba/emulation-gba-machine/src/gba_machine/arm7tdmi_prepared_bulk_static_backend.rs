@@ -20,9 +20,38 @@ use crate::gba_machine_arm7tdmi_performance_counters::GbaMachineArm7tdmiPrepared
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct GbaMachineArm7tdmiPreparedStaticBulkFillTimingRun {
-    total_cycle_count: u32,
-    game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
+    timing_cursor: GbaMachineArm7tdmiPreparedStaticBulkFillTimingCursor,
     last_instruction_address: u32,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct GbaMachineArm7tdmiPreparedStaticBulkFillTimingCursor {
+    fetch_kind: GbaMachineArm7tdmiFetchKind,
+    game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
+    total_cycle_count: u32,
+}
+
+impl GbaMachineArm7tdmiPreparedStaticBulkFillTimingCursor {
+    fn from_machine(machine: &GbaMachine) -> Self {
+        let fetch_kind = if machine.arm7tdmi_next_instruction_fetch_is_sequential {
+            GbaMachineArm7tdmiFetchKind::Sequential
+        } else {
+            GbaMachineArm7tdmiFetchKind::NonSequential
+        };
+        Self {
+            fetch_kind,
+            game_pak_prefetch_state: machine.arm7tdmi_game_pak_prefetch_state,
+            total_cycle_count: 0,
+        }
+    }
+
+    const fn total_cycle_count(self) -> u32 {
+        self.total_cycle_count
+    }
+
+    const fn game_pak_prefetch_state(self) -> Option<GbaMachineArm7tdmiGamePakPrefetchState> {
+        self.game_pak_prefetch_state
+    }
 }
 
 impl GbaMachine {
@@ -117,7 +146,7 @@ impl GbaMachine {
         for _ in 0..executed_instruction_count {
             advance_program_counter_for_sequential_execution(&mut self.arm7tdmi_register_file, run_contract.execution_mode())?;
         }
-        self.arm7tdmi_game_pak_prefetch_state = timing_run.game_pak_prefetch_state;
+        self.arm7tdmi_game_pak_prefetch_state = timing_run.timing_cursor.game_pak_prefetch_state();
         self.arm7tdmi_next_instruction_fetch_is_sequential = true;
         self.arm7tdmi_sequential_fetch_queue
             .prime_prefetched_future_window(&mut self.memory_map, run_contract.execution_mode(), timing_run.last_instruction_address);
@@ -128,29 +157,35 @@ impl GbaMachine {
             .record_prepared_effect_block_entry_execution_with_class(executed_instruction_count, GbaMachineArm7tdmiPreparedEffectBlockEntryClass::BulkFill);
         self.arm7tdmi_performance_counters
             .record_prepared_effect_block_payload_fill_execution(prepared_fill.transfer_byte_count());
-        Ok(Some(run_contract.run_step(timing_run.total_cycle_count, executed_instruction_count)))
+        Ok(Some(
+            run_contract.run_step(timing_run.timing_cursor.total_cycle_count(), executed_instruction_count),
+        ))
     }
 
     fn try_time_prepared_static_bulk_fill_execution(
         &mut self,
         static_bulk_run_contract: GbaMachineArm7tdmiPreparedStaticBulkFillRunContract,
     ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticBulkFillTimingRun>, DolrusError> {
-        let run_contract = static_bulk_run_contract.static_contract();
-        let prepared_fill = static_bulk_run_contract.prepared_fill();
-        let executed_instruction_count = static_bulk_run_contract.executed_instruction_count();
-
         if !self.arm7tdmi_instruction_runtime_state.is_idle() {
             self.arm7tdmi_instruction_runtime_state.reset();
         }
         self.refresh_arm7tdmi_timing_surface_from_register_bank_if_needed()?;
+        self.try_time_prepared_static_bulk_fill_execution_from_cursor(
+            static_bulk_run_contract,
+            GbaMachineArm7tdmiPreparedStaticBulkFillTimingCursor::from_machine(self),
+        )
+    }
+
+    fn try_time_prepared_static_bulk_fill_execution_from_cursor(
+        &self,
+        static_bulk_run_contract: GbaMachineArm7tdmiPreparedStaticBulkFillRunContract,
+        mut timing_cursor: GbaMachineArm7tdmiPreparedStaticBulkFillTimingCursor,
+    ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticBulkFillTimingRun>, DolrusError> {
+        let run_contract = static_bulk_run_contract.static_contract();
+        let prepared_fill = static_bulk_run_contract.prepared_fill();
+        let executed_instruction_count = static_bulk_run_contract.executed_instruction_count();
+
         let timing_surface = self.arm7tdmi_timing_surface;
-        let mut fetch_kind = if self.arm7tdmi_next_instruction_fetch_is_sequential {
-            GbaMachineArm7tdmiFetchKind::Sequential
-        } else {
-            GbaMachineArm7tdmiFetchKind::NonSequential
-        };
-        let mut game_pak_prefetch_state = self.arm7tdmi_game_pak_prefetch_state;
-        let mut total_cycle_count = 0u32;
         let mut last_instruction_address = None;
         let access_byte_width = prepared_fill.access_width().byte_count();
 
@@ -164,13 +199,13 @@ impl GbaMachine {
                 .ok_or_else(|| DolrusError::new("gba machine prepared static bulk fill data address overflowed during timing"))?;
             let instruction_fetch_timing_plan = run_contract.instruction_fetch_timing_plan_for_op_index(transfer_op_index)?;
             let timing_outcome = direct_safe_store_materialized_instruction_timing_outcome(
-                fetch_kind,
+                timing_cursor.fetch_kind,
                 instruction_address,
                 instruction_fetch_timing_plan,
                 instruction_fetch_timing_plan.access_width(),
                 data_address,
                 prepared_fill.access_width(),
-                game_pak_prefetch_state,
+                timing_cursor.game_pak_prefetch_state,
                 timing_surface,
             )?;
             if timing_outcome.total_cycle_count() == 0 {
@@ -178,15 +213,16 @@ impl GbaMachine {
                     "gba machine ARM7TDMI timing recorded a zero-cycle prepared static bulk fill instruction",
                 ));
             }
-            total_cycle_count = total_cycle_count
+            timing_cursor.total_cycle_count = timing_cursor
+                .total_cycle_count
                 .checked_add(timing_outcome.total_cycle_count())
                 .ok_or_else(|| DolrusError::new("gba machine prepared static bulk fill run cycle count overflowed"))?;
-            if total_cycle_count > run_contract.max_cycle_count() {
+            if timing_cursor.total_cycle_count > run_contract.max_cycle_count() {
                 return Ok(None);
             }
-            game_pak_prefetch_state = timing_outcome.game_pak_prefetch_state();
+            timing_cursor.game_pak_prefetch_state = timing_outcome.game_pak_prefetch_state();
             last_instruction_address = Some(instruction_address);
-            fetch_kind = GbaMachineArm7tdmiFetchKind::Sequential;
+            timing_cursor.fetch_kind = GbaMachineArm7tdmiFetchKind::Sequential;
         }
 
         let Some(last_instruction_address) = last_instruction_address else {
@@ -194,8 +230,7 @@ impl GbaMachine {
         };
 
         Ok(Some(GbaMachineArm7tdmiPreparedStaticBulkFillTimingRun {
-            total_cycle_count,
-            game_pak_prefetch_state,
+            timing_cursor,
             last_instruction_address,
         }))
     }

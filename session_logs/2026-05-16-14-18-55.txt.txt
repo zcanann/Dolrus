@@ -1,0 +1,21 @@
+Session focus:
+- Made prepared static bulk fill timing cursor-based so compatible fills can later be timed as one logical run.
+
+Changes:
+- Added an explicit static bulk fill timing cursor carrying fetch kind, game pak prefetch state, and accumulated cycle count.
+- Changed the single-fill timing helper to initialize a cursor from the machine and then time through a cursor-based helper.
+- Changed the timing result to return the final cursor plus the last instruction address.
+- Kept existing single-fill commit, PC advancement, prefetch update, static exit validation, and counters unchanged.
+
+Why this matters:
+- Adjacent fill fusion needs a shared timing cursor across multiple fill contracts.
+- Without this, a fused backend would either duplicate the old timing loop or incorrectly start every member from the machine's original fetch/prefetch state.
+- This checkpoint keeps behavior unchanged while making the next fused commit step mechanically smaller.
+
+Verification:
+- `cargo test -p emulation-gba-machine bulk_memory_plan -- --nocapture`
+- `cargo test -p emulation-gba-machine dense_memory_span -- --nocapture`
+- `cargo test --workspace`
+
+Next work:
+- Add a fused-fill executor that times compatible fill contracts through one cursor, commits one lowered fill payload, advances over all original store ops, records per-member runtime success, and reports the original span block count.
