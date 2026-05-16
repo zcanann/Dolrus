@@ -1,0 +1,31 @@
+Session: 2026-05-15 23:12:02
+
+Goal
+- Continue moving prepared ARM execution toward executable effect blocks whose execution facts are owned by prepared block/span members, not duplicated in stale source-selection payloads.
+
+Changes
+- Removed `static_exit_program_counter` from `GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry`.
+- Removed `static_exit_program_counter` from `GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry`.
+- Removed source-selection helpers that re-read prepared register/memory payloads just to recompute static fallthrough exits.
+- Kept source selection focused on selecting a prepared entry and carrying min-cycle/source metadata; the run contracts now receive static exits from the block/member-owned execution facts.
+- Updated prepared-entry tests to assert selection and execution behavior without relying on source-level duplicated exit facts.
+
+Why
+- Static exits are execution contract facts and now live on prepared span members. Keeping another static-exit copy in the source enum forced redundant payload lookups and made source selection a second place that could drift from prepared execution ownership.
+- This supports the long-term executable-block direction: selected sources should become compact handles/descriptors into packed prepared execution data, not ad-hoc bundles of copied facts.
+
+Verification
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine prepared_effect_block_source_is_selected_by_current_pc`
+- `cargo test -p emulation-gba-machine prepared_effect_block_source_executes_and_advances_pc`
+- `cargo test -p emulation-gba-machine prepared_static_min_cycle_budget_uses_source_runtime_floor`
+- `cargo test -p emulation-gba-machine prepared_block_memory_source_uses_execution_block_payload_after_pc_payload_lookup_is_stale`
+- `cargo test -p emulation-gba-machine prepared_static_span_run`
+- `cargo test --workspace`
+- Release smoke:
+  `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 10 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures`
+  Result: VisibleProgress, 440 frames, 155 unique nonblank frames, prepared spans active, prepared payload 838170 bytes over 80665 runs, prepared instruction share 45.62%.
+
+Next
+- Continue collapsing prepared source variants toward handle/member-owned descriptors.
+- Remaining duplicated/source-carried facts to evaluate: `instruction_address`, `execution_mode`, `remaining_op_count`, and min-cycle floors. Prefer moving anything that is execution-contract data into prepared block/span/member storage while leaving source selection as a cheap lookup result.

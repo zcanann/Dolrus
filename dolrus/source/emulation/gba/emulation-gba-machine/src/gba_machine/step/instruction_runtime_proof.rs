@@ -1,7 +1,5 @@
 use super::*;
-use crate::gba_machine::arm7tdmi_effect_block::{
-    GbaMachineArm7tdmiExecutionBlock, GbaMachineArm7tdmiPreparedMemoryEffectPayload, GbaMachineArm7tdmiPreparedRegisterEffectPayload,
-};
+use crate::gba_machine::arm7tdmi_effect_block::{GbaMachineArm7tdmiExecutionBlock, GbaMachineArm7tdmiPreparedRegisterEffectPayload};
 use crate::gba_machine::arm7tdmi_safe_io_store::{
     audio_byte_store_can_execute_in_active_tail, audio_halfword_store_can_execute_in_active_tail, audio_word_store_can_execute_in_active_tail,
     timer_halfword_store_can_execute_in_active_tail, timer_word_store_can_execute_in_active_tail,
@@ -119,13 +117,6 @@ fn prepared_static_instruction_execution_source_for_address_and_mode(
                 .arm7tdmi_performance_counters
                 .record_prepared_effect_block_entry_lookup(prepared_block_memory_op_count);
         }
-        let prepared_memory_payload = prepared_static_memory_entry_payload(machine, execution_block);
-        let static_exit_program_counter = prepared_static_memory_entry_fallthrough_program_counter(
-            prepared_memory_payload,
-            instruction_address,
-            execution_mode,
-            prepared_block_memory_op_count,
-        );
         return Some(GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry {
             instruction_address,
             execution_mode,
@@ -133,7 +124,6 @@ fn prepared_static_instruction_execution_source_for_address_and_mode(
             memory_entry_kind: prepared_memory_entry.kind(),
             remaining_op_count: prepared_block_memory_op_count,
             runtime_min_cycle_count,
-            static_exit_program_counter,
         });
     }
 
@@ -145,15 +135,12 @@ fn prepared_static_instruction_execution_source_for_address_and_mode(
                 .arm7tdmi_performance_counters
                 .record_prepared_effect_block_entry_lookup(prepared_entry_op_count);
         }
-        let static_exit_program_counter =
-            prepared_static_register_entry_fallthrough_program_counter(prepared_register_payload, instruction_address, execution_mode, prepared_entry_op_count);
         return Some(GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry {
             instruction_address,
             execution_mode,
             execution_block_handle,
             remaining_op_count: prepared_entry_op_count,
             runtime_min_cycle_count,
-            static_exit_program_counter,
         });
     }
     if record_lookup && record_miss {
@@ -169,53 +156,6 @@ fn prepared_static_register_entry_payload(
     execution_block: GbaMachineArm7tdmiExecutionBlock,
 ) -> GbaMachineArm7tdmiPreparedRegisterEffectPayload {
     machine.prepared_register_effect_payload_for_payload_handle(execution_block.prepared_register_payload_handle())
-}
-
-fn prepared_static_memory_entry_payload(
-    machine: &GbaMachine,
-    execution_block: GbaMachineArm7tdmiExecutionBlock,
-) -> GbaMachineArm7tdmiPreparedMemoryEffectPayload {
-    machine.prepared_memory_effect_payload_for_payload_handle(execution_block.prepared_memory_payload_handle())
-}
-
-fn prepared_static_register_entry_fallthrough_program_counter(
-    payload: GbaMachineArm7tdmiPreparedRegisterEffectPayload,
-    instruction_address: u32,
-    execution_mode: ArmExecutionMode,
-    op_count: u16,
-) -> u32 {
-    let fallback = static_fallthrough_program_counter_for_prepared_source(instruction_address, execution_mode, op_count);
-    let exit_contract = payload.exit_contract();
-    if !exit_contract.is_static_fallthrough() {
-        return fallback;
-    }
-    u32::try_from(exit_contract.fallthrough_program_counter()).unwrap_or(fallback)
-}
-
-fn prepared_static_memory_entry_fallthrough_program_counter(
-    payload: GbaMachineArm7tdmiPreparedMemoryEffectPayload,
-    instruction_address: u32,
-    execution_mode: ArmExecutionMode,
-    op_count: u16,
-) -> u32 {
-    let fallback = static_fallthrough_program_counter_for_prepared_source(instruction_address, execution_mode, op_count);
-    let exit_contract = payload.exit_contract();
-    if !exit_contract.is_static_fallthrough() {
-        return fallback;
-    }
-    u32::try_from(exit_contract.fallthrough_program_counter()).unwrap_or(fallback)
-}
-
-pub(super) fn static_fallthrough_program_counter_for_prepared_source(
-    instruction_address: u32,
-    execution_mode: ArmExecutionMode,
-    op_count: u16,
-) -> u32 {
-    instruction_address.wrapping_add(
-        u32::from(op_count)
-            .saturating_add(2)
-            .saturating_mul(execution_mode.instruction_width_bytes()),
-    )
 }
 
 const fn instruction_address_can_have_static_prepared_entry(instruction_address: u32) -> bool {

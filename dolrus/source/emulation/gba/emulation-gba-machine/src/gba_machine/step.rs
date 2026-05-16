@@ -418,7 +418,6 @@ enum GbaMachineArm7tdmiInstructionExecutionSource {
         execution_block_handle: ArenaHandle,
         remaining_op_count: u16,
         runtime_min_cycle_count: u32,
-        static_exit_program_counter: u32,
     },
     PreparedStaticBlockMemoryEntry {
         instruction_address: u32,
@@ -427,7 +426,6 @@ enum GbaMachineArm7tdmiInstructionExecutionSource {
         memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
         remaining_op_count: u16,
         runtime_min_cycle_count: u32,
-        static_exit_program_counter: u32,
     },
     RuntimeSafeActiveBlockTail {
         cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
