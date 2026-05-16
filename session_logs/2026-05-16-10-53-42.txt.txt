@@ -1,0 +1,19 @@
+Goal:
+- Continue reducing prepared-static foreground runner debt after extracting it from `step.rs`.
+
+Changes:
+- Added a helper for flushing batched prepared-static runtime-window cycles.
+- Added a helper for post-instruction DMA service after prepared-static runs.
+- Replaced repeated flush and DMA-service logic inside the prepared-static foreground runner with named calls.
+
+Why:
+- The extracted runner should become a readable prepared execution dispatch surface, not just a relocated monolith.
+- Smaller helper boundaries make later memcpy/SIMD/chunk backends easier to slot into prepared foreground execution without duplicating runtime-boundary handling.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static`
+- `cargo test --workspace`
+
+Next:
+- Debt is still not sufficiently addressed. Continue by carving the runner into entry selection, run validation/accounting, runtime-boundary service, and continuation decision helpers, or by reducing raw execution-address lookup leaks if the runner stops yielding clean cuts.
