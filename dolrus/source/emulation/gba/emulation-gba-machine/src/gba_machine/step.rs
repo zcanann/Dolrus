@@ -21,7 +21,7 @@ use super::arm7tdmi_active_block_tail::{
 };
 use super::arm7tdmi_block_store::GbaMachineArm7tdmiBlockMemoryPlanKind;
 use super::arm7tdmi_decode_cache::{CachedDecodedInstruction, DecodedHandlerKind};
-use super::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedMemoryEntryKind;
+use super::arm7tdmi_effect_block::{GbaMachineArm7tdmiPreparedMemoryEffectPayload, GbaMachineArm7tdmiPreparedMemoryEntryKind};
 use super::arm7tdmi_irq_delivery::{
     arm7tdmi_low_power_state_wake_condition_is_met, consume_arm7tdmi_irq_entry_delay_cycles, service_pending_arm7tdmi_interrupt_request,
     service_pending_arm7tdmi_interrupt_request_if_delay_elapsed, synchronize_arm7tdmi_irq_entry_delay,
@@ -451,7 +451,7 @@ fn prepared_static_min_cycle_budget(
             remaining_op_count,
             ..
         } => {
-            let payload = machine.prepared_memory_effect_payload_for_execution_address(instruction_address, execution_mode);
+            let payload = prepared_static_memory_payload_for_execution_block(machine, execution_block_handle, instruction_address, execution_mode);
             let layout = payload.memory_effect_layout();
             let memory_cycle_floor = if payload.kind() == memory_entry_kind && layout.is_known() {
                 if !layout.is_block_effect() && layout.is_read_effect() && layout.is_write_effect() {
@@ -480,6 +480,21 @@ fn prepared_static_min_cycle_budget(
         }
         _ => 0,
     }
+}
+
+fn prepared_static_memory_payload_for_execution_block(
+    machine: &GbaMachine,
+    execution_block_handle: ArenaHandle,
+    instruction_address: u32,
+    execution_mode: ArmExecutionMode,
+) -> GbaMachineArm7tdmiPreparedMemoryEffectPayload {
+    let execution_block = machine.execution_block_for_execution_block_handle(execution_block_handle);
+    let payload = machine.prepared_memory_effect_payload_for_payload_handle(execution_block.prepared_memory_payload_handle());
+    if payload.op_count() != 0 {
+        return payload;
+    }
+
+    machine.prepared_memory_effect_payload_for_execution_address(instruction_address, execution_mode)
 }
 
 fn prepared_static_direct_memory_first_op_cycle_floor(

@@ -346,6 +346,47 @@ fn prepared_direct_memory_cycle_budget_reject_records_runtime_cycle_floor() {
 }
 
 #[test]
+fn prepared_block_memory_source_uses_execution_block_payload_after_pc_payload_lookup_is_stale() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const HANDLE_ONLY_FALLTHROUGH: u32 = 0x0800_0040;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0x6851u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout_and_exit_contract(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+            1,
+            EffectGraphMemoryEffectLayout::direct_read(2, 1, 4, 4),
+            EffectGraphPreparedExitContract::static_fallthrough(u64::from(HANDLE_ONLY_FALLTHROUGH)),
+        ),
+    ]);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    let initial_instruction_source = super::prepared_static_instruction_execution_source_for_current_execution_without_recording_lookup(&mut machine)
+        .unwrap()
+        .unwrap();
+    let initial_min_cycle_budget = super::prepared_static_min_cycle_budget(&machine, initial_instruction_source);
+
+    machine.clear_static_prepared_memory_payload_lookup_for_test(ArmExecutionMode::Thumb);
+
+    let instruction_source = super::prepared_static_instruction_execution_source_for_current_execution_without_recording_lookup(&mut machine)
+        .unwrap()
+        .unwrap();
+    let GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry {
+        static_exit_program_counter, ..
+    } = instruction_source
+    else {
+        panic!("expected prepared block-memory source");
+    };
+    assert_eq!(static_exit_program_counter, HANDLE_ONLY_FALLTHROUGH);
+    assert_eq!(super::prepared_static_min_cycle_budget(&machine, instruction_source), initial_min_cycle_budget);
+}
+
+#[test]
 fn prepared_direct_memory_min_cycle_budget_uses_register_prefix_first_op_floor() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);

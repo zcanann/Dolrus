@@ -1,0 +1,35 @@
+Goal
+- Continue the executable effect-block uplift after the register payload ownership checkpoint by removing another PC-table dependency from prepared block-memory dispatch.
+
+Context read
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/plans/gba-performance-next-architecture-wins.md
+- session_logs/2026-05-15-21-22-19.txt.txt
+- session_logs/2026-05-15-20-59-01.txt.txt
+
+Changes
+- Made prepared block-memory source fallthrough calculation prefer the execution block's prepared memory payload handle.
+- Made prepared block-memory min-cycle budgeting prefer the execution block's prepared memory payload handle before falling back to the old PC/mode payload lookup.
+- Added a test-only stale-lookup hook that clears prepared memory payload keys/pages while leaving the arena payload and execution-block handle intact.
+- Added a regression test proving prepared block-memory dispatch still gets its static exit and min-cycle budget through the execution block payload handle after PC payload lookup is stale.
+
+Why this matters
+- Prepared execution blocks are moving toward self-contained handle-owned artifacts.
+- The PC/mode page tables can remain compatibility lookup indexes, but they should not be the authority once an execution block handle has been selected.
+- This keeps ZII semantics: dummy handles return default no-op payloads, and only non-empty published payload handles make prepared execution richer.
+
+Smoke
+- Ran release gba-boot-smoke on Mario & Luigi - Superstar Saga (USA), idle scenario, performance counters.
+- Result: VisibleProgress, frames=427, prepared_instr_share=45.73%, old_path_instr/frame=6362.48, runtime_quiet_queries/frame=2599.79, exact_runtime_boundaries/frame=1844.14.
+- Counters remain in the same noisy band as prior smokes; this checkpoint is primarily architecture cleanup, not a measured speed win.
+
+Verification
+- cargo fmt --all
+- cargo test -p emulation-gba-machine prepared_block_memory_source_uses_execution_block_payload_after_pc_payload_lookup_is_stale
+- cargo test -p emulation-gba-machine prepared_effect_block_source
+- cargo test --workspace
+
+Next
+- Continue pulling prepared dispatch data from execution-block payload handles rather than PC lookup side indexes.
+- Look at direct-memory payload and runtime-window lease decisions next; old-path instructions and quiet queries are still the visible tax.

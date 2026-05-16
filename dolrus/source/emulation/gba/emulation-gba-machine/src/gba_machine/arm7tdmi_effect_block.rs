@@ -2129,6 +2129,20 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             .get(payload_handle)
     }
 
+    #[cfg(test)]
+    pub(super) fn clear_static_prepared_memory_payload_lookup_for_test(
+        &mut self,
+        execution_mode: ArmExecutionMode,
+    ) {
+        let static_prepared = self.static_prepared_mut();
+        static_prepared.prepared_memory_payload_keys.clear();
+        static_prepared.prepared_memory_payload_handles.clear();
+        match execution_mode {
+            ArmExecutionMode::Arm => static_prepared.arm_prepared_memory_payload_pages.clear(),
+            ArmExecutionMode::Thumb => static_prepared.thumb_prepared_memory_payload_pages.clear(),
+        }
+    }
+
     fn record_static_prepared_memory_effect_payload(
         &mut self,
         instruction_address: u32,

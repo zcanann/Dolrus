@@ -4075,6 +4075,16 @@ impl GbaMachine {
     }
 
     #[cfg(test)]
+    pub(super) fn clear_static_prepared_memory_payload_lookup_for_test(
+        &mut self,
+        execution_mode: ArmExecutionMode,
+    ) {
+        self.arm7tdmi_block_store
+            .executable_effect_blocks
+            .clear_static_prepared_memory_payload_lookup_for_test(execution_mode);
+    }
+
+    #[cfg(test)]
     pub(super) fn prepared_direct_memory_effect_payload_for_execution_address(
         &self,
         instruction_address: u32,
