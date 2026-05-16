@@ -1192,13 +1192,13 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpan {
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-struct GbaMachineArm7tdmiPreparedPageVectorReserve {
+pub(super) struct GbaMachineArm7tdmiPreparedPageVectorReserve {
     arm_page_count: usize,
     thumb_page_count: usize,
 }
 
 impl GbaMachineArm7tdmiPreparedPageVectorReserve {
-    fn observe_entry(
+    pub(super) fn observe_entry(
         &mut self,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
@@ -1213,7 +1213,7 @@ impl GbaMachineArm7tdmiPreparedPageVectorReserve {
         }
     }
 
-    fn reserve_vecs<T>(
+    pub(super) fn reserve_vecs<T>(
         self,
         arm_pages: &mut Vec<Option<T>>,
         thumb_pages: &mut Vec<Option<T>>,

@@ -3,53 +3,11 @@ use emulation_arm_core::ArmExecutionMode;
 use emulation_common_effect_graph_representations::EffectGraphBulkMemoryPlan;
 
 use super::arm7tdmi_effect_block::{
-    GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT, GBA_ARM7TDMI_STATIC_EXECUTABLE_REGION_GENERATION, prepared_register_entry_page_slot,
+    GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT, GBA_ARM7TDMI_STATIC_EXECUTABLE_REGION_GENERATION, GbaMachineArm7tdmiPreparedPageVectorReserve,
+    prepared_register_entry_page_slot,
 };
 
 type GbaMachineArm7tdmiBulkMemoryPlanHandlePage = Box<[ArenaHandle; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]>;
-
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-struct GbaMachineArm7tdmiBulkMemoryPlanPageVectorReserve {
-    arm_page_count: usize,
-    thumb_page_count: usize,
-}
-
-impl GbaMachineArm7tdmiBulkMemoryPlanPageVectorReserve {
-    fn observe_import(
-        &mut self,
-        plan_import: GbaMachineArm7tdmiBulkMemoryPlanImport,
-    ) {
-        if plan_import.plan().is_noop() {
-            return;
-        }
-        let Some((page_index, _)) = prepared_register_entry_page_slot(plan_import.instruction_address(), plan_import.execution_mode()) else {
-            return;
-        };
-        let page_count = page_index.saturating_add(1);
-        match plan_import.execution_mode() {
-            ArmExecutionMode::Arm => self.arm_page_count = self.arm_page_count.max(page_count),
-            ArmExecutionMode::Thumb => self.thumb_page_count = self.thumb_page_count.max(page_count),
-        }
-    }
-
-    fn reserve_vecs(
-        self,
-        arm_pages: &mut Vec<Option<GbaMachineArm7tdmiBulkMemoryPlanHandlePage>>,
-        thumb_pages: &mut Vec<Option<GbaMachineArm7tdmiBulkMemoryPlanHandlePage>>,
-    ) {
-        reserve_static_bulk_memory_plan_page_vec_len(arm_pages, self.arm_page_count);
-        reserve_static_bulk_memory_plan_page_vec_len(thumb_pages, self.thumb_page_count);
-    }
-}
-
-fn reserve_static_bulk_memory_plan_page_vec_len(
-    pages: &mut Vec<Option<GbaMachineArm7tdmiBulkMemoryPlanHandlePage>>,
-    page_count: usize,
-) {
-    if pages.len() < page_count {
-        pages.resize_with(page_count, || None);
-    }
-}
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 struct GbaMachineArm7tdmiBulkMemoryPlanKey {
@@ -140,9 +98,11 @@ impl GbaMachineArm7tdmiBulkMemoryPlanTable {
         &mut self,
         plan_imports: &[GbaMachineArm7tdmiBulkMemoryPlanImport],
     ) {
-        let mut page_reserve = GbaMachineArm7tdmiBulkMemoryPlanPageVectorReserve::default();
+        let mut page_reserve = GbaMachineArm7tdmiPreparedPageVectorReserve::default();
         for plan_import in plan_imports.iter().copied() {
-            page_reserve.observe_import(plan_import);
+            if !plan_import.plan().is_noop() {
+                page_reserve.observe_entry(plan_import.instruction_address(), plan_import.execution_mode());
+            }
         }
         page_reserve.reserve_vecs(&mut self.arm_static_plan_pages, &mut self.thumb_static_plan_pages);
     }

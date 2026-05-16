@@ -1,0 +1,22 @@
+Goal
+- Consolidate prepared import page-vector reservation after adding bulk-plan import reservation.
+
+Changes
+- Reused `GbaMachineArm7tdmiPreparedPageVectorReserve` for bulk memory plan table reservation.
+- Removed the duplicate bulk-plan-only page reserve struct and helper.
+- Widened the prepared page-vector reserve helper visibility within the GBA machine module.
+
+Why
+- Bulk plans and prepared execution entries use the same static ROM page-slot layout.
+- A single reserve primitive keeps future prepared storage changes aligned and avoids copy/paste reservation rules drifting apart.
+- This continues the prepared storage direction: batch-derived page vector sizing before import writes, without materializing page payloads early.
+
+Verification
+- cargo fmt
+- cargo test -p emulation-gba-machine bulk_memory_plan
+- cargo test -p emulation-gba-machine prepared_static
+- cargo test -p emulation-gba-machine static_prepared
+- cargo test --workspace
+
+Next
+- Continue prepared storage/import consolidation or move back to span execution once the next import/storage red flag is less compelling than retiring larger prepared chunks.
