@@ -1,0 +1,19 @@
+Goal:
+- Continue making prepared-static foreground dispatch readable enough to host future executable-block backends.
+
+Changes:
+- Extracted batched prepared-static continuation policy into `complete_batched_prepared_static_foreground_run`.
+- Kept the main foreground runner focused on selecting a prepared entry, executing a prepared span, handling eventful runtime service, or delegating batched continuation.
+- Narrowed helper inputs so it only borrows scalar continuation state, avoiding broad state ownership around the runtime-window lease.
+
+Why:
+- Continuation policy decides whether to keep running prepared-static entries, carry a quiet-window proof into scalar execution, or break the instruction loop.
+- Naming that policy makes the prepared runner less fragile as memcpy/SIMD/chunk backends are added.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static`
+- `cargo test --workspace`
+
+Next:
+- Debt is still not sufficiently addressed. The runner is now much more readable; remaining high-impact work is raw execution-address lookup leakage around prepared source/table boundaries, plus possibly splitting eventful runtime service from the foreground runner if it grows again.
