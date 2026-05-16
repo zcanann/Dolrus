@@ -1,0 +1,17 @@
+Session focus:
+- Continued the prepared-execution path toward executable ARM effect blocks, with dense static fill fusion as the active backend direction.
+
+Changes:
+- Made prepared static bulk fill timing runs carry a per-run cycle delta separately from the cumulative timing cursor.
+- Switched the current single-fill executor to report run-step cycles from that delta, keeping the cursor free to accumulate across a future fused dense-span run.
+- Removed the now-dead timing cursor total-cycle accessor to keep the backend warning-clean.
+
+Why:
+- Dense span fill fusion needs one timing cursor that can advance across multiple adjacent fill members while still reporting accurate per-member run feedback. This change establishes that split without changing current behavior.
+
+Verification:
+- Ran `cargo fmt --all`.
+- Ran `cargo test --workspace` from `dolrus/`; all tests passed with no warnings.
+
+Next:
+- Use the fill timing cursor/delta split to build an allocation-free dense-span fill accumulator that can commit adjacent fill payloads as one larger fill while preserving per-member span feedback.

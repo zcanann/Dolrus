@@ -21,6 +21,7 @@ use crate::gba_machine_arm7tdmi_performance_counters::GbaMachineArm7tdmiPrepared
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct GbaMachineArm7tdmiPreparedStaticBulkFillTimingRun {
     timing_cursor: GbaMachineArm7tdmiPreparedStaticBulkFillTimingCursor,
+    run_cycle_count: u32,
     last_instruction_address: u32,
 }
 
@@ -43,10 +44,6 @@ impl GbaMachineArm7tdmiPreparedStaticBulkFillTimingCursor {
             game_pak_prefetch_state: machine.arm7tdmi_game_pak_prefetch_state,
             total_cycle_count: 0,
         }
-    }
-
-    const fn total_cycle_count(self) -> u32 {
-        self.total_cycle_count
     }
 
     const fn game_pak_prefetch_state(self) -> Option<GbaMachineArm7tdmiGamePakPrefetchState> {
@@ -157,9 +154,7 @@ impl GbaMachine {
             .record_prepared_effect_block_entry_execution_with_class(executed_instruction_count, GbaMachineArm7tdmiPreparedEffectBlockEntryClass::BulkFill);
         self.arm7tdmi_performance_counters
             .record_prepared_effect_block_payload_fill_execution(prepared_fill.transfer_byte_count());
-        Ok(Some(
-            run_contract.run_step(timing_run.timing_cursor.total_cycle_count(), executed_instruction_count),
-        ))
+        Ok(Some(run_contract.run_step(timing_run.run_cycle_count, executed_instruction_count)))
     }
 
     fn try_time_prepared_static_bulk_fill_execution(
@@ -184,6 +179,7 @@ impl GbaMachine {
         let run_contract = static_bulk_run_contract.static_contract();
         let prepared_fill = static_bulk_run_contract.prepared_fill();
         let executed_instruction_count = static_bulk_run_contract.executed_instruction_count();
+        let initial_cycle_count = timing_cursor.total_cycle_count;
 
         let timing_surface = self.arm7tdmi_timing_surface;
         let mut last_instruction_address = None;
@@ -228,9 +224,14 @@ impl GbaMachine {
         let Some(last_instruction_address) = last_instruction_address else {
             return Ok(None);
         };
+        let run_cycle_count = timing_cursor
+            .total_cycle_count
+            .checked_sub(initial_cycle_count)
+            .ok_or_else(|| DolrusError::new("gba machine prepared static bulk fill timing cursor moved backwards"))?;
 
         Ok(Some(GbaMachineArm7tdmiPreparedStaticBulkFillTimingRun {
             timing_cursor,
+            run_cycle_count,
             last_instruction_address,
         }))
     }
