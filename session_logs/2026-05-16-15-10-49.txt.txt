@@ -1,0 +1,20 @@
+Continued the prepared execution debt/perf loop after the foreground span guard checkpoint.
+
+Change:
+- Added prepared payload handles to `GbaMachineArm7tdmiPreparedExecutionBlockSpanMember`.
+- Captured those handles while constructing a prepared static span, at the same point where the execution block is already known.
+- Added a span-member execution-block snapshot so serial span execution can build a run contract directly from the prepared member.
+- Removed the per-member execution-block arena lookup from serial span execution.
+
+Why:
+- The latest plan points at prepared span/member dispatch overhead.
+- Span construction is already the cold-ish staging point that discovers static execution metadata. Keeping payload handles on the member moves the foreground run loop toward packed executable member data instead of repeatedly rehydrating from the arena.
+- This follows ZII: dummy members carry dummy handles and produce inert/default execution-block snapshots.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test --workspace`
+
+Next:
+- Continue reducing span-member contract construction and backend dispatch overhead.
+- Consider splitting register-only and memory span member run contracts so the backend can consume prepared payload handles directly without reconstructing a generic execution-block snapshot.

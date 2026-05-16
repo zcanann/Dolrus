@@ -738,6 +738,9 @@ impl GbaMachineArm7tdmiExecutionBlock {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
     execution_block_handle: ArenaHandle,
+    prepared_register_payload_handle: ArenaHandle,
+    prepared_direct_memory_payload_handle: ArenaHandle,
+    prepared_memory_payload_handle: ArenaHandle,
     backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
     memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
     memory_effect_layout: EffectGraphMemoryEffectLayout,
@@ -753,6 +756,9 @@ impl Default for GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
     fn default() -> Self {
         Self {
             execution_block_handle: ArenaHandle::dummy(),
+            prepared_register_payload_handle: ArenaHandle::dummy(),
+            prepared_direct_memory_payload_handle: ArenaHandle::dummy(),
+            prepared_memory_payload_handle: ArenaHandle::dummy(),
             backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly,
             memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind::None,
             memory_effect_layout: EffectGraphMemoryEffectLayout::none(),
@@ -769,6 +775,9 @@ impl Default for GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
 impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
     const fn new(
         execution_block_handle: ArenaHandle,
+        prepared_register_payload_handle: ArenaHandle,
+        prepared_direct_memory_payload_handle: ArenaHandle,
+        prepared_memory_payload_handle: ArenaHandle,
         backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
         memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
         memory_effect_layout: EffectGraphMemoryEffectLayout,
@@ -781,6 +790,9 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
     ) -> Self {
         Self {
             execution_block_handle,
+            prepared_register_payload_handle,
+            prepared_direct_memory_payload_handle,
+            prepared_memory_payload_handle,
             backend_kind,
             memory_entry_kind,
             memory_effect_layout,
@@ -800,6 +812,9 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
     ) -> Self {
         Self::new(
             execution_block_handle,
+            ArenaHandle::dummy(),
+            ArenaHandle::dummy(),
+            ArenaHandle::dummy(),
             GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::None,
             EffectGraphMemoryEffectLayout::none(),
@@ -818,6 +833,27 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
 
     pub(super) const fn execution_block_handle(self) -> ArenaHandle {
         self.execution_block_handle
+    }
+
+    pub(super) const fn execution_block(self) -> GbaMachineArm7tdmiExecutionBlock {
+        match self.backend_kind {
+            GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly => GbaMachineArm7tdmiExecutionBlock {
+                direct_memory_plan_op_count: 0,
+                register_tape_op_count: self.op_count,
+                prepared_memory_entry: GbaMachineArm7tdmiPreparedMemoryEntry { packed: 0 },
+                prepared_register_payload_handle: self.prepared_register_payload_handle,
+                prepared_direct_memory_payload_handle: ArenaHandle::dummy(),
+                prepared_memory_payload_handle: ArenaHandle::dummy(),
+            },
+            GbaMachineArm7tdmiPreparedExecutionBackendKind::BlockMemory => GbaMachineArm7tdmiExecutionBlock {
+                direct_memory_plan_op_count: 0,
+                register_tape_op_count: 0,
+                prepared_memory_entry: GbaMachineArm7tdmiPreparedMemoryEntry::new(self.memory_entry_kind, self.op_count),
+                prepared_register_payload_handle: ArenaHandle::dummy(),
+                prepared_direct_memory_payload_handle: self.prepared_direct_memory_payload_handle,
+                prepared_memory_payload_handle: self.prepared_memory_payload_handle,
+            },
+        }
     }
 
     pub(super) const fn backend_kind(self) -> GbaMachineArm7tdmiPreparedExecutionBackendKind {
@@ -1940,6 +1976,9 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             self.prepared_static_entry_static_exit_program_counter_for_execution_block(execution_block, instruction_address, execution_mode, op_count);
         GbaMachineArm7tdmiPreparedExecutionBlockSpanMember::new(
             execution_block_handle,
+            execution_block.prepared_register_payload_handle(),
+            execution_block.prepared_direct_memory_payload_handle(),
+            execution_block.prepared_memory_payload_handle(),
             backend_kind,
             memory_entry_kind,
             memory_effect_layout,
