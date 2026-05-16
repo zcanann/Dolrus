@@ -48,6 +48,7 @@ fn declined_prepared_memory_entry_fallback_reason(
 }
 
 impl GbaMachine {
+    #[cfg(test)]
     pub(super) fn execute_prepared_static_execution_block_entry_run(
         &mut self,
         run_contract: GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract,
@@ -59,6 +60,16 @@ impl GbaMachine {
             return Ok(None);
         }
 
+        match run_contract.backend_kind() {
+            GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly => self.execute_prepared_static_register_only_execution_block_entry_run(run_contract),
+            GbaMachineArm7tdmiPreparedExecutionBackendKind::BlockMemory => self.execute_prepared_static_block_memory_execution_block_entry_run(run_contract),
+        }
+    }
+
+    pub(super) fn execute_prepared_static_execution_block_entry_run_after_span_entry_guard(
+        &mut self,
+        run_contract: GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract,
+    ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
         match run_contract.backend_kind() {
             GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly => self.execute_prepared_static_register_only_execution_block_entry_run(run_contract),
             GbaMachineArm7tdmiPreparedExecutionBackendKind::BlockMemory => self.execute_prepared_static_block_memory_execution_block_entry_run(run_contract),

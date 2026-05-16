@@ -1,6 +1,9 @@
+#[cfg(test)]
 use common_errors::DolrusError;
 
+#[cfg(test)]
 use super::GbaMachine;
+#[cfg(test)]
 use super::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
 use super::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticEntryContract;
 use super::arm7tdmi_standard_execution_source::GbaMachineArm7tdmiStandardExecutionSource;
@@ -29,6 +32,7 @@ impl GbaMachineArm7tdmiPreparedExecutionGuard {
         }
     }
 
+    #[cfg(test)]
     pub(super) fn allows_prepared_execution(
         self,
         machine: &GbaMachine,
@@ -45,6 +49,7 @@ impl GbaMachineArm7tdmiPreparedExecutionGuard {
         ))
     }
 
+    #[cfg(test)]
     fn evaluate(
         self,
         current_source: GbaMachineArm7tdmiStandardExecutionSource,
@@ -91,25 +96,30 @@ impl GbaMachineArm7tdmiPreparedExecutionGuardRequirements {
         }
     }
 
+    #[cfg(test)]
     const fn requires_entry_source(self) -> bool {
         self.bitmask & Self::ENTRY_SOURCE_BIT != 0
     }
 
+    #[cfg(test)]
     const fn requires_executable_region_generation(self) -> bool {
         self.bitmask & Self::EXECUTABLE_REGION_GENERATION_BIT != 0
     }
 
+    #[cfg(test)]
     const fn requires_open_runtime_window(self) -> bool {
         self.bitmask & Self::OPEN_RUNTIME_WINDOW_BIT != 0
     }
 }
 
+#[cfg(test)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum GbaMachineArm7tdmiPreparedExecutionGuardResult {
     Allowed,
     Rejected(GbaMachineArm7tdmiPreparedExecutionGuardRejection),
 }
 
+#[cfg(test)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum GbaMachineArm7tdmiPreparedExecutionGuardRejection {
     EntrySourceChanged,

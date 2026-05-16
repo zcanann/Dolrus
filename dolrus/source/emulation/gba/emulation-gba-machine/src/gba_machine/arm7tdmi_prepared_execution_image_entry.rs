@@ -1,10 +1,13 @@
+#[cfg(test)]
 use common_errors::DolrusError;
 
+#[cfg(test)]
 use super::GbaMachine;
 use super::arm7tdmi_prepared_execution_block::{
     GbaMachineArm7tdmiPreparedExecutionBlock, GbaMachineArm7tdmiPreparedExecutionBlockExitKind, GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition,
 };
 use super::arm7tdmi_prepared_execution_guard::GbaMachineArm7tdmiPreparedExecutionGuard;
+#[cfg(test)]
 use super::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
 use super::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticEntryContract;
 
@@ -69,6 +72,7 @@ impl GbaMachineArm7tdmiPreparedExecutionImageEntry {
         self.execution_block_descriptor
     }
 
+    #[cfg(test)]
     pub(super) fn allows_prepared_execution(
         self,
         machine: &GbaMachine,

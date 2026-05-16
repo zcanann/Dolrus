@@ -25,7 +25,16 @@ impl GbaMachine {
         if !run_contract.validate_current_execution(self)? {
             return Ok(None);
         }
+        self.try_execute_prepared_static_bulk_memory_effect_block_entry_run_after_span_entry_guard(run_contract)
+    }
 
+    pub(in crate::gba_machine) fn try_execute_prepared_static_bulk_memory_effect_block_entry_run_after_span_entry_guard(
+        &mut self,
+        run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
+    ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
+        if self.execution_diagnostics_enabled() {
+            return Ok(None);
+        }
         let bulk_memory_plan = self.static_arm7tdmi_bulk_memory_plan_for_execution_address(run_contract.instruction_address(), run_contract.execution_mode());
         if bulk_memory_plan.is_noop() {
             return Ok(None);

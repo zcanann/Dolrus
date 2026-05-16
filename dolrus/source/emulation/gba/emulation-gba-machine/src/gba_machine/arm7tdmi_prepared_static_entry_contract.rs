@@ -225,6 +225,21 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
         self.runtime_window_lease
     }
 
+    pub(super) fn allows_span_entry(
+        self,
+        machine: &GbaMachine,
+    ) -> Result<bool, DolrusError> {
+        if !self.runtime_window_lease.has_cycle_budget() {
+            return Ok(false);
+        }
+        let entry_member = self.span.member_at_offset(0);
+        if entry_member.is_dummy() || entry_member.block_op_offset() != 0 {
+            return Ok(false);
+        }
+        self.entry_contract(entry_member, self.runtime_window_lease.cycle_budget())
+            .validate_current_execution(machine)
+    }
+
     pub(super) fn entry_contract(
         self,
         span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,

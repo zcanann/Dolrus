@@ -1,0 +1,41 @@
+Session log 2026-05-16 13:31:27
+
+Read:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-16-13-21-36.txt.txt
+- session_logs/2026-05-16-13-10-23.txt.txt
+- docs/architecture/plans/prepared-execution.md
+
+Goal:
+- Continue moving ARM prepared execution toward executable blocks/spans.
+- Keep removing stale guard/proof machinery from the foreground path where span-level contracts already own the safety boundary.
+
+Work completed:
+- Added span-entry validation to `GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract`.
+- Prepared span execution now validates the current source once at span entry.
+- Added span-trusted entry execution lanes for normal prepared block execution and bulk-memory execution.
+- Span members now execute through the trusted lane after the span entry guard while preserving payload shape checks, cycle-budget validation, descriptor instruction-count validation, static-exit validation, runtime flush behavior, and DMA/audio handling.
+- Marked the old per-entry prepared execution guard APIs as test-only after production span execution stopped using them.
+- Kept the old guard tests intact as architecture regression checks without carrying the old production path as active debt.
+
+Why this matters:
+- Foreground prepared span execution is closer to the target shape: guard once, then retire adjacent published handles.
+- Dense bulk spans no longer re-run current-entry proof inside each member after the span entry guard.
+- Stale production guard surface is no longer compiled into the hot path as if it were still active architecture.
+
+Verification:
+- cargo test -p emulation-gba-machine prepared_static_span_run -- --nocapture
+- cargo test -p emulation-gba-machine dense_memory_span -- --nocapture
+- cargo test -p emulation-gba-machine prepared_static -- --nocapture
+- cargo test -p emulation-gba-machine prepared_block_memory -- --nocapture
+- cargo test -p emulation-gba-machine bulk_memory_plan -- --nocapture
+- cargo test --workspace
+
+Result:
+- All focused tests passed.
+- Full workspace tests passed.
+
+Next useful work:
+- Continue collapsing member-shaped dense span execution into span-shaped execution.
+- The next likely win is a dedicated dense span bulk runner that can consume adjacent fill/copy members as one span backend, instead of re-entering member dispatch between prepared dense blocks.
