@@ -1,0 +1,21 @@
+Goal
+- Separate foreground execution-source selection from instruction runtime proof logic.
+
+Changes
+- Added `step/instruction_execution_source.rs` for instruction-source enums, prepared static lookup policy, prepared entry lookup, and active-tail source selection.
+- Removed that code from `instruction_runtime_proof.rs`, leaving the file focused on runtime proof/direct-safe/safe-IO decisions.
+- Wired the new module through `step.rs`.
+
+Why
+- Prepared lookup -> lease -> execute needs to be a first-class path, not buried inside runtime proof helpers.
+- This reduces stale architecture coupling between source selection and proof predicates.
+
+Verification
+- cargo fmt
+- cargo test -p emulation-gba-machine prepared_static
+- cargo test -p emulation-gba-machine direct_safe
+- cargo test -p emulation-gba-machine runtime_proof
+- cargo test --workspace
+
+Next
+- Keep splitting runtime proof/direct-safe helpers where it clarifies executable effect block import and execution boundaries.

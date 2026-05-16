@@ -59,6 +59,7 @@ const GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT: u16 = GBA_ARM
 
 mod active_tail_execution;
 mod instruction_audio_mmio_replay;
+mod instruction_execution_source;
 mod instruction_runtime_proof;
 mod prepared_static_cycle_budget;
 mod prepared_static_foreground_run;
@@ -73,6 +74,7 @@ use self::active_tail_execution::{
     try_execute_next_trusted_active_block_tail_instruction,
 };
 use self::instruction_audio_mmio_replay::*;
+use self::instruction_execution_source::*;
 use self::instruction_runtime_proof::*;
 use self::prepared_static_cycle_budget::*;
 use self::prepared_static_foreground_run::*;
