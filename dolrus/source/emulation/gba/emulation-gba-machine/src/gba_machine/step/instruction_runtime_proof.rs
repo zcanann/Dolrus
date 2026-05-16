@@ -104,7 +104,6 @@ fn prepared_static_instruction_execution_source_for_address_and_mode(
 
     let execution_block_handle = machine.execution_block_handle_for_execution_address(instruction_address, execution_mode);
     let execution_block = machine.execution_block_for_execution_block_handle(execution_block_handle);
-    let runtime_min_cycle_count = machine.prepared_static_runtime_min_cycle_count_for_execution_address(instruction_address, execution_mode);
     let prepared_memory_entry = execution_block.prepared_memory_entry();
     let prepared_block_memory_op_count = prepared_memory_entry.op_count();
     if prepared_block_memory_op_count != 0 {
@@ -117,7 +116,6 @@ fn prepared_static_instruction_execution_source_for_address_and_mode(
             instruction_address,
             execution_mode,
             execution_block_handle,
-            runtime_min_cycle_count,
         });
     }
 
@@ -133,7 +131,6 @@ fn prepared_static_instruction_execution_source_for_address_and_mode(
             instruction_address,
             execution_mode,
             execution_block_handle,
-            runtime_min_cycle_count,
         });
     }
     if record_lookup && record_miss {

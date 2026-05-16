@@ -416,7 +416,6 @@ enum GbaMachineArm7tdmiInstructionExecutionSource {
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
         execution_block_handle: ArenaHandle,
-        runtime_min_cycle_count: u32,
     },
     RuntimeSafeActiveBlockTail {
         cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
@@ -433,9 +432,9 @@ fn prepared_static_min_cycle_budget(
             instruction_address,
             execution_mode,
             execution_block_handle,
-            runtime_min_cycle_count,
             ..
         } => {
+            let runtime_min_cycle_count = machine.prepared_static_runtime_min_cycle_count_for_execution_address(instruction_address, execution_mode);
             let prepared_memory_entry = machine
                 .execution_block_for_execution_block_handle(execution_block_handle)
                 .prepared_memory_entry();

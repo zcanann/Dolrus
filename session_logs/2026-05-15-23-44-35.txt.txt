@@ -1,0 +1,26 @@
+Goal:
+- Continue removing copied prepared-source facts so foreground stepping carries only the selected prepared block identity.
+
+Changes:
+- Removed `runtime_min_cycle_count` from `GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry`.
+- Prepared static min-cycle budgeting now derives the runtime floor from the prepared runtime feedback page using the source address/mode.
+- Prepared source selection no longer reads or stores the runtime floor.
+- Updated tests so runtime-floor behavior is exercised by recording feedback into the machine instead of constructing sources with copied floor values.
+
+Why:
+- Runtime cycle floors are mutable feedback owned by the prepared runtime feedback pages, not immutable source identity.
+- Reading the feedback at budget time keeps the source compact and avoids stale copied values if feedback changes after source construction.
+- This keeps the instruction source closer to a pure `{ address, mode, execution_block_handle }` selector over prepared execution images.
+
+Verification:
+- `cargo test -p emulation-gba-machine prepared_static_min_cycle_budget_uses_runtime_feedback_floor`
+- `cargo test -p emulation-gba-machine prepared_effect_block_source_prefers_memory_entry_over_register_entry_at_same_pc`
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_source_executes_and_advances_pc`
+- `cargo test --workspace`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 10 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures`
+  - First run exited successfully but classified as `EndedOnSolidWhiteFrame` with low-power waiting for interrupt.
+  - Rerun result: `VisibleProgress`, 435 frames, 148 unique nonblank frames, prepared instruction share 46.36%, prepared payload 81230.00 B/s.
+
+Next:
+- The prepared source is now almost exactly a selected prepared entry descriptor. Look for call sites that unpack `(instruction_address, execution_mode, execution_block_handle)` repeatedly and consider a small helper only if it deletes real duplication.
+- Continue moving backend class/op-count decisions behind execution block handles.

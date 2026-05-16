@@ -92,7 +92,6 @@ fn prepared_effect_block_source_is_selected_by_current_pc() {
         instruction_address,
         execution_mode,
         execution_block_handle,
-        runtime_min_cycle_count,
     } = instruction_source
     else {
         panic!("expected PC-keyed prepared effect block source");
@@ -101,7 +100,6 @@ fn prepared_effect_block_source_is_selected_by_current_pc() {
     assert_eq!(execution_mode, ArmExecutionMode::Thumb);
     assert!(!execution_block_handle.is_dummy());
     assert_eq!(super::prepared_static_entry_op_count_for_instruction_source(&machine, instruction_source), 2);
-    assert_eq!(runtime_min_cycle_count, 0);
     let counters = machine.arm7tdmi_performance_counters();
     assert_eq!(counters.prepared_effect_block_entry_lookup_count(), 1);
     assert_eq!(counters.prepared_effect_block_entry_hit_count(), 1);
@@ -170,7 +168,6 @@ fn prepared_effect_block_source_prefers_memory_entry_over_register_entry_at_same
         instruction_address,
         execution_mode,
         execution_block_handle,
-        runtime_min_cycle_count,
     } = instruction_source
     else {
         panic!("expected prepared memory entry to outrank prepared register entry");
@@ -186,7 +183,6 @@ fn prepared_effect_block_source_prefers_memory_entry_over_register_entry_at_same
         GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory
     );
     assert_eq!(super::prepared_static_entry_op_count_for_instruction_source(&machine, instruction_source), 2);
-    assert_eq!(runtime_min_cycle_count, 0);
 }
 
 #[test]
@@ -246,7 +242,7 @@ fn prepared_effect_block_source_is_suppressed_after_runtime_rejects_and_reopened
 }
 
 #[test]
-fn prepared_static_min_cycle_budget_uses_source_runtime_floor() {
+fn prepared_static_min_cycle_budget_uses_runtime_feedback_floor() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     let mut machine = GbaMachine::new().unwrap();
     let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
@@ -267,28 +263,15 @@ fn prepared_static_min_cycle_budget_uses_source_runtime_floor() {
         instruction_address: ENTRY_ADDRESS,
         execution_mode: ArmExecutionMode::Thumb,
         execution_block_handle,
-        runtime_min_cycle_count: 0,
     };
 
     assert_eq!(super::prepared_static_min_cycle_budget(&machine, instruction_source), 3);
 
-    let source_with_learned_success_floor = GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry {
-        instruction_address: ENTRY_ADDRESS,
-        execution_mode: ArmExecutionMode::Thumb,
-        execution_block_handle,
-        runtime_min_cycle_count: 18,
-    };
+    machine.record_prepared_static_entry_runtime_success_for_execution_address(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 18);
+    assert_eq!(super::prepared_static_min_cycle_budget(&machine, instruction_source), 18);
 
-    assert_eq!(super::prepared_static_min_cycle_budget(&machine, source_with_learned_success_floor), 18);
-
-    let source_with_recorded_cycle_floor = GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry {
-        instruction_address: ENTRY_ADDRESS,
-        execution_mode: ArmExecutionMode::Thumb,
-        execution_block_handle,
-        runtime_min_cycle_count: 25,
-    };
-
-    assert_eq!(super::prepared_static_min_cycle_budget(&machine, source_with_recorded_cycle_floor), 25);
+    machine.record_prepared_static_entry_runtime_cycle_floor_for_execution_address(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 25);
+    assert_eq!(super::prepared_static_min_cycle_budget(&machine, instruction_source), 25);
 }
 
 #[test]
@@ -469,13 +452,11 @@ fn prepared_effect_block_source_executes_and_advances_pc() {
         instruction_address,
         execution_mode,
         execution_block_handle,
-        runtime_min_cycle_count,
     } = instruction_source
     else {
         panic!("expected PC-keyed prepared effect block source");
     };
     let remaining_op_count = super::prepared_static_entry_op_count_for_instruction_source(&machine, instruction_source);
-    assert_eq!(runtime_min_cycle_count, 0);
     let execution_block = machine.execution_block_for_execution_block_handle(execution_block_handle);
     let run_contract = GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract::new(
         GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly,
@@ -542,13 +523,11 @@ fn prepared_register_payload_executes_single_thumb_address_operation() {
         instruction_address,
         execution_mode,
         execution_block_handle: _,
-        runtime_min_cycle_count,
     } = instruction_source
     else {
         panic!("expected PC-keyed prepared register source");
     };
     let remaining_op_count = super::prepared_static_entry_op_count_for_instruction_source(&machine, instruction_source);
-    assert_eq!(runtime_min_cycle_count, 0);
     let prepared_run_step = machine
         .execute_prepared_static_register_only_effect_block_entry_run(instruction_address, execution_mode, 64, remaining_op_count, ENTRY_ADDRESS + 6)
         .unwrap()
@@ -673,7 +652,6 @@ fn prepared_register_payload_declines_without_mutating_when_cycle_budget_is_too_
         instruction_address: ENTRY_ADDRESS,
         execution_mode: ArmExecutionMode::Thumb,
         execution_block_handle: ArenaHandle::dummy(),
-        runtime_min_cycle_count: machine.prepared_static_runtime_min_cycle_count_for_execution_address(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
     };
     assert!(super::prepared_static_min_cycle_budget(&machine, instruction_source) > 1);
 }
@@ -1293,13 +1271,11 @@ fn prepared_block_memory_entry_source_executes_and_advances_pc() {
         instruction_address,
         execution_mode,
         execution_block_handle,
-        runtime_min_cycle_count,
     } = instruction_source
     else {
         panic!("expected PC-keyed prepared block-memory source");
     };
     let remaining_op_count = super::prepared_static_entry_op_count_for_instruction_source(&machine, instruction_source);
-    assert_eq!(runtime_min_cycle_count, 0);
     let execution_block = machine.execution_block_for_execution_block_handle(execution_block_handle);
     let run_contract = GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract::new(
         GbaMachineArm7tdmiPreparedExecutionBackendKind::BlockMemory,
