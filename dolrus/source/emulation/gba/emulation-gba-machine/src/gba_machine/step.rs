@@ -416,7 +416,6 @@ enum GbaMachineArm7tdmiInstructionExecutionSource {
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
         execution_block_handle: ArenaHandle,
-        remaining_op_count: u16,
         runtime_min_cycle_count: u32,
     },
     PreparedStaticBlockMemoryEntry {
@@ -424,7 +423,6 @@ enum GbaMachineArm7tdmiInstructionExecutionSource {
         execution_mode: ArmExecutionMode,
         execution_block_handle: ArenaHandle,
         memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
-        remaining_op_count: u16,
         runtime_min_cycle_count: u32,
     },
     RuntimeSafeActiveBlockTail {
@@ -439,20 +437,19 @@ fn prepared_static_min_cycle_budget(
 ) -> u32 {
     match instruction_source {
         GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry {
-            execution_block_handle: _,
-            remaining_op_count,
+            execution_block_handle,
             runtime_min_cycle_count,
             ..
-        } => u32::from(remaining_op_count).max(runtime_min_cycle_count),
+        } => u32::from(prepared_static_register_op_count_for_execution_block_handle(machine, execution_block_handle)).max(runtime_min_cycle_count),
         GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry {
             instruction_address,
             execution_mode,
             execution_block_handle,
             memory_entry_kind,
-            remaining_op_count,
             runtime_min_cycle_count,
             ..
         } => {
+            let remaining_op_count = prepared_static_memory_op_count_for_execution_block_handle(machine, execution_block_handle);
             let payload = prepared_static_memory_payload_for_execution_block(machine, execution_block_handle);
             let layout = payload.memory_effect_layout();
             let memory_cycle_floor = if payload.kind() == memory_entry_kind && layout.is_known() {
@@ -482,6 +479,41 @@ fn prepared_static_min_cycle_budget(
         }
         _ => 0,
     }
+}
+
+fn prepared_static_entry_op_count_for_instruction_source(
+    machine: &GbaMachine,
+    instruction_source: GbaMachineArm7tdmiInstructionExecutionSource,
+) -> u16 {
+    match instruction_source {
+        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry { execution_block_handle, .. } => {
+            prepared_static_register_op_count_for_execution_block_handle(machine, execution_block_handle)
+        }
+        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry { execution_block_handle, .. } => {
+            prepared_static_memory_op_count_for_execution_block_handle(machine, execution_block_handle)
+        }
+        _ => 0,
+    }
+}
+
+fn prepared_static_register_op_count_for_execution_block_handle(
+    machine: &GbaMachine,
+    execution_block_handle: ArenaHandle,
+) -> u16 {
+    let execution_block = machine.execution_block_for_execution_block_handle(execution_block_handle);
+    machine
+        .prepared_register_effect_payload_for_payload_handle(execution_block.prepared_register_payload_handle())
+        .op_count()
+}
+
+fn prepared_static_memory_op_count_for_execution_block_handle(
+    machine: &GbaMachine,
+    execution_block_handle: ArenaHandle,
+) -> u16 {
+    machine
+        .execution_block_for_execution_block_handle(execution_block_handle)
+        .prepared_memory_entry()
+        .op_count()
 }
 
 fn prepared_static_memory_payload_for_execution_block(

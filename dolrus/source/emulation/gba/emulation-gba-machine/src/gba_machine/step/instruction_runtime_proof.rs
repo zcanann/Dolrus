@@ -59,11 +59,7 @@ pub(super) fn record_prepared_static_instruction_execution_source_lookup(
     machine: &mut GbaMachine,
     instruction_source: GbaMachineArm7tdmiInstructionExecutionSource,
 ) {
-    let op_count = match instruction_source {
-        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry { remaining_op_count, .. }
-        | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry { remaining_op_count, .. } => remaining_op_count,
-        _ => 0,
-    };
+    let op_count = prepared_static_entry_op_count_for_instruction_source(machine, instruction_source);
     if op_count == 0 {
         return;
     }
@@ -122,7 +118,6 @@ fn prepared_static_instruction_execution_source_for_address_and_mode(
             execution_mode,
             execution_block_handle,
             memory_entry_kind: prepared_memory_entry.kind(),
-            remaining_op_count: prepared_block_memory_op_count,
             runtime_min_cycle_count,
         });
     }
@@ -139,7 +134,6 @@ fn prepared_static_instruction_execution_source_for_address_and_mode(
             instruction_address,
             execution_mode,
             execution_block_handle,
-            remaining_op_count: prepared_entry_op_count,
             runtime_min_cycle_count,
         });
     }

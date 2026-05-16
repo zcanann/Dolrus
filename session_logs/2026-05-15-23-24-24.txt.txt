@@ -1,0 +1,31 @@
+Session: 2026-05-15 23:24:24
+
+Goal
+- Remove another copied execution fact from prepared static instruction sources.
+
+Changes
+- Removed `remaining_op_count` from prepared register and prepared block-memory instruction source variants.
+- Added helper lookup paths that derive prepared entry op counts from the selected execution block handle.
+- Updated prepared min-cycle budgeting to derive register and memory op counts from prepared-owned payload/block facts.
+- Updated explicit lookup accounting to derive op count at record time instead of trusting a copied source field.
+- Updated tests to use real imported prepared blocks for min-cycle checks and to query op counts through the new source/handle helper when needed for direct run-contract tests.
+
+Why
+- Prepared source selection should identify the chosen prepared entry, not cache execution facts that already live in the prepared image.
+- This keeps shrinking the hot-path source enum toward a compact lookup result and keeps execution facts packed with the block/payload/member data that owns them.
+
+Verification
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine prepared_static_min_cycle_budget_uses_source_runtime_floor`
+- `cargo test -p emulation-gba-machine prepared_effect_block_source_is_selected_by_current_pc`
+- `cargo test -p emulation-gba-machine prepared_effect_block_source_prefers_memory_entry_over_register_entry_at_same_pc`
+- `cargo test -p emulation-gba-machine prepared_effect_block_source_executes_and_advances_pc`
+- `cargo test -p emulation-gba-machine prepared_register_payload_executes_single_thumb_address_operation`
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_source_executes_and_advances_pc`
+- `cargo test --workspace`
+- Release smoke:
+  `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 10 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures`
+  Result: VisibleProgress, frames=415, unique=129, nonblank_unique=129, prepared spans active, prepared payload 745078 bytes over 72304 runs, prepared instruction share 46.93%.
+
+Next
+- Prepared source variants still carry entry address and mode for span lookup and runtime feedback. The next long-view step is likely to collapse the two prepared variants into a single prepared source descriptor or a selected span/entry descriptor that can expose backend class, min-cycle budget, and first member facts without duplicating the source shape.
