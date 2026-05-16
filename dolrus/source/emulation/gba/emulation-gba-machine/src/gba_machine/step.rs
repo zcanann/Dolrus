@@ -407,28 +407,6 @@ struct GbaMachineRuntimeBoundaryAccumulator {
     recorded_active_cycle_count: u32,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum GbaMachineArm7tdmiInstructionExecutionSource {
-    Standard,
-    StandardWithPosition(GbaMachineArm7tdmiStandardExecutionSource),
-    ActiveBlockTail(GbaMachineArm7tdmiActiveBlockTailCursor),
-    TrustedActiveBlockTail(GbaMachineArm7tdmiActiveBlockTailCursor),
-    PreparedStaticBlockEntry(GbaMachineArm7tdmiPreparedStaticBlockEntrySource),
-    RuntimeSafeActiveBlockTail {
-        cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
-        remaining_op_count: u16,
-    },
-}
-
-impl GbaMachineArm7tdmiInstructionExecutionSource {
-    const fn prepared_static_block_entry_source(self) -> Option<GbaMachineArm7tdmiPreparedStaticBlockEntrySource> {
-        match self {
-            Self::PreparedStaticBlockEntry(prepared_static_source) => Some(prepared_static_source),
-            _ => None,
-        }
-    }
-}
-
 const fn prepared_static_runtime_window_lease_stop_kind(quiet_window: GbaMachineLocalQuietWindowProof) -> GbaMachineArm7tdmiPreparedRuntimeWindowLeaseStopKind {
     match quiet_window.stopping_reasons {
         Some(stopping_reasons) if stopping_reasons.contains_eventful_runtime_boundary() => {

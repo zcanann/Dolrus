@@ -1,0 +1,18 @@
+Goal:
+- Continue prepared-path debt cleanup after the cycle-budget split.
+
+Changes:
+- Moved `GbaMachineArm7tdmiInstructionExecutionSource` out of `step.rs` and into `step/instruction_runtime_proof.rs`.
+- Kept the prepared-static source accessor with the type so the source proof module owns the instruction-source shape it builds and reasons about.
+
+Why:
+- `step.rs` should orchestrate machine stepping, not own the source-classification data model.
+- Keeping source proof types near the lookup/proof code makes the prepared path easier to evolve toward executable blocks, spans, and parallelizable chunks.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static`
+- `cargo test --workspace`
+
+Next:
+- Debt is still not sufficiently addressed. The remaining high-leverage areas are the large prepared-static run block in `step.rs`, runtime-window flush handling, and raw execution-address lookup helpers that still leak through some storage/test boundaries.

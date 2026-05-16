@@ -5,6 +5,28 @@ use crate::gba_machine::arm7tdmi_safe_io_store::{
     timer_halfword_store_can_execute_in_active_tail, timer_word_store_can_execute_in_active_tail,
 };
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum GbaMachineArm7tdmiInstructionExecutionSource {
+    Standard,
+    StandardWithPosition(GbaMachineArm7tdmiStandardExecutionSource),
+    ActiveBlockTail(GbaMachineArm7tdmiActiveBlockTailCursor),
+    TrustedActiveBlockTail(GbaMachineArm7tdmiActiveBlockTailCursor),
+    PreparedStaticBlockEntry(GbaMachineArm7tdmiPreparedStaticBlockEntrySource),
+    RuntimeSafeActiveBlockTail {
+        cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+        remaining_op_count: u16,
+    },
+}
+
+impl GbaMachineArm7tdmiInstructionExecutionSource {
+    pub(super) const fn prepared_static_block_entry_source(self) -> Option<GbaMachineArm7tdmiPreparedStaticBlockEntrySource> {
+        match self {
+            Self::PreparedStaticBlockEntry(prepared_static_source) => Some(prepared_static_source),
+            _ => None,
+        }
+    }
+}
+
 pub(super) fn arm7tdmi_instruction_execution_source_for_current_execution(
     machine: &mut GbaMachine
 ) -> Result<GbaMachineArm7tdmiInstructionExecutionSource, DolrusError> {
