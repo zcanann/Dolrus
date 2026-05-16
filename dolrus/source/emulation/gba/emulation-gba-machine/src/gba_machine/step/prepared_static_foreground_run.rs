@@ -1,3 +1,4 @@
+use crate::gba_machine::arm7tdmi_active_block_tail::{GbaMachineArm7tdmiActiveBlockTailRunStep, GbaMachineArm7tdmiRunAudioMmioReplayStep};
 use crate::gba_machine::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
 
 use super::*;
@@ -16,6 +17,13 @@ pub(super) struct GbaMachinePreparedStaticForegroundRunState<'a> {
     pub(super) batched_instruction_runtime_quiet_window: &'a mut GbaMachineLocalQuietWindowProof,
     pub(super) batched_prepared_static_runtime_cycle_count: &'a mut u32,
     pub(super) prepared_static_runtime_quiet_window: &'a mut GbaMachineLocalQuietWindowProof,
+}
+
+struct GbaMachinePreparedStaticForegroundRunFacts<'run> {
+    cycle_count: u32,
+    requires_runtime_flush_after_read: bool,
+    requires_post_instruction_dma_service: bool,
+    audio_mmio_replay_step: Option<&'run GbaMachineArm7tdmiRunAudioMmioReplayStep>,
 }
 
 fn flush_prepared_static_runtime_window_batches(
@@ -66,6 +74,37 @@ fn service_post_instruction_dma_after_prepared_static_run(
     }
 
     Ok(post_instruction_dma_service_summary)
+}
+
+fn record_prepared_static_foreground_run_facts<'run>(
+    arm7tdmi_step_summary: &mut GbaMachineArm7tdmiStepSummary,
+    prepared_static_runtime_window: &mut GbaMachineInstructionRuntimeWindow<'_>,
+    prepared_run_step: &'run GbaMachineArm7tdmiActiveBlockTailRunStep,
+    available_cycles: u32,
+) -> Result<GbaMachinePreparedStaticForegroundRunFacts<'run>, DolrusError> {
+    let run_cycle_count = prepared_run_step.cycle_count();
+    if run_cycle_count == 0 {
+        return Err(DolrusError::new(
+            "gba machine ARM7TDMI timing recorded a zero-cycle prepared static effect block run",
+        ));
+    }
+    arm7tdmi_step_summary.executed_instruction_count = arm7tdmi_step_summary
+        .executed_instruction_count
+        .checked_add(prepared_run_step.executed_instruction_count())
+        .ok_or_else(|| DolrusError::new("gba machine ARM7TDMI instruction count overflowed during prepared static effect block run"))?;
+    if run_cycle_count > available_cycles {
+        return Err(DolrusError::new("gba machine prepared static effect block exceeded its available cycle budget"));
+    }
+    if !prepared_static_runtime_window.can_batch_cycles(run_cycle_count)? {
+        return Err(DolrusError::new("gba machine prepared static effect block exceeded its runtime window budget"));
+    }
+
+    Ok(GbaMachinePreparedStaticForegroundRunFacts {
+        cycle_count: run_cycle_count,
+        requires_runtime_flush_after_read: prepared_run_step.requires_runtime_flush_after_read(),
+        requires_post_instruction_dma_service: prepared_run_step.requires_post_instruction_dma_service(),
+        audio_mmio_replay_step: prepared_run_step.audio_mmio_replay_step(),
+    })
 }
 
 pub(super) fn try_execute_prepared_static_foreground_run(
@@ -122,31 +161,21 @@ pub(super) fn try_execute_prepared_static_foreground_run(
         return Ok(GbaMachinePreparedStaticForegroundRunOutcome::FallThroughToScalar);
     };
 
-    let run_cycle_count = prepared_run_step.cycle_count();
-    if run_cycle_count == 0 {
-        return Err(DolrusError::new(
-            "gba machine ARM7TDMI timing recorded a zero-cycle prepared static effect block run",
-        ));
-    }
-    arm7tdmi_step_summary.executed_instruction_count = arm7tdmi_step_summary
-        .executed_instruction_count
-        .checked_add(prepared_run_step.executed_instruction_count())
-        .ok_or_else(|| DolrusError::new("gba machine ARM7TDMI instruction count overflowed during prepared static effect block run"))?;
-    if run_cycle_count > *state.available_cycles {
-        return Err(DolrusError::new("gba machine prepared static effect block exceeded its available cycle budget"));
-    }
-    if !prepared_static_runtime_window.can_batch_cycles(run_cycle_count)? {
-        return Err(DolrusError::new("gba machine prepared static effect block exceeded its runtime window budget"));
-    }
-
-    let run_requires_runtime_flush_after_read = prepared_run_step.requires_runtime_flush_after_read();
-    let run_requires_post_instruction_dma_service = prepared_run_step.requires_post_instruction_dma_service();
-    let post_instruction_dma_service_summary =
-        service_post_instruction_dma_after_prepared_static_run(machine, arm7tdmi_step_summary, run_requires_post_instruction_dma_service, step_collection)?;
+    let prepared_run_facts = record_prepared_static_foreground_run_facts(
+        arm7tdmi_step_summary,
+        &mut prepared_static_runtime_window,
+        &prepared_run_step,
+        *state.available_cycles,
+    )?;
+    let post_instruction_dma_service_summary = service_post_instruction_dma_after_prepared_static_run(
+        machine,
+        arm7tdmi_step_summary,
+        prepared_run_facts.requires_post_instruction_dma_service,
+        step_collection,
+    )?;
 
     let post_instruction_dma_service_did_work = post_instruction_dma_service_summary.is_some_and(|summary| !summary.matches_idle_summary());
-    let run_audio_mmio_replay_step = prepared_run_step.audio_mmio_replay_step();
-    if run_audio_mmio_replay_step.is_some() || run_requires_runtime_flush_after_read || post_instruction_dma_service_did_work {
+    if prepared_run_facts.audio_mmio_replay_step.is_some() || prepared_run_facts.requires_runtime_flush_after_read || post_instruction_dma_service_did_work {
         flush_prepared_static_runtime_window_batches(
             machine,
             machine_step_outcome,
@@ -155,15 +184,15 @@ pub(super) fn try_execute_prepared_static_foreground_run(
             &mut prepared_static_runtime_window,
             step_collection,
         )?;
-        consume_machine_active_cycles(machine, arm7tdmi_step_summary, run_cycle_count)?;
-        if let Some(run_audio_mmio_replay_step) = run_audio_mmio_replay_step {
+        consume_machine_active_cycles(machine, arm7tdmi_step_summary, prepared_run_facts.cycle_count)?;
+        if let Some(run_audio_mmio_replay_step) = prepared_run_facts.audio_mmio_replay_step {
             service_prepared_run_audio_mmio_replay_runtime_boundaries(
                 machine,
                 machine_step_outcome,
                 arm7tdmi_step_summary,
                 runtime_boundary_accumulator,
                 run_audio_mmio_replay_step,
-                run_cycle_count,
+                prepared_run_facts.cycle_count,
                 post_instruction_dma_service_summary,
                 step_collection,
                 Some(state.prepared_static_runtime_quiet_window),
@@ -174,17 +203,20 @@ pub(super) fn try_execute_prepared_static_foreground_run(
                 machine_step_outcome,
                 arm7tdmi_step_summary,
                 runtime_boundary_accumulator,
-                run_cycle_count,
+                prepared_run_facts.cycle_count,
                 step_collection,
                 GbaMachineArm7tdmiRejectedProofRuntimeFlushSource::BatchedInstructionRuntime,
             )?;
         }
-        *state.available_cycles -= run_cycle_count;
+        *state.available_cycles -= prepared_run_facts.cycle_count;
         return Ok(GbaMachinePreparedStaticForegroundRunOutcome::BreakInstructionLoop);
     }
 
-    prepared_static_runtime_window.record_batched_cycles(run_cycle_count, "gba machine batched prepared static runtime cycle count overflowed")?;
-    *state.available_cycles -= run_cycle_count;
+    prepared_static_runtime_window.record_batched_cycles(
+        prepared_run_facts.cycle_count,
+        "gba machine batched prepared static runtime cycle count overflowed",
+    )?;
+    *state.available_cycles -= prepared_run_facts.cycle_count;
     let mut can_continue_with_prepared_static_runtime_proof = false;
     if prepared_static_runtime_window.has_remaining_cycle_budget(*state.available_cycles) {
         *state.current_instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(machine)?;

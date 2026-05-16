@@ -1,0 +1,19 @@
+Goal:
+- Continue carving the prepared-static foreground runner into named responsibilities.
+
+Changes:
+- Added prepared-static foreground run facts for cycle count, runtime flush requirement, post-run DMA requirement, and audio MMIO replay.
+- Moved run cycle validation, executed-instruction accounting, and runtime-window budget validation into `record_prepared_static_foreground_run_facts`.
+- Updated the runner dispatch to make decisions from the recorded facts instead of directly interrogating the run step in multiple places.
+
+Why:
+- Prepared foreground execution is the dispatch surface that later memcpy/SIMD/chunk backends will need to use.
+- Keeping validation/accounting separate from runtime-boundary decisions reduces the chance that new backends duplicate or bypass required timing checks.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static`
+- `cargo test --workspace`
+
+Next:
+- Debt is still not sufficiently addressed, but this area is approaching a better shape. Remaining high-impact debt is continuation policy in the foreground runner and raw execution-address lookup leaks around prepared source/table boundaries.
