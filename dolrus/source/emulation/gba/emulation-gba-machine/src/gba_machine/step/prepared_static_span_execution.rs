@@ -34,20 +34,10 @@ fn prepared_static_execution_block_span_for_instruction_source(
     }
 }
 
-fn prepared_static_instruction_source_entry_parts(instruction_source: GbaMachineArm7tdmiInstructionExecutionSource) -> Option<(u32, ArmExecutionMode, u32)> {
+fn prepared_static_instruction_source_entry_mode(instruction_source: GbaMachineArm7tdmiInstructionExecutionSource) -> Option<ArmExecutionMode> {
     match instruction_source {
-        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry {
-            instruction_address,
-            execution_mode,
-            static_exit_program_counter,
-            ..
-        }
-        | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry {
-            instruction_address,
-            execution_mode,
-            static_exit_program_counter,
-            ..
-        } => Some((instruction_address, execution_mode, static_exit_program_counter)),
+        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry { execution_mode, .. }
+        | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry { execution_mode, .. } => Some(execution_mode),
         _ => None,
     }
 }
@@ -57,9 +47,7 @@ pub(super) fn prepared_static_execution_block_span_run_contract_for_instruction_
     instruction_source: GbaMachineArm7tdmiInstructionExecutionSource,
     runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
 ) -> Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract> {
-    let Some((entry_instruction_address, execution_mode, entry_static_exit_program_counter)) =
-        prepared_static_instruction_source_entry_parts(instruction_source)
-    else {
+    let Some(execution_mode) = prepared_static_instruction_source_entry_mode(instruction_source) else {
         return None;
     };
     let span = prepared_static_execution_block_span_for_instruction_source(machine, instruction_source);
@@ -68,10 +56,8 @@ pub(super) fn prepared_static_execution_block_span_run_contract_for_instruction_
     }
     Some(GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract::new(
         span,
-        entry_instruction_address,
         execution_mode,
         runtime_window_lease,
-        entry_static_exit_program_counter,
     ))
 }
 
@@ -94,11 +80,14 @@ pub(super) fn execute_prepared_static_execution_block_span_run(
     let mut requires_post_instruction_dma_service = false;
     let mut audio_mmio_replay_step = None;
     for handle_offset in 0..span.count() {
-        let instruction_address = span_run_contract.instruction_address_for_block_offset(block_op_offset)?;
         let span_member = span.member_at_offset(handle_offset);
         if span_member.is_dummy() {
             break;
         }
+        if span_member.block_op_offset() != block_op_offset {
+            break;
+        }
+        let instruction_address = span_member.instruction_address();
         let execution_block_handle = span_member.execution_block_handle();
         let execution_block = machine.execution_block_for_execution_block_handle(execution_block_handle);
         let op_count = span_member.op_count();
@@ -114,15 +103,7 @@ pub(super) fn execute_prepared_static_execution_block_span_run(
         if remaining_cycle_budget == 0 {
             break;
         }
-        let run_contract = span_run_contract.block_run_contract(
-            span_member.backend_kind(),
-            execution_block_handle,
-            execution_block,
-            block_op_offset,
-            op_count,
-            span_member.descriptor_instruction_count(),
-            remaining_cycle_budget,
-        )?;
+        let run_contract = span_run_contract.block_run_contract(span_member, execution_block, remaining_cycle_budget)?;
         let Some(prepared_run_step) = machine.execute_prepared_static_execution_block_entry_run(run_contract)? else {
             if total_executed_instruction_count == 0 {
                 return Ok(None);

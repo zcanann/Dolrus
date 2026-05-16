@@ -739,8 +739,11 @@ impl GbaMachineArm7tdmiExecutionBlock {
 pub(super) struct GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
     execution_block_handle: ArenaHandle,
     backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
+    block_op_offset: u16,
+    instruction_address: u32,
     op_count: u16,
     descriptor_instruction_count: u16,
+    static_exit_program_counter: u32,
 }
 
 impl Default for GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
@@ -748,8 +751,11 @@ impl Default for GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
         Self {
             execution_block_handle: ArenaHandle::dummy(),
             backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly,
+            block_op_offset: 0,
+            instruction_address: 0,
             op_count: 0,
             descriptor_instruction_count: 0,
+            static_exit_program_counter: 0,
         }
     }
 }
@@ -758,20 +764,37 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
     const fn new(
         execution_block_handle: ArenaHandle,
         backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
+        block_op_offset: u16,
+        instruction_address: u32,
         op_count: u16,
         descriptor_instruction_count: u16,
+        static_exit_program_counter: u32,
     ) -> Self {
         Self {
             execution_block_handle,
             backend_kind,
+            block_op_offset,
+            instruction_address,
             op_count,
             descriptor_instruction_count,
+            static_exit_program_counter,
         }
     }
 
     #[cfg(test)]
-    const fn from_test_handle(execution_block_handle: ArenaHandle) -> Self {
-        Self::new(execution_block_handle, GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly, 1, 1)
+    const fn from_test_handle(
+        execution_block_handle: ArenaHandle,
+        handle_offset: u16,
+    ) -> Self {
+        Self::new(
+            execution_block_handle,
+            GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly,
+            handle_offset,
+            0,
+            1,
+            1,
+            0,
+        )
     }
 
     pub(super) const fn is_dummy(self) -> bool {
@@ -786,12 +809,24 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
         self.backend_kind
     }
 
+    pub(super) const fn block_op_offset(self) -> u16 {
+        self.block_op_offset
+    }
+
+    pub(super) const fn instruction_address(self) -> u32 {
+        self.instruction_address
+    }
+
     pub(super) const fn op_count(self) -> u16 {
         self.op_count
     }
 
     pub(super) const fn descriptor_instruction_count(self) -> u16 {
         self.descriptor_instruction_count
+    }
+
+    pub(super) const fn static_exit_program_counter(self) -> u32 {
+        self.static_exit_program_counter
     }
 }
 
@@ -824,7 +859,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpan {
             } else {
                 ArenaHandle::dummy()
             };
-            if !span.push_member(GbaMachineArm7tdmiPreparedExecutionBlockSpanMember::from_test_handle(handle)) {
+            if !span.push_member(GbaMachineArm7tdmiPreparedExecutionBlockSpanMember::from_test_handle(handle, handle_offset)) {
                 break;
             }
             handle_offset = handle_offset.saturating_add(1);
@@ -1574,7 +1609,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         if !self.execution_block_arena.is_valid_handle(first_handle) {
             return GbaMachineArm7tdmiPreparedExecutionBlockSpan::default();
         }
-        let first_member = self.prepared_static_entry_span_member_for_handle(first_handle);
+        let first_member = self.prepared_static_entry_span_member_for_handle(first_handle, instruction_address, execution_mode, 0);
         let first_op_count = first_member.op_count();
         if first_op_count == 0 {
             return GbaMachineArm7tdmiPreparedExecutionBlockSpan::default();
@@ -1605,12 +1640,12 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             if !self.execution_block_arena.is_valid_handle(next_handle) {
                 break;
             }
-            let next_member = self.prepared_static_entry_span_member_for_handle(next_handle);
+            let next_instruction_address = instruction_address.wrapping_add(u32::from(span_op_count) * u32::from(execution_mode.instruction_width_bytes()));
+            let next_member = self.prepared_static_entry_span_member_for_handle(next_handle, next_instruction_address, execution_mode, span_op_count);
             let next_op_count = next_member.op_count();
             if next_op_count == 0 {
                 break;
             }
-            let next_instruction_address = instruction_address.wrapping_add(u32::from(span_op_count) * u32::from(execution_mode.instruction_width_bytes()));
             if !self.prepared_static_entry_has_fallthrough_exit(next_handle, next_instruction_address, execution_mode, next_op_count) {
                 if self.prepared_static_entry_has_dynamic_terminal_exit(next_handle, next_instruction_address, execution_mode, next_op_count) {
                     span.push_member(next_member);
@@ -1633,12 +1668,25 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
     fn prepared_static_entry_span_member_for_handle(
         &self,
         execution_block_handle: ArenaHandle,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        block_op_offset: u16,
     ) -> GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
         let execution_block = self.execution_block(execution_block_handle);
         let op_count = self.prepared_static_entry_op_count_for_execution_block(execution_block);
         let backend_kind = self.prepared_static_entry_backend_kind_for_execution_block(execution_block);
         let descriptor_instruction_count = self.prepared_static_entry_descriptor_instruction_count_for_execution_block(execution_block, op_count);
-        GbaMachineArm7tdmiPreparedExecutionBlockSpanMember::new(execution_block_handle, backend_kind, op_count, descriptor_instruction_count)
+        let static_exit_program_counter =
+            self.prepared_static_entry_static_exit_program_counter_for_execution_block(execution_block, instruction_address, execution_mode, op_count);
+        GbaMachineArm7tdmiPreparedExecutionBlockSpanMember::new(
+            execution_block_handle,
+            backend_kind,
+            block_op_offset,
+            instruction_address,
+            op_count,
+            descriptor_instruction_count,
+            static_exit_program_counter,
+        )
     }
 
     fn prepared_static_entry_op_count_for_handle(
@@ -1699,6 +1747,26 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             self.prepared_register_effect_payload_for_handle(execution_block.prepared_register_payload_handle())
                 .exit_contract()
         }
+    }
+
+    fn prepared_static_entry_static_exit_program_counter_for_execution_block(
+        &self,
+        execution_block: GbaMachineArm7tdmiExecutionBlock,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        op_count: u16,
+    ) -> u32 {
+        let fallback = u32::try_from(static_fallthrough_program_counter_for_prepared_entry(
+            instruction_address,
+            execution_mode,
+            op_count,
+        ))
+        .unwrap_or_else(|_| instruction_address.wrapping_add(u32::from(op_count).saturating_mul(execution_mode.instruction_width_bytes())));
+        let exit_contract = self.prepared_static_entry_exit_contract_for_execution_block(execution_block);
+        if !exit_contract.is_static_fallthrough() {
+            return fallback;
+        }
+        u32::try_from(exit_contract.fallthrough_program_counter()).unwrap_or(fallback)
     }
 
     fn prepared_static_entry_has_fallthrough_exit(
@@ -2643,6 +2711,9 @@ mod tests {
         );
         assert_eq!(span.member_at_offset(0).op_count(), 1);
         assert_eq!(span.member_at_offset(0).descriptor_instruction_count(), 1);
+        assert_eq!(span.member_at_offset(0).block_op_offset(), 0);
+        assert_eq!(span.member_at_offset(0).instruction_address(), 0);
+        assert_eq!(span.member_at_offset(0).static_exit_program_counter(), 0);
     }
 
     #[test]
@@ -2833,6 +2904,9 @@ mod tests {
         );
         assert_eq!(span.member_at_offset(0).op_count(), 1);
         assert_eq!(span.member_at_offset(0).descriptor_instruction_count(), 1);
+        assert_eq!(span.member_at_offset(0).block_op_offset(), 0);
+        assert_eq!(span.member_at_offset(0).instruction_address(), 0x0800_0008);
+        assert_eq!(span.member_at_offset(0).static_exit_program_counter(), 0x0800_000E);
         assert!(!second_handle.is_dummy());
         assert_eq!(skipped_slot_handle, ArenaHandle::dummy());
         assert_eq!(capped_span.count(), 1);
@@ -2954,11 +3028,17 @@ mod tests {
 
         assert_eq!(span.count(), 2);
         assert_eq!(register_member.backend_kind(), GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly);
+        assert_eq!(register_member.block_op_offset(), 0);
+        assert_eq!(register_member.instruction_address(), 0x0800_0008);
         assert_eq!(register_member.op_count(), 1);
         assert_eq!(register_member.descriptor_instruction_count(), 1);
+        assert_eq!(register_member.static_exit_program_counter(), 0x0800_000E);
         assert_eq!(block_memory_member.backend_kind(), GbaMachineArm7tdmiPreparedExecutionBackendKind::BlockMemory);
+        assert_eq!(block_memory_member.block_op_offset(), 1);
+        assert_eq!(block_memory_member.instruction_address(), 0x0800_000A);
         assert_eq!(block_memory_member.op_count(), 2);
         assert_eq!(block_memory_member.descriptor_instruction_count(), 2);
+        assert_eq!(block_memory_member.static_exit_program_counter(), 0x0800_0012);
     }
 
     #[test]
@@ -2992,6 +3072,8 @@ mod tests {
         assert_eq!(span.count(), 1);
         assert_eq!(span.member_at_offset(0).op_count(), 1);
         assert_eq!(span.member_at_offset(0).descriptor_instruction_count(), 2);
+        assert_eq!(span.member_at_offset(0).instruction_address(), 0x0800_0008);
+        assert_eq!(span.member_at_offset(0).static_exit_program_counter(), 0x0800_000E);
     }
 
     #[test]

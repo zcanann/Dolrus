@@ -1,0 +1,30 @@
+Goal:
+- Move prepared static span member address and exit facts into the owned span descriptor.
+
+Changes:
+- Extended `GbaMachineArm7tdmiPreparedExecutionBlockSpanMember` with:
+  - block op offset
+  - instruction address
+  - static exit program counter
+- Built those fields during prepared span construction, next to the existing handle/backend/op-count/descriptor-count facts.
+- Removed entry instruction address and entry static-exit fields from the span run contract.
+- Changed span execution to consume member-owned instruction addresses and static exits instead of recomputing addresses from a carried block offset.
+- Kept a cheap consistency guard that stops a span if the member's stored block offset diverges from executed progress.
+- Added/expanded tests proving synthetic dummy-style members, real register members, real block-memory members, and dynamic terminal members carry the expected entry/exit facts.
+
+Why:
+- The span should be an executable contract, not a bag of handles plus execution-time arithmetic and source metadata.
+- This keeps moving prepared execution toward explicit blocks that can become inlined, memcpy/SIMD, or parallel work units without rediscovering member facts during foreground execution.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine span_member_contracts_trust_only_fallthrough_members_after_the_entry_block`
+- `cargo test -p emulation-gba-machine static_rom_prepared_execution_block_span_members_carry_execution_facts`
+- `cargo test -p emulation-gba-machine static_rom_prepared_execution_block_spans_stop_at_dynamic_exits`
+- `cargo test -p emulation-gba-machine prepared_static_span_run`
+- `cargo test --workspace`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 10 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures`
+  - VisibleProgress, frames=442, prepared_instr_share=45.50%, old_path_instr/frame=6500.58, runtime_quiet_queries/frame=2634.51, exact_runtime_boundaries/frame=1854.97.
+
+Next:
+- Continue collapsing source-selection facts into owned descriptors. The prepared instruction source still carries duplicated entry fields that are now derivable from the selected span/member.
