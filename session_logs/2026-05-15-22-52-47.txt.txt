@@ -1,0 +1,33 @@
+Goal:
+- Move prepared static span execution away from rediscovering member facts through payload lookups on the hot path.
+
+Changes:
+- Added `GbaMachineArm7tdmiPreparedExecutionBlockSpanMember`, a compact span member descriptor carrying:
+  - execution block handle
+  - prepared backend kind
+  - op count
+  - descriptor instruction count
+- Changed prepared spans to store inline member descriptors instead of bare handles.
+- Built span members while constructing the span, where payload/exit-contract inspection already belongs.
+- Simplified prepared static span execution so each member consumes the stored descriptor facts instead of recomputing backend kind, op count, and descriptor instruction count from payload arenas.
+- Kept ZII behavior: the default span member has a dummy handle and zero counts, so it naturally behaves as an end/no-op member.
+- Added tests for:
+  - synthetic span member defaults
+  - real register and block-memory span member facts
+  - dynamic terminal exits carrying a descriptor instruction past `op_count`
+
+Why:
+- Span execution should consume an owned prepared contract, not keep asking side tables what each member is.
+- This is another step toward executable effect blocks that are explicit enough to become memcpy/SIMD/add/parallel/inlined work units without hot-path rediscovery.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine static_rom_prepared_execution_block_span_members_carry_execution_facts`
+- `cargo test -p emulation-gba-machine static_rom_prepared_execution_block_spans_stop_at_dynamic_exits`
+- `cargo test -p emulation-gba-machine prepared_static_span_run`
+- `cargo test --workspace`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 10 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures`
+  - VisibleProgress, frames=357, prepared_instr_share=50.38%, old_path_instr/frame=5615.25, runtime_quiet_queries/frame=2157.29, exact_runtime_boundaries/frame=1856.79.
+
+Next:
+- Continue collapsing prepared span/run contracts so execution consumes prebuilt member descriptors wherever possible, and look for remaining PC/mode or side-table relookups in prepared entry selection and runtime feedback.

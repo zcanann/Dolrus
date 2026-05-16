@@ -4,8 +4,7 @@ use emulation_arm_core::ArmExecutionMode;
 use super::{GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT, GbaMachineArm7tdmiInstructionExecutionSource};
 use crate::gba_machine::GbaMachine;
 use crate::gba_machine::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
-use crate::gba_machine::arm7tdmi_effect_block::{GbaMachineArm7tdmiExecutionBlock, GbaMachineArm7tdmiPreparedExecutionBlockSpan};
-use crate::gba_machine::arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedExecutionBackendKind;
+use crate::gba_machine::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedExecutionBlockSpan;
 use crate::gba_machine::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
 use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract;
 
@@ -32,49 +31,6 @@ fn prepared_static_execution_block_span_for_instruction_source(
             GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT,
         ),
         _ => GbaMachineArm7tdmiPreparedExecutionBlockSpan::default(),
-    }
-}
-
-fn prepared_static_execution_block_backend_kind(execution_block: GbaMachineArm7tdmiExecutionBlock) -> GbaMachineArm7tdmiPreparedExecutionBackendKind {
-    if execution_block.prepared_memory_entry().op_count() != 0 {
-        GbaMachineArm7tdmiPreparedExecutionBackendKind::BlockMemory
-    } else {
-        GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly
-    }
-}
-
-fn prepared_static_execution_block_op_count(
-    machine: &GbaMachine,
-    execution_block: GbaMachineArm7tdmiExecutionBlock,
-) -> u16 {
-    let block_op_count = execution_block.prepared_static_entry_op_count();
-    if block_op_count != 0 {
-        return block_op_count;
-    }
-
-    machine
-        .prepared_register_effect_payload_for_payload_handle(execution_block.prepared_register_payload_handle())
-        .op_count()
-}
-
-fn prepared_static_execution_block_descriptor_instruction_count(
-    machine: &GbaMachine,
-    execution_block: GbaMachineArm7tdmiExecutionBlock,
-    op_count: u16,
-) -> u16 {
-    let exit_contract = if execution_block.prepared_memory_entry().op_count() != 0 {
-        machine
-            .prepared_memory_effect_payload_for_payload_handle(execution_block.prepared_memory_payload_handle())
-            .exit_contract()
-    } else {
-        machine
-            .prepared_register_effect_payload_for_payload_handle(execution_block.prepared_register_payload_handle())
-            .exit_contract()
-    };
-    if exit_contract.has_dynamic_exit() {
-        op_count.saturating_add(1)
-    } else {
-        op_count
     }
 }
 
@@ -139,12 +95,13 @@ pub(super) fn execute_prepared_static_execution_block_span_run(
     let mut audio_mmio_replay_step = None;
     for handle_offset in 0..span.count() {
         let instruction_address = span_run_contract.instruction_address_for_block_offset(block_op_offset)?;
-        let execution_block_handle = span.handle_at_offset(handle_offset);
-        if execution_block_handle.is_dummy() {
+        let span_member = span.member_at_offset(handle_offset);
+        if span_member.is_dummy() {
             break;
         }
+        let execution_block_handle = span_member.execution_block_handle();
         let execution_block = machine.execution_block_for_execution_block_handle(execution_block_handle);
-        let op_count = prepared_static_execution_block_op_count(machine, execution_block);
+        let op_count = span_member.op_count();
         if op_count == 0 {
             break;
         }
@@ -158,12 +115,12 @@ pub(super) fn execute_prepared_static_execution_block_span_run(
             break;
         }
         let run_contract = span_run_contract.block_run_contract(
-            prepared_static_execution_block_backend_kind(execution_block),
+            span_member.backend_kind(),
             execution_block_handle,
             execution_block,
             block_op_offset,
             op_count,
-            prepared_static_execution_block_descriptor_instruction_count(machine, execution_block, op_count),
+            span_member.descriptor_instruction_count(),
             remaining_cycle_budget,
         )?;
         let Some(prepared_run_step) = machine.execute_prepared_static_execution_block_entry_run(run_contract)? else {

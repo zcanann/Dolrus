@@ -8,6 +8,8 @@ use emulation_common_effect_graph_representations::{
     EffectGraphPreparedMemoryEntryContract, EffectGraphPreparedMemoryEntryKind, EffectGraphPreparedRegisterEntryContract, EffectInstructionSet,
 };
 
+use crate::gba_machine::arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedExecutionBackendKind;
+
 pub(super) const GBA_ARM7TDMI_STATIC_EXECUTABLE_REGION_GENERATION: u32 = 0;
 const GBA_ARM7TDMI_STATIC_ROM_BASE_ADDRESS: u32 = 0x0800_0000;
 const GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_BYTE_COUNT: usize = 4096;
@@ -733,11 +735,71 @@ impl GbaMachineArm7tdmiExecutionBlock {
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
+    execution_block_handle: ArenaHandle,
+    backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
+    op_count: u16,
+    descriptor_instruction_count: u16,
+}
+
+impl Default for GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
+    fn default() -> Self {
+        Self {
+            execution_block_handle: ArenaHandle::dummy(),
+            backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly,
+            op_count: 0,
+            descriptor_instruction_count: 0,
+        }
+    }
+}
+
+impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
+    const fn new(
+        execution_block_handle: ArenaHandle,
+        backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
+        op_count: u16,
+        descriptor_instruction_count: u16,
+    ) -> Self {
+        Self {
+            execution_block_handle,
+            backend_kind,
+            op_count,
+            descriptor_instruction_count,
+        }
+    }
+
+    #[cfg(test)]
+    const fn from_test_handle(execution_block_handle: ArenaHandle) -> Self {
+        Self::new(execution_block_handle, GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly, 1, 1)
+    }
+
+    pub(super) const fn is_dummy(self) -> bool {
+        self.execution_block_handle.is_dummy() || self.op_count == 0 || self.descriptor_instruction_count == 0
+    }
+
+    pub(super) const fn execution_block_handle(self) -> ArenaHandle {
+        self.execution_block_handle
+    }
+
+    pub(super) const fn backend_kind(self) -> GbaMachineArm7tdmiPreparedExecutionBackendKind {
+        self.backend_kind
+    }
+
+    pub(super) const fn op_count(self) -> u16 {
+        self.op_count
+    }
+
+    pub(super) const fn descriptor_instruction_count(self) -> u16 {
+        self.descriptor_instruction_count
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedExecutionBlockSpan {
     first_handle: ArenaHandle,
     count: u16,
-    inline_handles: [ArenaHandle; GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_INLINE_HANDLE_COUNT],
+    inline_members: [GbaMachineArm7tdmiPreparedExecutionBlockSpanMember; GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_INLINE_HANDLE_COUNT],
 }
 
 const GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_INLINE_HANDLE_COUNT: usize = 8;
@@ -762,7 +824,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpan {
             } else {
                 ArenaHandle::dummy()
             };
-            if !span.push_handle(handle) {
+            if !span.push_member(GbaMachineArm7tdmiPreparedExecutionBlockSpanMember::from_test_handle(handle)) {
                 break;
             }
             handle_offset = handle_offset.saturating_add(1);
@@ -770,26 +832,30 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpan {
         span
     }
 
-    fn from_first_handle(first_handle: ArenaHandle) -> Self {
+    fn from_first_member(first_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember) -> Self {
         let mut span = Self::default();
-        span.push_handle(first_handle);
+        span.push_member(first_member);
         span
     }
 
-    fn push_handle(
+    fn push_member(
         &mut self,
-        handle: ArenaHandle,
+        member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
     ) -> bool {
+        if member.is_dummy() {
+            return false;
+        }
+        let Some(inline_member) = self.inline_members.get_mut(self.count as usize) else {
+            return false;
+        };
+        let handle = member.execution_block_handle();
         if handle.is_dummy() {
             return false;
         }
-        let Some(inline_handle) = self.inline_handles.get_mut(self.count as usize) else {
-            return false;
-        };
         if self.count == 0 {
             self.first_handle = handle;
         }
-        *inline_handle = handle;
+        *inline_member = member;
         self.count = self.count.saturating_add(1);
         true
     }
@@ -806,18 +872,26 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpan {
         self.first_handle.is_dummy() || self.count == 0
     }
 
+    #[cfg(test)]
     pub(super) fn handle_at_offset(
         self,
         handle_offset: u16,
     ) -> ArenaHandle {
+        self.member_at_offset(handle_offset).execution_block_handle()
+    }
+
+    pub(super) fn member_at_offset(
+        self,
+        handle_offset: u16,
+    ) -> GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
         if self.is_empty() || handle_offset >= self.count {
-            return ArenaHandle::dummy();
+            return GbaMachineArm7tdmiPreparedExecutionBlockSpanMember::default();
         }
 
-        self.inline_handles
+        self.inline_members
             .get(handle_offset as usize)
             .copied()
-            .unwrap_or_else(ArenaHandle::dummy)
+            .unwrap_or_default()
     }
 }
 
@@ -1500,15 +1574,16 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         if !self.execution_block_arena.is_valid_handle(first_handle) {
             return GbaMachineArm7tdmiPreparedExecutionBlockSpan::default();
         }
-        let first_op_count = self.prepared_static_entry_op_count_for_handle(first_handle);
+        let first_member = self.prepared_static_entry_span_member_for_handle(first_handle);
+        let first_op_count = first_member.op_count();
         if first_op_count == 0 {
             return GbaMachineArm7tdmiPreparedExecutionBlockSpan::default();
         }
         if !self.prepared_static_entry_has_fallthrough_exit(first_handle, instruction_address, execution_mode, first_op_count) {
-            return GbaMachineArm7tdmiPreparedExecutionBlockSpan::from_first_handle(first_handle);
+            return GbaMachineArm7tdmiPreparedExecutionBlockSpan::from_first_member(first_member);
         }
 
-        let mut span = GbaMachineArm7tdmiPreparedExecutionBlockSpan::from_first_handle(first_handle);
+        let mut span = GbaMachineArm7tdmiPreparedExecutionBlockSpan::from_first_member(first_member);
         let Some((page_index, slot_index)) = prepared_register_entry_page_slot(instruction_address, execution_mode) else {
             return span;
         };
@@ -1530,19 +1605,20 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             if !self.execution_block_arena.is_valid_handle(next_handle) {
                 break;
             }
-            let next_op_count = self.prepared_static_entry_op_count_for_handle(next_handle);
+            let next_member = self.prepared_static_entry_span_member_for_handle(next_handle);
+            let next_op_count = next_member.op_count();
             if next_op_count == 0 {
                 break;
             }
             let next_instruction_address = instruction_address.wrapping_add(u32::from(span_op_count) * u32::from(execution_mode.instruction_width_bytes()));
             if !self.prepared_static_entry_has_fallthrough_exit(next_handle, next_instruction_address, execution_mode, next_op_count) {
                 if self.prepared_static_entry_has_dynamic_terminal_exit(next_handle, next_instruction_address, execution_mode, next_op_count) {
-                    span.push_handle(next_handle);
+                    span.push_member(next_member);
                 }
                 break;
             }
 
-            if !span.push_handle(next_handle) {
+            if !span.push_member(next_member) {
                 break;
             }
             let Some(next_span_op_count) = span_op_count.checked_add(next_op_count) else {
@@ -1554,11 +1630,28 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         span
     }
 
+    fn prepared_static_entry_span_member_for_handle(
+        &self,
+        execution_block_handle: ArenaHandle,
+    ) -> GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
+        let execution_block = self.execution_block(execution_block_handle);
+        let op_count = self.prepared_static_entry_op_count_for_execution_block(execution_block);
+        let backend_kind = self.prepared_static_entry_backend_kind_for_execution_block(execution_block);
+        let descriptor_instruction_count = self.prepared_static_entry_descriptor_instruction_count_for_execution_block(execution_block, op_count);
+        GbaMachineArm7tdmiPreparedExecutionBlockSpanMember::new(execution_block_handle, backend_kind, op_count, descriptor_instruction_count)
+    }
+
     fn prepared_static_entry_op_count_for_handle(
         &self,
         execution_block_handle: ArenaHandle,
     ) -> u16 {
-        let execution_block = self.execution_block(execution_block_handle);
+        self.prepared_static_entry_op_count_for_execution_block(self.execution_block(execution_block_handle))
+    }
+
+    fn prepared_static_entry_op_count_for_execution_block(
+        &self,
+        execution_block: GbaMachineArm7tdmiExecutionBlock,
+    ) -> u16 {
         let block_op_count = execution_block.prepared_static_entry_op_count();
         if block_op_count != 0 {
             return block_op_count;
@@ -1566,6 +1659,46 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
 
         self.prepared_register_effect_payload_for_handle(execution_block.prepared_register_payload_handle())
             .op_count()
+    }
+
+    fn prepared_static_entry_backend_kind_for_execution_block(
+        &self,
+        execution_block: GbaMachineArm7tdmiExecutionBlock,
+    ) -> GbaMachineArm7tdmiPreparedExecutionBackendKind {
+        if execution_block.has_prepared_memory_entry() {
+            GbaMachineArm7tdmiPreparedExecutionBackendKind::BlockMemory
+        } else {
+            GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly
+        }
+    }
+
+    fn prepared_static_entry_descriptor_instruction_count_for_execution_block(
+        &self,
+        execution_block: GbaMachineArm7tdmiExecutionBlock,
+        op_count: u16,
+    ) -> u16 {
+        if op_count == 0 {
+            return 0;
+        }
+        let exit_contract = self.prepared_static_entry_exit_contract_for_execution_block(execution_block);
+        if exit_contract.has_dynamic_exit() {
+            op_count.saturating_add(1)
+        } else {
+            op_count
+        }
+    }
+
+    fn prepared_static_entry_exit_contract_for_execution_block(
+        &self,
+        execution_block: GbaMachineArm7tdmiExecutionBlock,
+    ) -> EffectGraphPreparedExitContract {
+        if execution_block.has_prepared_memory_entry() {
+            self.prepared_memory_effect_payload_for_handle(execution_block.prepared_memory_payload_handle())
+                .exit_contract()
+        } else {
+            self.prepared_register_effect_payload_for_handle(execution_block.prepared_register_payload_handle())
+                .exit_contract()
+        }
     }
 
     fn prepared_static_entry_has_fallthrough_exit(
@@ -1580,13 +1713,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             return false;
         }
 
-        let exit_contract = if execution_block.has_prepared_memory_entry() {
-            self.prepared_memory_effect_payload_for_handle(execution_block.prepared_memory_payload_handle())
-                .exit_contract()
-        } else {
-            self.prepared_register_effect_payload_for_handle(execution_block.prepared_register_payload_handle())
-                .exit_contract()
-        };
+        let exit_contract = self.prepared_static_entry_exit_contract_for_execution_block(execution_block);
         if exit_contract.is_noop() {
             return true;
         }
@@ -1607,13 +1734,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             return false;
         }
 
-        let exit_contract = if execution_block.has_prepared_memory_entry() {
-            self.prepared_memory_effect_payload_for_handle(execution_block.prepared_memory_payload_handle())
-                .exit_contract()
-        } else {
-            self.prepared_register_effect_payload_for_handle(execution_block.prepared_register_payload_handle())
-                .exit_contract()
-        };
+        let exit_contract = self.prepared_static_entry_exit_contract_for_execution_block(execution_block);
         if !exit_contract.has_dynamic_exit() {
             return false;
         }
@@ -2516,6 +2637,12 @@ mod tests {
         assert_eq!(span.handle_at_offset(0), first_handle);
         assert_eq!(span.handle_at_offset(4), ArenaHandle::new(11, 8));
         assert_eq!(span.handle_at_offset(5), ArenaHandle::dummy());
+        assert_eq!(
+            span.member_at_offset(0).backend_kind(),
+            GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly
+        );
+        assert_eq!(span.member_at_offset(0).op_count(), 1);
+        assert_eq!(span.member_at_offset(0).descriptor_instruction_count(), 1);
     }
 
     #[test]
@@ -2700,6 +2827,12 @@ mod tests {
         assert_eq!(span.handle_at_offset(0), first_handle);
         assert_eq!(span.handle_at_offset(1), second_handle);
         assert_eq!(span.handle_at_offset(2), ArenaHandle::dummy());
+        assert_eq!(
+            span.member_at_offset(0).backend_kind(),
+            GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly
+        );
+        assert_eq!(span.member_at_offset(0).op_count(), 1);
+        assert_eq!(span.member_at_offset(0).descriptor_instruction_count(), 1);
         assert!(!second_handle.is_dummy());
         assert_eq!(skipped_slot_handle, ArenaHandle::dummy());
         assert_eq!(capped_span.count(), 1);
@@ -2803,6 +2936,32 @@ mod tests {
     }
 
     #[test]
+    fn static_rom_prepared_execution_block_span_members_carry_execution_facts() {
+        let mut table = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
+
+        table.record_static_prepared_register_effect_payload(0x0800_0008, ArmExecutionMode::Thumb, test_prepared_register_payload(1));
+        table.record_static_prepared_memory_entry_with_layout(
+            0x0800_000A,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
+            2,
+            EffectGraphMemoryEffectLayout::fill(2, 1, 4, 2, 0),
+        );
+
+        let span = table.static_prepared_execution_block_span(0x0800_0008, ArmExecutionMode::Thumb, 8);
+        let register_member = span.member_at_offset(0);
+        let block_memory_member = span.member_at_offset(1);
+
+        assert_eq!(span.count(), 2);
+        assert_eq!(register_member.backend_kind(), GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly);
+        assert_eq!(register_member.op_count(), 1);
+        assert_eq!(register_member.descriptor_instruction_count(), 1);
+        assert_eq!(block_memory_member.backend_kind(), GbaMachineArm7tdmiPreparedExecutionBackendKind::BlockMemory);
+        assert_eq!(block_memory_member.op_count(), 2);
+        assert_eq!(block_memory_member.descriptor_instruction_count(), 2);
+    }
+
+    #[test]
     fn static_rom_prepared_execution_block_spans_stop_at_dynamic_exits() {
         let mut table = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
         let dynamic_exit = EffectGraphPreparedExitContract::unconditional_branch(0x0800_0008, 0xE001, 0x0800_0020);
@@ -2831,6 +2990,8 @@ mod tests {
 
         assert_eq!(span.first_handle(), table.static_run_handle(0x0800_0008, ArmExecutionMode::Thumb));
         assert_eq!(span.count(), 1);
+        assert_eq!(span.member_at_offset(0).op_count(), 1);
+        assert_eq!(span.member_at_offset(0).descriptor_instruction_count(), 2);
     }
 
     #[test]
