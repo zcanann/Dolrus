@@ -1191,9 +1191,6 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpan {
     }
 }
 
-#[allow(dead_code)]
-pub(super) type GbaMachineArm7tdmiParallelBlockSpan = GbaMachineArm7tdmiPreparedExecutionBlockSpan;
-
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 struct GbaMachineArm7tdmiPreparedPageVectorReserve {
     arm_page_count: usize,
@@ -2960,9 +2957,9 @@ mod tests {
     }
 
     #[test]
-    fn parallel_block_span_is_empty_for_dummy_handle_or_zero_count() {
-        let dummy_span = GbaMachineArm7tdmiParallelBlockSpan::new(ArenaHandle::dummy(), 5);
-        let zero_count_span = GbaMachineArm7tdmiParallelBlockSpan::new(ArenaHandle::new(7, 3), 0);
+    fn prepared_block_span_is_empty_for_dummy_handle_or_zero_count() {
+        let dummy_span = GbaMachineArm7tdmiPreparedExecutionBlockSpan::new(ArenaHandle::dummy(), 5);
+        let zero_count_span = GbaMachineArm7tdmiPreparedExecutionBlockSpan::new(ArenaHandle::new(7, 3), 0);
 
         assert!(dummy_span.is_empty());
         assert_eq!(dummy_span.first_handle(), ArenaHandle::dummy());
@@ -2973,9 +2970,9 @@ mod tests {
     }
 
     #[test]
-    fn parallel_block_span_keeps_static_entry_range_descriptor() {
+    fn prepared_block_span_keeps_static_entry_range_descriptor() {
         let first_handle = ArenaHandle::new(11, 4);
-        let span = GbaMachineArm7tdmiParallelBlockSpan::new(first_handle, 5);
+        let span = GbaMachineArm7tdmiPreparedExecutionBlockSpan::new(first_handle, 5);
 
         assert!(!span.is_empty());
         assert_eq!(span.first_handle(), first_handle);

@@ -1,0 +1,19 @@
+Goal
+- Remove stale parallel-span naming from the prepared execution block span implementation.
+
+Changes
+- Deleted the dead `GbaMachineArm7tdmiParallelBlockSpan` type alias.
+- Renamed the alias-era tests to prepared block span terminology and constructed `GbaMachineArm7tdmiPreparedExecutionBlockSpan` directly.
+
+Why
+- Parallel spans are explicitly not the current execution priority. Keeping a parallel alias over the serial prepared span type made the code read like an older architecture was still alive.
+- This is small cleanup, but it keeps the hot-path vocabulary aligned with the active prepared-execution plan.
+
+Verification
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_block_span`
+- `cargo test --workspace`
+
+Next
+- Keep removing stale foreground/probe vocabulary where it hides the prepared lookup -> lease -> execute path.
+- Continue widening dense prepared block execution toward larger copy/fill chunks.
