@@ -1,0 +1,23 @@
+Goal:
+- Continue moving prepared static test execution helpers away from raw entry address/mode pairs and toward prepared source descriptors.
+
+Changes:
+- Changed the test-only register prepared static entry runner to accept `GbaMachineArm7tdmiPreparedStaticBlockEntrySource`.
+- Updated all register-only prepared static entry run tests to pass a descriptor.
+- Added a small test helper for descriptor construction when a test only has an address/mode fixture and does not care about the execution block handle.
+- Kept the helper ZII-friendly by using `ArenaHandle::dummy()` for those address/mode-only fixtures.
+
+Why:
+- The register-only prepared execution test path now matches the contract direction established by the production prepared static entry APIs.
+- Tests that already discover a prepared source pass it through directly instead of decomposing it back into raw fields.
+- Cases that only need a fixture source still construct an explicit descriptor, so future changes can thread real handles without changing the helper shape again.
+
+Verification:
+- `cargo test -p emulation-gba-machine prepared_register_payload_executes_single_thumb_address_operation`: passed.
+- `cargo test -p emulation-gba-machine prepared_register_payload_executes_thumb_call_setup_prefix_static_fallthrough`: passed.
+- `cargo test -p emulation-gba-machine run_contract_validator`: passed.
+- `cargo test --workspace` from `dolrus/`: passed.
+
+Next:
+- Apply the same descriptor-first migration to the block-memory prepared static entry test helper.
+- There are many more block-memory call sites, so do that as a mechanical but isolated checkpoint and verify with block-memory focused tests before the full workspace.

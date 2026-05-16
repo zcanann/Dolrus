@@ -12,6 +12,8 @@ use super::arm7tdmi_prepared_block_memory_backend::GbaMachineArm7tdmiPreparedBlo
 use super::arm7tdmi_prepared_dense_memory_backend::GbaMachineArm7tdmiPreparedTableInitRunAttempt;
 use super::arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedExecutionBackendKind;
 use super::arm7tdmi_prepared_register_backend::GbaMachineArm7tdmiPreparedRegisterRunAttempt;
+#[cfg(test)]
+use super::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticBlockEntrySource;
 use super::arm7tdmi_prepared_static_entry_contract::{
     GbaMachineArm7tdmiPreparedStaticEntryContract, GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract,
 };
@@ -108,12 +110,13 @@ impl GbaMachine {
     #[cfg(test)]
     pub(super) fn execute_prepared_static_register_only_effect_block_entry_run(
         &mut self,
-        instruction_address: u32,
-        execution_mode: ArmExecutionMode,
+        prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
         max_cycle_count: u32,
         prepared_register_run_op_count: u16,
         static_exit_program_counter: u32,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
+        let instruction_address = prepared_static_source.instruction_address();
+        let execution_mode = prepared_static_source.execution_mode();
         let run_contract = GbaMachineArm7tdmiPreparedStaticEntryContract::new(
             instruction_address,
             execution_mode,
