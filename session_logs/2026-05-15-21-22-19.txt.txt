@@ -1,0 +1,35 @@
+Goal
+- Continue the ARM executable effect block uplift from the current architecture notes, with a bias toward removing stale paths that let fallback/interpreter-shaped work masquerade as prepared execution.
+
+Context read
+- README.md
+- docs/architecture/dependency-rules.md
+- Latest real session logs
+- docs/architecture/plans/gba-performance-next-architecture-wins.md
+
+Changes
+- Removed the stale prepared register-entry page vectors from the GBA ARM7TDMI executable effect block table.
+- Stopped record_static_run from creating prepared register entries for RegisterTape fallback runs.
+- Made prepared register availability payload-owned: the hot lookup path now reads the published prepared register effect payload handle first, relying on the ZII dummy payload for the empty/default no-op case.
+- Kept the PC fallback only for existing prepared payload discovery compatibility, not as a way to treat unprepared register-tape runs as prepared blocks.
+- Updated prepared register op-count behavior so unprepared RegisterTape runs report zero until a prepared payload is published.
+- Added a regression test proving that an unprepared register run at the current PC is ignored by prepared execution source selection.
+- Added a cfg(test) block-store helper to seed unprepared static runs without exposing the production store internals.
+
+Smoke
+- Ran release gba-boot-smoke on Mario & Luigi - Superstar Saga (USA), idle scenario, performance counters.
+- Result: VisibleProgress, frames=368, prepared_instr_share=50.15%, old_path_instr/frame=5608.39, runtime_quiet_queries/frame=2151.08, exact_runtime_boundaries/frame=1861.66.
+
+Verification
+- cargo fmt --all
+- cargo test -p emulation-gba-machine prepared_effect_block_source
+- cargo test -p emulation-gba-machine static_rom_prepared_execution_block_spans
+- cargo test -p emulation-gba-machine rom_block_warmup_candidate_marks_existing_aliased_block_from_candidate_address
+- cargo test -p emulation-gba-machine static_prepared_register_import_page_vector_reserve_sizes_lookup_vectors_without_materializing_pages
+- cargo test -p emulation-gba-machine prepared_register_entry_op_count_ignores_register_tape_until_payload_is_published
+- cargo test --workspace
+
+Next
+- Continue reducing active-tail/direct-safe proof and probe share without letting fallback lanes pollute the prepared model.
+- Keep pushing prepared runtime lookup toward explicit published payload/span handles so future memcpy/SIMD/bulk backends have clean executable block ownership.
+- Look for the next stale table or compatibility shim that keeps runtime quiet queries alive after startup analysis has already done the work.

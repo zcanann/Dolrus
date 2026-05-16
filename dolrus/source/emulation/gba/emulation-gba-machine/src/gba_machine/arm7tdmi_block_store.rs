@@ -2036,6 +2036,17 @@ impl GbaMachineArm7tdmiBlockStore {
         }
     }
 
+    #[cfg(test)]
+    pub(super) fn record_unprepared_static_arm7tdmi_effect_block_run_for_test(
+        &mut self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        run: GbaMachineArm7tdmiExecutableEffectBlockRun,
+    ) {
+        self.executable_effect_blocks
+            .record_static_run(instruction_address, execution_mode, run);
+    }
+
     fn reserve_static_bulk_memory_plan_capacity(
         &mut self,
         additional_plan_count: usize,

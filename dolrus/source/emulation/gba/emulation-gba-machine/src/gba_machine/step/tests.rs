@@ -34,8 +34,8 @@ use super::super::{
     arm7tdmi_bulk_memory_plan_guard::GbaMachineArm7tdmiBulkMemoryPlanGuardResult,
     arm7tdmi_decode_cache::DecodedHandlerKind,
     arm7tdmi_effect_block::{
-        GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport, GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload, GbaMachineArm7tdmiPreparedRegisterEffectOp,
-        GbaMachineArm7tdmiPreparedRegisterEffectPayload,
+        GbaMachineArm7tdmiExecutableEffectBlockRun, GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport, GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload,
+        GbaMachineArm7tdmiPreparedRegisterEffectOp, GbaMachineArm7tdmiPreparedRegisterEffectPayload,
     },
     arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState,
     arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedExecutionBackendKind,
@@ -107,6 +107,40 @@ fn prepared_effect_block_source_is_selected_by_current_pc() {
     assert_eq!(counters.prepared_effect_block_entry_lookup_count(), 1);
     assert_eq!(counters.prepared_effect_block_entry_hit_count(), 1);
     assert_eq!(counters.prepared_effect_block_entry_activation_miss_count(), 0);
+}
+
+#[test]
+fn prepared_effect_block_source_ignores_unprepared_register_run_at_current_pc() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0x1C00u16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    machine
+        .arm7tdmi_block_store
+        .record_unprepared_static_arm7tdmi_effect_block_run_for_test(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(1).unwrap(),
+        );
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap();
+
+    assert!(!matches!(
+        instruction_source,
+        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry { .. }
+    ));
+    assert_eq!(
+        machine.prepared_register_entry_op_count_for_execution_address(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
+        0
+    );
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_entry_lookup_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_hit_count(), 0);
 }
 
 #[test]

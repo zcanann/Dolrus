@@ -1,4 +1,5 @@
 use super::*;
+use crate::gba_machine::arm7tdmi_effect_block::{GbaMachineArm7tdmiExecutionBlock, GbaMachineArm7tdmiPreparedRegisterEffectPayload};
 use crate::gba_machine::arm7tdmi_safe_io_store::{
     audio_byte_store_can_execute_in_active_tail, audio_halfword_store_can_execute_in_active_tail, audio_word_store_can_execute_in_active_tail,
     timer_halfword_store_can_execute_in_active_tail, timer_word_store_can_execute_in_active_tail,
@@ -132,7 +133,8 @@ fn prepared_static_instruction_execution_source_for_address_and_mode(
         });
     }
 
-    let prepared_entry_op_count = machine.prepared_register_entry_op_count_for_execution_address(instruction_address, execution_mode);
+    let prepared_register_payload = prepared_static_register_entry_payload(machine, execution_block, instruction_address, execution_mode);
+    let prepared_entry_op_count = prepared_register_payload.op_count();
     if prepared_entry_op_count != 0 {
         if record_lookup {
             machine
@@ -140,7 +142,7 @@ fn prepared_static_instruction_execution_source_for_address_and_mode(
                 .record_prepared_effect_block_entry_lookup(prepared_entry_op_count);
         }
         let static_exit_program_counter =
-            prepared_static_register_entry_fallthrough_program_counter(machine, instruction_address, execution_mode, prepared_entry_op_count);
+            prepared_static_register_entry_fallthrough_program_counter(prepared_register_payload, instruction_address, execution_mode, prepared_entry_op_count);
         return Some(GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry {
             instruction_address,
             execution_mode,
@@ -157,16 +159,28 @@ fn prepared_static_instruction_execution_source_for_address_and_mode(
     None
 }
 
-fn prepared_static_register_entry_fallthrough_program_counter(
+fn prepared_static_register_entry_payload(
     machine: &GbaMachine,
+    execution_block: GbaMachineArm7tdmiExecutionBlock,
+    instruction_address: u32,
+    execution_mode: ArmExecutionMode,
+) -> GbaMachineArm7tdmiPreparedRegisterEffectPayload {
+    let payload = machine.prepared_register_effect_payload_for_payload_handle(execution_block.prepared_register_payload_handle());
+    if payload.op_count() != 0 {
+        return payload;
+    }
+
+    machine.prepared_register_effect_payload_for_execution_address(instruction_address, execution_mode)
+}
+
+fn prepared_static_register_entry_fallthrough_program_counter(
+    payload: GbaMachineArm7tdmiPreparedRegisterEffectPayload,
     instruction_address: u32,
     execution_mode: ArmExecutionMode,
     op_count: u16,
 ) -> u32 {
     let fallback = static_fallthrough_program_counter_for_prepared_source(instruction_address, execution_mode, op_count);
-    let exit_contract = machine
-        .prepared_register_effect_payload_for_execution_address(instruction_address, execution_mode)
-        .exit_contract();
+    let exit_contract = payload.exit_contract();
     if !exit_contract.is_static_fallthrough() {
         return fallback;
     }
