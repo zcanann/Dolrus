@@ -1,0 +1,19 @@
+Goal:
+- Continue paying down prepared execution tech debt that blocks clean ARM-to-executable-effect-block work.
+
+Changes:
+- Split prepared-static cycle budgeting helpers out of the large GBA machine step module.
+- Added `step/prepared_static_cycle_budget.rs` for prepared-static min-cycle budget, source op-count lookup, and payload/op-count internals.
+- Kept `step.rs` focused on step orchestration by importing the new helper module instead of owning the budget plumbing inline.
+
+Why:
+- The prepared foreground path is growing around executable block/span work, and keeping cycle-budget details inside `step.rs` makes future memcpy/SIMD/chunk raising harder to reason about.
+- This is a small debt checkpoint that preserves behavior while reducing the size and responsibility of the hot step module.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static`
+- `cargo test --workspace`
+
+Next:
+- Debt is not sufficiently addressed yet. Continue reducing prepared-path surface debt, especially remaining `step.rs` runtime-window/foreground dispatch helpers and raw table/test boundaries that leak execution-address lookups where prepared source descriptors should carry intent.

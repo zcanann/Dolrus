@@ -1,5 +1,5 @@
 use common_errors::DolrusError;
-use common_types::{ArenaHandle, ZeroIsNoneU32};
+use common_types::ZeroIsNoneU32;
 use emulation_arm_arm7tdmi::{
     Arm7tdmiArmBlockDataTransferOpcode, Arm7tdmiArmHalfwordSignedDataTransferOffset, Arm7tdmiArmHalfwordSignedDataTransferOpcode,
     Arm7tdmiArmSingleDataTransferOffset, Arm7tdmiArmSingleDataTransferOpcode, Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbBlockDataTransferOpcode,
@@ -21,7 +21,7 @@ use super::arm7tdmi_active_block_tail::{
 };
 use super::arm7tdmi_block_store::GbaMachineArm7tdmiBlockMemoryPlanKind;
 use super::arm7tdmi_decode_cache::{CachedDecodedInstruction, DecodedHandlerKind};
-use super::arm7tdmi_effect_block::{GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_INLINE_MEMBER_COUNT, GbaMachineArm7tdmiPreparedMemoryEffectPayload};
+use super::arm7tdmi_effect_block::GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_INLINE_MEMBER_COUNT;
 use super::arm7tdmi_irq_delivery::{
     arm7tdmi_low_power_state_wake_condition_is_met, consume_arm7tdmi_irq_entry_delay_cycles, service_pending_arm7tdmi_interrupt_request,
     service_pending_arm7tdmi_interrupt_request_if_delay_elapsed, synchronize_arm7tdmi_irq_entry_delay,
@@ -61,6 +61,7 @@ const GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT: u16 = GBA_ARM
 mod active_tail_execution;
 mod instruction_audio_mmio_replay;
 mod instruction_runtime_proof;
+mod prepared_static_cycle_budget;
 mod prepared_static_span_execution;
 mod runtime_hardware;
 mod runtime_service;
@@ -72,6 +73,7 @@ use self::active_tail_execution::{
 };
 use self::instruction_audio_mmio_replay::*;
 use self::instruction_runtime_proof::*;
+use self::prepared_static_cycle_budget::*;
 use self::prepared_static_span_execution::*;
 use self::runtime_hardware::*;
 use self::runtime_service::*;
@@ -425,84 +427,6 @@ impl GbaMachineArm7tdmiInstructionExecutionSource {
             _ => None,
         }
     }
-}
-
-fn prepared_static_min_cycle_budget(
-    machine: &GbaMachine,
-    prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
-) -> u32 {
-    let execution_block_handle = prepared_static_source.execution_block_handle();
-    let runtime_min_cycle_count = machine.prepared_static_runtime_min_cycle_count_for_source(prepared_static_source);
-    let prepared_memory_entry = machine
-        .execution_block_for_execution_block_handle(execution_block_handle)
-        .prepared_memory_entry();
-    let remaining_op_count = prepared_memory_entry.op_count();
-    if remaining_op_count == 0 {
-        u32::from(prepared_static_register_op_count_for_execution_block_handle(machine, execution_block_handle)).max(runtime_min_cycle_count)
-    } else {
-        let memory_entry_kind = prepared_memory_entry.kind();
-        let payload = prepared_static_memory_payload_for_execution_block(machine, execution_block_handle);
-        let layout = payload.memory_effect_layout();
-        let memory_cycle_floor = if payload.kind() == memory_entry_kind && layout.is_known() {
-            if !layout.is_block_effect() && layout.is_read_effect() && layout.is_write_effect() {
-                layout.transfer_count().saturating_mul(8)
-            } else if layout.is_block_effect() || layout.is_read_effect() || layout.is_write_effect() {
-                layout.transfer_count()
-            } else {
-                0
-            }
-        } else {
-            0
-        };
-        let direct_memory_first_op_cycle_floor = machine
-            .prepared_static_direct_memory_first_op_cycle_floor_for_source(prepared_static_source, memory_entry_kind, payload)
-            .unwrap_or(0);
-        u32::from(remaining_op_count)
-            .saturating_add(memory_cycle_floor)
-            .max(direct_memory_first_op_cycle_floor)
-            .max(runtime_min_cycle_count)
-    }
-}
-
-fn prepared_static_entry_op_count_for_source(
-    machine: &GbaMachine,
-    prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
-) -> u16 {
-    let execution_block_handle = prepared_static_source.execution_block_handle();
-    let memory_op_count = prepared_static_memory_op_count_for_execution_block_handle(machine, execution_block_handle);
-    if memory_op_count != 0 {
-        memory_op_count
-    } else {
-        prepared_static_register_op_count_for_execution_block_handle(machine, execution_block_handle)
-    }
-}
-
-fn prepared_static_register_op_count_for_execution_block_handle(
-    machine: &GbaMachine,
-    execution_block_handle: ArenaHandle,
-) -> u16 {
-    let execution_block = machine.execution_block_for_execution_block_handle(execution_block_handle);
-    machine
-        .prepared_register_effect_payload_for_payload_handle(execution_block.prepared_register_payload_handle())
-        .op_count()
-}
-
-fn prepared_static_memory_op_count_for_execution_block_handle(
-    machine: &GbaMachine,
-    execution_block_handle: ArenaHandle,
-) -> u16 {
-    machine
-        .execution_block_for_execution_block_handle(execution_block_handle)
-        .prepared_memory_entry()
-        .op_count()
-}
-
-fn prepared_static_memory_payload_for_execution_block(
-    machine: &GbaMachine,
-    execution_block_handle: ArenaHandle,
-) -> GbaMachineArm7tdmiPreparedMemoryEffectPayload {
-    let execution_block = machine.execution_block_for_execution_block_handle(execution_block_handle);
-    machine.prepared_memory_effect_payload_for_payload_handle(execution_block.prepared_memory_payload_handle())
 }
 
 const fn prepared_static_runtime_window_lease_stop_kind(quiet_window: GbaMachineLocalQuietWindowProof) -> GbaMachineArm7tdmiPreparedRuntimeWindowLeaseStopKind {
