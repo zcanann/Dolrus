@@ -408,15 +408,16 @@ mod tests {
     use super::super::arm7tdmi_effect_block::GbaMachineArm7tdmiExecutionBlock;
     use super::super::arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedExecutionBackendKind;
     use super::super::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
+    use super::super::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticBlockEntrySource;
     use super::*;
 
     fn test_run_contract(descriptor_instruction_count: u16) -> GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
-        GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract::new_with_descriptor_instruction_count(
+        let prepared_static_source = GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new(0x0800_0000, ArmExecutionMode::Thumb, ArenaHandle::dummy());
+
+        GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract::new_with_source_and_descriptor_instruction_count(
             GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly,
-            ArenaHandle::dummy(),
+            prepared_static_source,
             GbaMachineArm7tdmiExecutionBlock::default(),
-            0x0800_0000,
-            ArmExecutionMode::Thumb,
             GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(16),
             2,
             descriptor_instruction_count,

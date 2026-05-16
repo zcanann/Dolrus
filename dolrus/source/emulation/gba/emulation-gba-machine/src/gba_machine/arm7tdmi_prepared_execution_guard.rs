@@ -126,7 +126,8 @@ mod tests {
         GbaMachineArm7tdmiPreparedRuntimeWindowLease, GbaMachineArm7tdmiPreparedRuntimeWindowLeaseStopKind,
     };
     use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::{
-        GbaMachineArm7tdmiPreparedStaticEntryContract, GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract,
+        GbaMachineArm7tdmiPreparedStaticBlockEntrySource, GbaMachineArm7tdmiPreparedStaticEntryContract,
+        GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract,
     };
     use crate::gba_machine::arm7tdmi_standard_execution_source::GbaMachineArm7tdmiStandardExecutionSource;
 
@@ -157,13 +158,13 @@ mod tests {
     #[test]
     fn trusted_span_fallthrough_guard_skips_entry_source_check_but_keeps_generation_and_window() {
         let lease = GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(9);
+        let prepared_static_source =
+            GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new(0x0800_0100, ArmExecutionMode::Thumb, common_types::ArenaHandle::dummy());
         let guard = GbaMachineArm7tdmiPreparedExecutionGuard::from_static_entry_contract(
-            GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract::new_with_descriptor_instruction_count_and_trusted_span_fallthrough_entry_source(
+            GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract::new_with_source_and_descriptor_instruction_count_and_trusted_span_fallthrough_entry_source(
                 crate::gba_machine::arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly,
-                common_types::ArenaHandle::dummy(),
+                prepared_static_source,
                 crate::gba_machine::arm7tdmi_effect_block::GbaMachineArm7tdmiExecutionBlock::default(),
-                0x0800_0100,
-                ArmExecutionMode::Thumb,
                 lease,
                 3,
                 3,

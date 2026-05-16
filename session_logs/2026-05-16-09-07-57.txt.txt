@@ -1,0 +1,24 @@
+Goal:
+- Finish removing the raw prepared static run-contract compatibility constructors left behind after moving prepared entry source into the contract layer.
+
+Changes:
+- Updated prepared effect entry backend tests to construct `GbaMachineArm7tdmiPreparedStaticBlockEntrySource` explicitly and call the descriptor-first run-contract constructor.
+- Updated prepared execution guard tests to use the descriptor-first trusted span fallthrough constructor.
+- Deleted the remaining test-only raw-field constructors:
+  - `new_with_descriptor_instruction_count`.
+  - `new_with_descriptor_instruction_count_and_trusted_span_fallthrough_entry_source`.
+
+Why:
+- Prepared static execution contracts should be built from the prepared source descriptor, not by repeatedly threading raw `{instruction_address, execution_mode, execution_block_handle}` triples through deeper APIs.
+- This keeps the contract surface aligned with ZII handle semantics: the descriptor carries the arena handle, and the zero/dummy handle remains the default no-op path.
+- Removing test-only compatibility shims prevents new tests from reintroducing the stale raw construction style.
+
+Verification:
+- `cargo test -p emulation-gba-machine run_contract_validator`: passed.
+- `cargo test -p emulation-gba-machine static_entry_guard`: passed.
+- `cargo test --workspace` from `dolrus/`: passed.
+- `rg "new_with_descriptor_instruction_count" dolrus\source\emulation\gba\emulation-gba-machine\src -n`: no remaining matches.
+
+Next:
+- Continue replacing direct prepared execution helpers that still accept raw `(instruction_address, execution_mode, ...)` after a `GbaMachineArm7tdmiPreparedStaticBlockEntrySource` is already available.
+- The next likely vein is `step/tests.rs`, especially register-only and block-memory prepared static entry run helpers that can be migrated to descriptor-first call shapes.

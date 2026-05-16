@@ -101,29 +101,6 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
         )
     }
 
-    #[cfg(test)]
-    pub(super) const fn new_with_descriptor_instruction_count(
-        backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
-        execution_block_handle: ArenaHandle,
-        execution_block: GbaMachineArm7tdmiExecutionBlock,
-        instruction_address: u32,
-        execution_mode: ArmExecutionMode,
-        runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
-        op_count: u16,
-        descriptor_instruction_count: u16,
-        static_exit_program_counter: u32,
-    ) -> Self {
-        Self::new_with_source_and_descriptor_instruction_count(
-            backend_kind,
-            GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new(instruction_address, execution_mode, execution_block_handle),
-            execution_block,
-            runtime_window_lease,
-            op_count,
-            descriptor_instruction_count,
-            static_exit_program_counter,
-        )
-    }
-
     pub(super) const fn new_with_source_and_descriptor_instruction_count(
         backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
         prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
@@ -142,29 +119,6 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
             descriptor_instruction_count,
             static_exit_program_counter,
             GbaMachineArm7tdmiPreparedStaticEntrySourceValidation::CurrentExecution,
-        )
-    }
-
-    #[cfg(test)]
-    pub(super) const fn new_with_descriptor_instruction_count_and_trusted_span_fallthrough_entry_source(
-        backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
-        execution_block_handle: ArenaHandle,
-        execution_block: GbaMachineArm7tdmiExecutionBlock,
-        instruction_address: u32,
-        execution_mode: ArmExecutionMode,
-        runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
-        op_count: u16,
-        descriptor_instruction_count: u16,
-        static_exit_program_counter: u32,
-    ) -> Self {
-        Self::new_with_source_and_descriptor_instruction_count_and_trusted_span_fallthrough_entry_source(
-            backend_kind,
-            GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new(instruction_address, execution_mode, execution_block_handle),
-            execution_block,
-            runtime_window_lease,
-            op_count,
-            descriptor_instruction_count,
-            static_exit_program_counter,
         )
     }
 
