@@ -1,0 +1,21 @@
+Goal:
+- Turn uniform dense-memory span detection into an explicit span backend choice.
+
+Changes:
+- Added `DenseMemorySerial` to `GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice`.
+- Updated backend selection to choose `DenseMemorySerial` for uniform dense-memory span descriptors.
+- Kept `DenseMemorySerial` dispatched through the existing serial span executor while the dedicated dense span executor is still absent.
+- Added a contract test that builds a dense prepared span and verifies the dense-memory span backend choice.
+
+Why:
+- Span backend choice is no longer always serial, so the dispatch surface now reflects real descriptor facts.
+- This creates a clear execution slot for future fused memcpy/fill/SIMD span execution without changing behavior before the executor exists.
+
+Verification:
+- cargo fmt
+- cargo test -p emulation-gba-machine dense_memory_span_contracts_choose_dense_memory_serial_backend
+- cargo test -p emulation-gba-machine prepared_static
+- cargo test --workspace
+
+Next:
+- Make `DenseMemorySerial` stop being a naming-only bridge by teaching the span executor to probe a concrete bulk memory plan for the span entry and execute the existing prepared bulk path once the plan/descriptor contract proves the whole dense span is covered.

@@ -161,7 +161,8 @@ pub(super) fn execute_prepared_static_execution_block_span_run(
     }
 
     let span_run_facts = match span_run_contract.backend_choice() {
-        GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice::Serial => {
+        GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice::Serial
+        | GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice::DenseMemorySerial => {
             execute_prepared_static_serial_execution_block_span_run(machine, span_run_contract)?
         }
     };

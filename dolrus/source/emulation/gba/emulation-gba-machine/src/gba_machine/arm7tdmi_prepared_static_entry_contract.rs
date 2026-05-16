@@ -5,8 +5,8 @@ use emulation_arm_core::ArmExecutionMode;
 use super::GbaMachine;
 use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
 use super::arm7tdmi_effect_block::{
-    GbaMachineArm7tdmiExecutionBlock, GbaMachineArm7tdmiPreparedExecutionBlockSpan, GbaMachineArm7tdmiPreparedExecutionBlockSpanBackendMix,
-    GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor, GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
+    GbaMachineArm7tdmiExecutionBlock, GbaMachineArm7tdmiPreparedExecutionBlockSpan, GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor,
+    GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
 };
 use super::arm7tdmi_instruction_addressing::{static_instruction_address_for_op, static_instruction_fetch_timing_plan};
 use super::arm7tdmi_prepared_execution_block::{GbaMachineArm7tdmiPreparedExecutionBlockExitKind, GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition};
@@ -87,6 +87,7 @@ pub(super) struct GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract 
 pub(super) enum GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice {
     #[default]
     Serial,
+    DenseMemorySerial,
 }
 
 impl GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
@@ -288,12 +289,10 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
 
 impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice {
     const fn for_descriptor(span_descriptor: GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor) -> Self {
-        match (span_descriptor.backend_mix(), span_descriptor.is_uniform_dense_memory_candidate()) {
-            (GbaMachineArm7tdmiPreparedExecutionBlockSpanBackendMix::BlockMemory, true)
-            | (GbaMachineArm7tdmiPreparedExecutionBlockSpanBackendMix::Empty, _)
-            | (GbaMachineArm7tdmiPreparedExecutionBlockSpanBackendMix::RegisterOnly, _)
-            | (GbaMachineArm7tdmiPreparedExecutionBlockSpanBackendMix::BlockMemory, false)
-            | (GbaMachineArm7tdmiPreparedExecutionBlockSpanBackendMix::Mixed, _) => Self::Serial,
+        if span_descriptor.is_uniform_dense_memory_candidate() {
+            Self::DenseMemorySerial
+        } else {
+            Self::Serial
         }
     }
 }
@@ -476,9 +475,13 @@ impl GbaMachineArm7tdmiPreparedStaticEntrySourceValidation {
 #[cfg(test)]
 mod tests {
     use common_types::ArenaHandle;
+    use emulation_common_effect_graph_representations::EffectGraphMemoryEffectLayout;
 
     use super::*;
-    use crate::gba_machine::arm7tdmi_effect_block::{GbaMachineArm7tdmiExecutionBlock, GbaMachineArm7tdmiPreparedExecutionBlockSpan};
+    use crate::gba_machine::arm7tdmi_effect_block::{
+        GbaMachineArm7tdmiExecutableEffectBlockTable, GbaMachineArm7tdmiExecutionBlock, GbaMachineArm7tdmiPreparedExecutionBlockSpan,
+        GbaMachineArm7tdmiPreparedMemoryEntryKind,
+    };
     use crate::gba_machine::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
 
     #[test]
@@ -510,6 +513,35 @@ mod tests {
             !fallthrough_member_contract
                 .entry_contract()
                 .requires_current_execution_source_validation()
+        );
+    }
+
+    #[test]
+    fn dense_memory_span_contracts_choose_dense_memory_serial_backend() {
+        let mut table = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
+        table.record_static_prepared_memory_entry_with_layout(
+            0x0800_0008,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory,
+            2,
+            EffectGraphMemoryEffectLayout::copy(0, 1, 2, 4, 2, 0, 16),
+        );
+        table.record_static_prepared_memory_entry_with_layout(
+            0x0800_000C,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory,
+            3,
+            EffectGraphMemoryEffectLayout::copy(0, 1, 2, 4, 3, 8, 24),
+        );
+
+        let first_handle = table.static_run_handle(0x0800_0008, ArmExecutionMode::Thumb);
+        let span = table.static_prepared_execution_block_span_from_handle(0x0800_0008, ArmExecutionMode::Thumb, first_handle, 8);
+        let span_run_contract =
+            GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract::new(span, GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(32));
+
+        assert_eq!(
+            span_run_contract.backend_choice(),
+            GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice::DenseMemorySerial
         );
     }
 }
