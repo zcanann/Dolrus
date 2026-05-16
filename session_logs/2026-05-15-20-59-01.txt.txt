@@ -1,0 +1,41 @@
+Session: 2026-05-15 20:59:01
+
+Goal
+- Continue the executable effect-block uplift toward machine-owned prepared execution blocks/spans, while removing stale active-tail assumptions that could leak into prepared execution.
+
+Context Read
+- Read `README.md`, `docs/architecture/dependency-rules.md`, active plans under `docs/architecture/plans/`, and the two most recent session logs.
+- Re-ran the owner one-GBA release smoke first because the previous log noted a `NoFrameObserved` anomaly.
+
+Baseline / Smoke
+- Clean re-check before edits:
+  - `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 10 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures`
+  - Result: `VisibleProgress`, frames=404, prepared_instr_share=49.09%, old_path_instr/frame=5720.01, runtime_quiet_queries/frame=2305.89.
+- The prior `NoFrameObserved` anomaly did not reproduce.
+
+Changes
+- Tightened `GbaMachineArm7tdmiExecutionBlock::prepared_static_entry_op_count` so prepared static spans treat only actual prepared memory entries as block-owned prepared op counts.
+- Register-only prepared span membership now comes from the prepared register payload handle, not from active-tail `register_tape` run metadata.
+- Updated prepared-span table tests to publish real prepared register payloads instead of using fallback run records as prepared entries.
+- Added a regression test proving prepared static execution block spans ignore unprepared static runs even when those stale fallback handles are present in the same ROM page.
+
+Why This Matters
+- This preserves the architecture boundary: active-tail/direct-safe records are fallback metadata, while prepared spans must be built from published prepared artifacts.
+- It also supports the ZII handle model: stale or dummy payload handles resolve to default no-op data and do not become successes.
+
+Verification
+- `cargo test -p emulation-gba-machine static_rom_prepared_execution_block_spans` passed.
+- `cargo test -p emulation-gba-machine prepared_static_span_run` passed.
+- Post-change release smoke stayed owner-visible:
+  - Result: `VisibleProgress`, frames=436, prepared_instr_share=45.72%, old_path_instr/frame=6499.01, runtime_quiet_queries/frame=2651.72.
+  - The post-change run did not publish refinement, so per-frame perf counters are not a clean apples-to-apples comparison. Treat it as a regression/visibility check for this slice.
+- `cargo test --workspace` passed.
+
+Notes
+- The plan file `docs/architecture/plans/gba-performance-next-architecture-wins.md` already had its smoke duration changed from 6 to 10 seconds before this session; kept it because the runbook says to preserve prior workspace changes when reasonable.
+
+Next Work
+- Continue making foreground dispatch boring:
+  - Reduce active-tail/direct-safe proof/probe share without reusing fallback metadata as prepared-static authority.
+  - Investigate runtime quiet query volume around prepared spans, especially where refinement publication is inconsistent between smokes.
+  - Prefer changes that move old-path instructions, runtime quiet queries, exact-boundary services, or direct-safe fallback work, not counter-only work.

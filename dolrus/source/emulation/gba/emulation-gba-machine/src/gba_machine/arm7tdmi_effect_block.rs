@@ -684,12 +684,7 @@ impl GbaMachineArm7tdmiExecutionBlock {
     }
 
     pub(super) const fn prepared_static_entry_op_count(self) -> u16 {
-        let prepared_memory_op_count = self.prepared_memory_entry.op_count();
-        if prepared_memory_op_count != 0 {
-            return prepared_memory_op_count;
-        }
-
-        self.register_tape_op_count
+        self.prepared_memory_entry.op_count()
     }
 
     const fn has_prepared_memory_entry(self) -> bool {
@@ -2471,6 +2466,16 @@ mod tests {
     use super::*;
     use emulation_common_effect_graph_representations::EffectGraphMemoryEffectKind;
 
+    fn test_prepared_register_payload(op_count: usize) -> GbaMachineArm7tdmiPreparedRegisterEffectPayload {
+        let op = GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbAddressOperation(ThumbAddressOperationEffect::AddToRegister {
+            destination_register_index: 0,
+            base_register_index: 0,
+            immediate_offset: 4,
+        });
+        let ops = vec![op; op_count];
+        GbaMachineArm7tdmiPreparedRegisterEffectPayload::from_ops(&ops)
+    }
+
     #[test]
     fn prepared_direct_memory_payload_accepts_full_mask_width_memory_runs() {
         let payload = GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::new_with_opcode_direct_requirement(
@@ -2669,21 +2674,9 @@ mod tests {
     fn static_rom_run_page_slots_expose_conservative_prepared_execution_block_spans() {
         let mut table = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
 
-        table.record_static_run(
-            0x0800_0008,
-            ArmExecutionMode::Thumb,
-            GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(1).unwrap(),
-        );
-        table.record_static_run(
-            0x0800_000A,
-            ArmExecutionMode::Thumb,
-            GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(1).unwrap(),
-        );
-        table.record_static_run(
-            0x0800_000E,
-            ArmExecutionMode::Thumb,
-            GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(1).unwrap(),
-        );
+        table.record_static_prepared_register_effect_payload(0x0800_0008, ArmExecutionMode::Thumb, test_prepared_register_payload(1));
+        table.record_static_prepared_register_effect_payload(0x0800_000A, ArmExecutionMode::Thumb, test_prepared_register_payload(1));
+        table.record_static_prepared_register_effect_payload(0x0800_000E, ArmExecutionMode::Thumb, test_prepared_register_payload(1));
 
         let first_handle = table.static_run_handle(0x0800_0008, ArmExecutionMode::Thumb);
         let second_handle = table.static_run_handle(0x0800_000A, ArmExecutionMode::Thumb);
@@ -2705,25 +2698,39 @@ mod tests {
     }
 
     #[test]
-    fn static_rom_prepared_execution_block_spans_do_not_require_arena_contiguous_handles() {
+    fn static_rom_prepared_execution_block_spans_ignore_unprepared_static_runs() {
         let mut table = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
 
-        table.record_static_run(
-            0x0800_0008,
-            ArmExecutionMode::Thumb,
-            GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(1).unwrap(),
-        );
-        let first_handle = table.static_run_handle(0x0800_0008, ArmExecutionMode::Thumb);
-        table.record_static_run(
-            0x0800_0020,
-            ArmExecutionMode::Thumb,
-            GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(1).unwrap(),
-        );
+        table.record_static_prepared_register_effect_payload(0x0800_0008, ArmExecutionMode::Thumb, test_prepared_register_payload(1));
         table.record_static_run(
             0x0800_000A,
             ArmExecutionMode::Thumb,
             GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(1).unwrap(),
         );
+        table.record_static_prepared_register_effect_payload(0x0800_000C, ArmExecutionMode::Thumb, test_prepared_register_payload(1));
+
+        let first_handle = table.static_run_handle(0x0800_0008, ArmExecutionMode::Thumb);
+        let stale_run_handle = table.static_run_handle(0x0800_000A, ArmExecutionMode::Thumb);
+        let later_prepared_handle = table.static_run_handle(0x0800_000C, ArmExecutionMode::Thumb);
+        let span = table.static_prepared_execution_block_span(0x0800_0008, ArmExecutionMode::Thumb, 8);
+
+        assert!(!first_handle.is_dummy());
+        assert!(!stale_run_handle.is_dummy());
+        assert!(!later_prepared_handle.is_dummy());
+        assert_eq!(table.prepared_static_entry_op_count_for_handle(stale_run_handle), 0);
+        assert_eq!(span.first_handle(), first_handle);
+        assert_eq!(span.count(), 1);
+        assert_eq!(span.handle_at_offset(1), ArenaHandle::dummy());
+    }
+
+    #[test]
+    fn static_rom_prepared_execution_block_spans_do_not_require_arena_contiguous_handles() {
+        let mut table = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
+
+        table.record_static_prepared_register_effect_payload(0x0800_0008, ArmExecutionMode::Thumb, test_prepared_register_payload(1));
+        let first_handle = table.static_run_handle(0x0800_0008, ArmExecutionMode::Thumb);
+        table.record_static_prepared_register_effect_payload(0x0800_0020, ArmExecutionMode::Thumb, test_prepared_register_payload(1));
+        table.record_static_prepared_register_effect_payload(0x0800_000A, ArmExecutionMode::Thumb, test_prepared_register_payload(1));
         let second_handle = table.static_run_handle(0x0800_000A, ArmExecutionMode::Thumb);
         let unrelated_handle = table.static_run_handle(0x0800_0020, ArmExecutionMode::Thumb);
 
@@ -2740,16 +2747,8 @@ mod tests {
     fn static_rom_prepared_execution_block_spans_do_not_join_overlapping_multi_op_entries() {
         let mut table = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
 
-        table.record_static_run(
-            0x0800_0008,
-            ArmExecutionMode::Thumb,
-            GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(2).unwrap(),
-        );
-        table.record_static_run(
-            0x0800_000A,
-            ArmExecutionMode::Thumb,
-            GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(1).unwrap(),
-        );
+        table.record_static_prepared_register_effect_payload(0x0800_0008, ArmExecutionMode::Thumb, test_prepared_register_payload(2));
+        table.record_static_prepared_register_effect_payload(0x0800_000A, ArmExecutionMode::Thumb, test_prepared_register_payload(1));
 
         let span = table.static_prepared_execution_block_span(0x0800_0008, ArmExecutionMode::Thumb, 8);
 
@@ -2762,16 +2761,8 @@ mod tests {
     fn static_rom_prepared_execution_block_spans_join_non_overlapping_multi_op_fallthrough_entries() {
         let mut table = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
 
-        table.record_static_run(
-            0x0800_0008,
-            ArmExecutionMode::Thumb,
-            GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(2).unwrap(),
-        );
-        table.record_static_run(
-            0x0800_000C,
-            ArmExecutionMode::Thumb,
-            GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(3).unwrap(),
-        );
+        table.record_static_prepared_register_effect_payload(0x0800_0008, ArmExecutionMode::Thumb, test_prepared_register_payload(2));
+        table.record_static_prepared_register_effect_payload(0x0800_000C, ArmExecutionMode::Thumb, test_prepared_register_payload(3));
 
         let span = table.static_prepared_execution_block_span(0x0800_0008, ArmExecutionMode::Thumb, 8);
 
