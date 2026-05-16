@@ -739,6 +739,8 @@ impl GbaMachineArm7tdmiExecutionBlock {
 pub(super) struct GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
     execution_block_handle: ArenaHandle,
     backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
+    memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
+    memory_effect_layout: EffectGraphMemoryEffectLayout,
     block_op_offset: u16,
     instruction_address: u32,
     execution_mode: ArmExecutionMode,
@@ -752,6 +754,8 @@ impl Default for GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
         Self {
             execution_block_handle: ArenaHandle::dummy(),
             backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly,
+            memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind::None,
+            memory_effect_layout: EffectGraphMemoryEffectLayout::none(),
             block_op_offset: 0,
             instruction_address: 0,
             execution_mode: ArmExecutionMode::Arm,
@@ -766,6 +770,8 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
     const fn new(
         execution_block_handle: ArenaHandle,
         backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
+        memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
+        memory_effect_layout: EffectGraphMemoryEffectLayout,
         block_op_offset: u16,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
@@ -776,6 +782,8 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
         Self {
             execution_block_handle,
             backend_kind,
+            memory_entry_kind,
+            memory_effect_layout,
             block_op_offset,
             instruction_address,
             execution_mode,
@@ -793,6 +801,8 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
         Self::new(
             execution_block_handle,
             GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::None,
+            EffectGraphMemoryEffectLayout::none(),
             handle_offset,
             0,
             ArmExecutionMode::Arm,
@@ -849,11 +859,23 @@ pub(super) struct GbaMachineArm7tdmiPreparedExecutionBlockSpan {
 pub(super) const GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_INLINE_MEMBER_COUNT: usize = 8;
 const GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_REGISTER_ONLY_BACKEND_BIT: u8 = 1 << 0;
 const GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_BLOCK_MEMORY_BACKEND_BIT: u8 = 1 << 1;
+const GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_BLOCK_MEMORY_ENTRY_BIT: u8 = 1 << 0;
+const GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_DENSE_MEMORY_ENTRY_BIT: u8 = 1 << 1;
+const GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_DIRECT_MEMORY_ENTRY_BIT: u8 = 1 << 2;
 
 const fn prepared_execution_block_span_backend_kind_bit(backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind) -> u8 {
     match backend_kind {
         GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly => GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_REGISTER_ONLY_BACKEND_BIT,
         GbaMachineArm7tdmiPreparedExecutionBackendKind::BlockMemory => GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_BLOCK_MEMORY_BACKEND_BIT,
+    }
+}
+
+const fn prepared_execution_block_span_memory_entry_kind_bit(kind: GbaMachineArm7tdmiPreparedMemoryEntryKind) -> u8 {
+    match kind {
+        GbaMachineArm7tdmiPreparedMemoryEntryKind::None => 0,
+        GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory => GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_BLOCK_MEMORY_ENTRY_BIT,
+        GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory => GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_DENSE_MEMORY_ENTRY_BIT,
+        GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory => GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_DIRECT_MEMORY_ENTRY_BIT,
     }
 }
 
@@ -875,6 +897,10 @@ pub(super) struct GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor {
     op_count: u16,
     descriptor_instruction_count: u16,
     backend_kind_mask: u8,
+    memory_entry_kind_mask: u8,
+    memory_effect_kind_mask: u8,
+    known_memory_layout_count: u16,
+    memory_transfer_byte_count: u64,
     static_exit_program_counter: u32,
 }
 
@@ -888,6 +914,10 @@ impl Default for GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor {
             op_count: 0,
             descriptor_instruction_count: 0,
             backend_kind_mask: 0,
+            memory_entry_kind_mask: 0,
+            memory_effect_kind_mask: 0,
+            known_memory_layout_count: 0,
+            memory_transfer_byte_count: 0,
             static_exit_program_counter: 0,
         }
     }
@@ -902,6 +932,10 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor {
         op_count: u16,
         descriptor_instruction_count: u16,
         backend_kind_mask: u8,
+        memory_entry_kind_mask: u8,
+        memory_effect_kind_mask: u8,
+        known_memory_layout_count: u16,
+        memory_transfer_byte_count: u64,
         static_exit_program_counter: u32,
     ) -> Self {
         Self {
@@ -912,6 +946,10 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor {
             op_count,
             descriptor_instruction_count,
             backend_kind_mask,
+            memory_entry_kind_mask,
+            memory_effect_kind_mask,
+            known_memory_layout_count,
+            memory_transfer_byte_count,
             static_exit_program_counter,
         }
     }
@@ -946,6 +984,34 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor {
             GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_BLOCK_MEMORY_BACKEND_BIT => GbaMachineArm7tdmiPreparedExecutionBlockSpanBackendMix::BlockMemory,
             _ => GbaMachineArm7tdmiPreparedExecutionBlockSpanBackendMix::Mixed,
         }
+    }
+
+    pub(super) const fn is_uniform_dense_memory_candidate(self) -> bool {
+        match self.backend_mix() {
+            GbaMachineArm7tdmiPreparedExecutionBlockSpanBackendMix::BlockMemory => {
+                self.memory_entry_kind_mask == GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_DENSE_MEMORY_ENTRY_BIT
+                    && self.known_memory_layout_count == self.block_count
+                    && self.memory_transfer_byte_count != 0
+            }
+            GbaMachineArm7tdmiPreparedExecutionBlockSpanBackendMix::Empty
+            | GbaMachineArm7tdmiPreparedExecutionBlockSpanBackendMix::RegisterOnly
+            | GbaMachineArm7tdmiPreparedExecutionBlockSpanBackendMix::Mixed => false,
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) const fn memory_effect_kind_mask(self) -> u8 {
+        self.memory_effect_kind_mask
+    }
+
+    #[cfg(test)]
+    pub(super) const fn known_memory_layout_count(self) -> u16 {
+        self.known_memory_layout_count
+    }
+
+    #[cfg(test)]
+    pub(super) const fn memory_transfer_byte_count(self) -> u64 {
+        self.memory_transfer_byte_count
     }
 
     #[cfg(test)]
@@ -1046,6 +1112,10 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpan {
         let mut op_count = 0_u16;
         let mut descriptor_instruction_count = 0_u16;
         let mut backend_kind_mask = 0_u8;
+        let mut memory_entry_kind_mask = 0_u8;
+        let mut memory_effect_kind_mask = 0_u8;
+        let mut known_memory_layout_count = 0_u16;
+        let mut memory_transfer_byte_count = 0_u64;
         let mut static_exit_program_counter = 0_u32;
         while block_count < self.count {
             let member = self.member_at_offset(block_count);
@@ -1065,6 +1135,14 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpan {
 
             descriptor_instruction_count = descriptor_instruction_count.max(member_descriptor_instruction_end);
             backend_kind_mask |= prepared_execution_block_span_backend_kind_bit(member.backend_kind());
+            if !member.memory_entry_kind.is_noop() {
+                memory_entry_kind_mask |= prepared_execution_block_span_memory_entry_kind_bit(member.memory_entry_kind);
+                memory_effect_kind_mask |= member.memory_effect_layout.memory_effect_mask();
+                if member.memory_effect_layout.is_known() {
+                    known_memory_layout_count = known_memory_layout_count.saturating_add(1);
+                    memory_transfer_byte_count = memory_transfer_byte_count.saturating_add(member.memory_effect_layout.transfer_byte_count());
+                }
+            }
             static_exit_program_counter = member.static_exit_program_counter();
             op_count = next_op_count;
             block_count = block_count.saturating_add(1);
@@ -1082,6 +1160,10 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpan {
             op_count,
             descriptor_instruction_count,
             backend_kind_mask,
+            memory_entry_kind_mask,
+            memory_effect_kind_mask,
+            known_memory_layout_count,
+            memory_transfer_byte_count,
             static_exit_program_counter,
         )
     }
@@ -1854,12 +1936,16 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         let execution_block = self.execution_block(execution_block_handle);
         let op_count = self.prepared_static_entry_op_count_for_execution_block(execution_block);
         let backend_kind = self.prepared_static_entry_backend_kind_for_execution_block(execution_block);
+        let memory_entry_kind = execution_block.prepared_memory_entry().kind();
+        let memory_effect_layout = self.prepared_static_entry_memory_effect_layout_for_execution_block(execution_block, memory_entry_kind);
         let descriptor_instruction_count = self.prepared_static_entry_descriptor_instruction_count_for_execution_block(execution_block, op_count);
         let static_exit_program_counter =
             self.prepared_static_entry_static_exit_program_counter_for_execution_block(execution_block, instruction_address, execution_mode, op_count);
         GbaMachineArm7tdmiPreparedExecutionBlockSpanMember::new(
             execution_block_handle,
             backend_kind,
+            memory_entry_kind,
+            memory_effect_layout,
             block_op_offset,
             instruction_address,
             execution_mode,
@@ -1898,6 +1984,18 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         } else {
             GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly
         }
+    }
+
+    fn prepared_static_entry_memory_effect_layout_for_execution_block(
+        &self,
+        execution_block: GbaMachineArm7tdmiExecutionBlock,
+        memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
+    ) -> EffectGraphMemoryEffectLayout {
+        if memory_entry_kind.is_noop() {
+            return EffectGraphMemoryEffectLayout::none();
+        }
+        self.prepared_memory_effect_payload_for_handle(execution_block.prepared_memory_payload_handle())
+            .memory_effect_layout()
     }
 
     fn prepared_static_entry_descriptor_instruction_count_for_execution_block(
@@ -3246,6 +3344,10 @@ mod tests {
         assert_eq!(descriptor.op_count(), 5);
         assert_eq!(descriptor.descriptor_instruction_count(), 5);
         assert_eq!(descriptor.backend_mix(), GbaMachineArm7tdmiPreparedExecutionBlockSpanBackendMix::Mixed);
+        assert_eq!(descriptor.memory_effect_kind_mask(), EffectGraphMemoryEffectKind::Write.effect_mask());
+        assert_eq!(descriptor.known_memory_layout_count(), 1);
+        assert_eq!(descriptor.memory_transfer_byte_count(), 8);
+        assert!(!descriptor.is_uniform_dense_memory_candidate());
         assert_eq!(
             GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor::default().backend_mix(),
             GbaMachineArm7tdmiPreparedExecutionBlockSpanBackendMix::Empty
@@ -3279,6 +3381,45 @@ mod tests {
         assert_eq!(descriptor.block_count(), 2);
         assert_eq!(descriptor.op_count(), 5);
         assert_eq!(descriptor.backend_mix(), GbaMachineArm7tdmiPreparedExecutionBlockSpanBackendMix::BlockMemory);
+        assert_eq!(descriptor.memory_effect_kind_mask(), EffectGraphMemoryEffectKind::Write.effect_mask());
+        assert_eq!(descriptor.known_memory_layout_count(), 2);
+        assert_eq!(descriptor.memory_transfer_byte_count(), 16);
+        assert!(!descriptor.is_uniform_dense_memory_candidate());
+        assert_eq!(descriptor.static_exit_program_counter(), 0x0800_0016);
+    }
+
+    #[test]
+    fn static_rom_prepared_execution_block_span_descriptor_marks_uniform_dense_memory_candidates() {
+        let mut table = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
+
+        table.record_static_prepared_memory_entry_with_layout(
+            0x0800_0008,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory,
+            2,
+            EffectGraphMemoryEffectLayout::copy(0, 1, 2, 4, 2, 0, 16),
+        );
+        table.record_static_prepared_memory_entry_with_layout(
+            0x0800_000C,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory,
+            3,
+            EffectGraphMemoryEffectLayout::copy(0, 1, 2, 4, 3, 8, 24),
+        );
+
+        let span = table.static_prepared_execution_block_span(0x0800_0008, ArmExecutionMode::Thumb, 8);
+        let descriptor = span.descriptor();
+
+        assert_eq!(descriptor.block_count(), 2);
+        assert_eq!(descriptor.op_count(), 5);
+        assert_eq!(descriptor.backend_mix(), GbaMachineArm7tdmiPreparedExecutionBlockSpanBackendMix::BlockMemory);
+        assert_eq!(
+            descriptor.memory_effect_kind_mask(),
+            EffectGraphMemoryEffectKind::Read.effect_mask() | EffectGraphMemoryEffectKind::Write.effect_mask()
+        );
+        assert_eq!(descriptor.known_memory_layout_count(), 2);
+        assert_eq!(descriptor.memory_transfer_byte_count(), 20);
+        assert!(descriptor.is_uniform_dense_memory_candidate());
         assert_eq!(descriptor.static_exit_program_counter(), 0x0800_0016);
     }
 

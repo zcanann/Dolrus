@@ -1,0 +1,22 @@
+Goal:
+- Carry enough memory-layout facts into prepared span descriptors to identify dense memory backend candidates.
+
+Changes:
+- Added memory-entry kind and memory-effect layout to prepared execution block span members.
+- Added descriptor summaries for memory-entry kind mix, memory effect kind mask, known memory layout count, and total transfer bytes.
+- Added `is_uniform_dense_memory_candidate` on span descriptors.
+- Updated span backend selection to consume the dense-memory candidate bit while still selecting the existing serial backend.
+- Added tests for mixed spans, uniform block-memory spans, and uniform dense-memory spans.
+
+Why:
+- The selector can now distinguish "all memory-backed" from "all dense-memory and layout-known", which is the next useful gate for memcpy/fill/SIMD backend slots.
+- The current foreground behavior is unchanged, but the contract surface is less ceremonial and less dependent on future payload peeking.
+
+Verification:
+- cargo fmt
+- cargo test -p emulation-gba-machine static_rom_prepared_execution_block_span_descriptor
+- cargo test -p emulation-gba-machine prepared_static
+- cargo test --workspace
+
+Next:
+- Connect uniform dense-memory span candidates to published/imported bulk memory plans by descriptor-level handles or plan summaries, then add a non-selected backend enum slot for dense-memory execution before implementing the executor.

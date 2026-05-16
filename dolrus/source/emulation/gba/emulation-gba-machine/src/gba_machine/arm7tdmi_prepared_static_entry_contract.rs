@@ -288,11 +288,12 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
 
 impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice {
     const fn for_descriptor(span_descriptor: GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor) -> Self {
-        match span_descriptor.backend_mix() {
-            GbaMachineArm7tdmiPreparedExecutionBlockSpanBackendMix::Empty
-            | GbaMachineArm7tdmiPreparedExecutionBlockSpanBackendMix::RegisterOnly
-            | GbaMachineArm7tdmiPreparedExecutionBlockSpanBackendMix::BlockMemory
-            | GbaMachineArm7tdmiPreparedExecutionBlockSpanBackendMix::Mixed => Self::Serial,
+        match (span_descriptor.backend_mix(), span_descriptor.is_uniform_dense_memory_candidate()) {
+            (GbaMachineArm7tdmiPreparedExecutionBlockSpanBackendMix::BlockMemory, true)
+            | (GbaMachineArm7tdmiPreparedExecutionBlockSpanBackendMix::Empty, _)
+            | (GbaMachineArm7tdmiPreparedExecutionBlockSpanBackendMix::RegisterOnly, _)
+            | (GbaMachineArm7tdmiPreparedExecutionBlockSpanBackendMix::BlockMemory, false)
+            | (GbaMachineArm7tdmiPreparedExecutionBlockSpanBackendMix::Mixed, _) => Self::Serial,
         }
     }
 }
