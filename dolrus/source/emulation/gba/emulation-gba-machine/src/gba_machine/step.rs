@@ -30,6 +30,7 @@ use super::arm7tdmi_irq_delivery::{
 };
 use super::arm7tdmi_performance_handler_kind::performance_handler_kind;
 use super::arm7tdmi_prepared_runtime_window_lease::{GbaMachineArm7tdmiPreparedRuntimeWindowLease, GbaMachineArm7tdmiPreparedRuntimeWindowLeaseStopKind};
+use super::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticBlockEntrySource;
 use super::arm7tdmi_standard_execution_source::GbaMachineArm7tdmiStandardExecutionSource;
 use super::audio_dma_request::request_audio_dma_refills as request_special_audio_dma_refills;
 use super::audio_mmio_replay::{
@@ -404,49 +405,6 @@ impl GbaMachinePpuDmaBoundarySummary {
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 struct GbaMachineRuntimeBoundaryAccumulator {
     recorded_active_cycle_count: u32,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct GbaMachineArm7tdmiPreparedStaticBlockEntrySource {
-    instruction_address: u32,
-    execution_mode: ArmExecutionMode,
-    execution_block_handle: ArenaHandle,
-}
-
-impl Default for GbaMachineArm7tdmiPreparedStaticBlockEntrySource {
-    fn default() -> Self {
-        Self {
-            instruction_address: 0,
-            execution_mode: ArmExecutionMode::Arm,
-            execution_block_handle: ArenaHandle::dummy(),
-        }
-    }
-}
-
-impl GbaMachineArm7tdmiPreparedStaticBlockEntrySource {
-    const fn new(
-        instruction_address: u32,
-        execution_mode: ArmExecutionMode,
-        execution_block_handle: ArenaHandle,
-    ) -> Self {
-        Self {
-            instruction_address,
-            execution_mode,
-            execution_block_handle,
-        }
-    }
-
-    const fn instruction_address(self) -> u32 {
-        self.instruction_address
-    }
-
-    const fn execution_mode(self) -> ArmExecutionMode {
-        self.execution_mode
-    }
-
-    const fn execution_block_handle(self) -> ArenaHandle {
-        self.execution_block_handle
-    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

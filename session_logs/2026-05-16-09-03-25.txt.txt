@@ -1,0 +1,28 @@
+Goal:
+- Move the prepared static block entry source descriptor out of `step.rs` and into the prepared static entry contract layer.
+
+Changes:
+- Moved `GbaMachineArm7tdmiPreparedStaticBlockEntrySource` into `arm7tdmi_prepared_static_entry_contract.rs`.
+- Added descriptor-first run-contract constructors for prepared static execution blocks.
+- Updated span-member run-contract construction to build from the prepared source descriptor instead of passing raw `{instruction_address, execution_mode, execution_block_handle}` fields through every constructor call.
+- Updated step tests to import the descriptor from the contract layer and use the descriptor-first test constructor.
+- Marked the remaining raw-field compatibility constructors test-only so they do not remain part of the production surface.
+
+Why:
+- The prepared descriptor is now part of the prepared execution contract vocabulary, not a step-local convenience type.
+- This lets deeper prepared execution code consume compact handle-backed descriptors and keeps the foreground path moving away from stale source enum plumbing and raw field reconstruction.
+- This fits the ZII direction: the descriptor carries an arena handle, and a dummy zero handle remains the no-op/default path.
+
+Verification:
+- `cargo test -p emulation-gba-machine run_contract_validator`: passed.
+- `cargo test -p emulation-gba-machine static_entry_guard`: passed.
+- `cargo test -p emulation-gba-machine prepared_static_span_run`: passed, 7 tests.
+- `cargo test -p emulation-gba-machine prepared_effect_block_source_executes_and_advances_pc`: passed.
+- `cargo test --workspace` from `dolrus/`: passed.
+- Release smoke:
+  `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 10 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures`
+- Smoke result: `VisibleProgress`, 348 frames, 109 unique nonblank frames, prepared instruction share 50.92%, prepared payload 61565.80 B/s, prepared static span average 7.28 instructions/span.
+
+Next:
+- Continue replacing raw prepared static run entry fields with descriptor-first constructors where tests still use raw compatibility APIs.
+- Look for direct-safe/register execution helpers that take `(instruction_address, execution_mode, ...)` after a prepared source is already known, and introduce descriptor-forwarding helpers there.

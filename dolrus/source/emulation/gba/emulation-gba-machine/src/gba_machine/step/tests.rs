@@ -40,15 +40,14 @@ use super::super::{
     arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState,
     arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedExecutionBackendKind,
     arm7tdmi_prepared_runtime_window_lease::{GbaMachineArm7tdmiPreparedRuntimeWindowLease, GbaMachineArm7tdmiPreparedRuntimeWindowLeaseStopKind},
-    arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract,
+    arm7tdmi_prepared_static_entry_contract::{GbaMachineArm7tdmiPreparedStaticBlockEntrySource, GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract},
     dma_service::GbaMachineDmaServiceSummary,
 };
 use super::{
-    GbaMachineArm7tdmiInstructionExecutionSource, GbaMachineArm7tdmiPreparedStaticBlockEntrySource, GbaMachineInstructionRuntimeWindow,
-    GbaMachineLocalQuietWindowProof, GbaMachineRuntimeBoundary, GbaMachineRuntimeBoundaryAccumulator, GbaMachineRuntimeBoundaryReason,
-    GbaMachineRuntimeBoundaryReasonSet, GbaMachineRuntimeDeadlineSource, arm7tdmi_instruction_execution_source_for_current_execution,
-    consume_cycles_until_irq_entry_deadline_if_due, consume_machine_active_cycles, exact_eventless_runtime_boundary_is_due,
-    instruction_audio_mmio_replay_is_allowed, instruction_source_can_carry_runtime_quiet_window,
+    GbaMachineArm7tdmiInstructionExecutionSource, GbaMachineInstructionRuntimeWindow, GbaMachineLocalQuietWindowProof, GbaMachineRuntimeBoundary,
+    GbaMachineRuntimeBoundaryAccumulator, GbaMachineRuntimeBoundaryReason, GbaMachineRuntimeBoundaryReasonSet, GbaMachineRuntimeDeadlineSource,
+    arm7tdmi_instruction_execution_source_for_current_execution, consume_cycles_until_irq_entry_deadline_if_due, consume_machine_active_cycles,
+    exact_eventless_runtime_boundary_is_due, instruction_audio_mmio_replay_is_allowed, instruction_source_can_carry_runtime_quiet_window,
     instruction_source_can_carry_runtime_quiet_window_with_direct_safe_store, instruction_source_can_carry_runtime_quiet_window_with_safe_io_store,
     instruction_source_is_dma_quiet, instruction_source_is_runtime_prebatchable, low_power_wake_cycles_until_next_runtime_boundary,
     machine_local_runtime_quiet_window, next_eventless_runtime_boundary, next_scheduler_runtime_boundary, overrun_runtime_quiet_window_without_audio_replay,
@@ -267,7 +266,7 @@ fn prepared_static_min_cycle_budget_uses_runtime_feedback_floor() {
         3,
     )]);
     let execution_block_handle = machine.execution_block_handle_for_execution_address(ENTRY_ADDRESS, ArmExecutionMode::Thumb);
-    let prepared_static_source = super::GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new(ENTRY_ADDRESS, ArmExecutionMode::Thumb, execution_block_handle);
+    let prepared_static_source = GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new(ENTRY_ADDRESS, ArmExecutionMode::Thumb, execution_block_handle);
 
     assert_eq!(super::prepared_static_min_cycle_budget(&machine, prepared_static_source), 3);
 
@@ -463,10 +462,8 @@ fn prepared_effect_block_source_executes_and_advances_pc() {
     let execution_block = machine.execution_block_for_execution_block_handle(execution_block_handle);
     let run_contract = GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract::new(
         GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly,
-        execution_block_handle,
+        prepared_static_source,
         execution_block,
-        prepared_static_source.instruction_address(),
-        prepared_static_source.execution_mode(),
         GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(64),
         remaining_op_count,
         ENTRY_ADDRESS + 8,
@@ -652,7 +649,7 @@ fn prepared_register_payload_declines_without_mutating_when_cycle_budget_is_too_
             [GbaMachineArm7tdmiPreparedEffectBlockEntryClass::RegisterPayload.index()],
         1
     );
-    let prepared_static_source = super::GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new(ENTRY_ADDRESS, ArmExecutionMode::Thumb, ArenaHandle::dummy());
+    let prepared_static_source = GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new(ENTRY_ADDRESS, ArmExecutionMode::Thumb, ArenaHandle::dummy());
     assert!(super::prepared_static_min_cycle_budget(&machine, prepared_static_source) > 1);
 }
 
@@ -1275,10 +1272,8 @@ fn prepared_block_memory_entry_source_executes_and_advances_pc() {
     let execution_block = machine.execution_block_for_execution_block_handle(execution_block_handle);
     let run_contract = GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract::new(
         GbaMachineArm7tdmiPreparedExecutionBackendKind::BlockMemory,
-        execution_block_handle,
+        prepared_static_source,
         execution_block,
-        prepared_static_source.instruction_address(),
-        prepared_static_source.execution_mode(),
         GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(64),
         remaining_op_count,
         ENTRY_ADDRESS + 6,

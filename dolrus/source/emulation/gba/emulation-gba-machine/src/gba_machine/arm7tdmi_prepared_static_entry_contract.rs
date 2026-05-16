@@ -15,6 +15,49 @@ use super::arm7tdmi_standard_execution_source::GbaMachineArm7tdmiStandardExecuti
 use super::arm7tdmi_timing::GbaMachineArm7tdmiInstructionFetchTimingPlan;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct GbaMachineArm7tdmiPreparedStaticBlockEntrySource {
+    instruction_address: u32,
+    execution_mode: ArmExecutionMode,
+    execution_block_handle: ArenaHandle,
+}
+
+impl Default for GbaMachineArm7tdmiPreparedStaticBlockEntrySource {
+    fn default() -> Self {
+        Self {
+            instruction_address: 0,
+            execution_mode: ArmExecutionMode::Arm,
+            execution_block_handle: ArenaHandle::dummy(),
+        }
+    }
+}
+
+impl GbaMachineArm7tdmiPreparedStaticBlockEntrySource {
+    pub(super) const fn new(
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        execution_block_handle: ArenaHandle,
+    ) -> Self {
+        Self {
+            instruction_address,
+            execution_mode,
+            execution_block_handle,
+        }
+    }
+
+    pub(super) const fn instruction_address(self) -> u32 {
+        self.instruction_address
+    }
+
+    pub(super) const fn execution_mode(self) -> ArmExecutionMode {
+        self.execution_mode
+    }
+
+    pub(super) const fn execution_block_handle(self) -> ArenaHandle {
+        self.execution_block_handle
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedStaticEntryContract {
     source: GbaMachineArm7tdmiStandardExecutionSource,
     max_cycle_count: u32,
@@ -41,20 +84,16 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
     #[cfg(test)]
     pub(super) const fn new(
         backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
-        execution_block_handle: ArenaHandle,
+        prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
         execution_block: GbaMachineArm7tdmiExecutionBlock,
-        instruction_address: u32,
-        execution_mode: ArmExecutionMode,
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
         op_count: u16,
         static_exit_program_counter: u32,
     ) -> Self {
-        Self::new_with_descriptor_instruction_count(
+        Self::new_with_source_and_descriptor_instruction_count(
             backend_kind,
-            execution_block_handle,
+            prepared_static_source,
             execution_block,
-            instruction_address,
-            execution_mode,
             runtime_window_lease,
             op_count,
             op_count,
@@ -62,6 +101,7 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
         )
     }
 
+    #[cfg(test)]
     pub(super) const fn new_with_descriptor_instruction_count(
         backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
         execution_block_handle: ArenaHandle,
@@ -73,12 +113,30 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
         descriptor_instruction_count: u16,
         static_exit_program_counter: u32,
     ) -> Self {
-        Self::new_with_descriptor_instruction_count_and_entry_source_validation(
+        Self::new_with_source_and_descriptor_instruction_count(
             backend_kind,
-            execution_block_handle,
+            GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new(instruction_address, execution_mode, execution_block_handle),
             execution_block,
-            instruction_address,
-            execution_mode,
+            runtime_window_lease,
+            op_count,
+            descriptor_instruction_count,
+            static_exit_program_counter,
+        )
+    }
+
+    pub(super) const fn new_with_source_and_descriptor_instruction_count(
+        backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
+        prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
+        execution_block: GbaMachineArm7tdmiExecutionBlock,
+        runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
+        op_count: u16,
+        descriptor_instruction_count: u16,
+        static_exit_program_counter: u32,
+    ) -> Self {
+        Self::new_with_source_and_descriptor_instruction_count_and_entry_source_validation(
+            backend_kind,
+            prepared_static_source,
+            execution_block,
             runtime_window_lease,
             op_count,
             descriptor_instruction_count,
@@ -87,6 +145,7 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
         )
     }
 
+    #[cfg(test)]
     pub(super) const fn new_with_descriptor_instruction_count_and_trusted_span_fallthrough_entry_source(
         backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
         execution_block_handle: ArenaHandle,
@@ -98,12 +157,30 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
         descriptor_instruction_count: u16,
         static_exit_program_counter: u32,
     ) -> Self {
-        Self::new_with_descriptor_instruction_count_and_entry_source_validation(
+        Self::new_with_source_and_descriptor_instruction_count_and_trusted_span_fallthrough_entry_source(
             backend_kind,
-            execution_block_handle,
+            GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new(instruction_address, execution_mode, execution_block_handle),
             execution_block,
-            instruction_address,
-            execution_mode,
+            runtime_window_lease,
+            op_count,
+            descriptor_instruction_count,
+            static_exit_program_counter,
+        )
+    }
+
+    pub(super) const fn new_with_source_and_descriptor_instruction_count_and_trusted_span_fallthrough_entry_source(
+        backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
+        prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
+        execution_block: GbaMachineArm7tdmiExecutionBlock,
+        runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
+        op_count: u16,
+        descriptor_instruction_count: u16,
+        static_exit_program_counter: u32,
+    ) -> Self {
+        Self::new_with_source_and_descriptor_instruction_count_and_entry_source_validation(
+            backend_kind,
+            prepared_static_source,
+            execution_block,
             runtime_window_lease,
             op_count,
             descriptor_instruction_count,
@@ -112,12 +189,10 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
         )
     }
 
-    const fn new_with_descriptor_instruction_count_and_entry_source_validation(
+    const fn new_with_source_and_descriptor_instruction_count_and_entry_source_validation(
         backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
-        execution_block_handle: ArenaHandle,
+        prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
         execution_block: GbaMachineArm7tdmiExecutionBlock,
-        instruction_address: u32,
-        execution_mode: ArmExecutionMode,
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
         op_count: u16,
         descriptor_instruction_count: u16,
@@ -130,15 +205,15 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
             GbaMachineArm7tdmiPreparedExecutionBlockExitKind::StaticFallthrough
         };
         let entry_contract = GbaMachineArm7tdmiPreparedStaticEntryContract::new(
-            instruction_address,
-            execution_mode,
+            prepared_static_source.instruction_address(),
+            prepared_static_source.execution_mode(),
             runtime_window_lease.cycle_budget(),
             op_count,
             static_exit_program_counter,
         )
         .with_entry_source_validation(entry_source_validation);
         Self {
-            execution_block_handle,
+            execution_block_handle: prepared_static_source.execution_block_handle(),
             execution_block,
             execution_image_entry: entry_contract.prepared_execution_image_entry_with_descriptor_instruction_count(
                 backend_kind,
@@ -201,14 +276,17 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
         let runtime_window_lease = self
             .runtime_window_lease
             .with_cycle_budget(remaining_cycle_budget);
+        let prepared_static_source = GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new(
+            span_member.instruction_address(),
+            span_member.execution_mode(),
+            span_member.execution_block_handle(),
+        );
         if span_member.block_op_offset() == 0 {
             return Ok(
-                GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract::new_with_descriptor_instruction_count(
+                GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract::new_with_source_and_descriptor_instruction_count(
                     span_member.backend_kind(),
-                    span_member.execution_block_handle(),
+                    prepared_static_source,
                     execution_block,
-                    span_member.instruction_address(),
-                    span_member.execution_mode(),
                     runtime_window_lease,
                     span_member.op_count(),
                     span_member.descriptor_instruction_count(),
@@ -218,12 +296,10 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
         }
 
         Ok(
-            GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract::new_with_descriptor_instruction_count_and_trusted_span_fallthrough_entry_source(
+            GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract::new_with_source_and_descriptor_instruction_count_and_trusted_span_fallthrough_entry_source(
                 span_member.backend_kind(),
-                span_member.execution_block_handle(),
+                prepared_static_source,
                 execution_block,
-                span_member.instruction_address(),
-                span_member.execution_mode(),
                 runtime_window_lease,
                 span_member.op_count(),
                 span_member.descriptor_instruction_count(),
