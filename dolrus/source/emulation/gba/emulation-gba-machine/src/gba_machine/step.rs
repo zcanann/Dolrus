@@ -422,7 +422,6 @@ enum GbaMachineArm7tdmiInstructionExecutionSource {
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
         execution_block_handle: ArenaHandle,
-        memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
         runtime_min_cycle_count: u32,
     },
     RuntimeSafeActiveBlockTail {
@@ -445,11 +444,14 @@ fn prepared_static_min_cycle_budget(
             instruction_address,
             execution_mode,
             execution_block_handle,
-            memory_entry_kind,
             runtime_min_cycle_count,
             ..
         } => {
-            let remaining_op_count = prepared_static_memory_op_count_for_execution_block_handle(machine, execution_block_handle);
+            let prepared_memory_entry = machine
+                .execution_block_for_execution_block_handle(execution_block_handle)
+                .prepared_memory_entry();
+            let remaining_op_count = prepared_memory_entry.op_count();
+            let memory_entry_kind = prepared_memory_entry.kind();
             let payload = prepared_static_memory_payload_for_execution_block(machine, execution_block_handle);
             let layout = payload.memory_effect_layout();
             let memory_cycle_floor = if payload.kind() == memory_entry_kind && layout.is_known() {

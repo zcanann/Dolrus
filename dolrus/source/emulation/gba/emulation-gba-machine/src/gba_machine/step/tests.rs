@@ -170,7 +170,6 @@ fn prepared_effect_block_source_prefers_memory_entry_over_register_entry_at_same
         instruction_address,
         execution_mode,
         execution_block_handle,
-        memory_entry_kind,
         runtime_min_cycle_count,
     } = instruction_source
     else {
@@ -179,7 +178,13 @@ fn prepared_effect_block_source_prefers_memory_entry_over_register_entry_at_same
     assert_eq!(instruction_address, ENTRY_ADDRESS);
     assert_eq!(execution_mode, ArmExecutionMode::Thumb);
     assert!(!execution_block_handle.is_dummy());
-    assert_eq!(memory_entry_kind, GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory);
+    assert_eq!(
+        machine
+            .execution_block_for_execution_block_handle(execution_block_handle)
+            .prepared_memory_entry()
+            .kind(),
+        GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory
+    );
     assert_eq!(super::prepared_static_entry_op_count_for_instruction_source(&machine, instruction_source), 2);
     assert_eq!(runtime_min_cycle_count, 0);
 }
@@ -1288,7 +1293,6 @@ fn prepared_block_memory_entry_source_executes_and_advances_pc() {
         instruction_address,
         execution_mode,
         execution_block_handle,
-        memory_entry_kind: _,
         runtime_min_cycle_count,
     } = instruction_source
     else {

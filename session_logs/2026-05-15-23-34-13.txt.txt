@@ -1,0 +1,26 @@
+Goal:
+- Continue moving ARM execution toward prepared executable effect blocks by deleting copied prepared-entry facts from the hot instruction source.
+
+Changes:
+- Removed `memory_entry_kind` from `GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry`.
+- Updated prepared-source selection so the source only carries address, mode, execution-block handle, and runtime cycle floor.
+- Updated prepared static min-cycle budgeting to derive the memory entry kind from the prepared execution block handle at the point where the kind is needed.
+- Kept memory-vs-register source priority behavior intact while moving ownership of memory-entry classification back to the prepared block.
+- Updated tests to assert the memory-entry kind through the prepared block instead of the transient execution source.
+
+Why:
+- The instruction source should identify the selected prepared entry, not cache facts owned by the prepared execution image.
+- This keeps prepared execution moving toward handle-based, ZII-friendly contracts where hot-path state is compact and duplicated metadata is reduced.
+- This is another small step toward collapsing the remaining register-vs-memory prepared source variants into one selected prepared-entry descriptor.
+
+Verification:
+- `cargo test -p emulation-gba-machine prepared_effect_block_source_prefers_memory_entry_over_register_entry_at_same_pc`
+- `cargo test -p emulation-gba-machine prepared_static_min_cycle_budget_uses_source_runtime_floor`
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_source_executes_and_advances_pc`
+- `cargo test --workspace`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 10 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures`
+  - Result: `VisibleProgress`, 436 frames, 153 unique nonblank frames, prepared instruction share 45.88%, prepared payload 82320.40 B/s.
+
+Next:
+- Collapse `PreparedStaticRegisterBlockEntry` and `PreparedStaticBlockMemoryEntry` toward a single prepared static entry source, deriving backend class/op counts from the execution block handle.
+- Keep shrinking active-tail/direct-safe fallback metadata only after prepared-entry ownership is clear.

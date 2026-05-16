@@ -117,7 +117,6 @@ fn prepared_static_instruction_execution_source_for_address_and_mode(
             instruction_address,
             execution_mode,
             execution_block_handle,
-            memory_entry_kind: prepared_memory_entry.kind(),
             runtime_min_cycle_count,
         });
     }
