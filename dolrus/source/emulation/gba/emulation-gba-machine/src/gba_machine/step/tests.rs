@@ -44,10 +44,11 @@ use super::super::{
     dma_service::GbaMachineDmaServiceSummary,
 };
 use super::{
-    GbaMachineArm7tdmiInstructionExecutionSource, GbaMachineInstructionRuntimeWindow, GbaMachineLocalQuietWindowProof, GbaMachineRuntimeBoundary,
-    GbaMachineRuntimeBoundaryAccumulator, GbaMachineRuntimeBoundaryReason, GbaMachineRuntimeBoundaryReasonSet, GbaMachineRuntimeDeadlineSource,
-    arm7tdmi_instruction_execution_source_for_current_execution, consume_cycles_until_irq_entry_deadline_if_due, consume_machine_active_cycles,
-    exact_eventless_runtime_boundary_is_due, instruction_audio_mmio_replay_is_allowed, instruction_source_can_carry_runtime_quiet_window,
+    GbaMachineArm7tdmiInstructionExecutionSource, GbaMachineArm7tdmiPreparedStaticBlockEntrySource, GbaMachineInstructionRuntimeWindow,
+    GbaMachineLocalQuietWindowProof, GbaMachineRuntimeBoundary, GbaMachineRuntimeBoundaryAccumulator, GbaMachineRuntimeBoundaryReason,
+    GbaMachineRuntimeBoundaryReasonSet, GbaMachineRuntimeDeadlineSource, arm7tdmi_instruction_execution_source_for_current_execution,
+    consume_cycles_until_irq_entry_deadline_if_due, consume_machine_active_cycles, exact_eventless_runtime_boundary_is_due,
+    instruction_audio_mmio_replay_is_allowed, instruction_source_can_carry_runtime_quiet_window,
     instruction_source_can_carry_runtime_quiet_window_with_direct_safe_store, instruction_source_can_carry_runtime_quiet_window_with_safe_io_store,
     instruction_source_is_dma_quiet, instruction_source_is_runtime_prebatchable, low_power_wake_cycles_until_next_runtime_boundary,
     machine_local_runtime_quiet_window, next_eventless_runtime_boundary, next_scheduler_runtime_boundary, overrun_runtime_quiet_window_without_audio_replay,
@@ -63,6 +64,13 @@ use crate::{
 const AUDIO_CONTROL_HALFWORD_STORE_OPCODE: u32 = 0xE1C0_10B0;
 const GBA_IO_START_ADDRESS: u32 = 0x0400_0000;
 const GBA_RTC_SECOND_CYCLE_COUNT: u32 = 16_777_216;
+
+fn prepared_static_block_entry_source_for_current_execution(machine: &mut GbaMachine) -> GbaMachineArm7tdmiPreparedStaticBlockEntrySource {
+    arm7tdmi_instruction_execution_source_for_current_execution(machine)
+        .expect("expected instruction source")
+        .prepared_static_block_entry_source()
+        .expect("expected prepared static block entry source")
+}
 
 #[test]
 fn prepared_effect_block_source_is_selected_by_current_pc() {
@@ -6024,10 +6032,10 @@ fn prepared_static_span_run_stops_after_prefix_member_without_trusting_next_entr
     }
 
     let mut full_budget_machine = build_machine();
-    let full_instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(&mut full_budget_machine).unwrap();
-    let full_span_run_contract = super::prepared_static_execution_block_span_run_contract_for_instruction_source(
+    let full_prepared_static_source = prepared_static_block_entry_source_for_current_execution(&mut full_budget_machine);
+    let full_span_run_contract = super::prepared_static_execution_block_span_run_contract_for_source(
         &full_budget_machine,
-        full_instruction_source,
+        full_prepared_static_source,
         GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(64),
     )
     .expect("expected full-budget prepared static span run contract");
@@ -6039,10 +6047,10 @@ fn prepared_static_span_run_stops_after_prefix_member_without_trusting_next_entr
     let mut prefix_run = None;
     for cycle_budget in 1..full_run_step.cycle_count() {
         let mut prefix_budget_machine = build_machine();
-        let instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(&mut prefix_budget_machine).unwrap();
-        let span_run_contract = super::prepared_static_execution_block_span_run_contract_for_instruction_source(
+        let prepared_static_source = prepared_static_block_entry_source_for_current_execution(&mut prefix_budget_machine);
+        let span_run_contract = super::prepared_static_execution_block_span_run_contract_for_source(
             &prefix_budget_machine,
-            instruction_source,
+            prepared_static_source,
             GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(cycle_budget),
         )
         .expect("expected prefix-budget prepared static span run contract");
@@ -6106,10 +6114,10 @@ fn prepared_static_span_run_executes_adjacent_single_op_entries_without_pc_reloo
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap();
-    let span_run_contract = super::prepared_static_execution_block_span_run_contract_for_instruction_source(
+    let prepared_static_source = prepared_static_block_entry_source_for_current_execution(&mut machine);
+    let span_run_contract = super::prepared_static_execution_block_span_run_contract_for_source(
         &machine,
-        instruction_source,
+        prepared_static_source,
         GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(128),
     )
     .expect("expected prepared static span run contract");
@@ -6159,10 +6167,10 @@ fn prepared_static_span_run_executes_adjacent_multi_op_entries_without_pc_relook
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap();
-    let span_run_contract = super::prepared_static_execution_block_span_run_contract_for_instruction_source(
+    let prepared_static_source = prepared_static_block_entry_source_for_current_execution(&mut machine);
+    let span_run_contract = super::prepared_static_execution_block_span_run_contract_for_source(
         &machine,
-        instruction_source,
+        prepared_static_source,
         GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(128),
     )
     .expect("expected prepared static span run contract");
@@ -6230,10 +6238,10 @@ fn combined_prepared_import_keeps_mixed_fallthrough_entries_contiguous() {
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap();
-    let span_run_contract = super::prepared_static_execution_block_span_run_contract_for_instruction_source(
+    let prepared_static_source = prepared_static_block_entry_source_for_current_execution(&mut machine);
+    let span_run_contract = super::prepared_static_execution_block_span_run_contract_for_source(
         &machine,
-        instruction_source,
+        prepared_static_source,
         GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(128),
     )
     .expect("expected mixed prepared static span run contract");
@@ -6291,10 +6299,10 @@ fn prepared_static_span_run_allows_terminal_branch_descriptor_instruction() {
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap();
-    let span_run_contract = super::prepared_static_execution_block_span_run_contract_for_instruction_source(
+    let prepared_static_source = prepared_static_block_entry_source_for_current_execution(&mut machine);
+    let span_run_contract = super::prepared_static_execution_block_span_run_contract_for_source(
         &machine,
-        instruction_source,
+        prepared_static_source,
         GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(128),
     )
     .expect("expected terminal branch prepared static span run contract");
@@ -6355,10 +6363,10 @@ fn prepared_static_span_run_includes_terminal_branch_as_last_member() {
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap();
-    let span_run_contract = super::prepared_static_execution_block_span_run_contract_for_instruction_source(
+    let prepared_static_source = prepared_static_block_entry_source_for_current_execution(&mut machine);
+    let span_run_contract = super::prepared_static_execution_block_span_run_contract_for_source(
         &machine,
-        instruction_source,
+        prepared_static_source,
         GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(128),
     )
     .expect("expected prepared static span run contract");
@@ -6446,10 +6454,10 @@ fn prepared_static_span_run_includes_thumb_pop_indirect_branch_as_last_member() 
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap();
-    let span_run_contract = super::prepared_static_execution_block_span_run_contract_for_instruction_source(
+    let prepared_static_source = prepared_static_block_entry_source_for_current_execution(&mut machine);
+    let span_run_contract = super::prepared_static_execution_block_span_run_contract_for_source(
         &machine,
-        instruction_source,
+        prepared_static_source,
         GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(128),
     )
     .expect("expected prepared static span run contract");
@@ -6513,10 +6521,10 @@ fn prepared_static_span_run_stops_after_runtime_flushing_member() {
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap();
-    let span_run_contract = super::prepared_static_execution_block_span_run_contract_for_instruction_source(
+    let prepared_static_source = prepared_static_block_entry_source_for_current_execution(&mut machine);
+    let span_run_contract = super::prepared_static_execution_block_span_run_contract_for_source(
         &machine,
-        instruction_source,
+        prepared_static_source,
         GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(128),
     )
     .expect("expected prepared static span run contract");

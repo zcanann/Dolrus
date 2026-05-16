@@ -1,0 +1,19 @@
+Goal:
+- Remove the last test-only instruction-source wrapper around prepared static span contract construction.
+
+Changes:
+- Deleted `prepared_static_execution_block_span_run_contract_for_instruction_source`.
+- Added a small span-test helper that extracts `GbaMachineArm7tdmiPreparedStaticBlockEntrySource` from current execution.
+- Updated prepared static span tests to call `prepared_static_execution_block_span_run_contract_for_source` directly.
+
+Why:
+- Production now builds span contracts from the prepared descriptor. Keeping a parallel instruction-source wrapper in tests would preserve an obsolete call shape and make future work drift back toward broad enum plumbing.
+- Tests now exercise the same descriptor-first contract surface as the step loop.
+
+Verification:
+- `cargo test -p emulation-gba-machine prepared_static_span_run`: passed, 7 tests.
+- `cargo test --workspace` from `dolrus/`: passed.
+
+Next:
+- Keep shrinking instruction-source helpers that only exist to feed prepared execution.
+- Consider moving more prepared static entry contract creation toward descriptor/handle-backed constructors so execution images are assembled from compact prepared artifacts rather than reconstructed source metadata.

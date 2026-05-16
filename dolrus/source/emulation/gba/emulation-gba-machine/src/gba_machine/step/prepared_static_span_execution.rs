@@ -1,7 +1,5 @@
 use common_errors::DolrusError;
 
-#[cfg(test)]
-use super::GbaMachineArm7tdmiInstructionExecutionSource;
 use super::{GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT, GbaMachineArm7tdmiPreparedStaticBlockEntrySource};
 use crate::gba_machine::GbaMachine;
 use crate::gba_machine::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
@@ -31,16 +29,6 @@ pub(super) fn prepared_static_execution_block_span_run_contract_for_source(
         return None;
     }
     Some(GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract::new(span, runtime_window_lease))
-}
-
-#[cfg(test)]
-pub(super) fn prepared_static_execution_block_span_run_contract_for_instruction_source(
-    machine: &GbaMachine,
-    instruction_source: GbaMachineArm7tdmiInstructionExecutionSource,
-    runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
-) -> Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract> {
-    let prepared_static_source = instruction_source.prepared_static_block_entry_source()?;
-    prepared_static_execution_block_span_run_contract_for_source(machine, prepared_static_source, runtime_window_lease)
 }
 
 pub(super) fn execute_prepared_static_execution_block_span_run(
