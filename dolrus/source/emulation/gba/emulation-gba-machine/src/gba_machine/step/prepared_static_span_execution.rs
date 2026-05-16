@@ -27,8 +27,11 @@ pub(super) fn prepared_static_execution_block_span_run_contract_for_source(
     prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
     runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
 ) -> Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract> {
+    if !runtime_window_lease.has_cycle_budget() {
+        return None;
+    }
     let span = prepared_static_execution_block_span_for_source(machine, prepared_static_source);
-    if span.first_handle().is_dummy() || span.is_empty() || !runtime_window_lease.has_cycle_budget() {
+    if span.first_handle().is_dummy() || span.is_empty() {
         return None;
     }
     let span_run_contract = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract::new(span, runtime_window_lease);
@@ -364,9 +367,25 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor {
     }
 }
 
+#[cfg(test)]
 pub(super) fn execute_prepared_static_execution_block_span_run(
     machine: &mut GbaMachine,
     span_run_contract: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
+) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
+    execute_prepared_static_execution_block_span_run_with_entry_guard(machine, span_run_contract, true)
+}
+
+pub(super) fn execute_prepared_static_execution_block_span_run_after_current_source_guard(
+    machine: &mut GbaMachine,
+    span_run_contract: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
+) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
+    execute_prepared_static_execution_block_span_run_with_entry_guard(machine, span_run_contract, false)
+}
+
+fn execute_prepared_static_execution_block_span_run_with_entry_guard(
+    machine: &mut GbaMachine,
+    span_run_contract: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
+    validate_current_source: bool,
 ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
     let span = span_run_contract.span();
     let span_descriptor = span_run_contract.span_descriptor();
@@ -374,7 +393,10 @@ pub(super) fn execute_prepared_static_execution_block_span_run(
     if span.is_empty() || span_descriptor.is_empty() || !runtime_window_lease.has_cycle_budget() {
         return Ok(None);
     }
-    if !span_run_contract.allows_span_entry(machine)? {
+    if validate_current_source && !span_run_contract.allows_span_entry(machine)? {
+        return Ok(None);
+    }
+    if !validate_current_source && !span_run_contract.has_structural_span_entry() {
         return Ok(None);
     }
 

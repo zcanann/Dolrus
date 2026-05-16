@@ -1,0 +1,23 @@
+Ran the prepared execution loop against the refocused plan.
+
+Context:
+- Read the evergreen README/dependency rules and the recent session logs.
+- Latest owner profile still points at prepared foreground/span dispatch overhead as the most useful near-term cut.
+
+Change:
+- Split span entry validation into a structural span-entry check plus the existing current-execution validation.
+- Routed the foreground prepared-static runner through a new after-current-source-guard span executor. This avoids re-reading/re-validating the current ARM execution source after the foreground loop already derived the prepared static source from the current instruction source.
+- Kept the full validating span runner as a test-only helper for direct guard coverage.
+- Moved the zero-cycle-budget reject before static span lookup so zero-budget windows do not touch prepared span storage.
+
+Why:
+- This trims work inside the hottest prepared foreground/span path without weakening correctness for generic callers.
+- It preserves the long-term architecture: one current-source guard at the foreground boundary, then trusted span fallthrough contracts for executable effect blocks.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test --workspace`
+
+Next:
+- Continue reducing prepared span/member dispatch overhead.
+- Likely next target is the repeated per-member execution-block lookup and run-contract construction inside serial span execution, or simplifying the dense-fill accumulator flush path if it is blocking the next dispatch cut.
