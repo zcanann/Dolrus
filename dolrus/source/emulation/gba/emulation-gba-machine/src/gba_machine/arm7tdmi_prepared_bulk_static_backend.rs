@@ -13,9 +13,17 @@ use super::arm7tdmi_prepared_bulk_execution::{
 };
 use super::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticEntryContract;
 use super::arm7tdmi_timing::{
-    GbaMachineArm7tdmiFetchKind, direct_safe_load_materialized_instruction_timing_outcome, direct_safe_store_materialized_instruction_timing_outcome,
+    GbaMachineArm7tdmiFetchKind, GbaMachineArm7tdmiGamePakPrefetchState, direct_safe_load_materialized_instruction_timing_outcome,
+    direct_safe_store_materialized_instruction_timing_outcome,
 };
 use crate::gba_machine_arm7tdmi_performance_counters::GbaMachineArm7tdmiPreparedEffectBlockEntryClass;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct GbaMachineArm7tdmiPreparedStaticBulkFillTimingRun {
+    total_cycle_count: u32,
+    game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
+    last_instruction_address: u32,
+}
 
 impl GbaMachine {
     pub(in crate::gba_machine) fn try_execute_prepared_static_bulk_memory_effect_block_entry_run(
@@ -96,6 +104,41 @@ impl GbaMachine {
         let prepared_fill = static_bulk_run_contract.prepared_fill();
         let executed_instruction_count = static_bulk_run_contract.executed_instruction_count();
 
+        let Some(timing_run) = self.try_time_prepared_static_bulk_fill_execution(static_bulk_run_contract)? else {
+            return Ok(None);
+        };
+
+        self.execute_prepared_bulk_serial_memory_commit(
+            static_bulk_run_contract.member_payload_ref()?,
+            prepared_fill.lowered_effect_group_payload(run_contract.instruction_address()),
+            prepared_fill.footprints(),
+            false,
+        )?;
+        for _ in 0..executed_instruction_count {
+            advance_program_counter_for_sequential_execution(&mut self.arm7tdmi_register_file, run_contract.execution_mode())?;
+        }
+        self.arm7tdmi_game_pak_prefetch_state = timing_run.game_pak_prefetch_state;
+        self.arm7tdmi_next_instruction_fetch_is_sequential = true;
+        self.arm7tdmi_sequential_fetch_queue
+            .prime_prefetched_future_window(&mut self.memory_map, run_contract.execution_mode(), timing_run.last_instruction_address);
+
+        run_contract.validate_static_exit(self, "prepared static bulk fill")?;
+
+        self.arm7tdmi_performance_counters
+            .record_prepared_effect_block_entry_execution_with_class(executed_instruction_count, GbaMachineArm7tdmiPreparedEffectBlockEntryClass::BulkFill);
+        self.arm7tdmi_performance_counters
+            .record_prepared_effect_block_payload_fill_execution(prepared_fill.transfer_byte_count());
+        Ok(Some(run_contract.run_step(timing_run.total_cycle_count, executed_instruction_count)))
+    }
+
+    fn try_time_prepared_static_bulk_fill_execution(
+        &mut self,
+        static_bulk_run_contract: GbaMachineArm7tdmiPreparedStaticBulkFillRunContract,
+    ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticBulkFillTimingRun>, DolrusError> {
+        let run_contract = static_bulk_run_contract.static_contract();
+        let prepared_fill = static_bulk_run_contract.prepared_fill();
+        let executed_instruction_count = static_bulk_run_contract.executed_instruction_count();
+
         if !self.arm7tdmi_instruction_runtime_state.is_idle() {
             self.arm7tdmi_instruction_runtime_state.reset();
         }
@@ -150,27 +193,11 @@ impl GbaMachine {
             return Ok(None);
         };
 
-        self.execute_prepared_bulk_serial_memory_commit(
-            static_bulk_run_contract.member_payload_ref()?,
-            prepared_fill.lowered_effect_group_payload(run_contract.instruction_address()),
-            prepared_fill.footprints(),
-            false,
-        )?;
-        for _ in 0..executed_instruction_count {
-            advance_program_counter_for_sequential_execution(&mut self.arm7tdmi_register_file, run_contract.execution_mode())?;
-        }
-        self.arm7tdmi_game_pak_prefetch_state = game_pak_prefetch_state;
-        self.arm7tdmi_next_instruction_fetch_is_sequential = true;
-        self.arm7tdmi_sequential_fetch_queue
-            .prime_prefetched_future_window(&mut self.memory_map, run_contract.execution_mode(), last_instruction_address);
-
-        run_contract.validate_static_exit(self, "prepared static bulk fill")?;
-
-        self.arm7tdmi_performance_counters
-            .record_prepared_effect_block_entry_execution_with_class(executed_instruction_count, GbaMachineArm7tdmiPreparedEffectBlockEntryClass::BulkFill);
-        self.arm7tdmi_performance_counters
-            .record_prepared_effect_block_payload_fill_execution(prepared_fill.transfer_byte_count());
-        Ok(Some(run_contract.run_step(total_cycle_count, executed_instruction_count)))
+        Ok(Some(GbaMachineArm7tdmiPreparedStaticBulkFillTimingRun {
+            total_cycle_count,
+            game_pak_prefetch_state,
+            last_instruction_address,
+        }))
     }
 
     fn try_execute_prepared_static_bulk_copy_execution(
