@@ -107,16 +107,13 @@ impl GbaMachine {
         prepared_register_run_op_count: u16,
         static_exit_program_counter: u32,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
-        let instruction_address = prepared_static_source.instruction_address();
-        let execution_mode = prepared_static_source.execution_mode();
-        let run_contract = GbaMachineArm7tdmiPreparedStaticEntryContract::new(
-            instruction_address,
-            execution_mode,
+        let run_contract = GbaMachineArm7tdmiPreparedStaticEntryContract::new_from_source(
+            prepared_static_source,
             max_cycle_count,
             prepared_register_run_op_count,
             static_exit_program_counter,
         );
-        let prepared_register_payload = self.prepared_register_effect_payload_for_execution_address(instruction_address, execution_mode);
+        let prepared_register_payload = self.prepared_register_effect_payload_for_source(prepared_static_source);
         self.execute_prepared_static_register_only_effect_block_entry_contract_run(run_contract, prepared_register_payload)
     }
 
@@ -199,17 +196,14 @@ impl GbaMachine {
         prepared_block_memory_op_count: u16,
         static_exit_program_counter: u32,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
-        let instruction_address = prepared_static_source.instruction_address();
-        let execution_mode = prepared_static_source.execution_mode();
-        let run_contract = GbaMachineArm7tdmiPreparedStaticEntryContract::new(
-            instruction_address,
-            execution_mode,
+        let run_contract = GbaMachineArm7tdmiPreparedStaticEntryContract::new_from_source(
+            prepared_static_source,
             max_cycle_count,
             prepared_block_memory_op_count,
             static_exit_program_counter,
         );
-        let prepared_memory_payload = self.prepared_memory_effect_payload_for_execution_address(instruction_address, execution_mode);
-        let prepared_direct_memory_payload = self.prepared_direct_memory_effect_payload_for_execution_address(instruction_address, execution_mode);
+        let prepared_memory_payload = self.prepared_memory_effect_payload_for_source(prepared_static_source);
+        let prepared_direct_memory_payload = self.prepared_direct_memory_effect_payload_for_source(prepared_static_source);
         self.execute_prepared_static_block_memory_effect_block_entry_contract_run(
             run_contract,
             memory_entry_kind,

@@ -1,0 +1,20 @@
+Goal:
+- Continue prepared-path tech debt cleanup by removing source-to-raw-to-contract round trips in test helper execution surfaces.
+
+Changes:
+- Added `GbaMachineArm7tdmiPreparedStaticEntryContract::new_from_source` for test-only descriptor-first contract construction.
+- Added test-only prepared register, memory, and direct-memory payload lookup helpers that accept `GbaMachineArm7tdmiPreparedStaticBlockEntrySource`.
+- Updated test-only prepared register and block-memory executor helpers to build entry contracts and fetch payloads directly from prepared source descriptors.
+
+Why:
+- Even test helpers should reinforce the prepared-execution shape: carry a prepared source descriptor until a real table-key boundary is reached.
+- This keeps raw address/mode plumbing from leaking back into run-contract construction while preserving the lower raw lookup APIs where storage still keys on `{pc, mode}`.
+
+Verification:
+- `cargo fmt` from `dolrus/`: passed.
+- `cargo test -p emulation-gba-machine prepared_static` from `dolrus/`: passed, 13 tests.
+- `cargo test --workspace` from `dolrus/`: passed.
+
+Next:
+- Keep paying down prepared-path debt before feature work.
+- Candidate next scan: places that construct `GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new(...)` from raw lookup results should be checked one by one; keep true lookup boundaries, but collapse any higher-level run or feedback surface that can already carry a source, contract, or handle descriptor.

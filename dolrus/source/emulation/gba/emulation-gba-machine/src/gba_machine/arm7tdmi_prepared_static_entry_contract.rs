@@ -280,6 +280,22 @@ impl GbaMachineArm7tdmiPreparedStaticEntryContract {
         }
     }
 
+    #[cfg(test)]
+    pub(super) const fn new_from_source(
+        prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
+        max_cycle_count: u32,
+        op_count: u16,
+        static_exit_program_counter: u32,
+    ) -> Self {
+        Self::new(
+            prepared_static_source.instruction_address(),
+            prepared_static_source.execution_mode(),
+            max_cycle_count,
+            op_count,
+            static_exit_program_counter,
+        )
+    }
+
     const fn with_entry_source_validation(
         self,
         entry_source_validation: GbaMachineArm7tdmiPreparedStaticEntrySourceValidation,
