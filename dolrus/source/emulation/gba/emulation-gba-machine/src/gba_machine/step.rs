@@ -1012,11 +1012,9 @@ fn execute_arm7tdmi_instruction_budget(
                     );
                     let prepared_run_step = if prepared_static_cycle_budget < prepared_static_min_cycle_budget {
                         None
-                    } else if let Some(span_run_contract) = prepared_static_execution_block_span_run_contract_for_instruction_source(
-                        machine,
-                        current_instruction_source,
-                        prepared_static_runtime_window_lease,
-                    ) {
+                    } else if let Some(span_run_contract) =
+                        prepared_static_execution_block_span_run_contract_for_source(machine, prepared_static_source, prepared_static_runtime_window_lease)
+                    {
                         execute_prepared_static_execution_block_span_run(machine, span_run_contract)?
                     } else {
                         None

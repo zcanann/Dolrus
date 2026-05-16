@@ -1,38 +1,46 @@
 use common_errors::DolrusError;
 
-use super::{GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT, GbaMachineArm7tdmiInstructionExecutionSource};
+#[cfg(test)]
+use super::GbaMachineArm7tdmiInstructionExecutionSource;
+use super::{GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT, GbaMachineArm7tdmiPreparedStaticBlockEntrySource};
 use crate::gba_machine::GbaMachine;
 use crate::gba_machine::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
 use crate::gba_machine::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedExecutionBlockSpan;
 use crate::gba_machine::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
 use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract;
 
-fn prepared_static_execution_block_span_for_instruction_source(
+fn prepared_static_execution_block_span_for_source(
     machine: &GbaMachine,
-    instruction_source: GbaMachineArm7tdmiInstructionExecutionSource,
+    prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
 ) -> GbaMachineArm7tdmiPreparedExecutionBlockSpan {
-    match instruction_source {
-        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(prepared_static_source) => machine
-            .static_prepared_execution_block_span_for_execution_address_and_handle(
-                prepared_static_source.instruction_address(),
-                prepared_static_source.execution_mode(),
-                prepared_static_source.execution_block_handle(),
-                GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT,
-            ),
-        _ => GbaMachineArm7tdmiPreparedExecutionBlockSpan::default(),
-    }
+    machine.static_prepared_execution_block_span_for_execution_address_and_handle(
+        prepared_static_source.instruction_address(),
+        prepared_static_source.execution_mode(),
+        prepared_static_source.execution_block_handle(),
+        GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT,
+    )
 }
 
+pub(super) fn prepared_static_execution_block_span_run_contract_for_source(
+    machine: &GbaMachine,
+    prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
+    runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
+) -> Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract> {
+    let span = prepared_static_execution_block_span_for_source(machine, prepared_static_source);
+    if span.first_handle().is_dummy() || span.is_empty() || !runtime_window_lease.has_cycle_budget() {
+        return None;
+    }
+    Some(GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract::new(span, runtime_window_lease))
+}
+
+#[cfg(test)]
 pub(super) fn prepared_static_execution_block_span_run_contract_for_instruction_source(
     machine: &GbaMachine,
     instruction_source: GbaMachineArm7tdmiInstructionExecutionSource,
     runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
 ) -> Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract> {
-    let span = prepared_static_execution_block_span_for_instruction_source(machine, instruction_source);
-    if span.first_handle().is_dummy() || span.is_empty() || !runtime_window_lease.has_cycle_budget() {
-        return None;
-    }
-    Some(GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract::new(span, runtime_window_lease))
+    let prepared_static_source = instruction_source.prepared_static_block_entry_source()?;
+    prepared_static_execution_block_span_run_contract_for_source(machine, prepared_static_source, runtime_window_lease)
 }
 
 pub(super) fn execute_prepared_static_execution_block_span_run(

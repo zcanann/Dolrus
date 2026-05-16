@@ -1,0 +1,23 @@
+Goal:
+- Continue moving the GBA ARM7TDMI prepared execution path toward executable effect blocks by carrying the prepared static block entry descriptor deeper into span construction.
+
+Changes:
+- Added a descriptor-native span contract helper in `prepared_static_span_execution.rs`.
+- Updated the main step loop to pass `GbaMachineArm7tdmiPreparedStaticBlockEntrySource` directly into prepared span contract creation after the prepared-source check.
+- Kept the old instruction-source wrapper test-only, so production span construction no longer re-matches the broader instruction-source enum on the hot path.
+- Cleaned the test-only import boundary after verification exposed the now-unused production import.
+
+Why:
+- The previous checkpoint taught `PreparedStaticBlockEntry` to carry a compact source descriptor with address, mode, and execution block handle. This pass pushes that shape one layer deeper, reducing stale enum plumbing and making the prepared execution path look more like handle-backed executable block dispatch.
+- This keeps the long-term direction aligned with ZII/generational handles: prepared handles and descriptors should travel through the hot path, while dummy/default values remain the no-op escape hatch.
+
+Verification:
+- `cargo test --workspace` from `dolrus/`: passed.
+- Release smoke:
+  `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 10 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures`
+- Smoke result: `VisibleProgress`, 396 frames, 115 unique nonblank frames, prepared instruction share 49.85%, prepared payload 69950.40 B/s, prepared static span average 7.18 instructions/span.
+
+Next:
+- Continue pushing descriptor/handle-first shapes into prepared block run contracts and backend helpers.
+- Look for the next stale source-level wrapper around prepared execution and either remove it or confine it to tests.
+- Keep deriving class/op/timing behavior from execution block handles rather than re-reading higher-level instruction-source metadata.
