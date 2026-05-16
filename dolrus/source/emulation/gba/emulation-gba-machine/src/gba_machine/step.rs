@@ -473,11 +473,8 @@ impl GbaMachineArm7tdmiInstructionExecutionSource {
 
 fn prepared_static_min_cycle_budget(
     machine: &GbaMachine,
-    instruction_source: GbaMachineArm7tdmiInstructionExecutionSource,
+    prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
 ) -> u32 {
-    let Some(prepared_static_source) = instruction_source.prepared_static_block_entry_source() else {
-        return 0;
-    };
     let instruction_address = prepared_static_source.instruction_address();
     let execution_mode = prepared_static_source.execution_mode();
     let execution_block_handle = prepared_static_source.execution_block_handle();
@@ -1000,7 +997,7 @@ fn execute_arm7tdmi_instruction_budget(
         let mut prepared_static_runtime_quiet_window = GbaMachineLocalQuietWindowProof::default();
         loop {
             if let Some(prepared_static_source) = current_instruction_source.prepared_static_block_entry_source() {
-                let prepared_static_min_cycle_budget = prepared_static_min_cycle_budget(machine, current_instruction_source);
+                let prepared_static_min_cycle_budget = prepared_static_min_cycle_budget(machine, prepared_static_source);
                 if available_cycles >= prepared_static_min_cycle_budget {
                     let mut prepared_static_runtime_window =
                         GbaMachineInstructionRuntimeWindow::new(&mut batched_prepared_static_runtime_cycle_count, 0, &mut prepared_static_runtime_quiet_window);

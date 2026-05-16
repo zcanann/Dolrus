@@ -1,0 +1,21 @@
+Goal:
+- Push prepared static minimum-cycle-budget calculation onto the prepared descriptor instead of the broad instruction-source enum.
+
+Changes:
+- Changed `prepared_static_min_cycle_budget` to take `GbaMachineArm7tdmiPreparedStaticBlockEntrySource` directly.
+- Updated the step hot path to reuse the already-extracted prepared descriptor instead of passing `current_instruction_source` back into the helper.
+- Added a test helper for descriptor lookup without recording prepared-source counters.
+- Updated min-cycle and cycle-budget feedback tests to assert through descriptor values.
+
+Why:
+- The step loop already proves the current source is a prepared static block entry before calculating the minimum cycle budget. Re-checking the enum inside the helper was stale architecture glue and extra foreground work.
+- This keeps the prepared path moving toward compact `{pc, mode, execution_block_handle}` descriptors and ZII/dummy-handle behavior.
+
+Verification:
+- `cargo test -p emulation-gba-machine prepared_static_min_cycle_budget`: passed.
+- `cargo test -p emulation-gba-machine cycle_budget_reject_records_runtime_cycle_floor`: passed, 3 tests.
+- `cargo test --workspace` from `dolrus/`: passed.
+
+Next:
+- Continue migrating prepared helpers that still accept `GbaMachineArm7tdmiInstructionExecutionSource` when they only need a prepared descriptor.
+- The next likely candidate is `prepared_static_entry_op_count_for_instruction_source`, which still wraps descriptor-native op-count lookup for some tests and source-selection assertions.
