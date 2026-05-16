@@ -25,7 +25,11 @@ pub(super) fn prepared_static_execution_block_span_run_contract_for_source(
     if span.first_handle().is_dummy() || span.is_empty() || !runtime_window_lease.has_cycle_budget() {
         return None;
     }
-    Some(GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract::new(span, runtime_window_lease))
+    let span_run_contract = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract::new(span, runtime_window_lease);
+    if span_run_contract.span_descriptor().is_empty() {
+        return None;
+    }
+    Some(span_run_contract)
 }
 
 pub(super) fn execute_prepared_static_execution_block_span_run(
@@ -33,8 +37,9 @@ pub(super) fn execute_prepared_static_execution_block_span_run(
     span_run_contract: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
 ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
     let span = span_run_contract.span();
+    let span_descriptor = span_run_contract.span_descriptor();
     let runtime_window_lease = span_run_contract.runtime_window_lease();
-    if span.is_empty() || !runtime_window_lease.has_cycle_budget() {
+    if span.is_empty() || span_descriptor.is_empty() || !runtime_window_lease.has_cycle_budget() {
         return Ok(None);
     }
 
@@ -45,7 +50,7 @@ pub(super) fn execute_prepared_static_execution_block_span_run(
     let mut requires_runtime_flush_after_read = false;
     let mut requires_post_instruction_dma_service = false;
     let mut audio_mmio_replay_step = None;
-    for handle_offset in 0..span.count() {
+    for handle_offset in 0..span_descriptor.block_count() {
         let span_member = span.member_at_offset(handle_offset);
         if span_member.is_dummy() {
             break;

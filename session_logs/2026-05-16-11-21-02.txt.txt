@@ -1,0 +1,22 @@
+Goal:
+- Move prepared ARM execution toward executable span-shaped artifacts rather than entry-by-entry runner bookkeeping.
+
+Changes:
+- Added `GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor`.
+- The descriptor summarizes a valid prepared span with first handle, entry PC/mode, block count, total op count, descriptor instruction count, and terminal static exit PC.
+- Stored the descriptor on `GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract`.
+- Made prepared static span execution reject empty descriptors and iterate the descriptor block count.
+- Added coverage for multi-block span descriptor summarization.
+
+Why:
+- Future serial, memcpy, SIMD, and parallel backends need a whole-range executable summary instead of rediscovering range facts while running.
+- The default descriptor is a ZII no-op: dummy handle, zero counts, and no executable range.
+
+Verification:
+- cargo fmt
+- cargo test -p emulation-gba-machine static_rom_prepared_execution_block_span_descriptor_summarizes_executable_range
+- cargo test -p emulation-gba-machine prepared_static
+- cargo test --workspace
+
+Next:
+- Continue from the span descriptor surface: use it to move more validation/budget decisions to span entry, then start lowering one prepared-owned executable span/backend path instead of adding isolated entry imports.

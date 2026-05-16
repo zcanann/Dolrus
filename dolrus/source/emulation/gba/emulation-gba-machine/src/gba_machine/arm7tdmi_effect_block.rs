@@ -848,6 +848,91 @@ pub(super) struct GbaMachineArm7tdmiPreparedExecutionBlockSpan {
 
 pub(super) const GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_INLINE_MEMBER_COUNT: usize = 8;
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor {
+    first_handle: ArenaHandle,
+    entry_instruction_address: u32,
+    execution_mode: ArmExecutionMode,
+    block_count: u16,
+    op_count: u16,
+    descriptor_instruction_count: u16,
+    static_exit_program_counter: u32,
+}
+
+impl Default for GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor {
+    fn default() -> Self {
+        Self {
+            first_handle: ArenaHandle::dummy(),
+            entry_instruction_address: 0,
+            execution_mode: ArmExecutionMode::Arm,
+            block_count: 0,
+            op_count: 0,
+            descriptor_instruction_count: 0,
+            static_exit_program_counter: 0,
+        }
+    }
+}
+
+impl GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor {
+    const fn new(
+        first_handle: ArenaHandle,
+        entry_instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        block_count: u16,
+        op_count: u16,
+        descriptor_instruction_count: u16,
+        static_exit_program_counter: u32,
+    ) -> Self {
+        Self {
+            first_handle,
+            entry_instruction_address,
+            execution_mode,
+            block_count,
+            op_count,
+            descriptor_instruction_count,
+            static_exit_program_counter,
+        }
+    }
+
+    pub(super) const fn is_empty(self) -> bool {
+        self.first_handle.is_dummy() || self.block_count == 0 || self.op_count == 0 || self.descriptor_instruction_count == 0
+    }
+
+    #[cfg(test)]
+    pub(super) const fn first_handle(self) -> ArenaHandle {
+        self.first_handle
+    }
+
+    #[cfg(test)]
+    pub(super) const fn entry_instruction_address(self) -> u32 {
+        self.entry_instruction_address
+    }
+
+    #[cfg(test)]
+    pub(super) const fn execution_mode(self) -> ArmExecutionMode {
+        self.execution_mode
+    }
+
+    pub(super) const fn block_count(self) -> u16 {
+        self.block_count
+    }
+
+    #[cfg(test)]
+    pub(super) const fn op_count(self) -> u16 {
+        self.op_count
+    }
+
+    #[cfg(test)]
+    pub(super) const fn descriptor_instruction_count(self) -> u16 {
+        self.descriptor_instruction_count
+    }
+
+    #[cfg(test)]
+    pub(super) const fn static_exit_program_counter(self) -> u32 {
+        self.static_exit_program_counter
+    }
+}
+
 impl GbaMachineArm7tdmiPreparedExecutionBlockSpan {
     #[cfg(test)]
     pub(super) fn new(
@@ -914,6 +999,57 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpan {
 
     pub(super) const fn is_empty(self) -> bool {
         self.first_handle.is_dummy() || self.count == 0
+    }
+
+    pub(super) fn descriptor(self) -> GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor {
+        if self.is_empty() {
+            return GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor::default();
+        }
+
+        let entry_member = self.member_at_offset(0);
+        if entry_member.is_dummy() || entry_member.block_op_offset() != 0 {
+            return GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor::default();
+        }
+
+        let mut block_count = 0_u16;
+        let mut op_count = 0_u16;
+        let mut descriptor_instruction_count = 0_u16;
+        let mut static_exit_program_counter = 0_u32;
+        while block_count < self.count {
+            let member = self.member_at_offset(block_count);
+            if member.is_dummy() || member.block_op_offset() != op_count {
+                break;
+            }
+
+            let Some(member_descriptor_instruction_end) = member
+                .block_op_offset()
+                .checked_add(member.descriptor_instruction_count())
+            else {
+                break;
+            };
+            let Some(next_op_count) = op_count.checked_add(member.op_count()) else {
+                break;
+            };
+
+            descriptor_instruction_count = descriptor_instruction_count.max(member_descriptor_instruction_end);
+            static_exit_program_counter = member.static_exit_program_counter();
+            op_count = next_op_count;
+            block_count = block_count.saturating_add(1);
+        }
+
+        if block_count == 0 {
+            return GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor::default();
+        }
+
+        GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor::new(
+            self.first_handle,
+            entry_member.instruction_address(),
+            entry_member.execution_mode(),
+            block_count,
+            op_count,
+            descriptor_instruction_count,
+            static_exit_program_counter,
+        )
     }
 
     #[cfg(test)]
@@ -3051,6 +3187,31 @@ mod tests {
         assert_eq!(block_memory_member.op_count(), 2);
         assert_eq!(block_memory_member.descriptor_instruction_count(), 2);
         assert_eq!(block_memory_member.static_exit_program_counter(), 0x0800_0012);
+    }
+
+    #[test]
+    fn static_rom_prepared_execution_block_span_descriptor_summarizes_executable_range() {
+        let mut table = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
+
+        table.record_static_prepared_register_effect_payload(0x0800_0008, ArmExecutionMode::Thumb, test_prepared_register_payload(2));
+        table.record_static_prepared_memory_entry_with_layout(
+            0x0800_000C,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
+            3,
+            EffectGraphMemoryEffectLayout::fill(3, 1, 4, 2, 0),
+        );
+
+        let span = table.static_prepared_execution_block_span(0x0800_0008, ArmExecutionMode::Thumb, 8);
+        let descriptor = span.descriptor();
+
+        assert_eq!(descriptor.first_handle(), table.static_run_handle(0x0800_0008, ArmExecutionMode::Thumb));
+        assert_eq!(descriptor.entry_instruction_address(), 0x0800_0008);
+        assert_eq!(descriptor.execution_mode(), ArmExecutionMode::Thumb);
+        assert_eq!(descriptor.block_count(), 2);
+        assert_eq!(descriptor.op_count(), 5);
+        assert_eq!(descriptor.descriptor_instruction_count(), 5);
+        assert_eq!(descriptor.static_exit_program_counter(), 0x0800_0016);
     }
 
     #[test]

@@ -5,7 +5,8 @@ use emulation_arm_core::ArmExecutionMode;
 use super::GbaMachine;
 use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
 use super::arm7tdmi_effect_block::{
-    GbaMachineArm7tdmiExecutionBlock, GbaMachineArm7tdmiPreparedExecutionBlockSpan, GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
+    GbaMachineArm7tdmiExecutionBlock, GbaMachineArm7tdmiPreparedExecutionBlockSpan, GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor,
+    GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
 };
 use super::arm7tdmi_instruction_addressing::{static_instruction_address_for_op, static_instruction_fetch_timing_plan};
 use super::arm7tdmi_prepared_execution_block::{GbaMachineArm7tdmiPreparedExecutionBlockExitKind, GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition};
@@ -77,6 +78,7 @@ pub(super) struct GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
     span: GbaMachineArm7tdmiPreparedExecutionBlockSpan,
+    span_descriptor: GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor,
     runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
 }
 
@@ -206,15 +208,23 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
 }
 
 impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
-    pub(super) const fn new(
+    pub(super) fn new(
         span: GbaMachineArm7tdmiPreparedExecutionBlockSpan,
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
     ) -> Self {
-        Self { span, runtime_window_lease }
+        Self {
+            span,
+            span_descriptor: span.descriptor(),
+            runtime_window_lease,
+        }
     }
 
     pub(super) const fn span(self) -> GbaMachineArm7tdmiPreparedExecutionBlockSpan {
         self.span
+    }
+
+    pub(super) const fn span_descriptor(self) -> GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor {
+        self.span_descriptor
     }
 
     pub(super) const fn runtime_window_lease(self) -> GbaMachineArm7tdmiPreparedRuntimeWindowLease {
