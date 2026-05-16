@@ -1,0 +1,38 @@
+Goal
+- Continue moving prepared ARM execution toward explicit executable block handles and away from stale PC/mode lookup side paths.
+
+Context read
+- README.md prepared execution architecture notes.
+- docs/architecture/dependency-rules.md prepared execution hot-path rules.
+- docs/architecture/plans/gba-performance-next-architecture-wins.md active dispatch-boring priority.
+- session_logs/2026-05-15-21-28-31.txt.txt
+- session_logs/2026-05-15-21-22-19.txt.txt
+
+Changes
+- Added handle-first prepared static execution span construction.
+- Changed prepared static span dispatch to pass the execution block handle already carried by the selected instruction source.
+- Kept the PC/mode page table only for adjacent fallthrough span members; the first executable block no longer has to be rediscovered through the PC page after dispatch already selected it.
+- Moved the old PC-only span builder behind cfg(test), since it is now a regression fixture rather than a production dispatch route.
+- Deleted the now-dead machine wrapper for PC-only span lookup.
+- Added a regression test proving a selected execution block handle still yields a one-block prepared span if the PC run-page lookup is stale.
+
+Why this matters
+- Prepared dispatch is now more consistently handle-owned after source selection.
+- This preserves ZII behavior: dummy or invalid handles still produce an empty no-op span.
+- The page table remains an index for lookup and adjacency, not the authority for a block that has already been selected by handle.
+
+Smoke
+- First release gba-boot-smoke run on Mario & Luigi - Superstar Saga (USA) produced frames but ended on a solid white frame with quiet_bucket=cpu-no-instruction-progress. This did not reproduce immediately.
+- Second release smoke result: VisibleProgress, frames=425, prepared_instr_share=46.28%, old_path_instr/frame=6305.68, runtime_quiet_queries/frame=2612.49, exact_runtime_boundaries/frame=1851.62.
+- Counters remain in the known noisy band; this checkpoint is an architecture cleanup, not a claimed speed win.
+
+Verification
+- cargo fmt --all
+- cargo test -p emulation-gba-machine static_rom_prepared_execution_block_spans
+- cargo test -p emulation-gba-machine static_rom_prepared_execution_block_span_from_handle_keeps_entry_when_page_lookup_is_stale
+- cargo test --workspace
+
+Next
+- Continue reducing the foreground quiet-query and direct-safe tax.
+- Look for more places where prepared execution re-derives already-selected block facts from PC/mode side tables.
+- Runtime-window lease reuse is still a likely next target once handle-owned dispatch paths stop hiding stale lookup dependencies.

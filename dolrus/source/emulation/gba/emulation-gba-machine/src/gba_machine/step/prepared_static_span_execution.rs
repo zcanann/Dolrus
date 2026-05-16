@@ -17,15 +17,18 @@ fn prepared_static_execution_block_span_for_instruction_source(
         GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry {
             instruction_address,
             execution_mode,
+            execution_block_handle,
             ..
         }
         | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry {
             instruction_address,
             execution_mode,
+            execution_block_handle,
             ..
-        } => machine.static_prepared_execution_block_span_for_execution_address(
+        } => machine.static_prepared_execution_block_span_for_execution_address_and_handle(
             instruction_address,
             execution_mode,
+            execution_block_handle,
             GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT,
         ),
         _ => GbaMachineArm7tdmiPreparedExecutionBlockSpan::default(),

@@ -1458,7 +1458,8 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             .unwrap_or_else(ArenaHandle::dummy)
     }
 
-    pub(super) fn static_prepared_execution_block_span(
+    #[cfg(test)]
+    fn static_prepared_execution_block_span(
         &self,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
@@ -1479,6 +1480,19 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             return GbaMachineArm7tdmiPreparedExecutionBlockSpan::default();
         };
         let first_handle = page[slot_index];
+        self.static_prepared_execution_block_span_from_handle(instruction_address, execution_mode, first_handle, max_count)
+    }
+
+    pub(super) fn static_prepared_execution_block_span_from_handle(
+        &self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        first_handle: ArenaHandle,
+        max_count: u16,
+    ) -> GbaMachineArm7tdmiPreparedExecutionBlockSpan {
+        if max_count == 0 {
+            return GbaMachineArm7tdmiPreparedExecutionBlockSpan::default();
+        }
         if !self.execution_block_arena.is_valid_handle(first_handle) {
             return GbaMachineArm7tdmiPreparedExecutionBlockSpan::default();
         }
@@ -1491,6 +1505,16 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         }
 
         let mut span = GbaMachineArm7tdmiPreparedExecutionBlockSpan::from_first_handle(first_handle);
+        let Some((page_index, slot_index)) = prepared_register_entry_page_slot(instruction_address, execution_mode) else {
+            return span;
+        };
+        let Some(page) = self
+            .static_run_pages(execution_mode)
+            .get(page_index)
+            .and_then(Option::as_ref)
+        else {
+            return span;
+        };
         let mut span_op_count = first_op_count;
         while span.count() < max_count {
             let next_slot_index = slot_index.saturating_add(span_op_count as usize);
@@ -2684,6 +2708,28 @@ mod tests {
         assert_eq!(span.first_handle(), first_handle);
         assert_eq!(span.count(), 1);
         assert_eq!(span.handle_at_offset(1), ArenaHandle::dummy());
+    }
+
+    #[test]
+    fn static_rom_prepared_execution_block_span_from_handle_keeps_entry_when_page_lookup_is_stale() {
+        let mut table = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
+
+        table.record_static_prepared_register_effect_payload(0x0800_0008, ArmExecutionMode::Thumb, test_prepared_register_payload(1));
+        table.record_static_prepared_register_effect_payload(0x0800_000A, ArmExecutionMode::Thumb, test_prepared_register_payload(1));
+        let first_handle = table.static_run_handle(0x0800_0008, ArmExecutionMode::Thumb);
+        let second_handle = table.static_run_handle(0x0800_000A, ArmExecutionMode::Thumb);
+        assert!(!first_handle.is_dummy());
+        assert!(!second_handle.is_dummy());
+
+        table.thumb_static_run_pages.clear();
+
+        let pc_lookup_span = table.static_prepared_execution_block_span(0x0800_0008, ArmExecutionMode::Thumb, 8);
+        let handle_span = table.static_prepared_execution_block_span_from_handle(0x0800_0008, ArmExecutionMode::Thumb, first_handle, 8);
+
+        assert!(pc_lookup_span.is_empty());
+        assert_eq!(handle_span.first_handle(), first_handle);
+        assert_eq!(handle_span.count(), 1);
+        assert_eq!(handle_span.handle_at_offset(1), ArenaHandle::dummy());
     }
 
     #[test]

@@ -3948,15 +3948,16 @@ impl GbaMachine {
             .execution_block(execution_block_handle)
     }
 
-    pub(super) fn static_prepared_execution_block_span_for_execution_address(
+    pub(super) fn static_prepared_execution_block_span_for_execution_address_and_handle(
         &self,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
+        execution_block_handle: ArenaHandle,
         max_count: u16,
     ) -> GbaMachineArm7tdmiPreparedExecutionBlockSpan {
         self.arm7tdmi_block_store
             .executable_effect_blocks
-            .static_prepared_execution_block_span(instruction_address, execution_mode, max_count)
+            .static_prepared_execution_block_span_from_handle(instruction_address, execution_mode, execution_block_handle, max_count)
     }
 
     pub(super) fn prepared_register_entry_op_count_for_execution_address(
