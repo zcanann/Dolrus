@@ -1,0 +1,23 @@
+Goal:
+- Finish descriptor-first migration for test-only prepared static entry run helpers by covering the block-memory helper.
+
+Changes:
+- Changed the test-only block-memory prepared static entry runner to accept `GbaMachineArm7tdmiPreparedStaticBlockEntrySource`.
+- Mechanically converted all block-memory prepared static entry run tests from raw `(ENTRY_ADDRESS, ArmExecutionMode::...)` pairs to explicit prepared source descriptors.
+- Reused the same ZII-friendly test descriptor helper with `ArenaHandle::dummy()` for fixture-only call sites.
+- Removed the now-unused test import left behind from the raw helper signatures.
+
+Why:
+- Both register-only and block-memory prepared test runners now have the same descriptor-first shape as the production prepared contract path.
+- Test code no longer encourages decomposing a prepared source back into raw entry fields before executing a prepared block.
+- This narrows the remaining raw address/mode usage to storage, lookup, and import surfaces where those fields still describe table keys rather than a run contract.
+
+Verification:
+- `cargo test -p emulation-gba-machine prepared_block_memory`: passed, 25 tests.
+- `cargo test -p emulation-gba-machine prepared_dense_memory`: passed, 5 tests.
+- `cargo test -p emulation-gba-machine prepared_direct_memory`: passed, 56 tests.
+- `cargo test --workspace` from `dolrus/`: passed.
+
+Next:
+- Continue scanning for places that still reconstruct prepared descriptors after a source is available.
+- Likely next candidates are runtime feedback recording and lookup helpers in `step.rs` / `instruction_runtime_proof.rs`; keep raw address/mode fields where they are genuinely table keys, but collapse any deeper run/contract call shapes onto prepared source descriptors.

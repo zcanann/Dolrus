@@ -343,8 +343,7 @@ fn prepared_direct_memory_cycle_budget_reject_records_runtime_cycle_floor() {
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             initial_min_cycle_budget - 1,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
             1,
@@ -1220,8 +1219,7 @@ fn unsupported_prepared_direct_memory_runtime_reject_suppresses_future_entry_sel
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
             1,
@@ -1388,8 +1386,7 @@ fn prepared_block_memory_entry_accepts_single_memory_effects() {
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
             2,
@@ -1438,8 +1435,7 @@ fn prepared_direct_memory_entry_executes_imported_thumb_load_layout() {
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
             1,
@@ -1492,8 +1488,7 @@ fn prepared_direct_memory_entry_executes_imported_arm_load_layout() {
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Arm,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Arm),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
             1,
@@ -1547,8 +1542,7 @@ fn prepared_direct_memory_entry_executes_terminal_arm_unconditional_branch_exit(
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Arm,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Arm),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
             1,
@@ -1607,8 +1601,7 @@ fn prepared_direct_memory_entry_executes_terminal_arm_conditional_branch_exit() 
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Arm,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Arm),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
             1,
@@ -1663,8 +1656,7 @@ fn prepared_direct_memory_entry_executes_multiple_thumb_immediate_loads_without_
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
             2,
@@ -1730,8 +1722,7 @@ fn prepared_direct_memory_entry_commits_opcode_prefix_when_later_op_exceeds_budg
     let mut full_budget_machine = build_machine();
     let full_budget_run_step = full_budget_machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
             2,
@@ -1746,8 +1737,7 @@ fn prepared_direct_memory_entry_commits_opcode_prefix_when_later_op_exceeds_budg
         let mut prefix_budget_machine = build_machine();
         let Some(prefix_run_step) = prefix_budget_machine
             .execute_prepared_static_block_memory_effect_block_entry_run(
-                ENTRY_ADDRESS,
-                ArmExecutionMode::Thumb,
+                prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
                 cycle_budget,
                 GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
                 2,
@@ -1817,8 +1807,7 @@ fn prepared_direct_memory_entry_executes_thumb_literal_load_without_aggregate_la
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
             1,
@@ -1887,8 +1876,7 @@ fn prepared_direct_memory_entry_executes_varied_thumb_pointer_chase_with_known_l
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             128,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
             4,
@@ -1941,8 +1929,7 @@ fn prepared_direct_memory_entry_executes_arm_literal_load_without_aggregate_layo
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Arm,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Arm),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
             1,
@@ -2001,8 +1988,7 @@ fn prepared_direct_memory_entry_executes_multiple_arm_immediate_loads_without_ag
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Arm,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Arm),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
             2,
@@ -2073,8 +2059,7 @@ fn prepared_direct_memory_entry_executes_arm_negative_offset_loads_without_aggre
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Arm,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Arm),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
             2,
@@ -2137,8 +2122,7 @@ fn prepared_direct_memory_entry_executes_arm_negative_offset_stores_without_aggr
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Arm,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Arm),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
             2,
@@ -2189,8 +2173,7 @@ fn prepared_direct_memory_entry_executes_arm_program_counter_source_stores_witho
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Arm,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Arm),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
             2,
@@ -2245,8 +2228,7 @@ fn prepared_direct_memory_entry_executes_arm_writeback_transfers_without_aggrega
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Arm,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Arm),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
             2,
@@ -2305,8 +2287,7 @@ fn prepared_direct_memory_entry_executes_arm_halfword_writeback_transfers_withou
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Arm,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Arm),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
             2,
@@ -2363,8 +2344,7 @@ fn prepared_direct_memory_entry_executes_multiple_arm_immediate_stores_without_a
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Arm,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Arm),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
             2,
@@ -2421,8 +2401,7 @@ fn prepared_direct_memory_entry_executes_multiple_arm_immediate_loads_with_termi
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Arm,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Arm),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
             2,
@@ -2480,8 +2459,7 @@ fn prepared_direct_memory_entry_executes_multiple_arm_immediate_halfword_transfe
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Arm,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Arm),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
             2,
@@ -2536,8 +2514,7 @@ fn prepared_direct_memory_entry_executes_arm_register_prefix_load_layout() {
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Arm,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Arm),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
             2,
@@ -2592,8 +2569,7 @@ fn prepared_direct_memory_entry_executes_arm_register_suffix_load_without_aggreg
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Arm,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Arm),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
             2,
@@ -2646,8 +2622,7 @@ fn prepared_direct_memory_entry_executes_thumb_register_prefix_store_layout() {
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
             2,
@@ -2702,8 +2677,7 @@ fn prepared_direct_memory_entry_executes_thumb_waitcnt_halfword_store_with_runti
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
             1,
@@ -2759,8 +2733,7 @@ fn prepared_direct_memory_entry_executes_thumb_timer_halfword_store_with_runtime
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
             1,
@@ -2811,8 +2784,7 @@ fn prepared_direct_memory_entry_executes_thumb_timer_word_store_with_runtime_flu
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
             1,
@@ -2863,8 +2835,7 @@ fn prepared_direct_memory_entry_executes_thumb_ppu_halfword_store_with_runtime_f
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
             1,
@@ -2918,8 +2889,7 @@ fn prepared_direct_memory_entry_executes_thumb_interrupt_control_halfword_store_
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
             1,
@@ -2973,8 +2943,7 @@ fn prepared_direct_memory_entry_executes_thumb_key_control_halfword_store_with_r
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
             1,
@@ -3029,8 +2998,7 @@ fn prepared_direct_memory_entry_executes_thumb_joy_control_halfword_store_with_r
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
             1,
@@ -3166,8 +3134,7 @@ fn prepared_direct_memory_entry_executes_thumb_dma_count_control_word_load() {
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
             1,
@@ -3225,8 +3192,7 @@ fn prepared_direct_memory_entry_executes_thumb_timer_control_halfword_load() {
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
             1,
@@ -3276,8 +3242,7 @@ fn prepared_direct_memory_entry_executes_thumb_sound_psg_mix_control_halfword_lo
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
             1,
@@ -3327,8 +3292,7 @@ fn prepared_direct_memory_entry_executes_thumb_sound_psg_mix_control_byte_load()
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
             1,
@@ -3377,8 +3341,7 @@ fn prepared_direct_memory_entry_executes_thumb_audio_halfword_store_with_replay(
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
             1,
@@ -3472,8 +3435,7 @@ fn prepared_direct_memory_entry_executes_thumb_dma_immediate_control_store_with_
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
             1,
@@ -3526,8 +3488,7 @@ fn prepared_direct_memory_entry_commits_composed_prefix_when_later_op_exceeds_bu
     let mut full_budget_machine = build_machine();
     let full_budget_run_step = full_budget_machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
             2,
@@ -3542,8 +3503,7 @@ fn prepared_direct_memory_entry_commits_composed_prefix_when_later_op_exceeds_bu
         let mut prefix_budget_machine = build_machine();
         let Some(prefix_run_step) = prefix_budget_machine
             .execute_prepared_static_block_memory_effect_block_entry_run(
-                ENTRY_ADDRESS,
-                ArmExecutionMode::Thumb,
+                prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
                 cycle_budget,
                 GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
                 2,
@@ -3612,8 +3572,7 @@ fn prepared_direct_memory_entry_executes_thumb_register_suffix_load_layout() {
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
             2,
@@ -3673,8 +3632,7 @@ fn prepared_direct_memory_entry_executes_thumb_register_prefix_and_register_op_s
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
             5,
@@ -3737,8 +3695,7 @@ fn prepared_direct_memory_entry_executes_terminal_thumb_conditional_branch_exit(
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
             3,
@@ -3803,8 +3760,7 @@ fn prepared_direct_memory_entry_executes_thumb_dma_control_poll_terminal_branch(
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
             3,
@@ -3868,8 +3824,7 @@ fn prepared_direct_memory_entry_executes_thumb_ime_poll_terminal_branch() {
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
             3,
@@ -3924,8 +3879,7 @@ fn prepared_direct_memory_entry_executes_terminal_thumb_unconditional_branch_exi
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
             3,
@@ -3991,8 +3945,7 @@ fn prepared_dense_memory_entry_executes_imported_bulk_fill_plan() {
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory,
             2,
@@ -4060,8 +4013,7 @@ fn prepared_dense_memory_entry_executes_imported_bulk_copy_plan() {
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory,
             2,
@@ -4131,8 +4083,7 @@ fn prepared_arm_dense_memory_entry_executes_imported_bulk_fill_plan() {
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Arm,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Arm),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory,
             2,
@@ -4200,8 +4151,7 @@ fn prepared_arm_dense_memory_entry_executes_imported_bulk_copy_plan() {
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Arm,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Arm),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory,
             2,
@@ -4263,8 +4213,7 @@ fn prepared_dense_memory_entry_executes_table_init_from_imported_layout() {
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory,
             2,
@@ -4318,8 +4267,7 @@ fn prepared_dense_memory_table_init_rejects_tight_cycle_budget_as_budget() {
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             1,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory,
             1,
@@ -4374,8 +4322,7 @@ fn prepared_block_memory_entry_accepts_hot_thumb_store_multiple_shape() {
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
             1,
@@ -4426,8 +4373,7 @@ fn prepared_block_memory_thumb_store_multiple_cycle_budget_reject_records_runtim
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             initial_min_cycle_budget - 1,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
             1,
@@ -4481,8 +4427,7 @@ fn prepared_block_memory_entry_executes_thumb_store_multiple_safe_io_timer_word_
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
             1,
@@ -4545,8 +4490,7 @@ fn prepared_block_memory_entry_accepts_hot_thumb_push_shape() {
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
             1,
@@ -4614,8 +4558,7 @@ fn prepared_block_memory_entry_aligns_misaligned_thumb_push_transfer_address() {
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
             1,
@@ -4680,8 +4623,7 @@ fn prepared_block_memory_entry_accepts_hot_thumb_load_multiple_layout_shape() {
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
             1,
@@ -4742,8 +4684,7 @@ fn prepared_block_memory_thumb_load_multiple_cycle_budget_reject_records_runtime
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             initial_min_cycle_budget - 1,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
             1,
@@ -4803,8 +4744,7 @@ fn prepared_block_memory_thumb_load_multiple_runtime_reject_counts_runtime_guard
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
             1,
@@ -4876,8 +4816,7 @@ fn prepared_block_memory_entry_executes_thumb_load_multiple_base_in_list_without
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
             1,
@@ -4935,8 +4874,7 @@ fn prepared_block_memory_entry_accepts_hot_thumb_pop_layout_shape() {
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
             1,
@@ -4991,8 +4929,7 @@ fn prepared_block_memory_thumb_store_multiple_runtime_reject_counts_runtime_guar
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
             1,
@@ -5066,8 +5003,7 @@ fn prepared_block_memory_entry_executes_thumb_pop_indirect_branch_exit() {
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             128,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
             1,
@@ -5140,8 +5076,7 @@ fn prepared_block_memory_entry_accepts_hot_thumb_pop_program_counter_layout_shap
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             128,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
             1,
@@ -5215,8 +5150,7 @@ fn prepared_block_memory_entry_aligns_misaligned_thumb_pop_program_counter_trans
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             128,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
             1,
@@ -5289,8 +5223,7 @@ fn prepared_block_memory_entry_accepts_hot_arm_store_multiple_layout_shape() {
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Arm,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Arm),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
             1,
@@ -5349,8 +5282,7 @@ fn prepared_block_memory_entry_accepts_hot_arm_load_multiple_layout_shape() {
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Arm,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Arm),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
             1,
@@ -5398,8 +5330,7 @@ fn prepared_block_memory_entry_accepts_hot_thumb_load_multiple_shape() {
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
             1,
@@ -5457,8 +5388,7 @@ fn prepared_block_memory_entry_executes_thumb_single_register_block_copy_pairs()
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             256,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
             8,
@@ -5524,8 +5454,7 @@ fn prepared_block_memory_entry_executes_thumb_single_register_copy_pair_to_safe_
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             128,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
             2,
@@ -5589,8 +5518,7 @@ fn prepared_thumb_copy_runtime_guard_reject_does_not_suppress_entry() {
 
     let guarded_run = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             256,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
             8,
@@ -5629,8 +5557,7 @@ fn prepared_thumb_copy_runtime_guard_reject_does_not_suppress_entry() {
         .unwrap();
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             256,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
             8,
@@ -5685,8 +5612,7 @@ fn prepared_thumb_copy_decline_uses_threshold_before_suppression() {
 
     let declined_run = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             256,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
             8,
@@ -5756,8 +5682,7 @@ fn prepared_block_memory_entry_executes_thumb_single_register_block_copy_loop_bo
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             512,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
             10,
@@ -5842,8 +5767,7 @@ fn prepared_thumb_copy_loop_body_commits_when_terminal_branch_exceeds_budget() {
     let mut full_budget_machine = build_machine();
     let full_budget_run_step = full_budget_machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             512,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
             10,
@@ -5856,8 +5780,7 @@ fn prepared_thumb_copy_loop_body_commits_when_terminal_branch_exceeds_budget() {
     let mut tight_budget_machine = build_machine();
     let tight_budget_run_step = tight_budget_machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             full_budget_run_step.cycle_count().saturating_sub(1),
             GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
             10,
@@ -5896,8 +5819,7 @@ fn prepared_thumb_copy_loop_body_commits_when_terminal_branch_exceeds_budget() {
     let mut exact_body_budget_machine = build_machine();
     let exact_body_budget_run_step = exact_body_budget_machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             tight_budget_run_step.cycle_count(),
             GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
             10,
@@ -5926,8 +5848,7 @@ fn prepared_thumb_copy_loop_body_commits_when_terminal_branch_exceeds_budget() {
         let mut partial_budget_machine = build_machine();
         let Some(partial_run_step) = partial_budget_machine
             .execute_prepared_static_block_memory_effect_block_entry_run(
-                ENTRY_ADDRESS,
-                ArmExecutionMode::Thumb,
+                prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
                 cycle_budget,
                 GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
                 10,
@@ -9794,8 +9715,7 @@ fn assert_prepared_direct_memory_thumb_io_halfword_load_executes(
 
     let prepared_run_step = machine
         .execute_prepared_static_block_memory_effect_block_entry_run(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
+            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
             64,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
             1,

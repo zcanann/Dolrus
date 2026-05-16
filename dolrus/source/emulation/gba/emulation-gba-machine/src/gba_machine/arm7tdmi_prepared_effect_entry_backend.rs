@@ -1,6 +1,4 @@
 use common_errors::DolrusError;
-#[cfg(test)]
-use emulation_arm_core::ArmExecutionMode;
 
 use super::GbaMachine;
 use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
@@ -205,13 +203,14 @@ impl GbaMachine {
     #[cfg(test)]
     pub(super) fn execute_prepared_static_block_memory_effect_block_entry_run(
         &mut self,
-        instruction_address: u32,
-        execution_mode: ArmExecutionMode,
+        prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
         max_cycle_count: u32,
         memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
         prepared_block_memory_op_count: u16,
         static_exit_program_counter: u32,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
+        let instruction_address = prepared_static_source.instruction_address();
+        let execution_mode = prepared_static_source.execution_mode();
         let run_contract = GbaMachineArm7tdmiPreparedStaticEntryContract::new(
             instruction_address,
             execution_mode,
