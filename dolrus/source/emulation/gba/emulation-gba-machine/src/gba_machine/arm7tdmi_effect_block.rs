@@ -741,6 +741,7 @@ pub(super) struct GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
     backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
     block_op_offset: u16,
     instruction_address: u32,
+    execution_mode: ArmExecutionMode,
     op_count: u16,
     descriptor_instruction_count: u16,
     static_exit_program_counter: u32,
@@ -753,6 +754,7 @@ impl Default for GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
             backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly,
             block_op_offset: 0,
             instruction_address: 0,
+            execution_mode: ArmExecutionMode::Arm,
             op_count: 0,
             descriptor_instruction_count: 0,
             static_exit_program_counter: 0,
@@ -766,6 +768,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
         backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
         block_op_offset: u16,
         instruction_address: u32,
+        execution_mode: ArmExecutionMode,
         op_count: u16,
         descriptor_instruction_count: u16,
         static_exit_program_counter: u32,
@@ -775,6 +778,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
             backend_kind,
             block_op_offset,
             instruction_address,
+            execution_mode,
             op_count,
             descriptor_instruction_count,
             static_exit_program_counter,
@@ -791,6 +795,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
             GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly,
             handle_offset,
             0,
+            ArmExecutionMode::Arm,
             1,
             1,
             0,
@@ -815,6 +820,10 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
 
     pub(super) const fn instruction_address(self) -> u32 {
         self.instruction_address
+    }
+
+    pub(super) const fn execution_mode(self) -> ArmExecutionMode {
+        self.execution_mode
     }
 
     pub(super) const fn op_count(self) -> u16 {
@@ -1683,6 +1692,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             backend_kind,
             block_op_offset,
             instruction_address,
+            execution_mode,
             op_count,
             descriptor_instruction_count,
             static_exit_program_counter,
@@ -3030,12 +3040,14 @@ mod tests {
         assert_eq!(register_member.backend_kind(), GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly);
         assert_eq!(register_member.block_op_offset(), 0);
         assert_eq!(register_member.instruction_address(), 0x0800_0008);
+        assert_eq!(register_member.execution_mode(), ArmExecutionMode::Thumb);
         assert_eq!(register_member.op_count(), 1);
         assert_eq!(register_member.descriptor_instruction_count(), 1);
         assert_eq!(register_member.static_exit_program_counter(), 0x0800_000E);
         assert_eq!(block_memory_member.backend_kind(), GbaMachineArm7tdmiPreparedExecutionBackendKind::BlockMemory);
         assert_eq!(block_memory_member.block_op_offset(), 1);
         assert_eq!(block_memory_member.instruction_address(), 0x0800_000A);
+        assert_eq!(block_memory_member.execution_mode(), ArmExecutionMode::Thumb);
         assert_eq!(block_memory_member.op_count(), 2);
         assert_eq!(block_memory_member.descriptor_instruction_count(), 2);
         assert_eq!(block_memory_member.static_exit_program_counter(), 0x0800_0012);

@@ -34,7 +34,6 @@ pub(super) struct GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
     span: GbaMachineArm7tdmiPreparedExecutionBlockSpan,
-    execution_mode: ArmExecutionMode,
     runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
 }
 
@@ -180,22 +179,13 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
 impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
     pub(super) const fn new(
         span: GbaMachineArm7tdmiPreparedExecutionBlockSpan,
-        execution_mode: ArmExecutionMode,
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
     ) -> Self {
-        Self {
-            span,
-            execution_mode,
-            runtime_window_lease,
-        }
+        Self { span, runtime_window_lease }
     }
 
     pub(super) const fn span(self) -> GbaMachineArm7tdmiPreparedExecutionBlockSpan {
         self.span
-    }
-
-    pub(super) const fn execution_mode(self) -> ArmExecutionMode {
-        self.execution_mode
     }
 
     pub(super) const fn runtime_window_lease(self) -> GbaMachineArm7tdmiPreparedRuntimeWindowLease {
@@ -218,7 +208,7 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
                     span_member.execution_block_handle(),
                     execution_block,
                     span_member.instruction_address(),
-                    self.execution_mode,
+                    span_member.execution_mode(),
                     runtime_window_lease,
                     span_member.op_count(),
                     span_member.descriptor_instruction_count(),
@@ -233,7 +223,7 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
                 span_member.execution_block_handle(),
                 execution_block,
                 span_member.instruction_address(),
-                self.execution_mode,
+                span_member.execution_mode(),
                 runtime_window_lease,
                 span_member.op_count(),
                 span_member.descriptor_instruction_count(),
@@ -405,7 +395,6 @@ impl GbaMachineArm7tdmiPreparedStaticEntrySourceValidation {
 #[cfg(test)]
 mod tests {
     use common_types::ArenaHandle;
-    use emulation_arm_core::ArmExecutionMode;
 
     use super::*;
     use crate::gba_machine::arm7tdmi_effect_block::{GbaMachineArm7tdmiExecutionBlock, GbaMachineArm7tdmiPreparedExecutionBlockSpan};
@@ -415,7 +404,6 @@ mod tests {
     fn span_member_contracts_trust_only_fallthrough_members_after_the_entry_block() {
         let span_run_contract = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract::new(
             GbaMachineArm7tdmiPreparedExecutionBlockSpan::new(ArenaHandle::new(1, 4), 2),
-            ArmExecutionMode::Thumb,
             GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(16),
         );
         let span = span_run_contract.span();

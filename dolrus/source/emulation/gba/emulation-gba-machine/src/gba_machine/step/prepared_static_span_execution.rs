@@ -1,5 +1,4 @@
 use common_errors::DolrusError;
-use emulation_arm_core::ArmExecutionMode;
 
 use super::{GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT, GbaMachineArm7tdmiInstructionExecutionSource};
 use crate::gba_machine::GbaMachine;
@@ -34,31 +33,16 @@ fn prepared_static_execution_block_span_for_instruction_source(
     }
 }
 
-fn prepared_static_instruction_source_entry_mode(instruction_source: GbaMachineArm7tdmiInstructionExecutionSource) -> Option<ArmExecutionMode> {
-    match instruction_source {
-        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry { execution_mode, .. }
-        | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry { execution_mode, .. } => Some(execution_mode),
-        _ => None,
-    }
-}
-
 pub(super) fn prepared_static_execution_block_span_run_contract_for_instruction_source(
     machine: &GbaMachine,
     instruction_source: GbaMachineArm7tdmiInstructionExecutionSource,
     runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
 ) -> Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract> {
-    let Some(execution_mode) = prepared_static_instruction_source_entry_mode(instruction_source) else {
-        return None;
-    };
     let span = prepared_static_execution_block_span_for_instruction_source(machine, instruction_source);
     if span.first_handle().is_dummy() || span.is_empty() || !runtime_window_lease.has_cycle_budget() {
         return None;
     }
-    Some(GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract::new(
-        span,
-        execution_mode,
-        runtime_window_lease,
-    ))
+    Some(GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract::new(span, runtime_window_lease))
 }
 
 pub(super) fn execute_prepared_static_execution_block_span_run(
@@ -71,7 +55,6 @@ pub(super) fn execute_prepared_static_execution_block_span_run(
         return Ok(None);
     }
 
-    let execution_mode = span_run_contract.execution_mode();
     let mut total_cycle_count = 0_u32;
     let mut total_executed_instruction_count = 0_u32;
     let mut executed_block_count = 0_u16;
@@ -88,6 +71,7 @@ pub(super) fn execute_prepared_static_execution_block_span_run(
             break;
         }
         let instruction_address = span_member.instruction_address();
+        let execution_mode = span_member.execution_mode();
         let execution_block_handle = span_member.execution_block_handle();
         let execution_block = machine.execution_block_for_execution_block_handle(execution_block_handle);
         let op_count = span_member.op_count();

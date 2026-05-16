@@ -1,0 +1,31 @@
+Session: 2026-05-15 23:17:50
+
+Goal
+- Continue collapsing prepared static span execution toward member-owned executable facts.
+
+Changes
+- Added `execution_mode` to `GbaMachineArm7tdmiPreparedExecutionBlockSpanMember`.
+- Built span member execution mode next to the existing handle, backend, op offset, instruction address, op count, descriptor count, and static exit facts.
+- Removed `execution_mode` from `GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract`.
+- Changed span block contract construction to use `span_member.execution_mode()`.
+- Changed span runtime-success feedback recording to use the member-owned execution mode.
+- Extended span member tests to assert register and block-memory members carry their execution mode.
+
+Why
+- The span run contract should not carry entry facts that each executable span member already owns or can own.
+- This keeps moving prepared static execution from "source plus handles plus side parameters" toward compact executable blocks whose members are self-describing enough to become inlined, memcpy/SIMD, or parallel work units later.
+
+Verification
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine static_rom_prepared_execution_block_span_members_carry_execution_facts`
+- `cargo test -p emulation-gba-machine prepared_static_span_run`
+- `cargo test -p emulation-gba-machine span_member_contracts_trust_only_fallthrough_members_after_the_entry_block`
+- `cargo test --workspace`
+- Release smoke command:
+  `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 10 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures`
+  Result: exited 0. Re-ran once because the first run ended on a solid-white frame. Both runs reported nonblank unique frames and active prepared spans, but final status was `EndedOnSolidWhiteFrame` under `--allow-visual-failures`.
+  Second run summary: frames=406, unique=125, nonblank_unique=125, prepared spans active, prepared payload 719034 bytes over 69863 runs, prepared instruction share 47.55%.
+
+Next
+- Continue shrinking `GbaMachineArm7tdmiInstructionExecutionSource` prepared variants.
+- Candidate next target: move `remaining_op_count` / first-member min-cycle budgeting behind a prepared entry/member descriptor so source selection becomes a handle/span lookup result instead of a copied execution-fact bundle.
