@@ -12,17 +12,13 @@ fn prepared_static_execution_block_span_for_instruction_source(
     instruction_source: GbaMachineArm7tdmiInstructionExecutionSource,
 ) -> GbaMachineArm7tdmiPreparedExecutionBlockSpan {
     match instruction_source {
-        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry {
-            instruction_address,
-            execution_mode,
-            execution_block_handle,
-            ..
-        } => machine.static_prepared_execution_block_span_for_execution_address_and_handle(
-            instruction_address,
-            execution_mode,
-            execution_block_handle,
-            GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT,
-        ),
+        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(prepared_static_source) => machine
+            .static_prepared_execution_block_span_for_execution_address_and_handle(
+                prepared_static_source.instruction_address(),
+                prepared_static_source.execution_mode(),
+                prepared_static_source.execution_block_handle(),
+                GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT,
+            ),
         _ => GbaMachineArm7tdmiPreparedExecutionBlockSpan::default(),
     }
 }

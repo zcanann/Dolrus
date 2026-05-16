@@ -88,17 +88,12 @@ fn prepared_effect_block_source_is_selected_by_current_pc() {
 
     let instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap();
 
-    let GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry {
-        instruction_address,
-        execution_mode,
-        execution_block_handle,
-    } = instruction_source
-    else {
-        panic!("expected PC-keyed prepared effect block source");
-    };
-    assert_eq!(instruction_address, ENTRY_ADDRESS);
-    assert_eq!(execution_mode, ArmExecutionMode::Thumb);
-    assert!(!execution_block_handle.is_dummy());
+    let prepared_static_source = instruction_source
+        .prepared_static_block_entry_source()
+        .expect("expected PC-keyed prepared effect block source");
+    assert_eq!(prepared_static_source.instruction_address(), ENTRY_ADDRESS);
+    assert_eq!(prepared_static_source.execution_mode(), ArmExecutionMode::Thumb);
+    assert!(!prepared_static_source.execution_block_handle().is_dummy());
     assert_eq!(super::prepared_static_entry_op_count_for_instruction_source(&machine, instruction_source), 2);
     let counters = machine.arm7tdmi_performance_counters();
     assert_eq!(counters.prepared_effect_block_entry_lookup_count(), 1);
@@ -129,7 +124,7 @@ fn prepared_effect_block_source_ignores_unprepared_register_run_at_current_pc() 
 
     assert!(!matches!(
         instruction_source,
-        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry { .. }
+        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(_)
     ));
     assert_eq!(
         machine.prepared_register_entry_op_count_for_execution_address(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
@@ -164,20 +159,15 @@ fn prepared_effect_block_source_prefers_memory_entry_over_register_entry_at_same
 
     let instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap();
 
-    let GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry {
-        instruction_address,
-        execution_mode,
-        execution_block_handle,
-    } = instruction_source
-    else {
-        panic!("expected prepared memory entry to outrank prepared register entry");
-    };
-    assert_eq!(instruction_address, ENTRY_ADDRESS);
-    assert_eq!(execution_mode, ArmExecutionMode::Thumb);
-    assert!(!execution_block_handle.is_dummy());
+    let prepared_static_source = instruction_source
+        .prepared_static_block_entry_source()
+        .expect("expected prepared memory entry to outrank prepared register entry");
+    assert_eq!(prepared_static_source.instruction_address(), ENTRY_ADDRESS);
+    assert_eq!(prepared_static_source.execution_mode(), ArmExecutionMode::Thumb);
+    assert!(!prepared_static_source.execution_block_handle().is_dummy());
     assert_eq!(
         machine
-            .execution_block_for_execution_block_handle(execution_block_handle)
+            .execution_block_for_execution_block_handle(prepared_static_source.execution_block_handle())
             .prepared_memory_entry()
             .kind(),
         GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory
@@ -259,11 +249,9 @@ fn prepared_static_min_cycle_budget_uses_runtime_feedback_floor() {
         3,
     )]);
     let execution_block_handle = machine.execution_block_handle_for_execution_address(ENTRY_ADDRESS, ArmExecutionMode::Thumb);
-    let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry {
-        instruction_address: ENTRY_ADDRESS,
-        execution_mode: ArmExecutionMode::Thumb,
-        execution_block_handle,
-    };
+    let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(
+        super::GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new(ENTRY_ADDRESS, ArmExecutionMode::Thumb, execution_block_handle),
+    );
 
     assert_eq!(super::prepared_static_min_cycle_budget(&machine, instruction_source), 3);
 
@@ -381,7 +369,7 @@ fn prepared_block_memory_source_uses_execution_block_payload_after_pc_payload_lo
         .unwrap();
     assert!(matches!(
         instruction_source,
-        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry { .. }
+        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(_)
     ));
     assert_eq!(super::prepared_static_min_cycle_budget(&machine, instruction_source), initial_min_cycle_budget);
 }
@@ -448,22 +436,18 @@ fn prepared_effect_block_source_executes_and_advances_pc() {
     machine.reset_arm7tdmi_performance_counters();
 
     let instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap();
-    let GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry {
-        instruction_address,
-        execution_mode,
-        execution_block_handle,
-    } = instruction_source
-    else {
-        panic!("expected PC-keyed prepared effect block source");
-    };
+    let prepared_static_source = instruction_source
+        .prepared_static_block_entry_source()
+        .expect("expected PC-keyed prepared effect block source");
     let remaining_op_count = super::prepared_static_entry_op_count_for_instruction_source(&machine, instruction_source);
+    let execution_block_handle = prepared_static_source.execution_block_handle();
     let execution_block = machine.execution_block_for_execution_block_handle(execution_block_handle);
     let run_contract = GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract::new(
         GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly,
         execution_block_handle,
         execution_block,
-        instruction_address,
-        execution_mode,
+        prepared_static_source.instruction_address(),
+        prepared_static_source.execution_mode(),
         GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(64),
         remaining_op_count,
         ENTRY_ADDRESS + 8,
@@ -519,17 +503,18 @@ fn prepared_register_payload_executes_single_thumb_address_operation() {
         1
     );
     let instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap();
-    let GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry {
-        instruction_address,
-        execution_mode,
-        execution_block_handle: _,
-    } = instruction_source
-    else {
-        panic!("expected PC-keyed prepared register source");
-    };
+    let prepared_static_source = instruction_source
+        .prepared_static_block_entry_source()
+        .expect("expected PC-keyed prepared register source");
     let remaining_op_count = super::prepared_static_entry_op_count_for_instruction_source(&machine, instruction_source);
     let prepared_run_step = machine
-        .execute_prepared_static_register_only_effect_block_entry_run(instruction_address, execution_mode, 64, remaining_op_count, ENTRY_ADDRESS + 6)
+        .execute_prepared_static_register_only_effect_block_entry_run(
+            prepared_static_source.instruction_address(),
+            prepared_static_source.execution_mode(),
+            64,
+            remaining_op_count,
+            ENTRY_ADDRESS + 6,
+        )
         .unwrap()
         .expect("expected prepared register payload run to execute");
 
@@ -648,11 +633,9 @@ fn prepared_register_payload_declines_without_mutating_when_cycle_budget_is_too_
             [GbaMachineArm7tdmiPreparedEffectBlockEntryClass::RegisterPayload.index()],
         1
     );
-    let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry {
-        instruction_address: ENTRY_ADDRESS,
-        execution_mode: ArmExecutionMode::Thumb,
-        execution_block_handle: ArenaHandle::dummy(),
-    };
+    let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(
+        super::GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new(ENTRY_ADDRESS, ArmExecutionMode::Thumb, ArenaHandle::dummy()),
+    );
     assert!(super::prepared_static_min_cycle_budget(&machine, instruction_source) > 1);
 }
 
@@ -1105,7 +1088,7 @@ fn prepared_register_import_skips_unsupported_payload() {
 
     assert!(!matches!(
         instruction_source,
-        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry { .. }
+        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(_)
     ));
     let counters = machine.arm7tdmi_performance_counters();
     assert_eq!(counters.prepared_effect_block_entry_hit_count(), 0);
@@ -1137,7 +1120,7 @@ fn prepared_direct_memory_import_skips_unsupported_layout_only_entry() {
 
     assert!(!matches!(
         instruction_source,
-        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry { .. }
+        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(_)
     ));
     let counters = machine.arm7tdmi_performance_counters();
     assert_eq!(counters.prepared_effect_block_entry_hit_count(), 0);
@@ -1229,7 +1212,7 @@ fn prepared_dense_memory_import_skips_entry_without_layout_or_bulk_plan() {
 
     assert!(!matches!(
         instruction_source,
-        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry { .. }
+        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(_)
     ));
     let counters = machine.arm7tdmi_performance_counters();
     assert_eq!(counters.prepared_effect_block_entry_hit_count(), 0);
@@ -1267,22 +1250,18 @@ fn prepared_block_memory_entry_source_executes_and_advances_pc() {
     machine.reset_arm7tdmi_performance_counters();
 
     let instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap();
-    let GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry {
-        instruction_address,
-        execution_mode,
-        execution_block_handle,
-    } = instruction_source
-    else {
-        panic!("expected PC-keyed prepared block-memory source");
-    };
+    let prepared_static_source = instruction_source
+        .prepared_static_block_entry_source()
+        .expect("expected PC-keyed prepared block-memory source");
     let remaining_op_count = super::prepared_static_entry_op_count_for_instruction_source(&machine, instruction_source);
+    let execution_block_handle = prepared_static_source.execution_block_handle();
     let execution_block = machine.execution_block_for_execution_block_handle(execution_block_handle);
     let run_contract = GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract::new(
         GbaMachineArm7tdmiPreparedExecutionBackendKind::BlockMemory,
         execution_block_handle,
         execution_block,
-        instruction_address,
-        execution_mode,
+        prepared_static_source.instruction_address(),
+        prepared_static_source.execution_mode(),
         GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(64),
         remaining_op_count,
         ENTRY_ADDRESS + 6,
@@ -6818,7 +6797,7 @@ fn prepared_source_does_not_lazily_import_thumb_pop_program_counter_entry() {
 
     assert!(!matches!(
         instruction_source,
-        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry { .. }
+        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(_)
     ));
     assert_eq!(
         machine
@@ -6854,7 +6833,7 @@ fn prepared_source_does_not_lazily_import_thumb_pop_low_register_entry() {
 
     assert!(!matches!(
         instruction_source,
-        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry { .. }
+        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(_)
     ));
     assert_eq!(
         machine
@@ -6891,7 +6870,7 @@ fn prepared_source_does_not_lazily_import_thumb_push_entry() {
 
     assert!(!matches!(
         instruction_source,
-        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry { .. }
+        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(_)
     ));
     assert_eq!(
         machine
@@ -6926,7 +6905,7 @@ fn prepared_source_does_not_lazily_import_thumb_load_multiple_base_in_list_entry
 
     assert!(!matches!(
         instruction_source,
-        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry { .. }
+        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(_)
     ));
     assert_eq!(
         machine

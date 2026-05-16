@@ -1,0 +1,27 @@
+Goal:
+- Continue moving prepared ARM foreground execution toward a compact selected-entry descriptor over prepared execution images.
+
+Changes:
+- Added `GbaMachineArm7tdmiPreparedStaticBlockEntrySource` as the explicit selected prepared-entry descriptor.
+- Changed `GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry` to carry that descriptor instead of loose inline fields.
+- Added descriptor accessors and a source helper so step logic, runtime proof helpers, and span construction can consume the same selected-entry value.
+- Reworked prepared static entry attempts to avoid repeated `(instruction_address, execution_mode, execution_block_handle)` tuple unpacking.
+- Updated source selection, prepared span lookup, and tests to build/read the descriptor.
+
+Why:
+- The transient instruction source now says "this prepared entry was selected" as a single value, matching the prepared execution architecture more closely.
+- Keeping address, mode, and execution-block handle packaged together reduces drift while preserving the ZII handle model.
+- This sets up later cleanup where prepared entry descriptors can be passed into backend/run-contract helpers directly instead of re-expanding fields at every call site.
+
+Verification:
+- `cargo test -p emulation-gba-machine prepared_static_min_cycle_budget_uses_runtime_feedback_floor`
+- `cargo test -p emulation-gba-machine prepared_effect_block_source_prefers_memory_entry_over_register_entry_at_same_pc`
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_source_executes_and_advances_pc`
+- `cargo test -p emulation-gba-machine step_enters_prepared_effect_block_from_current_pc`
+- `cargo test --workspace`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 10 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures`
+  - Result: `VisibleProgress`, 379 frames, 110 unique nonblank frames, prepared instruction share 49.85%, prepared payload 66876.20 B/s.
+
+Next:
+- Push the descriptor deeper into prepared static span/run-contract creation so fewer helpers accept the expanded address/mode/handle triple.
+- Continue deriving backend class, op counts, and timing floors from execution block handles and runtime feedback rather than from foreground source metadata.
