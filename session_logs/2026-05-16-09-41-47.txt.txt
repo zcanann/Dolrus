@@ -1,0 +1,23 @@
+Goal:
+- Remove prepared-runtime feedback API debt that kept decomposing prepared sources and entry contracts into raw address/mode pairs.
+
+Changes:
+- Added source-shaped feedback helpers for prepared static runtime minimum-cycle lookup, runtime reject recording, test feedback-page checks, and test success/cycle-floor recording.
+- Added entry-contract-shaped feedback helpers for prepared static runtime reject, reject-until-suppressed, success, and cycle-floor recording.
+- Updated the foreground prepared path, span execution path, prepared register/backend memory/direct-memory backends, and prepared static tests to use prepared source or entry contract helpers where those descriptors already exist.
+- Left the raw address/mode helpers in place as the lower table-key boundary inside the machine block store.
+
+Why:
+- Prepared execution should carry explicit descriptors through execution and feedback, not repeatedly break them back into raw entry fields.
+- This makes the prepared path easier to audit for ZII handle flow and lowers the chance of growing another old address/mode plumbing lane.
+- The raw APIs are now mostly isolated to storage/key boundaries and wrapper implementations.
+
+Verification:
+- `cargo fmt` from `dolrus/`: passed.
+- `cargo test -p emulation-gba-machine prepared_static` from `dolrus/`: passed, 13 tests.
+- `cargo test --workspace` from `dolrus/`: passed.
+- `rg` for prepared static feedback raw helper usage now finds only the block-store boundary/wrapper definitions and wrapper-internal calls.
+
+Next:
+- Continue tech-debt cleanup before new executor features.
+- A good next slice is to inspect prepared run-contract construction and backend test-only helpers for remaining source-to-raw-to-contract round trips, then collapse those onto descriptor-first constructors where it does not blur real table lookup boundaries.

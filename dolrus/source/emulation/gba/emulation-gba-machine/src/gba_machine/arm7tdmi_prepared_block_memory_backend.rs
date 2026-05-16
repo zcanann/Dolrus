@@ -107,11 +107,7 @@ impl GbaMachine {
         run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
         cycle_count: u32,
     ) {
-        self.record_prepared_static_entry_runtime_cycle_floor_for_execution_address(
-            run_contract.instruction_address(),
-            run_contract.execution_mode(),
-            cycle_count,
-        );
+        self.record_prepared_static_entry_runtime_cycle_floor_for_entry_contract(run_contract, cycle_count);
     }
 
     fn static_prepared_thumb_opcode_bits_for_op_index(

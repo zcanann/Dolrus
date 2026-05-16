@@ -58,8 +58,6 @@ pub(super) fn execute_prepared_static_execution_block_span_run(
         if span_member.block_op_offset() != block_op_offset {
             break;
         }
-        let instruction_address = span_member.instruction_address();
-        let execution_mode = span_member.execution_mode();
         let execution_block_handle = span_member.execution_block_handle();
         let execution_block = machine.execution_block_for_execution_block_handle(execution_block_handle);
         let op_count = span_member.op_count();
@@ -98,7 +96,7 @@ pub(super) fn execute_prepared_static_execution_block_span_run(
         executed_block_count = executed_block_count
             .checked_add(1)
             .ok_or_else(|| DolrusError::new("gba machine prepared static execution block span block count overflowed"))?;
-        machine.record_prepared_static_entry_runtime_success_for_execution_address(instruction_address, execution_mode, run_cycle_count);
+        machine.record_prepared_static_entry_runtime_success_for_entry_contract(run_contract.entry_contract(), run_cycle_count);
         requires_runtime_flush_after_read = prepared_run_step.requires_runtime_flush_after_read();
         requires_post_instruction_dma_service = prepared_run_step.requires_post_instruction_dma_service();
         if let Some(member_audio_mmio_replay_step) = prepared_run_step.audio_mmio_replay_step() {

@@ -436,7 +436,7 @@ fn prepared_static_min_cycle_budget(
     let instruction_address = prepared_static_source.instruction_address();
     let execution_mode = prepared_static_source.execution_mode();
     let execution_block_handle = prepared_static_source.execution_block_handle();
-    let runtime_min_cycle_count = machine.prepared_static_runtime_min_cycle_count_for_execution_address(instruction_address, execution_mode);
+    let runtime_min_cycle_count = machine.prepared_static_runtime_min_cycle_count_for_source(prepared_static_source);
     let prepared_memory_entry = machine
         .execution_block_for_execution_block_handle(execution_block_handle)
         .prepared_memory_entry();
@@ -1093,11 +1093,7 @@ fn execute_arm7tdmi_instruction_budget(
                         break;
                     } else {
                         if prepared_static_cycle_budget >= prepared_static_min_cycle_budget {
-                            machine.record_prepared_static_entry_runtime_reject_for_execution_address(
-                                prepared_static_source.instruction_address(),
-                                prepared_static_source.execution_mode(),
-                                prepared_static_cycle_budget,
-                            );
+                            machine.record_prepared_static_entry_runtime_reject_for_source(prepared_static_source, prepared_static_cycle_budget);
                         }
                         if prepared_static_runtime_window.has_batched_cycles() {
                             let batched_prepared_static_cycle_count = prepared_static_runtime_window.batched_cycle_count();

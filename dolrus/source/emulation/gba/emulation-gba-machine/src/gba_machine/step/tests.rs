@@ -238,8 +238,9 @@ fn prepared_effect_block_source_is_suppressed_after_runtime_rejects_and_reopened
             .is_some()
     );
 
+    let prepared_static_source = prepared_static_block_entry_source_for_current_execution_without_recording_lookup(&mut machine);
     for _ in 0..8 {
-        machine.record_prepared_static_entry_runtime_reject_for_execution_address(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 64);
+        machine.record_prepared_static_entry_runtime_reject_for_source(prepared_static_source, 64);
     }
     assert!(
         super::prepared_static_instruction_execution_source_for_current_execution_without_recording_lookup(&mut machine)
@@ -247,7 +248,7 @@ fn prepared_effect_block_source_is_suppressed_after_runtime_rejects_and_reopened
             .is_none()
     );
 
-    machine.record_prepared_static_entry_runtime_success_for_execution_address(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 7);
+    machine.record_prepared_static_entry_runtime_success_for_source(prepared_static_source, 7);
     assert!(
         super::prepared_static_instruction_execution_source_for_current_execution_without_recording_lookup(&mut machine)
             .unwrap()
@@ -277,10 +278,10 @@ fn prepared_static_min_cycle_budget_uses_runtime_feedback_floor() {
 
     assert_eq!(super::prepared_static_min_cycle_budget(&machine, prepared_static_source), 3);
 
-    machine.record_prepared_static_entry_runtime_success_for_execution_address(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 18);
+    machine.record_prepared_static_entry_runtime_success_for_source(prepared_static_source, 18);
     assert_eq!(super::prepared_static_min_cycle_budget(&machine, prepared_static_source), 18);
 
-    machine.record_prepared_static_entry_runtime_cycle_floor_for_execution_address(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 25);
+    machine.record_prepared_static_entry_runtime_cycle_floor_for_source(prepared_static_source, 25);
     assert_eq!(super::prepared_static_min_cycle_budget(&machine, prepared_static_source), 25);
 }
 
@@ -310,8 +311,18 @@ fn prepared_static_runtime_feedback_pages_are_materialized_with_static_entries()
         ),
     ]);
 
-    assert!(machine.prepared_static_runtime_feedback_pages_are_materialized_for_execution_address(REGISTER_ENTRY_ADDRESS, ArmExecutionMode::Thumb));
-    assert!(machine.prepared_static_runtime_feedback_pages_are_materialized_for_execution_address(MEMORY_ENTRY_ADDRESS, ArmExecutionMode::Thumb));
+    assert!(
+        machine.prepared_static_runtime_feedback_pages_are_materialized_for_source(prepared_static_block_entry_source_for_test(
+            REGISTER_ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+        ))
+    );
+    assert!(
+        machine.prepared_static_runtime_feedback_pages_are_materialized_for_source(prepared_static_block_entry_source_for_test(
+            MEMORY_ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+        ))
+    );
 }
 
 #[test]
