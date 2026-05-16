@@ -79,7 +79,14 @@ pub(super) struct GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
 pub(super) struct GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
     span: GbaMachineArm7tdmiPreparedExecutionBlockSpan,
     span_descriptor: GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor,
+    backend_choice: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice,
     runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) enum GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice {
+    #[default]
+    Serial,
 }
 
 impl GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
@@ -212,9 +219,11 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
         span: GbaMachineArm7tdmiPreparedExecutionBlockSpan,
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
     ) -> Self {
+        let span_descriptor = span.descriptor();
         Self {
             span,
-            span_descriptor: span.descriptor(),
+            span_descriptor,
+            backend_choice: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice::for_descriptor(span_descriptor),
             runtime_window_lease,
         }
     }
@@ -225,6 +234,10 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
 
     pub(super) const fn span_descriptor(self) -> GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor {
         self.span_descriptor
+    }
+
+    pub(super) const fn backend_choice(self) -> GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice {
+        self.backend_choice
     }
 
     pub(super) const fn runtime_window_lease(self) -> GbaMachineArm7tdmiPreparedRuntimeWindowLease {
@@ -270,6 +283,12 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
                 span_member.static_exit_program_counter(),
             ),
         )
+    }
+}
+
+impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice {
+    const fn for_descriptor(_span_descriptor: GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor) -> Self {
+        Self::Serial
     }
 }
 
@@ -463,6 +482,11 @@ mod tests {
             GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(16),
         );
         let span = span_run_contract.span();
+
+        assert_eq!(
+            span_run_contract.backend_choice(),
+            GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice::Serial
+        );
 
         let entry_member_contract = span_run_contract
             .block_run_contract(span.member_at_offset(0), GbaMachineArm7tdmiExecutionBlock::default(), 16)

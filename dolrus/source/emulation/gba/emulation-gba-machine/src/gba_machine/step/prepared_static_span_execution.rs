@@ -6,7 +6,8 @@ use crate::gba_machine::arm7tdmi_active_block_tail::{GbaMachineArm7tdmiActiveBlo
 use crate::gba_machine::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedExecutionBlockSpan;
 use crate::gba_machine::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
 use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::{
-    GbaMachineArm7tdmiPreparedStaticBlockEntrySource, GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
+    GbaMachineArm7tdmiPreparedStaticBlockEntrySource, GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice,
+    GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
 };
 
 fn prepared_static_execution_block_span_for_source(
@@ -159,7 +160,12 @@ pub(super) fn execute_prepared_static_execution_block_span_run(
         return Ok(None);
     }
 
-    let Some(span_run_facts) = execute_prepared_static_serial_execution_block_span_run(machine, span_run_contract)? else {
+    let span_run_facts = match span_run_contract.backend_choice() {
+        GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice::Serial => {
+            execute_prepared_static_serial_execution_block_span_run(machine, span_run_contract)?
+        }
+    };
+    let Some(span_run_facts) = span_run_facts else {
         return Ok(None);
     };
     span_run_facts.record_performance_counters(machine);

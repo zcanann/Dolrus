@@ -1,0 +1,20 @@
+Goal:
+- Add an explicit backend-choice slot for prepared static spans.
+
+Changes:
+- Added `GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice`.
+- Stored the backend choice on `GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract`.
+- Wired span execution through the backend choice dispatch.
+- Added test coverage that current span contracts choose `Serial`.
+
+Why:
+- Span execution now has a real decision surface for future memcpy/SIMD/parallel candidates instead of needing ad-hoc foreground branching.
+- The only current backend is intentionally `Serial`, preserving behavior while making the next backend addition smaller and better isolated.
+
+Verification:
+- cargo fmt
+- cargo test -p emulation-gba-machine prepared_static
+- cargo test --workspace
+
+Next:
+- Grow `for_descriptor` from always-serial into a contract-backed selector when the descriptor exposes enough memory/layout facts to identify bulk/memcpy candidates.
