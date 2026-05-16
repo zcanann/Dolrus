@@ -1,0 +1,22 @@
+Goal
+- Continue shrinking fallback/runtime debt around prepared execution dispatch.
+
+Changes
+- Added `step/runtime_flush_diagnostics.rs` for generic runtime flush performance and diagnostic bookkeeping.
+- Removed the generic flush diagnostic helpers from `step/runtime_service.rs`.
+- Wired the new module through `step.rs`.
+
+Why
+- Runtime boundary service should describe boundary service flow, not counter bookkeeping.
+- Keeping rejected-proof/no-proof flush diagnostics separate makes it easier to see where prepared execution still falls back into generic runtime drains.
+- This is another small step toward a foreground path that is mostly lookup, lease, execute, and commit/fallback.
+
+Verification
+- cargo fmt
+- cargo test -p emulation-gba-machine runtime_boundary
+- cargo test -p emulation-gba-machine runtime_proof
+- cargo test -p emulation-gba-machine prepared_static
+- cargo test --workspace
+
+Next
+- Split prebatch policy and/or audio-MMIO replay boundary service out of `runtime_service.rs`, then reassess whether the remaining debt is sufficient to move back to prepared storage/import work.
