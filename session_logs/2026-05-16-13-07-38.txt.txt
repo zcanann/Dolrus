@@ -1,0 +1,23 @@
+Goal
+- Resume prepared execution storage/import work after the runtime debt pass.
+
+Changes
+- Added batch page-vector reservation for static bulk memory plan imports.
+- Added a bulk plan table reserve helper that sizes ARM/Thumb static plan lookup vectors from the import batch without materializing page boxes.
+- Wired `import_static_arm7tdmi_bulk_memory_plans` to reserve those lookup vectors before recording plans.
+- Added coverage proving non-noop imports size lookup vectors while noop imports do not force extra page-vector growth.
+
+Why
+- The prepared execution plan calls out arena/page-vector growth during import as a red flag.
+- Bulk memory plans already reserved plan/key/handle storage, but their static lookup page vectors could still resize during recording.
+- Reserving from the batch keeps import behavior more predictable and moves machine-owned prepared storage toward the "pre-reserve then publish" shape.
+
+Verification
+- cargo fmt
+- cargo test -p emulation-gba-machine bulk_memory_plan
+- cargo test -p emulation-gba-machine prepared_static
+- cargo test -p runtime-gba-session startup_analysis_imports_static_prepared_dense_memory_entries
+- cargo test --workspace
+
+Next
+- Continue prepared storage/import consolidation. The next likely targets are duplicate page-vector reserve logic across prepared tables, or reducing temporary payload import vectors if they are only serving same-batch import handoff.
