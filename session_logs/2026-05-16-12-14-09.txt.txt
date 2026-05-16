@@ -1,0 +1,23 @@
+Goal
+- Remove dense prepared-entry metadata debt that made span classification depend on duplicate layout imports instead of the published bulk plan.
+
+Changes
+- Added dense prepared block-memory import layout materialization from an already imported static bulk memory plan.
+- Fill and copy bulk plans now become `EffectGraphMemoryEffectLayout::fill` / `copy` payload layouts when the dense entry import did not already carry a known layout.
+- Kept dense imports with no layout and no bulk plan skipped.
+- Updated the dense span bulk-fill test to use a plain dense-memory import, proving the span descriptor chooses the dense backend from bulk-plan-derived metadata.
+
+Why
+- Runtime startup and refinement import bulk plans before prepared entries, so the prepared image should consume that canonical plan metadata instead of requiring each dense entry to duplicate layout facts.
+- This makes dense span backend selection less brittle and keeps the prepared image moving toward executable bulk blocks from analyzed ARM code.
+
+Verification
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_dense_memory_span_run_executes_imported_bulk_fill_plan`
+- `cargo test -p emulation-gba-machine prepared_dense_memory_import_skips_entry_without_layout_or_bulk_plan`
+- `cargo test -p emulation-gba-machine prepared_static`
+- `cargo test --workspace`
+
+Next
+- Remove the remaining stale parallel-span alias/tests or turn them into prepared-span terminology.
+- Continue widening dense-span execution and metadata so copy/fill chunks can be fused across larger prepared runs.

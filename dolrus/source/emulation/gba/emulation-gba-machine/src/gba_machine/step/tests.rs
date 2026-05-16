@@ -1268,13 +1268,7 @@ fn prepared_dense_memory_import_skips_entry_without_layout_or_bulk_plan() {
     machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
     machine.set_execution_diagnostics_enabled(false);
     machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
-        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
-            GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory,
-            2,
-            EffectGraphMemoryEffectLayout::fill(2, 1, 4, 2, 0),
-        ),
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_dense_memory(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 2),
     ]);
     initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
     machine.set_arm7tdmi_performance_counters_enabled(true);
@@ -4000,13 +3994,7 @@ fn prepared_dense_memory_span_run_executes_imported_bulk_fill_plan() {
         bulk_plan,
     )]);
     machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
-        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout(
-            ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
-            GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory,
-            2,
-            EffectGraphMemoryEffectLayout::fill(2, 1, 4, 2, 0),
-        ),
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_dense_memory(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 2),
     ]);
     initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
     machine

@@ -13,7 +13,7 @@ use emulation_arm_interpreter::{
     ArmShiftedRegisterOperandSpec, ThumbAddressOperationEffect, ThumbDataProcessingEffect, ThumbHighRegisterEffectOperation, ThumbRegisterOperationEffect,
 };
 use emulation_common_effect_graph_representations::{
-    EffectGraphBulkMemoryPlan, EffectGraphMemoryEffectKind, EffectGraphMemoryEffectLayout, EffectGraphPreparedExitContract,
+    EffectGraphBulkMemoryPlan, EffectGraphBulkMemoryPlanKind, EffectGraphMemoryEffectKind, EffectGraphMemoryEffectLayout, EffectGraphPreparedExitContract,
 };
 use emulation_gba_cartridge::GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT;
 use emulation_gba_memory::GbaMemoryMap;
@@ -3537,7 +3537,19 @@ impl GbaMachine {
         entry_import: GbaMachineArm7tdmiPreparedBlockMemoryEntryImport,
     ) -> Option<GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport> {
         let direct_memory_payload = self.static_prepared_direct_memory_effect_payload(entry_import);
-        let memory_effect_layout = entry_import.memory_effect_layout();
+        let memory_effect_layout = self.prepared_block_memory_import_layout(entry_import);
+        let entry_import = if memory_effect_layout == entry_import.memory_effect_layout() {
+            entry_import
+        } else {
+            GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout_and_exit_contract(
+                entry_import.instruction_address(),
+                entry_import.execution_mode(),
+                entry_import.kind(),
+                entry_import.op_count(),
+                memory_effect_layout,
+                entry_import.exit_contract(),
+            )
+        };
         let direct_memory_layout_only_entry = Self::prepared_direct_memory_layout_entry_can_execute(memory_effect_layout, entry_import.op_count());
         if entry_import.kind() == GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory
             && direct_memory_payload.op_count() == 0
@@ -3554,6 +3566,45 @@ impl GbaMachine {
             return None;
         }
         Some(GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport::new(entry_import, direct_memory_payload))
+    }
+
+    fn prepared_block_memory_import_layout(
+        &self,
+        entry_import: GbaMachineArm7tdmiPreparedBlockMemoryEntryImport,
+    ) -> EffectGraphMemoryEffectLayout {
+        let memory_effect_layout = entry_import.memory_effect_layout();
+        if memory_effect_layout.is_known() || entry_import.kind() != GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory {
+            return memory_effect_layout;
+        }
+
+        let bulk_plan = self.static_arm7tdmi_bulk_memory_plan_for_execution_address(entry_import.instruction_address(), entry_import.execution_mode());
+        Self::dense_memory_layout_from_bulk_memory_plan(bulk_plan).unwrap_or(memory_effect_layout)
+    }
+
+    fn dense_memory_layout_from_bulk_memory_plan(bulk_plan: EffectGraphBulkMemoryPlan) -> Option<EffectGraphMemoryEffectLayout> {
+        if bulk_plan.is_noop() || bulk_plan.access_byte_width() == 0 || bulk_plan.transfer_count() == 0 {
+            return None;
+        }
+
+        match bulk_plan.kind() {
+            EffectGraphBulkMemoryPlanKind::Fill => Some(EffectGraphMemoryEffectLayout::fill(
+                bulk_plan.destination_base_register_index()?,
+                bulk_plan.data_register_index()?,
+                bulk_plan.access_byte_width(),
+                bulk_plan.transfer_count(),
+                bulk_plan.destination_start_offset(),
+            )),
+            EffectGraphBulkMemoryPlanKind::Copy => Some(EffectGraphMemoryEffectLayout::copy(
+                bulk_plan.source_base_register_index()?,
+                bulk_plan.destination_base_register_index()?,
+                bulk_plan.data_register_index()?,
+                bulk_plan.access_byte_width(),
+                bulk_plan.transfer_count(),
+                bulk_plan.source_start_offset(),
+                bulk_plan.destination_start_offset(),
+            )),
+            EffectGraphBulkMemoryPlanKind::Noop => None,
+        }
     }
 
     pub fn import_static_arm7tdmi_prepared_block_memory_payload_entries(
