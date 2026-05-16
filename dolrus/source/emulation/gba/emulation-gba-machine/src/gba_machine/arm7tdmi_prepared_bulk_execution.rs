@@ -164,6 +164,12 @@ impl GbaMachineArm7tdmiPreparedStaticBulkFillRunContract {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum GbaMachineArm7tdmiPreparedStaticBulkMemoryRunContract {
+    Fill(GbaMachineArm7tdmiPreparedStaticBulkFillRunContract),
+    Copy(GbaMachineArm7tdmiPreparedStaticBulkCopyRunContract),
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedBulkCopyExecution {
     access_width: Arm7tdmiMemoryAccessWidth,
     source_start_address: u32,

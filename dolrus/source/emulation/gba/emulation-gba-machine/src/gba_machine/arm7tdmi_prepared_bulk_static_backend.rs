@@ -7,7 +7,10 @@ use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
 use super::arm7tdmi_bulk_memory_plan_execution::GbaMachineArm7tdmiBulkMemoryPlanExecutionResult;
 use super::arm7tdmi_bulk_memory_plan_guard::GbaMachineArm7tdmiBulkMemoryPlanGuardResult;
 use super::arm7tdmi_instruction_addressing::advance_program_counter_for_sequential_execution;
-use super::arm7tdmi_prepared_bulk_execution::{GbaMachineArm7tdmiPreparedStaticBulkCopyRunContract, GbaMachineArm7tdmiPreparedStaticBulkFillRunContract};
+use super::arm7tdmi_prepared_bulk_execution::{
+    GbaMachineArm7tdmiPreparedStaticBulkCopyRunContract, GbaMachineArm7tdmiPreparedStaticBulkFillRunContract,
+    GbaMachineArm7tdmiPreparedStaticBulkMemoryRunContract,
+};
 use super::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticEntryContract;
 use super::arm7tdmi_timing::{
     GbaMachineArm7tdmiFetchKind, direct_safe_load_materialized_instruction_timing_outcome, direct_safe_store_materialized_instruction_timing_outcome,
@@ -25,13 +28,26 @@ impl GbaMachine {
         if !run_contract.validate_current_execution(self)? {
             return Ok(None);
         }
-        self.try_execute_prepared_static_bulk_memory_effect_block_entry_run_after_span_entry_guard(run_contract)
+        let Some(static_bulk_run_contract) = self.try_prepare_prepared_static_bulk_memory_effect_block_entry_run_after_span_entry_guard(run_contract)? else {
+            return Ok(None);
+        };
+        self.try_execute_prepared_static_bulk_memory_run_contract(static_bulk_run_contract)
     }
 
     pub(in crate::gba_machine) fn try_execute_prepared_static_bulk_memory_effect_block_entry_run_after_span_entry_guard(
         &mut self,
         run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
+        let Some(static_bulk_run_contract) = self.try_prepare_prepared_static_bulk_memory_effect_block_entry_run_after_span_entry_guard(run_contract)? else {
+            return Ok(None);
+        };
+        self.try_execute_prepared_static_bulk_memory_run_contract(static_bulk_run_contract)
+    }
+
+    pub(in crate::gba_machine) fn try_prepare_prepared_static_bulk_memory_effect_block_entry_run_after_span_entry_guard(
+        &mut self,
+        run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
+    ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticBulkMemoryRunContract>, DolrusError> {
         if self.execution_diagnostics_enabled() {
             return Ok(None);
         }
@@ -56,15 +72,29 @@ impl GbaMachine {
                 let Some(static_bulk_run_contract) = prepared_fill.try_build_static_run_contract(run_contract) else {
                     return Ok(None);
                 };
-                self.try_execute_prepared_static_bulk_fill_execution(static_bulk_run_contract)
+                Ok(Some(GbaMachineArm7tdmiPreparedStaticBulkMemoryRunContract::Fill(static_bulk_run_contract)))
             }
             GbaMachineArm7tdmiBulkMemoryPlanExecutionResult::PreparedCopy(prepared_copy) => {
                 let Some(static_bulk_run_contract) = prepared_copy.try_build_static_run_contract(run_contract) else {
                     return Ok(None);
                 };
-                self.try_execute_prepared_static_bulk_copy_execution(static_bulk_run_contract)
+                Ok(Some(GbaMachineArm7tdmiPreparedStaticBulkMemoryRunContract::Copy(static_bulk_run_contract)))
             }
             GbaMachineArm7tdmiBulkMemoryPlanExecutionResult::Fallback => Ok(None),
+        }
+    }
+
+    pub(in crate::gba_machine) fn try_execute_prepared_static_bulk_memory_run_contract(
+        &mut self,
+        static_bulk_run_contract: GbaMachineArm7tdmiPreparedStaticBulkMemoryRunContract,
+    ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
+        match static_bulk_run_contract {
+            GbaMachineArm7tdmiPreparedStaticBulkMemoryRunContract::Fill(static_bulk_fill_run_contract) => {
+                self.try_execute_prepared_static_bulk_fill_execution(static_bulk_fill_run_contract)
+            }
+            GbaMachineArm7tdmiPreparedStaticBulkMemoryRunContract::Copy(static_bulk_copy_run_contract) => {
+                self.try_execute_prepared_static_bulk_copy_execution(static_bulk_copy_run_contract)
+            }
         }
     }
 
