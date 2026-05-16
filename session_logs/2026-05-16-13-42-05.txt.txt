@@ -1,0 +1,37 @@
+Session log 2026-05-16 13:42:05
+
+Read:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-16-13-38-48.txt.txt
+- session_logs/2026-05-16-13-31-27.txt.txt
+- docs/architecture/plans/prepared-execution.md
+
+Goal:
+- Keep paying down prepared-span debt that blocks larger executable ARM effect chunks.
+- Preserve the new dense-bulk backend boundary without copy-pasting descriptor walking and run accounting.
+
+Work completed:
+- Added a prepared static span member cursor for span descriptor walking.
+- Moved span member offset progression, remaining-cycle calculation, and run fact recording into the cursor.
+- Kept dense bulk member execution and normal serial member execution as distinct backend-owned calls.
+- Removed the duplicated dense/serial span member loop mechanics introduced while splitting the dense bulk backend path.
+
+Why this matters:
+- Span execution now has one local owner for descriptor iteration and run accounting.
+- Backend policy stays separated from generic span progression, making future memcpy/memset/SIMD span backends easier to add without cloning another loop.
+- The production foreground path remains boring: span entry guard first, then cursor-driven adjacent member retirement.
+
+Verification:
+- cargo test -p emulation-gba-machine dense_memory_span -- --nocapture
+- cargo test -p emulation-gba-machine prepared_static_span_run -- --nocapture
+- cargo test -p emulation-gba-machine prepared_static -- --nocapture
+- cargo test --workspace
+
+Result:
+- All focused tests passed.
+- Full workspace tests passed.
+
+Next useful work:
+- Debt in prepared span execution is now lower, but the file is still carrying several closely related local helper structs.
+- Next high-impact work is probably outside this exact loop: inspect production prepared execution guard/fallback surfaces and active-tail/direct-safe probes for remaining stale compiled paths that should be test-only or backend-local.
