@@ -1,0 +1,40 @@
+Session log 2026-05-16 13:38:48
+
+Read:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-16-13-31-27.txt.txt
+- session_logs/2026-05-16-13-21-36.txt.txt
+- docs/architecture/plans/prepared-execution.md
+
+Goal:
+- Continue moving ARM prepared execution toward executable effect blocks and spans.
+- Keep reducing stale hot-path proof/member machinery that prevents dense ARM blocks from becoming larger executable chunks.
+
+Work completed:
+- Split dense bulk span execution into its own span-shaped backend path.
+- Dense memory spans now try to execute a dense bulk prefix directly after the span entry guard.
+- The generic serial span member runner no longer carries a dense-bulk preference flag.
+- If the first dense bulk member cannot execute through the bulk backend, dense span execution falls back to the normal serial prepared-block path.
+- If a later dense bulk member cannot execute after a prefix has already committed, the dense backend returns the committed prefix cleanly instead of mixing per-member backend fallback back into generic dispatch.
+
+Why this matters:
+- Dense span execution now has a dedicated backend boundary where future memcpy/memset/SIMD-style fusion can grow.
+- The ordinary serial prepared span path is more boring: it fetches prepared blocks and executes them, without backend-specific probing knobs.
+- This continues the larger shift toward span entry guard once, then retire adjacent published handles through backend-owned execution paths.
+
+Verification:
+- cargo test -p emulation-gba-machine dense_memory_span -- --nocapture
+- cargo test -p emulation-gba-machine prepared_static_span_run -- --nocapture
+- cargo test -p emulation-gba-machine bulk_memory_plan -- --nocapture
+- cargo test -p emulation-gba-machine prepared_static -- --nocapture
+- cargo test -p emulation-gba-machine prepared_block_memory -- --nocapture
+- cargo test --workspace
+
+Result:
+- All focused tests passed.
+- Full workspace tests passed.
+
+Next useful work:
+- Continue from the new dense bulk span backend and remove the duplicated span-member loop mechanics, likely by introducing a shared span-member cursor/recorder that keeps backend policy separate from descriptor walking.
+- After that, look for the next hot-path fallback/probe surface still compiled into production prepared execution and either narrow it to tests or move it behind a backend boundary.
