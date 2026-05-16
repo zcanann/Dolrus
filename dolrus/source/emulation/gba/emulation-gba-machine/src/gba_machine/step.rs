@@ -27,7 +27,7 @@ use super::arm7tdmi_irq_delivery::{
     service_pending_arm7tdmi_interrupt_request_if_delay_elapsed, synchronize_arm7tdmi_irq_entry_delay,
 };
 use super::arm7tdmi_performance_handler_kind::performance_handler_kind;
-use super::arm7tdmi_prepared_runtime_window_lease::{GbaMachineArm7tdmiPreparedRuntimeWindowLease, GbaMachineArm7tdmiPreparedRuntimeWindowLeaseStopKind};
+use super::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
 use super::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticBlockEntrySource;
 use super::arm7tdmi_standard_execution_source::GbaMachineArm7tdmiStandardExecutionSource;
 use super::audio_dma_request::request_audio_dma_refills as request_special_audio_dma_refills;
@@ -62,6 +62,7 @@ mod active_tail_execution;
 mod instruction_audio_mmio_replay;
 mod instruction_runtime_proof;
 mod prepared_static_cycle_budget;
+mod prepared_static_runtime_window;
 mod prepared_static_span_execution;
 mod runtime_hardware;
 mod runtime_service;
@@ -74,6 +75,7 @@ use self::active_tail_execution::{
 use self::instruction_audio_mmio_replay::*;
 use self::instruction_runtime_proof::*;
 use self::prepared_static_cycle_budget::*;
+use self::prepared_static_runtime_window::*;
 use self::prepared_static_span_execution::*;
 use self::runtime_hardware::*;
 use self::runtime_service::*;
@@ -405,16 +407,6 @@ impl GbaMachinePpuDmaBoundarySummary {
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 struct GbaMachineRuntimeBoundaryAccumulator {
     recorded_active_cycle_count: u32,
-}
-
-const fn prepared_static_runtime_window_lease_stop_kind(quiet_window: GbaMachineLocalQuietWindowProof) -> GbaMachineArm7tdmiPreparedRuntimeWindowLeaseStopKind {
-    match quiet_window.stopping_reasons {
-        Some(stopping_reasons) if stopping_reasons.contains_eventful_runtime_boundary() => {
-            GbaMachineArm7tdmiPreparedRuntimeWindowLeaseStopKind::HardwareObservableBoundary
-        }
-        Some(_) => GbaMachineArm7tdmiPreparedRuntimeWindowLeaseStopKind::SchedulerDeadline,
-        None => GbaMachineArm7tdmiPreparedRuntimeWindowLeaseStopKind::RequestCap,
-    }
 }
 
 impl GbaMachineRuntimeBoundaryAccumulator {

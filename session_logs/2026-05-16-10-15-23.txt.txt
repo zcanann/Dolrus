@@ -1,0 +1,20 @@
+Goal:
+- Continue isolating prepared-static runtime-window debt from the main GBA machine step loop.
+
+Changes:
+- Added `step/prepared_static_runtime_window.rs`.
+- Moved prepared-static runtime-window lease stop-kind selection out of `step.rs`.
+- Left `step.rs` as the caller that opens windows and executes prepared spans, while the prepared-static runtime-window policy now has a named module.
+
+Why:
+- The prepared-static run block is still too large, but extracting small policy pieces makes the next split less risky.
+- Runtime-window lease policy is part of the prepared execution contract surface, not generic step orchestration.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static_runtime_window` (0 matching tests, compile-only filter)
+- `cargo test -p emulation-gba-machine prepared_static`
+- `cargo test --workspace` initially hit one unrelated `platform-file-dialog` filesystem-path unwrap; `cargo test -p platform-file-dialog --lib` passed immediately after, and a full `cargo test --workspace` rerun passed.
+
+Next:
+- Debt is still not sufficiently addressed. The next worthwhile cut is the large prepared-static run/flush block in `step.rs`; it should become a prepared-static foreground runner with a small result type instead of being inlined in the main step loop.
