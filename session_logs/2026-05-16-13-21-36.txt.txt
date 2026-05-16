@@ -1,0 +1,42 @@
+Session log 2026-05-16 13:21:36
+
+Read:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-16-13-10-23.txt.txt
+- session_logs/2026-05-16-13-07-38.txt.txt
+- docs/architecture/plans/prepared-execution.md
+
+Goal:
+- Continue moving ARM analysis toward executable prepared effect blocks.
+- Keep burning debt where it blocks larger prepared chunks, ZII-friendly handles, and hot path allocation/lookup reduction.
+
+Work completed:
+- Split span-member entry contract construction out of full prepared block run contract construction.
+- Dense prepared span execution now attempts the bulk-memory backend from lightweight prepared entry facts before fetching the stored execution block.
+- The normal per-entry fallback still builds the full run contract only when needed.
+- Centralized span fallthrough validation policy in the span run contract.
+- Removed the stale trusted-span-fallthrough run-contract constructor.
+- Removed a fake Result from span block-run contract construction; contract field assembly no longer pretends to fail.
+- Marked the descriptor-count run-contract constructor test-only after production stopped using it.
+- Updated guard tests to exercise trusted fallthrough through the span contract rather than the removed stale helper.
+
+Why this matters:
+- Dense memory spans are closer to executable prepared chunks: successful bulk fills/copies no longer pay for execution block lookup first.
+- Span policy is now owned by the span contract, reducing duplicated fallthrough-trust logic.
+- Less stale constructor surface remains around the prepared execution path.
+
+Verification:
+- cargo test -p emulation-gba-machine prepared_static_span_run -- --nocapture
+- cargo test -p emulation-gba-machine dense_memory_span -- --nocapture
+- cargo test -p emulation-gba-machine trusted_span_fallthrough_guard_skips_entry_source_check_but_keeps_generation_and_window -- --nocapture
+- cargo test -p emulation-gba-machine span_member_contracts_trust_only_fallthrough_members_after_the_entry_block -- --nocapture
+- cargo test --workspace
+
+Result:
+- All focused tests passed.
+- Full workspace tests passed.
+
+Next useful work:
+- Continue from prepared span execution and look for the next real per-member cost that blocks treating a span as one executable unit.
+- Good candidates: consolidated span-level cycle/timing planning for dense memory runs, or a prepared span backend that can consume multiple dense members without re-entering member dispatch between them.

@@ -111,6 +111,7 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
         )
     }
 
+    #[cfg(test)]
     pub(super) const fn new_with_source_and_descriptor_instruction_count(
         backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
         prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
@@ -129,27 +130,6 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
             descriptor_instruction_count,
             static_exit_program_counter,
             GbaMachineArm7tdmiPreparedStaticEntrySourceValidation::CurrentExecution,
-        )
-    }
-
-    pub(super) const fn new_with_source_and_descriptor_instruction_count_and_trusted_span_fallthrough_entry_source(
-        backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
-        prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
-        execution_block: GbaMachineArm7tdmiExecutionBlock,
-        runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
-        op_count: u16,
-        descriptor_instruction_count: u16,
-        static_exit_program_counter: u32,
-    ) -> Self {
-        Self::new_with_source_and_descriptor_instruction_count_and_entry_source_validation(
-            backend_kind,
-            prepared_static_source,
-            execution_block,
-            runtime_window_lease,
-            op_count,
-            descriptor_instruction_count,
-            static_exit_program_counter,
-            GbaMachineArm7tdmiPreparedStaticEntrySourceValidation::TrustedSpanFallthrough,
         )
     }
 
@@ -245,12 +225,27 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
         self.runtime_window_lease
     }
 
+    pub(super) fn entry_contract(
+        self,
+        span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
+        remaining_cycle_budget: u32,
+    ) -> GbaMachineArm7tdmiPreparedStaticEntryContract {
+        GbaMachineArm7tdmiPreparedStaticEntryContract::new(
+            span_member.instruction_address(),
+            span_member.execution_mode(),
+            remaining_cycle_budget,
+            span_member.op_count(),
+            span_member.static_exit_program_counter(),
+        )
+        .with_entry_source_validation(Self::entry_source_validation_for_member(span_member))
+    }
+
     pub(super) fn block_run_contract(
         self,
         span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
         execution_block: GbaMachineArm7tdmiExecutionBlock,
         remaining_cycle_budget: u32,
-    ) -> Result<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract, DolrusError> {
+    ) -> GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
         let runtime_window_lease = self
             .runtime_window_lease
             .with_cycle_budget(remaining_cycle_budget);
@@ -259,31 +254,27 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
             span_member.execution_mode(),
             span_member.execution_block_handle(),
         );
-        if span_member.block_op_offset() == 0 {
-            return Ok(
-                GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract::new_with_source_and_descriptor_instruction_count(
-                    span_member.backend_kind(),
-                    prepared_static_source,
-                    execution_block,
-                    runtime_window_lease,
-                    span_member.op_count(),
-                    span_member.descriptor_instruction_count(),
-                    span_member.static_exit_program_counter(),
-                ),
-            );
-        }
 
-        Ok(
-            GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract::new_with_source_and_descriptor_instruction_count_and_trusted_span_fallthrough_entry_source(
-                span_member.backend_kind(),
-                prepared_static_source,
-                execution_block,
-                runtime_window_lease,
-                span_member.op_count(),
-                span_member.descriptor_instruction_count(),
-                span_member.static_exit_program_counter(),
-            ),
+        GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract::new_with_source_and_descriptor_instruction_count_and_entry_source_validation(
+            span_member.backend_kind(),
+            prepared_static_source,
+            execution_block,
+            runtime_window_lease,
+            span_member.op_count(),
+            span_member.descriptor_instruction_count(),
+            span_member.static_exit_program_counter(),
+            Self::entry_source_validation_for_member(span_member),
         )
+    }
+
+    const fn entry_source_validation_for_member(
+        span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember
+    ) -> GbaMachineArm7tdmiPreparedStaticEntrySourceValidation {
+        if span_member.block_op_offset() == 0 {
+            GbaMachineArm7tdmiPreparedStaticEntrySourceValidation::CurrentExecution
+        } else {
+            GbaMachineArm7tdmiPreparedStaticEntrySourceValidation::TrustedSpanFallthrough
+        }
     }
 }
 
@@ -499,21 +490,13 @@ mod tests {
 
         let entry_member_contract = span_run_contract
             .block_run_contract(span.member_at_offset(0), GbaMachineArm7tdmiExecutionBlock::default(), 16)
-            .unwrap();
+            .entry_contract();
         let fallthrough_member_contract = span_run_contract
             .block_run_contract(span.member_at_offset(1), GbaMachineArm7tdmiExecutionBlock::default(), 14)
-            .unwrap();
+            .entry_contract();
 
-        assert!(
-            entry_member_contract
-                .entry_contract()
-                .requires_current_execution_source_validation()
-        );
-        assert!(
-            !fallthrough_member_contract
-                .entry_contract()
-                .requires_current_execution_source_validation()
-        );
+        assert!(entry_member_contract.requires_current_execution_source_validation());
+        assert!(!fallthrough_member_contract.requires_current_execution_source_validation());
     }
 
     #[test]

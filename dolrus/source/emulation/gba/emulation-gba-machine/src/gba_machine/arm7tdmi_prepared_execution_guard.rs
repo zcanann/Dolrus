@@ -126,8 +126,7 @@ mod tests {
         GbaMachineArm7tdmiPreparedRuntimeWindowLease, GbaMachineArm7tdmiPreparedRuntimeWindowLeaseStopKind,
     };
     use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::{
-        GbaMachineArm7tdmiPreparedStaticBlockEntrySource, GbaMachineArm7tdmiPreparedStaticEntryContract,
-        GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract,
+        GbaMachineArm7tdmiPreparedStaticEntryContract, GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
     };
     use crate::gba_machine::arm7tdmi_standard_execution_source::GbaMachineArm7tdmiStandardExecutionSource;
 
@@ -158,21 +157,12 @@ mod tests {
     #[test]
     fn trusted_span_fallthrough_guard_skips_entry_source_check_but_keeps_generation_and_window() {
         let lease = GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(9);
-        let prepared_static_source =
-            GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new(0x0800_0100, ArmExecutionMode::Thumb, common_types::ArenaHandle::dummy());
-        let guard = GbaMachineArm7tdmiPreparedExecutionGuard::from_static_entry_contract(
-            GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract::new_with_source_and_descriptor_instruction_count_and_trusted_span_fallthrough_entry_source(
-                crate::gba_machine::arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly,
-                prepared_static_source,
-                crate::gba_machine::arm7tdmi_effect_block::GbaMachineArm7tdmiExecutionBlock::default(),
-                lease,
-                3,
-                3,
-                0x0800_0108,
-            )
-            .entry_contract(),
-            lease.executable_region_generation(),
+        let span_run_contract = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract::new(
+            crate::gba_machine::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedExecutionBlockSpan::new(common_types::ArenaHandle::new(1, 4), 2),
+            lease,
         );
+        let fallthrough_entry_contract = span_run_contract.entry_contract(span_run_contract.span().member_at_offset(1), 9);
+        let guard = GbaMachineArm7tdmiPreparedExecutionGuard::from_static_entry_contract(fallthrough_entry_contract, lease.executable_region_generation());
 
         assert_eq!(
             guard.evaluate(GbaMachineArm7tdmiStandardExecutionSource::new(0x0800_0200, ArmExecutionMode::Thumb), lease),
