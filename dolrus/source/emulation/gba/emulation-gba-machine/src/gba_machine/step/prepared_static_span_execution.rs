@@ -64,6 +64,38 @@ impl GbaMachineArm7tdmiPreparedStaticDenseBulkMemorySpanMemberRunContract {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+struct GbaMachineArm7tdmiPreparedStaticDenseBulkMemorySpanFillRunAccumulator {
+    last_fill_run_contract: Option<GbaMachineArm7tdmiPreparedStaticBulkFillRunContract>,
+    member_count: u16,
+}
+
+impl GbaMachineArm7tdmiPreparedStaticDenseBulkMemorySpanFillRunAccumulator {
+    fn record_next(
+        &mut self,
+        fill_run_contract: GbaMachineArm7tdmiPreparedStaticBulkFillRunContract,
+    ) -> Result<u16, DolrusError> {
+        if self
+            .last_fill_run_contract
+            .is_some_and(|last_fill_run_contract| !last_fill_run_contract.can_append_fill(fill_run_contract))
+        {
+            self.member_count = 0;
+        }
+
+        self.member_count = self
+            .member_count
+            .checked_add(1)
+            .ok_or_else(|| DolrusError::new("gba machine prepared static dense bulk fill accumulator member count overflowed"))?;
+        self.last_fill_run_contract = Some(fill_run_contract);
+        Ok(self.member_count)
+    }
+
+    fn clear(&mut self) {
+        self.last_fill_run_contract = None;
+        self.member_count = 0;
+    }
+}
+
 struct GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPendingMember {
     span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
     op_count: u16,
@@ -315,7 +347,7 @@ fn execute_prepared_static_dense_bulk_memory_execution_block_span_member_runs(
     span_run_contract: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunFacts>, DolrusError> {
     let mut span_member_cursor = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor::new(span_run_contract);
-    let mut previous_fill_run_contract: Option<GbaMachineArm7tdmiPreparedStaticBulkFillRunContract> = None;
+    let mut fill_run_accumulator = GbaMachineArm7tdmiPreparedStaticDenseBulkMemorySpanFillRunAccumulator::default();
     while let Some(pending_member) = span_member_cursor.next_member() {
         let Some(run_contract) = prepare_prepared_static_dense_bulk_memory_execution_block_span_member_run_contract(
             machine,
@@ -329,10 +361,11 @@ fn execute_prepared_static_dense_bulk_memory_execution_block_span_member_runs(
             }
             break;
         };
-        let current_fill_run_contract = run_contract.fill_run_contract();
-        let _appendable_to_previous_fill = previous_fill_run_contract
-            .zip(current_fill_run_contract)
-            .is_some_and(|(previous_fill, current_fill)| previous_fill.can_append_fill(current_fill));
+        if let Some(fill_run_contract) = run_contract.fill_run_contract() {
+            let _current_fill_run_member_count = fill_run_accumulator.record_next(fill_run_contract)?;
+        } else {
+            fill_run_accumulator.clear();
+        }
         let Some(member_run) = execute_prepared_static_dense_bulk_memory_execution_block_span_member_run_contract(machine, run_contract)? else {
             if !span_member_cursor.has_executed() {
                 return Ok(None);
@@ -342,7 +375,6 @@ fn execute_prepared_static_dense_bulk_memory_execution_block_span_member_runs(
         if span_member_cursor.record_member_run(machine, member_run, pending_member.op_count)? {
             break;
         }
-        previous_fill_run_contract = current_fill_run_contract;
     }
 
     Ok(span_member_cursor.finish())
