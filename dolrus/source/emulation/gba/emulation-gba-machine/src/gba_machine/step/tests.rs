@@ -93,6 +93,7 @@ fn prepared_effect_block_source_is_selected_by_current_pc() {
         execution_mode,
         execution_block_handle,
         remaining_op_count,
+        runtime_min_cycle_count,
         static_exit_program_counter,
     } = instruction_source
     else {
@@ -102,6 +103,7 @@ fn prepared_effect_block_source_is_selected_by_current_pc() {
     assert_eq!(execution_mode, ArmExecutionMode::Thumb);
     assert!(!execution_block_handle.is_dummy());
     assert_eq!(remaining_op_count, 2);
+    assert_eq!(runtime_min_cycle_count, 0);
     assert_eq!(static_exit_program_counter, ENTRY_ADDRESS + 8);
     let counters = machine.arm7tdmi_performance_counters();
     assert_eq!(counters.prepared_effect_block_entry_lookup_count(), 1);
@@ -173,6 +175,7 @@ fn prepared_effect_block_source_prefers_memory_entry_over_register_entry_at_same
         execution_block_handle,
         memory_entry_kind,
         remaining_op_count,
+        runtime_min_cycle_count,
         static_exit_program_counter,
     } = instruction_source
     else {
@@ -183,6 +186,7 @@ fn prepared_effect_block_source_prefers_memory_entry_over_register_entry_at_same
     assert!(!execution_block_handle.is_dummy());
     assert_eq!(memory_entry_kind, GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory);
     assert_eq!(remaining_op_count, 2);
+    assert_eq!(runtime_min_cycle_count, 0);
     assert_eq!(static_exit_program_counter, ENTRY_ADDRESS + 8);
 }
 
@@ -243,32 +247,41 @@ fn prepared_effect_block_source_is_suppressed_after_runtime_rejects_and_reopened
 }
 
 #[test]
-fn prepared_static_min_cycle_budget_uses_learned_success_floor() {
+fn prepared_static_min_cycle_budget_uses_source_runtime_floor() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
-    let mut machine = GbaMachine::new().unwrap();
+    let machine = GbaMachine::new().unwrap();
     let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry {
         instruction_address: ENTRY_ADDRESS,
         execution_mode: ArmExecutionMode::Thumb,
         execution_block_handle: ArenaHandle::dummy(),
         remaining_op_count: 3,
+        runtime_min_cycle_count: 0,
         static_exit_program_counter: ENTRY_ADDRESS + 10,
     };
 
     assert_eq!(super::prepared_static_min_cycle_budget(&machine, instruction_source), 3);
 
-    machine.record_prepared_static_entry_runtime_success_for_execution_address(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 21);
-    machine.record_prepared_static_entry_runtime_success_for_execution_address(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 18);
-    machine.record_prepared_static_entry_runtime_success_for_execution_address(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 25);
+    let source_with_learned_success_floor = GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry {
+        instruction_address: ENTRY_ADDRESS,
+        execution_mode: ArmExecutionMode::Thumb,
+        execution_block_handle: ArenaHandle::dummy(),
+        remaining_op_count: 3,
+        runtime_min_cycle_count: 18,
+        static_exit_program_counter: ENTRY_ADDRESS + 10,
+    };
 
-    assert_eq!(super::prepared_static_min_cycle_budget(&machine, instruction_source), 18);
+    assert_eq!(super::prepared_static_min_cycle_budget(&machine, source_with_learned_success_floor), 18);
 
-    machine.record_prepared_static_entry_runtime_cycle_floor_for_execution_address(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 25);
+    let source_with_recorded_cycle_floor = GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry {
+        instruction_address: ENTRY_ADDRESS,
+        execution_mode: ArmExecutionMode::Thumb,
+        execution_block_handle: ArenaHandle::dummy(),
+        remaining_op_count: 3,
+        runtime_min_cycle_count: 25,
+        static_exit_program_counter: ENTRY_ADDRESS + 10,
+    };
 
-    assert_eq!(super::prepared_static_min_cycle_budget(&machine, instruction_source), 25);
-
-    machine.record_prepared_static_entry_runtime_success_for_execution_address(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 16);
-
-    assert_eq!(super::prepared_static_min_cycle_budget(&machine, instruction_source), 25);
+    assert_eq!(super::prepared_static_min_cycle_budget(&machine, source_with_recorded_cycle_floor), 25);
 }
 
 #[test]
@@ -452,12 +465,14 @@ fn prepared_effect_block_source_executes_and_advances_pc() {
         execution_mode,
         execution_block_handle,
         remaining_op_count,
+        runtime_min_cycle_count,
         static_exit_program_counter,
     } = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap()
     else {
         panic!("expected PC-keyed prepared effect block source");
     };
     assert_eq!(static_exit_program_counter, ENTRY_ADDRESS + 8);
+    assert_eq!(runtime_min_cycle_count, 0);
     let execution_block = machine.execution_block_for_execution_block_handle(execution_block_handle);
     let run_contract = GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract::new(
         GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly,
@@ -524,11 +539,13 @@ fn prepared_register_payload_executes_single_thumb_address_operation() {
         execution_mode,
         execution_block_handle: _,
         remaining_op_count,
+        runtime_min_cycle_count,
         static_exit_program_counter,
     } = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap()
     else {
         panic!("expected PC-keyed prepared register source");
     };
+    assert_eq!(runtime_min_cycle_count, 0);
     let prepared_run_step = machine
         .execute_prepared_static_register_only_effect_block_entry_run(instruction_address, execution_mode, 64, remaining_op_count, static_exit_program_counter)
         .unwrap()
@@ -654,6 +671,7 @@ fn prepared_register_payload_declines_without_mutating_when_cycle_budget_is_too_
         execution_mode: ArmExecutionMode::Thumb,
         execution_block_handle: ArenaHandle::dummy(),
         remaining_op_count: 1,
+        runtime_min_cycle_count: machine.prepared_static_runtime_min_cycle_count_for_execution_address(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
         static_exit_program_counter: ENTRY_ADDRESS + 6,
     };
     assert!(super::prepared_static_min_cycle_budget(&machine, instruction_source) > 1);
@@ -1275,11 +1293,13 @@ fn prepared_block_memory_entry_source_executes_and_advances_pc() {
         execution_block_handle,
         memory_entry_kind: _,
         remaining_op_count,
+        runtime_min_cycle_count,
         static_exit_program_counter,
     } = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap()
     else {
         panic!("expected PC-keyed prepared block-memory source");
     };
+    assert_eq!(runtime_min_cycle_count, 0);
     let execution_block = machine.execution_block_for_execution_block_handle(execution_block_handle);
     let run_contract = GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract::new(
         GbaMachineArm7tdmiPreparedExecutionBackendKind::BlockMemory,
@@ -4397,7 +4417,10 @@ fn prepared_block_memory_thumb_store_multiple_cycle_budget_reject_records_runtim
     assert!(prepared_run_step.is_none());
     assert_eq!(read_word(&machine, STORE_ADDRESS), 0);
     assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), STORE_ADDRESS);
-    assert!(super::prepared_static_min_cycle_budget(&machine, instruction_source) > initial_min_cycle_budget);
+    let updated_instruction_source = super::prepared_static_instruction_execution_source_for_current_execution_without_recording_lookup(&mut machine)
+        .unwrap()
+        .unwrap();
+    assert!(super::prepared_static_min_cycle_budget(&machine, updated_instruction_source) > initial_min_cycle_budget);
     let counters = machine.arm7tdmi_performance_counters();
     assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 1);
     assert_eq!(
@@ -4715,7 +4738,10 @@ fn prepared_block_memory_thumb_load_multiple_cycle_budget_reject_records_runtime
     assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 0);
     assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 0);
     assert_eq!(machine.arm7tdmi_register_file().read_register(3).unwrap(), LOAD_ADDRESS);
-    assert!(super::prepared_static_min_cycle_budget(&machine, instruction_source) > initial_min_cycle_budget);
+    let updated_instruction_source = super::prepared_static_instruction_execution_source_for_current_execution_without_recording_lookup(&mut machine)
+        .unwrap()
+        .unwrap();
+    assert!(super::prepared_static_min_cycle_budget(&machine, updated_instruction_source) > initial_min_cycle_budget);
     let counters = machine.arm7tdmi_performance_counters();
     assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 1);
     assert_eq!(

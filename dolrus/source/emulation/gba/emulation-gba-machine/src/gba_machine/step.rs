@@ -415,6 +415,7 @@ enum GbaMachineArm7tdmiInstructionExecutionSource {
         execution_mode: ArmExecutionMode,
         execution_block_handle: ArenaHandle,
         remaining_op_count: u16,
+        runtime_min_cycle_count: u32,
         static_exit_program_counter: u32,
     },
     PreparedStaticBlockMemoryEntry {
@@ -423,6 +424,7 @@ enum GbaMachineArm7tdmiInstructionExecutionSource {
         execution_block_handle: ArenaHandle,
         memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
         remaining_op_count: u16,
+        runtime_min_cycle_count: u32,
         static_exit_program_counter: u32,
     },
     RuntimeSafeActiveBlockTail {
@@ -437,18 +439,18 @@ fn prepared_static_min_cycle_budget(
 ) -> u32 {
     match instruction_source {
         GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticRegisterBlockEntry {
-            instruction_address,
-            execution_mode,
             execution_block_handle: _,
             remaining_op_count,
+            runtime_min_cycle_count,
             ..
-        } => u32::from(remaining_op_count).max(machine.prepared_static_runtime_min_cycle_count_for_execution_address(instruction_address, execution_mode)),
+        } => u32::from(remaining_op_count).max(runtime_min_cycle_count),
         GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockMemoryEntry {
             instruction_address,
             execution_mode,
             execution_block_handle,
             memory_entry_kind,
             remaining_op_count,
+            runtime_min_cycle_count,
             ..
         } => {
             let payload = prepared_static_memory_payload_for_execution_block(machine, execution_block_handle);
@@ -476,7 +478,7 @@ fn prepared_static_min_cycle_budget(
             u32::from(remaining_op_count)
                 .saturating_add(memory_cycle_floor)
                 .max(direct_memory_first_op_cycle_floor)
-                .max(machine.prepared_static_runtime_min_cycle_count_for_execution_address(instruction_address, execution_mode))
+                .max(runtime_min_cycle_count)
         }
         _ => 0,
     }

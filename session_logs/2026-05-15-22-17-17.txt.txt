@@ -1,0 +1,26 @@
+Goal:
+- Continue moving prepared ARM execution toward self-contained executable effect block sources after the handle-owned payload selection cleanup.
+
+Changes:
+- Added runtime min-cycle feedback snapshots to selected prepared register-only and block-memory instruction sources.
+- Made prepared static min-cycle budgeting consume the selected source's carried runtime floor instead of re-querying PC/mode feedback tables after source selection.
+- Updated prepared-source tests to assert the carried runtime floor and to reacquire a source after runtime feedback changes.
+
+Why:
+- Once a prepared source is selected, execution budgeting should be driven by facts attached to that source and its execution block handle, not fresh side-table lookups by PC/mode.
+- This keeps prepared execution moving toward handle-owned executable block state while preserving current address-keyed runtime feedback for recording and suppression.
+
+Verification:
+- cargo fmt --all
+- cargo test -p emulation-gba-machine prepared_static_min_cycle_budget
+- cargo test -p emulation-gba-machine prepared_effect_block_source
+- cargo test -p emulation-gba-machine prepared_block_memory_source_uses_execution_block_payload_after_pc_payload_lookup_is_stale
+- cargo test -p emulation-gba-machine prepared_block_memory_entry_source_executes_and_advances_pc
+- cargo test -p emulation-gba-machine static_rom_prepared_execution_block_spans
+- cargo test --workspace
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - I-O\Mario & Luigi - Superstar Saga (USA).gba" --duration-seconds 10 --gba-count 1 --step-collection performance-counters --scenario idle --allow-visual-failures
+  - VisibleProgress, frames=384, prepared_instr_share=50.14%, old_path_instr/frame=5562.00, runtime_quiet_queries/frame=2151.21, exact_runtime_boundaries/frame=1860.46.
+
+Next:
+- Continue reducing the quiet-query/direct-safe tax, but keep guard/exit validation honest before collapsing per-member checks across register-only prepared spans.
+- A likely next enabling task is to make prepared register-only execution record/validate static exits explicitly enough that future span-level guard leasing can be safe.
