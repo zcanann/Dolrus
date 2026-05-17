@@ -1,0 +1,28 @@
+Session log: 2026-05-16 22:24:07
+
+Goal
+- Continue shrinking stale prepared entry import surfaces.
+- Keep production prepared publication centered on payload batches.
+
+Context read
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-16-22-09-55.txt.txt
+- session_logs/2026-05-16-21-59-54.txt.txt
+- docs/architecture/plans/prepared-execution.md
+
+Changes
+- Made `GbaMachine::import_static_arm7tdmi_prepared_entries` test-only.
+- Made the scalar register-entry and block-memory-entry import helpers test-only.
+- Made entry-import page vector reserve helpers test-only, since production now reserves through `GbaMachineArm7tdmiPreparedPayloadImports`.
+- Normal builds now expose the payload-batch prepared import path rather than the older entry-import path.
+
+Verification
+- `cargo fmt --all`
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine prepared -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Follow-up
+- Remaining production prepared import debt is mostly storage shape: payload batches still carry temporary vectors. The next meaningful cut is a page-backed/reusable batch builder or streaming publication path.

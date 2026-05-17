@@ -1849,6 +1849,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             );
     }
 
+    #[cfg(test)]
     pub(super) fn reserve_static_prepared_register_entry_import_page_vector_capacity(
         &mut self,
         entry_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
@@ -1863,6 +1864,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         }
     }
 
+    #[cfg(test)]
     pub(super) fn reserve_static_prepared_block_memory_entry_import_page_vector_capacity(
         &mut self,
         entry_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
