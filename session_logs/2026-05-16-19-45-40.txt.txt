@@ -1,0 +1,27 @@
+Session: 2026-05-16 19:45:40
+
+Goal
+- Continue paying down prepared block-memory test harness debt after deleting the stale register-only entry wrapper.
+
+What changed
+- Migrated the early direct-memory/block-memory execution tests from `execute_prepared_static_block_memory_effect_block_entry_run` to the prepared span contract helper.
+- Removed hand-built memory entry kind, op count, and static exit arguments from those tests so they now execute through the same prepared-source -> span contract -> span run path as foreground execution.
+- Kept the migration deliberately scoped to the first coherent direct-memory/block-memory cluster; many later block-memory tests still use the old wrapper and should move in follow-up slices.
+
+Why
+- The old block-memory wrapper is still test-only, but it preserves a stale backend entry-run shape that production is moving away from.
+- These tests already initialize current execution at the imported prepared entry, so they can validate behavior through the production span/member contract path without losing intent.
+
+Validation
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_entry_executes_imported -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_direct_memory -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry -- --nocapture`
+- `cargo test --workspace`
+
+Next
+- Continue migrating the remaining block-memory wrapper call sites in groups:
+  - direct-memory no-aggregate and runtime-flush cases,
+  - dense bulk fill/copy cases,
+  - block transfer and single-register copy cases.
+- Once the last caller is gone, delete `execute_prepared_static_block_memory_effect_block_entry_run` and the source-based prepared memory payload accessors.
