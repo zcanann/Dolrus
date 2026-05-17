@@ -830,6 +830,7 @@ impl GbaMachineArm7tdmiActiveTailExecutableEffectBlockRuns {
 pub(super) struct GbaMachineArm7tdmiExecutionBlock {
     direct_memory_plan_op_count: u16,
     register_tape_op_count: u16,
+    prepared_register_op_count: u16,
     prepared_memory_entry: GbaMachineArm7tdmiPreparedMemoryEntry,
     prepared_register_payload_handle: ArenaHandle,
     prepared_direct_memory_payload_handle: ArenaHandle,
@@ -843,6 +844,7 @@ impl GbaMachineArm7tdmiExecutionBlock {
             GbaMachineArm7tdmiExecutableEffectBlockKind::DirectMemoryPlan => Self {
                 direct_memory_plan_op_count: run.op_count(),
                 register_tape_op_count: 0,
+                prepared_register_op_count: 0,
                 prepared_memory_entry: GbaMachineArm7tdmiPreparedMemoryEntry { packed: 0 },
                 prepared_register_payload_handle: ArenaHandle::dummy(),
                 prepared_direct_memory_payload_handle: ArenaHandle::dummy(),
@@ -852,6 +854,7 @@ impl GbaMachineArm7tdmiExecutionBlock {
             GbaMachineArm7tdmiExecutableEffectBlockKind::RegisterTape => Self {
                 direct_memory_plan_op_count: 0,
                 register_tape_op_count: run.op_count(),
+                prepared_register_op_count: 0,
                 prepared_memory_entry: GbaMachineArm7tdmiPreparedMemoryEntry { packed: 0 },
                 prepared_register_payload_handle: ArenaHandle::dummy(),
                 prepared_direct_memory_payload_handle: ArenaHandle::dummy(),
@@ -890,7 +893,11 @@ impl GbaMachineArm7tdmiExecutionBlock {
     }
 
     pub(super) const fn prepared_static_entry_op_count(self) -> u16 {
-        self.prepared_memory_entry.op_count()
+        if self.prepared_memory_entry.op_count() != 0 {
+            self.prepared_memory_entry.op_count()
+        } else {
+            self.prepared_register_op_count
+        }
     }
 
     const fn has_prepared_memory_entry(self) -> bool {
@@ -921,8 +928,10 @@ impl GbaMachineArm7tdmiExecutionBlock {
     fn record_prepared_register_payload_handle(
         &mut self,
         payload_handle: ArenaHandle,
+        op_count: u16,
     ) {
         self.prepared_register_payload_handle = payload_handle;
+        self.prepared_register_op_count = op_count;
     }
 
     fn record_prepared_direct_memory_payload_handle(
@@ -2430,13 +2439,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         &self,
         execution_block: GbaMachineArm7tdmiExecutionBlock,
     ) -> u16 {
-        let block_op_count = execution_block.prepared_static_entry_op_count();
-        if block_op_count != 0 {
-            return block_op_count;
-        }
-
-        self.prepared_register_effect_payload_for_handle(execution_block.prepared_register_payload_handle())
-            .op_count()
+        execution_block.prepared_static_entry_op_count()
     }
 
     fn prepared_static_entry_backend_kind_for_execution_block(
@@ -2612,10 +2615,11 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         if payload.op_count() == 0 {
             return;
         }
+        let op_count = payload.op_count();
         if let Some((page_index, slot_index)) = prepared_register_entry_page_slot(instruction_address, execution_mode) {
             let payload_handle =
                 self.record_static_prepared_register_effect_payload_page_slot(execution_mode, page_index, slot_index, payload, ArenaHandle::dummy());
-            self.record_static_prepared_register_payload_execution_block_handle(instruction_address, execution_mode, payload_handle);
+            self.record_static_prepared_register_payload_execution_block_handle(instruction_address, execution_mode, payload_handle, op_count);
             return;
         }
 
@@ -2643,7 +2647,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
                 payload_handle
             }
         };
-        self.record_static_prepared_register_payload_execution_block_handle(instruction_address, execution_mode, payload_handle);
+        self.record_static_prepared_register_payload_execution_block_handle(instruction_address, execution_mode, payload_handle, op_count);
     }
 
     pub(super) fn attach_static_prepared_register_payload_entry(
@@ -2661,7 +2665,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         let execution_block = self.execution_block_arena.get_mut(execution_block_handle);
         execution_block.record_run(run);
         if !payload_handle.is_dummy() {
-            execution_block.record_prepared_register_payload_handle(payload_handle);
+            execution_block.record_prepared_register_payload_handle(payload_handle, run.op_count());
         }
     }
 
@@ -2762,6 +2766,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
         payload_handle: ArenaHandle,
+        op_count: u16,
     ) {
         if payload_handle.is_dummy() {
             return;
@@ -2771,7 +2776,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         };
         self.execution_block_arena
             .get_mut(execution_block_handle)
-            .record_prepared_register_payload_handle(payload_handle);
+            .record_prepared_register_payload_handle(payload_handle, op_count);
     }
 
     #[cfg(test)]

@@ -1,0 +1,22 @@
+Continued after b87cd3d6 toward prepared execution blocks from analyzed ARM code.
+
+Goal:
+- Keep removing stale payload rereads from prepared static span construction.
+- Continue moving block metadata into packed execution-block-local facts so prepared block building does not need to chase arena payloads for simple layout facts.
+
+Changes:
+- Added prepared_register_op_count to GbaMachineArm7tdmiExecutionBlock.
+- Register prepared payload attach paths now publish the payload/run op count alongside the payload handle.
+- prepared_static_entry_op_count_for_execution_block now trusts execution block metadata instead of rereading the prepared register payload to recover op count.
+- Updated test-only register payload helpers so unpaged and page-backed test attach paths preserve op count metadata.
+
+Verification:
+- cargo fmt --all --check
+- cargo check -p emulation-gba-machine
+- cargo test -p emulation-gba-machine prepared -- --nocapture
+- cargo test --workspace
+- git diff --check
+
+Notes:
+- git diff --check only reported the usual LF-to-CRLF warning for arm7tdmi_effect_block.rs.
+- Next: carry more exit-contract/layout facts into execution blocks or staged prepared facts so span candidate construction can avoid remaining payload rereads.
