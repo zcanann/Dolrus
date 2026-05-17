@@ -38,11 +38,9 @@ use super::super::{
         GbaMachineArm7tdmiPreparedRegisterEffectOp, GbaMachineArm7tdmiPreparedRegisterEffectPayload,
     },
     arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState,
-    arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedExecutionBackendKind,
     arm7tdmi_prepared_runtime_window_lease::{GbaMachineArm7tdmiPreparedRuntimeWindowLease, GbaMachineArm7tdmiPreparedRuntimeWindowLeaseStopKind},
     arm7tdmi_prepared_static_entry_contract::{
-        GbaMachineArm7tdmiPreparedStaticBlockEntrySource, GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract,
-        GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice,
+        GbaMachineArm7tdmiPreparedStaticBlockEntrySource, GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice,
     },
     dma_service::GbaMachineDmaServiceSummary,
 };
@@ -477,19 +475,13 @@ fn prepared_effect_block_source_executes_and_advances_pc() {
     let prepared_static_source = instruction_source
         .prepared_static_block_entry_source()
         .expect("expected PC-keyed prepared effect block source");
-    let remaining_op_count = super::prepared_static_entry_op_count_for_source(&machine, prepared_static_source);
-    let execution_block_handle = prepared_static_source.execution_block_handle();
-    let execution_block = machine.execution_block_for_execution_block_handle(execution_block_handle);
-    let run_contract = GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract::new(
-        GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly,
+    let span_run_contract = super::prepared_static_execution_block_span_run_contract_for_source(
+        &machine,
         prepared_static_source,
-        execution_block,
         GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(64),
-        remaining_op_count,
-        ENTRY_ADDRESS + 8,
-    );
-    let prepared_run_step = machine
-        .execute_prepared_static_execution_block_entry_run(run_contract)
+    )
+    .expect("expected prepared register-only span contract");
+    let prepared_run_step = super::execute_prepared_static_execution_block_span_run(&mut machine, span_run_contract)
         .unwrap()
         .expect("expected prepared register-only run to execute");
 
@@ -1319,19 +1311,13 @@ fn prepared_block_memory_entry_source_executes_and_advances_pc() {
     let prepared_static_source = instruction_source
         .prepared_static_block_entry_source()
         .expect("expected PC-keyed prepared block-memory source");
-    let remaining_op_count = super::prepared_static_entry_op_count_for_source(&machine, prepared_static_source);
-    let execution_block_handle = prepared_static_source.execution_block_handle();
-    let execution_block = machine.execution_block_for_execution_block_handle(execution_block_handle);
-    let run_contract = GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract::new(
-        GbaMachineArm7tdmiPreparedExecutionBackendKind::BlockMemory,
+    let span_run_contract = super::prepared_static_execution_block_span_run_contract_for_source(
+        &machine,
         prepared_static_source,
-        execution_block,
         GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(64),
-        remaining_op_count,
-        ENTRY_ADDRESS + 6,
-    );
-    let prepared_run_step = machine
-        .execute_prepared_static_execution_block_entry_run(run_contract)
+    )
+    .expect("expected prepared block-memory span contract");
+    let prepared_run_step = super::execute_prepared_static_execution_block_span_run(&mut machine, span_run_contract)
         .unwrap()
         .expect("expected prepared block-memory run to execute");
 

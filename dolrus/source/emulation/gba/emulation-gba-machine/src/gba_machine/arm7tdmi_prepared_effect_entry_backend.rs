@@ -2,8 +2,6 @@ use common_errors::DolrusError;
 
 use super::GbaMachine;
 use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
-#[cfg(test)]
-use super::arm7tdmi_effect_block::GbaMachineArm7tdmiExecutableEffectBlockRun;
 use super::arm7tdmi_effect_block::{
     GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload, GbaMachineArm7tdmiPreparedMemoryEffectPayload, GbaMachineArm7tdmiPreparedMemoryEntryKind,
     GbaMachineArm7tdmiPreparedRegisterEffectPayload,
@@ -14,8 +12,6 @@ use super::arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedEx
 use super::arm7tdmi_prepared_register_backend::GbaMachineArm7tdmiPreparedRegisterRunAttempt;
 #[cfg(test)]
 use super::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticBlockEntrySource;
-#[cfg(test)]
-use super::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract;
 use super::arm7tdmi_prepared_static_entry_contract::{GbaMachineArm7tdmiPreparedStaticEntryContract, GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract};
 use crate::gba_machine_arm7tdmi_performance_counters::{GbaMachineArm7tdmiPreparedEffectBlockEntryClass, GbaMachineArm7tdmiPreparedEffectBlockFallbackReason};
 
@@ -50,24 +46,6 @@ fn declined_prepared_memory_entry_fallback_reason(
 }
 
 impl GbaMachine {
-    #[cfg(test)]
-    pub(super) fn execute_prepared_static_execution_block_entry_run(
-        &mut self,
-        run_contract: GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract,
-    ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
-        if !run_contract
-            .execution_image_entry()
-            .allows_prepared_execution(self, run_contract.runtime_window_lease())?
-        {
-            return Ok(None);
-        }
-
-        match run_contract.backend_kind() {
-            GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly => self.execute_prepared_static_register_only_execution_block_entry_run(run_contract),
-            GbaMachineArm7tdmiPreparedExecutionBackendKind::BlockMemory => self.execute_prepared_static_block_memory_execution_block_entry_run(run_contract),
-        }
-    }
-
     pub(super) fn execute_prepared_static_span_member_run_after_span_entry_guard(
         &mut self,
         run_contract: GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract,
@@ -129,41 +107,6 @@ impl GbaMachine {
     }
 
     #[cfg(test)]
-    fn execute_prepared_static_register_only_execution_block_entry_run(
-        &mut self,
-        run_contract: GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract,
-    ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
-        let entry_contract = run_contract.entry_contract();
-        let instruction_address = entry_contract.instruction_address();
-        let execution_block = run_contract.execution_block();
-        if run_contract.execution_block_handle().is_dummy()
-            || execution_block.register_tape() != GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(entry_contract.op_count())
-        {
-            self.record_prepared_static_entry_runtime_reject_until_suppressed_for_entry_contract(entry_contract);
-            self.arm7tdmi_performance_counters
-                .record_prepared_effect_block_entry_fallback_reason_with_class(
-                    GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::SourceMismatch,
-                    GbaMachineArm7tdmiPreparedEffectBlockEntryClass::RegisterPayload,
-                    instruction_address,
-                );
-            return Ok(None);
-        }
-        let prepared_register_payload = self.prepared_register_effect_payload_for_payload_handle(execution_block.prepared_register_payload_handle());
-        if prepared_register_payload.op_count() != entry_contract.op_count() {
-            self.record_prepared_static_entry_runtime_reject_until_suppressed_for_entry_contract(entry_contract);
-            self.arm7tdmi_performance_counters
-                .record_prepared_effect_block_entry_fallback_reason_with_class(
-                    GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::SourceMismatch,
-                    GbaMachineArm7tdmiPreparedEffectBlockEntryClass::RegisterPayload,
-                    instruction_address,
-                );
-            return Ok(None);
-        }
-        let prepared_run_step = self.execute_prepared_static_register_only_effect_block_entry_contract_run(entry_contract, prepared_register_payload)?;
-        validate_prepared_static_execution_block_run_contract(self, run_contract, prepared_run_step)
-    }
-
-    #[cfg(test)]
     pub(super) fn execute_prepared_static_register_only_effect_block_entry_run(
         &mut self,
         prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
@@ -218,38 +161,6 @@ impl GbaMachine {
                 instruction_address,
             );
         Ok(None)
-    }
-
-    #[cfg(test)]
-    fn execute_prepared_static_block_memory_execution_block_entry_run(
-        &mut self,
-        run_contract: GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract,
-    ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
-        let entry_contract = run_contract.entry_contract();
-        let instruction_address = entry_contract.instruction_address();
-        let execution_block = run_contract.execution_block();
-        let prepared_memory_entry = execution_block.prepared_memory_entry();
-        let memory_entry_kind = prepared_memory_entry.kind();
-        if run_contract.execution_block_handle().is_dummy() || prepared_memory_entry.op_count() != entry_contract.op_count() {
-            self.record_prepared_static_entry_runtime_reject_until_suppressed_for_entry_contract(entry_contract);
-            self.arm7tdmi_performance_counters
-                .record_prepared_effect_block_entry_fallback_reason_with_class(
-                    GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::SourceMismatch,
-                    prepared_memory_entry_class(memory_entry_kind),
-                    instruction_address,
-                );
-            return Ok(None);
-        }
-        let prepared_memory_payload = self.prepared_memory_effect_payload_for_payload_handle(execution_block.prepared_memory_payload_handle());
-        let prepared_direct_memory_payload =
-            self.prepared_direct_memory_effect_payload_for_payload_handle(execution_block.prepared_direct_memory_payload_handle());
-        let prepared_run_step = self.execute_prepared_static_block_memory_effect_block_entry_contract_run(
-            entry_contract,
-            memory_entry_kind,
-            prepared_memory_payload,
-            prepared_direct_memory_payload,
-        )?;
-        validate_prepared_static_execution_block_run_contract(self, run_contract, prepared_run_step)
     }
 
     #[cfg(test)]
@@ -411,22 +322,6 @@ impl GbaMachine {
     }
 }
 
-#[cfg(test)]
-fn validate_prepared_static_execution_block_run_contract(
-    machine: &GbaMachine,
-    run_contract: GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract,
-    prepared_run_step: Option<GbaMachineArm7tdmiActiveBlockTailRunStep>,
-) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
-    validate_prepared_static_entry_image_run_contract(
-        machine,
-        run_contract.entry_contract(),
-        run_contract.execution_image_entry(),
-        run_contract.runtime_window_lease(),
-        "prepared static execution block",
-        prepared_run_step,
-    )
-}
-
 fn validate_prepared_static_span_member_run_contract(
     machine: &GbaMachine,
     run_contract: GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract,
@@ -471,26 +366,53 @@ fn validate_prepared_static_entry_image_run_contract(
 
 #[cfg(test)]
 mod tests {
-    use common_types::ArenaHandle;
     use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
 
-    use super::super::arm7tdmi_effect_block::GbaMachineArm7tdmiExecutionBlock;
+    use super::super::arm7tdmi_prepared_execution_block::{
+        GbaMachineArm7tdmiPreparedExecutionBlockExitKind, GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition,
+    };
     use super::super::arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedExecutionBackendKind;
+    use super::super::arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedExecutionImageEntry;
     use super::super::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
-    use super::super::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticBlockEntrySource;
     use super::*;
 
-    fn test_run_contract(descriptor_instruction_count: u16) -> GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
-        let prepared_static_source = GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new(0x0800_0000, ArmExecutionMode::Thumb, ArenaHandle::dummy());
-
-        GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract::new_with_source_and_descriptor_instruction_count(
+    fn test_image_entry(
+        descriptor_instruction_count: u16
+    ) -> (
+        GbaMachineArm7tdmiPreparedStaticEntryContract,
+        GbaMachineArm7tdmiPreparedExecutionImageEntry,
+        GbaMachineArm7tdmiPreparedRuntimeWindowLease,
+    ) {
+        let runtime_window_lease = GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(16);
+        let entry_contract = GbaMachineArm7tdmiPreparedStaticEntryContract::new(0x0800_0000, ArmExecutionMode::Thumb, 16, 2, 0x0800_0008);
+        let exit_kind = if descriptor_instruction_count > entry_contract.op_count() {
+            GbaMachineArm7tdmiPreparedExecutionBlockExitKind::StaticBranch
+        } else {
+            GbaMachineArm7tdmiPreparedExecutionBlockExitKind::StaticFallthrough
+        };
+        let execution_image_entry = entry_contract.prepared_execution_image_entry_with_descriptor_instruction_count(
             GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly,
-            prepared_static_source,
-            GbaMachineArm7tdmiExecutionBlock::default(),
-            GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(16),
-            2,
+            runtime_window_lease.executable_region_generation(),
             descriptor_instruction_count,
-            0x0800_0008,
+            exit_kind,
+            GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition::None,
+        );
+        (entry_contract, execution_image_entry, runtime_window_lease)
+    }
+
+    fn validate_test_image_entry(
+        machine: &GbaMachine,
+        descriptor_instruction_count: u16,
+        prepared_run_step: GbaMachineArm7tdmiActiveBlockTailRunStep,
+    ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
+        let (entry_contract, execution_image_entry, runtime_window_lease) = test_image_entry(descriptor_instruction_count);
+        validate_prepared_static_entry_image_run_contract(
+            machine,
+            entry_contract,
+            execution_image_entry,
+            runtime_window_lease,
+            "prepared static image entry",
+            Some(prepared_run_step),
         )
     }
 
@@ -502,7 +424,7 @@ mod tests {
             .unwrap();
         let prepared_run_step = GbaMachineArm7tdmiActiveBlockTailRunStep::new(5, 2, None);
 
-        let validation = validate_prepared_static_execution_block_run_contract(&machine, test_run_contract(2), Some(prepared_run_step));
+        let validation = validate_test_image_entry(&machine, 2, prepared_run_step);
 
         assert!(validation.is_err());
     }
@@ -517,12 +439,12 @@ mod tests {
         let branch_run_step = GbaMachineArm7tdmiActiveBlockTailRunStep::new(7, 3, None);
 
         assert!(
-            validate_prepared_static_execution_block_run_contract(&machine, test_run_contract(2), Some(prefix_run_step))
+            validate_test_image_entry(&machine, 2, prefix_run_step)
                 .unwrap()
                 .is_some()
         );
         assert!(
-            validate_prepared_static_execution_block_run_contract(&machine, test_run_contract(3), Some(branch_run_step))
+            validate_test_image_entry(&machine, 3, branch_run_step)
                 .unwrap()
                 .is_some()
         );

@@ -1,0 +1,24 @@
+Session log: delete stale execution-block run contract path
+
+Context:
+- Continued the prepared execution cleanup loop after shrinking production span member contracts.
+- Production prepared execution now runs through packed span member contracts, but a test-only `GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract` still modeled the older generic execution-block snapshot path.
+
+Change:
+- Removed the test-only execution-block run contract and its register/block-memory entrypoint wrappers.
+- Migrated the remaining direct tests to build and execute real prepared span run contracts.
+- Kept image-entry validation coverage by testing the validator directly from entry contract, image entry, and runtime lease data.
+- Removed the now-unused `allows_prepared_execution` guard/image-entry helper chain.
+
+Why:
+- Deletes stale architecture instead of preserving a parallel contract vocabulary.
+- Keeps tests anchored on the production prepared span path.
+- Reduces generic execution-block snapshot scaffolding so executable span/member contracts remain the obvious path forward.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test --workspace`
+
+Next:
+- Continue simplifying production span member execution around payload handles.
+- Look for remaining test-only helpers that model old entry execution rather than prepared span/member execution.

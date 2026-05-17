@@ -1,9 +1,4 @@
 #[cfg(test)]
-use common_errors::DolrusError;
-
-#[cfg(test)]
-use super::GbaMachine;
-#[cfg(test)]
 use super::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
 use super::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticEntryContract;
 use super::arm7tdmi_standard_execution_source::GbaMachineArm7tdmiStandardExecutionSource;
@@ -30,23 +25,6 @@ impl GbaMachineArm7tdmiPreparedExecutionGuard {
             executable_region_generation,
             requirements,
         }
-    }
-
-    #[cfg(test)]
-    pub(super) fn allows_prepared_execution(
-        self,
-        machine: &GbaMachine,
-        runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
-    ) -> Result<bool, DolrusError> {
-        let current_source = if self.requirements.requires_entry_source() {
-            machine.standard_arm7tdmi_execution_source_for_current_execution()?
-        } else {
-            self.entry_source
-        };
-        Ok(matches!(
-            self.evaluate(current_source, runtime_window_lease),
-            GbaMachineArm7tdmiPreparedExecutionGuardResult::Allowed
-        ))
     }
 
     #[cfg(test)]

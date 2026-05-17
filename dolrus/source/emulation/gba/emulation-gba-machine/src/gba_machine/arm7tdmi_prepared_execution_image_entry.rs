@@ -1,14 +1,7 @@
-#[cfg(test)]
-use common_errors::DolrusError;
-
-#[cfg(test)]
-use super::GbaMachine;
 use super::arm7tdmi_prepared_execution_block::{
     GbaMachineArm7tdmiPreparedExecutionBlock, GbaMachineArm7tdmiPreparedExecutionBlockExitKind, GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition,
 };
 use super::arm7tdmi_prepared_execution_guard::GbaMachineArm7tdmiPreparedExecutionGuard;
-#[cfg(test)]
-use super::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
 use super::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticEntryContract;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -70,16 +63,6 @@ impl GbaMachineArm7tdmiPreparedExecutionImageEntry {
     #[cfg(test)]
     pub(crate) const fn execution_block_descriptor(self) -> GbaMachineArm7tdmiPreparedExecutionBlock {
         self.execution_block_descriptor
-    }
-
-    #[cfg(test)]
-    pub(super) fn allows_prepared_execution(
-        self,
-        machine: &GbaMachine,
-        runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
-    ) -> Result<bool, DolrusError> {
-        self.execution_guard
-            .allows_prepared_execution(machine, runtime_window_lease)
     }
 
     pub(crate) const fn allows_executed_instruction_count(
