@@ -3166,17 +3166,20 @@ impl GbaMachine {
         let payload_import = staged_payload_import.payload_import();
         let entry_import = payload_import.entry_import();
         if let Some(run) = GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(entry_import.op_count()) {
-            self.arm7tdmi_block_store
-                .executable_effect_blocks
-                .record_static_prepared_register_payload_entry(
-                    entry_import.instruction_address(),
-                    entry_import.execution_mode(),
-                    run,
-                    payload_import.payload(),
-                    payload_import.page_slot(),
-                    staged_payload_import.execution_block_handle(),
-                    staged_payload_import.payload_handle(),
-                );
+            if payload_import.page_slot().is_some() {
+                self.arm7tdmi_block_store
+                    .executable_effect_blocks
+                    .attach_static_prepared_register_payload_entry(run, staged_payload_import.execution_block_handle(), staged_payload_import.payload_handle());
+            } else {
+                self.arm7tdmi_block_store
+                    .executable_effect_blocks
+                    .record_unpaged_static_prepared_register_payload_entry(
+                        entry_import.instruction_address(),
+                        entry_import.execution_mode(),
+                        run,
+                        payload_import.payload(),
+                    );
+            }
         }
     }
 
@@ -3186,23 +3189,30 @@ impl GbaMachine {
     ) {
         let payload_import = staged_payload_import.payload_import();
         let entry_import = payload_import.entry_import();
-        self.arm7tdmi_block_store
-            .executable_effect_blocks
-            .record_static_prepared_block_memory_payload_entry(
-                entry_import.instruction_address(),
-                entry_import.execution_mode(),
-                entry_import.kind(),
-                entry_import.op_count(),
-                entry_import.memory_effect_layout(),
-                entry_import.exit_contract(),
-                payload_import.direct_memory_payload(),
-                staged_payload_import.bulk_memory_plan_handle(),
-                payload_import.page_slot(),
-                staged_payload_import.execution_block_handle(),
-                staged_payload_import.selected_memory_entry(),
-                staged_payload_import.direct_memory_payload_handle(),
-                staged_payload_import.memory_payload_handle(),
-            );
+        if payload_import.page_slot().is_some() {
+            self.arm7tdmi_block_store
+                .executable_effect_blocks
+                .attach_static_prepared_block_memory_payload_entry(
+                    staged_payload_import.execution_block_handle(),
+                    staged_payload_import.selected_memory_entry(),
+                    staged_payload_import.direct_memory_payload_handle(),
+                    staged_payload_import.memory_payload_handle(),
+                    staged_payload_import.bulk_memory_plan_handle(),
+                );
+        } else {
+            self.arm7tdmi_block_store
+                .executable_effect_blocks
+                .record_unpaged_static_prepared_block_memory_payload_entry(
+                    entry_import.instruction_address(),
+                    entry_import.execution_mode(),
+                    entry_import.kind(),
+                    entry_import.op_count(),
+                    entry_import.memory_effect_layout(),
+                    entry_import.exit_contract(),
+                    payload_import.direct_memory_payload(),
+                    staged_payload_import.bulk_memory_plan_handle(),
+                );
+        }
     }
 
     fn static_prepared_register_effect_payload(

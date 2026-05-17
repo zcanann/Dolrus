@@ -1,0 +1,25 @@
+Continued the prepared-execution lane after `ddbed3f9`.
+
+Goal:
+- Keep moving prepared ARM block construction toward staged, page-backed imports carrying already-analyzed facts and arena handles.
+- Preserve the legacy unpaged fallback only as an explicit fallback path, not as the normal publication API shape.
+
+Changes:
+- Split page-backed prepared register payload publication into `attach_static_prepared_register_payload_entry`, which only consumes the staged execution block handle plus the staged payload handle and run metadata.
+- Split page-backed prepared block-memory payload publication into `attach_static_prepared_block_memory_payload_entry`, which consumes the staged execution block handle, selected prepared memory entry, and staged arena handles.
+- Moved the old raw payload/layout/exit-contract inputs behind explicit `record_unpaged_static_prepared_*` fallback helpers.
+- Updated static prepared payload import publication to branch by page slot before calling the page-backed attach APIs or the unpaged fallback record APIs.
+- Updated the staging allocation test to exercise the attach APIs directly.
+- Removed the old combined `record_static_prepared_register_payload_entry` / `record_static_prepared_block_memory_payload_entry` call surface; `rg` confirms there are no remaining call sites.
+
+Verification:
+- `cargo fmt --all`
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine static_prepared_payload_import_staging_allocates_page_slots_once -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check` passes with only the repository's usual LF-to-CRLF warnings on the touched Rust files.
+
+Next:
+- Continue narrowing scalar/static record helpers to explicit fallback or test-only roles.
+- Keep carrying analyzed span/descriptor facts forward instead of rereading payload records during prepared span construction.
