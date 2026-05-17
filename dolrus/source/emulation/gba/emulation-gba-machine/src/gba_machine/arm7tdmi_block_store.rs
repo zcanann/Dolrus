@@ -4284,17 +4284,6 @@ impl GbaMachine {
             .clear_static_prepared_memory_payload_lookup_for_test(execution_mode);
     }
 
-    #[cfg(test)]
-    pub(super) fn prepared_direct_memory_effect_payload_for_execution_address(
-        &self,
-        instruction_address: u32,
-        execution_mode: ArmExecutionMode,
-    ) -> GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload {
-        self.arm7tdmi_block_store
-            .executable_effect_blocks
-            .prepared_direct_memory_effect_payload(instruction_address, execution_mode)
-    }
-
     pub(super) fn prepared_direct_memory_effect_payload_for_payload_handle(
         &self,
         payload_handle: ArenaHandle,

@@ -1,0 +1,19 @@
+Session focus:
+- Continued debt cleanup after removing the block-memory span bypass.
+- Tightened direct-memory prepared payload test access around execution-block handles.
+
+Changes made:
+- Removed the machine-level test accessor `prepared_direct_memory_effect_payload_for_execution_address`.
+- Updated block-store tests to read the execution block's prepared direct-memory payload handle and resolve the payload through `prepared_direct_memory_effect_payload_for_payload_handle`.
+
+Why this matters:
+- The tests now assert the handle-carrying execution block behavior directly.
+- Dummy/zero handles naturally return the default payload, matching the ZII direction instead of relying on a raw PC/mode payload lookup wrapper.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine direct_memory -- --nocapture`
+- `cargo test --workspace`
+
+Next useful debt:
+- Continue surveying source/address-only test helpers and keep the low-level table probes only where they protect the actual table/indexing primitive.
