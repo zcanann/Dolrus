@@ -1996,7 +1996,11 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
                     entry_import.execution_mode(),
                     payload_import.page_slot(),
                 ),
-                payload_handle: self.assign_static_prepared_register_payload_import_payload_handle(entry_import.execution_mode(), payload_import.page_slot()),
+                payload_handle: self.assign_static_prepared_register_payload_import_payload_handle(
+                    entry_import.execution_mode(),
+                    payload_import.page_slot(),
+                    payload_import.payload(),
+                ),
             });
         }
 
@@ -2049,23 +2053,15 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         &mut self,
         execution_mode: ArmExecutionMode,
         page_slot: Option<GbaMachineArm7tdmiPreparedEntryPageSlot>,
+        payload: GbaMachineArm7tdmiPreparedRegisterEffectPayload,
     ) -> ArenaHandle {
+        if payload.op_count() == 0 {
+            return ArenaHandle::dummy();
+        }
         let Some((page_index, slot_index)) = page_slot else {
             return ArenaHandle::dummy();
         };
-        if let Some(payload_handle) = self
-            .prepared_register_payload_page_slot_handle(execution_mode, page_index, slot_index)
-            .filter(|payload_handle| !payload_handle.is_dummy())
-        {
-            return payload_handle;
-        }
-
-        let payload_handle = self
-            .static_prepared_mut()
-            .prepared_register_payload_arena
-            .insert(GbaMachineArm7tdmiPreparedRegisterEffectPayload::default());
-        self.record_prepared_register_payload_page_slot_handle(execution_mode, page_index, slot_index, payload_handle);
-        payload_handle
+        self.record_static_prepared_register_effect_payload_page_slot(execution_mode, page_index, slot_index, payload, ArenaHandle::dummy())
     }
 
     fn assign_static_prepared_direct_memory_payload_import_payload_handle(
@@ -2640,11 +2636,11 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             ) else {
                 return;
             };
-            let payload_handle =
-                self.record_static_prepared_register_effect_payload_page_slot(execution_mode, page_index, slot_index, payload, assigned_payload_handle);
             let execution_block = self.execution_block_arena.get_mut(execution_block_handle);
             execution_block.record_run(run);
-            execution_block.record_prepared_register_payload_handle(payload_handle);
+            if !assigned_payload_handle.is_dummy() {
+                execution_block.record_prepared_register_payload_handle(assigned_payload_handle);
+            }
             return;
         }
 
@@ -4617,6 +4613,12 @@ mod tests {
         let direct_memory_payload_arena_len_after_assignment = table.static_prepared.prepared_direct_memory_payload_arena.len();
         let memory_payload_arena_len_after_assignment = table.static_prepared.prepared_memory_payload_arena.len();
 
+        assert_eq!(
+            table
+                .prepared_register_effect_payload_for_handle(register_payload_handle)
+                .op_count(),
+            1
+        );
         assert_eq!(
             table
                 .prepared_direct_memory_effect_payload_for_handle(direct_memory_payload_handle)

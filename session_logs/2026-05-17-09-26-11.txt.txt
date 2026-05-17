@@ -1,0 +1,26 @@
+Continued the prepared-execution staging loop after 8a223ec9.
+
+Goal this pass:
+- Finish moving page-backed prepared payload values out of record-time publication for register payload imports.
+- Keep record publication focused on execution-block attachment to staged handles.
+
+Changes:
+- Changed static prepared register payload import assignment to stage the real register payload in the page-backed prepared payload arena.
+- Removed the page-slot register payload rewrite from block publication; publication now records the run and attaches the staged register payload handle.
+- Kept ZII behavior: zero-op register payloads and missing page slots still produce the dummy handle and no-op attachment.
+- Added a regression assertion proving the assigned register payload handle already resolves to the real payload before record publication runs.
+
+Verification:
+- cargo fmt --all --check
+- cargo check -p emulation-gba-machine
+- cargo test -p emulation-gba-machine static_prepared_payload_import_handle_assignment_allocates_page_slots_once -- --nocapture
+- cargo test -p emulation-gba-machine static_prepared_payload_assignment_uses_staged_memory_payload_for_same_slot_selection -- --nocapture
+- cargo test -p emulation-gba-machine prepared -- --nocapture
+- cargo test -p emulation-gba-machine executable_effect_block -- --nocapture
+- cargo test --workspace
+- git diff --check (only the existing LF-to-CRLF warning for the touched Rust file)
+
+Next:
+- Rename assignment APIs/types toward staging terminology now that assignment mutates the prepared image intentionally.
+- Continue reducing record publication to run/handle attachment only.
+- Revisit prepared span member construction and stale lookup paths once the import staging names and contracts are explicit.
