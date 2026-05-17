@@ -651,6 +651,15 @@ fn selected_memory_entry_accepts_direct_memory_payload(
         && direct_memory_payload.op_count() == selected_memory_entry.op_count()
 }
 
+fn selected_memory_entry_accepts_bulk_memory_plan_handle(
+    selected_memory_entry: GbaMachineArm7tdmiPreparedMemoryEntry,
+    bulk_memory_plan_handle: ArenaHandle,
+) -> bool {
+    selected_memory_entry.kind() == GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory
+        && selected_memory_entry.op_count() != 0
+        && !bulk_memory_plan_handle.is_dummy()
+}
+
 impl GbaMachineArm7tdmiPreparedMemoryEntry {
     pub(super) const fn new(
         kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
@@ -2119,7 +2128,9 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
                     payload_import.direct_memory_payload(),
                 ),
                 memory_payload_handle,
-                bulk_memory_plan_handle,
+                bulk_memory_plan_handle: selected_memory_entry_accepts_bulk_memory_plan_handle(selected_memory_entry, bulk_memory_plan_handle)
+                    .then_some(bulk_memory_plan_handle)
+                    .unwrap_or_else(ArenaHandle::dummy),
             });
         }
 
@@ -3351,8 +3362,10 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         } else {
             execution_block.record_prepared_direct_memory_payload_handle(ArenaHandle::dummy());
         }
-        if !bulk_memory_plan_handle.is_dummy() {
+        if selected_memory_entry_accepts_bulk_memory_plan_handle(selected_memory_entry, bulk_memory_plan_handle) {
             execution_block.record_prepared_bulk_memory_plan_handle(bulk_memory_plan_handle);
+        } else {
+            execution_block.record_prepared_bulk_memory_plan_handle(ArenaHandle::dummy());
         }
     }
 
@@ -4887,7 +4900,11 @@ mod tests {
         let block_memory_execution_block_handle = block_memory_staged_payload_import.execution_block_handle();
         let direct_memory_payload_handle = block_memory_staged_payload_import.direct_memory_payload_handle();
         let memory_payload_handle = block_memory_staged_payload_import.memory_payload_handle();
-        assert_eq!(block_memory_staged_payload_import.bulk_memory_plan_handle(), bulk_memory_plan_handle);
+        assert!(
+            block_memory_staged_payload_import
+                .bulk_memory_plan_handle()
+                .is_dummy()
+        );
         let execution_block_arena_len_after_staging = table.execution_block_arena.len();
         let register_payload_arena_len_after_staging = table.static_prepared.prepared_register_payload_arena.len();
         let direct_memory_payload_arena_len_after_staging = table.static_prepared.prepared_direct_memory_payload_arena.len();
@@ -4914,7 +4931,7 @@ mod tests {
             block_memory_staged_payload_import.selected_exit_contract(),
             direct_memory_payload_handle,
             memory_payload_handle,
-            bulk_memory_plan_handle,
+            block_memory_staged_payload_import.bulk_memory_plan_handle(),
         );
 
         assert!(!register_execution_block_handle.is_dummy());
@@ -5054,6 +5071,85 @@ mod tests {
                 .prepared_direct_memory_payload_handle()
                 .is_dummy()
         );
+    }
+
+    #[test]
+    fn static_prepared_payload_import_stages_bulk_plan_only_for_selected_dense_memory_entry() {
+        let mut table = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
+        let dense_payload_import = GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport::new(
+            GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_dense_memory(0x0800_0000, ArmExecutionMode::Thumb, 4),
+            GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default(),
+        );
+        let payload_imports = GbaMachineArm7tdmiPreparedPayloadImports::new(Vec::new(), vec![dense_payload_import]);
+        let bulk_memory_plan_handle = ArenaHandle::new(5, 7);
+
+        table.reserve_static_prepared_payload_import_capacity(&payload_imports);
+        let staged_payload_imports = table.stage_static_prepared_payload_imports(&payload_imports, &[bulk_memory_plan_handle]);
+        let staged_dense_import = staged_payload_imports.block_memory_payload_imports()[0];
+
+        assert_eq!(
+            staged_dense_import.selected_memory_entry().kind(),
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory
+        );
+        assert_eq!(staged_dense_import.bulk_memory_plan_handle(), bulk_memory_plan_handle);
+    }
+
+    #[test]
+    fn static_prepared_payload_import_clears_bulk_plan_when_later_selection_is_block_memory() {
+        let mut table = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
+        let instruction_address = 0x0800_0000;
+        let dense_payload_import = GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport::new(
+            GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_dense_memory(instruction_address, ArmExecutionMode::Thumb, 4),
+            GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default(),
+        );
+        let block_memory_payload_import = GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport::new(
+            GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new(instruction_address, ArmExecutionMode::Thumb, 8),
+            GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default(),
+        );
+        let payload_imports = GbaMachineArm7tdmiPreparedPayloadImports::new(Vec::new(), vec![dense_payload_import, block_memory_payload_import]);
+        let bulk_memory_plan_handle = ArenaHandle::new(5, 7);
+
+        table.reserve_static_prepared_payload_import_capacity(&payload_imports);
+        let staged_payload_imports = table.stage_static_prepared_payload_imports(&payload_imports, &[bulk_memory_plan_handle, bulk_memory_plan_handle]);
+        let staged_dense_import = staged_payload_imports.block_memory_payload_imports()[0];
+        let staged_block_import = staged_payload_imports.block_memory_payload_imports()[1];
+
+        assert_eq!(
+            staged_dense_import.selected_memory_entry().kind(),
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory
+        );
+        assert_eq!(staged_dense_import.bulk_memory_plan_handle(), bulk_memory_plan_handle);
+        assert_eq!(
+            staged_block_import.selected_memory_entry().kind(),
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory
+        );
+        assert!(staged_block_import.bulk_memory_plan_handle().is_dummy());
+
+        table.attach_static_prepared_block_memory_payload_entry(
+            staged_dense_import.execution_block_handle(),
+            staged_dense_import.selected_memory_entry(),
+            staged_dense_import.selected_memory_effect_layout(),
+            staged_dense_import.selected_exit_contract(),
+            staged_dense_import.direct_memory_payload_handle(),
+            staged_dense_import.memory_payload_handle(),
+            staged_dense_import.bulk_memory_plan_handle(),
+        );
+        table.attach_static_prepared_block_memory_payload_entry(
+            staged_block_import.execution_block_handle(),
+            staged_block_import.selected_memory_entry(),
+            staged_block_import.selected_memory_effect_layout(),
+            staged_block_import.selected_exit_contract(),
+            staged_block_import.direct_memory_payload_handle(),
+            staged_block_import.memory_payload_handle(),
+            staged_block_import.bulk_memory_plan_handle(),
+        );
+
+        let execution_block = table.execution_block(staged_block_import.execution_block_handle());
+        assert_eq!(
+            execution_block.prepared_memory_entry().kind(),
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory
+        );
+        assert!(execution_block.prepared_bulk_memory_plan_handle().is_dummy());
     }
 
     #[test]

@@ -1,0 +1,29 @@
+Checkpoint: gated prepared bulk memory plan handles by selected memory entry.
+
+Context:
+- Continuing the prepared-execution cleanup after direct-memory payload handles were made selection-aware.
+- The same stale-handle shape existed for bulk memory plan handles: stage/attach could carry a supplied plan even when the selected memory entry had become BlockMemory or DirectMemory.
+- Span/bulk execution already only consumes bulk plan handles for DenseMemory entries, so this change makes the carried metadata match that contract directly.
+
+Changes:
+- Added selection gating for bulk memory plan handles:
+  - DenseMemory with non-zero op count and a non-dummy plan keeps the handle.
+  - Every other selected memory entry carries a dummy plan handle.
+- Updated static prepared payload staging to dummy out bulk handles when selection does not accept them.
+- Updated execution-block attach to clear stale prepared bulk plan handles when the selected memory entry no longer accepts the handle.
+- Updated the page-slot staging test to expect a dummy bulk handle for BlockMemory selection.
+- Added regression coverage for:
+  - DenseMemory selected entries preserving a supplied bulk plan handle.
+  - Later BlockMemory selection clearing a previously carried bulk plan handle on the execution block.
+
+Verification:
+- `cargo fmt --all`
+- `cargo fmt --all --check`
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine static_prepared_payload_import -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check` passed with only the usual LF-to-CRLF warning for the edited Rust file.
+
+Next:
+- Continue pruning older prepared metadata surfaces so foreground execution depends on the selected execution block payload and dummy handles, not stale PC-keyed side channels.
