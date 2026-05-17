@@ -152,6 +152,10 @@ impl<T: Default> Arena<T> {
     pub fn capacity(&self) -> usize {
         self.slots.capacity()
     }
+
+    pub fn len(&self) -> usize {
+        self.len
+    }
 }
 
 #[cfg(test)]
@@ -183,6 +187,18 @@ mod tests {
         assert_eq!(arena.get(new_handle), &11);
         assert!(!arena.is_valid_handle(stale_handle));
         assert!(arena.is_valid_handle(new_handle));
+    }
+
+    #[test]
+    fn len_counts_dummy_and_live_slots() {
+        let mut arena = Arena::new();
+
+        assert_eq!(arena.len(), 1);
+
+        arena.insert(7_u32);
+        arena.insert(11_u32);
+
+        assert_eq!(arena.len(), 3);
     }
 
     #[test]

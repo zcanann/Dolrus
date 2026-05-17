@@ -1670,8 +1670,9 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         self.execution_block_arena.ensure_min_capacity(
             self.execution_block_handles
                 .len()
-                .saturating_add(additional_run_count)
-                .saturating_add(1),
+                .saturating_add(1)
+                .max(self.execution_block_arena.len())
+                .saturating_add(additional_run_count),
         );
     }
 
@@ -1694,8 +1695,9 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
                 static_prepared
                     .prepared_register_payload_handles
                     .len()
-                    .saturating_add(additional_register_payload_count)
-                    .saturating_add(1),
+                    .saturating_add(1)
+                    .max(static_prepared.prepared_register_payload_arena.len())
+                    .saturating_add(additional_register_payload_count),
             );
         static_prepared
             .prepared_direct_memory_payload_keys
@@ -1709,8 +1711,9 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
                 static_prepared
                     .prepared_direct_memory_payload_handles
                     .len()
-                    .saturating_add(additional_direct_memory_payload_count)
-                    .saturating_add(1),
+                    .saturating_add(1)
+                    .max(static_prepared.prepared_direct_memory_payload_arena.len())
+                    .saturating_add(additional_direct_memory_payload_count),
             );
         static_prepared
             .prepared_memory_payload_keys
@@ -1724,8 +1727,9 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
                 static_prepared
                     .prepared_memory_payload_handles
                     .len()
-                    .saturating_add(additional_memory_payload_count)
-                    .saturating_add(1),
+                    .saturating_add(1)
+                    .max(static_prepared.prepared_memory_payload_arena.len())
+                    .saturating_add(additional_memory_payload_count),
             );
     }
 
@@ -3920,6 +3924,29 @@ mod tests {
         assert!(table.keys.capacity() >= 4);
         assert!(table.execution_block_handles.capacity() >= 4);
         assert!(table.execution_block_arena.capacity() >= 5);
+    }
+
+    #[test]
+    fn executable_effect_block_table_reserves_after_page_backed_arena_entries() {
+        let mut table = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
+        for payload_offset_index in 0..15u32 {
+            let instruction_address = 0x0800_0000 + payload_offset_index * 2;
+            table.record_static_run(
+                instruction_address,
+                ArmExecutionMode::Thumb,
+                GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(1).unwrap(),
+            );
+            table.record_static_prepared_register_effect_payload(instruction_address, ArmExecutionMode::Thumb, test_prepared_register_payload(1));
+        }
+
+        let execution_block_arena_len = table.execution_block_arena.len();
+        let register_payload_arena_len = table.static_prepared.prepared_register_payload_arena.len();
+
+        table.reserve_static_run_capacity(8);
+        table.reserve_static_prepared_payload_capacity(8, 0, 0);
+
+        assert!(table.execution_block_arena.capacity() >= execution_block_arena_len + 8);
+        assert!(table.static_prepared.prepared_register_payload_arena.capacity() >= register_payload_arena_len + 8);
     }
 
     #[test]
