@@ -1225,13 +1225,16 @@ impl GbaMachine {
             return Ok(None);
         }
 
-        let data_address = if memory_effect_layout.is_read_effect() {
+        let mut read_working_register_file = if memory_effect_layout.is_read_effect() {
+            Some(self.arm7tdmi_register_file.clone())
+        } else {
+            None
+        };
+        let data_address = if let Some(working_register_file) = read_working_register_file.as_ref() {
             let Some(source_base_register_index) = memory_effect_layout.source_base_register_index() else {
                 return Ok(None);
             };
-            let source_base_address = self
-                .arm7tdmi_register_file
-                .read_register(usize::from(source_base_register_index))?;
+            let source_base_address = working_register_file.read_register(usize::from(source_base_register_index))?;
             source_base_address.wrapping_add(memory_effect_layout.source_start_offset())
         } else {
             let Some(destination_base_register_index) = memory_effect_layout.destination_base_register_index() else {
@@ -1312,7 +1315,9 @@ impl GbaMachine {
             let loaded_value = self
                 .memory_map
                 .load_direct_safe_value(load_surface, access_width)?;
-            self.arm7tdmi_register_file
+            read_working_register_file
+                .as_mut()
+                .ok_or_else(|| DolrusError::new("gba machine prepared direct-memory read working register file was missing"))?
                 .write_register(usize::from(data_register_index), loaded_value)?;
         } else {
             let stored_value = self
@@ -1370,7 +1375,21 @@ impl GbaMachine {
                 )));
             }
         }
-        advance_program_counter_for_sequential_execution(&mut self.arm7tdmi_register_file, run_contract.execution_mode())?;
+        if let Some(mut working_register_file) = read_working_register_file {
+            advance_program_counter_for_sequential_execution(&mut working_register_file, run_contract.execution_mode())?;
+            let actual_exit_address = working_register_file.read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)?;
+            if actual_exit_address != run_contract.static_exit_program_counter() {
+                self.record_prepared_direct_memory_runtime_guard(
+                    run_contract,
+                    GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::StaticExitMismatch,
+                    Some(actual_exit_address),
+                );
+                return Ok(None);
+            }
+            self.arm7tdmi_register_file = working_register_file;
+        } else {
+            advance_program_counter_for_sequential_execution(&mut self.arm7tdmi_register_file, run_contract.execution_mode())?;
+        }
         let mut game_pak_prefetch_state = timing_outcome.game_pak_prefetch_state();
         self.arm7tdmi_next_instruction_fetch_is_sequential = true;
         self.arm7tdmi_sequential_fetch_queue

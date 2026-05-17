@@ -1,0 +1,22 @@
+Session: 2026-05-17 11:19:56
+
+Context
+- Continued after commit 1ad92a05 to address the follow-up noted there: single-op direct-memory layout reads validated static exit after mutating the live register file.
+
+Changes
+- Moved single-op prepared direct-memory read execution onto a cloned working register file.
+- Added the same read-only static_exit_mismatch guard path before committing a loaded register or PC advance.
+- Left store execution on the existing hard-error validation path because store side effects can already be visible.
+- Added a regression proving a single prepared read with a stale static exit declines and leaves live registers unchanged.
+
+Verification
+- cargo fmt --all --check
+- cargo check -p emulation-gba-machine
+- cargo test -p emulation-gba-machine prepared_direct_memory_single_read_guards_static_exit_mismatch_without_commit -- --nocapture
+- cargo test -p emulation-gba-machine prepared_direct_memory -- --nocapture
+- cargo test -p emulation-gba-machine prepared -- --nocapture
+- cargo test --workspace
+- git diff --check
+
+Notes
+- This narrows a small but important correctness gap in the prepared read backends: guard/fallback can now be safely extended to both composed read-only direct-memory entries and single-op read-only layout entries.
