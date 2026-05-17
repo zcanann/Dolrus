@@ -249,6 +249,13 @@ impl GbaMachineArm7tdmiPreparedStaticBulkMemoryRunContract {
         }
     }
 
+    pub(crate) const fn as_copy(self) -> Option<GbaMachineArm7tdmiPreparedStaticBulkCopyRunContract> {
+        match self {
+            Self::Fill(_) => None,
+            Self::Copy(copy_run_contract) => Some(copy_run_contract),
+        }
+    }
+
     pub(super) const fn executed_instruction_count(self) -> u32 {
         match self {
             Self::Fill(fill_run_contract) => fill_run_contract.executed_instruction_count(),
@@ -406,6 +413,86 @@ impl GbaMachineArm7tdmiPreparedStaticBulkCopyRunContract {
         self.prepared_copy.transfer_count().saturating_mul(2)
     }
 
+    pub(crate) fn can_append_copy(
+        self,
+        next: Self,
+    ) -> bool {
+        let static_contract = self.static_contract();
+        let next_static_contract = next.static_contract();
+        let Ok(fallthrough_instruction_address) = static_contract.instruction_address_for_op_index(static_contract.op_count()) else {
+            return false;
+        };
+        if static_contract.execution_mode() != next_static_contract.execution_mode()
+            || fallthrough_instruction_address != next_static_contract.instruction_address()
+        {
+            return false;
+        }
+
+        let prepared_copy = self.prepared_copy();
+        let next_prepared_copy = next.prepared_copy();
+        if prepared_copy.access_width() != next_prepared_copy.access_width() || prepared_copy.data_register_index() != next_prepared_copy.data_register_index()
+        {
+            return false;
+        }
+        if prepared_copy.footprints().has_barrier()
+            || next_prepared_copy.footprints().has_barrier()
+            || prepared_copy.footprints().register_guard_footprint() != next_prepared_copy.footprints().register_guard_footprint()
+        {
+            return false;
+        }
+
+        let Ok(transfer_byte_count) = u32::try_from(prepared_copy.transfer_byte_count()) else {
+            return false;
+        };
+        prepared_copy
+            .source_start_address()
+            .checked_add(transfer_byte_count)
+            == Some(next_prepared_copy.source_start_address())
+            && prepared_copy
+                .destination_start_address()
+                .checked_add(transfer_byte_count)
+                == Some(next_prepared_copy.destination_start_address())
+    }
+
+    pub(super) fn try_append_copy(
+        self,
+        next: Self,
+    ) -> Option<Self> {
+        if !self.can_append_copy(next) {
+            return None;
+        }
+        let prepared_copy = self.prepared_copy();
+        let next_prepared_copy = next.prepared_copy();
+        let transfer_count = prepared_copy
+            .transfer_count()
+            .checked_add(next_prepared_copy.transfer_count())?;
+        let transfer_byte_count = prepared_copy
+            .transfer_byte_count()
+            .checked_add(next_prepared_copy.transfer_byte_count())?;
+        let expected_op_count = transfer_count.checked_mul(2)?;
+        let op_count = u16::try_from(expected_op_count).ok()?;
+        let static_contract = self
+            .static_contract()
+            .with_op_count_and_static_exit_program_counter(op_count, next.static_contract().static_exit_program_counter());
+        let footprints = EffectGraphBulkMemoryPlanFootprints::copy(
+            prepared_copy.footprints().register_guard_footprint(),
+            u64::from(prepared_copy.source_start_address()),
+            u64::from(prepared_copy.destination_start_address()),
+            transfer_byte_count,
+        );
+        let prepared_copy = GbaMachineArm7tdmiPreparedBulkCopyExecution::new(
+            prepared_copy.access_width(),
+            prepared_copy.source_start_address(),
+            prepared_copy.destination_start_address(),
+            transfer_count,
+            transfer_byte_count,
+            prepared_copy.data_register_index(),
+            EffectGraphPreparedVectorLanePlan::copy(transfer_byte_count, 16, 16, 16, false),
+            footprints,
+        );
+        prepared_copy.try_build_static_run_contract(static_contract)
+    }
+
     pub(super) fn member_payload_ref(self) -> Result<EffectGraphPreparedEffectGroupMemberPayloadRef, DolrusError> {
         Ok(EffectGraphPreparedEffectGroupMemberPayloadRef::bulk_memory(
             u64::from(self.static_contract.instruction_address()),
@@ -449,6 +536,39 @@ mod tests {
             static_exit_program_counter,
         ))
         .expect("test fill run contract is valid")
+    }
+
+    fn static_copy_run_contract(
+        instruction_address: u32,
+        static_exit_program_counter: u32,
+        source_start_address: u32,
+        destination_start_address: u32,
+        transfer_count: u32,
+    ) -> GbaMachineArm7tdmiPreparedStaticBulkCopyRunContract {
+        let transfer_byte_count = u64::from(transfer_count) * u64::from(Arm7tdmiMemoryAccessWidth::Word.byte_count());
+        GbaMachineArm7tdmiPreparedBulkCopyExecution::new(
+            Arm7tdmiMemoryAccessWidth::Word,
+            source_start_address,
+            destination_start_address,
+            transfer_count,
+            transfer_byte_count,
+            1,
+            EffectGraphPreparedVectorLanePlan::noop(),
+            EffectGraphBulkMemoryPlanFootprints::copy(
+                emulation_common_effect_graph_representations::EffectGraphEffectFootprint::register_read(0b1110),
+                u64::from(source_start_address),
+                u64::from(destination_start_address),
+                transfer_byte_count,
+            ),
+        )
+        .try_build_static_run_contract(GbaMachineArm7tdmiPreparedStaticEntryContract::new(
+            instruction_address,
+            ArmExecutionMode::Thumb,
+            64,
+            u16::try_from(transfer_count.saturating_mul(2)).expect("test op count fits u16"),
+            static_exit_program_counter,
+        ))
+        .expect("test copy run contract is valid")
     }
 
     #[test]
@@ -499,5 +619,42 @@ mod tests {
 
         assert_eq!(run_contract.as_fill(), Some(fill));
         assert_eq!(run_contract.executed_instruction_count(), 2);
+    }
+
+    #[test]
+    fn adjacent_static_copy_run_contracts_append_into_one_contiguous_copy() {
+        let first = static_copy_run_contract(0x0800_0000, 0x0800_0004, 0x0200_0000, 0x0300_0000, 1);
+        let second = static_copy_run_contract(0x0800_0004, 0x0800_0008, 0x0200_0004, 0x0300_0004, 1);
+
+        assert!(first.can_append_copy(second));
+        let appended = first
+            .try_append_copy(second)
+            .expect("adjacent compatible copies append");
+
+        assert_eq!(appended.static_contract().instruction_address(), 0x0800_0000);
+        assert_eq!(appended.static_contract().op_count(), 4);
+        assert_eq!(appended.static_contract().static_exit_program_counter(), 0x0800_0008);
+        assert_eq!(appended.prepared_copy().source_start_address(), 0x0200_0000);
+        assert_eq!(appended.prepared_copy().destination_start_address(), 0x0300_0000);
+        assert_eq!(appended.prepared_copy().transfer_count(), 2);
+        assert_eq!(appended.prepared_copy().transfer_byte_count(), 8);
+        assert_eq!(
+            appended.prepared_copy().footprints().source_footprint(),
+            emulation_common_effect_graph_representations::EffectGraphEffectFootprint::memory_read(0x0200_0000, 8)
+        );
+        assert_eq!(
+            appended.prepared_copy().footprints().destination_footprint(),
+            emulation_common_effect_graph_representations::EffectGraphEffectFootprint::memory_write(0x0300_0000, 8)
+        );
+    }
+
+    #[test]
+    fn adjacent_static_copy_run_contracts_reject_noncontiguous_memory() {
+        let first = static_copy_run_contract(0x0800_0000, 0x0800_0004, 0x0200_0000, 0x0300_0000, 1);
+        let source_gap = static_copy_run_contract(0x0800_0004, 0x0800_0008, 0x0200_0008, 0x0300_0004, 1);
+        let destination_gap = static_copy_run_contract(0x0800_0004, 0x0800_0008, 0x0200_0004, 0x0300_0008, 1);
+
+        assert!(!first.can_append_copy(source_gap));
+        assert!(!first.can_append_copy(destination_gap));
     }
 }

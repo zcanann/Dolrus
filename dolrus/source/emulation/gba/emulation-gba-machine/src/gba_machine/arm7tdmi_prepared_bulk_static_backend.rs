@@ -27,6 +27,13 @@ pub(in crate::gba_machine) struct GbaMachineArm7tdmiPreparedStaticBulkFillTiming
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(in crate::gba_machine) struct GbaMachineArm7tdmiPreparedStaticBulkCopyTimingRun {
+    timing_cursor: GbaMachineArm7tdmiPreparedStaticBulkFillTimingCursor,
+    run_cycle_count: u32,
+    last_instruction_address: u32,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(in crate::gba_machine) struct GbaMachineArm7tdmiPreparedStaticBulkFillTimingCursor {
     fetch_kind: GbaMachineArm7tdmiFetchKind,
     game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
@@ -53,6 +60,16 @@ impl GbaMachineArm7tdmiPreparedStaticBulkFillTimingCursor {
 }
 
 impl GbaMachineArm7tdmiPreparedStaticBulkFillTimingRun {
+    pub(in crate::gba_machine) const fn timing_cursor(self) -> GbaMachineArm7tdmiPreparedStaticBulkFillTimingCursor {
+        self.timing_cursor
+    }
+
+    pub(in crate::gba_machine) const fn run_cycle_count(self) -> u32 {
+        self.run_cycle_count
+    }
+}
+
+impl GbaMachineArm7tdmiPreparedStaticBulkCopyTimingRun {
     pub(in crate::gba_machine) const fn timing_cursor(self) -> GbaMachineArm7tdmiPreparedStaticBulkFillTimingCursor {
         self.timing_cursor
     }
@@ -252,6 +269,106 @@ impl GbaMachine {
             .ok_or_else(|| DolrusError::new("gba machine prepared static bulk fill timing cursor moved backwards"))?;
 
         Ok(Some(GbaMachineArm7tdmiPreparedStaticBulkFillTimingRun {
+            timing_cursor,
+            run_cycle_count,
+            last_instruction_address,
+        }))
+    }
+
+    pub(in crate::gba_machine) fn try_time_prepared_static_bulk_copy_execution_from_cursor(
+        &self,
+        static_bulk_run_contract: GbaMachineArm7tdmiPreparedStaticBulkCopyRunContract,
+        mut timing_cursor: GbaMachineArm7tdmiPreparedStaticBulkFillTimingCursor,
+    ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticBulkCopyTimingRun>, DolrusError> {
+        let run_contract = static_bulk_run_contract.static_contract();
+        let prepared_copy = static_bulk_run_contract.prepared_copy();
+        let initial_cycle_count = timing_cursor.total_cycle_count;
+
+        let timing_surface = self.arm7tdmi_timing_surface;
+        let mut last_instruction_address = None;
+        let access_byte_width = prepared_copy.access_width().byte_count();
+
+        for transfer_index in 0..prepared_copy.transfer_count() {
+            let source_address = prepared_copy
+                .source_start_address()
+                .checked_add(transfer_index.saturating_mul(access_byte_width))
+                .ok_or_else(|| DolrusError::new("gba machine prepared static bulk copy source address overflowed during timing"))?;
+            let destination_address = prepared_copy
+                .destination_start_address()
+                .checked_add(transfer_index.saturating_mul(access_byte_width))
+                .ok_or_else(|| DolrusError::new("gba machine prepared static bulk copy destination address overflowed during timing"))?;
+
+            let load_op_index = transfer_index.saturating_mul(2);
+            let load_op_index =
+                u16::try_from(load_op_index).map_err(|_| DolrusError::new("gba machine prepared static bulk copy load op index exceeded u16"))?;
+            let load_instruction_address = run_contract.instruction_address_for_op_index(load_op_index)?;
+            let load_fetch_timing_plan = run_contract.instruction_fetch_timing_plan_for_op_index(load_op_index)?;
+            let load_timing_outcome = direct_safe_load_materialized_instruction_timing_outcome(
+                timing_cursor.fetch_kind,
+                load_instruction_address,
+                load_fetch_timing_plan,
+                load_fetch_timing_plan.access_width(),
+                source_address,
+                prepared_copy.access_width(),
+                timing_cursor.game_pak_prefetch_state,
+                timing_surface,
+            )?;
+            if load_timing_outcome.total_cycle_count() == 0 {
+                return Err(DolrusError::new(
+                    "gba machine ARM7TDMI timing recorded a zero-cycle prepared static bulk copy load instruction",
+                ));
+            }
+            timing_cursor.total_cycle_count = timing_cursor
+                .total_cycle_count
+                .checked_add(load_timing_outcome.total_cycle_count())
+                .ok_or_else(|| DolrusError::new("gba machine prepared static bulk copy run cycle count overflowed"))?;
+            if timing_cursor.total_cycle_count > run_contract.max_cycle_count() {
+                return Ok(None);
+            }
+            timing_cursor.game_pak_prefetch_state = load_timing_outcome.game_pak_prefetch_state();
+            timing_cursor.fetch_kind = GbaMachineArm7tdmiFetchKind::Sequential;
+
+            let store_op_index = load_op_index
+                .checked_add(1)
+                .ok_or_else(|| DolrusError::new("gba machine prepared static bulk copy store op index overflowed"))?;
+            let store_instruction_address = run_contract.instruction_address_for_op_index(store_op_index)?;
+            let store_fetch_timing_plan = run_contract.instruction_fetch_timing_plan_for_op_index(store_op_index)?;
+            let store_timing_outcome = direct_safe_store_materialized_instruction_timing_outcome(
+                timing_cursor.fetch_kind,
+                store_instruction_address,
+                store_fetch_timing_plan,
+                store_fetch_timing_plan.access_width(),
+                destination_address,
+                prepared_copy.access_width(),
+                timing_cursor.game_pak_prefetch_state,
+                timing_surface,
+            )?;
+            if store_timing_outcome.total_cycle_count() == 0 {
+                return Err(DolrusError::new(
+                    "gba machine ARM7TDMI timing recorded a zero-cycle prepared static bulk copy store instruction",
+                ));
+            }
+            timing_cursor.total_cycle_count = timing_cursor
+                .total_cycle_count
+                .checked_add(store_timing_outcome.total_cycle_count())
+                .ok_or_else(|| DolrusError::new("gba machine prepared static bulk copy run cycle count overflowed"))?;
+            if timing_cursor.total_cycle_count > run_contract.max_cycle_count() {
+                return Ok(None);
+            }
+            timing_cursor.game_pak_prefetch_state = store_timing_outcome.game_pak_prefetch_state();
+            timing_cursor.fetch_kind = GbaMachineArm7tdmiFetchKind::Sequential;
+            last_instruction_address = Some(store_instruction_address);
+        }
+
+        let Some(last_instruction_address) = last_instruction_address else {
+            return Ok(None);
+        };
+        let run_cycle_count = timing_cursor
+            .total_cycle_count
+            .checked_sub(initial_cycle_count)
+            .ok_or_else(|| DolrusError::new("gba machine prepared static bulk copy timing cursor moved backwards"))?;
+
+        Ok(Some(GbaMachineArm7tdmiPreparedStaticBulkCopyTimingRun {
             timing_cursor,
             run_cycle_count,
             last_instruction_address,

@@ -1,0 +1,49 @@
+Session log: 2026-05-17 14:31:45
+
+Focus
+- Continue prepared ARM execution work after the member-level cycle-budget gate checkpoint.
+- Target prepared payload density in dense-memory spans, specifically the gap where adjacent bulk fills fused but adjacent bulk copies still executed one prepared member at a time.
+
+What changed
+- Added a public copy footprint constructor for bulk memory plan footprints so combined prepared copy contracts can describe both source and destination ranges without inventing ad-hoc state.
+- Added append support for adjacent static bulk copy run contracts.
+  - Contracts append only when instruction control flow is contiguous, execution mode matches, source and destination ranges are contiguous, access width matches, the data register matches, and register guard footprints match.
+  - Noncontiguous source or destination ranges are rejected.
+- Added copy pre-timing from an existing prepared static bulk timing cursor.
+  - The dense span runner can pre-time each member before committing one fused copy payload, mirroring the existing fused-fill path.
+- Extended dense prepared span execution with a copy accumulator.
+  - Adjacent copy members are accumulated, timed member-by-member, committed once as a combined bulk copy, then recorded back as individual span members so span block/instruction accounting remains accurate.
+- Added regression coverage for:
+  - static copy contract append/reject behavior.
+  - a two-member Thumb dense-memory copy span executing as one prepared payload while preserving final register, PC, memory, and span counters.
+
+Observed effect
+- 30s 4-GBA idle smoke for `2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba` stayed `VisibleProgress`.
+- Prepared fallback remained effectively gone after the previous cycle-budget gate:
+  - `prepared_fallbacks=61`
+  - `prepared_fallback_rate=0.00%`
+  - `cycle_budget:block_memory=4`
+- The hot startup shape is still the same block-memory region:
+  - `baseline:thumb:087FFA9A-087FFAB0 hits=43504 instr=11 weight=478544`
+- Prepared payload is now heavily copy-backed in the smoke:
+  - `copy=27125184/1695324`
+  - `block=13390888/3310595`
+  - `prepared_span_compression avg_instr_per_span=7.29 avg_blocks_per_span=1.90`
+- This does not yet solve the runtime tax:
+  - `runtime_quiet_queries/frame=6909.67`
+  - `exact_runtime_boundaries/frame=1717.05`
+
+Verification
+- `cargo fmt --all`
+- `cargo fmt --all --check`
+- `cargo test -p emulation-gba-machine adjacent_static_copy_run_contracts -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_dense_memory_span_run_executes_adjacent_bulk_copy_members_as_one_payload -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_dense_memory -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test --workspace`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --duration-seconds 30 --gba-count 4 --step-collection performance-counters --scenario idle --allow-visual-failures --json-out "..\scratch-copy-fused-span-smoke.json"`
+- `git diff --check` only reported CRLF normalization warnings for touched files.
+
+Notes
+- This is another prepared-span density step: fewer prepared payload commits for adjacent copy shapes while keeping per-member accounting.
+- The next material work should attack the runtime quiet/exact-boundary tax or raise the hot `087FFA9A..087FFAB0` shape into a backend that can execute more of the 11-instruction block-memory region as one span-level kernel.
