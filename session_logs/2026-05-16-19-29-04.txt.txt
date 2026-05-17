@@ -1,0 +1,20 @@
+Session: 2026-05-16 19:29:04
+
+Goal
+- Continue reducing stale prepared-execution helper surface while keeping the foreground architecture centered on span/member contracts and payload handles.
+
+What changed
+- Removed the test-only `GbaMachineArm7tdmiPreparedStaticEntryContract::new_from_source` helper.
+- Updated the remaining test-only entry-run wrappers to build static entry contracts directly from the source's instruction address and mode.
+
+Why
+- `GbaMachineArm7tdmiPreparedStaticEntryContract` should stay focused on the execution contract itself, not convenience constructors for old test harness vocabulary.
+- This keeps the previous direction moving: test-only entry-run wrappers may remain until migrated, but the durable contract type no longer carries their extra helper surface.
+
+Validation
+- `cargo fmt --all`
+- `cargo test --workspace`
+
+Next
+- The old `execute_prepared_static_*_effect_block_entry_run` test wrappers are still the next debt pocket. Fully deleting them requires migrating many register and block-memory backend tests to span/member contracts or more focused backend harnesses.
+- Do that incrementally only where the new test shape clarifies production behavior; production already executes prepared span members by payload handle.

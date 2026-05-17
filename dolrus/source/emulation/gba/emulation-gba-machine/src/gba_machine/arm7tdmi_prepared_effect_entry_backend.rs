@@ -114,8 +114,9 @@ impl GbaMachine {
         prepared_register_run_op_count: u16,
         static_exit_program_counter: u32,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
-        let run_contract = GbaMachineArm7tdmiPreparedStaticEntryContract::new_from_source(
-            prepared_static_source,
+        let run_contract = GbaMachineArm7tdmiPreparedStaticEntryContract::new(
+            prepared_static_source.instruction_address(),
+            prepared_static_source.execution_mode(),
             max_cycle_count,
             prepared_register_run_op_count,
             static_exit_program_counter,
@@ -172,8 +173,9 @@ impl GbaMachine {
         prepared_block_memory_op_count: u16,
         static_exit_program_counter: u32,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
-        let run_contract = GbaMachineArm7tdmiPreparedStaticEntryContract::new_from_source(
-            prepared_static_source,
+        let run_contract = GbaMachineArm7tdmiPreparedStaticEntryContract::new(
+            prepared_static_source.instruction_address(),
+            prepared_static_source.execution_mode(),
             max_cycle_count,
             prepared_block_memory_op_count,
             static_exit_program_counter,
