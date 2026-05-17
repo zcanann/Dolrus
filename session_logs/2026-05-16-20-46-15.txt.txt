@@ -1,0 +1,20 @@
+Session focus:
+- Continued the prepared storage/import debt sweep after the live-arena reserve checkpoint.
+- Looked at the same allocation class in prepared page tables and adjacent bulk memory plan storage.
+
+Changes:
+- Prepared register, prepared block-memory, and bulk memory plan import reserve passes now materialize only the sparse pages actually touched by incoming imports.
+- This keeps sparse ROM ranges sparse while preventing page box allocation from happening one entry at a time inside the record/insert loop.
+- Added shared prepared-page helpers in the effect-block table for handle pages, memory-entry pages, and runtime feedback page materialization.
+- Updated bulk memory plan arena reserve logic to use the arena's live length, not just the sorted handle vector length, matching the prepared effect-block table fix.
+- Updated tests so import reserve now pins the intended contract: vectors are sized, touched pages are materialized, and skipped sparse pages remain absent.
+
+Verification:
+- cargo fmt --all
+- cargo test -p emulation-gba-machine page_vector_reserve -- --nocapture
+- cargo test -p emulation-gba-machine reserves_after_page_backed -- --nocapture
+- cargo test --workspace
+
+Next:
+- Continue scanning prepared import/storage for remaining growth hidden behind lookup vectors or page-backed tables.
+- After storage debt stops showing obvious wins, return to cheap prepared dispatch and serial span growth.

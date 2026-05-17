@@ -9,6 +9,22 @@ use super::arm7tdmi_effect_block::{
 
 type GbaMachineArm7tdmiBulkMemoryPlanHandlePage = Box<[ArenaHandle; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]>;
 
+fn new_bulk_memory_plan_handle_page() -> GbaMachineArm7tdmiBulkMemoryPlanHandlePage {
+    Box::new([ArenaHandle::dummy(); GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT])
+}
+
+fn ensure_bulk_memory_plan_page(
+    pages: &mut Vec<Option<GbaMachineArm7tdmiBulkMemoryPlanHandlePage>>,
+    page_index: usize,
+) {
+    if pages.len() <= page_index {
+        pages.resize_with(page_index.saturating_add(1), || None);
+    }
+    if pages[page_index].is_none() {
+        pages[page_index] = Some(new_bulk_memory_plan_handle_page());
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 struct GbaMachineArm7tdmiBulkMemoryPlanKey {
     execution_mode_key: u8,
@@ -89,8 +105,9 @@ impl GbaMachineArm7tdmiBulkMemoryPlanTable {
         self.plan_arena.ensure_min_capacity(
             self.plan_handles
                 .len()
-                .saturating_add(additional_plan_count)
-                .saturating_add(1),
+                .saturating_add(1)
+                .max(self.plan_arena.len())
+                .saturating_add(additional_plan_count),
         );
     }
 
@@ -105,6 +122,11 @@ impl GbaMachineArm7tdmiBulkMemoryPlanTable {
             }
         }
         page_reserve.reserve_vecs(&mut self.arm_static_plan_pages, &mut self.thumb_static_plan_pages);
+        for plan_import in plan_imports.iter().copied() {
+            if !plan_import.plan().is_noop() {
+                self.ensure_static_plan_import_page(plan_import.instruction_address(), plan_import.execution_mode());
+            }
+        }
     }
 
     pub(super) fn record_static_plan(
@@ -205,11 +227,22 @@ impl GbaMachineArm7tdmiBulkMemoryPlanTable {
             return;
         };
         let pages = self.static_plan_pages_mut(execution_mode);
-        if pages.len() <= page_index {
-            pages.resize_with(page_index.saturating_add(1), || None);
-        }
-        let page = pages[page_index].get_or_insert_with(|| Box::new([ArenaHandle::dummy(); GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]));
+        ensure_bulk_memory_plan_page(pages, page_index);
+        let page = pages[page_index]
+            .as_mut()
+            .expect("static bulk memory plan page exists after ensure");
         page[slot_index] = plan_handle;
+    }
+
+    fn ensure_static_plan_import_page(
+        &mut self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) {
+        let Some((page_index, _)) = prepared_register_entry_page_slot(instruction_address, execution_mode) else {
+            return;
+        };
+        ensure_bulk_memory_plan_page(self.static_plan_pages_mut(execution_mode), page_index);
     }
 
     fn static_plan_pages(
@@ -292,7 +325,7 @@ mod tests {
     }
 
     #[test]
-    fn static_bulk_memory_plan_import_page_vector_reserve_sizes_lookup_vectors_without_materializing_pages() {
+    fn static_bulk_memory_plan_import_page_vector_reserve_materializes_import_pages() {
         let mut table = GbaMachineArm7tdmiBulkMemoryPlanTable::default();
         let plan = bulk_fill_plan();
         let imports = [
@@ -305,8 +338,25 @@ mod tests {
 
         assert_eq!(table.arm_static_plan_pages.len(), 2);
         assert_eq!(table.thumb_static_plan_pages.len(), 4);
-        assert!(table.arm_static_plan_pages.iter().all(Option::is_none));
-        assert!(table.thumb_static_plan_pages.iter().all(Option::is_none));
+        assert!(table.arm_static_plan_pages[0].is_none());
+        assert!(table.arm_static_plan_pages[1].is_some());
+        assert!(table.thumb_static_plan_pages[..3].iter().all(Option::is_none));
+        assert!(table.thumb_static_plan_pages[3].is_some());
+    }
+
+    #[test]
+    fn static_bulk_memory_plan_table_reserves_after_page_backed_arena_entries() {
+        let mut table = GbaMachineArm7tdmiBulkMemoryPlanTable::default();
+        let plan = bulk_fill_plan();
+        for payload_offset_index in 0..15u32 {
+            table.record_static_plan(0x0800_0000 + payload_offset_index * 2, ArmExecutionMode::Thumb, plan);
+        }
+
+        let plan_arena_len = table.plan_arena.len();
+
+        table.reserve_static_plan_capacity(8);
+
+        assert!(table.plan_arena.capacity() >= plan_arena_len + 8);
     }
 
     fn bulk_fill_plan() -> EffectGraphBulkMemoryPlan {
