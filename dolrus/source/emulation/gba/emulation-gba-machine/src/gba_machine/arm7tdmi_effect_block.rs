@@ -2347,9 +2347,9 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         if payload.op_count() == 0 {
             return;
         }
-        if prepared_register_entry_page_slot(instruction_address, execution_mode).is_some() {
+        if let Some((page_index, slot_index)) = prepared_register_entry_page_slot(instruction_address, execution_mode) {
             let payload_handle = match self
-                .prepared_register_payload_page_handle(instruction_address, execution_mode)
+                .prepared_register_payload_page_slot_handle(execution_mode, page_index, slot_index)
                 .filter(|payload_handle| !payload_handle.is_dummy())
             {
                 Some(payload_handle) => {
@@ -2364,7 +2364,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
                     .prepared_register_payload_arena
                     .insert(payload),
             };
-            self.record_prepared_register_payload_page_handle(instruction_address, execution_mode, payload_handle);
+            self.record_prepared_register_payload_page_slot_handle(execution_mode, page_index, slot_index, payload_handle);
             self.record_static_prepared_register_payload_execution_block_handle(instruction_address, execution_mode, payload_handle);
             return;
         }
@@ -2393,7 +2393,6 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
                 payload_handle
             }
         };
-        self.record_prepared_register_payload_page_handle(instruction_address, execution_mode, payload_handle);
         self.record_static_prepared_register_payload_execution_block_handle(instruction_address, execution_mode, payload_handle);
     }
 
@@ -2414,27 +2413,35 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             .record_prepared_register_payload_handle(payload_handle);
     }
 
+    #[cfg(test)]
     fn prepared_register_payload_page_handle(
         &self,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
     ) -> Option<ArenaHandle> {
         let (page_index, slot_index) = prepared_register_entry_page_slot(instruction_address, execution_mode)?;
+        self.prepared_register_payload_page_slot_handle(execution_mode, page_index, slot_index)
+    }
+
+    fn prepared_register_payload_page_slot_handle(
+        &self,
+        execution_mode: ArmExecutionMode,
+        page_index: usize,
+        slot_index: usize,
+    ) -> Option<ArenaHandle> {
         self.prepared_register_payload_pages(execution_mode)
             .get(page_index)
             .and_then(Option::as_ref)
             .map(|page| page[slot_index])
     }
 
-    fn record_prepared_register_payload_page_handle(
+    fn record_prepared_register_payload_page_slot_handle(
         &mut self,
-        instruction_address: u32,
         execution_mode: ArmExecutionMode,
+        page_index: usize,
+        slot_index: usize,
         payload_handle: ArenaHandle,
     ) {
-        let Some((page_index, slot_index)) = prepared_register_entry_page_slot(instruction_address, execution_mode) else {
-            return;
-        };
         let pages = self.prepared_register_payload_pages_mut(execution_mode);
         ensure_prepared_page(pages, page_index, new_prepared_handle_page);
         let page = pages[page_index]
@@ -2514,9 +2521,9 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         if payload.op_count() == 0 {
             return;
         }
-        if prepared_register_entry_page_slot(instruction_address, execution_mode).is_some() {
+        if let Some((page_index, slot_index)) = prepared_register_entry_page_slot(instruction_address, execution_mode) {
             let payload_handle = match self
-                .prepared_direct_memory_payload_page_handle(instruction_address, execution_mode)
+                .prepared_direct_memory_payload_page_slot_handle(execution_mode, page_index, slot_index)
                 .filter(|payload_handle| !payload_handle.is_dummy())
             {
                 Some(payload_handle) => {
@@ -2531,7 +2538,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
                     .prepared_direct_memory_payload_arena
                     .insert(payload),
             };
-            self.record_prepared_direct_memory_payload_page_handle(instruction_address, execution_mode, payload_handle);
+            self.record_prepared_direct_memory_payload_page_slot_handle(execution_mode, page_index, slot_index, payload_handle);
             self.record_static_prepared_direct_memory_payload_execution_block_handle(instruction_address, execution_mode, payload_handle);
             return;
         }
@@ -2562,7 +2569,6 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
                 payload_handle
             }
         };
-        self.record_prepared_direct_memory_payload_page_handle(instruction_address, execution_mode, payload_handle);
         self.record_static_prepared_direct_memory_payload_execution_block_handle(instruction_address, execution_mode, payload_handle);
     }
 
@@ -2583,27 +2589,35 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             .record_prepared_direct_memory_payload_handle(payload_handle);
     }
 
+    #[cfg(test)]
     fn prepared_direct_memory_payload_page_handle(
         &self,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
     ) -> Option<ArenaHandle> {
         let (page_index, slot_index) = prepared_register_entry_page_slot(instruction_address, execution_mode)?;
+        self.prepared_direct_memory_payload_page_slot_handle(execution_mode, page_index, slot_index)
+    }
+
+    fn prepared_direct_memory_payload_page_slot_handle(
+        &self,
+        execution_mode: ArmExecutionMode,
+        page_index: usize,
+        slot_index: usize,
+    ) -> Option<ArenaHandle> {
         self.prepared_direct_memory_payload_pages(execution_mode)
             .get(page_index)
             .and_then(Option::as_ref)
             .map(|page| page[slot_index])
     }
 
-    fn record_prepared_direct_memory_payload_page_handle(
+    fn record_prepared_direct_memory_payload_page_slot_handle(
         &mut self,
-        instruction_address: u32,
         execution_mode: ArmExecutionMode,
+        page_index: usize,
+        slot_index: usize,
         payload_handle: ArenaHandle,
     ) {
-        let Some((page_index, slot_index)) = prepared_register_entry_page_slot(instruction_address, execution_mode) else {
-            return;
-        };
         let pages = self.prepared_direct_memory_payload_pages_mut(execution_mode);
         ensure_prepared_page(pages, page_index, new_prepared_handle_page);
         let page = pages[page_index]
@@ -2644,6 +2658,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         }
     }
 
+    #[cfg(test)]
     pub(super) fn prepared_memory_entry(
         &self,
         instruction_address: u32,
@@ -2756,8 +2771,13 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         let Some((page_index, slot_index)) = prepared_register_entry_page_slot(instruction_address, execution_mode) else {
             return;
         };
-        let existing_entry = self.prepared_memory_entry(instruction_address, execution_mode);
-        let existing_payload = self.prepared_memory_effect_payload(instruction_address, execution_mode);
+        let existing_entry = self
+            .prepared_block_memory_entry_pages(execution_mode)
+            .get(page_index)
+            .and_then(Option::as_ref)
+            .map(|page| GbaMachineArm7tdmiPreparedMemoryEntry::from_packed(page[slot_index]))
+            .unwrap_or_default();
+        let existing_payload = self.prepared_memory_effect_payload_for_page_slot(instruction_address, execution_mode, page_index, slot_index);
         let incoming_entry = GbaMachineArm7tdmiPreparedMemoryEntry::new(kind, op_count);
         let selected_entry = select_static_prepared_memory_entry(existing_entry, existing_payload, incoming_entry, memory_effect_layout);
 
@@ -2777,18 +2797,41 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         }
     }
 
+    #[cfg(test)]
     pub(super) fn prepared_memory_effect_payload(
         &self,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
     ) -> GbaMachineArm7tdmiPreparedMemoryEffectPayload {
-        if let Some(payload_handle) = self.prepared_memory_payload_page_handle(instruction_address, execution_mode) {
+        if let Some((page_index, slot_index)) = prepared_register_entry_page_slot(instruction_address, execution_mode) {
+            return self.prepared_memory_effect_payload_for_page_slot(instruction_address, execution_mode, page_index, slot_index);
+        }
+
+        self.prepared_memory_effect_payload_for_key(instruction_address, execution_mode)
+    }
+
+    fn prepared_memory_effect_payload_for_page_slot(
+        &self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        page_index: usize,
+        slot_index: usize,
+    ) -> GbaMachineArm7tdmiPreparedMemoryEffectPayload {
+        if let Some(payload_handle) = self.prepared_memory_payload_page_slot_handle(execution_mode, page_index, slot_index) {
             return *self
                 .static_prepared()
                 .prepared_memory_payload_arena
                 .get(payload_handle);
         }
 
+        self.prepared_memory_effect_payload_for_key(instruction_address, execution_mode)
+    }
+
+    fn prepared_memory_effect_payload_for_key(
+        &self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) -> GbaMachineArm7tdmiPreparedMemoryEffectPayload {
         let key = GbaMachineArm7tdmiExecutableEffectBlockKey::for_static_region(instruction_address, execution_mode);
         let static_prepared = self.static_prepared();
         static_prepared
@@ -2841,9 +2884,9 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         if payload.op_count() == 0 {
             return;
         }
-        if prepared_register_entry_page_slot(instruction_address, execution_mode).is_some() {
+        if let Some((page_index, slot_index)) = prepared_register_entry_page_slot(instruction_address, execution_mode) {
             let payload_handle = match self
-                .prepared_memory_payload_page_handle(instruction_address, execution_mode)
+                .prepared_memory_payload_page_slot_handle(execution_mode, page_index, slot_index)
                 .filter(|payload_handle| !payload_handle.is_dummy())
             {
                 Some(payload_handle) => {
@@ -2858,7 +2901,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
                     .prepared_memory_payload_arena
                     .insert(payload),
             };
-            self.record_prepared_memory_payload_page_handle(instruction_address, execution_mode, payload_handle);
+            self.record_prepared_memory_payload_page_slot_handle(execution_mode, page_index, slot_index, payload_handle);
             self.record_static_prepared_memory_payload_execution_block_handle(instruction_address, execution_mode, payload_handle);
             return;
         }
@@ -2884,7 +2927,6 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
                 payload_handle
             }
         };
-        self.record_prepared_memory_payload_page_handle(instruction_address, execution_mode, payload_handle);
         self.record_static_prepared_memory_payload_execution_block_handle(instruction_address, execution_mode, payload_handle);
     }
 
@@ -2922,27 +2964,25 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             .record_prepared_bulk_memory_plan_handle(plan_handle);
     }
 
-    fn prepared_memory_payload_page_handle(
+    fn prepared_memory_payload_page_slot_handle(
         &self,
-        instruction_address: u32,
         execution_mode: ArmExecutionMode,
+        page_index: usize,
+        slot_index: usize,
     ) -> Option<ArenaHandle> {
-        let (page_index, slot_index) = prepared_register_entry_page_slot(instruction_address, execution_mode)?;
         self.prepared_memory_payload_pages(execution_mode)
             .get(page_index)
             .and_then(Option::as_ref)
             .map(|page| page[slot_index])
     }
 
-    fn record_prepared_memory_payload_page_handle(
+    fn record_prepared_memory_payload_page_slot_handle(
         &mut self,
-        instruction_address: u32,
         execution_mode: ArmExecutionMode,
+        page_index: usize,
+        slot_index: usize,
         payload_handle: ArenaHandle,
     ) {
-        let Some((page_index, slot_index)) = prepared_register_entry_page_slot(instruction_address, execution_mode) else {
-            return;
-        };
         let pages = self.prepared_memory_payload_pages_mut(execution_mode);
         ensure_prepared_page(pages, page_index, new_prepared_handle_page);
         let page = pages[page_index]

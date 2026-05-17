@@ -1,0 +1,32 @@
+Session: 2026-05-16 22:55:32
+
+Goal
+- Continue reducing prepared execution debt that blocks executable ARM effect-block throughput.
+- Focus on prepared import/storage overhead after the prior dispatch checkpoint.
+
+Context
+- Continued from commit c3a96040.
+- Targeted the prepared payload import path because profiles still showed payload import, payload recording, and arena insertion/bookkeeping as visible startup costs.
+
+Changes
+- Routed prepared register, direct-memory, and memory payload recording through page-slot helpers after computing the prepared page slot once.
+- Removed no-op page-handle recording from the non-page fallback path.
+- Split prepared memory payload lookup into page-slot and key-table helpers so the memory-entry selection path can reuse the already-known page slot.
+- Marked test-only prepared memory lookup helpers as test-only so normal builds stay warning-free.
+
+Why
+- Batch import already reserves/materializes prepared pages. Recomputing page slots and going through generic page-handle helpers in each payload record is unnecessary debt in the prepared publication path.
+- This keeps the prepared storage path boring and more direct without changing the ZII/default-handle behavior or the key-table fallback for out-of-page entries.
+
+Verification
+- `cargo fmt --all`
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine prepared -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next
+- Continue on prepared dispatch/storage debt. Good candidates:
+  - Reduce repeated static run page handle lookup when recording several payload facts for the same instruction address.
+  - Consider carrying execution block handles through payload import entries once the batch builder owns enough information.
+  - Revisit span contract construction and member cursor lookup if profiles still show span descriptor/member access after import costs move down.
