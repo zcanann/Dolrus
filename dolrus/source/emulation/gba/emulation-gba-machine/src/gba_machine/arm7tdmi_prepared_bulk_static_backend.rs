@@ -11,7 +11,7 @@ use super::arm7tdmi_prepared_bulk_execution::{
     GbaMachineArm7tdmiPreparedStaticBulkCopyRunContract, GbaMachineArm7tdmiPreparedStaticBulkFillRunContract,
     GbaMachineArm7tdmiPreparedStaticBulkMemoryRunContract,
 };
-use super::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticEntryContract;
+use super::arm7tdmi_prepared_static_entry_contract::{GbaMachineArm7tdmiPreparedStaticEntryContract, GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract};
 use super::arm7tdmi_timing::{
     GbaMachineArm7tdmiFetchKind, GbaMachineArm7tdmiGamePakPrefetchState, direct_safe_load_materialized_instruction_timing_outcome,
     direct_safe_store_materialized_instruction_timing_outcome,
@@ -116,6 +116,16 @@ impl GbaMachine {
             }
             GbaMachineArm7tdmiBulkMemoryPlanExecutionResult::Fallback => Ok(None),
         }
+    }
+
+    pub(in crate::gba_machine) fn try_prepare_prepared_static_bulk_memory_span_member_run_after_span_entry_guard(
+        &mut self,
+        run_contract: GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract,
+    ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticBulkMemoryRunContract>, DolrusError> {
+        if run_contract.memory_entry_kind() != super::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory {
+            return Ok(None);
+        }
+        self.try_prepare_prepared_static_bulk_memory_effect_block_entry_run_after_span_entry_guard(run_contract.entry_contract())
     }
 
     pub(in crate::gba_machine) fn try_execute_prepared_static_bulk_memory_run_contract(

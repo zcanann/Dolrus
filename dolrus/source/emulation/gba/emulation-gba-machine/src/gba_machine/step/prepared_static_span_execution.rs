@@ -11,6 +11,7 @@ use crate::gba_machine::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7td
 use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::{
     GbaMachineArm7tdmiPreparedStaticBlockEntrySource, GbaMachineArm7tdmiPreparedStaticEntryContract,
     GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice, GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
+    GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract,
 };
 
 const GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT_USIZE: usize = GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT as usize;
@@ -59,7 +60,7 @@ struct GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberRun {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct GbaMachineArm7tdmiPreparedStaticDenseBulkMemorySpanMemberRunContract {
     span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
-    entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
+    span_member_run_contract: GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract,
     static_bulk_run_contract: GbaMachineArm7tdmiPreparedStaticBulkMemoryRunContract,
 }
 
@@ -578,7 +579,7 @@ fn flush_prepared_static_dense_bulk_memory_span_fill_run_accumulator(
         };
         let member_run = if fill_run_accumulator.should_fuse() {
             GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberRun {
-                entry_contract: member_run_contract.entry_contract,
+                entry_contract: member_run_contract.span_member_run_contract.entry_contract(),
                 prepared_run_step: GbaMachineArm7tdmiActiveBlockTailRunStep::new(
                     member_run_cycle_counts[member_index],
                     member_run_contract
@@ -635,13 +636,14 @@ fn prepare_prepared_static_dense_bulk_memory_execution_block_span_member_run_con
     span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
     remaining_cycle_budget: u32,
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticDenseBulkMemorySpanMemberRunContract>, DolrusError> {
-    let entry_contract = span_run_contract.entry_contract(span_member, remaining_cycle_budget);
-    let Some(static_bulk_run_contract) = machine.try_prepare_prepared_static_bulk_memory_effect_block_entry_run_after_span_entry_guard(entry_contract)? else {
+    let span_member_run_contract = span_run_contract.span_member_run_contract(span_member, remaining_cycle_budget);
+    let Some(static_bulk_run_contract) = machine.try_prepare_prepared_static_bulk_memory_span_member_run_after_span_entry_guard(span_member_run_contract)?
+    else {
         return Ok(None);
     };
     Ok(Some(GbaMachineArm7tdmiPreparedStaticDenseBulkMemorySpanMemberRunContract {
         span_member,
-        entry_contract,
+        span_member_run_contract,
         static_bulk_run_contract,
     }))
 }
@@ -667,7 +669,7 @@ fn execute_prepared_static_dense_bulk_memory_execution_block_span_member_run_con
         ));
     }
     Ok(Some(GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberRun {
-        entry_contract: run_contract.entry_contract,
+        entry_contract: run_contract.span_member_run_contract.entry_contract(),
         prepared_run_step,
     }))
 }

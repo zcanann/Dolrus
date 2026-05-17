@@ -1,0 +1,20 @@
+Continued prepared execution loop after packed span-member execution.
+
+Change:
+- Added a bulk-prep entry point for `GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract`.
+- The new bulk-prep path rejects non-dense memory span members before doing the address-indexed bulk plan lookup.
+- Updated dense bulk span member staging to carry the packed span-member run contract instead of a standalone static entry contract.
+- Dense fill fusion now records member successes through the packed span-member contract's entry contract.
+
+Why:
+- This keeps dense bulk span execution converging on the same packed executable member contract used by serial spans.
+- The address-indexed bulk plan table still exists and is legitimate for today's published-plan storage, but dense span staging no longer grows a separate contract vocabulary.
+- The early dense-member gate avoids needless bulk-plan probes if this helper is reused outside the uniform dense span fast path.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test --workspace`
+
+Next:
+- Continue reducing prepared span/member overhead.
+- The next worthwhile cut is likely either moving bulk plan handles/keys into staged members during import, or folding register-only span member execution closer to direct prepared-register payload execution.
