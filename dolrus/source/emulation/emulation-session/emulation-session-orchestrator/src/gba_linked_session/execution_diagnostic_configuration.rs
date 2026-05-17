@@ -3,80 +3,10 @@ use common_errors::DolrusError;
 use super::GbaLinkedSession;
 use emulation_gba_machine::{
     GbaMachineArm7tdmiBulkMemoryPlanImport, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedRegisterEntryImport,
-    GbaMachineArm7tdmiRomBlockWarmupCandidate, GbaMachineArm7tdmiSharedRomBlockCache, GbaMachineArm7tdmiSharedRomDecodeCache,
+    GbaMachineArm7tdmiSharedRomBlockCache, GbaMachineArm7tdmiSharedRomDecodeCache,
 };
 use rayon::prelude::*;
 use std::sync::Arc;
-
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub struct GbaLinkedSessionArm7tdmiRomBlockWarmupOutcome {
-    success_count: usize,
-    memory_tail_success_count: usize,
-    memory_tail_direct_safe_success_count: usize,
-    memory_tail_direct_safe_instruction_count: u64,
-    memory_tail_direct_safe_max_instruction_count: u16,
-}
-
-impl GbaLinkedSessionArm7tdmiRomBlockWarmupOutcome {
-    pub const fn success_count(self) -> usize {
-        self.success_count
-    }
-
-    pub const fn memory_tail_success_count(self) -> usize {
-        self.memory_tail_success_count
-    }
-
-    pub const fn memory_tail_direct_safe_success_count(self) -> usize {
-        self.memory_tail_direct_safe_success_count
-    }
-
-    pub const fn memory_tail_direct_safe_instruction_count(self) -> u64 {
-        self.memory_tail_direct_safe_instruction_count
-    }
-
-    pub const fn memory_tail_direct_safe_max_instruction_count(self) -> u16 {
-        self.memory_tail_direct_safe_max_instruction_count
-    }
-
-    fn record_candidate_success(
-        &mut self,
-        candidate: GbaMachineArm7tdmiRomBlockWarmupCandidate,
-        direct_safe_memory_plan_run_op_count: u16,
-    ) {
-        self.success_count = self.success_count.saturating_add(1);
-        if candidate.starts_at_memory_effect() {
-            self.memory_tail_success_count = self.memory_tail_success_count.saturating_add(1);
-            if direct_safe_memory_plan_run_op_count != 0 {
-                self.memory_tail_direct_safe_success_count = self.memory_tail_direct_safe_success_count.saturating_add(1);
-                self.memory_tail_direct_safe_instruction_count = self
-                    .memory_tail_direct_safe_instruction_count
-                    .saturating_add(u64::from(direct_safe_memory_plan_run_op_count));
-                self.memory_tail_direct_safe_max_instruction_count = self
-                    .memory_tail_direct_safe_max_instruction_count
-                    .max(direct_safe_memory_plan_run_op_count);
-            }
-        }
-    }
-
-    fn append(
-        &mut self,
-        other: Self,
-    ) {
-        self.success_count = self.success_count.saturating_add(other.success_count);
-        self.memory_tail_success_count = self
-            .memory_tail_success_count
-            .saturating_add(other.memory_tail_success_count);
-        self.memory_tail_direct_safe_success_count = self
-            .memory_tail_direct_safe_success_count
-            .saturating_add(other.memory_tail_direct_safe_success_count);
-        self.memory_tail_direct_safe_instruction_count = self
-            .memory_tail_direct_safe_instruction_count
-            .saturating_add(other.memory_tail_direct_safe_instruction_count);
-        self.memory_tail_direct_safe_max_instruction_count = self
-            .memory_tail_direct_safe_max_instruction_count
-            .max(other.memory_tail_direct_safe_max_instruction_count);
-    }
-}
 
 impl GbaLinkedSession {
     pub fn set_execution_diagnostics_enabled_for_all_machines(
@@ -125,43 +55,6 @@ impl GbaLinkedSession {
         }
 
         Ok(())
-    }
-
-    pub fn stage_and_import_arm7tdmi_rom_block_cache_for_all_machines(
-        &mut self,
-        candidates: &[GbaMachineArm7tdmiRomBlockWarmupCandidate],
-    ) -> Result<usize, DolrusError> {
-        Ok(self
-            .stage_and_import_arm7tdmi_rom_block_cache_for_all_machines_with_outcome(candidates)?
-            .success_count())
-    }
-
-    pub fn stage_and_import_arm7tdmi_rom_block_cache_for_all_machines_with_outcome(
-        &mut self,
-        candidates: &[GbaMachineArm7tdmiRomBlockWarmupCandidate],
-    ) -> Result<GbaLinkedSessionArm7tdmiRomBlockWarmupOutcome, DolrusError> {
-        let local_outcomes: Vec<_> = self
-            .machines
-            .par_iter_mut()
-            .map(|machine| {
-                let mut outcome = GbaLinkedSessionArm7tdmiRomBlockWarmupOutcome::default();
-                for candidate in candidates.iter().copied() {
-                    let candidate_outcome = machine.stage_arm7tdmi_rom_block_cache_for_execution_candidate_with_outcome(candidate)?;
-                    if candidate_outcome.warmed() {
-                        outcome.record_candidate_success(candidate, candidate_outcome.direct_safe_memory_plan_run_op_count());
-                        machine.import_arm7tdmi_rom_block_warmup_prepared_entries(&candidate_outcome);
-                    }
-                }
-
-                Ok(outcome)
-            })
-            .collect();
-        let mut outcome = GbaLinkedSessionArm7tdmiRomBlockWarmupOutcome::default();
-        for local_outcome in local_outcomes {
-            outcome.append(local_outcome?);
-        }
-
-        Ok(outcome)
     }
 
     pub fn import_static_arm7tdmi_bulk_memory_plans_for_all_machines(

@@ -2927,7 +2927,8 @@ impl GbaMachine {
         Ok(first_block_op.map(DecodedBlockOp::decoded_instruction))
     }
 
-    pub fn stage_and_import_arm7tdmi_rom_block_cache_for_execution_candidate(
+    #[cfg(test)]
+    pub(crate) fn stage_and_import_arm7tdmi_rom_block_cache_for_execution_candidate(
         &mut self,
         candidate: GbaMachineArm7tdmiRomBlockWarmupCandidate,
     ) -> Result<bool, DolrusError> {
@@ -2936,7 +2937,8 @@ impl GbaMachine {
             .warmed())
     }
 
-    pub fn stage_and_import_arm7tdmi_rom_block_cache_for_execution_candidate_with_outcome(
+    #[cfg(test)]
+    pub(crate) fn stage_and_import_arm7tdmi_rom_block_cache_for_execution_candidate_with_outcome(
         &mut self,
         candidate: GbaMachineArm7tdmiRomBlockWarmupCandidate,
     ) -> Result<GbaMachineArm7tdmiRomBlockWarmupOutcome, DolrusError> {

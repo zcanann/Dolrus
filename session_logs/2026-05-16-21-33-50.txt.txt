@@ -1,0 +1,30 @@
+Session log: 2026-05-16 21:33:50
+
+Goal
+- Continue debt cleanup that keeps prepared execution publication explicit and keeps stale ROM warmup paths out of production orchestration.
+
+Context read
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-16-21-30-19.txt.txt
+- session_logs/2026-05-16-21-26-21.txt.txt
+- docs/architecture/plans/prepared-execution.md
+
+Changes
+- Deleted the unused linked-session ROM block cache stage/import aggregation API and its outcome accumulator.
+- Removed the orchestrator crate dependency on `GbaMachineArm7tdmiRomBlockWarmupCandidate`.
+- Made the machine `stage_and_import_arm7tdmi_rom_block_cache_for_execution_candidate*` convenience helpers test-only.
+- Production code now exposes the durable split:
+  - stage ROM block warmup outcome.
+  - explicitly import staged prepared entries.
+
+Verification
+- `cargo fmt --all`
+- `cargo test -p emulation-session-orchestrator`
+- `cargo test -p emulation-gba-machine warmup -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_bulk -- --nocapture`
+- `cargo test -p emulation-gba-machine step_uses_prepared_direct_memory_imported_from_direct_safe_warmup -- --nocapture`
+- `cargo test --workspace`
+
+Follow-up
+- Continue looking for public import/publication helpers that are only test scaffolding or historical diagnostics.
