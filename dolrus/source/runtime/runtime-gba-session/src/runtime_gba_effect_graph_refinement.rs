@@ -2,8 +2,11 @@ use crate::runtime_gba_effect_graph_startup_analysis::{
     GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS, RuntimeGbaEffectGraphStartupAnalysis, build_runtime_gba_effect_graph_seeded_startup_analysis_from_seed_addresses,
     build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses,
 };
-use crate::runtime_gba_linked_session_diagnostics::RuntimeGbaEffectGraphStartupSummarySample;
+use crate::runtime_gba_effect_graph_summary_publication::RuntimeGbaEffectGraphStartupSummarySource;
+use crate::runtime_gba_linked_session_diagnostics::{RuntimeGbaEffectGraphStartupSummarySample, RuntimeGbaEffectGraphStartupSummaryShapeSample};
 use emulation_common_effect_graph_representations::EffectInstructionSet;
+
+const HOT_SHORT_SUMMARY_SHAPE_SEED_MAX_INSTRUCTION_COUNT: u32 = 2;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct RuntimeGbaEffectGraphSeedAddresses {
@@ -18,48 +21,75 @@ impl RuntimeGbaEffectGraphSeedAddresses {
         samples: &[RuntimeGbaEffectGraphStartupSummarySample],
         audited_byte_count: usize,
     ) -> Self {
+        Self::from_startup_summary_samples_and_shape_samples(samples, &[], audited_byte_count)
+    }
+
+    pub fn from_startup_summary_samples_and_shape_samples(
+        samples: &[RuntimeGbaEffectGraphStartupSummarySample],
+        shape_samples: &[RuntimeGbaEffectGraphStartupSummaryShapeSample],
+        audited_byte_count: usize,
+    ) -> Self {
         let audited_end_address = GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS.saturating_add(audited_byte_count as u64);
         let mut seed_addresses = Self::default();
 
         for sample in samples {
-            let instruction_address = u64::from(sample.instruction_address());
-            if instruction_address < GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS || instruction_address >= audited_end_address {
-                seed_addresses.ignored_sample_count = seed_addresses
-                    .ignored_sample_count
-                    .saturating_add(sample.count());
-                continue;
-            }
-
-            match sample.instruction_set() {
-                EffectInstructionSet::ARM7TDMI_ARM => {
-                    seed_addresses
-                        .arm_seed_block_start_addresses
-                        .push(instruction_address);
-                    seed_addresses.seeded_sample_count = seed_addresses
-                        .seeded_sample_count
-                        .saturating_add(sample.count());
-                }
-                EffectInstructionSet::ARM7TDMI_THUMB => {
-                    seed_addresses
-                        .thumb_seed_block_start_addresses
-                        .push(instruction_address);
-                    seed_addresses.seeded_sample_count = seed_addresses
-                        .seeded_sample_count
-                        .saturating_add(sample.count());
-                }
-                _ => {
-                    seed_addresses.ignored_sample_count = seed_addresses
-                        .ignored_sample_count
-                        .saturating_add(sample.count());
-                }
-            }
+            seed_addresses.add_seed_sample(
+                u64::from(sample.instruction_address()),
+                sample.instruction_set(),
+                sample.count(),
+                audited_end_address,
+            );
         }
 
-        seed_addresses.arm_seed_block_start_addresses.sort_unstable();
-        seed_addresses.arm_seed_block_start_addresses.dedup();
-        seed_addresses.thumb_seed_block_start_addresses.sort_unstable();
-        seed_addresses.thumb_seed_block_start_addresses.dedup();
+        for shape_sample in shape_samples {
+            if !startup_summary_shape_sample_is_refinement_seed_candidate(*shape_sample) {
+                continue;
+            }
+            let summary_record = shape_sample.summary_record();
+            seed_addresses.add_seed_sample(
+                summary_record.entry_address(),
+                summary_record.instruction_set(),
+                shape_sample.count(),
+                audited_end_address,
+            );
+        }
+
+        seed_addresses.deduplicate_seed_addresses();
         seed_addresses
+    }
+
+    fn add_seed_sample(
+        &mut self,
+        instruction_address: u64,
+        instruction_set: EffectInstructionSet,
+        count: u64,
+        audited_end_address: u64,
+    ) {
+        if instruction_address < GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS || instruction_address >= audited_end_address {
+            self.ignored_sample_count = self.ignored_sample_count.saturating_add(count);
+            return;
+        }
+
+        match instruction_set {
+            EffectInstructionSet::ARM7TDMI_ARM => {
+                self.arm_seed_block_start_addresses.push(instruction_address);
+                self.seeded_sample_count = self.seeded_sample_count.saturating_add(count);
+            }
+            EffectInstructionSet::ARM7TDMI_THUMB => {
+                self.thumb_seed_block_start_addresses.push(instruction_address);
+                self.seeded_sample_count = self.seeded_sample_count.saturating_add(count);
+            }
+            _ => {
+                self.ignored_sample_count = self.ignored_sample_count.saturating_add(count);
+            }
+        }
+    }
+
+    fn deduplicate_seed_addresses(&mut self) {
+        self.arm_seed_block_start_addresses.sort_unstable();
+        self.arm_seed_block_start_addresses.dedup();
+        self.thumb_seed_block_start_addresses.sort_unstable();
+        self.thumb_seed_block_start_addresses.dedup();
     }
 
     pub fn arm_seed_block_start_addresses(&self) -> &[u64] {
@@ -83,6 +113,12 @@ impl RuntimeGbaEffectGraphSeedAddresses {
             .len()
             .saturating_add(self.thumb_seed_block_start_addresses.len())
     }
+}
+
+fn startup_summary_shape_sample_is_refinement_seed_candidate(sample: RuntimeGbaEffectGraphStartupSummaryShapeSample) -> bool {
+    let summary_record = sample.summary_record();
+    matches!(sample.source(), RuntimeGbaEffectGraphStartupSummarySource::Baseline)
+        && summary_record.instruction_count() <= HOT_SHORT_SUMMARY_SHAPE_SEED_MAX_INSTRUCTION_COUNT
 }
 
 #[derive(Clone, Debug)]
@@ -193,8 +229,17 @@ pub fn build_runtime_gba_effect_graph_refined_startup_analysis_from_samples(
     max_byte_count: Option<usize>,
     samples: &[RuntimeGbaEffectGraphStartupSummarySample],
 ) -> RuntimeGbaEffectGraphRefinedStartupAnalysis {
+    build_runtime_gba_effect_graph_refined_startup_analysis_from_samples_and_shapes(rom_bytes, max_byte_count, samples, &[])
+}
+
+pub fn build_runtime_gba_effect_graph_refined_startup_analysis_from_samples_and_shapes(
+    rom_bytes: &[u8],
+    max_byte_count: Option<usize>,
+    samples: &[RuntimeGbaEffectGraphStartupSummarySample],
+    shape_samples: &[RuntimeGbaEffectGraphStartupSummaryShapeSample],
+) -> RuntimeGbaEffectGraphRefinedStartupAnalysis {
     let audited_byte_count = max_byte_count.unwrap_or(rom_bytes.len()).min(rom_bytes.len());
-    let seed_addresses = RuntimeGbaEffectGraphSeedAddresses::from_startup_summary_samples(samples, audited_byte_count);
+    let seed_addresses = RuntimeGbaEffectGraphSeedAddresses::from_startup_summary_samples_and_shape_samples(samples, shape_samples, audited_byte_count);
     let startup_analysis = build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses(
         rom_bytes,
         max_byte_count,
@@ -240,8 +285,9 @@ pub(crate) fn build_runtime_gba_effect_graph_seeded_refined_startup_analysis_fro
 mod tests {
     use super::{RuntimeGbaEffectGraphSeedAddresses, build_runtime_gba_effect_graph_refined_startup_analysis_from_samples};
     use crate::runtime_gba_effect_graph_startup_analysis::{GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS, build_runtime_gba_effect_graph_startup_analysis};
-    use crate::runtime_gba_linked_session_diagnostics::RuntimeGbaEffectGraphStartupSummarySample;
-    use emulation_common_effect_graph_representations::EffectInstructionSet;
+    use crate::runtime_gba_effect_graph_summary_publication::RuntimeGbaEffectGraphStartupSummarySource;
+    use crate::runtime_gba_linked_session_diagnostics::{RuntimeGbaEffectGraphStartupSummarySample, RuntimeGbaEffectGraphStartupSummaryShapeSample};
+    use emulation_common_effect_graph_representations::{EffectGraphDependencyRange, EffectGraphSummaryRecord, EffectGraphSummaryStatus, EffectInstructionSet};
 
     #[test]
     fn seed_addresses_filter_to_known_rom_instruction_sets() {
@@ -257,6 +303,68 @@ mod tests {
         assert_eq!(seed_addresses.arm_seed_block_start_addresses(), &[]);
         assert_eq!(seed_addresses.seeded_sample_count(), 7);
         assert_eq!(seed_addresses.ignored_sample_count(), 8);
+    }
+
+    #[test]
+    fn seed_addresses_include_hot_short_baseline_summary_shapes() {
+        let miss_samples = [RuntimeGbaEffectGraphStartupSummarySample::new_for_test(
+            GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS as u32 + 2,
+            EffectInstructionSet::ARM7TDMI_THUMB,
+            7,
+        )];
+        let shape_samples = [
+            RuntimeGbaEffectGraphStartupSummaryShapeSample::new_for_test(
+                RuntimeGbaEffectGraphStartupSummarySource::Baseline,
+                summary_record_for_test(
+                    GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 4,
+                    GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 8,
+                    EffectInstructionSet::ARM7TDMI_THUMB,
+                    2,
+                    true,
+                ),
+                200,
+            ),
+            RuntimeGbaEffectGraphStartupSummaryShapeSample::new_for_test(
+                RuntimeGbaEffectGraphStartupSummarySource::Baseline,
+                summary_record_for_test(
+                    GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 8,
+                    GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 14,
+                    EffectInstructionSet::ARM7TDMI_THUMB,
+                    3,
+                    true,
+                ),
+                300,
+            ),
+            RuntimeGbaEffectGraphStartupSummaryShapeSample::new_for_test(
+                RuntimeGbaEffectGraphStartupSummarySource::Refined,
+                summary_record_for_test(
+                    GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 12,
+                    GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 16,
+                    EffectInstructionSet::ARM7TDMI_THUMB,
+                    2,
+                    true,
+                ),
+                400,
+            ),
+            RuntimeGbaEffectGraphStartupSummaryShapeSample::new_for_test(
+                RuntimeGbaEffectGraphStartupSummarySource::Baseline,
+                summary_record_for_test(0x0300_1000, 0x0300_1004, EffectInstructionSet::ARM7TDMI_ARM, 1, false),
+                500,
+            ),
+        ];
+
+        let seed_addresses = RuntimeGbaEffectGraphSeedAddresses::from_startup_summary_samples_and_shape_samples(&miss_samples, &shape_samples, 16);
+
+        assert_eq!(
+            seed_addresses.thumb_seed_block_start_addresses(),
+            &[
+                GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 2,
+                GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 4
+            ]
+        );
+        assert_eq!(seed_addresses.arm_seed_block_start_addresses(), &[]);
+        assert_eq!(seed_addresses.seeded_sample_count(), 207);
+        assert_eq!(seed_addresses.ignored_sample_count(), 500);
     }
 
     #[test]
@@ -288,5 +396,26 @@ mod tests {
         assert_eq!(projection.projected_sample_count(), 1);
         assert_eq!(projection.projected_hit_sample_count(), 1);
         assert_eq!(projection.projected_miss_sample_count(), 0);
+    }
+
+    const fn summary_record_for_test(
+        entry_address: u64,
+        end_address_exclusive: u64,
+        instruction_set: EffectInstructionSet,
+        instruction_count: u32,
+        is_straight_line_optimizable_candidate: bool,
+    ) -> EffectGraphSummaryRecord {
+        EffectGraphSummaryRecord::new(
+            entry_address,
+            end_address_exclusive,
+            instruction_set,
+            instruction_count,
+            false,
+            None,
+            is_straight_line_optimizable_candidate,
+            0,
+            EffectGraphSummaryStatus::Valid,
+            EffectGraphDependencyRange::new(0, 0),
+        )
     }
 }

@@ -1,0 +1,32 @@
+Session: 2026-05-17 13:47:23
+
+Focus:
+- Continued the prepared-execution performance loop after the `087FF26C/087FF26E` diagnosis from the previous checkpoint.
+- Targeted refinement so it can learn from hot prepared hits that are too short, not only from outright startup-summary misses.
+
+Changes:
+- Added composite refinement seed construction from startup-summary miss samples plus hot baseline summary shape samples.
+- Hot shape samples only seed refinement when the baseline prepared summary is very short, keeping the signal aimed at fragmented prepared regions instead of broad re-analysis.
+- Split the live refinement trigger into two lanes:
+  - existing miss-driven refinement keeps its old large/diverse miss-window gate;
+  - hot-shape refinement can independently trigger once short baseline shapes have enough observed weight.
+- Preserved miss sample accumulation when a refinement window is still below the seed threshold, so small windows can keep growing instead of being cleared too early.
+- Added a test helper and unit coverage proving short baseline shapes contribute seed addresses while longer, refined, and out-of-ROM shapes do not.
+
+Measurement:
+- 30s 4-GBA performance-counter smoke for `2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba`:
+  - idle: `VisibleProgress`, prepared instruction share 76.32%, old path 8171.78 instr/frame, quiet queries 6184.37/frame.
+  - tap-a-start: `EndedOnBlankFrame`, quiet bucket `low-power-waiting-for-interrupt`, no worker error.
+  - The previous hot baseline short split at `087FF26C/087FF26E` is now reported as refined hot shapes.
+- The first version of this change was too eager and allowed early tiny miss windows to publish all refinement generations; the smoke caught a Thumb-state worker error. The final version restores the old miss gate and keeps hot-shape seeding separate.
+
+Verification:
+- `cargo fmt --all --check`
+- `cargo test -p runtime-gba-session seed_addresses -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+- 30s 4-GBA performance-counter smoke for idle and tap-a-start on `2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba`.
+
+Next:
+- The hot short-hit refinement loop now closes one known gap, but runtime is still worse than the target because prepared spans remain small and exact/quiet runtime tax is high.
+- Next target should use prepared fallback PCs, especially cycle-budget PCs like `087FFA9E`, as refinement/plan-building seeds or use them to build fused span kernels instead of repeatedly entering tiny prepared backends.

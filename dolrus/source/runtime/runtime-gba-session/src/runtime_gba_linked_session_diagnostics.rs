@@ -126,6 +126,15 @@ impl RuntimeGbaEffectGraphStartupSummaryShapeSample {
     pub const fn count(self) -> u64 {
         self.count
     }
+
+    #[cfg(test)]
+    pub(crate) const fn new_for_test(
+        source: RuntimeGbaEffectGraphStartupSummarySource,
+        summary_record: EffectGraphSummaryRecord,
+        count: u64,
+    ) -> Self {
+        Self { source, summary_record, count }
+    }
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
