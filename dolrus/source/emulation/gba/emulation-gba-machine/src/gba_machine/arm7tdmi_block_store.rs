@@ -42,10 +42,11 @@ use super::arm7tdmi_effect_block::{
     GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT, GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT,
     GbaMachineArm7tdmiActiveTailExecutableEffectBlockRuns, GbaMachineArm7tdmiExecutableEffectBlockRun, GbaMachineArm7tdmiExecutableEffectBlockTable,
     GbaMachineArm7tdmiExecutionBlock, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport,
-    GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload, GbaMachineArm7tdmiPreparedExecutionBlockSpan, GbaMachineArm7tdmiPreparedMemoryEffectPayload,
-    GbaMachineArm7tdmiPreparedMemoryEntryKind, GbaMachineArm7tdmiPreparedPayloadImportBuilder, GbaMachineArm7tdmiPreparedPayloadImports,
-    GbaMachineArm7tdmiPreparedRegisterEffectOp, GbaMachineArm7tdmiPreparedRegisterEffectPayload, GbaMachineArm7tdmiPreparedRegisterEntryImport,
-    GbaMachineArm7tdmiPreparedRegisterPayloadImport,
+    GbaMachineArm7tdmiPreparedBlockMemoryPayloadImportAssignment, GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload,
+    GbaMachineArm7tdmiPreparedExecutionBlockSpan, GbaMachineArm7tdmiPreparedMemoryEffectPayload, GbaMachineArm7tdmiPreparedMemoryEntryKind,
+    GbaMachineArm7tdmiPreparedPayloadImportBuilder, GbaMachineArm7tdmiPreparedPayloadImports, GbaMachineArm7tdmiPreparedRegisterEffectOp,
+    GbaMachineArm7tdmiPreparedRegisterEffectPayload, GbaMachineArm7tdmiPreparedRegisterEntryImport, GbaMachineArm7tdmiPreparedRegisterPayloadImport,
+    GbaMachineArm7tdmiPreparedRegisterPayloadImportAssignment,
 };
 use super::arm7tdmi_prepared_static_entry_contract::{GbaMachineArm7tdmiPreparedStaticBlockEntrySource, GbaMachineArm7tdmiPreparedStaticEntryContract};
 #[cfg(test)]
@@ -3093,34 +3094,25 @@ impl GbaMachine {
         &mut self,
         payload_imports: &GbaMachineArm7tdmiPreparedPayloadImports,
     ) {
-        let register_payload_imports = payload_imports.register_payload_imports();
-        let block_memory_payload_imports = payload_imports.block_memory_payload_imports();
         self.arm7tdmi_block_store
             .executable_effect_blocks
             .reserve_static_prepared_payload_import_capacity(payload_imports);
-        let payload_import_handles = self
+        let payload_import_assignments = self
             .arm7tdmi_block_store
             .executable_effect_blocks
-            .assign_static_prepared_payload_import_handles(payload_imports);
+            .assign_static_prepared_payload_imports(payload_imports);
+        let register_payload_imports = payload_import_assignments.register_payload_imports();
+        let block_memory_payload_imports = payload_import_assignments.block_memory_payload_imports();
 
         if block_memory_payload_imports.is_empty() {
-            for (register_payload_index, payload_import) in register_payload_imports.iter().copied().enumerate() {
-                self.import_static_arm7tdmi_prepared_register_payload_entry(
-                    payload_import,
-                    payload_import_handles.register_execution_block_handle(register_payload_index),
-                    payload_import_handles.register_payload_handle(register_payload_index),
-                );
+            for payload_import in register_payload_imports.iter().copied() {
+                self.import_static_arm7tdmi_prepared_register_payload_entry(payload_import);
             }
             return;
         }
         if register_payload_imports.is_empty() {
-            for (block_memory_payload_index, payload_import) in block_memory_payload_imports.iter().copied().enumerate() {
-                self.import_static_arm7tdmi_prepared_block_memory_payload_entry(
-                    payload_import,
-                    payload_import_handles.block_memory_execution_block_handle(block_memory_payload_index),
-                    payload_import_handles.block_memory_direct_memory_payload_handle(block_memory_payload_index),
-                    payload_import_handles.block_memory_memory_payload_handle(block_memory_payload_index),
-                );
+            for payload_import in block_memory_payload_imports.iter().copied() {
+                self.import_static_arm7tdmi_prepared_block_memory_payload_entry(payload_import);
             }
             return;
         }
@@ -3128,8 +3120,12 @@ impl GbaMachine {
         let mut register_payload_index = 0;
         let mut block_memory_payload_index = 0;
         while register_payload_index < register_payload_imports.len() && block_memory_payload_index < block_memory_payload_imports.len() {
-            let register_entry = register_payload_imports[register_payload_index].entry_import();
-            let block_memory_entry = block_memory_payload_imports[block_memory_payload_index].entry_import();
+            let register_entry = register_payload_imports[register_payload_index]
+                .payload_import()
+                .entry_import();
+            let block_memory_entry = block_memory_payload_imports[block_memory_payload_index]
+                .payload_import()
+                .entry_import();
             let register_key = (
                 register_entry.instruction_address(),
                 arm7tdmi_execution_mode_import_rank(register_entry.execution_mode()),
@@ -3141,55 +3137,32 @@ impl GbaMachine {
                 0u8,
             );
             if block_memory_key <= register_key {
-                self.import_static_arm7tdmi_prepared_block_memory_payload_entry(
-                    block_memory_payload_imports[block_memory_payload_index],
-                    payload_import_handles.block_memory_execution_block_handle(block_memory_payload_index),
-                    payload_import_handles.block_memory_direct_memory_payload_handle(block_memory_payload_index),
-                    payload_import_handles.block_memory_memory_payload_handle(block_memory_payload_index),
-                );
+                self.import_static_arm7tdmi_prepared_block_memory_payload_entry(block_memory_payload_imports[block_memory_payload_index]);
                 block_memory_payload_index += 1;
             } else {
-                self.import_static_arm7tdmi_prepared_register_payload_entry(
-                    register_payload_imports[register_payload_index],
-                    payload_import_handles.register_execution_block_handle(register_payload_index),
-                    payload_import_handles.register_payload_handle(register_payload_index),
-                );
+                self.import_static_arm7tdmi_prepared_register_payload_entry(register_payload_imports[register_payload_index]);
                 register_payload_index += 1;
             }
         }
-        for (register_payload_offset, payload_import) in register_payload_imports[register_payload_index..]
+        for payload_import in register_payload_imports[register_payload_index..]
             .iter()
             .copied()
-            .enumerate()
         {
-            let register_payload_handle_index = register_payload_index.saturating_add(register_payload_offset);
-            self.import_static_arm7tdmi_prepared_register_payload_entry(
-                payload_import,
-                payload_import_handles.register_execution_block_handle(register_payload_handle_index),
-                payload_import_handles.register_payload_handle(register_payload_handle_index),
-            );
+            self.import_static_arm7tdmi_prepared_register_payload_entry(payload_import);
         }
-        for (block_memory_payload_offset, payload_import) in block_memory_payload_imports[block_memory_payload_index..]
+        for payload_import in block_memory_payload_imports[block_memory_payload_index..]
             .iter()
             .copied()
-            .enumerate()
         {
-            let block_memory_payload_handle_index = block_memory_payload_index.saturating_add(block_memory_payload_offset);
-            self.import_static_arm7tdmi_prepared_block_memory_payload_entry(
-                payload_import,
-                payload_import_handles.block_memory_execution_block_handle(block_memory_payload_handle_index),
-                payload_import_handles.block_memory_direct_memory_payload_handle(block_memory_payload_handle_index),
-                payload_import_handles.block_memory_memory_payload_handle(block_memory_payload_handle_index),
-            );
+            self.import_static_arm7tdmi_prepared_block_memory_payload_entry(payload_import);
         }
     }
 
     fn import_static_arm7tdmi_prepared_register_payload_entry(
         &mut self,
-        payload_import: GbaMachineArm7tdmiPreparedRegisterPayloadImport,
-        execution_block_handle: ArenaHandle,
-        payload_handle: ArenaHandle,
+        payload_assignment: GbaMachineArm7tdmiPreparedRegisterPayloadImportAssignment,
     ) {
+        let payload_import = payload_assignment.payload_import();
         let entry_import = payload_import.entry_import();
         if let Some(run) = GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(entry_import.op_count()) {
             self.arm7tdmi_block_store
@@ -3200,19 +3173,17 @@ impl GbaMachine {
                     run,
                     payload_import.payload(),
                     payload_import.page_slot(),
-                    execution_block_handle,
-                    payload_handle,
+                    payload_assignment.execution_block_handle(),
+                    payload_assignment.payload_handle(),
                 );
         }
     }
 
     fn import_static_arm7tdmi_prepared_block_memory_payload_entry(
         &mut self,
-        payload_import: GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport,
-        execution_block_handle: ArenaHandle,
-        direct_memory_payload_handle: ArenaHandle,
-        memory_payload_handle: ArenaHandle,
+        payload_assignment: GbaMachineArm7tdmiPreparedBlockMemoryPayloadImportAssignment,
     ) {
+        let payload_import = payload_assignment.payload_import();
         let entry_import = payload_import.entry_import();
         let bulk_memory_plan_handle = self
             .arm7tdmi_block_store
@@ -3229,9 +3200,9 @@ impl GbaMachine {
                 payload_import.direct_memory_payload(),
                 bulk_memory_plan_handle,
                 payload_import.page_slot(),
-                execution_block_handle,
-                direct_memory_payload_handle,
-                memory_payload_handle,
+                payload_assignment.execution_block_handle(),
+                payload_assignment.direct_memory_payload_handle(),
+                payload_assignment.memory_payload_handle(),
             );
     }
 

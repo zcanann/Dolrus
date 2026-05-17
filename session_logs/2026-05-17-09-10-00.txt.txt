@@ -1,0 +1,38 @@
+Session: 2026-05-17 09:10:00
+
+Goal
+- Continue prepared execution import storage cleanup after block-memory payload handle preassignment.
+- Move toward machine-owned prepared import batches that carry their assigned handles with the import facts.
+
+Context
+- Continued from commit 7f72a4a2.
+- Block-memory imports now preassign execution-block, direct-memory payload, and memory payload handles.
+- Import publication still walked payload imports and a separate side handle batch by matching indexes.
+
+Changes
+- Replaced the side-only prepared import handle batch with prepared payload import assignments.
+- Each register assignment now carries the register payload import plus its execution-block and payload handles.
+- Each block-memory assignment now carries the block-memory payload import plus its execution-block, direct-memory payload, and memory payload handles.
+- Import publication now iterates assignment slices directly, using the embedded import facts for merge ordering and recording.
+- Removed stale payload-import slice accessors that became unused after assignment-owned iteration.
+
+Why
+- This removes repeated side-batch indexing from prepared import publication.
+- The import path now treats page-slot facts and arena handles as one staged unit, which is closer to the prepared-execution plan's coarse machine-owned storage.
+- ZII behavior is preserved: dummy handles remain valid no-op values, and assignment records do not require null checks.
+
+Verification
+- `cargo fmt --all --check`
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine static_prepared_payload_import_handle_assignment_allocates_page_slots_once -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_memory -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared -- --nocapture`
+- `cargo test -p emulation-gba-machine executable_effect_block -- --nocapture`
+- `cargo fmt --all`
+- `cargo test --workspace`
+- `git diff --check` reported only the repository's CRLF warning for touched Rust files.
+
+Next
+- Continue shrinking block-memory record-time work around selected-entry recomputation if selected-entry facts can be carried without stale-policy risk.
+- Consider renaming/importing the assignment API outward only after another caller needs it; keep the current surface narrow for now.
+- Revisit prepared span/member construction once prepared import storage no longer shows repeated lookup or arena work.
