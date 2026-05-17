@@ -1108,12 +1108,18 @@ impl GbaMachine {
             last_instruction_address = current_instruction_address;
             executed_instruction_count = executed_instruction_count.saturating_add(1);
         }
-        if executed_instruction_count == u32::from(direct_memory_payload.op_count())
-            && working_register_file.read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)? != run_contract.static_exit_program_counter()
-        {
+        let actual_exit_address = working_register_file.read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)?;
+        if executed_instruction_count == u32::from(direct_memory_payload.op_count()) && actual_exit_address != run_contract.static_exit_program_counter() {
+            if memory_effect_layout.is_read_effect() {
+                self.record_prepared_direct_memory_runtime_guard(
+                    run_contract,
+                    GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::StaticExitMismatch,
+                    Some(actual_exit_address),
+                );
+                return Ok(None);
+            }
             return Err(DolrusError::new(format!(
                 "gba machine prepared composed direct-memory exited at {actual_exit_address:08X} instead of static exit {expected_exit_address:08X}",
-                actual_exit_address = working_register_file.read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)?,
                 expected_exit_address = run_contract.static_exit_program_counter()
             )));
         }

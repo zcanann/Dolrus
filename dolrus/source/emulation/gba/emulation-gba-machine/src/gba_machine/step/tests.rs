@@ -430,7 +430,8 @@ fn prepared_direct_memory_cycle_budget_reject_records_runtime_cycle_floor() {
     const LOAD_BASE_ADDRESS: u32 = 0x0800_1000;
     let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
     rom_bytes[0..2].copy_from_slice(&0x6851u16.to_le_bytes());
-    rom_bytes[2..4].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0x3101u16.to_le_bytes());
+    rom_bytes[4..6].copy_from_slice(&0xE7FEu16.to_le_bytes());
     let mut machine = GbaMachine::new().unwrap();
     machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
     machine.set_execution_diagnostics_enabled(false);
@@ -1449,6 +1450,63 @@ fn prepared_direct_memory_entry_executes_imported_thumb_load_layout() {
     assert_eq!(counters.prepared_effect_block_entry_execution_count(), 1);
     assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 1);
     assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
+}
+
+#[test]
+fn prepared_direct_memory_entry_guards_read_only_static_exit_mismatch() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const LOAD_BASE_ADDRESS: u32 = 0x0200_2000;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0x6851u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    write_word(&mut machine, LOAD_BASE_ADDRESS + 4, 0x2468_ACE0);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| register_file.write_register(2, LOAD_BASE_ADDRESS))
+        .unwrap();
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+    let initial_r1 = machine.arm7tdmi_register_file().read_register(1).unwrap();
+    let initial_program_counter = machine
+        .arm7tdmi_register_file()
+        .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+        .unwrap();
+    let register_payload = GbaMachineArm7tdmiPreparedRegisterEffectPayload::from_ops(&[
+        GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbAddressOperation(ThumbAddressOperationEffect::AddToRegister {
+            destination_register_index: 1,
+            base_register_index: 1,
+            immediate_offset: 1,
+        }),
+    ]);
+    let direct_memory_payload = GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::new_with_opcode_direct_requirement(2, 1, register_payload, false);
+    let run_contract = GbaMachineArm7tdmiPreparedStaticEntryContract::new(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 64, 2, ENTRY_ADDRESS + 6);
+
+    let prepared_run_step = machine
+        .try_execute_prepared_static_composed_direct_memory_layout_effect_block_entry_run(
+            run_contract,
+            EffectGraphMemoryEffectLayout::direct_read(2, 1, 4, 4),
+            direct_memory_payload,
+            EffectGraphPreparedExitContract::static_fallthrough(u64::from(ENTRY_ADDRESS + 6)),
+        )
+        .unwrap();
+
+    assert!(prepared_run_step.is_none());
+    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), initial_r1);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        initial_program_counter
+    );
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(
+        counters.prepared_direct_memory_runtime_guard_reason_counts()[GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::StaticExitMismatch.index()],
+        1
+    );
 }
 
 #[test]

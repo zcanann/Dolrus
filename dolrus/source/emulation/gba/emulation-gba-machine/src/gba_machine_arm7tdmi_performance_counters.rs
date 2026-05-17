@@ -18,11 +18,11 @@ pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_STORE_FENCE_CLASS_CO
 pub const GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT: usize = 18;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ENTRY_CLASS_COUNT: usize = 9;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_BLOCK_MEMORY_RUNTIME_GUARD_REASON_COUNT: usize = 9;
-pub const GBA_MACHINE_ARM7TDMI_PREPARED_DIRECT_MEMORY_RUNTIME_GUARD_REASON_COUNT: usize = 9;
+pub const GBA_MACHINE_ARM7TDMI_PREPARED_DIRECT_MEMORY_RUNTIME_GUARD_REASON_COUNT: usize = 10;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_COUNT: usize = 7;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_CLASS_COUNT: usize =
     GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_COUNT * GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ENTRY_CLASS_COUNT;
-pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_PC_SAMPLE_COUNT: usize = 8;
+pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_PC_SAMPLE_COUNT: usize = 7;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_RUN_LENGTH_BUCKET_COUNT: usize = 6;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_GROUP_SERIAL_BULK_EXECUTION_REJECT_REASON_COUNT: usize = 10;
 pub const GBA_MACHINE_ARM7TDMI_REJECTED_PROOF_RUNTIME_FLUSH_REASON_COUNT: usize = 6;
@@ -202,6 +202,7 @@ pub enum GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason {
     OpcodeShapeUnsupported,
     RegisterOpControlFlow,
     RegisterPayloadEmptyOp,
+    StaticExitMismatch,
 }
 
 impl GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason {
@@ -215,6 +216,7 @@ impl GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason {
         Self::OpcodeShapeUnsupported,
         Self::RegisterOpControlFlow,
         Self::RegisterPayloadEmptyOp,
+        Self::StaticExitMismatch,
     ];
 
     pub(crate) const fn index(self) -> usize {
@@ -228,6 +230,7 @@ impl GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason {
             Self::OpcodeShapeUnsupported => 6,
             Self::RegisterOpControlFlow => 7,
             Self::RegisterPayloadEmptyOp => 8,
+            Self::StaticExitMismatch => 9,
         }
     }
 
@@ -242,6 +245,7 @@ impl GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason {
             Self::OpcodeShapeUnsupported => "opcode_shape_unsupported",
             Self::RegisterOpControlFlow => "register_op_control_flow",
             Self::RegisterPayloadEmptyOp => "register_payload_empty_op",
+            Self::StaticExitMismatch => "static_exit_mismatch",
         }
     }
 }
@@ -282,6 +286,7 @@ pub const GBA_MACHINE_ARM7TDMI_PREPARED_DIRECT_MEMORY_RUNTIME_GUARD_REASON_LABEL
     GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::OpcodeShapeUnsupported.label(),
     GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::RegisterOpControlFlow.label(),
     GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::RegisterPayloadEmptyOp.label(),
+    GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::StaticExitMismatch.label(),
 ];
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]

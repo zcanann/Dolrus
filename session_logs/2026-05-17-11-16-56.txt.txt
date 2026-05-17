@@ -1,0 +1,28 @@
+Session: 2026-05-17 11:16:56
+
+Context
+- User reported that launching "2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" produced a live GBA session failure.
+- Latest runtime failure log showed: prepared composed direct-memory exited at 087FF208 instead of static exit 087FF206.
+
+Changes
+- Added an explicit prepared direct-memory runtime guard reason: static_exit_mismatch.
+- Changed read-only composed direct-memory execution so a full-body static-exit mismatch records that guard and declines the prepared path instead of returning a hard session error.
+- Kept write-side composed direct-memory static-exit mismatches as hard errors because stores can already have escaped to memory by that point.
+- Added a regression proving the read-only mismatch path returns None, records static_exit_mismatch, and leaves the live register file unchanged.
+- Reduced the prepared fallback PC sample slot count from 8 to 7 to keep GbaMachine under the existing 64 KiB stack-size budget after adding the new guard counter.
+
+Verification
+- cargo fmt --all --check
+- cargo check -p emulation-gba-machine
+- cargo test -p emulation-gba-machine prepared_direct_memory_entry_guards_read_only_static_exit_mismatch -- --nocapture
+- cargo test -p emulation-gba-machine prepared_direct_memory -- --nocapture
+- cargo test -p emulation-gba-machine prepared -- --nocapture
+- cargo test -p emulation-gba-machine gba_machine_keeps_large_frame_buffers_off_the_stack -- --nocapture
+- cargo test --workspace
+- cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --duration-seconds 5 --gba-count 4 --step-collection live --scenario idle --stop-after-worker-errors 1 --allow-visual-failures
+  - Result: NoFrameObserved, no worker failure reported in the quick live idle smoke.
+- git diff --check
+
+Notes
+- The quick smoke still did not observe a visible frame for this ROM in 5 seconds, but it no longer reproduced the session failure in the reported prepared direct-memory path.
+- Follow-up architectural cleanup: single-op direct-memory layout execution still validates static exits after mutating the live register file for reads. It was not the reported composed failure path, but the long-term prepared backend should move that path to a cloned working register file before broadening static-exit guard fallback there too.
