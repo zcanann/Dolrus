@@ -1,0 +1,36 @@
+Session: 2026-05-17 08:50:00
+
+Goal
+- Continue the prepared execution storage/import cleanup after payload imports started carrying page-slot facts.
+- Move toward preassigned execution-block handles at machine-owned import time so record paths do less rediscovery work.
+
+Context
+- Continued from commit f3fa3a2d.
+- The previous checkpoint carried page slots on register and block-memory payload imports.
+- Reserve and record paths still resolved or allocated the execution-block handle during each payload record call.
+
+Changes
+- Added a prepared payload import execution-block handle batch.
+- Prepared payload import now assigns page-backed execution-block handles once after reserve and before recording payloads.
+- Register and block-memory payload recorders accept the assigned handle and use the existing ZII dummy fallback when no page-backed handle exists.
+- Updated combined register/block-memory import ordering to carry the matching preassigned handle alongside each payload import.
+- Added a regression test proving page-backed register and block-memory imports allocate execution-block handles once and recording reuses them without growing the arena.
+
+Why
+- This keeps more import-derived facts in coarse batch state instead of making every recorder rediscover the same static run page handle.
+- It advances prepared storage toward boring, pre-reserved, machine-owned import work before foreground execution consumes the prepared image.
+- ZII behavior is preserved: dummy handles remain safe no-op/default fallbacks for non-page imports or missing assignment.
+
+Verification
+- `cargo fmt --all`
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine static_prepared_payload_import_handle_assignment_allocates_page_slots_once -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared -- --nocapture`
+- `cargo test -p emulation-gba-machine executable_effect_block -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check` reported only the repository's CRLF warning for touched Rust files.
+
+Next
+- Consider folding the handle batch more tightly into payload import values if the import API can safely become mutable or machine-owned.
+- Continue shrinking record-time lookup by carrying payload handles or preassigning payload arena handles for page-backed imports.
+- After import/storage is quiet enough, revisit prepared span descriptor/member construction and the remaining per-member dispatch work.
