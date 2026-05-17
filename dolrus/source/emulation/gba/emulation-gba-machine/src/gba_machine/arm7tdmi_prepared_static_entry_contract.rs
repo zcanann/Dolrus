@@ -80,7 +80,6 @@ pub(super) struct GbaMachineArm7tdmiPreparedStaticExecutionBlockRunContract {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract {
-    execution_block_handle: ArenaHandle,
     prepared_register_payload_handle: ArenaHandle,
     prepared_direct_memory_payload_handle: ArenaHandle,
     prepared_memory_payload_handle: ArenaHandle,
@@ -210,7 +209,6 @@ impl GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract {
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
     ) -> Self {
         Self {
-            execution_block_handle: span_member.execution_block_handle(),
             prepared_register_payload_handle: span_member.prepared_register_payload_handle(),
             prepared_direct_memory_payload_handle: span_member.prepared_direct_memory_payload_handle(),
             prepared_memory_payload_handle: span_member.prepared_memory_payload_handle(),
@@ -228,10 +226,6 @@ impl GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract {
 
     pub(super) const fn backend_kind(self) -> GbaMachineArm7tdmiPreparedExecutionBackendKind {
         self.execution_image_entry.backend_kind()
-    }
-
-    pub(super) const fn execution_block_handle(self) -> ArenaHandle {
-        self.execution_block_handle
     }
 
     pub(super) const fn prepared_register_payload_handle(self) -> ArenaHandle {

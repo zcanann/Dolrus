@@ -84,16 +84,6 @@ impl GbaMachine {
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
         let entry_contract = run_contract.entry_contract();
         let instruction_address = entry_contract.instruction_address();
-        if run_contract.execution_block_handle().is_dummy() {
-            self.record_prepared_static_entry_runtime_reject_until_suppressed_for_entry_contract(entry_contract);
-            self.arm7tdmi_performance_counters
-                .record_prepared_effect_block_entry_fallback_reason_with_class(
-                    GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::SourceMismatch,
-                    GbaMachineArm7tdmiPreparedEffectBlockEntryClass::RegisterPayload,
-                    instruction_address,
-                );
-            return Ok(None);
-        }
         let prepared_register_payload = self.prepared_register_effect_payload_for_payload_handle(run_contract.prepared_register_payload_handle());
         if prepared_register_payload.op_count() != entry_contract.op_count() {
             self.record_prepared_static_entry_runtime_reject_until_suppressed_for_entry_contract(entry_contract);
@@ -116,7 +106,7 @@ impl GbaMachine {
         let entry_contract = run_contract.entry_contract();
         let instruction_address = entry_contract.instruction_address();
         let memory_entry_kind = run_contract.memory_entry_kind();
-        if run_contract.execution_block_handle().is_dummy() || memory_entry_kind == GbaMachineArm7tdmiPreparedMemoryEntryKind::None {
+        if memory_entry_kind == GbaMachineArm7tdmiPreparedMemoryEntryKind::None {
             self.record_prepared_static_entry_runtime_reject_until_suppressed_for_entry_contract(entry_contract);
             self.arm7tdmi_performance_counters
                 .record_prepared_effect_block_entry_fallback_reason_with_class(

@@ -1,0 +1,24 @@
+Session log: remove redundant span member execution block handle
+
+Context:
+- Continued prepared span contract cleanup after staging bulk memory plan handles into span members.
+- The production span member run contract still carried an execution-block handle only to reject dummy cases before touching payload handles.
+
+Change:
+- Removed `execution_block_handle` from `GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract`.
+- Removed production span member backend checks that rejected on a dummy execution-block handle.
+- Register-only span member execution now relies on the prepared register payload handle resolving to a default payload and failing the op-count contract when absent.
+- Block-memory span member execution still rejects `None` memory entries, while payload handles continue using ZII arena semantics.
+
+Why:
+- Shrinks the hot span member run contract.
+- Removes a redundant null-style gate from production execution.
+- Keeps the contract vocabulary focused on executable payload handles and entry/runtime lease data instead of a generic execution-block snapshot.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test --workspace`
+
+Next:
+- Fold register-only span member execution closer to direct prepared-register payload execution.
+- Continue deleting contract fields/checks that only exist for historical execution-block snapshot validation.
