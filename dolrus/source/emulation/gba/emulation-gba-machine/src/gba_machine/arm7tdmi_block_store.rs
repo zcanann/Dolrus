@@ -3715,7 +3715,7 @@ impl GbaMachine {
                 candidate.execution_mode(),
                 direct_safe_memory_plan_run_op_count,
             ) {
-                block_memory_entry_imports.push(entry_import);
+                Self::push_staged_direct_memory_entry_import(&mut block_memory_entry_imports, entry_import);
             }
             self.collect_static_prepared_direct_memory_entries_from_cached_block_direct_memory_runs(block_handle, &mut block_memory_entry_imports);
             self.collect_static_prepared_thumb_block_transfer_entries_from_cached_block(block_handle, &mut block_memory_entry_imports);
@@ -3901,7 +3901,7 @@ impl GbaMachine {
                 header.execution_mode,
                 direct_memory_candidate_op_count,
             ) {
-                entry_imports.push(entry_import);
+                Self::push_staged_direct_memory_entry_import(entry_imports, entry_import);
             }
         }
     }
@@ -3964,8 +3964,39 @@ impl GbaMachine {
             let Some(entry_import) = self.static_prepared_thumb_block_transfer_entry_import_from_block_op(block_op) else {
                 continue;
             };
+            if Self::staged_block_memory_entry_index(entry_imports, entry_import.instruction_address(), entry_import.execution_mode()).is_some() {
+                continue;
+            }
             entry_imports.push(entry_import);
         }
+    }
+
+    fn push_staged_direct_memory_entry_import(
+        entry_imports: &mut Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport>,
+        entry_import: GbaMachineArm7tdmiPreparedBlockMemoryEntryImport,
+    ) {
+        if let Some(entry_index) = Self::staged_block_memory_entry_index(entry_imports, entry_import.instruction_address(), entry_import.execution_mode()) {
+            let staged_entry = entry_imports[entry_index];
+            if staged_entry.kind() == GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory
+                && entry_import.kind() == GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory
+                && staged_entry.op_count() < entry_import.op_count()
+            {
+                entry_imports[entry_index] = entry_import;
+            }
+            return;
+        }
+
+        entry_imports.push(entry_import);
+    }
+
+    fn staged_block_memory_entry_index(
+        entry_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) -> Option<usize> {
+        entry_imports
+            .iter()
+            .position(|entry_import| entry_import.instruction_address() == instruction_address && entry_import.execution_mode() == execution_mode)
     }
 
     fn static_prepared_thumb_block_transfer_entry_import_from_block_op(
