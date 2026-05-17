@@ -63,8 +63,12 @@ impl GbaMachineArm7tdmiPreparedExecutionImageEntry {
         self,
         executed_instruction_count: u32,
     ) -> bool {
-        self.execution_block_descriptor
-            .allows_executed_instruction_count(executed_instruction_count)
+        match self.backend_kind {
+            GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly => self
+                .execution_block_descriptor
+                .allows_executed_instruction_count(executed_instruction_count),
+            GbaMachineArm7tdmiPreparedExecutionBackendKind::BlockMemory => executed_instruction_count != 0,
+        }
     }
 
     pub(crate) const fn requires_static_fallthrough_exit_validation(
@@ -135,7 +139,7 @@ mod tests {
         assert_eq!(image_entry.entry_contract(), entry_contract);
         assert_eq!(image_entry.execution_block_descriptor().instruction_count(), 4);
         assert!(image_entry.allows_executed_instruction_count(4));
-        assert!(!image_entry.allows_executed_instruction_count(5));
+        assert!(image_entry.allows_executed_instruction_count(5));
         assert!(!image_entry.requires_static_fallthrough_exit_validation(3));
         assert!(!image_entry.requires_static_fallthrough_exit_validation(4));
     }
@@ -152,6 +156,8 @@ mod tests {
         );
 
         assert!(image_entry.allows_executed_instruction_count(1));
+        assert!(image_entry.allows_executed_instruction_count(3));
+        assert!(!image_entry.allows_executed_instruction_count(0));
         assert!(!image_entry.requires_static_fallthrough_exit_validation(1));
     }
 }

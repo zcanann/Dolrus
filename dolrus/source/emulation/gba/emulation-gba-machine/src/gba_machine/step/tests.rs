@@ -5665,7 +5665,7 @@ fn prepared_thumb_copy_decline_uses_threshold_before_suppression() {
 }
 
 #[test]
-fn prepared_block_memory_entry_executes_thumb_single_register_block_copy_loop_body() {
+fn prepared_block_memory_entry_executes_thumb_single_register_block_copy_loop_until_exit() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     const LOAD_ADDRESS: u32 = 0x0200_2000;
     const STORE_ADDRESS: u32 = 0x0200_3000;
@@ -5696,7 +5696,7 @@ fn prepared_block_memory_entry_executes_thumb_single_register_block_copy_loop_bo
         ),
     ]);
     machine.set_execution_diagnostics_enabled(false);
-    for word_index in 0..4 {
+    for word_index in 0..8 {
         write_word(&mut machine, LOAD_ADDRESS + word_index * 4, 0xAABB_CCDDu32.wrapping_add(word_index));
     }
     initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
@@ -5712,28 +5712,28 @@ fn prepared_block_memory_entry_executes_thumb_single_register_block_copy_loop_bo
 
     let prepared_run_step = execute_prepared_static_span_run_for_current_execution(&mut machine, 512)
         .unwrap()
-        .expect("expected prepared Thumb copy-loop body to execute");
+        .expect("expected prepared Thumb copy-loop to execute");
 
-    assert_eq!(prepared_run_step.executed_instruction_count(), 11);
-    for word_index in 0..4 {
+    assert_eq!(prepared_run_step.executed_instruction_count(), 21);
+    for word_index in 0..8 {
         assert_eq!(read_word(&machine, STORE_ADDRESS + word_index * 4), 0xAABB_CCDDu32.wrapping_add(word_index));
     }
-    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 0xAABB_CCE0);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), STORE_ADDRESS + 16);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), 16);
-    assert_eq!(machine.arm7tdmi_register_file().read_register(3).unwrap(), LOAD_ADDRESS + 16);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 0xAABB_CCE4);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), STORE_ADDRESS + 32);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(2).unwrap(), 0);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(3).unwrap(), LOAD_ADDRESS + 32);
     assert_eq!(
         machine
             .arm7tdmi_register_file()
             .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
             .unwrap(),
-        ENTRY_ADDRESS + 4
+        ENTRY_ADDRESS + 24
     );
     let counters = machine.arm7tdmi_performance_counters();
     assert_eq!(counters.prepared_effect_block_entry_execution_count(), 1);
-    assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 11);
+    assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 21);
     assert_eq!(counters.prepared_effect_block_payload_copy_count(), 1);
-    assert_eq!(counters.prepared_effect_block_payload_copy_transfer_byte_count(), 16);
+    assert_eq!(counters.prepared_effect_block_payload_copy_transfer_byte_count(), 32);
     assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
 }
 
@@ -5771,7 +5771,7 @@ fn prepared_thumb_copy_loop_body_commits_when_terminal_branch_exceeds_budget() {
             ),
         ]);
         machine.set_execution_diagnostics_enabled(false);
-        for word_index in 0..4 {
+        for word_index in 0..8 {
             write_word(&mut machine, LOAD_ADDRESS + word_index * 4, 0x1122_3344u32.wrapping_add(word_index));
         }
         initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
@@ -5787,11 +5787,27 @@ fn prepared_thumb_copy_loop_body_commits_when_terminal_branch_exceeds_budget() {
         machine
     }
 
-    let mut full_budget_machine = build_machine();
-    let full_budget_run_step = execute_prepared_static_span_run_for_current_execution(&mut full_budget_machine, 512)
-        .unwrap()
-        .expect("expected full-budget prepared Thumb copy-loop body to execute the terminal branch");
+    let mut full_budget_run = None;
+    for cycle_budget in 1..512 {
+        let mut full_budget_machine = build_machine();
+        let Some(run_step) = execute_prepared_static_span_run_for_current_execution(&mut full_budget_machine, cycle_budget).unwrap() else {
+            continue;
+        };
+        if run_step.executed_instruction_count() == 11 {
+            full_budget_run = Some((full_budget_machine, run_step));
+            break;
+        }
+    }
+    let (full_budget_machine, full_budget_run_step) =
+        full_budget_run.expect("expected a budget that executes the first prepared Thumb copy-loop terminal branch");
     assert_eq!(full_budget_run_step.executed_instruction_count(), 11);
+    assert_eq!(
+        full_budget_machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        ENTRY_ADDRESS + 4
+    );
 
     let mut tight_budget_machine = build_machine();
     let tight_budget_run_step =

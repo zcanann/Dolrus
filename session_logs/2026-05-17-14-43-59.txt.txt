@@ -1,0 +1,31 @@
+Session focus:
+- Continued the prepared ARM/Thumb execution-block path, specifically the hot Thumb single-register copy loop seen in the 2 Games in 1 profile at 087FFA9A-087FFAB0.
+- Kept the change aligned with the long-view goal: fewer foreground dispatch bounces, more work per prepared backend invocation, and no new hot-path allocation machinery.
+
+Changes made:
+- Extended the prepared Thumb single-register block-copy backend so a taken terminal branch back to the same prepared entry can continue inside the backend while cycle budget remains.
+- Preserved prefix-commit behavior: if the budget stops the run mid-copy, the backend rolls back the incomplete instruction and commits the already-executed safe prefix.
+- Preserved terminal-branch queue state when the branch is taken but the remaining budget cannot fund the next copied load. This avoids a subtle stale sequential-fetch prime at the loop-control instruction.
+- Relaxed prepared execution image validation for block-memory backends so descriptors describe the prepared static shape, while runtime cycle leases bound dynamic loop repetition. Register-only descriptors remain strict.
+- Updated regression coverage:
+  - High-budget Thumb copy loop now copies two 16-byte bodies in one prepared backend invocation and exits at fallthrough.
+  - Tight budget still commits the first copied body before the terminal branch.
+  - Block-memory image entries allow nonzero dynamic instruction counts beyond their static descriptor.
+
+Verification:
+- `cargo test -p emulation-gba-machine prepared_thumb_copy_loop -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_executes_thumb_single_register_block_copy_loop_until_exit -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test --workspace`
+- 30s 4-GBA release smoke:
+  - Command: `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --duration-seconds 30 --gba-count 4 --step-collection performance-counters --scenario idle --allow-visual-failures --json-out "..\scratch-thumb-copy-loop-smoke.json"`
+  - Result: `VisibleProgress`, frames=915, unique=51, nonblank_unique=50.
+  - Prepared instruction share: 72.72%.
+  - Prepared static span average: 11.43 instructions/span, 1.64 blocks/span.
+  - Hot shape: `baseline:thumb:087FFA9A-087FFAB0 hits=40257 instr=11`.
+  - Runtime tax remains high: quiet_queries/frame=6690.91, exact_runtime_boundaries/frame=2227.74.
+  - Old-path instruction/frame remains too high at 9400.89, so this is an architectural cleanup and dispatch-bounce removal, not yet the perf payoff.
+
+Notes for next loop:
+- The hot copy loop now has cleaner backend semantics. The next high-value target is the remaining runtime-boundary/query tax around prepared spans and the persistent old-path volume, especially the direct-safe and register-only foreground work that still dominates the smoke.
+- `scratch-thumb-copy-loop-smoke.json` was left as an untracked scratch artifact alongside the prior scratch smoke reports.

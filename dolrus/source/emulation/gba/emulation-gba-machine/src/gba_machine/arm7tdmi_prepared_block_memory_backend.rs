@@ -252,197 +252,204 @@ impl GbaMachine {
         let mut executed_pair_count = 0u32;
         let mut requires_post_instruction_dma_service = false;
         let mut requires_runtime_flush_after_store = false;
-        let mut completed_copy_body = true;
+        let mut first_load_fetch_kind = initial_fetch_kind;
+        let mut last_prepared_body_instruction_address = None;
+        let mut pending_same_entry_terminal_branch_exit = None;
 
-        for pair_index in 0..transfer_word_count {
-            let pair_start_cycle_count = total_cycle_count;
-            let pair_start_register_file = working_register_file.clone();
-            let pair_start_game_pak_prefetch_state = game_pak_prefetch_state;
-            let load_op_index = pair_index * 2;
-            let load_instruction_address = run_contract.instruction_address_for_op_index(load_op_index)?;
-            let load_fetch_kind = if load_op_index == 0 {
-                initial_fetch_kind
-            } else {
-                GbaMachineArm7tdmiFetchKind::Sequential
-            };
-            let load_timing_plan = run_contract.instruction_fetch_timing_plan_for_op_index(load_op_index)?;
-            let Some(load_proof) = self.prove_direct_safe_load_region(source_address, Arm7tdmiMemoryAccessWidth::Word)? else {
-                return Ok(self.reject_prepared_block_memory_runtime_guard(
-                    run_contract,
-                    GbaMachineArm7tdmiPreparedBlockMemoryRuntimeGuardReason::CopyPairLoadProofMissing,
-                    Some(source_address),
-                ));
-            };
-            let load_timing_outcome = direct_safe_load_block_transfer_materialized_instruction_timing_outcome(
-                load_fetch_kind,
-                load_instruction_address,
-                load_timing_plan,
-                load_timing_plan.access_width(),
-                source_address,
-                1,
-                game_pak_prefetch_state,
-                timing_surface,
-            )?;
-            let load_cycle_count = load_timing_outcome.total_cycle_count();
-            if load_cycle_count == 0 {
-                return Err(DolrusError::new(
-                    "gba machine ARM7TDMI timing recorded a zero-cycle prepared Thumb copy-pair load",
-                ));
-            }
-            total_cycle_count = total_cycle_count
-                .checked_add(load_cycle_count)
-                .ok_or_else(|| DolrusError::new("gba machine prepared Thumb copy-pair cycle count overflowed"))?;
-            if total_cycle_count > run_contract.max_cycle_count() {
-                if executed_instruction_count == 0 {
-                    self.record_prepared_block_memory_runtime_cycle_floor(run_contract, total_cycle_count);
-                    return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Rejected(
-                        GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::CycleBudget,
-                    ));
-                }
-                total_cycle_count = pair_start_cycle_count;
-                working_register_file = pair_start_register_file;
-                game_pak_prefetch_state = pair_start_game_pak_prefetch_state;
-                completed_copy_body = false;
-                break;
-            }
-            let loaded_value = self
-                .memory_map
-                .load_direct_safe_word(load_proof.load_surface())?;
-            working_register_file.write_register(usize::from(data_register_index), loaded_value)?;
-            source_address = source_address.wrapping_add(4);
-            working_register_file.write_register(usize::from(source_base_register_index), source_address)?;
-            advance_program_counter_for_sequential_execution(&mut working_register_file, run_contract.execution_mode())?;
-            game_pak_prefetch_state = load_timing_outcome.game_pak_prefetch_state();
-
-            let store_op_index = load_op_index + 1;
-            let store_instruction_address = run_contract.instruction_address_for_op_index(store_op_index)?;
-            let store_timing_plan = run_contract.instruction_fetch_timing_plan_for_op_index(store_op_index)?;
-            let store_surface = self
-                .memory_map
-                .direct_safe_word_store_surface(destination_address);
-            let store_uses_safe_io = if store_surface.is_some() {
-                false
-            } else {
-                if !self.safe_io_thumb_store_can_execute_in_active_tail(destination_address, Arm7tdmiMemoryAccessWidth::Word, loaded_value)? {
+        let terminal_branch_exit = loop {
+            let mut completed_copy_body = true;
+            for pair_index in 0..transfer_word_count {
+                let pair_start_cycle_count = total_cycle_count;
+                let pair_start_register_file = working_register_file.clone();
+                let pair_start_game_pak_prefetch_state = game_pak_prefetch_state;
+                let load_op_index = pair_index * 2;
+                let load_instruction_address = run_contract.instruction_address_for_op_index(load_op_index)?;
+                let load_fetch_kind = if load_op_index == 0 {
+                    first_load_fetch_kind
+                } else {
+                    GbaMachineArm7tdmiFetchKind::Sequential
+                };
+                let load_timing_plan = run_contract.instruction_fetch_timing_plan_for_op_index(load_op_index)?;
+                let Some(load_proof) = self.prove_direct_safe_load_region(source_address, Arm7tdmiMemoryAccessWidth::Word)? else {
                     return Ok(self.reject_prepared_block_memory_runtime_guard(
                         run_contract,
-                        GbaMachineArm7tdmiPreparedBlockMemoryRuntimeGuardReason::CopyPairStoreSurfaceUnavailable,
-                        Some(destination_address),
+                        GbaMachineArm7tdmiPreparedBlockMemoryRuntimeGuardReason::CopyPairLoadProofMissing,
+                        Some(source_address),
                     ));
-                }
-                true
-            };
-            let store_timing_outcome = direct_safe_store_block_transfer_materialized_instruction_timing_outcome(
-                GbaMachineArm7tdmiFetchKind::Sequential,
-                store_instruction_address,
-                store_timing_plan,
-                store_timing_plan.access_width(),
-                destination_address,
-                1,
-                game_pak_prefetch_state,
-                timing_surface,
-            )?;
-            let store_cycle_count = store_timing_outcome.total_cycle_count();
-            if store_cycle_count == 0 {
-                return Err(DolrusError::new(
-                    "gba machine ARM7TDMI timing recorded a zero-cycle prepared Thumb copy-pair store",
-                ));
-            }
-            total_cycle_count = total_cycle_count
-                .checked_add(store_cycle_count)
-                .ok_or_else(|| DolrusError::new("gba machine prepared Thumb copy-pair cycle count overflowed"))?;
-            if total_cycle_count > run_contract.max_cycle_count() {
-                if executed_instruction_count == 0 {
-                    self.record_prepared_block_memory_runtime_cycle_floor(run_contract, total_cycle_count);
-                    return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Rejected(
-                        GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::CycleBudget,
-                    ));
-                }
-                total_cycle_count = pair_start_cycle_count;
-                working_register_file = pair_start_register_file;
-                game_pak_prefetch_state = pair_start_game_pak_prefetch_state;
-                completed_copy_body = false;
-                break;
-            }
-            if let Some(store_surface) = store_surface {
-                self.invalidate_arm7tdmi_decode_cache_for_work_ram_write(destination_address, Arm7tdmiMemoryAccessWidth::Word);
-                self.memory_map
-                    .store_direct_safe_word(store_surface, loaded_value)?;
-            } else if store_uses_safe_io {
-                let mut execution_context = self.begin_arm7tdmi_execution_context();
-                execution_context
-                    .memory_view
-                    .store(destination_address, Arm7tdmiMemoryAccessWidth::Word, loaded_value)?;
-                requires_post_instruction_dma_service |=
-                    safe_io_thumb_store_requires_post_instruction_dma_service(destination_address, Arm7tdmiMemoryAccessWidth::Word, loaded_value);
-                requires_runtime_flush_after_store |=
-                    safe_io_thumb_store_requires_runtime_flush_after_store(destination_address, Arm7tdmiMemoryAccessWidth::Word, loaded_value);
-            } else {
-                return Err(DolrusError::new(
-                    "gba machine prepared Thumb copy-pair store reached an unclassified store target",
-                ));
-            }
-            destination_address = destination_address.wrapping_add(4);
-            working_register_file.write_register(usize::from(destination_base_register_index), destination_address)?;
-            advance_program_counter_for_sequential_execution(&mut working_register_file, run_contract.execution_mode())?;
-            game_pak_prefetch_state = store_timing_outcome.game_pak_prefetch_state();
-            executed_instruction_count = executed_instruction_count.saturating_add(2);
-            executed_pair_count = executed_pair_count.saturating_add(1);
-            if requires_runtime_flush_after_store || requires_post_instruction_dma_service {
-                completed_copy_body = false;
-                break;
-            }
-        }
-
-        if completed_copy_body && loop_control_op_count == 2 {
-            for op_index in pair_op_count..pair_op_count + 2 {
-                let Some(opcode_bits) = self.static_prepared_thumb_opcode_bits_for_op_index(run_contract, op_index)? else {
-                    return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
                 };
-                let Some(effect) = ThumbDataProcessingEffect::from_opcode_bits(opcode_bits) else {
-                    return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
-                };
-                let instruction_address = run_contract.instruction_address_for_op_index(op_index)?;
-                let timing_plan = run_contract.instruction_fetch_timing_plan_for_op_index(op_index)?;
-                let timing_outcome = register_only_materialized_instruction_timing_outcome(
-                    GbaMachineArm7tdmiFetchKind::Sequential,
-                    instruction_address,
-                    timing_plan,
+                let load_timing_outcome = direct_safe_load_block_transfer_materialized_instruction_timing_outcome(
+                    load_fetch_kind,
+                    load_instruction_address,
+                    load_timing_plan,
+                    load_timing_plan.access_width(),
+                    source_address,
+                    1,
                     game_pak_prefetch_state,
                     timing_surface,
-                    0,
                 )?;
-                let cycle_count = timing_outcome.total_cycle_count();
-                if cycle_count == 0 {
+                let load_cycle_count = load_timing_outcome.total_cycle_count();
+                if load_cycle_count == 0 {
                     return Err(DolrusError::new(
-                        "gba machine ARM7TDMI timing recorded a zero-cycle prepared Thumb copy-loop control instruction",
+                        "gba machine ARM7TDMI timing recorded a zero-cycle prepared Thumb copy-pair load",
                     ));
                 }
                 total_cycle_count = total_cycle_count
-                    .checked_add(cycle_count)
-                    .ok_or_else(|| DolrusError::new("gba machine prepared Thumb copy-loop cycle count overflowed"))?;
+                    .checked_add(load_cycle_count)
+                    .ok_or_else(|| DolrusError::new("gba machine prepared Thumb copy-pair cycle count overflowed"))?;
                 if total_cycle_count > run_contract.max_cycle_count() {
-                    total_cycle_count = total_cycle_count.saturating_sub(cycle_count);
+                    if executed_instruction_count == 0 {
+                        self.record_prepared_block_memory_runtime_cycle_floor(run_contract, total_cycle_count);
+                        return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Rejected(
+                            GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::CycleBudget,
+                        ));
+                    }
+                    total_cycle_count = pair_start_cycle_count;
+                    working_register_file = pair_start_register_file;
+                    game_pak_prefetch_state = pair_start_game_pak_prefetch_state;
                     completed_copy_body = false;
                     break;
                 }
-                effect.apply(&mut working_register_file)?;
+                let loaded_value = self
+                    .memory_map
+                    .load_direct_safe_word(load_proof.load_surface())?;
+                working_register_file.write_register(usize::from(data_register_index), loaded_value)?;
+                source_address = source_address.wrapping_add(4);
+                working_register_file.write_register(usize::from(source_base_register_index), source_address)?;
                 advance_program_counter_for_sequential_execution(&mut working_register_file, run_contract.execution_mode())?;
-                game_pak_prefetch_state = timing_outcome.game_pak_prefetch_state();
-                executed_instruction_count = executed_instruction_count.saturating_add(1);
+                game_pak_prefetch_state = load_timing_outcome.game_pak_prefetch_state();
+                last_prepared_body_instruction_address = Some(load_instruction_address);
+                pending_same_entry_terminal_branch_exit = None;
+
+                let store_op_index = load_op_index + 1;
+                let store_instruction_address = run_contract.instruction_address_for_op_index(store_op_index)?;
+                let store_timing_plan = run_contract.instruction_fetch_timing_plan_for_op_index(store_op_index)?;
+                let store_surface = self
+                    .memory_map
+                    .direct_safe_word_store_surface(destination_address);
+                let store_uses_safe_io = if store_surface.is_some() {
+                    false
+                } else {
+                    if !self.safe_io_thumb_store_can_execute_in_active_tail(destination_address, Arm7tdmiMemoryAccessWidth::Word, loaded_value)? {
+                        return Ok(self.reject_prepared_block_memory_runtime_guard(
+                            run_contract,
+                            GbaMachineArm7tdmiPreparedBlockMemoryRuntimeGuardReason::CopyPairStoreSurfaceUnavailable,
+                            Some(destination_address),
+                        ));
+                    }
+                    true
+                };
+                let store_timing_outcome = direct_safe_store_block_transfer_materialized_instruction_timing_outcome(
+                    GbaMachineArm7tdmiFetchKind::Sequential,
+                    store_instruction_address,
+                    store_timing_plan,
+                    store_timing_plan.access_width(),
+                    destination_address,
+                    1,
+                    game_pak_prefetch_state,
+                    timing_surface,
+                )?;
+                let store_cycle_count = store_timing_outcome.total_cycle_count();
+                if store_cycle_count == 0 {
+                    return Err(DolrusError::new(
+                        "gba machine ARM7TDMI timing recorded a zero-cycle prepared Thumb copy-pair store",
+                    ));
+                }
+                total_cycle_count = total_cycle_count
+                    .checked_add(store_cycle_count)
+                    .ok_or_else(|| DolrusError::new("gba machine prepared Thumb copy-pair cycle count overflowed"))?;
+                if total_cycle_count > run_contract.max_cycle_count() {
+                    if executed_instruction_count == 0 {
+                        self.record_prepared_block_memory_runtime_cycle_floor(run_contract, total_cycle_count);
+                        return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Rejected(
+                            GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::CycleBudget,
+                        ));
+                    }
+                    total_cycle_count = pair_start_cycle_count;
+                    working_register_file = pair_start_register_file;
+                    game_pak_prefetch_state = pair_start_game_pak_prefetch_state;
+                    completed_copy_body = false;
+                    break;
+                }
+                if let Some(store_surface) = store_surface {
+                    self.invalidate_arm7tdmi_decode_cache_for_work_ram_write(destination_address, Arm7tdmiMemoryAccessWidth::Word);
+                    self.memory_map
+                        .store_direct_safe_word(store_surface, loaded_value)?;
+                } else if store_uses_safe_io {
+                    let mut execution_context = self.begin_arm7tdmi_execution_context();
+                    execution_context
+                        .memory_view
+                        .store(destination_address, Arm7tdmiMemoryAccessWidth::Word, loaded_value)?;
+                    requires_post_instruction_dma_service |=
+                        safe_io_thumb_store_requires_post_instruction_dma_service(destination_address, Arm7tdmiMemoryAccessWidth::Word, loaded_value);
+                    requires_runtime_flush_after_store |=
+                        safe_io_thumb_store_requires_runtime_flush_after_store(destination_address, Arm7tdmiMemoryAccessWidth::Word, loaded_value);
+                } else {
+                    return Err(DolrusError::new(
+                        "gba machine prepared Thumb copy-pair store reached an unclassified store target",
+                    ));
+                }
+                destination_address = destination_address.wrapping_add(4);
+                working_register_file.write_register(usize::from(destination_base_register_index), destination_address)?;
+                advance_program_counter_for_sequential_execution(&mut working_register_file, run_contract.execution_mode())?;
+                game_pak_prefetch_state = store_timing_outcome.game_pak_prefetch_state();
+                last_prepared_body_instruction_address = Some(store_instruction_address);
+                executed_instruction_count = executed_instruction_count.saturating_add(2);
+                executed_pair_count = executed_pair_count.saturating_add(1);
+                if requires_runtime_flush_after_store || requires_post_instruction_dma_service {
+                    completed_copy_body = false;
+                    break;
+                }
             }
-        }
 
-        if completed_copy_body && working_register_file.read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)? != run_contract.static_exit_program_counter() {
-            return Err(DolrusError::new(format!(
-                "gba machine prepared Thumb copy-pair exited at {actual_exit_address:08X} instead of static exit {expected_exit_address:08X}",
-                actual_exit_address = working_register_file.read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)?,
-                expected_exit_address = run_contract.static_exit_program_counter()
-            )));
-        }
+            if completed_copy_body && loop_control_op_count == 2 {
+                for op_index in pair_op_count..pair_op_count + 2 {
+                    let Some(opcode_bits) = self.static_prepared_thumb_opcode_bits_for_op_index(run_contract, op_index)? else {
+                        return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
+                    };
+                    let Some(effect) = ThumbDataProcessingEffect::from_opcode_bits(opcode_bits) else {
+                        return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
+                    };
+                    let instruction_address = run_contract.instruction_address_for_op_index(op_index)?;
+                    let timing_plan = run_contract.instruction_fetch_timing_plan_for_op_index(op_index)?;
+                    let timing_outcome = register_only_materialized_instruction_timing_outcome(
+                        GbaMachineArm7tdmiFetchKind::Sequential,
+                        instruction_address,
+                        timing_plan,
+                        game_pak_prefetch_state,
+                        timing_surface,
+                        0,
+                    )?;
+                    let cycle_count = timing_outcome.total_cycle_count();
+                    if cycle_count == 0 {
+                        return Err(DolrusError::new(
+                            "gba machine ARM7TDMI timing recorded a zero-cycle prepared Thumb copy-loop control instruction",
+                        ));
+                    }
+                    total_cycle_count = total_cycle_count
+                        .checked_add(cycle_count)
+                        .ok_or_else(|| DolrusError::new("gba machine prepared Thumb copy-loop cycle count overflowed"))?;
+                    if total_cycle_count > run_contract.max_cycle_count() {
+                        total_cycle_count = total_cycle_count.saturating_sub(cycle_count);
+                        completed_copy_body = false;
+                        break;
+                    }
+                    effect.apply(&mut working_register_file)?;
+                    advance_program_counter_for_sequential_execution(&mut working_register_file, run_contract.execution_mode())?;
+                    game_pak_prefetch_state = timing_outcome.game_pak_prefetch_state();
+                    last_prepared_body_instruction_address = Some(instruction_address);
+                    executed_instruction_count = executed_instruction_count.saturating_add(1);
+                }
+            }
 
-        let terminal_branch_exit = if completed_copy_body && loop_control_op_count == 2 {
-            if total_cycle_count < run_contract.max_cycle_count() {
+            if completed_copy_body && working_register_file.read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)? != run_contract.static_exit_program_counter() {
+                return Err(DolrusError::new(format!(
+                    "gba machine prepared Thumb copy-pair exited at {actual_exit_address:08X} instead of static exit {expected_exit_address:08X}",
+                    actual_exit_address = working_register_file.read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)?,
+                    expected_exit_address = run_contract.static_exit_program_counter()
+                )));
+            }
+
+            let terminal_branch_exit = if completed_copy_body && loop_control_op_count == 2 && total_cycle_count < run_contract.max_cycle_count() {
                 self.try_execute_prepared_thumb_terminal_branch_exit(
                     run_contract,
                     exit_contract,
@@ -453,17 +460,26 @@ impl GbaMachine {
                 )?
             } else {
                 None
+            };
+            if let Some(branch_exit) = terminal_branch_exit {
+                total_cycle_count = total_cycle_count
+                    .checked_add(branch_exit.cycle_count)
+                    .ok_or_else(|| DolrusError::new("gba machine prepared Thumb copy-loop terminal branch cycle count overflowed"))?;
+                game_pak_prefetch_state = branch_exit.game_pak_prefetch_state;
+                executed_instruction_count = executed_instruction_count.saturating_add(1);
+                let taken_program_counter = u32::try_from(exit_contract.taken_program_counter()).unwrap_or(0);
+                let same_entry_taken_program_counter = run_contract.instruction_address().wrapping_add(4);
+                if working_register_file.read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)? == taken_program_counter
+                    && taken_program_counter == same_entry_taken_program_counter
+                    && total_cycle_count < run_contract.max_cycle_count()
+                {
+                    pending_same_entry_terminal_branch_exit = Some(branch_exit);
+                    first_load_fetch_kind = GbaMachineArm7tdmiFetchKind::Sequential;
+                    continue;
+                }
             }
-        } else {
-            None
+            break terminal_branch_exit.or(pending_same_entry_terminal_branch_exit);
         };
-        if let Some(terminal_branch_exit) = terminal_branch_exit {
-            total_cycle_count = total_cycle_count
-                .checked_add(terminal_branch_exit.cycle_count)
-                .ok_or_else(|| DolrusError::new("gba machine prepared Thumb copy-loop terminal branch cycle count overflowed"))?;
-            game_pak_prefetch_state = terminal_branch_exit.game_pak_prefetch_state;
-            executed_instruction_count = executed_instruction_count.saturating_add(1);
-        }
 
         self.arm7tdmi_register_file = working_register_file;
         self.arm7tdmi_game_pak_prefetch_state = game_pak_prefetch_state;
@@ -471,7 +487,8 @@ impl GbaMachine {
         if let Some(terminal_branch_exit) = terminal_branch_exit {
             self.apply_prepared_terminal_branch_queue_action(terminal_branch_exit.queue_action)?;
         } else {
-            let last_instruction_address = run_contract.instruction_address_for_op_index((executed_instruction_count as u16).saturating_sub(1))?;
+            let last_instruction_address = last_prepared_body_instruction_address
+                .ok_or_else(|| DolrusError::new("gba machine prepared Thumb copy-pair completed without a prepared body instruction"))?;
             self.arm7tdmi_sequential_fetch_queue
                 .prime_prefetched_future_window(&mut self.memory_map, run_contract.execution_mode(), last_instruction_address);
         }
