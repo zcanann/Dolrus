@@ -2111,15 +2111,6 @@ impl GbaMachineArm7tdmiBlockStore {
             .static_plan(instruction_address, execution_mode)
     }
 
-    fn static_bulk_memory_plan_handle(
-        &self,
-        instruction_address: u32,
-        execution_mode: ArmExecutionMode,
-    ) -> ArenaHandle {
-        self.bulk_memory_plans
-            .static_plan_handle(instruction_address, execution_mode)
-    }
-
     fn static_bulk_memory_plan_for_handle(
         &self,
         plan_handle: ArenaHandle,
@@ -3097,10 +3088,20 @@ impl GbaMachine {
         self.arm7tdmi_block_store
             .executable_effect_blocks
             .reserve_static_prepared_payload_import_capacity(payload_imports);
+        let block_memory_bulk_plan_handles: Vec<_> = payload_imports
+            .block_memory_payload_imports()
+            .iter()
+            .map(|payload_import| {
+                let entry_import = payload_import.entry_import();
+                self.arm7tdmi_block_store
+                    .bulk_memory_plans
+                    .static_plan_handle(entry_import.instruction_address(), entry_import.execution_mode())
+            })
+            .collect();
         let staged_payload_imports = self
             .arm7tdmi_block_store
             .executable_effect_blocks
-            .stage_static_prepared_payload_imports(payload_imports);
+            .stage_static_prepared_payload_imports(payload_imports, &block_memory_bulk_plan_handles);
         let register_payload_imports = staged_payload_imports.register_payload_imports();
         let block_memory_payload_imports = staged_payload_imports.block_memory_payload_imports();
 
@@ -3185,9 +3186,6 @@ impl GbaMachine {
     ) {
         let payload_import = staged_payload_import.payload_import();
         let entry_import = payload_import.entry_import();
-        let bulk_memory_plan_handle = self
-            .arm7tdmi_block_store
-            .static_bulk_memory_plan_handle(entry_import.instruction_address(), entry_import.execution_mode());
         self.arm7tdmi_block_store
             .executable_effect_blocks
             .record_static_prepared_block_memory_payload_entry(
@@ -3198,7 +3196,7 @@ impl GbaMachine {
                 entry_import.memory_effect_layout(),
                 entry_import.exit_contract(),
                 payload_import.direct_memory_payload(),
-                bulk_memory_plan_handle,
+                staged_payload_import.bulk_memory_plan_handle(),
                 payload_import.page_slot(),
                 staged_payload_import.execution_block_handle(),
                 staged_payload_import.selected_memory_entry(),

@@ -149,6 +149,7 @@ pub(super) struct GbaMachineArm7tdmiStagedPreparedBlockMemoryPayloadImport {
     selected_memory_entry: GbaMachineArm7tdmiPreparedMemoryEntry,
     direct_memory_payload_handle: ArenaHandle,
     memory_payload_handle: ArenaHandle,
+    bulk_memory_plan_handle: ArenaHandle,
 }
 
 pub(super) struct GbaMachineArm7tdmiPreparedPayloadImportBuilder {
@@ -187,6 +188,10 @@ impl GbaMachineArm7tdmiPreparedPayloadImports {
             .len()
             .saturating_add(self.block_memory_payload_imports.len())
     }
+
+    pub(super) fn block_memory_payload_imports(&self) -> &[GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport] {
+        &self.block_memory_payload_imports
+    }
 }
 
 impl GbaMachineArm7tdmiStagedPreparedRegisterPayloadImport {
@@ -222,6 +227,10 @@ impl GbaMachineArm7tdmiStagedPreparedBlockMemoryPayloadImport {
 
     pub(super) const fn memory_payload_handle(self) -> ArenaHandle {
         self.memory_payload_handle
+    }
+
+    pub(super) const fn bulk_memory_plan_handle(self) -> ArenaHandle {
+        self.bulk_memory_plan_handle
     }
 }
 
@@ -1985,6 +1994,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
     pub(super) fn stage_static_prepared_payload_imports(
         &mut self,
         payload_imports: &GbaMachineArm7tdmiPreparedPayloadImports,
+        block_memory_bulk_plan_handles: &[ArenaHandle],
     ) -> GbaMachineArm7tdmiStagedPreparedPayloadImports {
         let mut register_payload_imports = Vec::with_capacity(payload_imports.register_payload_imports.len());
         for payload_import in payload_imports.register_payload_imports.iter().copied() {
@@ -2006,6 +2016,10 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
 
         let mut block_memory_payload_imports = Vec::with_capacity(payload_imports.block_memory_payload_imports.len());
         for payload_import in payload_imports.block_memory_payload_imports.iter().copied() {
+            let bulk_memory_plan_handle = block_memory_bulk_plan_handles
+                .get(block_memory_payload_imports.len())
+                .copied()
+                .unwrap_or_else(ArenaHandle::dummy);
             let entry_import = payload_import.entry_import();
             let (memory_payload_handle, selected_memory_entry) = self.stage_static_prepared_memory_payload_import_payload_handle(
                 entry_import.instruction_address(),
@@ -2030,6 +2044,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
                     payload_import.direct_memory_payload(),
                 ),
                 memory_payload_handle,
+                bulk_memory_plan_handle,
             });
         }
 
@@ -4600,7 +4615,8 @@ mod tests {
         let payload_imports = GbaMachineArm7tdmiPreparedPayloadImports::new(vec![register_payload_import], vec![block_memory_payload_import]);
 
         table.reserve_static_prepared_payload_import_capacity(&payload_imports);
-        let staged_payload_imports = table.stage_static_prepared_payload_imports(&payload_imports);
+        let bulk_memory_plan_handle = ArenaHandle::new(5, 7);
+        let staged_payload_imports = table.stage_static_prepared_payload_imports(&payload_imports, &[bulk_memory_plan_handle]);
         let register_staged_payload_import = staged_payload_imports.register_payload_imports()[0];
         let block_memory_staged_payload_import = staged_payload_imports.block_memory_payload_imports()[0];
         let register_execution_block_handle = register_staged_payload_import.execution_block_handle();
@@ -4608,6 +4624,7 @@ mod tests {
         let block_memory_execution_block_handle = block_memory_staged_payload_import.execution_block_handle();
         let direct_memory_payload_handle = block_memory_staged_payload_import.direct_memory_payload_handle();
         let memory_payload_handle = block_memory_staged_payload_import.memory_payload_handle();
+        assert_eq!(block_memory_staged_payload_import.bulk_memory_plan_handle(), bulk_memory_plan_handle);
         let execution_block_arena_len_after_staging = table.execution_block_arena.len();
         let register_payload_arena_len_after_staging = table.static_prepared.prepared_register_payload_arena.len();
         let direct_memory_payload_arena_len_after_staging = table.static_prepared.prepared_direct_memory_payload_arena.len();
@@ -4645,7 +4662,7 @@ mod tests {
                 .memory_effect_layout(),
             block_memory_payload_import.entry_import().exit_contract(),
             block_memory_payload_import.direct_memory_payload(),
-            ArenaHandle::dummy(),
+            bulk_memory_plan_handle,
             block_memory_payload_import.page_slot(),
             block_memory_execution_block_handle,
             block_memory_staged_payload_import.selected_memory_entry(),
@@ -4706,7 +4723,7 @@ mod tests {
         let payload_imports = GbaMachineArm7tdmiPreparedPayloadImports::new(Vec::new(), vec![copy_payload_import, direct_payload_import]);
 
         table.reserve_static_prepared_payload_import_capacity(&payload_imports);
-        let staged_payload_imports = table.stage_static_prepared_payload_imports(&payload_imports);
+        let staged_payload_imports = table.stage_static_prepared_payload_imports(&payload_imports, &[]);
         let staged_copy_import = staged_payload_imports.block_memory_payload_imports()[0];
         let staged_direct_import = staged_payload_imports.block_memory_payload_imports()[1];
 

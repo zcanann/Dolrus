@@ -1,0 +1,31 @@
+Continued the prepared-execution staging loop after 2b7d5779.
+
+Goal this pass:
+- Move the bulk-memory plan handle lookup out of record-time block-memory publication.
+- Keep arena handles machine-local instead of embedding them in shared cross-machine payload import batches.
+
+Changes:
+- Added a `bulk_memory_plan_handle` field to `GbaMachineArm7tdmiStagedPreparedBlockMemoryPayloadImport`.
+- Added a block-memory payload import slice accessor so each machine can resolve its own bulk-plan handles before staging.
+- Changed `GbaMachine::import_static_arm7tdmi_prepared_payloads` to pre-resolve per-machine bulk plan handles and pass them into `stage_static_prepared_payload_imports`.
+- Changed block-memory record publication to attach the staged bulk plan handle instead of looking it up by PC/mode at publication time.
+- Removed the now-unused `GbaMachineArm7tdmiBlockStore::static_bulk_memory_plan_handle` wrapper.
+- Added a focused assertion that staged block-memory imports preserve the supplied bulk-memory plan handle.
+
+Why:
+- Payload import batches are shared across machines during linked publication, so they must not carry machine-local arena handles.
+- Staged imports are machine-local and are the right place to carry prepared-image handles into execution-block attachment.
+
+Verification:
+- cargo fmt --all --check
+- cargo check -p emulation-gba-machine
+- cargo test -p emulation-gba-machine static_prepared_payload_import_staging_allocates_page_slots_once -- --nocapture
+- cargo test -p emulation-gba-machine prepared -- --nocapture
+- cargo test -p emulation-gba-machine executable_effect_block -- --nocapture
+- cargo test --workspace
+- git diff --check (only the existing LF-to-CRLF warnings for the touched Rust files)
+
+Next:
+- Continue collapsing record publication toward simple run/handle attachment.
+- Inspect prepared span member construction for repeated current-PC lookup or stale page/key fallback work that can be carried by handles.
+- Look for remaining import-era helper APIs that are now only scaffolding after staging absorbed payload and plan handles.
