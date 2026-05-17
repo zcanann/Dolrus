@@ -122,6 +122,8 @@ pub(super) struct GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport {
 pub struct GbaMachineArm7tdmiPreparedPayloadImports {
     register_payload_imports: Vec<GbaMachineArm7tdmiPreparedRegisterPayloadImport>,
     block_memory_payload_imports: Vec<GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport>,
+    register_page_reserve: GbaMachineArm7tdmiPreparedPageVectorReserve,
+    block_memory_page_reserve: GbaMachineArm7tdmiPreparedPageVectorReserve,
 }
 
 impl GbaMachineArm7tdmiPreparedPayloadImports {
@@ -129,10 +131,30 @@ impl GbaMachineArm7tdmiPreparedPayloadImports {
         register_payload_imports: Vec<GbaMachineArm7tdmiPreparedRegisterPayloadImport>,
         block_memory_payload_imports: Vec<GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport>,
     ) -> Self {
+        let mut register_page_reserve = GbaMachineArm7tdmiPreparedPageVectorReserve::default();
+        for payload_import in register_payload_imports.iter().copied() {
+            let entry_import = payload_import.entry_import();
+            register_page_reserve.observe_entry(entry_import.instruction_address(), entry_import.execution_mode());
+        }
+
+        let mut block_memory_page_reserve = GbaMachineArm7tdmiPreparedPageVectorReserve::default();
+        for payload_import in block_memory_payload_imports.iter().copied() {
+            let entry_import = payload_import.entry_import();
+            block_memory_page_reserve.observe_entry(entry_import.instruction_address(), entry_import.execution_mode());
+        }
+
         Self {
             register_payload_imports,
             block_memory_payload_imports,
+            register_page_reserve,
+            block_memory_page_reserve,
         }
+    }
+
+    pub(super) fn payload_count(&self) -> usize {
+        self.register_payload_imports
+            .len()
+            .saturating_add(self.block_memory_payload_imports.len())
     }
 
     pub(super) fn register_payload_imports(&self) -> &[GbaMachineArm7tdmiPreparedRegisterPayloadImport] {
@@ -1790,22 +1812,6 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         }
     }
 
-    pub(super) fn reserve_static_prepared_register_payload_import_page_vector_capacity(
-        &mut self,
-        payload_imports: &[GbaMachineArm7tdmiPreparedRegisterPayloadImport],
-    ) {
-        let mut page_reserve = GbaMachineArm7tdmiPreparedPageVectorReserve::default();
-        for payload_import in payload_imports.iter().copied() {
-            let entry_import = payload_import.entry_import();
-            page_reserve.observe_entry(entry_import.instruction_address(), entry_import.execution_mode());
-        }
-        self.reserve_static_prepared_register_page_vector_capacity(page_reserve);
-        for payload_import in payload_imports.iter().copied() {
-            let entry_import = payload_import.entry_import();
-            self.ensure_static_prepared_register_import_pages(entry_import.instruction_address(), entry_import.execution_mode());
-        }
-    }
-
     pub(super) fn reserve_static_prepared_block_memory_entry_import_page_vector_capacity(
         &mut self,
         entry_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
@@ -1820,17 +1826,24 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         }
     }
 
-    pub(super) fn reserve_static_prepared_block_memory_payload_import_page_vector_capacity(
+    pub(super) fn reserve_static_prepared_payload_import_capacity(
         &mut self,
-        payload_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport],
+        payload_imports: &GbaMachineArm7tdmiPreparedPayloadImports,
     ) {
-        let mut page_reserve = GbaMachineArm7tdmiPreparedPageVectorReserve::default();
-        for payload_import in payload_imports.iter().copied() {
+        self.reserve_static_run_capacity(payload_imports.payload_count());
+        self.reserve_static_prepared_payload_capacity(
+            payload_imports.register_payload_imports.len(),
+            payload_imports.block_memory_payload_imports.len(),
+            payload_imports.block_memory_payload_imports.len(),
+        );
+        self.reserve_static_prepared_register_page_vector_capacity(payload_imports.register_page_reserve);
+        self.reserve_static_prepared_block_memory_page_vector_capacity(payload_imports.block_memory_page_reserve);
+
+        for payload_import in payload_imports.register_payload_imports.iter().copied() {
             let entry_import = payload_import.entry_import();
-            page_reserve.observe_entry(entry_import.instruction_address(), entry_import.execution_mode());
+            self.ensure_static_prepared_register_import_pages(entry_import.instruction_address(), entry_import.execution_mode());
         }
-        self.reserve_static_prepared_block_memory_page_vector_capacity(page_reserve);
-        for payload_import in payload_imports.iter().copied() {
+        for payload_import in payload_imports.block_memory_payload_imports.iter().copied() {
             let entry_import = payload_import.entry_import();
             self.ensure_static_prepared_block_memory_import_pages(entry_import.instruction_address(), entry_import.execution_mode());
         }

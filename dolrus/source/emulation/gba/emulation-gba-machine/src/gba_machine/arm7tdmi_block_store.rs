@@ -3162,24 +3162,7 @@ impl GbaMachine {
         let block_memory_payload_imports = payload_imports.block_memory_payload_imports();
         self.arm7tdmi_block_store
             .executable_effect_blocks
-            .reserve_static_run_capacity(
-                register_payload_imports
-                    .len()
-                    .saturating_add(block_memory_payload_imports.len()),
-            );
-        self.arm7tdmi_block_store
-            .executable_effect_blocks
-            .reserve_static_prepared_payload_capacity(
-                register_payload_imports.len(),
-                block_memory_payload_imports.len(),
-                block_memory_payload_imports.len(),
-            );
-        self.arm7tdmi_block_store
-            .executable_effect_blocks
-            .reserve_static_prepared_register_payload_import_page_vector_capacity(register_payload_imports);
-        self.arm7tdmi_block_store
-            .executable_effect_blocks
-            .reserve_static_prepared_block_memory_payload_import_page_vector_capacity(block_memory_payload_imports);
+            .reserve_static_prepared_payload_import_capacity(payload_imports);
 
         if block_memory_payload_imports.is_empty() {
             for payload_import in register_payload_imports.iter().copied() {

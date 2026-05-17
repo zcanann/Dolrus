@@ -1,0 +1,28 @@
+Session log: 2026-05-16 22:18:34
+
+Goal
+- Continue prepared-publication debt cleanup.
+- Move the prepared payload batch toward owning capacity and locality facts instead of leaking slice-specific reserve details through the importer.
+
+Context read
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-16-22-09-55.txt.txt
+- session_logs/2026-05-16-21-59-54.txt.txt
+- docs/architecture/plans/prepared-execution.md
+
+Changes
+- Added register and block-memory page reserve facts to `GbaMachineArm7tdmiPreparedPayloadImports`.
+- Added a single `reserve_static_prepared_payload_import_capacity` table entry point that reserves runs, payload arenas, page vectors, and materialized pages for the whole prepared payload batch.
+- Replaced the importer-side reserve sequence with one batch reserve call.
+- Removed the separate payload-specific page reserve helpers that forced the importer to expose register and block-memory slices for capacity planning.
+
+Verification
+- `cargo fmt --all`
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine prepared -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Follow-up
+- The batch now owns page-reserve facts, but it still stores payload imports in two temporary vectors. A deeper storage pass should either move publication directly into a page/import builder or add an arena/page-backed batch builder that can be reused across multi-machine imports without temporary vector growth.
