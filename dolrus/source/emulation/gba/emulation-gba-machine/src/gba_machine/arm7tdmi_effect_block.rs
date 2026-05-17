@@ -2648,17 +2648,16 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         if payload.op_count() == 0 {
             return;
         }
-        if let Some((page_index, slot_index)) = page_slot {
-            let Some(execution_block_handle) = self.static_run_page_execution_block_handle_for_import_recording(
-                instruction_address,
-                execution_mode,
-                page_index,
-                slot_index,
-                assigned_execution_block_handle,
-            ) else {
+        if page_slot.is_some() {
+            if !self
+                .execution_block_arena
+                .is_valid_handle(assigned_execution_block_handle)
+            {
                 return;
-            };
-            let execution_block = self.execution_block_arena.get_mut(execution_block_handle);
+            }
+            let execution_block = self
+                .execution_block_arena
+                .get_mut(assigned_execution_block_handle);
             execution_block.record_run(run);
             if !assigned_payload_handle.is_dummy() {
                 execution_block.record_prepared_register_payload_handle(assigned_payload_handle);
@@ -3183,7 +3182,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         assigned_direct_memory_payload_handle: ArenaHandle,
         assigned_memory_payload_handle: ArenaHandle,
     ) {
-        let Some((page_index, slot_index)) = page_slot else {
+        let Some(_) = page_slot else {
             self.record_static_prepared_memory_entry_with_layout_and_exit_contract(
                 instruction_address,
                 execution_mode,
@@ -3196,17 +3195,16 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             self.record_static_prepared_bulk_memory_plan_handle(instruction_address, execution_mode, bulk_memory_plan_handle);
             return;
         };
-        let Some(execution_block_handle) = self.static_run_page_execution_block_handle_for_import_recording(
-            instruction_address,
-            execution_mode,
-            page_index,
-            slot_index,
-            assigned_execution_block_handle,
-        ) else {
+        if !self
+            .execution_block_arena
+            .is_valid_handle(assigned_execution_block_handle)
+        {
             return;
-        };
+        }
 
-        let execution_block = self.execution_block_arena.get_mut(execution_block_handle);
+        let execution_block = self
+            .execution_block_arena
+            .get_mut(assigned_execution_block_handle);
         if selected_memory_entry.op_count() != 0 {
             execution_block.record_prepared_memory_entry(selected_memory_entry);
         }
@@ -3498,24 +3496,6 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         execution_mode: ArmExecutionMode,
     ) -> Option<ArenaHandle> {
         let (page_index, slot_index) = prepared_register_entry_page_slot(instruction_address, execution_mode)?;
-        self.static_run_page_execution_block_handle_for_page_slot_for_recording(instruction_address, execution_mode, page_index, slot_index)
-    }
-
-    fn static_run_page_execution_block_handle_for_import_recording(
-        &mut self,
-        instruction_address: u32,
-        execution_mode: ArmExecutionMode,
-        page_index: usize,
-        slot_index: usize,
-        assigned_execution_block_handle: ArenaHandle,
-    ) -> Option<ArenaHandle> {
-        if self
-            .execution_block_arena
-            .is_valid_handle(assigned_execution_block_handle)
-        {
-            return Some(assigned_execution_block_handle);
-        }
-
         self.static_run_page_execution_block_handle_for_page_slot_for_recording(instruction_address, execution_mode, page_index, slot_index)
     }
 

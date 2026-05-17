@@ -1,0 +1,29 @@
+Continued the prepared-execution cleanup loop after 6925ce48.
+
+Goal this pass:
+- Remove remaining page-slot lookup/allocation fallback from page-backed prepared payload record publication.
+- Keep record publication focused on attaching already-staged handles to execution blocks.
+
+Changes:
+- Changed page-backed register payload record publication to trust the staged execution-block handle and no-op when it is not valid.
+- Changed page-backed block-memory payload record publication to trust the staged execution-block handle and no-op when it is not valid.
+- Removed the now-unused `static_run_page_execution_block_handle_for_import_recording` helper, which could allocate or recover a page-slot execution block during publication.
+- Kept non-page fallback behavior intact for entries that cannot use the static prepared page layout.
+
+Why:
+- The staging phase now preassigns execution-block handles for page-backed imports.
+- Record publication should not create or recover page-slot storage after staging; doing so keeps old import-era behavior alive in the attachment path.
+- ZII still applies: invalid/dummy staged handles resolve to no-op publication rather than a panic or late allocation.
+
+Verification:
+- cargo fmt --all
+- cargo check -p emulation-gba-machine
+- cargo test -p emulation-gba-machine static_prepared_payload_import_staging_allocates_page_slots_once -- --nocapture
+- cargo test -p emulation-gba-machine prepared -- --nocapture
+- cargo test --workspace
+- git diff --check (only the existing LF-to-CRLF warning for the touched Rust file)
+
+Next:
+- Continue pruning stale scalar prepared-record APIs that only remain as test scaffolding.
+- Inspect whether tests should move from scalar record helpers to staged import helpers so old publication paths can become test-only or disappear.
+- Revisit prepared span descriptor/member construction for more repeated derived-fact work.
