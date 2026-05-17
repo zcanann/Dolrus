@@ -1,0 +1,25 @@
+Continued the prepared-execution cleanup loop after `dd088415`.
+
+Goal:
+- Narrow the old scalar prepared record API surface so production publication uses staged page-backed handles or explicit fallback paths.
+- Keep ZII/no-op behavior intact while making page materialization visible in the API that asks for it.
+
+Changes:
+- Split unpaged fallback recording away from page-aware scalar record helpers in `arm7tdmi_effect_block.rs`.
+- Added explicit unpaged record helpers for static runs, register payloads, direct-memory payloads, and memory payloads.
+- Changed unpaged prepared register and block-memory fallback publication to use those unpaged helpers directly.
+- Removed the unused page-aware bulk memory plan record helper.
+- Marked the stale page-aware scalar record helpers as test-only so normal builds only see staged attach plus explicit unpaged fallback.
+- Added `unpaged_static_prepared_payload_fallback_records_key_payloads_without_pages` to verify fallback records key payloads without materializing page vectors and preserves memory payload selection.
+
+Verification:
+- `cargo fmt --all`
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine unpaged_static_prepared_payload_fallback_records_key_payloads_without_pages -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check` passes with only the repository's usual LF-to-CRLF warning on the touched Rust file.
+
+Next:
+- Continue moving tests that still rely on page-aware scalar record helpers toward staged imports or handle attach.
+- Inspect span/descriptor construction for any remaining fallback data rereads that can be carried as staged/analyzed facts.
