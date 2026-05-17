@@ -2083,6 +2083,22 @@ impl GbaMachineArm7tdmiBlockStore {
             .static_plan(instruction_address, execution_mode)
     }
 
+    fn static_bulk_memory_plan_handle(
+        &self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) -> ArenaHandle {
+        self.bulk_memory_plans
+            .static_plan_handle(instruction_address, execution_mode)
+    }
+
+    fn static_bulk_memory_plan_for_handle(
+        &self,
+        plan_handle: ArenaHandle,
+    ) -> EffectGraphBulkMemoryPlan {
+        self.bulk_memory_plans.static_plan_for_handle(plan_handle)
+    }
+
     #[cfg(test)]
     fn executable_effect_block_runs(
         &self,
@@ -3215,6 +3231,12 @@ impl GbaMachine {
                 entry_import.execution_mode(),
                 payload_import.direct_memory_payload(),
             );
+        let bulk_memory_plan_handle = self
+            .arm7tdmi_block_store
+            .static_bulk_memory_plan_handle(entry_import.instruction_address(), entry_import.execution_mode());
+        self.arm7tdmi_block_store
+            .executable_effect_blocks
+            .record_static_prepared_bulk_memory_plan_handle(entry_import.instruction_address(), entry_import.execution_mode(), bulk_memory_plan_handle);
     }
 
     fn static_prepared_register_effect_payload(
@@ -3652,6 +3674,14 @@ impl GbaMachine {
     ) -> EffectGraphBulkMemoryPlan {
         self.arm7tdmi_block_store
             .static_bulk_memory_plan(instruction_address, execution_mode)
+    }
+
+    pub(super) fn static_arm7tdmi_bulk_memory_plan_for_handle(
+        &self,
+        plan_handle: ArenaHandle,
+    ) -> EffectGraphBulkMemoryPlan {
+        self.arm7tdmi_block_store
+            .static_bulk_memory_plan_for_handle(plan_handle)
     }
 
     fn warmup_candidate_direct_safe_memory_plan_run_op_count(

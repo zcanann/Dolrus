@@ -154,20 +154,36 @@ impl GbaMachineArm7tdmiBulkMemoryPlanTable {
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
     ) -> EffectGraphBulkMemoryPlan {
-        if let Some(plan_handle) = self.static_plan_page_handle(instruction_address, execution_mode) {
-            return *self.plan_arena.get(plan_handle);
-        }
+        *self
+            .plan_arena
+            .get(self.static_plan_handle(instruction_address, execution_mode))
+    }
 
+    pub(super) fn static_plan_handle(
+        &self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) -> ArenaHandle {
+        if let Some(plan_handle) = self.static_plan_page_handle(instruction_address, execution_mode) {
+            return plan_handle;
+        }
         let key = GbaMachineArm7tdmiBulkMemoryPlanKey::for_static_region(instruction_address, execution_mode);
         self.keys
             .binary_search(&key)
             .ok()
             .and_then(|plan_index| self.plan_handles.get(plan_index))
-            .map(|plan_handle| *self.plan_arena.get(*plan_handle))
+            .copied()
             .unwrap_or_default()
     }
 
-    fn static_plan_page_handle(
+    pub(super) fn static_plan_for_handle(
+        &self,
+        plan_handle: ArenaHandle,
+    ) -> EffectGraphBulkMemoryPlan {
+        *self.plan_arena.get(plan_handle)
+    }
+
+    pub(super) fn static_plan_page_handle(
         &self,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,

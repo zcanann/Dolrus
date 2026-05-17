@@ -1,6 +1,6 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::Arm7tdmiMemory;
-use emulation_common_effect_graph_representations::EffectGraphBulkMemoryPlanKind;
+use emulation_common_effect_graph_representations::{EffectGraphBulkMemoryPlan, EffectGraphBulkMemoryPlanKind};
 
 use super::GbaMachine;
 use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
@@ -86,6 +86,14 @@ impl GbaMachine {
             return Ok(None);
         }
         let bulk_memory_plan = self.static_arm7tdmi_bulk_memory_plan_for_execution_address(run_contract.instruction_address(), run_contract.execution_mode());
+        self.try_prepare_prepared_static_bulk_memory_run_after_span_entry_guard(run_contract, bulk_memory_plan)
+    }
+
+    fn try_prepare_prepared_static_bulk_memory_run_after_span_entry_guard(
+        &mut self,
+        run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
+        bulk_memory_plan: EffectGraphBulkMemoryPlan,
+    ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticBulkMemoryRunContract>, DolrusError> {
         if bulk_memory_plan.is_noop() {
             return Ok(None);
         }
@@ -125,7 +133,8 @@ impl GbaMachine {
         if run_contract.memory_entry_kind() != super::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory {
             return Ok(None);
         }
-        self.try_prepare_prepared_static_bulk_memory_effect_block_entry_run_after_span_entry_guard(run_contract.entry_contract())
+        let bulk_memory_plan = self.static_arm7tdmi_bulk_memory_plan_for_handle(run_contract.prepared_bulk_memory_plan_handle());
+        self.try_prepare_prepared_static_bulk_memory_run_after_span_entry_guard(run_contract.entry_contract(), bulk_memory_plan)
     }
 
     pub(in crate::gba_machine) fn try_execute_prepared_static_bulk_memory_run_contract(

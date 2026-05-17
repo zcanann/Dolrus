@@ -1,0 +1,25 @@
+Session log: stage bulk memory plan handles into prepared span members
+
+Context:
+- Continued the prepared execution debt pass after removing dense fill op-count shadow state.
+- The active plan asks for cheaper prepared dispatch and boring prepared storage before adding more special backends.
+- Bulk memory plans were already arena-backed internally, but dense prepared span member staging still resolved the plan by entry address while preparing each member run.
+
+Change:
+- Exposed ZII bulk memory plan handle lookup and handle-to-plan resolution on the bulk plan table.
+- Stored the static bulk memory plan handle on imported prepared block-memory execution blocks.
+- Threaded that handle through prepared span members and span member run contracts.
+- Dense prepared span member bulk preparation now resolves the bulk plan from the packed handle instead of doing another address-indexed static plan lookup.
+
+Why:
+- Keeps dense span execution moving toward compact executable member contracts.
+- Reduces repeated lookup work in the span-member preparation path.
+- Uses existing generational arena/ZII behavior: a dummy plan handle resolves to a no-op plan and declines without special null scaffolding.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test --workspace`
+
+Next:
+- Continue shrinking span member execution contracts by removing redundant execution-block-handle checks where payload handles already provide ZII-safe failure.
+- Then revisit register-only span member execution, which still has wrapper overhead around direct prepared-register payload execution.
