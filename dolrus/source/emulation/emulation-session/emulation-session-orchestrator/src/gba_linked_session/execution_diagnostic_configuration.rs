@@ -146,9 +146,10 @@ impl GbaLinkedSession {
             .map(|machine| {
                 let mut outcome = GbaLinkedSessionArm7tdmiRomBlockWarmupOutcome::default();
                 for candidate in candidates.iter().copied() {
-                    let candidate_outcome = machine.warm_arm7tdmi_rom_block_cache_for_execution_candidate_with_outcome(candidate)?;
+                    let candidate_outcome = machine.stage_arm7tdmi_rom_block_cache_for_execution_candidate_with_outcome(candidate)?;
                     if candidate_outcome.warmed() {
                         outcome.record_candidate_success(candidate, candidate_outcome.direct_safe_memory_plan_run_op_count());
+                        machine.import_arm7tdmi_rom_block_warmup_prepared_entries(&candidate_outcome);
                     }
                 }
 

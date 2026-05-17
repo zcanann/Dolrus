@@ -1,0 +1,25 @@
+Session log: 2026-05-16 21:26:21
+
+Goal
+- Continue reducing prepared ARM execution debt so analyzed ARM/Thumb code becomes explicit executable effect blocks and prepared imports.
+- Preserve ZII/generational-handle direction and keep hot-path publication explicit.
+
+Context read
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-16-21-23-25.txt.txt
+- session_logs/2026-05-16-21-13-26.txt.txt
+- docs/architecture/plans/prepared-execution.md
+
+Changes
+- Updated linked-session diagnostic ROM warmup to use the explicit staged warmup contract:
+  - stage each candidate with `stage_arm7tdmi_rom_block_cache_for_execution_candidate_with_outcome`.
+  - record candidate success from the staged outcome.
+  - publish prepared entries through `import_arm7tdmi_rom_block_warmup_prepared_entries`.
+- This removes hidden prepared-entry publication from the linked-session orchestration path while keeping the compatibility warm API available for narrow callers/tests.
+
+Verification
+- `cargo test --workspace`
+
+Follow-up
+- Remaining warm compatibility API call sites are in machine-level helper/tests and bulk-memory execution tests. The production orchestration path now speaks stage/import directly.
