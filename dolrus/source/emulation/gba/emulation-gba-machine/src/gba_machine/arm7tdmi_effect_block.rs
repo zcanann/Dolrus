@@ -1000,6 +1000,7 @@ pub(super) struct GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
     backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
     memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
     memory_effect_layout: EffectGraphMemoryEffectLayout,
+    exit_contract: EffectGraphPreparedExitContract,
     block_op_offset: u16,
     instruction_address: u32,
     execution_mode: ArmExecutionMode,
@@ -1025,6 +1026,7 @@ impl Default for GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
             backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly,
             memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind::None,
             memory_effect_layout: EffectGraphMemoryEffectLayout::none(),
+            exit_contract: EffectGraphPreparedExitContract::none(),
             block_op_offset: 0,
             instruction_address: 0,
             execution_mode: ArmExecutionMode::Arm,
@@ -1045,6 +1047,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
         backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
         memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
         memory_effect_layout: EffectGraphMemoryEffectLayout,
+        exit_contract: EffectGraphPreparedExitContract,
         block_op_offset: u16,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
@@ -1061,6 +1064,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
             backend_kind,
             memory_entry_kind,
             memory_effect_layout,
+            exit_contract,
             block_op_offset,
             instruction_address,
             execution_mode,
@@ -1084,6 +1088,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
             GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::None,
             EffectGraphMemoryEffectLayout::none(),
+            EffectGraphPreparedExitContract::none(),
             handle_offset,
             0,
             ArmExecutionMode::Arm,
@@ -1123,6 +1128,14 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
 
     pub(super) const fn memory_entry_kind(self) -> GbaMachineArm7tdmiPreparedMemoryEntryKind {
         self.memory_entry_kind
+    }
+
+    pub(super) const fn memory_effect_layout(self) -> EffectGraphMemoryEffectLayout {
+        self.memory_effect_layout
+    }
+
+    pub(super) const fn exit_contract(self) -> EffectGraphPreparedExitContract {
+        self.exit_contract
     }
 
     pub(super) const fn block_op_offset(self) -> u16 {
@@ -2470,6 +2483,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             backend_kind,
             memory_entry_kind,
             memory_effect_layout,
+            exit_contract,
             block_op_offset,
             instruction_address,
             execution_mode,

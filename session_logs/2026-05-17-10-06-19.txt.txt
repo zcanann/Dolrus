@@ -1,0 +1,22 @@
+Continued after b9d47f2e toward prepared instruction blocks from analyzed ARM code.
+
+Goal:
+- Keep moving facts out of payload rereads and into prepared span/run-contract metadata.
+- Preserve generational handles for payload storage while using ZII/default facts for no-op contracts.
+
+Changes:
+- Added selected exit contract to GbaMachineArm7tdmiPreparedExecutionBlockSpanMember.
+- Exposed span member memory layout and exit contract through GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract.
+- Block-memory prepared backend execution now uses the run contract's layout and exit contract instead of rereading those fields from the memory payload handle.
+- Kept payload handle reads for actual backend payload data and source-mismatch validation.
+
+Verification:
+- cargo fmt --all
+- cargo check -p emulation-gba-machine
+- cargo test -p emulation-gba-machine prepared -- --nocapture
+- cargo test --workspace
+- git diff --check
+
+Notes:
+- git diff --check only reported the usual LF-to-CRLF warnings for touched Rust files.
+- Next: inspect prepared backend payload data reads and dense/bulk span fusion for additional facts worth carrying into run contracts without inflating hot-path span members unnecessarily.

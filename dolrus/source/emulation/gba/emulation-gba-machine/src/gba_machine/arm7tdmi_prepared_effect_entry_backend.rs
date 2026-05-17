@@ -82,6 +82,8 @@ impl GbaMachine {
         let entry_contract = run_contract.entry_contract();
         let instruction_address = entry_contract.instruction_address();
         let memory_entry_kind = run_contract.memory_entry_kind();
+        let memory_effect_layout = run_contract.memory_effect_layout();
+        let exit_contract = run_contract.exit_contract();
         if memory_entry_kind == GbaMachineArm7tdmiPreparedMemoryEntryKind::None {
             self.record_prepared_static_entry_runtime_reject_until_suppressed_for_entry_contract(entry_contract);
             self.arm7tdmi_performance_counters
@@ -98,6 +100,8 @@ impl GbaMachine {
         let prepared_run_step = self.execute_prepared_static_block_memory_effect_block_entry_contract_run(
             entry_contract,
             memory_entry_kind,
+            memory_effect_layout,
+            exit_contract,
             prepared_memory_payload,
             prepared_direct_memory_payload,
         )?;
@@ -147,6 +151,8 @@ impl GbaMachine {
         &mut self,
         run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
         memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
+        memory_effect_layout: emulation_common_effect_graph_representations::EffectGraphMemoryEffectLayout,
+        exit_contract: emulation_common_effect_graph_representations::EffectGraphPreparedExitContract,
         prepared_memory_payload: GbaMachineArm7tdmiPreparedMemoryEffectPayload,
         prepared_direct_memory_payload: GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
@@ -185,8 +191,6 @@ impl GbaMachine {
                     );
                 return Ok(None);
             }
-            let memory_effect_layout = prepared_memory_payload.memory_effect_layout();
-            let exit_contract = prepared_memory_payload.exit_contract();
             match memory_entry_kind {
                 GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory => {
                     if let Some(prepared_run_step) =
@@ -263,9 +267,7 @@ impl GbaMachine {
             }
         }
 
-        if memory_entry_kind == GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory
-            && prepared_memory_layout_is_copy_payload(prepared_memory_payload.memory_effect_layout())
-        {
+        if memory_entry_kind == GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory && prepared_memory_layout_is_copy_payload(memory_effect_layout) {
             self.record_prepared_static_entry_runtime_reject_for_entry_contract(run_contract);
         } else {
             self.record_prepared_static_entry_runtime_reject_until_suppressed_for_entry_contract(run_contract);
