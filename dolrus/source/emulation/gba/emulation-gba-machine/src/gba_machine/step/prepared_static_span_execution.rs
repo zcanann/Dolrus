@@ -365,11 +365,11 @@ pub(super) fn execute_prepared_static_execution_block_span_run(
     execute_prepared_static_execution_block_span_run_with_entry_guard(machine, span_run_contract, true)
 }
 
-pub(super) fn execute_prepared_static_execution_block_span_run_after_current_source_guard(
+pub(super) fn execute_prepared_static_execution_block_span_run_with_entry_source_guard(
     machine: &mut GbaMachine,
     span_run_contract: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
 ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
-    execute_prepared_static_execution_block_span_run_with_entry_guard(machine, span_run_contract, false)
+    execute_prepared_static_execution_block_span_run_with_entry_guard(machine, span_run_contract, true)
 }
 
 fn execute_prepared_static_execution_block_span_run_with_entry_guard(

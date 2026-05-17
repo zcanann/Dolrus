@@ -1,0 +1,26 @@
+Continued after ab517cf4 toward prepared instruction blocks from analyzed ARM code.
+
+Goal:
+- Chase a live owner-ROM failure where composed direct-memory prepared execution reported PC drift:
+  `prepared composed direct-memory exited at 087FF208 instead of static exit 087FF206`.
+- Keep prepared spans on the intended shape: entry lookup, cheap guard/lease, then handle-carried span execution.
+
+Changes:
+- Renamed the foreground prepared span runner helper from the stale "after current source guard" name to `execute_prepared_static_execution_block_span_run_with_entry_source_guard`.
+- Made the foreground prepared span path validate the live entry source before executing the first span member.
+- Kept trusted fallthrough within the span unchanged, so span members still avoid per-member PC revalidation after the entry guard.
+- Added a regression test proving a stale prepared entry source is rejected without advancing the register PC.
+
+Verification:
+- cargo fmt --all --check
+- cargo check -p emulation-gba-machine
+- cargo test -p emulation-gba-machine prepared_static_span_run_with_entry_source_guard_rejects_stale_entry_source -- --nocapture
+- cargo test -p emulation-gba-machine prepared -- --nocapture
+- cargo test --workspace
+- git diff --check
+
+Notes:
+- `git diff --check` only reported the usual LF-to-CRLF warnings for touched Rust files.
+- A pre-existing untracked runtime failure log remains at `session_logs/runtime_failures/gba-session-failure-1779039015180.txt`.
+- Local diagnostic/audit files generated while investigating the owner ROM were removed before committing.
+- Next: continue shrinking stale prepared lookup paths and inspect direct-memory/block-memory payload selection so execution blocks carry only the selected payload handles that match their selected contracts.

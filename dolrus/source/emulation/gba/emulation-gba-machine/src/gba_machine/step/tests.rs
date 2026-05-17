@@ -142,6 +142,42 @@ fn execute_prepared_static_span_run_for_current_execution(
 }
 
 #[test]
+fn prepared_static_span_run_with_entry_source_guard_rejects_stale_entry_source() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0x1C00u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0x1C00u16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    machine.import_static_arm7tdmi_prepared_register_entries(&[GbaMachineArm7tdmiPreparedRegisterEntryImport::new(
+        ENTRY_ADDRESS,
+        ArmExecutionMode::Thumb,
+        1,
+    )]);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS + 2);
+    let stale_prepared_static_source = prepared_static_block_entry_source_for_execution_address(&machine, ENTRY_ADDRESS, ArmExecutionMode::Thumb);
+    let span_run_contract = super::prepared_static_execution_block_span_run_contract_for_source(
+        &machine,
+        stale_prepared_static_source,
+        GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(16),
+    )
+    .expect("expected stale prepared span run contract");
+
+    let prepared_run_step = super::execute_prepared_static_execution_block_span_run_with_entry_source_guard(&mut machine, span_run_contract)
+        .expect("stale prepared entry source should be rejected without error");
+
+    assert!(prepared_run_step.is_none());
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        ENTRY_ADDRESS + 6
+    );
+}
+
+#[test]
 fn prepared_effect_block_source_is_selected_by_current_pc() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);

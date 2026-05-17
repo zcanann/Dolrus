@@ -1,0 +1,5 @@
+Live GBA session failure
+ROM: C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba
+
+Error:
+Live linked GBA session stepping failed: gba machine prepared composed direct-memory exited at 087FF208 instead of static exit 087FF206
