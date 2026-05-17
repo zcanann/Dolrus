@@ -1,0 +1,23 @@
+Continued after 4c2857c8 toward prepared instruction blocks from analyzed ARM code.
+
+Goal:
+- Remove remaining payload handle rereads from static prepared span candidate construction.
+- Keep execution block metadata ZII-friendly: zero/default block facts produce no-op behavior, while published handles remain generational arena handles.
+
+Changes:
+- Added prepared static memory layout and exit contract facts to GbaMachineArm7tdmiExecutionBlock.
+- Register prepared payload publication now attaches the exit contract beside the payload handle and op count.
+- Block-memory prepared payload publication now attaches selected memory layout and selected exit contract beside the selected memory entry and payload handles.
+- Staged block-memory imports now carry selected metadata, not only incoming metadata, so same-slot selection keeps the chosen entry's layout/exit contract honest.
+- Span candidate construction now gets op count, memory layout, and exit contract from the execution block instead of rereading register or memory payloads by handle.
+
+Verification:
+- cargo fmt --all
+- cargo check -p emulation-gba-machine
+- cargo test -p emulation-gba-machine prepared -- --nocapture
+- cargo test --workspace
+- git diff --check
+
+Notes:
+- git diff --check only reported the usual LF-to-CRLF warnings for touched Rust files.
+- Next: inspect remaining prepared span and backend dispatch reads for facts that can be carried in execution block/span member metadata, especially backend selection and direct-memory payload shape facts that are still recovered late.

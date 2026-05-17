@@ -147,6 +147,8 @@ pub(super) struct GbaMachineArm7tdmiStagedPreparedBlockMemoryPayloadImport {
     payload_import: GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport,
     execution_block_handle: ArenaHandle,
     selected_memory_entry: GbaMachineArm7tdmiPreparedMemoryEntry,
+    selected_memory_effect_layout: EffectGraphMemoryEffectLayout,
+    selected_exit_contract: EffectGraphPreparedExitContract,
     direct_memory_payload_handle: ArenaHandle,
     memory_payload_handle: ArenaHandle,
     bulk_memory_plan_handle: ArenaHandle,
@@ -219,6 +221,14 @@ impl GbaMachineArm7tdmiStagedPreparedBlockMemoryPayloadImport {
 
     pub(super) const fn selected_memory_entry(self) -> GbaMachineArm7tdmiPreparedMemoryEntry {
         self.selected_memory_entry
+    }
+
+    pub(super) const fn selected_memory_effect_layout(self) -> EffectGraphMemoryEffectLayout {
+        self.selected_memory_effect_layout
+    }
+
+    pub(super) const fn selected_exit_contract(self) -> EffectGraphPreparedExitContract {
+        self.selected_exit_contract
     }
 
     pub(super) const fn direct_memory_payload_handle(self) -> ArenaHandle {
@@ -831,6 +841,8 @@ pub(super) struct GbaMachineArm7tdmiExecutionBlock {
     direct_memory_plan_op_count: u16,
     register_tape_op_count: u16,
     prepared_register_op_count: u16,
+    prepared_memory_effect_layout: EffectGraphMemoryEffectLayout,
+    prepared_exit_contract: EffectGraphPreparedExitContract,
     prepared_memory_entry: GbaMachineArm7tdmiPreparedMemoryEntry,
     prepared_register_payload_handle: ArenaHandle,
     prepared_direct_memory_payload_handle: ArenaHandle,
@@ -845,6 +857,8 @@ impl GbaMachineArm7tdmiExecutionBlock {
                 direct_memory_plan_op_count: run.op_count(),
                 register_tape_op_count: 0,
                 prepared_register_op_count: 0,
+                prepared_memory_effect_layout: EffectGraphMemoryEffectLayout::none(),
+                prepared_exit_contract: EffectGraphPreparedExitContract::none(),
                 prepared_memory_entry: GbaMachineArm7tdmiPreparedMemoryEntry { packed: 0 },
                 prepared_register_payload_handle: ArenaHandle::dummy(),
                 prepared_direct_memory_payload_handle: ArenaHandle::dummy(),
@@ -855,6 +869,8 @@ impl GbaMachineArm7tdmiExecutionBlock {
                 direct_memory_plan_op_count: 0,
                 register_tape_op_count: run.op_count(),
                 prepared_register_op_count: 0,
+                prepared_memory_effect_layout: EffectGraphMemoryEffectLayout::none(),
+                prepared_exit_contract: EffectGraphPreparedExitContract::none(),
                 prepared_memory_entry: GbaMachineArm7tdmiPreparedMemoryEntry { packed: 0 },
                 prepared_register_payload_handle: ArenaHandle::dummy(),
                 prepared_direct_memory_payload_handle: ArenaHandle::dummy(),
@@ -900,6 +916,18 @@ impl GbaMachineArm7tdmiExecutionBlock {
         }
     }
 
+    pub(super) const fn prepared_static_entry_memory_effect_layout(self) -> EffectGraphMemoryEffectLayout {
+        if self.prepared_memory_entry.op_count() != 0 {
+            self.prepared_memory_effect_layout
+        } else {
+            EffectGraphMemoryEffectLayout::none()
+        }
+    }
+
+    pub(super) const fn prepared_static_entry_exit_contract(self) -> EffectGraphPreparedExitContract {
+        self.prepared_exit_contract
+    }
+
     const fn has_prepared_memory_entry(self) -> bool {
         self.prepared_memory_entry.op_count() != 0
     }
@@ -921,17 +949,23 @@ impl GbaMachineArm7tdmiExecutionBlock {
     fn record_prepared_memory_entry(
         &mut self,
         prepared_memory_entry: GbaMachineArm7tdmiPreparedMemoryEntry,
+        memory_effect_layout: EffectGraphMemoryEffectLayout,
+        exit_contract: EffectGraphPreparedExitContract,
     ) {
         self.prepared_memory_entry = prepared_memory_entry;
+        self.prepared_memory_effect_layout = memory_effect_layout;
+        self.prepared_exit_contract = exit_contract;
     }
 
     fn record_prepared_register_payload_handle(
         &mut self,
         payload_handle: ArenaHandle,
         op_count: u16,
+        exit_contract: EffectGraphPreparedExitContract,
     ) {
         self.prepared_register_payload_handle = payload_handle;
         self.prepared_register_op_count = op_count;
+        self.prepared_exit_contract = exit_contract;
     }
 
     fn record_prepared_direct_memory_payload_handle(
@@ -2036,15 +2070,16 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
                 .copied()
                 .unwrap_or_else(ArenaHandle::dummy);
             let entry_import = payload_import.entry_import();
-            let (memory_payload_handle, selected_memory_entry) = self.stage_static_prepared_memory_payload_import_payload_handle(
-                entry_import.instruction_address(),
-                entry_import.execution_mode(),
-                entry_import.kind(),
-                entry_import.op_count(),
-                entry_import.memory_effect_layout(),
-                entry_import.exit_contract(),
-                payload_import.page_slot(),
-            );
+            let (memory_payload_handle, selected_memory_entry, selected_memory_effect_layout, selected_exit_contract) = self
+                .stage_static_prepared_memory_payload_import_payload_handle(
+                    entry_import.instruction_address(),
+                    entry_import.execution_mode(),
+                    entry_import.kind(),
+                    entry_import.op_count(),
+                    entry_import.memory_effect_layout(),
+                    entry_import.exit_contract(),
+                    payload_import.page_slot(),
+                );
             block_memory_payload_imports.push(GbaMachineArm7tdmiStagedPreparedBlockMemoryPayloadImport {
                 payload_import,
                 execution_block_handle: self.stage_static_prepared_payload_import_execution_block_handle(
@@ -2053,6 +2088,8 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
                     payload_import.page_slot(),
                 ),
                 selected_memory_entry,
+                selected_memory_effect_layout,
+                selected_exit_contract,
                 direct_memory_payload_handle: self.stage_static_prepared_direct_memory_payload_import_payload_handle(
                     entry_import.execution_mode(),
                     payload_import.page_slot(),
@@ -2118,9 +2155,19 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         memory_effect_layout: EffectGraphMemoryEffectLayout,
         exit_contract: EffectGraphPreparedExitContract,
         page_slot: Option<GbaMachineArm7tdmiPreparedEntryPageSlot>,
-    ) -> (ArenaHandle, GbaMachineArm7tdmiPreparedMemoryEntry) {
+    ) -> (
+        ArenaHandle,
+        GbaMachineArm7tdmiPreparedMemoryEntry,
+        EffectGraphMemoryEffectLayout,
+        EffectGraphPreparedExitContract,
+    ) {
         let Some((page_index, slot_index)) = page_slot else {
-            return (ArenaHandle::dummy(), GbaMachineArm7tdmiPreparedMemoryEntry::default());
+            return (
+                ArenaHandle::dummy(),
+                GbaMachineArm7tdmiPreparedMemoryEntry::default(),
+                EffectGraphMemoryEffectLayout::none(),
+                EffectGraphPreparedExitContract::none(),
+            );
         };
         let incoming_entry = GbaMachineArm7tdmiPreparedMemoryEntry::new(kind, op_count);
         let selected_entry = self.select_static_prepared_memory_entry_for_page_slot(
@@ -2133,11 +2180,17 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         );
         self.record_static_prepared_memory_entry_page_slot(execution_mode, page_index, slot_index, selected_entry);
         if selected_entry != incoming_entry {
-            return (ArenaHandle::dummy(), selected_entry);
+            let selected_payload = self.prepared_memory_effect_payload_for_page_slot(instruction_address, execution_mode, page_index, slot_index);
+            return (
+                ArenaHandle::dummy(),
+                selected_entry,
+                selected_payload.memory_effect_layout(),
+                selected_payload.exit_contract(),
+            );
         }
         let payload = GbaMachineArm7tdmiPreparedMemoryEffectPayload::new(kind, op_count, memory_effect_layout, exit_contract);
         let payload_handle = self.record_static_prepared_memory_effect_payload_page_slot(execution_mode, page_index, slot_index, payload, ArenaHandle::dummy());
-        (payload_handle, selected_entry)
+        (payload_handle, selected_entry, memory_effect_layout, exit_contract)
     }
 
     fn reserve_static_prepared_register_page_vector_capacity(
@@ -2456,13 +2509,9 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
     fn prepared_static_entry_memory_effect_layout_for_execution_block(
         &self,
         execution_block: GbaMachineArm7tdmiExecutionBlock,
-        memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
+        _memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
     ) -> EffectGraphMemoryEffectLayout {
-        if memory_entry_kind.is_noop() {
-            return EffectGraphMemoryEffectLayout::none();
-        }
-        self.prepared_memory_effect_payload_for_handle(execution_block.prepared_memory_payload_handle())
-            .memory_effect_layout()
+        execution_block.prepared_static_entry_memory_effect_layout()
     }
 
     const fn prepared_static_entry_descriptor_instruction_count_for_exit_contract(
@@ -2483,13 +2532,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         &self,
         execution_block: GbaMachineArm7tdmiExecutionBlock,
     ) -> EffectGraphPreparedExitContract {
-        if execution_block.has_prepared_memory_entry() {
-            self.prepared_memory_effect_payload_for_handle(execution_block.prepared_memory_payload_handle())
-                .exit_contract()
-        } else {
-            self.prepared_register_effect_payload_for_handle(execution_block.prepared_register_payload_handle())
-                .exit_contract()
-        }
+        execution_block.prepared_static_entry_exit_contract()
     }
 
     fn prepared_static_entry_static_exit_program_counter_for_exit_contract(
@@ -2616,10 +2659,11 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             return;
         }
         let op_count = payload.op_count();
+        let exit_contract = payload.exit_contract();
         if let Some((page_index, slot_index)) = prepared_register_entry_page_slot(instruction_address, execution_mode) {
             let payload_handle =
                 self.record_static_prepared_register_effect_payload_page_slot(execution_mode, page_index, slot_index, payload, ArenaHandle::dummy());
-            self.record_static_prepared_register_payload_execution_block_handle(instruction_address, execution_mode, payload_handle, op_count);
+            self.record_static_prepared_register_payload_execution_block_handle(instruction_address, execution_mode, payload_handle, op_count, exit_contract);
             return;
         }
 
@@ -2647,7 +2691,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
                 payload_handle
             }
         };
-        self.record_static_prepared_register_payload_execution_block_handle(instruction_address, execution_mode, payload_handle, op_count);
+        self.record_static_prepared_register_payload_execution_block_handle(instruction_address, execution_mode, payload_handle, op_count, exit_contract);
     }
 
     pub(super) fn attach_static_prepared_register_payload_entry(
@@ -2655,6 +2699,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         run: GbaMachineArm7tdmiExecutableEffectBlockRun,
         execution_block_handle: ArenaHandle,
         payload_handle: ArenaHandle,
+        exit_contract: EffectGraphPreparedExitContract,
     ) {
         if !self
             .execution_block_arena
@@ -2665,7 +2710,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         let execution_block = self.execution_block_arena.get_mut(execution_block_handle);
         execution_block.record_run(run);
         if !payload_handle.is_dummy() {
-            execution_block.record_prepared_register_payload_handle(payload_handle, run.op_count());
+            execution_block.record_prepared_register_payload_handle(payload_handle, run.op_count(), exit_contract);
         }
     }
 
@@ -2767,6 +2812,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         execution_mode: ArmExecutionMode,
         payload_handle: ArenaHandle,
         op_count: u16,
+        exit_contract: EffectGraphPreparedExitContract,
     ) {
         if payload_handle.is_dummy() {
             return;
@@ -2776,7 +2822,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         };
         self.execution_block_arena
             .get_mut(execution_block_handle)
-            .record_prepared_register_payload_handle(payload_handle, op_count);
+            .record_prepared_register_payload_handle(payload_handle, op_count, exit_contract);
     }
 
     #[cfg(test)]
@@ -3223,8 +3269,8 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         );
 
         self.record_static_prepared_memory_entry_page_slot(execution_mode, page_index, slot_index, selected_entry);
-        self.record_static_prepared_memory_execution_block_entry(instruction_address, execution_mode, selected_entry);
         if selected_entry == incoming_entry {
+            self.record_static_prepared_memory_execution_block_entry(instruction_address, execution_mode, selected_entry, memory_effect_layout, exit_contract);
             self.record_static_prepared_memory_effect_payload(
                 instruction_address,
                 execution_mode,
@@ -3237,6 +3283,8 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         &mut self,
         execution_block_handle: ArenaHandle,
         selected_memory_entry: GbaMachineArm7tdmiPreparedMemoryEntry,
+        memory_effect_layout: EffectGraphMemoryEffectLayout,
+        exit_contract: EffectGraphPreparedExitContract,
         direct_memory_payload_handle: ArenaHandle,
         memory_payload_handle: ArenaHandle,
         bulk_memory_plan_handle: ArenaHandle,
@@ -3250,7 +3298,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
 
         let execution_block = self.execution_block_arena.get_mut(execution_block_handle);
         if selected_memory_entry.op_count() != 0 {
-            execution_block.record_prepared_memory_entry(selected_memory_entry);
+            execution_block.record_prepared_memory_entry(selected_memory_entry, memory_effect_layout, exit_contract);
         }
         if !memory_payload_handle.is_dummy() {
             execution_block.record_prepared_memory_payload_handle(memory_payload_handle);
@@ -3574,6 +3622,8 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
         prepared_memory_entry: GbaMachineArm7tdmiPreparedMemoryEntry,
+        memory_effect_layout: EffectGraphMemoryEffectLayout,
+        exit_contract: EffectGraphPreparedExitContract,
     ) {
         if prepared_memory_entry.op_count() == 0 {
             return;
@@ -3583,7 +3633,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         };
         self.execution_block_arena
             .get_mut(execution_block_handle)
-            .record_prepared_memory_entry(prepared_memory_entry);
+            .record_prepared_memory_entry(prepared_memory_entry, memory_effect_layout, exit_contract);
     }
 
     fn static_run_page_execution_block_handle_for_recording(
@@ -4810,10 +4860,13 @@ mod tests {
             GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(1).unwrap(),
             register_execution_block_handle,
             register_payload_handle,
+            register_payload_import.entry_import().exit_contract(),
         );
         table.attach_static_prepared_block_memory_payload_entry(
             block_memory_execution_block_handle,
             block_memory_staged_payload_import.selected_memory_entry(),
+            block_memory_staged_payload_import.selected_memory_effect_layout(),
+            block_memory_staged_payload_import.selected_exit_contract(),
             direct_memory_payload_handle,
             memory_payload_handle,
             bulk_memory_plan_handle,

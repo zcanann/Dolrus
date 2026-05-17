@@ -3169,7 +3169,12 @@ impl GbaMachine {
             if payload_import.page_slot().is_some() {
                 self.arm7tdmi_block_store
                     .executable_effect_blocks
-                    .attach_static_prepared_register_payload_entry(run, staged_payload_import.execution_block_handle(), staged_payload_import.payload_handle());
+                    .attach_static_prepared_register_payload_entry(
+                        run,
+                        staged_payload_import.execution_block_handle(),
+                        staged_payload_import.payload_handle(),
+                        entry_import.exit_contract(),
+                    );
             } else {
                 self.arm7tdmi_block_store
                     .executable_effect_blocks
@@ -3195,6 +3200,8 @@ impl GbaMachine {
                 .attach_static_prepared_block_memory_payload_entry(
                     staged_payload_import.execution_block_handle(),
                     staged_payload_import.selected_memory_entry(),
+                    staged_payload_import.selected_memory_effect_layout(),
+                    staged_payload_import.selected_exit_contract(),
                     staged_payload_import.direct_memory_payload_handle(),
                     staged_payload_import.memory_payload_handle(),
                     staged_payload_import.bulk_memory_plan_handle(),
