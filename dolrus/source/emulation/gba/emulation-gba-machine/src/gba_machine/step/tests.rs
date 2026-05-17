@@ -37,7 +37,7 @@ use super::super::{
     arm7tdmi_decode_cache::DecodedHandlerKind,
     arm7tdmi_effect_block::{
         GbaMachineArm7tdmiExecutableEffectBlockRun, GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport, GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload,
-        GbaMachineArm7tdmiPreparedRegisterEffectOp, GbaMachineArm7tdmiPreparedRegisterEffectPayload,
+        GbaMachineArm7tdmiPreparedPayloadImports, GbaMachineArm7tdmiPreparedRegisterEffectOp, GbaMachineArm7tdmiPreparedRegisterEffectPayload,
     },
     arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState,
     arm7tdmi_prepared_runtime_window_lease::{GbaMachineArm7tdmiPreparedRuntimeWindowLease, GbaMachineArm7tdmiPreparedRuntimeWindowLeaseStopKind},
@@ -482,9 +482,9 @@ fn prepared_direct_memory_min_cycle_budget_uses_register_prefix_first_op_floor()
             immediate_offset: 4,
         }),
     ]);
-    machine.import_static_arm7tdmi_prepared_payload_entries(
-        &[],
-        &[GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport::new(
+    let payload_imports = GbaMachineArm7tdmiPreparedPayloadImports::new(
+        Vec::new(),
+        vec![GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport::new(
             GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout(
                 ENTRY_ADDRESS,
                 ArmExecutionMode::Thumb,
@@ -495,6 +495,7 @@ fn prepared_direct_memory_min_cycle_budget_uses_register_prefix_first_op_floor()
             GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::new_with_opcode_direct_requirement(2, 1 << 1, register_payload, false),
         )],
     );
+    machine.import_static_arm7tdmi_prepared_payload_entries(&payload_imports);
     initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
     let prepared_static_source = prepared_static_block_entry_source_for_current_execution_without_recording_lookup(&mut machine);
 

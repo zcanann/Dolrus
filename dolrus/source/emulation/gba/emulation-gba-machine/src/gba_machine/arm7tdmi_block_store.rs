@@ -39,8 +39,9 @@ use super::arm7tdmi_effect_block::{
     GbaMachineArm7tdmiActiveTailExecutableEffectBlockRuns, GbaMachineArm7tdmiExecutableEffectBlockRun, GbaMachineArm7tdmiExecutableEffectBlockTable,
     GbaMachineArm7tdmiExecutionBlock, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport,
     GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload, GbaMachineArm7tdmiPreparedExecutionBlockSpan, GbaMachineArm7tdmiPreparedMemoryEffectPayload,
-    GbaMachineArm7tdmiPreparedMemoryEntry, GbaMachineArm7tdmiPreparedMemoryEntryKind, GbaMachineArm7tdmiPreparedRegisterEffectOp,
-    GbaMachineArm7tdmiPreparedRegisterEffectPayload, GbaMachineArm7tdmiPreparedRegisterEntryImport, GbaMachineArm7tdmiPreparedRegisterPayloadImport,
+    GbaMachineArm7tdmiPreparedMemoryEntry, GbaMachineArm7tdmiPreparedMemoryEntryKind, GbaMachineArm7tdmiPreparedPayloadImports,
+    GbaMachineArm7tdmiPreparedRegisterEffectOp, GbaMachineArm7tdmiPreparedRegisterEffectPayload, GbaMachineArm7tdmiPreparedRegisterEntryImport,
+    GbaMachineArm7tdmiPreparedRegisterPayloadImport,
 };
 use super::arm7tdmi_prepared_static_entry_contract::{GbaMachineArm7tdmiPreparedStaticBlockEntrySource, GbaMachineArm7tdmiPreparedStaticEntryContract};
 use super::arm7tdmi_preproved_run::mark_preproved_memory_tail_direct_safe_run_op_counts;
@@ -3101,26 +3102,36 @@ impl GbaMachine {
         }
     }
 
-    pub fn static_arm7tdmi_prepared_register_payload_imports(
+    pub fn static_arm7tdmi_prepared_payload_imports(
         &self,
-        entry_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
-    ) -> Vec<GbaMachineArm7tdmiPreparedRegisterPayloadImport> {
-        let mut payload_imports = Vec::with_capacity(entry_imports.len());
-        for entry_import in entry_imports.iter().copied() {
+        register_entry_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
+        block_memory_entry_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
+    ) -> GbaMachineArm7tdmiPreparedPayloadImports {
+        let mut register_payload_imports = Vec::with_capacity(register_entry_imports.len());
+        for entry_import in register_entry_imports.iter().copied() {
             let register_effect_payload = self.static_prepared_register_effect_payload(entry_import);
             if register_effect_payload.op_count() == 0 {
                 continue;
             }
-            payload_imports.push(GbaMachineArm7tdmiPreparedRegisterPayloadImport::new(entry_import, register_effect_payload));
+            register_payload_imports.push(GbaMachineArm7tdmiPreparedRegisterPayloadImport::new(entry_import, register_effect_payload));
         }
-        payload_imports
+
+        let mut block_memory_payload_imports = Vec::with_capacity(block_memory_entry_imports.len());
+        for entry_import in block_memory_entry_imports.iter().copied() {
+            if let Some(payload_import) = self.static_arm7tdmi_prepared_block_memory_payload_import(entry_import) {
+                block_memory_payload_imports.push(payload_import);
+            }
+        }
+
+        GbaMachineArm7tdmiPreparedPayloadImports::new(register_payload_imports, block_memory_payload_imports)
     }
 
     pub fn import_static_arm7tdmi_prepared_payload_entries(
         &mut self,
-        register_payload_imports: &[GbaMachineArm7tdmiPreparedRegisterPayloadImport],
-        block_memory_payload_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport],
+        payload_imports: &GbaMachineArm7tdmiPreparedPayloadImports,
     ) {
+        let register_payload_imports = payload_imports.register_payload_imports();
+        let block_memory_payload_imports = payload_imports.block_memory_payload_imports();
         self.arm7tdmi_block_store
             .executable_effect_blocks
             .reserve_static_run_capacity(
@@ -3559,19 +3570,6 @@ impl GbaMachine {
         for entry_import in entry_imports.iter().copied() {
             self.import_static_arm7tdmi_prepared_block_memory_entry(entry_import);
         }
-    }
-
-    pub fn static_arm7tdmi_prepared_block_memory_payload_imports(
-        &self,
-        entry_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
-    ) -> Vec<GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport> {
-        let mut payload_imports = Vec::with_capacity(entry_imports.len());
-        for entry_import in entry_imports.iter().copied() {
-            if let Some(payload_import) = self.static_arm7tdmi_prepared_block_memory_payload_import(entry_import) {
-                payload_imports.push(payload_import);
-            }
-        }
-        payload_imports
     }
 
     fn static_arm7tdmi_prepared_block_memory_payload_import(

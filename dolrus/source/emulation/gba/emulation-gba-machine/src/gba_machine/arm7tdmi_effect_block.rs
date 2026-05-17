@@ -107,15 +107,41 @@ impl Default for GbaMachineArm7tdmiPreparedBlockMemoryEntryImport {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct GbaMachineArm7tdmiPreparedRegisterPayloadImport {
+pub(super) struct GbaMachineArm7tdmiPreparedRegisterPayloadImport {
     entry_import: GbaMachineArm7tdmiPreparedRegisterEntryImport,
     payload: GbaMachineArm7tdmiPreparedRegisterEffectPayload,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport {
+pub(super) struct GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport {
     entry_import: GbaMachineArm7tdmiPreparedBlockMemoryEntryImport,
     direct_memory_payload: GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload,
+}
+
+#[derive(Debug, Default)]
+pub struct GbaMachineArm7tdmiPreparedPayloadImports {
+    register_payload_imports: Vec<GbaMachineArm7tdmiPreparedRegisterPayloadImport>,
+    block_memory_payload_imports: Vec<GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport>,
+}
+
+impl GbaMachineArm7tdmiPreparedPayloadImports {
+    pub(super) fn new(
+        register_payload_imports: Vec<GbaMachineArm7tdmiPreparedRegisterPayloadImport>,
+        block_memory_payload_imports: Vec<GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport>,
+    ) -> Self {
+        Self {
+            register_payload_imports,
+            block_memory_payload_imports,
+        }
+    }
+
+    pub(super) fn register_payload_imports(&self) -> &[GbaMachineArm7tdmiPreparedRegisterPayloadImport] {
+        &self.register_payload_imports
+    }
+
+    pub(super) fn block_memory_payload_imports(&self) -> &[GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport] {
+        &self.block_memory_payload_imports
+    }
 }
 
 impl GbaMachineArm7tdmiPreparedRegisterPayloadImport {

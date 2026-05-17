@@ -1,0 +1,31 @@
+Session log: 2026-05-16 21:59:54
+
+Goal
+- Continue clearing prepared execution import/publication debt.
+- Collapse prepared payload publication toward a single batch-shaped artifact that can evolve into page-oriented hot-path storage.
+
+Context read
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-16-21-37-01.txt.txt
+- session_logs/2026-05-16-21-33-50.txt.txt
+- docs/architecture/plans/prepared-execution.md
+
+Changes
+- Added `GbaMachineArm7tdmiPreparedPayloadImports` as the opaque batch passed between static prepared entry analysis and machine import.
+- Stopped exporting individual register and block-memory payload import element types through the machine crate surface.
+- Replaced separate register-payload and block-memory-payload import construction APIs with `static_arm7tdmi_prepared_payload_imports`.
+- Updated linked-session prepared publication to build one payload batch from the source machine and import that batch into every machine.
+- Updated prepared execution tests to use the combined payload batch shape.
+
+Verification
+- `cargo fmt --all`
+- `cargo test -p emulation-session-orchestrator`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_min_cycle_budget_uses_register_prefix_first_op_floor -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared -- --nocapture`
+- `cargo test -p runtime-gba-session effect_graph -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Follow-up
+- The remaining prepared-publication debt is inside the combined batch implementation: it still materializes temporary vectors before import. The useful next step is making that batch own page-oriented/pre-reserved payload storage so multi-machine import can avoid repeated growth and remain aligned with ZII arena conventions.
