@@ -965,6 +965,12 @@ pub(super) struct GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
     static_exit_program_counter: u32,
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+struct GbaMachineArm7tdmiPreparedExecutionBlockSpanCandidate {
+    member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
+    exit_contract: EffectGraphPreparedExitContract,
+}
+
 impl Default for GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
     fn default() -> Self {
         Self {
@@ -2303,12 +2309,13 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         if !self.execution_block_arena.is_valid_handle(first_handle) {
             return GbaMachineArm7tdmiPreparedExecutionBlockSpan::default();
         }
-        let first_member = self.prepared_static_entry_span_member_for_handle(first_handle, instruction_address, execution_mode, 0);
+        let first_candidate = self.prepared_static_entry_span_candidate_for_handle(first_handle, instruction_address, execution_mode, 0);
+        let first_member = first_candidate.member;
         let first_op_count = first_member.op_count();
         if first_op_count == 0 {
             return GbaMachineArm7tdmiPreparedExecutionBlockSpan::default();
         }
-        if !self.prepared_static_entry_has_fallthrough_exit(first_handle, instruction_address, execution_mode, first_op_count) {
+        if !Self::prepared_static_entry_exit_contract_is_fallthrough(instruction_address, execution_mode, first_op_count, first_candidate.exit_contract) {
             return GbaMachineArm7tdmiPreparedExecutionBlockSpan::from_first_member(first_member);
         }
 
@@ -2335,13 +2342,20 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
                 break;
             }
             let next_instruction_address = instruction_address.wrapping_add(u32::from(span_op_count) * u32::from(execution_mode.instruction_width_bytes()));
-            let next_member = self.prepared_static_entry_span_member_for_handle(next_handle, next_instruction_address, execution_mode, span_op_count);
+            let next_candidate = self.prepared_static_entry_span_candidate_for_handle(next_handle, next_instruction_address, execution_mode, span_op_count);
+            let next_member = next_candidate.member;
             let next_op_count = next_member.op_count();
             if next_op_count == 0 {
                 break;
             }
-            if !self.prepared_static_entry_has_fallthrough_exit(next_handle, next_instruction_address, execution_mode, next_op_count) {
-                if self.prepared_static_entry_has_dynamic_terminal_exit(next_handle, next_instruction_address, execution_mode, next_op_count) {
+            if !Self::prepared_static_entry_exit_contract_is_fallthrough(next_instruction_address, execution_mode, next_op_count, next_candidate.exit_contract)
+            {
+                if Self::prepared_static_entry_exit_contract_is_dynamic_terminal(
+                    next_instruction_address,
+                    execution_mode,
+                    next_op_count,
+                    next_candidate.exit_contract,
+                ) {
                     span.push_member(next_member);
                 }
                 break;
@@ -2359,22 +2373,23 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         span
     }
 
-    fn prepared_static_entry_span_member_for_handle(
+    fn prepared_static_entry_span_candidate_for_handle(
         &self,
         execution_block_handle: ArenaHandle,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
         block_op_offset: u16,
-    ) -> GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
+    ) -> GbaMachineArm7tdmiPreparedExecutionBlockSpanCandidate {
         let execution_block = self.execution_block(execution_block_handle);
         let op_count = self.prepared_static_entry_op_count_for_execution_block(execution_block);
         let backend_kind = self.prepared_static_entry_backend_kind_for_execution_block(execution_block);
         let memory_entry_kind = execution_block.prepared_memory_entry().kind();
         let memory_effect_layout = self.prepared_static_entry_memory_effect_layout_for_execution_block(execution_block, memory_entry_kind);
-        let descriptor_instruction_count = self.prepared_static_entry_descriptor_instruction_count_for_execution_block(execution_block, op_count);
+        let exit_contract = self.prepared_static_entry_exit_contract_for_execution_block(execution_block);
+        let descriptor_instruction_count = Self::prepared_static_entry_descriptor_instruction_count_for_exit_contract(exit_contract, op_count);
         let static_exit_program_counter =
-            self.prepared_static_entry_static_exit_program_counter_for_execution_block(execution_block, instruction_address, execution_mode, op_count);
-        GbaMachineArm7tdmiPreparedExecutionBlockSpanMember::new(
+            Self::prepared_static_entry_static_exit_program_counter_for_exit_contract(exit_contract, instruction_address, execution_mode, op_count);
+        let member = GbaMachineArm7tdmiPreparedExecutionBlockSpanMember::new(
             execution_block_handle,
             execution_block.prepared_register_payload_handle(),
             execution_block.prepared_direct_memory_payload_handle(),
@@ -2389,9 +2404,11 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             op_count,
             descriptor_instruction_count,
             static_exit_program_counter,
-        )
+        );
+        GbaMachineArm7tdmiPreparedExecutionBlockSpanCandidate { member, exit_contract }
     }
 
+    #[cfg(test)]
     fn prepared_static_entry_op_count_for_handle(
         &self,
         execution_block_handle: ArenaHandle,
@@ -2435,15 +2452,13 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             .memory_effect_layout()
     }
 
-    fn prepared_static_entry_descriptor_instruction_count_for_execution_block(
-        &self,
-        execution_block: GbaMachineArm7tdmiExecutionBlock,
+    const fn prepared_static_entry_descriptor_instruction_count_for_exit_contract(
+        exit_contract: EffectGraphPreparedExitContract,
         op_count: u16,
     ) -> u16 {
         if op_count == 0 {
             return 0;
         }
-        let exit_contract = self.prepared_static_entry_exit_contract_for_execution_block(execution_block);
         if exit_contract.has_dynamic_exit() {
             op_count.saturating_add(1)
         } else {
@@ -2464,9 +2479,8 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         }
     }
 
-    fn prepared_static_entry_static_exit_program_counter_for_execution_block(
-        &self,
-        execution_block: GbaMachineArm7tdmiExecutionBlock,
+    fn prepared_static_entry_static_exit_program_counter_for_exit_contract(
+        exit_contract: EffectGraphPreparedExitContract,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
         op_count: u16,
@@ -2477,26 +2491,22 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             op_count,
         ))
         .unwrap_or_else(|_| instruction_address.wrapping_add(u32::from(op_count).saturating_mul(execution_mode.instruction_width_bytes())));
-        let exit_contract = self.prepared_static_entry_exit_contract_for_execution_block(execution_block);
         if !exit_contract.is_static_fallthrough() {
             return fallback;
         }
         u32::try_from(exit_contract.fallthrough_program_counter()).unwrap_or(fallback)
     }
 
-    fn prepared_static_entry_has_fallthrough_exit(
-        &self,
-        execution_block_handle: ArenaHandle,
+    fn prepared_static_entry_exit_contract_is_fallthrough(
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
         op_count: u16,
+        exit_contract: EffectGraphPreparedExitContract,
     ) -> bool {
-        let execution_block = self.execution_block(execution_block_handle);
-        if op_count == 0 || self.prepared_static_entry_op_count_for_handle(execution_block_handle) != op_count {
+        if op_count == 0 {
             return false;
         }
 
-        let exit_contract = self.prepared_static_entry_exit_contract_for_execution_block(execution_block);
         if exit_contract.is_noop() {
             return true;
         }
@@ -2505,19 +2515,16 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
                 == static_fallthrough_program_counter_for_prepared_entry(instruction_address, execution_mode, op_count)
     }
 
-    fn prepared_static_entry_has_dynamic_terminal_exit(
-        &self,
-        execution_block_handle: ArenaHandle,
+    fn prepared_static_entry_exit_contract_is_dynamic_terminal(
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
         op_count: u16,
+        exit_contract: EffectGraphPreparedExitContract,
     ) -> bool {
-        let execution_block = self.execution_block(execution_block_handle);
-        if op_count == 0 || self.prepared_static_entry_op_count_for_handle(execution_block_handle) != op_count {
+        if op_count == 0 {
             return false;
         }
 
-        let exit_contract = self.prepared_static_entry_exit_contract_for_execution_block(execution_block);
         if !exit_contract.has_dynamic_exit() {
             return false;
         }

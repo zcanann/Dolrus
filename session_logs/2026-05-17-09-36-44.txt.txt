@@ -1,0 +1,30 @@
+Continued the prepared-execution cleanup loop after 9a9293a4.
+
+Goal this pass:
+- Reduce repeated prepared span member lookup work while preserving the current span semantics.
+- Keep span construction moving toward already-carried handles/facts instead of repeatedly reopening payloads for the same member.
+
+Changes:
+- Added a private `GbaMachineArm7tdmiPreparedExecutionBlockSpanCandidate` that carries a span member plus the exit contract read while building that member.
+- Changed prepared static span construction to reuse the candidate exit contract when deciding whether a member falls through or is a terminal dynamic-exit member.
+- Changed descriptor instruction count and static exit PC helpers to consume the already-read exit contract.
+- Removed the production use of the old handle-based op-count recheck helper and marked it test-only.
+
+Why:
+- `prepared_static_entry_span_member_for_handle` was reading enough payload state to build a member, then the join decision fetched the execution block/payload again to ask about the same exit contract.
+- This keeps span construction closer to the prepared-execution target shape: handles and facts are carried forward through the span-building decision instead of re-probing by PC/handle.
+
+Verification:
+- cargo fmt --all
+- cargo fmt --all --check
+- cargo check -p emulation-gba-machine
+- cargo test -p emulation-gba-machine static_rom_prepared_execution_block_spans -- --nocapture
+- cargo test -p emulation-gba-machine prepared_static_span_run -- --nocapture
+- cargo test -p emulation-gba-machine prepared -- --nocapture
+- cargo test --workspace
+- git diff --check (only the existing LF-to-CRLF warning for the touched Rust file)
+
+Next:
+- Continue inspecting prepared span descriptor/member construction for data that can be carried rather than recomputed.
+- Look for stale fallback lookup paths that remain only for pre-staging architecture.
+- Re-check whether prepared block record publication can shed more non-attachment work.
