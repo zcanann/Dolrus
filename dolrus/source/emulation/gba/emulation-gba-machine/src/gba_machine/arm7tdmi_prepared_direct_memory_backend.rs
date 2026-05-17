@@ -1256,16 +1256,14 @@ impl GbaMachine {
             return Ok(None);
         }
 
-        let mut read_working_register_file = if memory_effect_layout.is_read_effect() {
-            Some(self.arm7tdmi_register_file.clone())
-        } else {
-            None
-        };
-        let data_address = if let Some(working_register_file) = read_working_register_file.as_ref() {
+        let is_read_effect = memory_effect_layout.is_read_effect();
+        let data_address = if is_read_effect {
             let Some(source_base_register_index) = memory_effect_layout.source_base_register_index() else {
                 return Ok(None);
             };
-            let source_base_address = working_register_file.read_register(usize::from(source_base_register_index))?;
+            let source_base_address = self
+                .arm7tdmi_register_file
+                .read_register(usize::from(source_base_register_index))?;
             source_base_address.wrapping_add(memory_effect_layout.source_start_offset())
         } else {
             let Some(destination_base_register_index) = memory_effect_layout.destination_base_register_index() else {
@@ -1293,7 +1291,7 @@ impl GbaMachine {
             GbaMachineArm7tdmiFetchKind::NonSequential
         };
         let game_pak_prefetch_state = self.arm7tdmi_game_pak_prefetch_state;
-        let mut timing_outcome = if memory_effect_layout.is_read_effect() {
+        let mut timing_outcome = if is_read_effect {
             direct_safe_load_materialized_instruction_timing_outcome(
                 fetch_kind,
                 run_contract.instruction_address(),
@@ -1333,7 +1331,7 @@ impl GbaMachine {
                 .prime_prefetched_future_window(&mut self.memory_map, run_contract.execution_mode(), run_contract.instruction_address());
         }
 
-        if memory_effect_layout.is_read_effect() {
+        let loaded_value = if is_read_effect {
             let Some(load_surface) = self
                 .memory_map
                 .direct_safe_load_surface(data_address, access_width)?
@@ -1346,10 +1344,7 @@ impl GbaMachine {
             let loaded_value = self
                 .memory_map
                 .load_direct_safe_value(load_surface, access_width)?;
-            read_working_register_file
-                .as_mut()
-                .ok_or_else(|| DolrusError::new("gba machine prepared direct-memory read working register file was missing"))?
-                .write_register(usize::from(data_register_index), loaded_value)?;
+            Some(loaded_value)
         } else {
             let stored_value = self
                 .arm7tdmi_register_file
@@ -1405,10 +1400,13 @@ impl GbaMachine {
                     None,
                 )));
             }
-        }
-        if let Some(mut working_register_file) = read_working_register_file {
-            advance_program_counter_for_sequential_execution(&mut working_register_file, run_contract.execution_mode())?;
-            let actual_exit_address = working_register_file.read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)?;
+            None
+        };
+        if let Some(loaded_value) = loaded_value {
+            let actual_exit_address = self
+                .arm7tdmi_register_file
+                .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)?
+                .wrapping_add(run_contract.execution_mode().instruction_width_bytes());
             if actual_exit_address != run_contract.static_exit_program_counter() {
                 self.record_prepared_direct_memory_runtime_guard(
                     run_contract,
@@ -1417,7 +1415,9 @@ impl GbaMachine {
                 );
                 return Ok(None);
             }
-            self.arm7tdmi_register_file = working_register_file;
+            self.arm7tdmi_register_file
+                .write_register(usize::from(data_register_index), loaded_value)?;
+            advance_program_counter_for_sequential_execution(&mut self.arm7tdmi_register_file, run_contract.execution_mode())?;
         } else {
             advance_program_counter_for_sequential_execution(&mut self.arm7tdmi_register_file, run_contract.execution_mode())?;
         }

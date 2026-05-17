@@ -1,0 +1,27 @@
+Session: 2026-05-17 16:43:04
+
+Context
+- Continued the prepared-execution loop after the span-member budget and Thumb copy-pair rollback-clone checkpoints.
+- Re-read the README, dependency rules, prepared-execution plan, and the two most recent session logs before choosing the next task.
+- Current focus remains long-view prepared ARM/Thumb block execution: reduce hot-path allocation/copy work, preserve rollback semantics, and keep moving state mutation later in each prepared fast path.
+
+Change
+- Removed the full ArmRegisterFile clone from the single-op prepared direct-memory read layout path.
+- The path now:
+  - Computes the read address from the live register file.
+  - Loads into a temporary value after proving the direct-safe load surface is runtime quiet.
+  - Predicts the sequential fallthrough PC and records the existing StaticExitMismatch guard before mutating registers.
+  - Commits the loaded register and sequential PC advance only after that guard passes.
+- This preserves the existing no-commit behavior for static-exit mismatch while avoiding a per-executed-read register-file clone.
+
+Validation
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine prepared_direct_memory -- --nocapture`
+  - 59 passed.
+  - Covers `prepared_direct_memory_single_read_guards_static_exit_mismatch_without_commit`.
+- `cargo test --workspace`
+  - Passed.
+
+Notes / Next
+- Remaining prepared direct-memory paths still clone working register files for multi-op composed/opcode payloads and terminal-branch probes. Some of these are necessary rollback boundaries; others likely can be narrowed by proving timing/guards before scratch mutation.
+- The next useful loop is to inspect the composed direct-memory read path and separate unavoidable transactional scratch state from simple load-result commit state.
