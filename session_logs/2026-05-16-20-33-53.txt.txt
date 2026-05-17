@@ -1,0 +1,21 @@
+Session focus:
+- Continued prepared dispatch work after the debt cleanup checkpoints.
+- Removed duplicate current-source validation from prepared span member execution after the span entry guard has run.
+
+Changes made:
+- Added `span_member_run_contract_after_span_entry_guard`.
+- Span execution now builds member contracts through the after-guard path for both serial and dense-bulk span execution.
+- Kept the old validating member contract constructor for tests only, so the contract rules remain covered without keeping a dead production API.
+- Updated the span contract test to assert that entry members validate before the span entry guard and skip source validation after the guard.
+
+Why this matters:
+- Foreground prepared execution already has a current instruction source when it selects a prepared span. Revalidating the first member inside the backend was redundant source reconstruction/probe work.
+- The runtime shape is closer to the target: one entry guard/lease, then trusted span-member execution under the contract.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test --workspace`
+
+Next useful work:
+- Continue looking for repeated per-member work in prepared span execution that can be moved to the span descriptor/lease level without weakening fallback safety.

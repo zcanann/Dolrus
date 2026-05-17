@@ -216,6 +216,7 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
         .with_entry_source_validation(Self::entry_source_validation_for_member(span_member))
     }
 
+    #[cfg(test)]
     pub(super) fn span_member_run_contract(
         self,
         span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
@@ -225,6 +226,20 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
             .runtime_window_lease
             .with_cycle_budget(remaining_cycle_budget);
         let entry_contract = self.entry_contract(span_member, remaining_cycle_budget);
+        GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract::new(span_member, entry_contract, runtime_window_lease)
+    }
+
+    pub(super) fn span_member_run_contract_after_span_entry_guard(
+        self,
+        span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
+        remaining_cycle_budget: u32,
+    ) -> GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract {
+        let runtime_window_lease = self
+            .runtime_window_lease
+            .with_cycle_budget(remaining_cycle_budget);
+        let entry_contract = self
+            .entry_contract(span_member, remaining_cycle_budget)
+            .with_entry_source_validation(GbaMachineArm7tdmiPreparedStaticEntrySourceValidation::TrustedSpanFallthrough);
         GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract::new(span_member, entry_contract, runtime_window_lease)
     }
 
@@ -441,7 +456,7 @@ mod tests {
     use crate::gba_machine::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
 
     #[test]
-    fn span_member_contracts_trust_only_fallthrough_members_after_the_entry_block() {
+    fn span_member_contracts_validate_entry_until_span_entry_guard_has_run() {
         let span_run_contract = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract::new(
             GbaMachineArm7tdmiPreparedExecutionBlockSpan::new(ArenaHandle::new(1, 4), 2),
             GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(16),
@@ -459,9 +474,13 @@ mod tests {
         let fallthrough_member_contract = span_run_contract
             .span_member_run_contract(span.member_at_offset(1), 14)
             .entry_contract();
+        let guarded_entry_member_contract = span_run_contract
+            .span_member_run_contract_after_span_entry_guard(span.member_at_offset(0), 16)
+            .entry_contract();
 
         assert!(entry_member_contract.requires_current_execution_source_validation());
         assert!(!fallthrough_member_contract.requires_current_execution_source_validation());
+        assert!(!guarded_entry_member_contract.requires_current_execution_source_validation());
     }
 
     #[test]
