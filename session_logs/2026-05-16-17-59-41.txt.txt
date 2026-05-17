@@ -1,0 +1,22 @@
+Session log: remove dense span fill op-count shadow state
+
+Context:
+- Continuing prepared execution debt cleanup toward executable effect blocks built from analyzed ARM code.
+- Followed the profile-shaped hotspot direction without baking stale profile details into the plan: prepared foreground/span dispatch and dense bulk memory span member execution remain the active pressure points.
+- Investigated whether bulk memory plan handles could be staged directly into packed span members. The bulk plan table already stores plans behind arena handles internally, but span construction currently lives in the executable effect block table while the bulk plan table is a sibling block-store structure. Staging those handles into span members is therefore a larger storage-boundary change, not a tiny local cleanup.
+
+Change:
+- Removed the duplicate `op_counts` side array from `GbaMachineArm7tdmiPreparedStaticDenseBulkMemorySpanFillRunAccumulator`.
+- Dense fill flushing now reads `op_count` from the packed span member contract that is already carried through the accumulator.
+
+Why:
+- Keeps packed span member state as the single source of truth.
+- Shrinks accumulator state and removes one more parallel array that could drift from the executable member contract.
+- Fits the long-term ZII/executable-block direction by keeping hot-path run contracts denser and less redundant.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test --workspace`
+
+Next:
+- Either expose/stage bulk memory plan handles across the block-store/span-construction boundary, or fold the register-only span member backend closer to direct prepared-register payload execution.
