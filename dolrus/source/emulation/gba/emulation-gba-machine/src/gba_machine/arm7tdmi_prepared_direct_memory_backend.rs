@@ -1141,14 +1141,14 @@ impl GbaMachine {
             }
             if requires_post_instruction_dma_service {
                 return Ok(Some(
-                    GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_runtime_boundary_flush_and_post_instruction_dma_service(
+                    GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_suppressing_runtime_boundary_flush_and_post_instruction_dma_service(
                         total_cycle_count,
                         executed_instruction_count,
                         None,
                     ),
                 ));
             }
-            return Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_runtime_boundary_flush(
+            return Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_suppressing_runtime_boundary_flush(
                 total_cycle_count,
                 executed_instruction_count,
                 None,
@@ -1930,14 +1930,14 @@ impl GbaMachine {
             }
             if requires_post_instruction_dma_service {
                 return Ok(Some(
-                    GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_runtime_boundary_flush_and_post_instruction_dma_service(
+                    GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_suppressing_runtime_boundary_flush_and_post_instruction_dma_service(
                         total_cycle_count,
                         executed_instruction_count,
                         None,
                     ),
                 ));
             }
-            return Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_runtime_boundary_flush(
+            return Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_suppressing_runtime_boundary_flush(
                 total_cycle_count,
                 executed_instruction_count,
                 None,

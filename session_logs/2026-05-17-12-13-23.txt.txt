@@ -1,0 +1,47 @@
+Session: 2026-05-17 12:13:23
+
+Focus:
+- Responded to the owner profile showing prepared execution still losing to per-instruction emulation.
+- Treated the profile as a performance bug, not a tuning nit.
+
+Diagnosis:
+- Prepared execution is doing useful work, but the work is fragmented too finely.
+- The measured run still averaged only 3.51 instructions per prepared span and 1.52 blocks per span before this change.
+- Runtime tax is still too high: 4369 quiet-window queries/frame and 1449 exact runtime boundaries/frame in the 30s performance-counter smoke.
+- Startup/import work is also visible in the desktop profile: prepared payload publication/import and page allocation show up prominently, which violates the intended "published generation, cheap foreground lookup" shape when measured as an owner launch path.
+- A concrete hot bug was direct-memory static-exit mismatch behavior: after the previous crash fix, store-side stale static exits completed safely but were recorded as reusable successes by span accounting, so bad prepared entries could remain hot.
+
+Changes:
+- Added a run-step flag for prepared runs that complete useful work but should suppress their static prepared entry afterwards.
+- Store-side direct-memory static-exit mismatches now return a suppressing runtime-boundary flush run step.
+- Prepared span accounting now records those runs as suppressing runtime rejects instead of resetting runtime feedback as successes.
+- Kept the crash fix behavior: already-executed store effects are committed once, no replay, and scalar resumes from the actual PC.
+- For default desktop-scale machine counts, static prepared payload and bulk-plan imports now run serially instead of invoking Rayon. Parallel import remains available for 8+ machines.
+
+Measurement:
+- Before suppressing stale direct-memory exits in the 30s 4-GBA performance smoke:
+  - direct-memory `static_exit_mismatch`: 4644
+  - avg prepared span: 3.51 instructions, 1.52 blocks
+  - frames: 99
+- After suppressing stale direct-memory exits:
+  - direct-memory `static_exit_mismatch`: 28
+  - avg prepared span: 3.94 instructions, 1.57 blocks
+  - frames: 131
+- Remaining largest issue from the same run:
+  - register-payload runtime guards at `thumb:087FF26E` still dominate at 17206 hits.
+  - runtime quiet queries/frame remain far too high at 4501.
+
+Verification:
+- `cargo fmt --all --check`
+- `cargo check -p emulation-session-orchestrator`
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_store_static_exit_mismatch_stops_without_replay -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+- 30s 4-GBA performance-counter smoke for `2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba`.
+- 90s 4-GBA live smoke for the same ROM: `VisibleProgress`, 506 frames, 51 unique frames, 50 nonblank unique frames.
+
+Next:
+- The next performance target should be `thumb:087FF26E` register-payload runtime guards and the runtime-window quiet query/exact-boundary tax.
+- Bigger prepared wins require increasing span length and moving from per-member prepared calls to more fused execution-block kernels.

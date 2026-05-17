@@ -98,6 +98,7 @@ pub(super) struct GbaMachineArm7tdmiActiveBlockTailRunStep {
     next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
     requires_post_instruction_dma_service: bool,
     requires_runtime_flush_after_read: bool,
+    suppresses_prepared_static_entry_after_run: bool,
     audio_mmio_replay_step: Option<GbaMachineArm7tdmiRunAudioMmioReplayStep>,
 }
 
@@ -113,6 +114,7 @@ impl GbaMachineArm7tdmiActiveBlockTailRunStep {
             next_tail_cursor,
             requires_post_instruction_dma_service: false,
             requires_runtime_flush_after_read: false,
+            suppresses_prepared_static_entry_after_run: false,
             audio_mmio_replay_step: None,
         }
     }
@@ -128,6 +130,7 @@ impl GbaMachineArm7tdmiActiveBlockTailRunStep {
             next_tail_cursor,
             requires_post_instruction_dma_service: true,
             requires_runtime_flush_after_read: false,
+            suppresses_prepared_static_entry_after_run: false,
             audio_mmio_replay_step: None,
         }
     }
@@ -143,16 +146,25 @@ impl GbaMachineArm7tdmiActiveBlockTailRunStep {
             next_tail_cursor,
             requires_post_instruction_dma_service: false,
             requires_runtime_flush_after_read: true,
+            suppresses_prepared_static_entry_after_run: false,
             audio_mmio_replay_step: None,
         }
     }
 
-    pub(super) const fn new_with_runtime_boundary_flush(
+    pub(super) const fn new_with_suppressing_runtime_boundary_flush(
         cycle_count: u32,
         executed_instruction_count: u32,
         next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
     ) -> Self {
-        Self::new_with_runtime_flush_after_read(cycle_count, executed_instruction_count, next_tail_cursor)
+        Self {
+            cycle_count,
+            executed_instruction_count,
+            next_tail_cursor,
+            requires_post_instruction_dma_service: false,
+            requires_runtime_flush_after_read: true,
+            suppresses_prepared_static_entry_after_run: true,
+            audio_mmio_replay_step: None,
+        }
     }
 
     pub(super) const fn new_with_runtime_flush_after_read_and_post_instruction_dma_service(
@@ -166,16 +178,25 @@ impl GbaMachineArm7tdmiActiveBlockTailRunStep {
             next_tail_cursor,
             requires_post_instruction_dma_service: true,
             requires_runtime_flush_after_read: true,
+            suppresses_prepared_static_entry_after_run: false,
             audio_mmio_replay_step: None,
         }
     }
 
-    pub(super) const fn new_with_runtime_boundary_flush_and_post_instruction_dma_service(
+    pub(super) const fn new_with_suppressing_runtime_boundary_flush_and_post_instruction_dma_service(
         cycle_count: u32,
         executed_instruction_count: u32,
         next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
     ) -> Self {
-        Self::new_with_runtime_flush_after_read_and_post_instruction_dma_service(cycle_count, executed_instruction_count, next_tail_cursor)
+        Self {
+            cycle_count,
+            executed_instruction_count,
+            next_tail_cursor,
+            requires_post_instruction_dma_service: true,
+            requires_runtime_flush_after_read: true,
+            suppresses_prepared_static_entry_after_run: true,
+            audio_mmio_replay_step: None,
+        }
     }
 
     pub(super) fn new_with_audio_mmio_replay_runtime_flush(
@@ -190,6 +211,7 @@ impl GbaMachineArm7tdmiActiveBlockTailRunStep {
             next_tail_cursor,
             requires_post_instruction_dma_service: false,
             requires_runtime_flush_after_read: true,
+            suppresses_prepared_static_entry_after_run: false,
             audio_mmio_replay_step: Some(audio_mmio_replay_step),
         }
     }
@@ -208,6 +230,10 @@ impl GbaMachineArm7tdmiActiveBlockTailRunStep {
 
     pub(super) const fn requires_runtime_flush_after_read(&self) -> bool {
         self.requires_runtime_flush_after_read
+    }
+
+    pub(super) const fn suppresses_prepared_static_entry_after_run(&self) -> bool {
+        self.suppresses_prepared_static_entry_after_run
     }
 
     pub(super) const fn requires_post_instruction_dma_service(&self) -> bool {

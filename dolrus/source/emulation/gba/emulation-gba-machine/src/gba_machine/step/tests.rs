@@ -1595,6 +1595,7 @@ fn prepared_direct_memory_store_static_exit_mismatch_stops_without_replay() {
 
     assert_eq!(prepared_run_step.executed_instruction_count(), 2);
     assert!(prepared_run_step.requires_runtime_flush_after_read());
+    assert!(prepared_run_step.suppresses_prepared_static_entry_after_run());
     assert_eq!(read_word(&machine, STORE_BASE_ADDRESS), 1);
     assert_eq!(
         machine
