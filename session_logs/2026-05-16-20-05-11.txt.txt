@@ -1,0 +1,26 @@
+Session: 2026-05-16 20:05:11
+
+Goal
+- Continue migrating prepared block-memory tests away from the stale `execute_prepared_static_block_memory_effect_block_entry_run` wrapper and onto prepared span execution.
+
+What changed
+- Migrated the next direct-memory cluster to `execute_prepared_static_span_run_for_current_execution`, including runtime-flush stores, IO loads/stores, audio MMIO replay, composed prefix/suffix cases, and Thumb terminal branch exits.
+- Migrated the first dense-memory bulk-fill entry test to span execution using a real execution-block handle.
+- Added `prepared_static_block_entry_source_for_execution_address` for tests that need to drive a prepared span by published execution-block handle rather than by current-PC lookup.
+- Reordered the dense bulk-fill test setup to import the bulk plan before importing the dense prepared entry, matching the production span test shape and allowing a real prepared execution-block handle to be published.
+- Reduced remaining block-memory wrapper call sites in `step/tests.rs` from 56 to 34.
+
+Why
+- The wrapper preserves old backend vocabulary: explicit entry kind, op count, and static exit values passed by tests rather than observed through prepared execution image handles.
+- The span path is the long-term foreground shape and keeps tests honest about prepared lookup, contract/lease validation, and payload-handle execution.
+
+Validation
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine prepared_direct_memory -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_dense_memory -- --nocapture`
+- `cargo test --workspace`
+
+Next
+- Finish migrating the remaining dense-memory wrapper cases.
+- Then migrate block-transfer and single-register block-copy wrapper cases.
+- Once no callers remain, delete the block-memory wrapper and source-based prepared memory payload accessors.
