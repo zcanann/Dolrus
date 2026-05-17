@@ -1,0 +1,30 @@
+Session log: 2026-05-16 22:28:09
+
+Goal
+- Continue debt cleanup that unblocks prepared execution work.
+- Remove stale plan/profile anchors and make the production prepared-publication API reflect payload batches instead of scalar entry imports.
+
+Context read
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-16-22-24-07.txt.txt
+- session_logs/2026-05-16-22-21-37.txt.txt
+- docs/architecture/plans/prepared-execution.md
+
+Changes
+- Deleted stale root-level planning/profile documents:
+  - ARM_DECODE_CACHE_ARENA_PLAN.md
+  - HOTPATH_AUDIT.md
+  - TEMP_ARM_PERF_PLAN.md
+- Renamed the linked-session publication boundary from `import_static_arm7tdmi_prepared_entries_for_all_machines` to `publish_static_arm7tdmi_prepared_payloads_for_all_machines`.
+- Renamed machine payload helpers to `build_static_arm7tdmi_prepared_payload_imports` and `import_static_arm7tdmi_prepared_payloads`.
+- Updated runtime error text so startup/refinement publication failures refer to prepared payload publication rather than stale prepared entry import wording.
+
+Verification
+- `cargo fmt --all`
+- `cargo check -p emulation-session-orchestrator -p runtime-gba-session -p emulation-gba-machine`
+- `cargo test --workspace`
+- `git diff --check`
+
+Follow-up
+- The production publication surface now names the current payload-batch shape, but the batch still uses temporary vectors as the carrier. The next meaningful storage cut is still either a reusable/page-backed payload publication scratch or a machine-owned streaming publication path.

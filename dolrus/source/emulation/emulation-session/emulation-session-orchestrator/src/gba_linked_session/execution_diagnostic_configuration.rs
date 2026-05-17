@@ -68,7 +68,7 @@ impl GbaLinkedSession {
         Ok(())
     }
 
-    pub fn import_static_arm7tdmi_prepared_entries_for_all_machines(
+    pub fn publish_static_arm7tdmi_prepared_payloads_for_all_machines(
         &mut self,
         register_entry_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
         block_memory_entry_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
@@ -76,10 +76,10 @@ impl GbaLinkedSession {
         let Some(source_machine) = self.machines.first() else {
             return Ok(());
         };
-        let payload_imports = source_machine.static_arm7tdmi_prepared_payload_imports(register_entry_imports, block_memory_entry_imports);
+        let payload_imports = source_machine.build_static_arm7tdmi_prepared_payload_imports(register_entry_imports, block_memory_entry_imports);
         self.machines
             .par_iter_mut()
-            .for_each(|machine| machine.import_static_arm7tdmi_prepared_payload_entries(&payload_imports));
+            .for_each(|machine| machine.import_static_arm7tdmi_prepared_payloads(&payload_imports));
 
         Ok(())
     }

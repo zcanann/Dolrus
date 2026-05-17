@@ -3132,7 +3132,7 @@ impl GbaMachine {
         }
     }
 
-    pub fn static_arm7tdmi_prepared_payload_imports(
+    pub fn build_static_arm7tdmi_prepared_payload_imports(
         &self,
         register_entry_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
         block_memory_entry_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
@@ -3156,7 +3156,7 @@ impl GbaMachine {
         payload_imports_builder.finish()
     }
 
-    pub fn import_static_arm7tdmi_prepared_payload_entries(
+    pub fn import_static_arm7tdmi_prepared_payloads(
         &mut self,
         payload_imports: &GbaMachineArm7tdmiPreparedPayloadImports,
     ) {

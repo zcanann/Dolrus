@@ -496,7 +496,7 @@ fn prepared_direct_memory_min_cycle_budget_uses_register_prefix_first_op_floor()
             GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::new_with_opcode_direct_requirement(2, 1 << 1, register_payload, false),
         )],
     );
-    machine.import_static_arm7tdmi_prepared_payload_entries(&payload_imports);
+    machine.import_static_arm7tdmi_prepared_payloads(&payload_imports);
     initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
     let prepared_static_source = prepared_static_block_entry_source_for_current_execution_without_recording_lookup(&mut machine);
 
