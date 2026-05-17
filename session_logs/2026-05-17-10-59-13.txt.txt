@@ -1,0 +1,23 @@
+Checkpoint: removed dead unpaged bulk plan handle plumbing.
+
+Context:
+- Continuing cleanup after making direct-memory payload handles and bulk plan handles selection-aware.
+- The unpaged static prepared block-memory payload path still accepted a bulk plan handle only to pass it into an empty no-op method.
+- That placeholder did not publish anything and made the prepared payload path look like it had an unpaged bulk side channel when it did not.
+
+Changes:
+- Removed the unused bulk plan handle parameter from `record_unpaged_static_prepared_block_memory_payload_entry`.
+- Removed the empty `record_unpaged_static_prepared_bulk_memory_plan_handle` method.
+- Removed the matching production and test call-site arguments.
+
+Verification:
+- `cargo fmt --all --check`
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine static_prepared_payload_import -- --nocapture`
+- `cargo test -p emulation-gba-machine unpaged_static_prepared_payload_fallback_records_key_payloads_without_pages -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check` passed with only the usual LF-to-CRLF warnings for touched Rust files.
+
+Next:
+- Keep trimming prepared hot-path metadata lookups and placeholder plumbing so prepared execution blocks remain the source of truth.

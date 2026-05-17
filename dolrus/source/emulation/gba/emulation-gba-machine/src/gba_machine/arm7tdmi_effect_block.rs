@@ -3378,7 +3378,6 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         memory_effect_layout: EffectGraphMemoryEffectLayout,
         exit_contract: EffectGraphPreparedExitContract,
         direct_memory_payload: GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload,
-        bulk_memory_plan_handle: ArenaHandle,
     ) {
         let selected_memory_entry = self.record_unpaged_static_prepared_memory_entry_with_layout_and_exit_contract(
             instruction_address,
@@ -3393,7 +3392,6 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         } else {
             self.clear_unpaged_static_prepared_direct_memory_effect_payload(instruction_address, execution_mode);
         }
-        self.record_unpaged_static_prepared_bulk_memory_plan_handle(instruction_address, execution_mode, bulk_memory_plan_handle);
     }
 
     fn record_unpaged_static_prepared_memory_entry_with_layout_and_exit_contract(
@@ -3608,14 +3606,6 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         self.execution_block_arena
             .get_mut(execution_block_handle)
             .record_prepared_memory_payload_handle(payload_handle);
-    }
-
-    fn record_unpaged_static_prepared_bulk_memory_plan_handle(
-        &mut self,
-        _instruction_address: u32,
-        _execution_mode: ArmExecutionMode,
-        _plan_handle: ArenaHandle,
-    ) {
     }
 
     fn prepared_memory_payload_page_slot_handle(
@@ -4759,7 +4749,6 @@ mod tests {
             direct_layout,
             static_fallthrough_exit_contract_for_prepared_entry(instruction_address, ArmExecutionMode::Thumb, 11),
             direct_memory_payload,
-            ArenaHandle::new(9, 4),
         );
         table.record_unpaged_static_prepared_block_memory_payload_entry(
             instruction_address,
@@ -4769,7 +4758,6 @@ mod tests {
             copy_layout,
             static_fallthrough_exit_contract_for_prepared_entry(instruction_address, ArmExecutionMode::Thumb, 10),
             GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default(),
-            ArenaHandle::dummy(),
         );
 
         let execution_block_handle = table.static_run_handle(instruction_address, ArmExecutionMode::Thumb);

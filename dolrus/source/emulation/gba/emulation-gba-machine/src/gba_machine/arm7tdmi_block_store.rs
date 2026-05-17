@@ -3226,7 +3226,6 @@ impl GbaMachine {
                     entry_import.memory_effect_layout(),
                     entry_import.exit_contract(),
                     payload_import.direct_memory_payload(),
-                    staged_payload_import.bulk_memory_plan_handle(),
                 );
         }
     }
