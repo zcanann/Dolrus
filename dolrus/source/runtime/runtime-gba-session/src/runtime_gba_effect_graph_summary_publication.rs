@@ -5,7 +5,10 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 
-const MAX_REFINED_STARTUP_ANALYSIS_PUBLICATION_COUNT: usize = 8;
+// Live refined-analysis publication is an import barrier for every linked
+// machine. Keep runtime refinement to one batched generation; broader growth
+// belongs in startup/offline analysis so prepared execution stays stable.
+const MAX_REFINED_STARTUP_ANALYSIS_PUBLICATION_COUNT: usize = 1;
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum RuntimeGbaEffectGraphStartupSummarySource {
@@ -228,7 +231,7 @@ mod tests {
     }
 
     #[test]
-    fn publication_appends_refined_analyses() {
+    fn publication_allows_one_live_refined_analysis() {
         let rom_bytes = vec![0u8; 16];
         let publication = RuntimeGbaEffectGraphStartupSummaryPublication::new(Arc::new(build_runtime_gba_effect_graph_startup_analysis(&rom_bytes, None)));
 
@@ -240,16 +243,17 @@ mod tests {
                 &[GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 2],
             ))
         );
+        assert!(!publication.can_publish_refined_analysis());
         assert!(
-            publication.publish_refined_analysis(build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses(
+            !publication.publish_refined_analysis(build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses(
                 &rom_bytes,
                 None,
                 &[GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 4],
                 &[],
             ))
         );
-        assert_eq!(publication.refined_analysis_count(), 2);
+        assert_eq!(publication.refined_analysis_count(), 1);
         assert!(publication.summary_for_entry(GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 2, EffectInstructionSet::ARM7TDMI_THUMB,));
-        assert!(publication.summary_for_entry(GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 4, EffectInstructionSet::ARM7TDMI_ARM,));
+        assert!(!publication.summary_for_entry(GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 4, EffectInstructionSet::ARM7TDMI_ARM,));
     }
 }

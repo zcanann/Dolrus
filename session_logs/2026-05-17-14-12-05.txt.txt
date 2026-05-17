@@ -1,0 +1,43 @@
+Session log: 2026-05-17 14:12:05
+
+Focus
+- Continue prepared ARM execution work from the recent hot-shape refinement path.
+- Investigate why the previous long-view prepared path still showed high CPU in live `publish_static_arm7tdmi_prepared_payloads_for_all_machines` / `import_static_arm7tdmi_prepared_payloads`.
+
+What changed
+- Capped live effect-graph refined startup analysis publication at one batched generation.
+  - Rationale: each live refined analysis is an import barrier for every linked machine, and repeated live publication mutates prepared state during execution.
+  - Broader refinement should move into startup/offline analysis or the cached startup analysis path, not repeat on the hot runtime path.
+- Added guards in the linked session worker to suppress redundant refinement publication windows when the exact seed-address set was just attempted or when the seed addresses are already covered by refined summaries.
+- Updated publication tests to encode the new contract: one live refined analysis can be published; a second live append is rejected.
+- Added linked-session unit coverage for duplicate seed-address detection and refined-covered seed-address detection.
+
+Observed before/after
+- Before the cap, the 4-GBA 2-in-1 idle smoke still reached:
+  - `refinement_publication spawned=8 completed=8 generations=8/8`
+- After the cap, the same idle smoke stayed owner-visible and collapsed live publication churn to:
+  - `VisibleProgress`
+  - `refinement_publication spawned=1 completed=1 generations=1/1`
+  - `prepared_instr_share=73.48%`
+  - `old_path_instr/frame=9131.94`
+  - `runtime_quiet_queries/frame=6923.67`
+- The tap-a-start smoke did not reproduce the old session failure. It ended on a blank low-power frame:
+  - `EndedOnBlankFrame`
+  - `quiet_bucket=low-power-waiting-for-interrupt`
+  - `refinement_publication spawned=1 completed=1 generations=1/1`
+
+Verification
+- `cargo fmt --all --check`
+- `cargo test -p runtime-gba-session`
+- `cargo test --workspace`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --duration-seconds 30 --gba-count 4 --step-collection performance-counters --scenario idle --allow-visual-failures --json-out "..\scratch-dedup-refinement-smoke-4.json"`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --duration-seconds 30 --gba-count 4 --step-collection performance-counters --scenario tap-a-start --allow-visual-failures --json-out "..\scratch-dedup-refinement-tap-smoke.json"`
+- `git diff --check` only reported CRLF normalization warnings for touched Rust files.
+
+Notes
+- The older runtime failure log was inspected earlier in the run. Its exact composed direct-memory failure string no longer appears in the current backend, and the current tap-start smoke did not reproduce a session error.
+- The tap-start blank/low-power state remains a gameplay/bootability follow-up, not a crash regression from this change.
+
+Next useful work
+- Attack the remaining prepared hot fallback PCs directly, especially block-memory cycle-budget fallback around `thumb:087FFA9E`, `thumb:087FFAA2`, and nearby `087FFA9A..087FFAB0`.
+- The profile still shows too much per-run prepared payload work and runtime quiet-query tax; the next performance win should come from a real fused block-memory/span backend rather than more live refinement.
