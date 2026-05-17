@@ -42,11 +42,11 @@ use super::arm7tdmi_effect_block::{
     GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT, GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT,
     GbaMachineArm7tdmiActiveTailExecutableEffectBlockRuns, GbaMachineArm7tdmiExecutableEffectBlockRun, GbaMachineArm7tdmiExecutableEffectBlockTable,
     GbaMachineArm7tdmiExecutionBlock, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport,
-    GbaMachineArm7tdmiPreparedBlockMemoryPayloadImportAssignment, GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload,
-    GbaMachineArm7tdmiPreparedExecutionBlockSpan, GbaMachineArm7tdmiPreparedMemoryEffectPayload, GbaMachineArm7tdmiPreparedMemoryEntryKind,
-    GbaMachineArm7tdmiPreparedPayloadImportBuilder, GbaMachineArm7tdmiPreparedPayloadImports, GbaMachineArm7tdmiPreparedRegisterEffectOp,
-    GbaMachineArm7tdmiPreparedRegisterEffectPayload, GbaMachineArm7tdmiPreparedRegisterEntryImport, GbaMachineArm7tdmiPreparedRegisterPayloadImport,
-    GbaMachineArm7tdmiPreparedRegisterPayloadImportAssignment,
+    GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload, GbaMachineArm7tdmiPreparedExecutionBlockSpan, GbaMachineArm7tdmiPreparedMemoryEffectPayload,
+    GbaMachineArm7tdmiPreparedMemoryEntryKind, GbaMachineArm7tdmiPreparedPayloadImportBuilder, GbaMachineArm7tdmiPreparedPayloadImports,
+    GbaMachineArm7tdmiPreparedRegisterEffectOp, GbaMachineArm7tdmiPreparedRegisterEffectPayload, GbaMachineArm7tdmiPreparedRegisterEntryImport,
+    GbaMachineArm7tdmiPreparedRegisterPayloadImport, GbaMachineArm7tdmiStagedPreparedBlockMemoryPayloadImport,
+    GbaMachineArm7tdmiStagedPreparedRegisterPayloadImport,
 };
 use super::arm7tdmi_prepared_static_entry_contract::{GbaMachineArm7tdmiPreparedStaticBlockEntrySource, GbaMachineArm7tdmiPreparedStaticEntryContract};
 #[cfg(test)]
@@ -3097,12 +3097,12 @@ impl GbaMachine {
         self.arm7tdmi_block_store
             .executable_effect_blocks
             .reserve_static_prepared_payload_import_capacity(payload_imports);
-        let payload_import_assignments = self
+        let staged_payload_imports = self
             .arm7tdmi_block_store
             .executable_effect_blocks
-            .assign_static_prepared_payload_imports(payload_imports);
-        let register_payload_imports = payload_import_assignments.register_payload_imports();
-        let block_memory_payload_imports = payload_import_assignments.block_memory_payload_imports();
+            .stage_static_prepared_payload_imports(payload_imports);
+        let register_payload_imports = staged_payload_imports.register_payload_imports();
+        let block_memory_payload_imports = staged_payload_imports.block_memory_payload_imports();
 
         if block_memory_payload_imports.is_empty() {
             for payload_import in register_payload_imports.iter().copied() {
@@ -3160,9 +3160,9 @@ impl GbaMachine {
 
     fn import_static_arm7tdmi_prepared_register_payload_entry(
         &mut self,
-        payload_assignment: GbaMachineArm7tdmiPreparedRegisterPayloadImportAssignment,
+        staged_payload_import: GbaMachineArm7tdmiStagedPreparedRegisterPayloadImport,
     ) {
-        let payload_import = payload_assignment.payload_import();
+        let payload_import = staged_payload_import.payload_import();
         let entry_import = payload_import.entry_import();
         if let Some(run) = GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(entry_import.op_count()) {
             self.arm7tdmi_block_store
@@ -3173,17 +3173,17 @@ impl GbaMachine {
                     run,
                     payload_import.payload(),
                     payload_import.page_slot(),
-                    payload_assignment.execution_block_handle(),
-                    payload_assignment.payload_handle(),
+                    staged_payload_import.execution_block_handle(),
+                    staged_payload_import.payload_handle(),
                 );
         }
     }
 
     fn import_static_arm7tdmi_prepared_block_memory_payload_entry(
         &mut self,
-        payload_assignment: GbaMachineArm7tdmiPreparedBlockMemoryPayloadImportAssignment,
+        staged_payload_import: GbaMachineArm7tdmiStagedPreparedBlockMemoryPayloadImport,
     ) {
-        let payload_import = payload_assignment.payload_import();
+        let payload_import = staged_payload_import.payload_import();
         let entry_import = payload_import.entry_import();
         let bulk_memory_plan_handle = self
             .arm7tdmi_block_store
@@ -3200,10 +3200,10 @@ impl GbaMachine {
                 payload_import.direct_memory_payload(),
                 bulk_memory_plan_handle,
                 payload_import.page_slot(),
-                payload_assignment.execution_block_handle(),
-                payload_assignment.selected_memory_entry(),
-                payload_assignment.direct_memory_payload_handle(),
-                payload_assignment.memory_payload_handle(),
+                staged_payload_import.execution_block_handle(),
+                staged_payload_import.selected_memory_entry(),
+                staged_payload_import.direct_memory_payload_handle(),
+                staged_payload_import.memory_payload_handle(),
             );
     }
 

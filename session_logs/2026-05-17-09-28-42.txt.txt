@@ -1,0 +1,26 @@
+Continued the prepared-execution staging cleanup after e3b8d646.
+
+Goal this pass:
+- Rename the payload import assignment API now that it intentionally stages prepared image data.
+- Make the import/publication boundary read as staging followed by attachment, not passive handle assignment.
+
+Changes:
+- Renamed `assign_static_prepared_payload_imports` to `stage_static_prepared_payload_imports`.
+- Renamed the staged payload carrier types from `Prepared*PayloadImportAssignment` to `StagedPrepared*PayloadImport`.
+- Updated the GBA machine import path to consume staged payload imports before recording execution-block attachments.
+- Renamed local variables and focused tests away from assignment terminology.
+
+Verification:
+- cargo fmt --all
+- cargo fmt --all --check
+- cargo check -p emulation-gba-machine
+- cargo test -p emulation-gba-machine static_prepared_payload_import_staging_allocates_page_slots_once -- --nocapture
+- cargo test -p emulation-gba-machine static_prepared_staged_payload_import_uses_staged_memory_payload_for_same_slot_selection -- --nocapture
+- cargo test -p emulation-gba-machine prepared -- --nocapture
+- cargo test --workspace
+- git diff --check (only the existing LF-to-CRLF warnings for the touched Rust files)
+
+Next:
+- Continue collapsing record publication toward run/handle attachment only.
+- Inspect whether staged imports can carry or pre-resolve bulk-memory plan handles without stale-policy risk.
+- Revisit prepared span member construction and stale lookup paths after the staging boundary settles.
