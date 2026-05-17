@@ -1,0 +1,19 @@
+Session focus:
+- Took the next step on cached-block-to-static-prepared import debt.
+- The goal was to route foreground-adjacent generated imports through existing batch publication paths instead of doing one-entry prepared imports from the cached-block scan.
+
+Changes:
+- Cached-block prepared register imports are now collected and published through import_static_arm7tdmi_prepared_register_entries.
+- Cached-block direct-memory and Thumb block-transfer prepared imports are now collected and published through import_static_arm7tdmi_prepared_block_memory_entries.
+- The single warmup-candidate direct-memory entry now uses the same block-memory batch import path with a one-element slice.
+- This lets cached-block generated imports reuse the prepared import reserve/materialization path instead of bypassing it entry by entry.
+
+Verification:
+- cargo fmt --all
+- cargo test -p emulation-gba-machine cached_block -- --nocapture
+- cargo test -p emulation-gba-machine prepared_block -- --nocapture
+- cargo test --workspace
+
+Next:
+- Continue reducing foreground-adjacent prepared import behavior.
+- The larger target remains moving publication/import out of foreground execution entirely, but this checkpoint removes a direct bypass of the batch import path.
