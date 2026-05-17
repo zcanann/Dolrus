@@ -3131,14 +3131,7 @@ fn prepared_direct_memory_entry_executes_thumb_dma_immediate_control_store_with_
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let prepared_run_step = machine
-        .execute_prepared_static_block_memory_effect_block_entry_run(
-            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
-            64,
-            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
-            1,
-            ENTRY_ADDRESS + 6,
-        )
+    let prepared_run_step = execute_prepared_static_span_run_for_current_execution(&mut machine, 64)
         .unwrap()
         .expect("expected prepared DMA immediate control store to execute");
 
@@ -3775,9 +3768,6 @@ fn prepared_dense_memory_entry_executes_imported_bulk_copy_plan() {
     let mut machine = GbaMachine::new().unwrap();
     machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
     machine.set_execution_diagnostics_enabled(false);
-    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
-        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_dense_memory(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 2),
-    ]);
     let bulk_plan = build_test_thumb_bulk_copy_plan(ENTRY_ADDRESS);
     assert_eq!(bulk_plan.kind(), EffectGraphBulkMemoryPlanKind::Copy);
     machine.import_static_arm7tdmi_bulk_memory_plans(&[GbaMachineArm7tdmiBulkMemoryPlanImport::new(
@@ -3785,6 +3775,9 @@ fn prepared_dense_memory_entry_executes_imported_bulk_copy_plan() {
         ArmExecutionMode::Thumb,
         bulk_plan,
     )]);
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_dense_memory(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 2),
+    ]);
     write_word(&mut machine, SOURCE_ADDRESS, 0x1122_3344);
     initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
     machine
@@ -3796,14 +3789,8 @@ fn prepared_dense_memory_entry_executes_imported_bulk_copy_plan() {
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let prepared_run_step = machine
-        .execute_prepared_static_block_memory_effect_block_entry_run(
-            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
-            64,
-            GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory,
-            2,
-            ENTRY_ADDRESS + 8,
-        )
+    let prepared_static_source = prepared_static_block_entry_source_for_execution_address(&machine, ENTRY_ADDRESS, ArmExecutionMode::Thumb);
+    let prepared_run_step = execute_prepared_static_span_run_for_source(&mut machine, prepared_static_source, 64)
         .unwrap()
         .expect("expected prepared dense memory run to execute through the copy plan");
 
@@ -3838,9 +3825,6 @@ fn prepared_arm_dense_memory_entry_executes_imported_bulk_fill_plan() {
     let mut machine = GbaMachine::new().unwrap();
     machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
     machine.set_execution_diagnostics_enabled(false);
-    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
-        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_dense_memory(ENTRY_ADDRESS, ArmExecutionMode::Arm, 2),
-    ]);
     let bulk_plan = build_test_arm_bulk_fill_plan(ENTRY_ADDRESS);
     assert_eq!(bulk_plan.kind(), EffectGraphBulkMemoryPlanKind::Fill);
     machine.import_static_arm7tdmi_bulk_memory_plans(&[GbaMachineArm7tdmiBulkMemoryPlanImport::new(
@@ -3848,6 +3832,9 @@ fn prepared_arm_dense_memory_entry_executes_imported_bulk_fill_plan() {
         ArmExecutionMode::Arm,
         bulk_plan,
     )]);
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_dense_memory(ENTRY_ADDRESS, ArmExecutionMode::Arm, 2),
+    ]);
     assert_eq!(
         machine.static_arm7tdmi_bulk_memory_plan_for_execution_address(ENTRY_ADDRESS, ArmExecutionMode::Arm),
         bulk_plan
@@ -3866,14 +3853,8 @@ fn prepared_arm_dense_memory_entry_executes_imported_bulk_fill_plan() {
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let prepared_run_step = machine
-        .execute_prepared_static_block_memory_effect_block_entry_run(
-            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Arm),
-            64,
-            GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory,
-            2,
-            ENTRY_ADDRESS + 16,
-        )
+    let prepared_static_source = prepared_static_block_entry_source_for_execution_address(&machine, ENTRY_ADDRESS, ArmExecutionMode::Arm);
+    let prepared_run_step = execute_prepared_static_span_run_for_source(&mut machine, prepared_static_source, 64)
         .unwrap()
         .expect("expected prepared ARM dense memory run to execute through the bulk plan");
 
@@ -3913,9 +3894,6 @@ fn prepared_arm_dense_memory_entry_executes_imported_bulk_copy_plan() {
     let mut machine = GbaMachine::new().unwrap();
     machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
     machine.set_execution_diagnostics_enabled(false);
-    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
-        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_dense_memory(ENTRY_ADDRESS, ArmExecutionMode::Arm, 2),
-    ]);
     let bulk_plan = build_test_arm_bulk_copy_plan(ENTRY_ADDRESS);
     assert_eq!(bulk_plan.kind(), EffectGraphBulkMemoryPlanKind::Copy);
     machine.import_static_arm7tdmi_bulk_memory_plans(&[GbaMachineArm7tdmiBulkMemoryPlanImport::new(
@@ -3923,6 +3901,9 @@ fn prepared_arm_dense_memory_entry_executes_imported_bulk_copy_plan() {
         ArmExecutionMode::Arm,
         bulk_plan,
     )]);
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_dense_memory(ENTRY_ADDRESS, ArmExecutionMode::Arm, 2),
+    ]);
     write_word(&mut machine, SOURCE_ADDRESS, 0x1122_3344);
     initialize_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
     machine
@@ -3934,14 +3915,8 @@ fn prepared_arm_dense_memory_entry_executes_imported_bulk_copy_plan() {
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let prepared_run_step = machine
-        .execute_prepared_static_block_memory_effect_block_entry_run(
-            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Arm),
-            64,
-            GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory,
-            2,
-            ENTRY_ADDRESS + 16,
-        )
+    let prepared_static_source = prepared_static_block_entry_source_for_execution_address(&machine, ENTRY_ADDRESS, ArmExecutionMode::Arm);
+    let prepared_run_step = execute_prepared_static_span_run_for_source(&mut machine, prepared_static_source, 64)
         .unwrap()
         .expect("expected prepared ARM dense memory run to execute through the copy plan");
 
@@ -3996,14 +3971,8 @@ fn prepared_dense_memory_entry_executes_table_init_from_imported_layout() {
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let prepared_run_step = machine
-        .execute_prepared_static_block_memory_effect_block_entry_run(
-            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
-            64,
-            GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory,
-            2,
-            ENTRY_ADDRESS + 8,
-        )
+    let prepared_static_source = prepared_static_block_entry_source_for_execution_address(&machine, ENTRY_ADDRESS, ArmExecutionMode::Thumb);
+    let prepared_run_step = execute_prepared_static_span_run_for_source(&mut machine, prepared_static_source, 64)
         .unwrap()
         .expect("expected prepared table-init layout run to execute");
 
@@ -4050,15 +4019,8 @@ fn prepared_dense_memory_table_init_rejects_tight_cycle_budget_as_budget() {
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let prepared_run_step = machine
-        .execute_prepared_static_block_memory_effect_block_entry_run(
-            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
-            1,
-            GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory,
-            1,
-            ENTRY_ADDRESS + 6,
-        )
-        .unwrap();
+    let prepared_static_source = prepared_static_block_entry_source_for_execution_address(&machine, ENTRY_ADDRESS, ArmExecutionMode::Thumb);
+    let prepared_run_step = execute_prepared_static_span_run_for_source(&mut machine, prepared_static_source, 1).unwrap();
 
     assert!(prepared_run_step.is_none());
     assert_eq!(read_word(&machine, STORE_ADDRESS), 0);

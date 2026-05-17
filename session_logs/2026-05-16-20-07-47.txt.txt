@@ -1,0 +1,25 @@
+Session: 2026-05-16 20:07:47
+
+Goal
+- Continue deleting stale prepared block-memory test wrapper usage by moving remaining direct/dense memory cases onto prepared span execution.
+
+What changed
+- Migrated the remaining direct-memory DMA immediate control store wrapper call to current-execution span execution.
+- Migrated dense bulk copy/fill and table-init entry tests to prepared span execution.
+- Reordered dense bulk copy/fill test setup so bulk plans are imported before dense prepared entries, allowing prepared execution-block handles to be published.
+- Reused the execution-address source helper for dense tests that intentionally drive a published prepared handle instead of current-PC lookup.
+- Reduced remaining block-memory wrapper call sites in `step/tests.rs` from 34 to 28.
+
+Why
+- Dense prepared tests should validate the production span/member contract path, not old wrapper-only entry arguments.
+- Importing supporting bulk plans before prepared dense entries matches the handle-backed prepared image shape needed by foreground execution.
+
+Validation
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine prepared_direct_memory -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_dense_memory -- --nocapture`
+- `cargo test --workspace`
+
+Next
+- Migrate the remaining block transfer and single-register block-copy wrapper tests.
+- Delete `execute_prepared_static_block_memory_effect_block_entry_run` and source-based memory payload accessors once no callers remain.
