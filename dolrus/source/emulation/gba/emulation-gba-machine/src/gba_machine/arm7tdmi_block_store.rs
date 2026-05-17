@@ -3119,6 +3119,7 @@ impl GbaMachine {
                     payload_import,
                     payload_import_handles.block_memory_execution_block_handle(block_memory_payload_index),
                     payload_import_handles.block_memory_direct_memory_payload_handle(block_memory_payload_index),
+                    payload_import_handles.block_memory_memory_payload_handle(block_memory_payload_index),
                 );
             }
             return;
@@ -3144,6 +3145,7 @@ impl GbaMachine {
                     block_memory_payload_imports[block_memory_payload_index],
                     payload_import_handles.block_memory_execution_block_handle(block_memory_payload_index),
                     payload_import_handles.block_memory_direct_memory_payload_handle(block_memory_payload_index),
+                    payload_import_handles.block_memory_memory_payload_handle(block_memory_payload_index),
                 );
                 block_memory_payload_index += 1;
             } else {
@@ -3177,6 +3179,7 @@ impl GbaMachine {
                 payload_import,
                 payload_import_handles.block_memory_execution_block_handle(block_memory_payload_handle_index),
                 payload_import_handles.block_memory_direct_memory_payload_handle(block_memory_payload_handle_index),
+                payload_import_handles.block_memory_memory_payload_handle(block_memory_payload_handle_index),
             );
         }
     }
@@ -3208,6 +3211,7 @@ impl GbaMachine {
         payload_import: GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport,
         execution_block_handle: ArenaHandle,
         direct_memory_payload_handle: ArenaHandle,
+        memory_payload_handle: ArenaHandle,
     ) {
         let entry_import = payload_import.entry_import();
         let bulk_memory_plan_handle = self
@@ -3227,6 +3231,7 @@ impl GbaMachine {
                 payload_import.page_slot(),
                 execution_block_handle,
                 direct_memory_payload_handle,
+                memory_payload_handle,
             );
     }
 

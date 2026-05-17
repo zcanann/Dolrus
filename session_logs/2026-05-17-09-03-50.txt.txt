@@ -1,0 +1,38 @@
+Session: 2026-05-17 09:03:50
+
+Goal
+- Continue prepared execution storage cleanup after register payload handle preassignment.
+- Move block-memory payload imports toward coarse, machine-owned handle assignment.
+
+Context
+- Continued from commit 1b0a9d76.
+- Register payload imports already preassigned execution-block and payload arena handles.
+- Block-memory imports still carried only execution-block and direct-memory payload handles.
+- Memory payloads need to honor the existing selected-entry policy so assignment does not allocate handles for entries that will be ignored by merge/selection.
+
+Changes
+- Packed prepared import handles per payload import instead of keeping separate parallel handle arrays.
+- Added block-memory memory payload handles to the import handle batch.
+- Added selection-aware page-backed memory payload handle assignment for block-memory imports.
+- Passed memory payload handles through block-memory import and recording.
+- Memory payload recording now writes into a valid assigned payload handle before falling back to page-slot lookup/insert.
+- Extended the import handle assignment regression test to prove block-memory memory payload recording does not grow the memory payload arena after assignment.
+
+Why
+- This removes another record-time payload lookup/insert decision from prepared batch import.
+- The selected memory-entry decision is still made once from the same policy used by the recorder, so stale or lower-priority payloads keep ZII dummy handles instead of allocating unused arena entries.
+- The handle batch is more locality-friendly: each register or block-memory import carries its related handles together.
+
+Verification
+- `cargo fmt --all`
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine static_prepared_payload_import_handle_assignment_allocates_page_slots_once -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared -- --nocapture`
+- `cargo test -p emulation-gba-machine executable_effect_block -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check` reported only the repository's CRLF warning for touched Rust files.
+
+Next
+- Consider folding page-slot facts and assigned handles into mutable machine-owned import batch entries so import callers do not repeatedly index into a side handle batch.
+- Continue shrinking block-memory record-time work around selected-entry recomputation if the selected entry can be safely carried without stale-policy risk.
+- Revisit prepared span/member construction once prepared import storage no longer shows repeated lookup or arena work.
