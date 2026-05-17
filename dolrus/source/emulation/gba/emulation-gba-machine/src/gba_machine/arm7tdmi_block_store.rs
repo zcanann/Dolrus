@@ -3098,16 +3098,17 @@ impl GbaMachine {
         self.arm7tdmi_block_store
             .executable_effect_blocks
             .reserve_static_prepared_payload_import_capacity(payload_imports);
-        let payload_import_execution_block_handles = self
+        let payload_import_handles = self
             .arm7tdmi_block_store
             .executable_effect_blocks
-            .assign_static_prepared_payload_import_execution_block_handles(payload_imports);
+            .assign_static_prepared_payload_import_handles(payload_imports);
 
         if block_memory_payload_imports.is_empty() {
             for (register_payload_index, payload_import) in register_payload_imports.iter().copied().enumerate() {
                 self.import_static_arm7tdmi_prepared_register_payload_entry(
                     payload_import,
-                    payload_import_execution_block_handles.register_execution_block_handle(register_payload_index),
+                    payload_import_handles.register_execution_block_handle(register_payload_index),
+                    payload_import_handles.register_payload_handle(register_payload_index),
                 );
             }
             return;
@@ -3116,7 +3117,7 @@ impl GbaMachine {
             for (block_memory_payload_index, payload_import) in block_memory_payload_imports.iter().copied().enumerate() {
                 self.import_static_arm7tdmi_prepared_block_memory_payload_entry(
                     payload_import,
-                    payload_import_execution_block_handles.block_memory_execution_block_handle(block_memory_payload_index),
+                    payload_import_handles.block_memory_execution_block_handle(block_memory_payload_index),
                 );
             }
             return;
@@ -3140,13 +3141,14 @@ impl GbaMachine {
             if block_memory_key <= register_key {
                 self.import_static_arm7tdmi_prepared_block_memory_payload_entry(
                     block_memory_payload_imports[block_memory_payload_index],
-                    payload_import_execution_block_handles.block_memory_execution_block_handle(block_memory_payload_index),
+                    payload_import_handles.block_memory_execution_block_handle(block_memory_payload_index),
                 );
                 block_memory_payload_index += 1;
             } else {
                 self.import_static_arm7tdmi_prepared_register_payload_entry(
                     register_payload_imports[register_payload_index],
-                    payload_import_execution_block_handles.register_execution_block_handle(register_payload_index),
+                    payload_import_handles.register_execution_block_handle(register_payload_index),
+                    payload_import_handles.register_payload_handle(register_payload_index),
                 );
                 register_payload_index += 1;
             }
@@ -3159,7 +3161,8 @@ impl GbaMachine {
             let register_payload_handle_index = register_payload_index.saturating_add(register_payload_offset);
             self.import_static_arm7tdmi_prepared_register_payload_entry(
                 payload_import,
-                payload_import_execution_block_handles.register_execution_block_handle(register_payload_handle_index),
+                payload_import_handles.register_execution_block_handle(register_payload_handle_index),
+                payload_import_handles.register_payload_handle(register_payload_handle_index),
             );
         }
         for (block_memory_payload_offset, payload_import) in block_memory_payload_imports[block_memory_payload_index..]
@@ -3170,7 +3173,7 @@ impl GbaMachine {
             let block_memory_payload_handle_index = block_memory_payload_index.saturating_add(block_memory_payload_offset);
             self.import_static_arm7tdmi_prepared_block_memory_payload_entry(
                 payload_import,
-                payload_import_execution_block_handles.block_memory_execution_block_handle(block_memory_payload_handle_index),
+                payload_import_handles.block_memory_execution_block_handle(block_memory_payload_handle_index),
             );
         }
     }
@@ -3179,6 +3182,7 @@ impl GbaMachine {
         &mut self,
         payload_import: GbaMachineArm7tdmiPreparedRegisterPayloadImport,
         execution_block_handle: ArenaHandle,
+        payload_handle: ArenaHandle,
     ) {
         let entry_import = payload_import.entry_import();
         if let Some(run) = GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(entry_import.op_count()) {
@@ -3191,6 +3195,7 @@ impl GbaMachine {
                     payload_import.payload(),
                     payload_import.page_slot(),
                     execution_block_handle,
+                    payload_handle,
                 );
         }
     }

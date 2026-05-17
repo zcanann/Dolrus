@@ -1,0 +1,36 @@
+Session: 2026-05-17 08:54:00
+
+Goal
+- Continue after preassigning page-backed execution-block handles for prepared payload imports.
+- Carry the next simple import-time handle fact without duplicating memory-entry selection policy.
+
+Context
+- Continued from commit 30945123.
+- Register payload imports have simple page-backed payload storage, while block-memory payload imports still have selection and merge policy around memory entries.
+- The safe next step was to preassign register payload arena handles only.
+
+Changes
+- Renamed the prepared payload import handle batch so it can carry more than execution-block handles.
+- Added page-backed register payload handle assignment during prepared payload import staging.
+- Register payload recording now accepts the assigned payload handle and updates that arena slot directly when valid.
+- Existing non-page and stale-handle paths still use ZII dummy fallback and the old lookup/insert path.
+- Extended the import handle assignment regression test to prove register payload recording does not grow the payload arena after assignment.
+
+Why
+- This removes one more repeated page-slot handle lookup/insert decision from register payload recording.
+- It keeps import-time arena growth inside a pre-reserved staging boundary and preserves no-op dummy behavior.
+- Block-memory payload handle preassignment is intentionally left for a later step because it should carry the selected memory-entry decision instead of re-proving it.
+
+Verification
+- `cargo fmt --all`
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine static_prepared_payload_import_handle_assignment_allocates_page_slots_once -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared -- --nocapture`
+- `cargo test -p emulation-gba-machine executable_effect_block -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check` reported only the repository's CRLF warning for touched Rust files.
+
+Next
+- Fold block-memory payload handle assignment into the import batch only when the selected memory-entry decision can be carried once.
+- Consider replacing the separate handle batch with a machine-owned mutable import batch if that keeps page slots, execution-block handles, and payload handles packed together cleanly.
+- Revisit prepared span/member construction after import storage no longer shows repeated lookup or arena work.
