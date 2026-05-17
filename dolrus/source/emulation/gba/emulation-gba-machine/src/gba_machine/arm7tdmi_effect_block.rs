@@ -835,29 +835,24 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
         self.execution_block_handle
     }
 
-    pub(super) const fn execution_block(self) -> GbaMachineArm7tdmiExecutionBlock {
-        match self.backend_kind {
-            GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly => GbaMachineArm7tdmiExecutionBlock {
-                direct_memory_plan_op_count: 0,
-                register_tape_op_count: self.op_count,
-                prepared_memory_entry: GbaMachineArm7tdmiPreparedMemoryEntry { packed: 0 },
-                prepared_register_payload_handle: self.prepared_register_payload_handle,
-                prepared_direct_memory_payload_handle: ArenaHandle::dummy(),
-                prepared_memory_payload_handle: ArenaHandle::dummy(),
-            },
-            GbaMachineArm7tdmiPreparedExecutionBackendKind::BlockMemory => GbaMachineArm7tdmiExecutionBlock {
-                direct_memory_plan_op_count: 0,
-                register_tape_op_count: 0,
-                prepared_memory_entry: GbaMachineArm7tdmiPreparedMemoryEntry::new(self.memory_entry_kind, self.op_count),
-                prepared_register_payload_handle: ArenaHandle::dummy(),
-                prepared_direct_memory_payload_handle: self.prepared_direct_memory_payload_handle,
-                prepared_memory_payload_handle: self.prepared_memory_payload_handle,
-            },
-        }
+    pub(super) const fn prepared_register_payload_handle(self) -> ArenaHandle {
+        self.prepared_register_payload_handle
+    }
+
+    pub(super) const fn prepared_direct_memory_payload_handle(self) -> ArenaHandle {
+        self.prepared_direct_memory_payload_handle
+    }
+
+    pub(super) const fn prepared_memory_payload_handle(self) -> ArenaHandle {
+        self.prepared_memory_payload_handle
     }
 
     pub(super) const fn backend_kind(self) -> GbaMachineArm7tdmiPreparedExecutionBackendKind {
         self.backend_kind
+    }
+
+    pub(super) const fn memory_entry_kind(self) -> GbaMachineArm7tdmiPreparedMemoryEntryKind {
+        self.memory_entry_kind
     }
 
     pub(super) const fn block_op_offset(self) -> u16 {

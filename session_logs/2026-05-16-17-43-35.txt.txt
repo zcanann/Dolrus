@@ -1,0 +1,22 @@
+Continued the prepared execution loop after packing payload handles into span members.
+
+Change:
+- Added `GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract`, a production contract for prepared span members that carries the entry image, runtime-window lease, backend kind, memory entry kind, and prepared payload handles directly.
+- Routed serial prepared static span execution through `execute_prepared_static_span_member_run_after_span_entry_guard`.
+- Added direct register-only and block-memory span-member backend entry points that consume member payload handles without reconstructing a generic execution-block snapshot.
+- Shared validation through an entry-image validator that checks the runtime-window lease, descriptor instruction count, and required static fallthrough exit.
+- Scoped the older generic execution-block run contract and block-run helpers to tests, preserving direct coverage while keeping production on the packed span-member path.
+- Removed the now-unused span-member `execution_block` snapshot helper.
+
+Why:
+- This is another dispatch-debt cut in the latest hot profile area: span member execution.
+- The hot serial span loop now uses the executable member facts staged in the span instead of rebuilding a generic block view.
+- This moves the runtime shape closer to packed executable effect blocks while honoring ZII dummy handles.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test --workspace`
+
+Next:
+- Continue reducing prepared span/member overhead.
+- Good candidates: fold register-only span member execution closer to the prepared register payload executor, or make dense bulk memory span flushing consume the same packed member contract shape.
