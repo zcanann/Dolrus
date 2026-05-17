@@ -1,0 +1,35 @@
+Session: 2026-05-17 09:00:00
+
+Goal
+- Continue prepared import/storage cleanup toward boring machine-owned prepared image construction.
+- Fix the partially-carried block-memory payload handle batch and preassign the next safe payload handle.
+
+Context
+- Continued from commit 1b0a9d76.
+- The checked-in handle batch had future block-memory payload handle fields in the type, but construction had not supplied them.
+- Memory payload handle assignment still depends on the selected memory-entry policy, so assigning it without carrying that decision would duplicate proof logic.
+
+Changes
+- Filled the prepared payload import handle batch with page-backed direct-memory payload handles for block-memory imports.
+- Direct-memory payload recording now accepts a preassigned payload handle and updates that arena slot directly when valid.
+- Removed the unused future memory-payload handle field/method from the import handle batch.
+- Extended the import handle assignment regression test to use a real direct-memory payload and prove direct-memory payload recording does not grow its arena after assignment.
+
+Why
+- Direct-memory payload handles are independent of the memory-entry selection policy, making them safe to preassign now.
+- This keeps arena growth and page-slot handle decisions at the import boundary instead of each record path rediscovering them.
+- Removing the unused memory-payload handle field avoids stale architecture scaffolding and keeps the next selection-aware step explicit.
+
+Verification
+- `cargo fmt --all`
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine static_prepared_payload_import_handle_assignment_allocates_page_slots_once -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared -- --nocapture`
+- `cargo test -p emulation-gba-machine executable_effect_block -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check` reported only the repository's CRLF warning for touched Rust files.
+
+Next
+- Carry selected memory-entry facts if/when memory payload handles are preassigned; do not add another dummy field before that policy moves.
+- Consider collapsing the separate handle batch into a machine-owned import-staging value once it can own page slots plus all assigned handles coherently.
+- Revisit prepared span/member construction after import storage paths are free of repeated page and arena decisions.
