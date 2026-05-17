@@ -5981,6 +5981,87 @@ fn prepared_static_span_run_stops_after_prefix_member_without_trusting_next_entr
 }
 
 #[test]
+fn prepared_static_span_run_stops_before_member_with_too_little_remaining_budget() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const STORE_ADDRESS: u32 = 0x0200_2000;
+
+    fn build_machine() -> GbaMachine {
+        let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+        rom_bytes[0..2].copy_from_slice(&0x1C00u16.to_le_bytes());
+        rom_bytes[2..4].copy_from_slice(&0xC101u16.to_le_bytes());
+        rom_bytes[4..6].copy_from_slice(&0xE7FEu16.to_le_bytes());
+        let mut machine = GbaMachine::new().unwrap();
+        machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+        machine.set_execution_diagnostics_enabled(false);
+        machine.import_static_arm7tdmi_prepared_entries(
+            &[GbaMachineArm7tdmiPreparedRegisterEntryImport::new(
+                ENTRY_ADDRESS,
+                ArmExecutionMode::Thumb,
+                1,
+            )],
+            &[
+                GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout(
+                    ENTRY_ADDRESS + 2,
+                    ArmExecutionMode::Thumb,
+                    GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
+                    1,
+                    EffectGraphMemoryEffectLayout::block_memory_with_kind(EffectGraphMemoryEffectKind::BlockWrite, 1, 1, 0, 4, 1),
+                ),
+            ],
+        );
+        initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+        machine
+            .with_arm7tdmi_register_file_mut(|register_file| {
+                register_file.write_register(0, 0x1122_3344)?;
+                register_file.write_register(1, STORE_ADDRESS)
+            })
+            .unwrap();
+        machine.set_arm7tdmi_performance_counters_enabled(true);
+        machine.reset_arm7tdmi_performance_counters();
+        machine
+    }
+
+    let mut full_budget_machine = build_machine();
+    let full_budget_run_step = execute_prepared_static_span_run_for_current_execution(&mut full_budget_machine, 64)
+        .unwrap()
+        .expect("expected full-budget prepared mixed span to execute");
+    assert_eq!(full_budget_run_step.executed_instruction_count(), 2);
+
+    let mut prefix_run = None;
+    for cycle_budget in 1..full_budget_run_step.cycle_count() {
+        let mut prefix_budget_machine = build_machine();
+        let Some(prefix_run_step) = execute_prepared_static_span_run_for_current_execution(&mut prefix_budget_machine, cycle_budget).unwrap() else {
+            continue;
+        };
+        if prefix_run_step.executed_instruction_count() == 1 {
+            prefix_run = Some((prefix_budget_machine, prefix_run_step));
+            break;
+        }
+    }
+
+    let (prefix_budget_machine, prefix_run_step) = prefix_run.expect("expected a budget that commits the register prefix before the block-memory member");
+    assert_eq!(prefix_run_step.executed_instruction_count(), 1);
+    assert_eq!(read_word(&prefix_budget_machine, STORE_ADDRESS), 0);
+    assert_eq!(
+        prefix_budget_machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        ENTRY_ADDRESS + 6
+    );
+    let counters = prefix_budget_machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_static_execution_block_span_run_count(), 1);
+    assert_eq!(counters.prepared_static_execution_block_span_instruction_count(), 1);
+    assert_eq!(counters.prepared_static_execution_block_span_block_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
+    assert_eq!(
+        counters.prepared_effect_block_entry_fallback_reason_class_counts()[GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::CycleBudget.counter_index()]
+            [GbaMachineArm7tdmiPreparedEffectBlockEntryClass::BlockMemory.index()],
+        0
+    );
+}
+
+#[test]
 fn prepared_static_span_run_executes_adjacent_single_op_entries_without_pc_relookup() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);

@@ -270,7 +270,10 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor {
         self.span_run_facts.has_executed()
     }
 
-    fn next_member(&self) -> Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPendingMember> {
+    fn next_member(
+        &self,
+        machine: &GbaMachine,
+    ) -> Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPendingMember> {
         if self.handle_offset >= self.block_count {
             return None;
         }
@@ -285,6 +288,16 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor {
         let remaining_cycle_budget = self
             .span_run_facts
             .remaining_cycle_budget(self.runtime_window_lease)?;
+        if self.has_executed() {
+            let member_source = GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new(
+                span_member.instruction_address(),
+                span_member.execution_mode(),
+                span_member.execution_block_handle(),
+            );
+            if remaining_cycle_budget < super::prepared_static_min_cycle_budget(machine, member_source) {
+                return None;
+            }
+        }
         Some(GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPendingMember {
             span_member,
             op_count,
@@ -448,7 +461,7 @@ fn execute_prepared_static_dense_bulk_memory_execution_block_span_member_runs(
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunFacts>, DolrusError> {
     let mut span_member_cursor = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor::new(span_run_contract);
     let mut fill_run_accumulator = GbaMachineArm7tdmiPreparedStaticDenseBulkMemorySpanFillRunAccumulator::default();
-    while let Some(pending_member) = span_member_cursor.next_member() {
+    while let Some(pending_member) = span_member_cursor.next_member(machine) {
         let Some(run_contract) = prepare_prepared_static_dense_bulk_memory_execution_block_span_member_run_contract(
             machine,
             span_run_contract,
@@ -608,7 +621,7 @@ fn execute_prepared_static_execution_block_span_member_runs(
     span_run_contract: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunFacts>, DolrusError> {
     let mut span_member_cursor = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor::new(span_run_contract);
-    while let Some(pending_member) = span_member_cursor.next_member() {
+    while let Some(pending_member) = span_member_cursor.next_member(machine) {
         let Some(member_run) = execute_prepared_static_execution_block_span_member_run(
             machine,
             span_run_contract,
