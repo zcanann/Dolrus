@@ -1,0 +1,37 @@
+Session: 2026-05-17 09:17:00
+
+Goal
+- Move selected block-memory entry facts out of record-time recomputation.
+- Keep same-slot import ordering correct by staging real memory payload values during assignment.
+
+Context
+- Continued from commit 07ee98c2.
+- Selection had been centralized, but block-memory record publication still reselected entries.
+- Carrying selected entries was only safe once assignment wrote the actual memory payload layout in import order.
+
+Changes
+- Block-memory payload assignments now carry the selected prepared memory entry.
+- Assignment now writes the selected memory entry page slot and stages the real memory payload when the incoming entry wins selection.
+- Block-memory record publication consumes the selected entry and memory payload handle from the assignment instead of reselecting and rewriting the memory payload.
+- Added a same-slot regression test where a staged block copy payload must beat a later nearby direct-memory entry.
+
+Why
+- This removes a repeated record-time selection path from prepared block-memory import publication.
+- Same-slot imports now see real staged payload layout during assignment rather than default placeholder payloads.
+- The hot path keeps using page-backed handles and ZII dummy handles; this only changes coarse import staging.
+
+Verification
+- `cargo fmt --all --check`
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine prepared_memory -- --nocapture`
+- `cargo test -p emulation-gba-machine static_prepared_payload_assignment_uses_staged_memory_payload_for_same_slot_selection -- --nocapture`
+- `cargo test -p emulation-gba-machine static_prepared_payload_import_handle_assignment_allocates_page_slots_once -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared -- --nocapture`
+- `cargo test -p emulation-gba-machine executable_effect_block -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check` reported only the repository's CRLF warning for touched Rust files.
+
+Next
+- Consider staging direct-memory payload values during assignment too, so block-memory record publication can become mostly execution-block attachment.
+- Rename assignment APIs toward "stage" once direct and memory payload staging are both real rather than just handle assignment.
+- Continue looking for stale import-era lookup/insert paths that can be made boring and page-backed.

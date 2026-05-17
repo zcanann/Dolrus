@@ -3201,6 +3201,7 @@ impl GbaMachine {
                 bulk_memory_plan_handle,
                 payload_import.page_slot(),
                 payload_assignment.execution_block_handle(),
+                payload_assignment.selected_memory_entry(),
                 payload_assignment.direct_memory_payload_handle(),
                 payload_assignment.memory_payload_handle(),
             );
