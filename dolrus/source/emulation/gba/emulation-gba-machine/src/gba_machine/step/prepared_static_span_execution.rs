@@ -357,12 +357,7 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor {
             .span_run_facts
             .remaining_cycle_budget(self.runtime_window_lease)?;
         if self.has_executed() {
-            let member_source = GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new(
-                span_member.instruction_address(),
-                span_member.execution_mode(),
-                span_member.execution_block_handle(),
-            );
-            if remaining_cycle_budget < super::prepared_static_min_cycle_budget(machine, member_source) {
+            if remaining_cycle_budget < super::prepared_static_min_cycle_budget_for_span_member(machine, span_member) {
                 return None;
             }
         }

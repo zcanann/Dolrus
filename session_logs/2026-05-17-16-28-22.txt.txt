@@ -1,0 +1,36 @@
+Session checkpoint: prepared span member cycle-budget lookup
+
+Context
+- Continued from the prepared-execution long-view work: analyzed ARM code should raise into prepared instruction blocks, stale execution paths should keep shrinking, and hot execution should avoid allocation and redundant lookup.
+- Re-read README.md, docs/architecture/dependency-rules.md, and the two latest session logs before choosing the next concrete task.
+- Re-ran a 20s four-GBA performance smoke on `2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba` after the previous entry-guard win.
+
+Perf snapshot
+- Result: `VisibleProgress`.
+- Frames: 411.
+- Prepared instruction share: 76.60%.
+- Old-path instructions per frame: 8137.40.
+- Runtime quiet queries per frame: 5696.07.
+- Exact runtime boundaries per frame: 2451.80.
+- Direct-memory static exit mismatches still exist but were low in this run. Runtime boundary and quiet-window service remain the main tax.
+
+Change
+- Added `prepared_static_min_cycle_budget_for_span_member`.
+- Reused a shared memory-layout cycle-floor helper for both source-shaped and span-member-shaped budget checks.
+- Changed later prepared span member admission to use data already stored on the span member instead of rebuilding a prepared-static source and rediscovering the execution block memory payload through the source path.
+
+Why
+- Span members already carry the execution block handle, instruction address, mode, op count, memory entry kind, and prepared memory payload handle.
+- The previous cursor path walked back through generic source lookup for every later member budget check, which is the wrong long-term shape for prepared block execution.
+- The new path keeps the existing runtime min-cycle feedback and direct-memory first-op floor behavior while removing one layer of repeated source-to-block rediscovery from the span hot path.
+
+Verification
+- `cargo test -p emulation-gba-machine prepared_static_span_run_stops_before_member_with_too_little_remaining_budget -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_static_min_cycle_budget_uses_runtime_feedback_floor -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test --workspace`
+
+Next
+- Keep attacking runtime-boundary and quiet-window service overhead.
+- Investigate whether the remaining direct-memory static exit mismatches indicate a missing import guard or just rare dynamic behavior.
+- Continue moving repeated execution-time source reconstruction into prepared block/span member data where it can be raised once and consumed cheaply.
