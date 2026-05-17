@@ -1849,36 +1849,6 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             );
     }
 
-    #[cfg(test)]
-    pub(super) fn reserve_static_prepared_register_entry_import_page_vector_capacity(
-        &mut self,
-        entry_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
-    ) {
-        let mut page_reserve = GbaMachineArm7tdmiPreparedPageVectorReserve::default();
-        for entry_import in entry_imports.iter().copied() {
-            page_reserve.observe_entry(entry_import.instruction_address(), entry_import.execution_mode());
-        }
-        self.reserve_static_prepared_register_page_vector_capacity(page_reserve);
-        for entry_import in entry_imports.iter().copied() {
-            self.ensure_static_prepared_register_import_pages(entry_import.instruction_address(), entry_import.execution_mode());
-        }
-    }
-
-    #[cfg(test)]
-    pub(super) fn reserve_static_prepared_block_memory_entry_import_page_vector_capacity(
-        &mut self,
-        entry_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
-    ) {
-        let mut page_reserve = GbaMachineArm7tdmiPreparedPageVectorReserve::default();
-        for entry_import in entry_imports.iter().copied() {
-            page_reserve.observe_entry(entry_import.instruction_address(), entry_import.execution_mode());
-        }
-        self.reserve_static_prepared_block_memory_page_vector_capacity(page_reserve);
-        for entry_import in entry_imports.iter().copied() {
-            self.ensure_static_prepared_block_memory_import_pages(entry_import.instruction_address(), entry_import.execution_mode());
-        }
-    }
-
     pub(super) fn reserve_static_prepared_payload_import_capacity(
         &mut self,
         payload_imports: &GbaMachineArm7tdmiPreparedPayloadImports,
@@ -4119,11 +4089,18 @@ mod tests {
     fn static_prepared_register_import_page_vector_reserve_materializes_import_pages() {
         let mut table = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
         let imports = [
-            GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_1000, ArmExecutionMode::Arm, 1),
-            GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_3000, ArmExecutionMode::Thumb, 2),
+            GbaMachineArm7tdmiPreparedRegisterPayloadImport::new(
+                GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_1000, ArmExecutionMode::Arm, 1),
+                test_prepared_register_payload(1),
+            ),
+            GbaMachineArm7tdmiPreparedRegisterPayloadImport::new(
+                GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_3000, ArmExecutionMode::Thumb, 2),
+                test_prepared_register_payload(2),
+            ),
         ];
+        let payload_imports = GbaMachineArm7tdmiPreparedPayloadImports::new(imports.to_vec(), Vec::new());
 
-        table.reserve_static_prepared_register_entry_import_page_vector_capacity(&imports);
+        table.reserve_static_prepared_payload_import_capacity(&payload_imports);
 
         assert_eq!(table.arm_static_run_pages.len(), 2);
         assert_eq!(table.thumb_static_run_pages.len(), 4);
@@ -4158,11 +4135,18 @@ mod tests {
     fn static_prepared_block_memory_import_page_vector_reserve_materializes_import_pages() {
         let mut table = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
         let imports = [
-            GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new(0x0800_2000, ArmExecutionMode::Arm, 1),
-            GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_dense_memory(0x0800_4000, ArmExecutionMode::Thumb, 3),
+            GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport::new(
+                GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new(0x0800_2000, ArmExecutionMode::Arm, 1),
+                GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default(),
+            ),
+            GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport::new(
+                GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_dense_memory(0x0800_4000, ArmExecutionMode::Thumb, 3),
+                GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default(),
+            ),
         ];
+        let payload_imports = GbaMachineArm7tdmiPreparedPayloadImports::new(Vec::new(), imports.to_vec());
 
-        table.reserve_static_prepared_block_memory_entry_import_page_vector_capacity(&imports);
+        table.reserve_static_prepared_payload_import_capacity(&payload_imports);
 
         assert_eq!(table.arm_static_run_pages.len(), 3);
         assert_eq!(table.thumb_static_run_pages.len(), 5);

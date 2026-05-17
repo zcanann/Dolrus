@@ -1,0 +1,27 @@
+Session log: 2026-05-16 22:35:07
+
+Goal
+- Remove remaining scalar prepared-entry import scaffolding where it only survived for tests.
+- Make test publication use the same payload-batch import route as production.
+
+Context read
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-16-22-30-24.txt.txt
+- docs/architecture/plans/prepared-execution.md
+
+Changes
+- Reworked test-only prepared register/block-memory import helpers to build a `GbaMachineArm7tdmiPreparedPayloadImports` batch and call `import_static_arm7tdmi_prepared_payloads`.
+- Removed test-only scalar prepared register and block-memory entry import helpers.
+- Removed test-only entry-import page-reserve helpers from the executable effect block table.
+- Updated page reserve tests to reserve through a payload batch, matching the production reserve path.
+
+Verification
+- `cargo fmt --all`
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine prepared -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Follow-up
+- The old scalar import lane is now gone from production and tests. Remaining payload publication debt is no longer about duplicate import paths; it is about whether the cross-machine payload batch should be built through reusable scratch or streamed into machine-owned storage.
