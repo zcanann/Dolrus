@@ -2250,6 +2250,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         *self.execution_block_arena.get(execution_block_handle)
     }
 
+    #[cfg(test)]
     pub(super) fn prepared_register_entry_op_count(
         &self,
         instruction_address: u32,
@@ -2259,6 +2260,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             .op_count()
     }
 
+    #[cfg(test)]
     pub(super) fn prepared_register_effect_payload(
         &self,
         instruction_address: u32,

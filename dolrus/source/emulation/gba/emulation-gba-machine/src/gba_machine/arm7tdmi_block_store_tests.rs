@@ -6,14 +6,14 @@ use emulation_common_effect_graph_pipeline::{
 };
 use std::sync::Arc;
 
+use super::super::arm7tdmi_rom_block_warmup::GbaMachineArm7tdmiRomBlockWarmupCandidate;
 use super::{
     Arm7tdmiBlockExitKind, Arm7tdmiBlockLaneSelector, Arm7tdmiSharedRomBlockMetadata, CachedDecodedInstruction, DecodedArmBlockDataTransferOpcode,
     DecodedBlockOp, DecodedHandlerKind, DecodedInstructionFlags, DecodedMemoryKind, DecodedThumbBlockDataTransferOpcode, DecodedTimingKind,
     GBA_ARM7TDMI_INITIAL_ROM_BLOCK_RESERVE_BYTE_COUNT, GBA_EWRAM_BYTE_COUNT, GBA_IWRAM_BYTE_COUNT, GbaMachine, GbaMachineArm7tdmiAccessRegion,
     GbaMachineArm7tdmiBlockMemoryPlanKind, GbaMachineArm7tdmiBlockStore, GbaMachineArm7tdmiBulkMemoryPlanImport, GbaMachineArm7tdmiExecutableEffectBlockRun,
     GbaMachineArm7tdmiInstructionFetchTimingPlan, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedMemoryEntryKind,
-    GbaMachineArm7tdmiRegisterOnlyInternalWaitKind, GbaMachineArm7tdmiRomBlockWarmupCandidate, GbaMachineArm7tdmiSharedRomBlockCache,
-    arm7tdmi_block_lane_selector_for_execution_address,
+    GbaMachineArm7tdmiRegisterOnlyInternalWaitKind, GbaMachineArm7tdmiSharedRomBlockCache, arm7tdmi_block_lane_selector_for_execution_address,
 };
 
 fn build_test_cartridge_rom() -> Vec<u8> {

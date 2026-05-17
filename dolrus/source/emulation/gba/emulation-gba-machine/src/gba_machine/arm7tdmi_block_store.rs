@@ -7,14 +7,16 @@ use emulation_arm_arm7tdmi::{
     decode_arm7tdmi_arm_halfword_signed_data_transfer_opcode, decode_arm7tdmi_arm_single_data_transfer_opcode,
     decode_arm7tdmi_thumb_block_data_transfer_opcode, decode_arm7tdmi_thumb_load_store_opcode,
 };
-use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode};
+#[cfg(test)]
+use emulation_arm_core::ARM_LINK_REGISTER_INDEX;
+use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode};
 use emulation_arm_interpreter::{
     ArmDataProcessingImmediateEffect, ArmDataProcessingRegisterEffect, ArmMultiplyEffect, ArmProgramStatusTransferEffect, ArmShiftAmount,
     ArmShiftedRegisterOperandSpec, ThumbAddressOperationEffect, ThumbDataProcessingEffect, ThumbHighRegisterEffectOperation, ThumbRegisterOperationEffect,
 };
-use emulation_common_effect_graph_representations::{
-    EffectGraphBulkMemoryPlan, EffectGraphBulkMemoryPlanKind, EffectGraphMemoryEffectKind, EffectGraphMemoryEffectLayout, EffectGraphPreparedExitContract,
-};
+use emulation_common_effect_graph_representations::{EffectGraphBulkMemoryPlan, EffectGraphBulkMemoryPlanKind, EffectGraphMemoryEffectLayout};
+#[cfg(test)]
+use emulation_common_effect_graph_representations::{EffectGraphMemoryEffectKind, EffectGraphPreparedExitContract};
 use emulation_gba_cartridge::GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT;
 use emulation_gba_memory::GbaMemoryMap;
 use std::{
@@ -34,20 +36,22 @@ use super::arm7tdmi_decode_cache::{
     CachedDecodedInstruction, DecodedArmBlockDataTransferOpcode, DecodedHandlerKind, DecodedInstructionFlags, DecodedMemoryKind,
     DecodedThumbBlockDataTransferOpcode, DecodedTimingKind, GbaMachineArm7tdmiDecodeCache,
 };
+#[cfg(test)]
+use super::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedMemoryEntry;
 use super::arm7tdmi_effect_block::{
     GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT, GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT,
     GbaMachineArm7tdmiActiveTailExecutableEffectBlockRuns, GbaMachineArm7tdmiExecutableEffectBlockRun, GbaMachineArm7tdmiExecutableEffectBlockTable,
     GbaMachineArm7tdmiExecutionBlock, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport,
     GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload, GbaMachineArm7tdmiPreparedExecutionBlockSpan, GbaMachineArm7tdmiPreparedMemoryEffectPayload,
-    GbaMachineArm7tdmiPreparedMemoryEntry, GbaMachineArm7tdmiPreparedMemoryEntryKind, GbaMachineArm7tdmiPreparedPayloadImports,
-    GbaMachineArm7tdmiPreparedRegisterEffectOp, GbaMachineArm7tdmiPreparedRegisterEffectPayload, GbaMachineArm7tdmiPreparedRegisterEntryImport,
-    GbaMachineArm7tdmiPreparedRegisterPayloadImport,
+    GbaMachineArm7tdmiPreparedMemoryEntryKind, GbaMachineArm7tdmiPreparedPayloadImports, GbaMachineArm7tdmiPreparedRegisterEffectOp,
+    GbaMachineArm7tdmiPreparedRegisterEffectPayload, GbaMachineArm7tdmiPreparedRegisterEntryImport, GbaMachineArm7tdmiPreparedRegisterPayloadImport,
 };
 use super::arm7tdmi_prepared_static_entry_contract::{GbaMachineArm7tdmiPreparedStaticBlockEntrySource, GbaMachineArm7tdmiPreparedStaticEntryContract};
+#[cfg(test)]
 use super::arm7tdmi_preproved_run::mark_preproved_memory_tail_direct_safe_run_op_counts;
-use super::arm7tdmi_rom_block_warmup::{
-    GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT, GbaMachineArm7tdmiRomBlockWarmupCandidate, GbaMachineArm7tdmiRomBlockWarmupOutcome,
-};
+use super::arm7tdmi_rom_block_warmup::GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT;
+#[cfg(test)]
+use super::arm7tdmi_rom_block_warmup::{GbaMachineArm7tdmiRomBlockWarmupCandidate, GbaMachineArm7tdmiRomBlockWarmupOutcome};
 use super::arm7tdmi_timing::{GbaMachineArm7tdmiAccessRegion, GbaMachineArm7tdmiInstructionFetchTimingPlan};
 
 const GBA_ARM7TDMI_INITIAL_ROM_BLOCK_RESERVE_BYTE_COUNT: u32 = 0x0001_0000;
@@ -79,10 +83,15 @@ const THUMB_REGISTER_ALU_CLASS_BITS: u16 = 0x4000;
 const THUMB_REGISTER_ALU_OPERATION_MASK: u16 = 0x03C0;
 const THUMB_MULTIPLY_CLASS_MASK: u16 = 0xFFC0;
 const THUMB_MULTIPLY_CLASS_BITS: u16 = 0x4340;
+#[cfg(test)]
 const THUMB_HIGH_REGISTER_CLASS_MASK: u16 = 0xFC00;
+#[cfg(test)]
 const THUMB_HIGH_REGISTER_CLASS_BITS: u16 = 0x4400;
+#[cfg(test)]
 const THUMB_HIGH_REGISTER_OPERATION_MASK: u16 = 0x0300;
+#[cfg(test)]
 const THUMB_HIGH_REGISTER_BRANCH_EXCHANGE_BITS: u16 = 0x0300;
+#[cfg(test)]
 const THUMB_HIGH_REGISTER_DESTINATION_HIGH_BIT: u16 = 1 << 7;
 
 const fn arm7tdmi_execution_mode_import_rank(execution_mode: ArmExecutionMode) -> u8 {
@@ -533,6 +542,7 @@ fn prepared_arm_register_effect_op_from_opcode_bits(opcode_bits: u32) -> Option<
     None
 }
 
+#[cfg(test)]
 fn static_prepared_arm_register_terminal_branch_exit_contract(
     terminal_instruction_address: u32,
     opcode_bits: u32,
@@ -561,6 +571,7 @@ fn static_prepared_arm_register_terminal_branch_exit_contract(
     ))
 }
 
+#[cfg(test)]
 fn static_prepared_thumb_register_terminal_branch_exit_contract(
     terminal_instruction_address: u32,
     opcode_bits: u16,
@@ -609,12 +620,14 @@ fn static_prepared_thumb_register_terminal_branch_exit_contract(
     None
 }
 
+#[cfg(test)]
 const fn thumb_branch_exchange_opcode_can_import_as_indirect_exit(opcode_bits: u16) -> bool {
     opcode_bits & THUMB_HIGH_REGISTER_CLASS_MASK == THUMB_HIGH_REGISTER_CLASS_BITS
         && opcode_bits & THUMB_HIGH_REGISTER_OPERATION_MASK == THUMB_HIGH_REGISTER_BRANCH_EXCHANGE_BITS
         && opcode_bits & THUMB_HIGH_REGISTER_DESTINATION_HIGH_BIT == 0
 }
 
+#[cfg(test)]
 fn arm_branch_target_instruction_address(
     instruction_address: u32,
     opcode_bits: u32,
@@ -625,6 +638,7 @@ fn arm_branch_target_instruction_address(
         .wrapping_add(signed_offset as u32)
 }
 
+#[cfg(test)]
 fn thumb_conditional_branch_target_instruction_address(
     instruction_address: u32,
     opcode_bits: u16,
@@ -635,6 +649,7 @@ fn thumb_conditional_branch_target_instruction_address(
         .wrapping_add(signed_offset as u32)
 }
 
+#[cfg(test)]
 fn thumb_unconditional_branch_target_instruction_address(
     instruction_address: u32,
     opcode_bits: u16,
@@ -1436,6 +1451,7 @@ impl DecodedBlockOpSlab {
         self.instruction_addresses.get(block_op_index).copied()
     }
 
+    #[cfg(test)]
     fn direct_safe_memory_plan_run_op_count(
         &self,
         block_op_index: usize,
@@ -1445,6 +1461,7 @@ impl DecodedBlockOpSlab {
             .copied()
     }
 
+    #[cfg(test)]
     fn runtime_safe_active_tail_op_count(
         &self,
         block_op_index: usize,
@@ -1454,6 +1471,7 @@ impl DecodedBlockOpSlab {
             .copied()
     }
 
+    #[cfg(test)]
     fn preproved_memory_tail_direct_safe_run_op_count(
         &self,
         block_op_index: usize,
@@ -1463,6 +1481,7 @@ impl DecodedBlockOpSlab {
             .copied()
     }
 
+    #[cfg(test)]
     fn mark_preproved_runtime_safe_run_op_count(
         &mut self,
         block_op_index: usize,
@@ -1475,6 +1494,7 @@ impl DecodedBlockOpSlab {
         Some(*preproved_runtime_safe_run_op_count)
     }
 
+    #[cfg(test)]
     fn mark_preproved_memory_tail_direct_safe_run_op_count(
         &mut self,
         block_op_index: usize,
@@ -1681,6 +1701,7 @@ impl GbaMachineArm7tdmiBlockStore {
         Ok(())
     }
 
+    #[cfg(test)]
     fn cached_block_satisfies_compile_request(
         &self,
         block_handle: ArenaHandle,
@@ -1694,6 +1715,7 @@ impl GbaMachineArm7tdmiBlockStore {
         remaining_op_count >= requested_max_op_count || header.exit_kind != Arm7tdmiBlockExitKind::MaxOpCount
     }
 
+    #[cfg(test)]
     fn cached_block_direct_safe_memory_plan_run_op_count(
         &self,
         block_handle: ArenaHandle,
@@ -1703,6 +1725,7 @@ impl GbaMachineArm7tdmiBlockStore {
         self.ops.direct_safe_memory_plan_run_op_count(block_op_index)
     }
 
+    #[cfg(test)]
     fn mark_cached_block_preproved_memory_tail_direct_safe_run_op_count(
         &mut self,
         block_handle: ArenaHandle,
@@ -1714,6 +1737,7 @@ impl GbaMachineArm7tdmiBlockStore {
             .mark_preproved_memory_tail_direct_safe_run_op_count(block_op_index, direct_safe_memory_plan_run_op_count)
     }
 
+    #[cfg(test)]
     fn record_cached_block_preproved_memory_tail_direct_safe_run_op_counts(
         &mut self,
         block_handle: ArenaHandle,
@@ -1747,6 +1771,7 @@ impl GbaMachineArm7tdmiBlockStore {
         Some(())
     }
 
+    #[cfg(test)]
     fn mark_cached_block_preproved_runtime_safe_run_op_counts(
         &mut self,
         block_handle: ArenaHandle,
@@ -2126,6 +2151,7 @@ impl GbaMachineArm7tdmiBlockStore {
             .execution_block(execution_block_handle)
     }
 
+    #[cfg(test)]
     fn prepared_register_entry_op_count(
         &self,
         instruction_address: u32,
@@ -2948,7 +2974,8 @@ impl GbaMachine {
         Ok(outcome)
     }
 
-    pub fn stage_arm7tdmi_rom_block_cache_for_execution_candidate_with_outcome(
+    #[cfg(test)]
+    pub(crate) fn stage_arm7tdmi_rom_block_cache_for_execution_candidate_with_outcome(
         &mut self,
         candidate: GbaMachineArm7tdmiRomBlockWarmupCandidate,
     ) -> Result<GbaMachineArm7tdmiRomBlockWarmupOutcome, DolrusError> {
@@ -2996,7 +3023,8 @@ impl GbaMachine {
         Ok(self.stage_warmup_candidate_prepared_imports(candidate, lane_selector, block_handle))
     }
 
-    pub fn import_arm7tdmi_rom_block_warmup_prepared_entries(
+    #[cfg(test)]
+    pub(crate) fn import_arm7tdmi_rom_block_warmup_prepared_entries(
         &mut self,
         outcome: &GbaMachineArm7tdmiRomBlockWarmupOutcome,
     ) {
@@ -3277,6 +3305,7 @@ impl GbaMachine {
         }
     }
 
+    #[cfg(test)]
     fn static_prepared_register_entry_import_from_runtime_run(
         &self,
         instruction_address: u32,
@@ -3291,6 +3320,7 @@ impl GbaMachine {
         GbaMachineArm7tdmiPreparedRegisterEntryImport::new_with_exit_contract(instruction_address, execution_mode, op_count, exit_contract)
     }
 
+    #[cfg(test)]
     fn static_prepared_register_terminal_branch_exit_contract(
         &self,
         instruction_address: u32,
@@ -3674,6 +3704,7 @@ impl GbaMachine {
             .static_bulk_memory_plan_for_handle(plan_handle)
     }
 
+    #[cfg(test)]
     fn stage_warmup_candidate_prepared_imports(
         &mut self,
         candidate: GbaMachineArm7tdmiRomBlockWarmupCandidate,
@@ -3722,6 +3753,7 @@ impl GbaMachine {
         GbaMachineArm7tdmiRomBlockWarmupOutcome::success(direct_safe_memory_plan_run_op_count, register_entry_imports, block_memory_entry_imports)
     }
 
+    #[cfg(test)]
     fn reserve_static_prepared_run_capacity_for_cached_block_import(
         &mut self,
         block_handle: ArenaHandle,
@@ -3741,6 +3773,7 @@ impl GbaMachine {
             .reserve_static_run_capacity(usize::from(header.op_count).saturating_add(additional_run_count));
     }
 
+    #[cfg(test)]
     fn cached_block_prepared_import_capacity(
         &self,
         block_handle: ArenaHandle,
@@ -3753,6 +3786,7 @@ impl GbaMachine {
         usize::from(header.op_count)
     }
 
+    #[cfg(test)]
     fn collect_static_prepared_entries_from_cached_block(
         &self,
         block_handle: ArenaHandle,
@@ -3788,6 +3822,7 @@ impl GbaMachine {
         }
     }
 
+    #[cfg(test)]
     fn collect_static_prepared_register_entry_from_cached_block_op(
         &self,
         header: DecodedBlockHeader,
@@ -3825,6 +3860,7 @@ impl GbaMachine {
         entry_imports.push(entry_import);
     }
 
+    #[cfg(test)]
     fn collect_static_prepared_direct_memory_entry_from_cached_block_op(
         &self,
         header: DecodedBlockHeader,
@@ -3877,6 +3913,7 @@ impl GbaMachine {
         }
     }
 
+    #[cfg(test)]
     fn static_prepared_direct_memory_entry_import_from_warmup_candidate(
         &self,
         instruction_address: u32,
@@ -3903,6 +3940,7 @@ impl GbaMachine {
         ))
     }
 
+    #[cfg(test)]
     fn collect_static_prepared_thumb_block_transfer_entry_from_cached_block_op(
         &self,
         header: DecodedBlockHeader,
@@ -3924,6 +3962,7 @@ impl GbaMachine {
         entry_imports.push(entry_import);
     }
 
+    #[cfg(test)]
     fn push_staged_direct_memory_entry_import(
         entry_imports: &mut Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport>,
         entry_import: GbaMachineArm7tdmiPreparedBlockMemoryEntryImport,
@@ -3942,6 +3981,7 @@ impl GbaMachine {
         entry_imports.push(entry_import);
     }
 
+    #[cfg(test)]
     fn staged_block_memory_entry_index(
         entry_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
         instruction_address: u32,
@@ -3952,6 +3992,7 @@ impl GbaMachine {
             .position(|entry_import| entry_import.instruction_address() == instruction_address && entry_import.execution_mode() == execution_mode)
     }
 
+    #[cfg(test)]
     fn static_prepared_thumb_block_transfer_entry_import_from_block_op(
         &self,
         block_op: DecodedBlockOp,
@@ -4081,6 +4122,7 @@ impl GbaMachine {
         )
     }
 
+    #[cfg(test)]
     pub(super) fn prepared_register_entry_op_count_for_execution_address(
         &self,
         instruction_address: u32,
@@ -4090,6 +4132,7 @@ impl GbaMachine {
             .prepared_register_entry_op_count(instruction_address, execution_mode)
     }
 
+    #[cfg(test)]
     pub(super) fn prepared_memory_entry_for_execution_address(
         &self,
         instruction_address: u32,
@@ -4997,6 +5040,7 @@ fn thumb_block_data_transfer_can_attempt_direct_safe_memory_plan(raw_opcode_bits
     }
 }
 
+#[cfg(test)]
 fn thumb_load_block_transfer_can_import_as_prepared(
     base_register_index: usize,
     register_list: u16,
@@ -5012,6 +5056,7 @@ fn thumb_load_block_transfer_can_import_as_prepared(
     base_register_index <= 7 && register_list & !LOW_REGISTER_MASK == 0
 }
 
+#[cfg(test)]
 fn thumb_load_block_transfer_writes_back(
     base_register_index: usize,
     register_list: u16,
@@ -5019,6 +5064,7 @@ fn thumb_load_block_transfer_writes_back(
     base_register_index == ARM_STACK_POINTER_REGISTER_INDEX || register_list & (1u16 << base_register_index) == 0
 }
 
+#[cfg(test)]
 fn thumb_store_block_transfer_can_import_as_prepared(
     base_register_index: usize,
     register_list: u16,
@@ -5036,6 +5082,7 @@ fn thumb_store_block_transfer_can_import_as_prepared(
     base_register_index <= 7 && increment_address && !pre_index && register_list & !LOW_REGISTER_MASK == 0 && register_list & (1u16 << base_register_index) == 0
 }
 
+#[cfg(test)]
 fn ordered_thumb_block_transfer_register_slots(register_list: u16) -> u64 {
     let mut ordered_slots = 0u64;
     let mut slot_index = 0u32;

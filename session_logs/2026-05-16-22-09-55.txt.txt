@@ -1,0 +1,29 @@
+Session log: 2026-05-16 22:09:55
+
+Goal
+- Continue debt removal around prepared execution publication.
+- Keep production APIs centered on effect-graph analysis imports rather than stale ROM warmup staging helpers.
+
+Context read
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-16-21-59-54.txt.txt
+- session_logs/2026-05-16-21-37-01.txt.txt
+
+Changes
+- Removed `GbaMachineArm7tdmiRomBlockWarmupCandidate` and `GbaMachineArm7tdmiRomBlockWarmupOutcome` from the machine crate public exports.
+- Made ROM block warmup candidate/outcome types and staged warmup import helpers test-only.
+- Removed unused warmup candidate flags/accessors after the production surface was closed.
+- Test-gated the remaining staged warmup helper island: preprove markers, cached-block warmup queries, branch-contract helpers, and block-transfer staging helpers.
+- Kept the production conservative block compile limit available for normal execution while removing the stale warmup publication path from normal builds.
+
+Verification
+- `cargo fmt --all`
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine warmup -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Follow-up
+- Prepared publication is now less cluttered by the old warmup API. The next useful debt pass is inside the current production path: make prepared payload batches page-oriented/pre-reserved instead of temporary-vector backed, or remove the remaining test-only warmup harness if it no longer proves behavior we care about.

@@ -121,7 +121,7 @@ mod tests {
     use super::super::arm7tdmi_prepared_effect_group_payload::{
         GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload, GbaMachineArm7tdmiPreparedEffectGroupExecutablePayload,
     };
-    use super::super::{GbaMachineArm7tdmiBulkMemoryPlanImport, GbaMachineArm7tdmiRomBlockWarmupCandidate};
+    use super::super::{GbaMachineArm7tdmiBulkMemoryPlanImport, arm7tdmi_rom_block_warmup::GbaMachineArm7tdmiRomBlockWarmupCandidate};
 
     #[test]
     fn guarded_bulk_plan_execution_records_candidate_then_prepared_fill() {

@@ -50,6 +50,7 @@ mod arm7tdmi_prepared_register_backend;
 pub(crate) mod arm7tdmi_prepared_runtime_window_lease;
 mod arm7tdmi_prepared_static_entry_contract;
 mod arm7tdmi_prepared_terminal_branch_backend;
+#[cfg(test)]
 mod arm7tdmi_preproved_run;
 mod arm7tdmi_register_only_cached_instruction;
 mod arm7tdmi_register_only_cached_run;
@@ -122,7 +123,6 @@ pub use self::arm7tdmi_effect_block::{
 use self::arm7tdmi_execution_diagnostics::GbaMachineArm7tdmiExecutionDiagnostics;
 use self::arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState;
 use self::arm7tdmi_memory::GbaMachineArm7tdmiInstructionRuntimeState;
-pub use self::arm7tdmi_rom_block_warmup::{GbaMachineArm7tdmiRomBlockWarmupCandidate, GbaMachineArm7tdmiRomBlockWarmupOutcome};
 use self::arm7tdmi_sequential_fetch_queue::GbaMachineArm7tdmiSequentialFetchQueue;
 use self::arm7tdmi_timing::{GbaMachineArm7tdmiGamePakPrefetchState, GbaMachineArm7tdmiTimingSurface};
 use self::audio_mmio_replay::GbaMachinePendingInstructionAudioMmioReplay;

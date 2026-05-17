@@ -31,7 +31,7 @@ use crate::gba_machine_arm7tdmi_performance_counters::{
 
 use super::super::{
     GbaMachine, GbaMachineArm7tdmiBulkMemoryPlanImport, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedMemoryEntryKind,
-    GbaMachineArm7tdmiPreparedRegisterEntryImport, GbaMachineArm7tdmiRomBlockWarmupCandidate,
+    GbaMachineArm7tdmiPreparedRegisterEntryImport,
     arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep,
     arm7tdmi_bulk_memory_plan_guard::GbaMachineArm7tdmiBulkMemoryPlanGuardResult,
     arm7tdmi_decode_cache::DecodedHandlerKind,
@@ -45,6 +45,7 @@ use super::super::{
         GbaMachineArm7tdmiPreparedStaticBlockEntrySource, GbaMachineArm7tdmiPreparedStaticEntryContract,
         GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice,
     },
+    arm7tdmi_rom_block_warmup::GbaMachineArm7tdmiRomBlockWarmupCandidate,
     dma_service::GbaMachineDmaServiceSummary,
 };
 use super::{
