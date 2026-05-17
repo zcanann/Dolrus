@@ -1,0 +1,28 @@
+Session log: 2026-05-16 22:21:37
+
+Goal
+- Continue prepared payload batch cleanup after moving reserve facts into the batch.
+- Avoid constructing a batch and then scanning it to recover page locality facts in production.
+
+Context read
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-16-22-09-55.txt.txt
+- session_logs/2026-05-16-21-59-54.txt.txt
+- docs/architecture/plans/prepared-execution.md
+
+Changes
+- Added `GbaMachineArm7tdmiPreparedPayloadImportBuilder`.
+- The builder preallocates register/block-memory payload vectors and records page reserve facts as payload imports are pushed.
+- Updated production prepared payload construction to use the builder, so page locality is captured during construction instead of by a later scan.
+- Marked the vector-scanning `GbaMachineArm7tdmiPreparedPayloadImports::new` constructor as test-only.
+
+Verification
+- `cargo fmt --all`
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine prepared -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Follow-up
+- The payload batch now has a builder and owns reserve facts, but it still uses temporary vectors as the batch carrier. The next deeper storage pass should decide whether the batch should be page-backed directly or whether import should stream from a reusable publication scratch builder into machine-owned arenas.

@@ -126,7 +126,15 @@ pub struct GbaMachineArm7tdmiPreparedPayloadImports {
     block_memory_page_reserve: GbaMachineArm7tdmiPreparedPageVectorReserve,
 }
 
+pub(super) struct GbaMachineArm7tdmiPreparedPayloadImportBuilder {
+    register_payload_imports: Vec<GbaMachineArm7tdmiPreparedRegisterPayloadImport>,
+    block_memory_payload_imports: Vec<GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport>,
+    register_page_reserve: GbaMachineArm7tdmiPreparedPageVectorReserve,
+    block_memory_page_reserve: GbaMachineArm7tdmiPreparedPageVectorReserve,
+}
+
 impl GbaMachineArm7tdmiPreparedPayloadImports {
+    #[cfg(test)]
     pub(super) fn new(
         register_payload_imports: Vec<GbaMachineArm7tdmiPreparedRegisterPayloadImport>,
         block_memory_payload_imports: Vec<GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport>,
@@ -163,6 +171,49 @@ impl GbaMachineArm7tdmiPreparedPayloadImports {
 
     pub(super) fn block_memory_payload_imports(&self) -> &[GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport] {
         &self.block_memory_payload_imports
+    }
+}
+
+impl GbaMachineArm7tdmiPreparedPayloadImportBuilder {
+    pub(super) fn with_capacity(
+        register_payload_count: usize,
+        block_memory_payload_count: usize,
+    ) -> Self {
+        Self {
+            register_payload_imports: Vec::with_capacity(register_payload_count),
+            block_memory_payload_imports: Vec::with_capacity(block_memory_payload_count),
+            register_page_reserve: GbaMachineArm7tdmiPreparedPageVectorReserve::default(),
+            block_memory_page_reserve: GbaMachineArm7tdmiPreparedPageVectorReserve::default(),
+        }
+    }
+
+    pub(super) fn push_register_payload_import(
+        &mut self,
+        payload_import: GbaMachineArm7tdmiPreparedRegisterPayloadImport,
+    ) {
+        let entry_import = payload_import.entry_import();
+        self.register_page_reserve
+            .observe_entry(entry_import.instruction_address(), entry_import.execution_mode());
+        self.register_payload_imports.push(payload_import);
+    }
+
+    pub(super) fn push_block_memory_payload_import(
+        &mut self,
+        payload_import: GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport,
+    ) {
+        let entry_import = payload_import.entry_import();
+        self.block_memory_page_reserve
+            .observe_entry(entry_import.instruction_address(), entry_import.execution_mode());
+        self.block_memory_payload_imports.push(payload_import);
+    }
+
+    pub(super) fn finish(self) -> GbaMachineArm7tdmiPreparedPayloadImports {
+        GbaMachineArm7tdmiPreparedPayloadImports {
+            register_payload_imports: self.register_payload_imports,
+            block_memory_payload_imports: self.block_memory_payload_imports,
+            register_page_reserve: self.register_page_reserve,
+            block_memory_page_reserve: self.block_memory_page_reserve,
+        }
     }
 }
 
