@@ -10,8 +10,6 @@ use super::arm7tdmi_prepared_block_memory_backend::GbaMachineArm7tdmiPreparedBlo
 use super::arm7tdmi_prepared_dense_memory_backend::GbaMachineArm7tdmiPreparedTableInitRunAttempt;
 use super::arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedExecutionBackendKind;
 use super::arm7tdmi_prepared_register_backend::GbaMachineArm7tdmiPreparedRegisterRunAttempt;
-#[cfg(test)]
-use super::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticBlockEntrySource;
 use super::arm7tdmi_prepared_static_entry_contract::{GbaMachineArm7tdmiPreparedStaticEntryContract, GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract};
 use crate::gba_machine_arm7tdmi_performance_counters::{GbaMachineArm7tdmiPreparedEffectBlockEntryClass, GbaMachineArm7tdmiPreparedEffectBlockFallbackReason};
 
@@ -143,32 +141,6 @@ impl GbaMachine {
                 instruction_address,
             );
         Ok(None)
-    }
-
-    #[cfg(test)]
-    pub(super) fn execute_prepared_static_block_memory_effect_block_entry_run(
-        &mut self,
-        prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
-        max_cycle_count: u32,
-        memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
-        prepared_block_memory_op_count: u16,
-        static_exit_program_counter: u32,
-    ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
-        let run_contract = GbaMachineArm7tdmiPreparedStaticEntryContract::new(
-            prepared_static_source.instruction_address(),
-            prepared_static_source.execution_mode(),
-            max_cycle_count,
-            prepared_block_memory_op_count,
-            static_exit_program_counter,
-        );
-        let prepared_memory_payload = self.prepared_memory_effect_payload_for_source(prepared_static_source);
-        let prepared_direct_memory_payload = self.prepared_direct_memory_effect_payload_for_source(prepared_static_source);
-        self.execute_prepared_static_block_memory_effect_block_entry_contract_run(
-            run_contract,
-            memory_entry_kind,
-            prepared_memory_payload,
-            prepared_direct_memory_payload,
-        )
     }
 
     fn execute_prepared_static_block_memory_effect_block_entry_contract_run(

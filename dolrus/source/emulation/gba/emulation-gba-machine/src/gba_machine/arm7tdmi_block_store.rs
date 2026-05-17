@@ -4265,25 +4265,6 @@ impl GbaMachine {
         );
     }
 
-    #[cfg(test)]
-    pub(super) fn prepared_memory_effect_payload_for_execution_address(
-        &self,
-        instruction_address: u32,
-        execution_mode: ArmExecutionMode,
-    ) -> GbaMachineArm7tdmiPreparedMemoryEffectPayload {
-        self.arm7tdmi_block_store
-            .executable_effect_blocks
-            .prepared_memory_effect_payload(instruction_address, execution_mode)
-    }
-
-    #[cfg(test)]
-    pub(super) fn prepared_memory_effect_payload_for_source(
-        &self,
-        prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
-    ) -> GbaMachineArm7tdmiPreparedMemoryEffectPayload {
-        self.prepared_memory_effect_payload_for_execution_address(prepared_static_source.instruction_address(), prepared_static_source.execution_mode())
-    }
-
     pub(super) fn prepared_memory_effect_payload_for_payload_handle(
         &self,
         payload_handle: ArenaHandle,
@@ -4312,14 +4293,6 @@ impl GbaMachine {
         self.arm7tdmi_block_store
             .executable_effect_blocks
             .prepared_direct_memory_effect_payload(instruction_address, execution_mode)
-    }
-
-    #[cfg(test)]
-    pub(super) fn prepared_direct_memory_effect_payload_for_source(
-        &self,
-        prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
-    ) -> GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload {
-        self.prepared_direct_memory_effect_payload_for_execution_address(prepared_static_source.instruction_address(), prepared_static_source.execution_mode())
     }
 
     pub(super) fn prepared_direct_memory_effect_payload_for_payload_handle(

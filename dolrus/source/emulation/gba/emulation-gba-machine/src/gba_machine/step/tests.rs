@@ -4067,14 +4067,7 @@ fn prepared_block_memory_entry_accepts_hot_thumb_store_multiple_shape() {
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let prepared_run_step = machine
-        .execute_prepared_static_block_memory_effect_block_entry_run(
-            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
-            64,
-            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
-            1,
-            ENTRY_ADDRESS + 6,
-        )
+    let prepared_run_step = execute_prepared_static_span_run_for_current_execution(&mut machine, 64)
         .unwrap()
         .expect("expected prepared hot store-multiple shape to execute");
 
@@ -4118,15 +4111,7 @@ fn prepared_block_memory_thumb_store_multiple_cycle_budget_reject_records_runtim
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let prepared_run_step = machine
-        .execute_prepared_static_block_memory_effect_block_entry_run(
-            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
-            initial_min_cycle_budget - 1,
-            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
-            1,
-            ENTRY_ADDRESS + 6,
-        )
-        .unwrap();
+    let prepared_run_step = execute_prepared_static_span_run_for_source(&mut machine, prepared_static_source, initial_min_cycle_budget - 1).unwrap();
 
     assert!(prepared_run_step.is_none());
     assert_eq!(read_word(&machine, STORE_ADDRESS), 0);
@@ -4172,14 +4157,7 @@ fn prepared_block_memory_entry_executes_thumb_store_multiple_safe_io_timer_word_
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let prepared_run_step = machine
-        .execute_prepared_static_block_memory_effect_block_entry_run(
-            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
-            64,
-            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
-            1,
-            ENTRY_ADDRESS + 6,
-        )
+    let prepared_run_step = execute_prepared_static_span_run_for_current_execution(&mut machine, 64)
         .unwrap()
         .expect("expected prepared hot store-multiple safe-IO timer word store to execute");
 
@@ -4235,14 +4213,7 @@ fn prepared_block_memory_entry_accepts_hot_thumb_push_shape() {
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let prepared_run_step = machine
-        .execute_prepared_static_block_memory_effect_block_entry_run(
-            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
-            64,
-            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
-            1,
-            ENTRY_ADDRESS + 6,
-        )
+    let prepared_run_step = execute_prepared_static_span_run_for_current_execution(&mut machine, 64)
         .unwrap()
         .expect("expected prepared hot push shape to execute");
 
@@ -4303,14 +4274,7 @@ fn prepared_block_memory_entry_aligns_misaligned_thumb_push_transfer_address() {
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let prepared_run_step = machine
-        .execute_prepared_static_block_memory_effect_block_entry_run(
-            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
-            64,
-            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
-            1,
-            ENTRY_ADDRESS + 6,
-        )
+    let prepared_run_step = execute_prepared_static_span_run_for_current_execution(&mut machine, 64)
         .unwrap()
         .expect("expected prepared misaligned push to execute");
 
@@ -4368,14 +4332,7 @@ fn prepared_block_memory_entry_accepts_hot_thumb_load_multiple_layout_shape() {
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let prepared_run_step = machine
-        .execute_prepared_static_block_memory_effect_block_entry_run(
-            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
-            64,
-            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
-            1,
-            ENTRY_ADDRESS + 6,
-        )
+    let prepared_run_step = execute_prepared_static_span_run_for_current_execution(&mut machine, 64)
         .unwrap()
         .expect("expected prepared hot load-multiple layout to execute");
 
@@ -4429,15 +4386,7 @@ fn prepared_block_memory_thumb_load_multiple_cycle_budget_reject_records_runtime
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let prepared_run_step = machine
-        .execute_prepared_static_block_memory_effect_block_entry_run(
-            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
-            initial_min_cycle_budget - 1,
-            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
-            1,
-            ENTRY_ADDRESS + 6,
-        )
-        .unwrap();
+    let prepared_run_step = execute_prepared_static_span_run_for_source(&mut machine, prepared_static_source, initial_min_cycle_budget - 1).unwrap();
 
     assert!(prepared_run_step.is_none());
     assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 0);
@@ -4489,15 +4438,7 @@ fn prepared_block_memory_thumb_load_multiple_runtime_reject_counts_runtime_guard
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let prepared_run_step = machine
-        .execute_prepared_static_block_memory_effect_block_entry_run(
-            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
-            64,
-            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
-            1,
-            ENTRY_ADDRESS + 6,
-        )
-        .unwrap();
+    let prepared_run_step = execute_prepared_static_span_run_for_current_execution(&mut machine, 64).unwrap();
 
     assert!(prepared_run_step.is_none());
     let counters = machine.arm7tdmi_performance_counters();
@@ -4561,14 +4502,7 @@ fn prepared_block_memory_entry_executes_thumb_load_multiple_base_in_list_without
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let prepared_run_step = machine
-        .execute_prepared_static_block_memory_effect_block_entry_run(
-            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
-            64,
-            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
-            1,
-            ENTRY_ADDRESS + 6,
-        )
+    let prepared_run_step = execute_prepared_static_span_run_for_current_execution(&mut machine, 64)
         .unwrap()
         .expect("expected prepared base-in-list load-multiple layout to execute");
 
@@ -4619,14 +4553,7 @@ fn prepared_block_memory_entry_accepts_hot_thumb_pop_layout_shape() {
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let prepared_run_step = machine
-        .execute_prepared_static_block_memory_effect_block_entry_run(
-            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
-            64,
-            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
-            1,
-            ENTRY_ADDRESS + 6,
-        )
+    let prepared_run_step = execute_prepared_static_span_run_for_current_execution(&mut machine, 64)
         .unwrap()
         .expect("expected prepared hot pop layout to execute");
 
@@ -4674,15 +4601,7 @@ fn prepared_block_memory_thumb_store_multiple_runtime_reject_counts_runtime_guar
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let prepared_run_step = machine
-        .execute_prepared_static_block_memory_effect_block_entry_run(
-            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
-            64,
-            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
-            1,
-            ENTRY_ADDRESS + 6,
-        )
-        .unwrap();
+    let prepared_run_step = execute_prepared_static_span_run_for_current_execution(&mut machine, 64).unwrap();
 
     assert!(prepared_run_step.is_none());
     let counters = machine.arm7tdmi_performance_counters();
@@ -4748,14 +4667,7 @@ fn prepared_block_memory_entry_executes_thumb_pop_indirect_branch_exit() {
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let prepared_run_step = machine
-        .execute_prepared_static_block_memory_effect_block_entry_run(
-            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
-            128,
-            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
-            1,
-            ENTRY_ADDRESS + 6,
-        )
+    let prepared_run_step = execute_prepared_static_span_run_for_current_execution(&mut machine, 128)
         .unwrap()
         .expect("expected prepared pop plus indirect branch exit to execute");
 
@@ -4821,14 +4733,7 @@ fn prepared_block_memory_entry_accepts_hot_thumb_pop_program_counter_layout_shap
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let prepared_run_step = machine
-        .execute_prepared_static_block_memory_effect_block_entry_run(
-            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
-            128,
-            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
-            1,
-            ENTRY_ADDRESS + 6,
-        )
+    let prepared_run_step = execute_prepared_static_span_run_for_current_execution(&mut machine, 128)
         .unwrap()
         .expect("expected prepared hot pop-PC layout to execute");
 
@@ -4895,14 +4800,7 @@ fn prepared_block_memory_entry_aligns_misaligned_thumb_pop_program_counter_trans
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let prepared_run_step = machine
-        .execute_prepared_static_block_memory_effect_block_entry_run(
-            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
-            128,
-            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
-            1,
-            ENTRY_ADDRESS + 6,
-        )
+    let prepared_run_step = execute_prepared_static_span_run_for_current_execution(&mut machine, 128)
         .unwrap()
         .expect("expected prepared misaligned pop-PC to execute");
 
@@ -4968,14 +4866,7 @@ fn prepared_block_memory_entry_accepts_hot_arm_store_multiple_layout_shape() {
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let prepared_run_step = machine
-        .execute_prepared_static_block_memory_effect_block_entry_run(
-            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Arm),
-            64,
-            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
-            1,
-            ENTRY_ADDRESS + 12,
-        )
+    let prepared_run_step = execute_prepared_static_span_run_for_current_execution(&mut machine, 64)
         .unwrap()
         .expect("expected prepared ARM store-multiple layout to execute");
 
@@ -5027,14 +4918,7 @@ fn prepared_block_memory_entry_accepts_hot_arm_load_multiple_layout_shape() {
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let prepared_run_step = machine
-        .execute_prepared_static_block_memory_effect_block_entry_run(
-            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Arm),
-            64,
-            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
-            1,
-            ENTRY_ADDRESS + 12,
-        )
+    let prepared_run_step = execute_prepared_static_span_run_for_current_execution(&mut machine, 64)
         .unwrap()
         .expect("expected prepared ARM load-multiple layout to execute");
 
@@ -5075,14 +4959,7 @@ fn prepared_block_memory_entry_accepts_hot_thumb_load_multiple_shape() {
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let prepared_run_step = machine
-        .execute_prepared_static_block_memory_effect_block_entry_run(
-            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
-            64,
-            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
-            1,
-            ENTRY_ADDRESS + 6,
-        )
+    let prepared_run_step = execute_prepared_static_span_run_for_current_execution(&mut machine, 64)
         .unwrap()
         .expect("expected prepared hot load-multiple shape to execute");
 
@@ -5133,14 +5010,7 @@ fn prepared_block_memory_entry_executes_thumb_single_register_block_copy_pairs()
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let prepared_run_step = machine
-        .execute_prepared_static_block_memory_effect_block_entry_run(
-            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
-            256,
-            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
-            8,
-            ENTRY_ADDRESS + 20,
-        )
+    let prepared_run_step = execute_prepared_static_span_run_for_current_execution(&mut machine, 256)
         .unwrap()
         .expect("expected prepared Thumb single-register block copy pairs to execute");
 
@@ -5199,14 +5069,7 @@ fn prepared_block_memory_entry_executes_thumb_single_register_copy_pair_to_safe_
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let prepared_run_step = machine
-        .execute_prepared_static_block_memory_effect_block_entry_run(
-            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
-            128,
-            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
-            2,
-            ENTRY_ADDRESS + 8,
-        )
+    let prepared_run_step = execute_prepared_static_span_run_for_current_execution(&mut machine, 128)
         .unwrap()
         .expect("expected prepared Thumb copy pair to execute safe-IO timer word store");
 
@@ -5263,15 +5126,7 @@ fn prepared_thumb_copy_runtime_guard_reject_does_not_suppress_entry() {
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let guarded_run = machine
-        .execute_prepared_static_block_memory_effect_block_entry_run(
-            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
-            256,
-            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
-            8,
-            ENTRY_ADDRESS + 20,
-        )
-        .unwrap();
+    let guarded_run = execute_prepared_static_span_run_for_current_execution(&mut machine, 256).unwrap();
 
     assert!(guarded_run.is_none());
     assert_eq!(
@@ -5302,14 +5157,7 @@ fn prepared_thumb_copy_runtime_guard_reject_does_not_suppress_entry() {
     machine
         .with_arm7tdmi_register_file_mut(|register_file| register_file.write_register(3, LOAD_ADDRESS))
         .unwrap();
-    let prepared_run_step = machine
-        .execute_prepared_static_block_memory_effect_block_entry_run(
-            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
-            256,
-            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
-            8,
-            ENTRY_ADDRESS + 20,
-        )
+    let prepared_run_step = execute_prepared_static_span_run_for_current_execution(&mut machine, 256)
         .unwrap()
         .expect("expected prepared copy to execute after runtime guard clears");
 
@@ -5357,15 +5205,7 @@ fn prepared_thumb_copy_decline_uses_threshold_before_suppression() {
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let declined_run = machine
-        .execute_prepared_static_block_memory_effect_block_entry_run(
-            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
-            256,
-            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
-            8,
-            ENTRY_ADDRESS + 20,
-        )
-        .unwrap();
+    let declined_run = execute_prepared_static_span_run_for_current_execution(&mut machine, 256).unwrap();
 
     assert!(declined_run.is_none());
     assert_eq!(
@@ -5427,14 +5267,7 @@ fn prepared_block_memory_entry_executes_thumb_single_register_block_copy_loop_bo
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let prepared_run_step = machine
-        .execute_prepared_static_block_memory_effect_block_entry_run(
-            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
-            512,
-            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
-            10,
-            ENTRY_ADDRESS + 24,
-        )
+    let prepared_run_step = execute_prepared_static_span_run_for_current_execution(&mut machine, 512)
         .unwrap()
         .expect("expected prepared Thumb copy-loop body to execute");
 
@@ -5512,29 +5345,16 @@ fn prepared_thumb_copy_loop_body_commits_when_terminal_branch_exceeds_budget() {
     }
 
     let mut full_budget_machine = build_machine();
-    let full_budget_run_step = full_budget_machine
-        .execute_prepared_static_block_memory_effect_block_entry_run(
-            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
-            512,
-            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
-            10,
-            ENTRY_ADDRESS + 24,
-        )
+    let full_budget_run_step = execute_prepared_static_span_run_for_current_execution(&mut full_budget_machine, 512)
         .unwrap()
         .expect("expected full-budget prepared Thumb copy-loop body to execute the terminal branch");
     assert_eq!(full_budget_run_step.executed_instruction_count(), 11);
 
     let mut tight_budget_machine = build_machine();
-    let tight_budget_run_step = tight_budget_machine
-        .execute_prepared_static_block_memory_effect_block_entry_run(
-            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
-            full_budget_run_step.cycle_count().saturating_sub(1),
-            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
-            10,
-            ENTRY_ADDRESS + 24,
-        )
-        .unwrap()
-        .expect("expected tight-budget prepared Thumb copy-loop body to commit before the terminal branch");
+    let tight_budget_run_step =
+        execute_prepared_static_span_run_for_current_execution(&mut tight_budget_machine, full_budget_run_step.cycle_count().saturating_sub(1))
+            .unwrap()
+            .expect("expected tight-budget prepared Thumb copy-loop body to commit before the terminal branch");
 
     assert_eq!(tight_budget_run_step.executed_instruction_count(), 10);
     for word_index in 0..4 {
@@ -5564,16 +5384,10 @@ fn prepared_thumb_copy_loop_body_commits_when_terminal_branch_exceeds_budget() {
     );
 
     let mut exact_body_budget_machine = build_machine();
-    let exact_body_budget_run_step = exact_body_budget_machine
-        .execute_prepared_static_block_memory_effect_block_entry_run(
-            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
-            tight_budget_run_step.cycle_count(),
-            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
-            10,
-            ENTRY_ADDRESS + 24,
-        )
-        .unwrap()
-        .expect("expected exact-body-budget prepared Thumb copy-loop body to commit without the terminal branch");
+    let exact_body_budget_run_step =
+        execute_prepared_static_span_run_for_current_execution(&mut exact_body_budget_machine, tight_budget_run_step.cycle_count())
+            .unwrap()
+            .expect("expected exact-body-budget prepared Thumb copy-loop body to commit without the terminal branch");
     assert_eq!(exact_body_budget_run_step.executed_instruction_count(), 10);
     assert_eq!(exact_body_budget_run_step.cycle_count(), tight_budget_run_step.cycle_count());
     assert_eq!(
@@ -5593,16 +5407,7 @@ fn prepared_thumb_copy_loop_body_commits_when_terminal_branch_exceeds_budget() {
     let mut partial_pair_run = None;
     for cycle_budget in 1..full_budget_run_step.cycle_count() {
         let mut partial_budget_machine = build_machine();
-        let Some(partial_run_step) = partial_budget_machine
-            .execute_prepared_static_block_memory_effect_block_entry_run(
-                prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
-                cycle_budget,
-                GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
-                10,
-                ENTRY_ADDRESS + 24,
-            )
-            .unwrap()
-        else {
+        let Some(partial_run_step) = execute_prepared_static_span_run_for_current_execution(&mut partial_budget_machine, cycle_budget).unwrap() else {
             continue;
         };
         if partial_run_step.executed_instruction_count() < 10 {
@@ -9460,14 +9265,7 @@ fn assert_prepared_direct_memory_thumb_io_halfword_load_executes(
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let prepared_run_step = machine
-        .execute_prepared_static_block_memory_effect_block_entry_run(
-            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
-            64,
-            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
-            1,
-            ENTRY_ADDRESS + 6,
-        )
+    let prepared_run_step = execute_prepared_static_span_run_for_current_execution(&mut machine, 64)
         .unwrap()
         .expect("expected prepared IO halfword load to execute");
 

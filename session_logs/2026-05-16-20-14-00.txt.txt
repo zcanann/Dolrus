@@ -1,0 +1,22 @@
+Session focus:
+- Continued controlled debt burn toward executable prepared effect blocks.
+- Removed the last test-only block-memory entry wrapper that bypassed prepared span execution.
+
+Changes made:
+- Migrated remaining block-transfer and single-register block-copy step tests to the prepared static span helpers.
+- Deleted `execute_prepared_static_block_memory_effect_block_entry_run` from the prepared effect entry backend.
+- Deleted stale source-based prepared memory/direct-memory payload accessors and the now-unused memory execution-address accessor.
+
+Why this matters:
+- Tests now exercise the foreground shape the runtime is moving toward: prepared source/span lookup, cheap contract/guard, executable prepared artifact, then commit or fallback.
+- The block-memory path no longer has a separate test-only execution entry that can drift away from span execution.
+- This trims old source-address convenience accessors in favor of payload handles and span contracts, which keeps pressure on the ZII/generational-arena direction.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine prepared_block_memory -- --nocapture`
+- `cargo test --workspace`
+
+Next useful debt:
+- Inspect the remaining direct-memory execution-address payload accessor used by block-store unit tests and decide whether it remains a legitimate low-level table probe or should move to handle/span-oriented coverage.
+- Continue pruning source-address execution helpers that let tests avoid the prepared span foreground path.
