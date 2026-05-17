@@ -1110,17 +1110,48 @@ impl GbaMachine {
         }
         let actual_exit_address = working_register_file.read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)?;
         if executed_instruction_count == u32::from(direct_memory_payload.op_count()) && actual_exit_address != run_contract.static_exit_program_counter() {
+            self.record_prepared_direct_memory_runtime_guard(
+                run_contract,
+                GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::StaticExitMismatch,
+                Some(actual_exit_address),
+            );
             if memory_effect_layout.is_read_effect() {
-                self.record_prepared_direct_memory_runtime_guard(
-                    run_contract,
-                    GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::StaticExitMismatch,
-                    Some(actual_exit_address),
-                );
                 return Ok(None);
             }
-            return Err(DolrusError::new(format!(
-                "gba machine prepared composed direct-memory exited at {actual_exit_address:08X} instead of static exit {expected_exit_address:08X}",
-                expected_exit_address = run_contract.static_exit_program_counter()
+            if !self.arm7tdmi_instruction_runtime_state.is_idle() {
+                self.arm7tdmi_instruction_runtime_state.reset();
+            }
+            self.arm7tdmi_register_file = working_register_file;
+            self.arm7tdmi_game_pak_prefetch_state = game_pak_prefetch_state;
+            self.arm7tdmi_next_instruction_fetch_is_sequential = true;
+            self.arm7tdmi_sequential_fetch_queue
+                .prime_prefetched_future_window(&mut self.memory_map, run_contract.execution_mode(), last_instruction_address);
+            self.arm7tdmi_performance_counters
+                .record_prepared_effect_block_entry_execution_with_class(
+                    executed_instruction_count,
+                    GbaMachineArm7tdmiPreparedEffectBlockEntryClass::DirectMemory,
+                );
+            if let Some(audio_mmio_replay_step) = audio_mmio_replay_step {
+                return Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_audio_mmio_replay_runtime_flush(
+                    total_cycle_count,
+                    executed_instruction_count,
+                    None,
+                    audio_mmio_replay_step,
+                )));
+            }
+            if requires_post_instruction_dma_service {
+                return Ok(Some(
+                    GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_runtime_boundary_flush_and_post_instruction_dma_service(
+                        total_cycle_count,
+                        executed_instruction_count,
+                        None,
+                    ),
+                ));
+            }
+            return Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_runtime_boundary_flush(
+                total_cycle_count,
+                executed_instruction_count,
+                None,
             )));
         }
         let terminal_branch_exit = if executed_instruction_count == u32::from(direct_memory_payload.op_count()) {
@@ -1472,6 +1503,7 @@ impl GbaMachine {
         let mut last_instruction_address = run_contract.instruction_address();
         let mut requires_post_instruction_dma_service = false;
         let mut requires_runtime_flush_after_store = false;
+        let mut executed_store_effect = false;
         let mut audio_mmio_replay_step: Option<GbaMachineArm7tdmiRunAudioMmioReplayStep> = None;
 
         if initial_fetch_kind == GbaMachineArm7tdmiFetchKind::NonSequential || self.arm7tdmi_sequential_fetch_queue.is_empty() {
@@ -1753,6 +1785,7 @@ impl GbaMachine {
                     }
                     requires_post_instruction_dma_service |= store_execution.requires_post_instruction_dma_service;
                     requires_runtime_flush_after_store |= store_execution.requires_runtime_flush_after_store;
+                    executed_store_effect = true;
                     if writeback {
                         working_register_file.write_register(base_register_index, indexed_address)?;
                     }
@@ -1864,13 +1897,50 @@ impl GbaMachine {
             executed_instruction_count = executed_instruction_count.saturating_add(1);
         }
 
-        if executed_instruction_count == u32::from(direct_memory_payload.op_count())
-            && working_register_file.read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)? != run_contract.static_exit_program_counter()
-        {
-            return Err(DolrusError::new(format!(
-                "gba machine prepared opcode direct-memory exited at {actual_exit_address:08X} instead of static exit {expected_exit_address:08X}",
-                actual_exit_address = working_register_file.read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)?,
-                expected_exit_address = run_contract.static_exit_program_counter()
+        let actual_exit_address = working_register_file.read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)?;
+        if executed_instruction_count == u32::from(direct_memory_payload.op_count()) && actual_exit_address != run_contract.static_exit_program_counter() {
+            self.record_prepared_direct_memory_runtime_guard(
+                run_contract,
+                GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::StaticExitMismatch,
+                Some(actual_exit_address),
+            );
+            if !executed_store_effect {
+                return Ok(None);
+            }
+            if !self.arm7tdmi_instruction_runtime_state.is_idle() {
+                self.arm7tdmi_instruction_runtime_state.reset();
+            }
+            self.arm7tdmi_register_file = working_register_file;
+            self.arm7tdmi_game_pak_prefetch_state = game_pak_prefetch_state;
+            self.arm7tdmi_next_instruction_fetch_is_sequential = true;
+            self.arm7tdmi_sequential_fetch_queue
+                .prime_prefetched_future_window(&mut self.memory_map, run_contract.execution_mode(), last_instruction_address);
+            self.arm7tdmi_performance_counters
+                .record_prepared_effect_block_entry_execution_with_class(
+                    executed_instruction_count,
+                    GbaMachineArm7tdmiPreparedEffectBlockEntryClass::DirectMemory,
+                );
+            if let Some(audio_mmio_replay_step) = audio_mmio_replay_step {
+                return Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_audio_mmio_replay_runtime_flush(
+                    total_cycle_count,
+                    executed_instruction_count,
+                    None,
+                    audio_mmio_replay_step,
+                )));
+            }
+            if requires_post_instruction_dma_service {
+                return Ok(Some(
+                    GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_runtime_boundary_flush_and_post_instruction_dma_service(
+                        total_cycle_count,
+                        executed_instruction_count,
+                        None,
+                    ),
+                ));
+            }
+            return Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_runtime_boundary_flush(
+                total_cycle_count,
+                executed_instruction_count,
+                None,
             )));
         }
         let terminal_branch_exit = if executed_instruction_count == u32::from(direct_memory_payload.op_count()) {

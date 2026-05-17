@@ -1,0 +1,28 @@
+Session: 2026-05-17 11:49:10
+
+Focus:
+- Investigated the fresh live GBA session failure for `2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba`.
+- Runtime failure log examined: `session_logs/runtime_failures/gba-session-failure-1779042261871.txt`.
+- Reported crash: prepared composed direct-memory exited at `087FF208` instead of stale static exit `087FF206`.
+
+Changes:
+- Prepared direct-memory static-exit mismatch no longer hard-errors after already committing a store-side effect.
+- Read-only static-exit mismatches still record `StaticExitMismatch` and decline the prepared entry without mutating architectural state.
+- Store-side static-exit mismatches now commit the working register file, prefetch state, sequential fetch queue, and prepared-entry counters, then stop the prepared span with a runtime boundary flush so scalar execution resumes from the actual PC without replaying the store.
+- Added semantic `new_with_runtime_boundary_flush` run-step constructors as aliases for the existing boundary-flush behavior.
+- Added a regression test covering a Thumb register-prefix plus store where the stale static fallthrough PC would previously have forced either a crash or unsafe replay.
+
+Verification:
+- `cargo fmt --all --check`
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_store_static_exit_mismatch_stops_without_replay -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+- Re-ran the user repro path:
+  `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --duration-seconds 90 --gba-count 4 --step-collection live --scenario idle --stop-after-worker-errors 1 --allow-visual-failures`
+- Repro smoke result: `VisibleProgress`, 449 frames, 51 unique frames, 50 nonblank unique frames, first nonblank at 13763 ms, final scanlines 160, final nonblack pixels 2659.
+
+Notes:
+- The slow boot remains real and is still outside this fix.
+- The app-generated runtime failure file is left untracked as local crash evidence rather than committed project history.

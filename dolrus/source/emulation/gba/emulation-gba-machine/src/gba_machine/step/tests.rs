@@ -1558,6 +1558,59 @@ fn prepared_direct_memory_single_read_guards_static_exit_mismatch_without_commit
 }
 
 #[test]
+fn prepared_direct_memory_store_static_exit_mismatch_stops_without_replay() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const STORE_BASE_ADDRESS: u32 = 0x0200_2000;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0x2101u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0x6011u16.to_le_bytes());
+    rom_bytes[4..6].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| register_file.write_register(2, STORE_BASE_ADDRESS))
+        .unwrap();
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+    let register_payload = GbaMachineArm7tdmiPreparedRegisterEffectPayload::from_ops(&[GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbDataProcessing(
+        emulation_arm_interpreter::ThumbDataProcessingEffect::MoveImmediate {
+            register_index: 1,
+            immediate: 1,
+        },
+    )]);
+    let direct_memory_payload = GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::new_with_opcode_direct_requirement(2, 1 << 1, register_payload, false);
+    let run_contract = GbaMachineArm7tdmiPreparedStaticEntryContract::new(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 64, 2, ENTRY_ADDRESS + 6);
+
+    let prepared_run_step = machine
+        .try_execute_prepared_static_composed_direct_memory_layout_effect_block_entry_run(
+            run_contract,
+            EffectGraphMemoryEffectLayout::direct_write(2, 1, 4, 0),
+            direct_memory_payload,
+            EffectGraphPreparedExitContract::static_fallthrough(u64::from(ENTRY_ADDRESS + 6)),
+        )
+        .unwrap()
+        .expect("expected prepared store mismatch to complete without replay fallback");
+
+    assert_eq!(prepared_run_step.executed_instruction_count(), 2);
+    assert!(prepared_run_step.requires_runtime_flush_after_read());
+    assert_eq!(read_word(&machine, STORE_BASE_ADDRESS), 1);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        ENTRY_ADDRESS + 8
+    );
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(
+        counters.prepared_direct_memory_runtime_guard_reason_counts()[GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::StaticExitMismatch.index()],
+        1
+    );
+}
+
+#[test]
 fn prepared_direct_memory_entry_executes_imported_arm_load_layout() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     const LOAD_BASE_ADDRESS: u32 = 0x0200_2000;

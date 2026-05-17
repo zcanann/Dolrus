@@ -147,6 +147,14 @@ impl GbaMachineArm7tdmiActiveBlockTailRunStep {
         }
     }
 
+    pub(super) const fn new_with_runtime_boundary_flush(
+        cycle_count: u32,
+        executed_instruction_count: u32,
+        next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
+    ) -> Self {
+        Self::new_with_runtime_flush_after_read(cycle_count, executed_instruction_count, next_tail_cursor)
+    }
+
     pub(super) const fn new_with_runtime_flush_after_read_and_post_instruction_dma_service(
         cycle_count: u32,
         executed_instruction_count: u32,
@@ -160,6 +168,14 @@ impl GbaMachineArm7tdmiActiveBlockTailRunStep {
             requires_runtime_flush_after_read: true,
             audio_mmio_replay_step: None,
         }
+    }
+
+    pub(super) const fn new_with_runtime_boundary_flush_and_post_instruction_dma_service(
+        cycle_count: u32,
+        executed_instruction_count: u32,
+        next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
+    ) -> Self {
+        Self::new_with_runtime_flush_after_read_and_post_instruction_dma_service(cycle_count, executed_instruction_count, next_tail_cursor)
     }
 
     pub(super) fn new_with_audio_mmio_replay_runtime_flush(
