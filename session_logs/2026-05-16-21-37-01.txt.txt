@@ -1,0 +1,28 @@
+Session log: 2026-05-16 21:37:01
+
+Goal
+- Continue clearing prepared execution import/publication debt.
+- Keep production import APIs narrow enough that future storage tuning has one obvious path.
+
+Context read
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-16-21-33-50.txt.txt
+- session_logs/2026-05-16-21-30-19.txt.txt
+- docs/architecture/plans/prepared-execution.md
+
+Changes
+- Removed unused linked-session register-only and block-memory-only prepared import wrappers.
+- Removed unused machine register-payload-only and block-memory-payload-only import wrappers.
+- Made machine register-only and block-memory-only prepared entry import helpers test-only.
+- Production prepared publication now uses the combined import path for mixed register and memory prepared entries.
+
+Verification
+- `cargo fmt --all`
+- `cargo test -p emulation-session-orchestrator`
+- `cargo test -p emulation-gba-machine prepared -- --nocapture`
+- `cargo test -p runtime-gba-session effect_graph -- --nocapture`
+- `cargo test --workspace`
+
+Follow-up
+- Remaining debt is less about stale public warm/import APIs now and more about the implementation of combined import itself: precomputed payload pages, import ordering, and avoiding unnecessary temporary payload vectors across machines.

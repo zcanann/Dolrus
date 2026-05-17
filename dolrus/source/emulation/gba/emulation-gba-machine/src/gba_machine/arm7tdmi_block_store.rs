@@ -3016,7 +3016,8 @@ impl GbaMachine {
         }
     }
 
-    pub fn import_static_arm7tdmi_prepared_register_entries(
+    #[cfg(test)]
+    pub(crate) fn import_static_arm7tdmi_prepared_register_entries(
         &mut self,
         entry_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
     ) {
@@ -3113,13 +3114,6 @@ impl GbaMachine {
             payload_imports.push(GbaMachineArm7tdmiPreparedRegisterPayloadImport::new(entry_import, register_effect_payload));
         }
         payload_imports
-    }
-
-    pub fn import_static_arm7tdmi_prepared_register_payload_entries(
-        &mut self,
-        payload_imports: &[GbaMachineArm7tdmiPreparedRegisterPayloadImport],
-    ) {
-        self.import_static_arm7tdmi_prepared_payload_entries(payload_imports, &[]);
     }
 
     pub fn import_static_arm7tdmi_prepared_payload_entries(
@@ -3548,7 +3542,8 @@ impl GbaMachine {
         true
     }
 
-    pub fn import_static_arm7tdmi_prepared_block_memory_entries(
+    #[cfg(test)]
+    pub(crate) fn import_static_arm7tdmi_prepared_block_memory_entries(
         &mut self,
         entry_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
     ) {
@@ -3651,24 +3646,6 @@ impl GbaMachine {
                 bulk_plan.destination_start_offset(),
             )),
             EffectGraphBulkMemoryPlanKind::Noop => None,
-        }
-    }
-
-    pub fn import_static_arm7tdmi_prepared_block_memory_payload_entries(
-        &mut self,
-        payload_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport],
-    ) {
-        self.arm7tdmi_block_store
-            .executable_effect_blocks
-            .reserve_static_run_capacity(payload_imports.len());
-        self.arm7tdmi_block_store
-            .executable_effect_blocks
-            .reserve_static_prepared_payload_capacity(0, payload_imports.len(), payload_imports.len());
-        self.arm7tdmi_block_store
-            .executable_effect_blocks
-            .reserve_static_prepared_block_memory_payload_import_page_vector_capacity(payload_imports);
-        for payload_import in payload_imports.iter().copied() {
-            self.import_static_arm7tdmi_prepared_block_memory_payload_entry(payload_import);
         }
     }
 

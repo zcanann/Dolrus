@@ -68,21 +68,6 @@ impl GbaLinkedSession {
         Ok(())
     }
 
-    pub fn import_static_arm7tdmi_prepared_register_entries_for_all_machines(
-        &mut self,
-        entry_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
-    ) -> Result<(), DolrusError> {
-        let Some(source_machine) = self.machines.first() else {
-            return Ok(());
-        };
-        let payload_imports = source_machine.static_arm7tdmi_prepared_register_payload_imports(entry_imports);
-        self.machines
-            .par_iter_mut()
-            .for_each(|machine| machine.import_static_arm7tdmi_prepared_register_payload_entries(&payload_imports));
-
-        Ok(())
-    }
-
     pub fn import_static_arm7tdmi_prepared_entries_for_all_machines(
         &mut self,
         register_entry_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
@@ -96,21 +81,6 @@ impl GbaLinkedSession {
         self.machines
             .par_iter_mut()
             .for_each(|machine| machine.import_static_arm7tdmi_prepared_payload_entries(&register_payload_imports, &block_memory_payload_imports));
-
-        Ok(())
-    }
-
-    pub fn import_static_arm7tdmi_prepared_block_memory_entries_for_all_machines(
-        &mut self,
-        entry_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
-    ) -> Result<(), DolrusError> {
-        let Some(source_machine) = self.machines.first() else {
-            return Ok(());
-        };
-        let payload_imports = source_machine.static_arm7tdmi_prepared_block_memory_payload_imports(entry_imports);
-        self.machines
-            .par_iter_mut()
-            .for_each(|machine| machine.import_static_arm7tdmi_prepared_block_memory_payload_entries(&payload_imports));
 
         Ok(())
     }
