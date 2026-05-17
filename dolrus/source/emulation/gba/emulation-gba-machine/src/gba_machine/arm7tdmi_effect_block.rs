@@ -120,8 +120,8 @@ pub(super) struct GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport {
 
 #[derive(Debug, Default)]
 pub struct GbaMachineArm7tdmiPreparedPayloadImports {
-    register_payload_imports: Vec<GbaMachineArm7tdmiPreparedRegisterPayloadImport>,
-    block_memory_payload_imports: Vec<GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport>,
+    register_payload_imports: Box<[GbaMachineArm7tdmiPreparedRegisterPayloadImport]>,
+    block_memory_payload_imports: Box<[GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport]>,
     register_page_reserve: GbaMachineArm7tdmiPreparedPageVectorReserve,
     block_memory_page_reserve: GbaMachineArm7tdmiPreparedPageVectorReserve,
 }
@@ -152,8 +152,8 @@ impl GbaMachineArm7tdmiPreparedPayloadImports {
         }
 
         Self {
-            register_payload_imports,
-            block_memory_payload_imports,
+            register_payload_imports: register_payload_imports.into_boxed_slice(),
+            block_memory_payload_imports: block_memory_payload_imports.into_boxed_slice(),
             register_page_reserve,
             block_memory_page_reserve,
         }
@@ -209,8 +209,8 @@ impl GbaMachineArm7tdmiPreparedPayloadImportBuilder {
 
     pub(super) fn finish(self) -> GbaMachineArm7tdmiPreparedPayloadImports {
         GbaMachineArm7tdmiPreparedPayloadImports {
-            register_payload_imports: self.register_payload_imports,
-            block_memory_payload_imports: self.block_memory_payload_imports,
+            register_payload_imports: self.register_payload_imports.into_boxed_slice(),
+            block_memory_payload_imports: self.block_memory_payload_imports.into_boxed_slice(),
             register_page_reserve: self.register_page_reserve,
             block_memory_page_reserve: self.block_memory_page_reserve,
         }

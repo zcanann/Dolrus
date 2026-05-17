@@ -1,0 +1,25 @@
+Session log: 2026-05-16 22:30:24
+
+Goal
+- Continue prepared publication storage cleanup after renaming the payload-batch boundary.
+- Keep allocation and growth concepts confined to the build phase rather than the finished publication artifact.
+
+Context read
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-16-22-28-09.txt.txt
+- docs/architecture/plans/prepared-execution.md
+
+Changes
+- Changed `GbaMachineArm7tdmiPreparedPayloadImports` to store finished register and block-memory payload imports as boxed slices.
+- Left `GbaMachineArm7tdmiPreparedPayloadImportBuilder` as the only vector-owning construction surface.
+- Updated test-only batch construction and production builder finish to freeze vectors into boxed slices.
+
+Verification
+- `cargo fmt --all`
+- `cargo check -p emulation-gba-machine -p emulation-session-orchestrator -p runtime-gba-session`
+- `cargo test --workspace`
+- `git diff --check`
+
+Follow-up
+- The finished payload publication artifact is now immutable compact storage, but the batch is still materialized before per-machine import. The next larger storage step is a reusable publication scratch or a streaming import path that avoids keeping a cross-machine batch allocation alive longer than needed.
