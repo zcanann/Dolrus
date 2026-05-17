@@ -1,0 +1,26 @@
+Continued the prepared-execution cleanup loop from c5393d19.
+
+Goal this pass:
+- Move prepared direct-memory payload work out of block record publication and into the assignment/staging phase.
+- Keep the long-term direction aligned with prepared-execution.md: imports and payload storage are machine-owned, staged ahead of foreground execution-block attachment, and use dummy handles for ZII/no-op behavior.
+
+Changes:
+- Changed static prepared direct-memory import assignment so page-slot assignment records the real direct-memory payload immediately instead of allocating an empty placeholder payload.
+- Simplified block-memory record publication for page-slot entries so it now attaches the already-assigned direct-memory payload handle instead of republishing that payload during record publication.
+- Kept the fallback no-page path intact, where record publication still records the direct-memory payload directly because no static page slot exists.
+- Added a regression assertion proving the direct-memory payload handle already resolves to the expected memory op during assignment, before block record publication runs.
+
+Verification:
+- cargo fmt --all
+- cargo check -p emulation-gba-machine
+- cargo test -p emulation-gba-machine static_prepared_payload_import_handle_assignment_allocates_page_slots_once -- --nocapture
+- cargo test -p emulation-gba-machine static_prepared_payload_assignment_uses_staged_memory_payload_for_same_slot_selection -- --nocapture
+- cargo test -p emulation-gba-machine prepared -- --nocapture
+- cargo test -p emulation-gba-machine executable_effect_block -- --nocapture
+- cargo test --workspace
+- git diff --check (only the existing LF-to-CRLF warning for the touched Rust file)
+
+Next:
+- Rename the remaining assignment API toward explicit staging language once the behavior is fully staged.
+- Continue moving record-time publication toward simple execution-block attachment.
+- Inspect span/member construction and stale lookup paths for old per-instruction or record-time architecture that can be removed.
