@@ -1429,26 +1429,31 @@ impl GbaMachine {
         run_contract.validate_static_exit(self, "prepared direct-memory")?;
         let mut total_cycle_count = timing_outcome.total_cycle_count();
         let mut executed_instruction_count = 1u32;
-        let mut branch_register_file = self.arm7tdmi_register_file.clone();
-        let terminal_branch_exit = match run_contract.execution_mode() {
-            ArmExecutionMode::Arm => self.try_execute_prepared_arm_terminal_branch_exit(
-                run_contract,
-                exit_contract,
-                &mut branch_register_file,
-                game_pak_prefetch_state,
-                timing_surface,
-                total_cycle_count,
-            )?,
-            ArmExecutionMode::Thumb => self.try_execute_prepared_thumb_terminal_branch_exit(
-                run_contract,
-                exit_contract,
-                &mut branch_register_file,
-                game_pak_prefetch_state,
-                timing_surface,
-                total_cycle_count,
-            )?,
+        let terminal_branch_exit = if exit_contract.has_dynamic_exit() {
+            let mut branch_register_file = self.arm7tdmi_register_file.clone();
+            let terminal_branch_exit = match run_contract.execution_mode() {
+                ArmExecutionMode::Arm => self.try_execute_prepared_arm_terminal_branch_exit(
+                    run_contract,
+                    exit_contract,
+                    &mut branch_register_file,
+                    game_pak_prefetch_state,
+                    timing_surface,
+                    total_cycle_count,
+                )?,
+                ArmExecutionMode::Thumb => self.try_execute_prepared_thumb_terminal_branch_exit(
+                    run_contract,
+                    exit_contract,
+                    &mut branch_register_file,
+                    game_pak_prefetch_state,
+                    timing_surface,
+                    total_cycle_count,
+                )?,
+            };
+            terminal_branch_exit.map(|terminal_branch_exit| (terminal_branch_exit, branch_register_file))
+        } else {
+            None
         };
-        if let Some(terminal_branch_exit) = terminal_branch_exit {
+        if let Some((terminal_branch_exit, branch_register_file)) = terminal_branch_exit {
             total_cycle_count = total_cycle_count
                 .checked_add(terminal_branch_exit.cycle_count)
                 .ok_or_else(|| DolrusError::new("gba machine prepared direct-memory terminal branch cycle count overflowed"))?;

@@ -1,0 +1,27 @@
+Session: 2026-05-17 16:46:21
+
+Context
+- Continued immediately after the single direct-memory read clone removal checkpoint.
+- Inspected composed/opcode direct-memory clone boundaries and found them more transactional: register prefixes, writebacks, partial progress, and store side effects still need scratch register state.
+- Shifted to terminal-branch probing because the helpers already know how to reject static-fallthrough contracts without executing, but some callers cloned before that check.
+
+Change
+- Gated terminal branch scratch register-file cloning on `EffectGraphPreparedExitContract::has_dynamic_exit()`.
+- Updated:
+  - Single-op prepared direct-memory layout execution.
+  - Prepared register payload execution.
+- Static-fallthrough prepared entries now avoid an unnecessary register-file clone before terminal-branch probing.
+- Dynamic branch contracts still clone and execute through the existing helper paths, preserving rollback and queue-action behavior.
+
+Validation
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine prepared_register_payload -- --nocapture`
+  - 12 passed.
+- `cargo test -p emulation-gba-machine prepared_direct_memory -- --nocapture`
+  - 59 passed.
+- `cargo test --workspace`
+  - Passed.
+
+Notes / Next
+- Remaining terminal-branch clone sites in block-memory and composed/opcode direct-memory should be audited next. Some already pass their active scratch register file directly, while some may still clone before static-fallthrough rejection.
+- The broader direction remains the same: prove cheap contracts first, mutate late, and keep clone/alloc work out of the common static-fallthrough prepared path.
