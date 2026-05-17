@@ -1,3 +1,4 @@
+use super::arm7tdmi_effect_block::{GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedRegisterEntryImport};
 use emulation_arm_core::ArmExecutionMode;
 
 pub(super) const GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT: usize = 64;
@@ -13,26 +14,42 @@ pub struct GbaMachineArm7tdmiRomBlockWarmupCandidate {
     starts_at_memory_effect: bool,
 }
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct GbaMachineArm7tdmiRomBlockWarmupOutcome {
     warmed: bool,
     direct_safe_memory_plan_run_op_count: u16,
+    prepared_register_entry_imports: Vec<GbaMachineArm7tdmiPreparedRegisterEntryImport>,
+    prepared_block_memory_entry_imports: Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport>,
 }
 
 impl GbaMachineArm7tdmiRomBlockWarmupOutcome {
-    pub(super) const fn success(direct_safe_memory_plan_run_op_count: u16) -> Self {
+    pub(super) fn success(
+        direct_safe_memory_plan_run_op_count: u16,
+        prepared_register_entry_imports: Vec<GbaMachineArm7tdmiPreparedRegisterEntryImport>,
+        prepared_block_memory_entry_imports: Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport>,
+    ) -> Self {
         Self {
             warmed: true,
             direct_safe_memory_plan_run_op_count,
+            prepared_register_entry_imports,
+            prepared_block_memory_entry_imports,
         }
     }
 
-    pub const fn warmed(self) -> bool {
+    pub const fn warmed(&self) -> bool {
         self.warmed
     }
 
-    pub const fn direct_safe_memory_plan_run_op_count(self) -> u16 {
+    pub const fn direct_safe_memory_plan_run_op_count(&self) -> u16 {
         self.direct_safe_memory_plan_run_op_count
+    }
+
+    pub fn prepared_register_entry_imports(&self) -> &[GbaMachineArm7tdmiPreparedRegisterEntryImport] {
+        &self.prepared_register_entry_imports
+    }
+
+    pub fn prepared_block_memory_entry_imports(&self) -> &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport] {
+        &self.prepared_block_memory_entry_imports
     }
 }
 

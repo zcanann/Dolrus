@@ -1,0 +1,22 @@
+Session focus:
+- Continued lifting cached-block warmup away from implicit prepared-table mutation.
+- Added an explicit staged prepared-import outcome while preserving existing warmup API behavior.
+
+Changes:
+- `GbaMachineArm7tdmiRomBlockWarmupOutcome` now owns the staged prepared register and block-memory entry imports produced by warmup.
+- Added `stage_arm7tdmi_rom_block_cache_for_execution_candidate_with_outcome`, which compiles/proves the cached ROM block and returns staged prepared imports without publishing them.
+- Existing `warm_arm7tdmi_rom_block_cache_for_execution_candidate_with_outcome` now stages, then explicitly imports the returned prepared entries for compatibility.
+- Added `import_arm7tdmi_rom_block_warmup_prepared_entries` as the machine-side publication point for staged warmup outcomes.
+- Added a regression test proving staged warmup returns imports while leaving prepared entries unpublished until the explicit import call.
+
+Verification:
+- cargo fmt --all
+- cargo test -p emulation-gba-machine staged_rom_block_warmup -- --nocapture
+- cargo test -p emulation-gba-machine warmup -- --nocapture
+- cargo test -p emulation-gba-machine prepared_block -- --nocapture
+- cargo test -p emulation-session-orchestrator warm -- --nocapture
+- cargo test --workspace
+
+Next:
+- Move `GbaLinkedSession::warm_arm7tdmi_rom_block_cache_for_all_machines_with_outcome` to use the staging API and apply staged imports from the linked-session layer.
+- Once linked-session owns that publication step, remove the remaining direct prepared import behavior from diagnostic warmup paths.

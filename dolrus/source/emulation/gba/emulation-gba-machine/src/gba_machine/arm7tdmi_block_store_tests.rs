@@ -511,6 +511,66 @@ fn rom_block_compile_does_not_import_prepared_direct_memory_from_foreground_deco
 }
 
 #[test]
+fn staged_rom_block_warmup_returns_prepared_imports_without_publishing_them() {
+    let mut rom_bytes = build_test_cartridge_rom();
+    rom_bytes[0..2].copy_from_slice(&0x6800u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0x6001u16.to_le_bytes());
+    rom_bytes[4..6].copy_from_slice(&0x1C49u16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+
+    let outcome = machine
+        .stage_arm7tdmi_rom_block_cache_for_execution_candidate_with_outcome(
+            GbaMachineArm7tdmiRomBlockWarmupCandidate::new(0x0800_0000, ArmExecutionMode::Thumb, 2).with_memory_effect_start(),
+        )
+        .unwrap();
+
+    assert!(outcome.warmed());
+    assert_eq!(outcome.direct_safe_memory_plan_run_op_count(), 2);
+    assert_eq!(outcome.prepared_register_entry_imports().len(), 1);
+    assert_eq!(outcome.prepared_register_entry_imports()[0].instruction_address(), 0x0800_0004);
+    assert_eq!(outcome.prepared_register_entry_imports()[0].execution_mode(), ArmExecutionMode::Thumb);
+    assert_eq!(outcome.prepared_register_entry_imports()[0].op_count(), 1);
+    assert_eq!(outcome.prepared_block_memory_entry_imports().len(), 2);
+    assert_eq!(
+        outcome.prepared_block_memory_entry_imports()[0],
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_kind(
+            0x0800_0000,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+            3,
+        )
+    );
+    assert_eq!(
+        outcome.prepared_block_memory_entry_imports()[1],
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_kind(
+            0x0800_0002,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+            2,
+        )
+    );
+
+    let prepared_entry = machine.prepared_memory_entry_for_execution_address(0x0800_0000, ArmExecutionMode::Thumb);
+    assert_eq!(prepared_entry.kind(), GbaMachineArm7tdmiPreparedMemoryEntryKind::None);
+    assert_eq!(prepared_entry.op_count(), 0);
+    assert_eq!(
+        prepared_direct_memory_payload_op_count_for_execution_block(&machine, 0x0800_0000, ArmExecutionMode::Thumb),
+        0
+    );
+
+    machine.import_arm7tdmi_rom_block_warmup_prepared_entries(&outcome);
+
+    let prepared_entry = machine.prepared_memory_entry_for_execution_address(0x0800_0000, ArmExecutionMode::Thumb);
+    assert_eq!(prepared_entry.kind(), GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory);
+    assert_eq!(prepared_entry.op_count(), 3);
+    assert_eq!(
+        prepared_direct_memory_payload_op_count_for_execution_block(&machine, 0x0800_0000, ArmExecutionMode::Thumb),
+        3
+    );
+}
+
+#[test]
 fn preproved_memory_tail_warmup_reports_entry_direct_safe_memory_run_count() {
     let shared_rom_block_cache = Arc::new(GbaMachineArm7tdmiSharedRomBlockCache::new());
     let mut rom_bytes = build_test_cartridge_rom();

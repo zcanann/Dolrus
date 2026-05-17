@@ -2940,6 +2940,15 @@ impl GbaMachine {
         &mut self,
         candidate: GbaMachineArm7tdmiRomBlockWarmupCandidate,
     ) -> Result<GbaMachineArm7tdmiRomBlockWarmupOutcome, DolrusError> {
+        let outcome = self.stage_arm7tdmi_rom_block_cache_for_execution_candidate_with_outcome(candidate)?;
+        self.import_arm7tdmi_rom_block_warmup_prepared_entries(&outcome);
+        Ok(outcome)
+    }
+
+    pub fn stage_arm7tdmi_rom_block_cache_for_execution_candidate_with_outcome(
+        &mut self,
+        candidate: GbaMachineArm7tdmiRomBlockWarmupCandidate,
+    ) -> Result<GbaMachineArm7tdmiRomBlockWarmupOutcome, DolrusError> {
         let instruction_address = candidate.instruction_address();
         let execution_mode = candidate.execution_mode();
         let compile_op_limit = candidate.compile_op_limit();
@@ -2960,9 +2969,7 @@ impl GbaMachine {
                         .arm7tdmi_block_store
                         .cached_block_satisfies_compile_request(block_handle, instruction_address, compile_op_limit) =>
                 {
-                    let direct_safe_memory_plan_run_op_count =
-                        self.warmup_candidate_direct_safe_memory_plan_run_op_count(candidate, lane_selector, block_handle);
-                    return Ok(GbaMachineArm7tdmiRomBlockWarmupOutcome::success(direct_safe_memory_plan_run_op_count));
+                    return Ok(self.stage_warmup_candidate_prepared_imports(candidate, lane_selector, block_handle));
                 }
                 None => return Ok(GbaMachineArm7tdmiRomBlockWarmupOutcome::default()),
                 Some(_) => {}
@@ -2983,8 +2990,14 @@ impl GbaMachine {
         let Some(block_handle) = block_lookup.block_handle else {
             return Ok(GbaMachineArm7tdmiRomBlockWarmupOutcome::default());
         };
-        let direct_safe_memory_plan_run_op_count = self.warmup_candidate_direct_safe_memory_plan_run_op_count(candidate, lane_selector, block_handle);
-        Ok(GbaMachineArm7tdmiRomBlockWarmupOutcome::success(direct_safe_memory_plan_run_op_count))
+        Ok(self.stage_warmup_candidate_prepared_imports(candidate, lane_selector, block_handle))
+    }
+
+    pub fn import_arm7tdmi_rom_block_warmup_prepared_entries(
+        &mut self,
+        outcome: &GbaMachineArm7tdmiRomBlockWarmupOutcome,
+    ) {
+        self.import_static_arm7tdmi_prepared_entries(outcome.prepared_register_entry_imports(), outcome.prepared_block_memory_entry_imports());
     }
 
     pub fn import_static_arm7tdmi_bulk_memory_plans(
@@ -3684,12 +3697,12 @@ impl GbaMachine {
             .static_bulk_memory_plan_for_handle(plan_handle)
     }
 
-    fn warmup_candidate_direct_safe_memory_plan_run_op_count(
+    fn stage_warmup_candidate_prepared_imports(
         &mut self,
         candidate: GbaMachineArm7tdmiRomBlockWarmupCandidate,
         _lane_selector: Arm7tdmiBlockLaneSelector,
         block_handle: ArenaHandle,
-    ) -> u16 {
+    ) -> GbaMachineArm7tdmiRomBlockWarmupOutcome {
         let instruction_address = candidate.instruction_address();
         let additional_local_static_run_count = if candidate.starts_at_memory_effect() { 1 } else { 0 };
         let cached_block_op_count = self.cached_block_prepared_import_capacity(block_handle);
@@ -3729,8 +3742,7 @@ impl GbaMachine {
             &mut register_entry_imports,
             &mut block_memory_entry_imports,
         );
-        self.import_collected_static_prepared_entries_from_cached_block(&register_entry_imports, &block_memory_entry_imports);
-        direct_safe_memory_plan_run_op_count
+        GbaMachineArm7tdmiRomBlockWarmupOutcome::success(direct_safe_memory_plan_run_op_count, register_entry_imports, block_memory_entry_imports)
     }
 
     fn reserve_static_prepared_run_capacity_for_cached_block_import(
@@ -3762,18 +3774,6 @@ impl GbaMachine {
 
         let header = *self.arm7tdmi_block_store.headers.get(block_handle);
         usize::from(header.op_count)
-    }
-
-    fn import_collected_static_prepared_entries_from_cached_block(
-        &mut self,
-        register_entry_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
-        block_memory_entry_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
-    ) {
-        if register_entry_imports.is_empty() && block_memory_entry_imports.is_empty() {
-            return;
-        }
-
-        self.import_static_arm7tdmi_prepared_entries(register_entry_imports, block_memory_entry_imports);
     }
 
     fn collect_static_prepared_entries_from_cached_block(
