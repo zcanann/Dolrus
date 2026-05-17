@@ -1437,10 +1437,10 @@ impl GbaMachineArm7tdmiPreparedStaticRuntimeFeedbackTable {
             return;
         };
         let pages = self.reject_pages_mut(execution_mode);
-        if pages.len() <= page_index {
-            pages.resize_with(page_index.saturating_add(1), || None);
-        }
-        let page = pages[page_index].get_or_insert_with(new_prepared_static_runtime_reject_page);
+        ensure_prepared_page(pages, page_index, new_prepared_static_runtime_reject_page);
+        let page = pages[page_index]
+            .as_mut()
+            .expect("runtime reject page exists after ensure");
         page[slot_index] = page[slot_index].saturating_add(1);
     }
 
@@ -1453,10 +1453,10 @@ impl GbaMachineArm7tdmiPreparedStaticRuntimeFeedbackTable {
             return;
         };
         let pages = self.reject_pages_mut(execution_mode);
-        if pages.len() <= page_index {
-            pages.resize_with(page_index.saturating_add(1), || None);
-        }
-        let page = pages[page_index].get_or_insert_with(new_prepared_static_runtime_reject_page);
+        ensure_prepared_page(pages, page_index, new_prepared_static_runtime_reject_page);
+        let page = pages[page_index]
+            .as_mut()
+            .expect("runtime reject page exists after ensure");
         page[slot_index] = GBA_ARM7TDMI_PREPARED_STATIC_RUNTIME_REJECT_THRESHOLD;
     }
 
@@ -1479,10 +1479,10 @@ impl GbaMachineArm7tdmiPreparedStaticRuntimeFeedbackTable {
         if cycle_count != 0 {
             let clamped_cycle_count = u16::try_from(cycle_count).unwrap_or(u16::MAX);
             let pages = self.success_min_cycle_pages_mut(execution_mode);
-            if pages.len() <= page_index {
-                pages.resize_with(page_index.saturating_add(1), || None);
-            }
-            let page = pages[page_index].get_or_insert_with(new_prepared_static_success_min_cycle_page);
+            ensure_prepared_page(pages, page_index, new_prepared_static_success_min_cycle_page);
+            let page = pages[page_index]
+                .as_mut()
+                .expect("success min-cycle page exists after ensure");
             page[slot_index] = if page[slot_index] == 0 {
                 clamped_cycle_count
             } else {
@@ -1505,10 +1505,10 @@ impl GbaMachineArm7tdmiPreparedStaticRuntimeFeedbackTable {
         }
         let clamped_cycle_count = u16::try_from(cycle_count).unwrap_or(u16::MAX);
         let pages = self.runtime_cycle_floor_pages_mut(execution_mode);
-        if pages.len() <= page_index {
-            pages.resize_with(page_index.saturating_add(1), || None);
-        }
-        let page = pages[page_index].get_or_insert_with(new_prepared_static_success_min_cycle_page);
+        ensure_prepared_page(pages, page_index, new_prepared_static_success_min_cycle_page);
+        let page = pages[page_index]
+            .as_mut()
+            .expect("runtime cycle-floor page exists after ensure");
         page[slot_index] = page[slot_index].max(clamped_cycle_count);
     }
 

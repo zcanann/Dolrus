@@ -1,0 +1,17 @@
+Session focus:
+- Continued prepared storage cleanup after import page materialization.
+- Kept the scope small because the next bigger debt is cached-block foreground-adjacent import, which needs a batch/publication change rather than a cosmetic allocation shuffle.
+
+Changes:
+- Routed remaining prepared static runtime feedback page growth through the shared prepared-page helper.
+- Removed duplicated resize/get-or-insert logic from runtime reject, suppressed reject, success min-cycle, and runtime cycle-floor recording.
+- This keeps runtime feedback page mutation consistent with the import materialization path and leaves fewer allocation shapes hidden in the prepared table.
+
+Verification:
+- cargo fmt --all
+- cargo test -p emulation-gba-machine prepared_static_runtime -- --nocapture
+- cargo test --workspace
+
+Next:
+- Treat cached-block-to-static-prepared import as the next real debt seam.
+- The likely long-term fix is to batch/publish those generated imports through the same prepared import paths, or move them out of foreground execution entirely, instead of doing one-entry imports from the warmup path.
