@@ -961,6 +961,82 @@ fn prepared_register_payload_executes_terminal_thumb_conditional_branch_exit() {
 }
 
 #[test]
+fn prepared_register_payload_commits_prefix_when_terminal_thumb_branch_exceeds_budget() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+
+    fn prepared_terminal_branch_machine() -> GbaMachine {
+        let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+        rom_bytes[0..2].copy_from_slice(&0x2101u16.to_le_bytes());
+        rom_bytes[2..4].copy_from_slice(&0x2900u16.to_le_bytes());
+        rom_bytes[4..6].copy_from_slice(&0xD1FCu16.to_le_bytes());
+        let mut machine = GbaMachine::new().unwrap();
+        machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+        machine.set_execution_diagnostics_enabled(false);
+        machine.import_static_arm7tdmi_prepared_register_entries(&[
+            GbaMachineArm7tdmiPreparedRegisterEntryImport::new_with_exit_contract(
+                ENTRY_ADDRESS,
+                ArmExecutionMode::Thumb,
+                2,
+                EffectGraphPreparedExitContract::conditional_branch(
+                    u64::from(ENTRY_ADDRESS + 4),
+                    0xD1FC,
+                    u64::from(ENTRY_ADDRESS + 10),
+                    u64::from(ENTRY_ADDRESS + 4),
+                ),
+            ),
+        ]);
+        initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+        machine.set_arm7tdmi_performance_counters_enabled(true);
+        machine.reset_arm7tdmi_performance_counters();
+        machine
+    }
+
+    let mut full_budget_machine = prepared_terminal_branch_machine();
+    let full_budget_static_source = prepared_static_block_entry_source_for_current_execution_without_recording_lookup(&mut full_budget_machine);
+    let full_budget_run_step = execute_prepared_static_span_run_for_source(&mut full_budget_machine, full_budget_static_source, 64)
+        .unwrap()
+        .expect("expected full prepared register branch run to execute");
+    assert_eq!(full_budget_run_step.executed_instruction_count(), 3);
+
+    let mut prefix_run = None;
+    for cycle_budget in 1..full_budget_run_step.cycle_count() {
+        let mut prefix_budget_machine = prepared_terminal_branch_machine();
+        let prefix_budget_static_source = prepared_static_block_entry_source_for_current_execution_without_recording_lookup(&mut prefix_budget_machine);
+        let Some(prefix_budget_run_step) =
+            execute_prepared_static_span_run_for_source(&mut prefix_budget_machine, prefix_budget_static_source, cycle_budget).unwrap()
+        else {
+            continue;
+        };
+        if prefix_budget_run_step.executed_instruction_count() == 2 {
+            prefix_run = Some((prefix_budget_machine, prefix_budget_run_step));
+            break;
+        }
+    }
+
+    let (prefix_budget_machine, prefix_budget_run_step) = prefix_run.expect("expected a budget that commits the register prefix before the branch");
+    assert_ne!(prefix_budget_run_step.cycle_count(), 0);
+    assert_eq!(prefix_budget_machine.arm7tdmi_prepared_register_payload_execution_count(), 1);
+    assert_eq!(
+        prefix_budget_machine
+            .arm7tdmi_register_file()
+            .read_register(1)
+            .unwrap(),
+        1
+    );
+    assert_eq!(
+        prefix_budget_machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        ENTRY_ADDRESS + 8
+    );
+    let counters = prefix_budget_machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_entry_execution_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 2);
+    assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
+}
+
+#[test]
 fn prepared_register_payload_executes_hot_thumb_register_suffix_terminal_branch() {
     const BRANCH_TARGET_ADDRESS: u32 = 0x0800_0000;
     const ENTRY_ADDRESS: u32 = BRANCH_TARGET_ADDRESS + 6;
@@ -4307,6 +4383,60 @@ fn prepared_block_memory_entry_accepts_hot_thumb_store_multiple_shape() {
     assert_eq!(counters.prepared_effect_block_payload_block_transfer_count(), 1);
     assert_eq!(counters.prepared_effect_block_payload_block_transfer_byte_count(), 4);
     assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
+}
+
+#[test]
+fn prepared_block_memory_thumb_store_multiple_static_exit_mismatch_stops_without_replay() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const STORE_ADDRESS: u32 = 0x0200_2000;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0xC101u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, 0x1122_3344)?;
+            register_file.write_register(1, STORE_ADDRESS)
+        })
+        .unwrap();
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+    let run_contract = GbaMachineArm7tdmiPreparedStaticEntryContract::new(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 64, 1, ENTRY_ADDRESS + 8);
+
+    let super::super::arm7tdmi_prepared_block_memory_backend::GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Executed(prepared_run_step) = machine
+        .try_execute_prepared_static_thumb_store_multiple_layout_effect_block_entry_run(
+            run_contract,
+            EffectGraphMemoryEffectLayout::block_memory_with_kind(EffectGraphMemoryEffectKind::BlockWrite, 1, 1, 0, 4, 1),
+        )
+        .unwrap()
+    else {
+        panic!("expected stale prepared Thumb store-multiple to stop after one committed store");
+    };
+
+    assert_eq!(prepared_run_step.executed_instruction_count(), 1);
+    assert!(prepared_run_step.requires_runtime_flush_after_read());
+    assert!(prepared_run_step.suppresses_prepared_static_entry_after_run());
+    assert_eq!(read_word(&machine, STORE_ADDRESS), 0x1122_3344);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), STORE_ADDRESS + 4);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        ENTRY_ADDRESS + 6
+    );
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_entry_execution_count(), 1);
+    assert_eq!(counters.prepared_effect_block_payload_block_transfer_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
+    assert_eq!(
+        counters.prepared_block_memory_runtime_guard_reason_counts()
+            [GbaMachineArm7tdmiPreparedBlockMemoryRuntimeGuardReason::ThumbStoreMultipleStaticExitMismatch.index()],
+        1
+    );
 }
 
 #[test]

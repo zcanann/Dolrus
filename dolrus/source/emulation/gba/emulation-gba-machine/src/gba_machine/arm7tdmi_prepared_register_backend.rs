@@ -171,10 +171,6 @@ impl GbaMachine {
             self.arm7tdmi_register_file = branch_register_file;
             game_pak_prefetch_state = terminal_branch_exit.game_pak_prefetch_state;
             executed_instruction_count = executed_instruction_count.saturating_add(1);
-        } else if executed_instruction_count == u32::from(payload.op_count()) && payload.exit_contract().has_dynamic_exit() {
-            return Ok(GbaMachineArm7tdmiPreparedRegisterRunAttempt::Rejected(
-                GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::RuntimeGuard,
-            ));
         } else {
             self.arm7tdmi_register_file = working_register_file;
         }

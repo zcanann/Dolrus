@@ -1,0 +1,40 @@
+Session: 2026-05-17 13:28:46
+
+Focus:
+- Continued the prepared-execution performance/correctness loop for the 4-GBA `2 Games in 1 - Brother Bear & The Lion King (E) (M8)` path.
+- Treated the owner profile as evidence that prepared execution is still too fragmented and is paying too much runtime-boundary tax.
+
+Diagnosis:
+- The hot `thumb:087FF26E` register guard was not a branch-PC semantics bug. It came from startup analysis splitting `087FF26C..087FF272` into a one-instruction memory fragment and a two-instruction register tail.
+- Full-ROM static analysis is still polluted by accidental branch targets from data. Seeded-only analysis builds better local windows, but current refinement mostly follows misses; a short bad hit does not get refined.
+- The next architecture-level improvement should treat hot short prepared hit shapes and prepared fallback PCs as refinement seeds, not only summary misses.
+
+Changes:
+- Prepared register payloads now commit the prepared prefix when a dynamic terminal branch cannot fit the current cycle budget, instead of rejecting the whole payload as a runtime guard.
+- Prepared Thumb store-multiple backend now handles stale static exits after committed stores: it records a `thumb_store_multiple_static_exit_mismatch` guard, commits the store once, suppresses the stale prepared entry, and resumes scalar from the actual PC without replay.
+- Added block-memory runtime guard counters/labels for the Thumb store-multiple stale-exit case.
+- Palette RAM 32-bit local accesses now compose mirrored halfwords, including the last halfword wrapping back to palette entry zero.
+- Common mapped loads now align and rotate halfword/word loads through the same access-width rules as the ARM7TDMI memory trait path.
+
+Measurement:
+- 30s 4-GBA performance-counter smoke:
+  - idle: `VisibleProgress`, 1049 frames, prepared instruction share 73.63%, avg prepared span 7.39 instructions / 1.91 blocks.
+  - tap-a-start: no stale store-multiple worker error; ended quiet after visible progress.
+  - new block-memory guard observed as intended: `thumb_store_multiple_static_exit_mismatch=2` at `thumb:0880025E`.
+- 90s 4-GBA live smoke after the palette fix:
+  - idle: `VisibleProgress`, 3788 frames.
+  - tap-a-start: `EndedOnBlankFrame`, no worker error; quiet bucket `ended-quiet-after-visible-progress`.
+
+Verification:
+- `cargo fmt --all --check`
+- `cargo test -p emulation-gba-memory direct_safe_palette_word_access_wraps_last_halfword_to_palette_zero -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+- 30s 4-GBA performance-counter smoke for `2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba`.
+- 90s 4-GBA live smoke for the same ROM.
+
+Next:
+- The remaining performance issue is not mysterious anymore: prepared execution is doing useful work but still with too many short fragments and runtime-window checks.
+- Attack hot short hit-shape refinement next, especially `087FF26C/087FF26E` and block-memory cycle-budget fragmentation around `087FFA9A..087FFAB0`.
+- Longer-term, replace per-member prepared calls with more fused execution-block kernels so a prepared span stops being a loop over tiny backends.

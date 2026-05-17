@@ -802,6 +802,31 @@ fn direct_safe_video_memory_surfaces_match_mapped_palette_vram_and_oam_accesses(
 }
 
 #[test]
+fn direct_safe_palette_word_access_wraps_last_halfword_to_palette_zero() {
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+
+    memory_map
+        .store_direct_safe_value(
+            GbaMemoryMapDirectSafeStoreSurface::Palette { address: 0x0500_03FE },
+            Arm7tdmiMemoryAccessWidth::Word,
+            0xAABB_CCDD,
+        )
+        .unwrap();
+
+    assert_eq!(memory_map.read_palette_entry(511).unwrap(), 0xCCDD);
+    assert_eq!(memory_map.read_palette_entry(0).unwrap(), 0xAABB);
+    assert_eq!(
+        memory_map
+            .load_direct_safe_value(
+                GbaMemoryMapDirectSafeLoadSurface::Palette { local_address: 0x03FE },
+                Arm7tdmiMemoryAccessWidth::Word,
+            )
+            .unwrap(),
+        0xAABB_CCDD
+    );
+}
+
+#[test]
 fn direct_safe_vram_loads_preserve_bitmap_mode_zero_mirror_behavior() {
     let mut memory_map = GbaMemoryMap::new().unwrap();
 

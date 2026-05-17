@@ -1122,12 +1122,43 @@ impl GbaMachine {
         self.arm7tdmi_sequential_fetch_queue
             .advance_after_sequential_execution(&mut self.memory_map, run_contract.execution_mode(), run_contract.instruction_address());
 
-        run_contract.validate_static_exit(self, "prepared Thumb store-multiple")?;
-
         self.arm7tdmi_performance_counters
             .record_prepared_effect_block_entry_execution_with_class(1, GbaMachineArm7tdmiPreparedEffectBlockEntryClass::BlockMemory);
         self.arm7tdmi_performance_counters
             .record_prepared_effect_block_payload_block_transfer_execution(u64::from(transfer_byte_count));
+        let actual_exit_address = self
+            .arm7tdmi_register_file
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)?;
+        if actual_exit_address != run_contract.static_exit_program_counter() {
+            self.arm7tdmi_performance_counters
+                .record_prepared_block_memory_runtime_guard(
+                    GbaMachineArm7tdmiPreparedBlockMemoryRuntimeGuardReason::ThumbStoreMultipleStaticExitMismatch,
+                    run_contract.instruction_address(),
+                    Some(actual_exit_address),
+                );
+            if requires_runtime_flush_after_store && requires_post_instruction_dma_service {
+                return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Executed(
+                    GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_suppressing_runtime_boundary_flush_and_post_instruction_dma_service(
+                        total_cycle_count,
+                        1,
+                        None,
+                    ),
+                ));
+            }
+            if requires_post_instruction_dma_service {
+                return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Executed(
+                    GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_suppressing_runtime_boundary_flush_and_post_instruction_dma_service(
+                        total_cycle_count,
+                        1,
+                        None,
+                    ),
+                ));
+            }
+            return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Executed(
+                GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_suppressing_runtime_boundary_flush(total_cycle_count, 1, None),
+            ));
+        }
+
         if requires_runtime_flush_after_store && requires_post_instruction_dma_service {
             return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Executed(
                 GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_runtime_flush_after_read_and_post_instruction_dma_service(total_cycle_count, 1, None),

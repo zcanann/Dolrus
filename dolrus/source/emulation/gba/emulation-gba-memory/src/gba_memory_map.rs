@@ -783,7 +783,7 @@ impl GbaMemoryMap {
                 Arm7tdmiMemoryAccessWidth::Byte => Ok(u32::from(self.object_attribute_memory()?.read_u8(local_address)?)),
             },
             GbaMemoryMapDirectSafeLoadSurface::Palette { local_address } => match access_width {
-                Arm7tdmiMemoryAccessWidth::Word => self.palette_ram()?.read_local_word_aligned(local_address),
+                Arm7tdmiMemoryAccessWidth::Word => self.read_palette_local_word_mirrored(local_address),
                 Arm7tdmiMemoryAccessWidth::Halfword => Ok(u32::from(self.palette_ram()?.read_local_halfword_aligned(local_address)?)),
                 Arm7tdmiMemoryAccessWidth::Byte => Ok(u32::from(self.palette_ram()?.read_u8(local_address)?)),
             },
@@ -988,7 +988,7 @@ impl GbaMemoryMap {
                 Arm7tdmiMemoryAccessWidth::Byte => Ok(()),
             },
             GbaMemoryMapDirectSafeStoreSurface::Palette { address } => match access_width {
-                Arm7tdmiMemoryAccessWidth::Word => self.palette_ram_mut()?.write_local_word_aligned(
+                Arm7tdmiMemoryAccessWidth::Word => self.write_palette_local_word_mirrored(
                     mirrored_local_address_with_mask(address, GBA_PALETTE_RAM_START_ADDRESS, GBA_PALETTE_RAM_LOCAL_MASK),
                     value,
                 ),
@@ -1284,8 +1284,16 @@ impl GbaMemoryMap {
     ) -> Result<u32, DolrusError> {
         let address = normalize_bus_address(address);
         match access_width {
-            Arm7tdmiMemoryAccessWidth::Word => self.read_mapped_word_aligned_fast(address),
-            Arm7tdmiMemoryAccessWidth::Halfword => Ok(u32::from(self.read_mapped_halfword_aligned_fast(address)?)),
+            Arm7tdmiMemoryAccessWidth::Word => {
+                let aligned_address = access_width.aligned_address(address);
+                let loaded_value = self.read_mapped_word_aligned_fast(aligned_address)?;
+                Ok(access_width.apply_load_rotation(address, loaded_value))
+            }
+            Arm7tdmiMemoryAccessWidth::Halfword => {
+                let aligned_address = access_width.aligned_address(address);
+                let loaded_value = u32::from(self.read_mapped_halfword_aligned_fast(aligned_address)?);
+                Ok(access_width.apply_load_rotation(address, loaded_value))
+            }
             Arm7tdmiMemoryAccessWidth::Byte => Ok(u32::from(self.read_mapped_u8_fast(address)?)),
         }
     }
@@ -1494,7 +1502,7 @@ impl GbaMemoryMap {
                         mirrored_local_address_with_mask(aligned_address, GBA_IWRAM_START_ADDRESS, GBA_IWRAM_LOCAL_MASK),
                         value,
                     ),
-                    0x05 => self.palette_ram_mut()?.write_local_word_aligned(
+                    0x05 => self.write_palette_local_word_mirrored(
                         mirrored_local_address_with_mask(aligned_address, GBA_PALETTE_RAM_START_ADDRESS, GBA_PALETTE_RAM_LOCAL_MASK),
                         value,
                     ),
@@ -1976,7 +1984,7 @@ impl GbaMemoryMap {
             return Ok(GbaCartridgeGamePakInterruptRequest::none());
         }
         if is_palette_ram_address(aligned_address) {
-            self.palette_ram_mut()?.write_local_word_aligned(
+            self.write_palette_local_word_mirrored(
                 mirrored_local_address(aligned_address, GBA_PALETTE_RAM_START_ADDRESS, GBA_PALETTE_RAM_BYTE_COUNT as u32),
                 value,
             )?;
@@ -2076,6 +2084,36 @@ impl GbaMemoryMap {
             .device_mut(self.palette_ram_handle)
             .and_then(GbaMemoryDevice::as_memory_region_mut)
             .ok_or_else(|| DolrusError::new("gba palette RAM handle is missing from the GBA memory map"))
+    }
+
+    fn read_palette_local_word_mirrored(
+        &self,
+        local_address: u32,
+    ) -> Result<u32, DolrusError> {
+        let lower_local_address = local_address & GBA_PALETTE_RAM_LOCAL_MASK & !1;
+        let upper_local_address = lower_local_address.wrapping_add(Arm7tdmiMemoryAccessWidth::Halfword.byte_count()) & GBA_PALETTE_RAM_LOCAL_MASK;
+        let palette_ram = self.palette_ram()?;
+        let lower_halfword = palette_ram.read_local_halfword_aligned(lower_local_address)?;
+        let upper_halfword = palette_ram.read_local_halfword_aligned(upper_local_address)?;
+        Ok(u32::from_le_bytes([
+            lower_halfword as u8,
+            (lower_halfword >> 8) as u8,
+            upper_halfword as u8,
+            (upper_halfword >> 8) as u8,
+        ]))
+    }
+
+    fn write_palette_local_word_mirrored(
+        &mut self,
+        local_address: u32,
+        value: u32,
+    ) -> Result<(), DolrusError> {
+        let lower_local_address = local_address & GBA_PALETTE_RAM_LOCAL_MASK & !1;
+        let upper_local_address = lower_local_address.wrapping_add(Arm7tdmiMemoryAccessWidth::Halfword.byte_count()) & GBA_PALETTE_RAM_LOCAL_MASK;
+        let [byte_0, byte_1, byte_2, byte_3] = value.to_le_bytes();
+        let palette_ram = self.palette_ram_mut()?;
+        palette_ram.write_local_halfword_aligned(lower_local_address, u16::from_le_bytes([byte_0, byte_1]))?;
+        palette_ram.write_local_halfword_aligned(upper_local_address, u16::from_le_bytes([byte_2, byte_3]))
     }
 
     fn video_ram(&self) -> Result<&GbaVideoRam, DolrusError> {
@@ -2363,13 +2401,11 @@ impl GbaMemoryMap {
             0x03 => self
                 .iwram()?
                 .read_local_word_aligned(mirrored_local_address_with_mask(aligned_address, GBA_IWRAM_START_ADDRESS, GBA_IWRAM_LOCAL_MASK)),
-            0x05 => self
-                .palette_ram()?
-                .read_local_word_aligned(mirrored_local_address_with_mask(
-                    aligned_address,
-                    GBA_PALETTE_RAM_START_ADDRESS,
-                    GBA_PALETTE_RAM_LOCAL_MASK,
-                )),
+            0x05 => self.read_palette_local_word_mirrored(mirrored_local_address_with_mask(
+                aligned_address,
+                GBA_PALETTE_RAM_START_ADDRESS,
+                GBA_PALETTE_RAM_LOCAL_MASK,
+            )),
             0x06 => {
                 if self.vram_reads_as_zero(aligned_address)? {
                     return Ok(0);
