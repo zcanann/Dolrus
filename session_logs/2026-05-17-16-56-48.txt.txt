@@ -1,0 +1,28 @@
+Session: 2026-05-17 16:56:48
+
+Context
+- Continued after collapsing redundant terminal-branch probe clones.
+- Scanned remaining prepared backend clones and found the surviving ones are broad transaction boundaries.
+- Pivoted to the prepared storage/import path because recent profiling showed static prepared payload import staging and Vec pushes consuming meaningful CPU.
+
+Change
+- Removed the temporary `Vec<ArenaHandle>` allocation from `GbaMachine::import_static_arm7tdmi_prepared_payloads`.
+- `stage_static_prepared_payload_imports` now accepts a small resolver closure for bulk-memory plan handles instead of a pre-collected handle slice.
+- Production staging resolves bulk-memory plan handles directly from the machine-owned bulk plan table.
+- Tests pass dummy/fixed resolvers directly, keeping the staging tests focused and avoiding construction of unrelated bulk-plan objects.
+- Removed the now-dead `block_memory_payload_imports()` accessor on `GbaMachineArm7tdmiPreparedPayloadImports`.
+
+Validation
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine static_prepared_payload_import -- --nocapture`
+  - 5 passed.
+- `cargo test -p emulation-gba-machine bulk_memory_plan -- --nocapture`
+  - 15 passed.
+- `cargo test -p emulation-gba-machine prepared_block_memory -- --nocapture`
+  - 27 passed.
+- `cargo test --workspace`
+  - Passed.
+
+Notes / Next
+- This is not foreground steady-state execution, but it removes one import-time allocation from a profile-visible prepared storage path and keeps storage staging more direct.
+- Next loop should continue through prepared import/staging for other transient Vecs or repeated page/arena work before returning to backend transactional clone boundaries.

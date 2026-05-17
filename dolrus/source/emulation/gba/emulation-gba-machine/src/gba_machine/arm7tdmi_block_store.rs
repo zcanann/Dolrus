@@ -3097,20 +3097,13 @@ impl GbaMachine {
         self.arm7tdmi_block_store
             .executable_effect_blocks
             .reserve_static_prepared_payload_import_capacity(payload_imports);
-        let block_memory_bulk_plan_handles: Vec<_> = payload_imports
-            .block_memory_payload_imports()
-            .iter()
-            .map(|payload_import| {
-                let entry_import = payload_import.entry_import();
-                self.arm7tdmi_block_store
-                    .bulk_memory_plans
-                    .static_plan_handle(entry_import.instruction_address(), entry_import.execution_mode())
-            })
-            .collect();
-        let staged_payload_imports = self
-            .arm7tdmi_block_store
+        let block_store = &mut self.arm7tdmi_block_store;
+        let bulk_memory_plans = &block_store.bulk_memory_plans;
+        let staged_payload_imports = block_store
             .executable_effect_blocks
-            .stage_static_prepared_payload_imports(payload_imports, &block_memory_bulk_plan_handles);
+            .stage_static_prepared_payload_imports(payload_imports, |instruction_address, execution_mode| {
+                bulk_memory_plans.static_plan_handle(instruction_address, execution_mode)
+            });
         let register_payload_imports = staged_payload_imports.register_payload_imports();
         let block_memory_payload_imports = staged_payload_imports.block_memory_payload_imports();
 
