@@ -1,0 +1,29 @@
+Session checkpoint: remove per-pair register clone from prepared Thumb copy blocks
+
+Context
+- Continued the prepared-execution performance recovery loop after the span-member cycle-budget checkpoint.
+- Re-read README.md, docs/architecture/dependency-rules.md, docs/architecture/plans/prepared-execution.md, and the two latest session logs.
+- The latest profile still shows prepared block-memory and runtime service as major costs. `vcruntime`/copy/drop samples were also visible in the user profile, so I looked for hot-path cloning in prepared block execution.
+
+Change
+- Reworked the prepared Thumb single-register block-copy pair loop in `arm7tdmi_prepared_block_memory_backend.rs`.
+- The old loop cloned the full ARM register file before each load/store pair so it could roll back if the pair exceeded the runtime-window cycle budget.
+- The new loop computes the load timing, store timing, guard checks, and full pair cycle budget before mutating the scratch register file.
+- If the pair does not fit, the loop now stops before mutation instead of restoring a cloned register file.
+- Store timing now consumes the load timing's updated Game Pak prefetch state directly, preserving the original timing chain without a temporary assignment.
+
+Why
+- This is a hot prepared block-memory backend used by the long Thumb copy loop in the current smoke ROM.
+- Removing the clone keeps the successful prepared path closer to the target shape: guard, time, execute, commit. It also removes rollback state from the common case.
+- This is small but points in the right direction: prepared execution should batch work without hidden per-member allocation/copy costs.
+
+Verification
+- `cargo test -p emulation-gba-machine thumb_single_register_block_copy -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory -- --nocapture`
+- `cargo test --workspace`
+- 20s four-GBA release smoke on `2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba`: `VisibleProgress`, frames=307, unique=51, prepared instruction share=80.14%, old_path_instr/frame=6865.00, runtime_quiet_queries/frame=4986.95, exact_runtime_boundaries/frame=2210.57.
+
+Next
+- Continue attacking runtime boundary and quiet-window service overhead.
+- Look for other clone/rollback patterns in prepared backends, especially direct-memory or block-transfer paths that can prove a whole prepared member before touching scratch state.
+- The remaining direct-memory static-exit mismatches are still low-count, but they remain a correctness/perf cleanup candidate if they start suppressing useful prepared entries.
