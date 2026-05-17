@@ -1,4 +1,5 @@
 use common_errors::DolrusError;
+use common_types::ArenaHandle;
 
 use super::GbaMachine;
 use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
@@ -102,6 +103,7 @@ impl GbaMachine {
             memory_entry_kind,
             memory_effect_layout,
             exit_contract,
+            run_contract.prepared_bulk_memory_plan_handle(),
             prepared_memory_payload,
             prepared_direct_memory_payload,
         )?;
@@ -153,6 +155,7 @@ impl GbaMachine {
         memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
         memory_effect_layout: emulation_common_effect_graph_representations::EffectGraphMemoryEffectLayout,
         exit_contract: emulation_common_effect_graph_representations::EffectGraphPreparedExitContract,
+        prepared_bulk_memory_plan_handle: ArenaHandle,
         prepared_memory_payload: GbaMachineArm7tdmiPreparedMemoryEffectPayload,
         prepared_direct_memory_payload: GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
@@ -259,7 +262,9 @@ impl GbaMachine {
                         }
                         GbaMachineArm7tdmiPreparedTableInitRunAttempt::Declined => {}
                     }
-                    if let Some(prepared_run_step) = self.try_execute_prepared_static_bulk_memory_effect_block_entry_run(run_contract)? {
+                    if let Some(prepared_run_step) =
+                        self.try_execute_prepared_static_bulk_memory_plan_handle_run_after_span_entry_guard(run_contract, prepared_bulk_memory_plan_handle)?
+                    {
                         return Ok(Some(prepared_run_step));
                     }
                 }

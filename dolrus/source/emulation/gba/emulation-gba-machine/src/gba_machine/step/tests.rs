@@ -3681,6 +3681,7 @@ fn prepared_dense_memory_span_run_executes_imported_bulk_fill_plan() {
         span_run_contract.backend_choice(),
         GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice::DenseMemorySerial
     );
+    machine.clear_static_arm7tdmi_bulk_memory_plan_lookup_for_test(ArmExecutionMode::Thumb);
 
     let prepared_run_step = super::execute_prepared_static_execution_block_span_run(&mut machine, span_run_contract)
         .unwrap()

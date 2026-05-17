@@ -1,0 +1,24 @@
+Continued after b2a67fe2 toward prepared instruction blocks from analyzed ARM code.
+
+Goal:
+- Remove an old PC-keyed dense bulk execution path from prepared span execution.
+- Keep dense memory span members executing from published handles after the span entry guard has run.
+
+Changes:
+- Added a handle-based dense bulk execution helper that reads the bulk memory plan through the span member's prepared bulk memory plan handle.
+- Routed dense-memory prepared backend fallback through the handle-based helper.
+- Removed the now-unused address-based prepared static bulk execution/prepare methods, which had repeated current-execution validation and PC lookup.
+- Added a test-only bulk memory plan lookup clearer that keeps the arena alive while clearing address/page lookup state.
+- Strengthened `prepared_dense_memory_span_run_executes_imported_bulk_fill_plan` so it clears static bulk lookup before execution; the span now succeeds only through the execution-block carried handle.
+
+Verification:
+- cargo fmt --all --check
+- cargo check -p emulation-gba-machine
+- cargo test -p emulation-gba-machine prepared_dense_memory_span_run_executes_imported_bulk_fill_plan -- --nocapture
+- cargo test -p emulation-gba-machine prepared -- --nocapture
+- cargo test --workspace
+- git diff --check
+
+Notes:
+- git diff --check only reported the usual LF-to-CRLF warnings for touched Rust files.
+- Next: inspect remaining PC-keyed lookup uses in active-tail/direct-safe transitional paths and continue replacing prepared-owned execution with handle-carried metadata where the span already owns the handle.

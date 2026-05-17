@@ -205,6 +205,19 @@ impl GbaMachineArm7tdmiBulkMemoryPlanTable {
         *self.plan_arena.get(plan_handle)
     }
 
+    #[cfg(test)]
+    pub(super) fn clear_static_plan_lookup_for_test(
+        &mut self,
+        execution_mode: ArmExecutionMode,
+    ) {
+        self.keys.clear();
+        self.plan_handles.clear();
+        match execution_mode {
+            ArmExecutionMode::Arm => self.arm_static_plan_pages.clear(),
+            ArmExecutionMode::Thumb => self.thumb_static_plan_pages.clear(),
+        }
+    }
+
     pub(super) fn static_plan_page_handle(
         &self,
         instruction_address: u32,

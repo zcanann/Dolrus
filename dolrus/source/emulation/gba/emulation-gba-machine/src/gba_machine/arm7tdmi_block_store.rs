@@ -2119,6 +2119,15 @@ impl GbaMachineArm7tdmiBlockStore {
     }
 
     #[cfg(test)]
+    fn clear_static_bulk_memory_plan_lookup_for_test(
+        &mut self,
+        execution_mode: ArmExecutionMode,
+    ) {
+        self.bulk_memory_plans
+            .clear_static_plan_lookup_for_test(execution_mode);
+    }
+
+    #[cfg(test)]
     fn executable_effect_block_runs(
         &self,
         instruction_address: u32,
@@ -3617,6 +3626,15 @@ impl GbaMachine {
     ) -> EffectGraphBulkMemoryPlan {
         self.arm7tdmi_block_store
             .static_bulk_memory_plan_for_handle(plan_handle)
+    }
+
+    #[cfg(test)]
+    pub(super) fn clear_static_arm7tdmi_bulk_memory_plan_lookup_for_test(
+        &mut self,
+        execution_mode: ArmExecutionMode,
+    ) {
+        self.arm7tdmi_block_store
+            .clear_static_bulk_memory_plan_lookup_for_test(execution_mode);
     }
 
     #[cfg(test)]

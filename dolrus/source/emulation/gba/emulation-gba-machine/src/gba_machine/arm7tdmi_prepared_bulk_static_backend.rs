@@ -1,4 +1,5 @@
 use common_errors::DolrusError;
+use common_types::ArenaHandle;
 use emulation_arm_arm7tdmi::Arm7tdmiMemory;
 use emulation_common_effect_graph_representations::{EffectGraphBulkMemoryPlan, EffectGraphBulkMemoryPlanKind};
 
@@ -62,33 +63,6 @@ impl GbaMachineArm7tdmiPreparedStaticBulkFillTimingRun {
 }
 
 impl GbaMachine {
-    pub(in crate::gba_machine) fn try_execute_prepared_static_bulk_memory_effect_block_entry_run(
-        &mut self,
-        run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
-    ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
-        if self.execution_diagnostics_enabled() {
-            return Ok(None);
-        }
-        if !run_contract.validate_current_execution(self)? {
-            return Ok(None);
-        }
-        let Some(static_bulk_run_contract) = self.try_prepare_prepared_static_bulk_memory_effect_block_entry_run_after_span_entry_guard(run_contract)? else {
-            return Ok(None);
-        };
-        self.try_execute_prepared_static_bulk_memory_run_contract(static_bulk_run_contract)
-    }
-
-    pub(in crate::gba_machine) fn try_prepare_prepared_static_bulk_memory_effect_block_entry_run_after_span_entry_guard(
-        &mut self,
-        run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
-    ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticBulkMemoryRunContract>, DolrusError> {
-        if self.execution_diagnostics_enabled() {
-            return Ok(None);
-        }
-        let bulk_memory_plan = self.static_arm7tdmi_bulk_memory_plan_for_execution_address(run_contract.instruction_address(), run_contract.execution_mode());
-        self.try_prepare_prepared_static_bulk_memory_run_after_span_entry_guard(run_contract, bulk_memory_plan)
-    }
-
     fn try_prepare_prepared_static_bulk_memory_run_after_span_entry_guard(
         &mut self,
         run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
@@ -135,6 +109,21 @@ impl GbaMachine {
         }
         let bulk_memory_plan = self.static_arm7tdmi_bulk_memory_plan_for_handle(run_contract.prepared_bulk_memory_plan_handle());
         self.try_prepare_prepared_static_bulk_memory_run_after_span_entry_guard(run_contract.entry_contract(), bulk_memory_plan)
+    }
+
+    pub(in crate::gba_machine) fn try_execute_prepared_static_bulk_memory_plan_handle_run_after_span_entry_guard(
+        &mut self,
+        run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
+        bulk_memory_plan_handle: ArenaHandle,
+    ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
+        if self.execution_diagnostics_enabled() {
+            return Ok(None);
+        }
+        let bulk_memory_plan = self.static_arm7tdmi_bulk_memory_plan_for_handle(bulk_memory_plan_handle);
+        let Some(static_bulk_run_contract) = self.try_prepare_prepared_static_bulk_memory_run_after_span_entry_guard(run_contract, bulk_memory_plan)? else {
+            return Ok(None);
+        };
+        self.try_execute_prepared_static_bulk_memory_run_contract(static_bulk_run_contract)
     }
 
     pub(in crate::gba_machine) fn try_execute_prepared_static_bulk_memory_run_contract(
