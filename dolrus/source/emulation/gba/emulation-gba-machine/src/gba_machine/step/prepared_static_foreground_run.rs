@@ -195,7 +195,7 @@ pub(super) fn try_execute_prepared_static_foreground_run(
     } else if let Some(span_run_contract) =
         prepared_static_execution_block_span_run_contract_for_source(machine, prepared_static_source, prepared_static_runtime_window_lease)
     {
-        execute_prepared_static_execution_block_span_run_with_entry_source_guard(machine, span_run_contract)?
+        execute_prepared_static_execution_block_span_run_after_entry_source_guard(machine, span_run_contract)?
     } else {
         None
     };

@@ -1,0 +1,24 @@
+Prepared execution checkpoint.
+
+Context:
+- Continued immediately after rejecting invalid prepared memory exits.
+- The remaining profile pressure still points at runtime tax and prepared span guard/lookup overhead.
+
+Change:
+- Split prepared span execution entrypoints into:
+  - a guarded test/lower-level entrypoint that still validates the current machine PC against the prepared entry source;
+  - a foreground entrypoint for the normal prepared-static runner after it has already resolved the current instruction source.
+- Switched prepared foreground execution to the after-entry-source-guard path.
+- Kept the guarded entrypoint test-only so stale-source regression coverage remains explicit without adding a dead-code warning to normal builds.
+
+Why:
+- The foreground runner obtains its prepared source from the current PC, then immediately opens the runtime quiet window and executes the span. Re-reading the current execution source at span entry is duplicate work on the hot path.
+- This preserves the defensive lower-level contract while shaving one redundant source validation from each prepared foreground span attempt.
+
+Verification:
+- cargo test -p emulation-gba-machine prepared_static -- --nocapture
+- cargo test -p emulation-gba-machine prepared_static_span_run_with_entry_source_guard_rejects_stale_entry_source -- --nocapture
+- cargo test --workspace
+
+Next:
+- Continue reducing per-span work. Good candidates are the repeated prepared min-cycle-budget lookup for later span members and the generic runtime-boundary drain path when a prepared quiet-window proof already covers the batch.
