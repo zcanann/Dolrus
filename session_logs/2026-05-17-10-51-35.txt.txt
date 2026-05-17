@@ -1,0 +1,28 @@
+Checkpoint: gated direct-memory prepared payload handles by the selected memory entry.
+
+Context:
+- Continuing the prepared-execution work toward blocks/spans raised from analyzed ARM code.
+- The previous checkpoint added a source guard for prepared static span entry before trusting member fallthrough.
+- This slice focused on stale direct-memory payload handles that could remain attached after a later, better selected memory entry became BlockMemory.
+
+Changes:
+- Added selection gating so direct-memory payload handles are staged only when the selected memory entry is DirectMemory with a matching non-zero op count.
+- Cleared paged and unpaged direct-memory payload lookup slots when a later selected entry no longer accepts the direct-memory payload.
+- Cleared execution-block direct-memory payload handles when attaching a non-DirectMemory selected memory entry.
+- Updated the existing static prepared payload staging test to expect dummy direct-memory payload handles for BlockMemory selection.
+- Added regression coverage for:
+  - DirectMemory selected entries still staging direct-memory payload handles.
+  - Later BlockMemory selection clearing/stomping stale direct-memory payload handles.
+  - Unpaged fallback no longer surfacing stale direct-memory payload data after BlockMemory wins.
+
+Verification:
+- `cargo fmt --all --check`
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine static_prepared_payload_import -- --nocapture`
+- `cargo test -p emulation-gba-machine unpaged_static_prepared_payload_fallback_records_key_payloads_without_pages -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check` passed with only the usual LF-to-CRLF warning for the edited Rust file.
+
+Next:
+- Continue shrinking stale prepared lookup/payload surfaces so foreground execution can trust a single selected prepared artifact and avoid per-instruction fallback work.
