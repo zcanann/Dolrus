@@ -1,0 +1,19 @@
+Session focus:
+- Continued cached-block warmup/import debt cleanup toward the prepared execution plan.
+- Kept the behavior stable while shaping the transitional warmup path more like one publication/import boundary.
+
+Changes:
+- Cached-block warmup now reserves static run storage before it records local static runs from preproof metadata.
+- Warmup now collects register, direct-memory, and Thumb block-transfer prepared imports into one block-local batch.
+- The collected batch is imported through the combined prepared-entry path once, instead of several separate one-family import passes.
+- The temporary import vectors are pre-sized from the cached block op count so this path avoids hidden Vec growth for the normal block-sized case.
+
+Verification:
+- cargo fmt --all
+- cargo test -p emulation-gba-machine warmup -- --nocapture
+- cargo test -p emulation-gba-machine cached_block -- --nocapture
+- cargo test --workspace
+
+Next:
+- Cached-block warmup still publishes prepared entries directly into machine-local prepared tables. This is transitional and should eventually become returned publication data consumed by the session import path, or be deleted once startup/refinement analysis covers the cases.
+- Continue shrinking active-tail/direct-safe promotion paths that duplicate prepared lookup, but avoid pulling behavior out until a prepared-owned replacement is in place.
