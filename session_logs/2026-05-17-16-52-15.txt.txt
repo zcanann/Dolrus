@@ -1,0 +1,30 @@
+Session: 2026-05-17 16:52:15
+
+Context
+- Continued the prepared-execution performance loop after gating terminal-branch clones for static-fallthrough contracts.
+- Re-read README, dependency rules, prepared-execution plan, and the two latest session logs.
+- Audited terminal-branch helper/caller ownership and found the helper did not use machine state, but being a `&mut self` method forced extra caller-side register-file clones in some dynamic-branch paths.
+
+Change
+- Converted prepared terminal-branch execution helpers into associated `GbaMachine` helpers that do not borrow `self`.
+- Kept the helper-owned transactional register-file clone so failed branch probes still leave the caller's scratch/live register file unchanged.
+- Removed redundant caller-side register-file clones in:
+  - Prepared register payload terminal branch probing.
+  - Single-op prepared direct-memory terminal branch probing.
+  - Prepared Thumb load-multiple terminal branch probing.
+- Existing composed/opcode direct-memory and Thumb copy-loop paths now call the associated helper directly with their already-scratch register file.
+
+Validation
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine prepared_register_payload -- --nocapture`
+  - 12 passed.
+- `cargo test -p emulation-gba-machine prepared_direct_memory -- --nocapture`
+  - 59 passed.
+- `cargo test -p emulation-gba-machine prepared_block_memory -- --nocapture`
+  - 27 passed.
+- `cargo test --workspace`
+  - Passed.
+
+Notes / Next
+- Remaining register-file clones in prepared register/direct/block paths are broader transaction boundaries for register prefixes, writebacks, partial progress, and store effects.
+- Next useful loop is to look for clones or allocations that happen after a cheap contract could reject, especially around prepared composed/opcode direct-memory and block-memory read/write paths.

@@ -443,7 +443,7 @@ impl GbaMachine {
             }
 
             let terminal_branch_exit = if completed_copy_body && loop_control_op_count == 2 && total_cycle_count < run_contract.max_cycle_count() {
-                self.try_execute_prepared_thumb_terminal_branch_exit(
+                Self::try_execute_prepared_thumb_terminal_branch_exit(
                     run_contract,
                     exit_contract,
                     &mut working_register_file,
@@ -921,11 +921,10 @@ impl GbaMachine {
         } else {
             run_contract.validate_static_exit(self, "prepared Thumb load-multiple")?;
             if exit_contract.has_dynamic_exit() && total_cycle_count < run_contract.max_cycle_count() {
-                let mut working_register_file = self.arm7tdmi_register_file.clone();
-                terminal_branch_exit = self.try_execute_prepared_thumb_terminal_branch_exit(
+                terminal_branch_exit = Self::try_execute_prepared_thumb_terminal_branch_exit(
                     run_contract,
                     exit_contract,
-                    &mut working_register_file,
+                    &mut self.arm7tdmi_register_file,
                     self.arm7tdmi_game_pak_prefetch_state,
                     self.arm7tdmi_timing_surface,
                     total_cycle_count,
@@ -934,7 +933,6 @@ impl GbaMachine {
                     total_cycle_count = total_cycle_count
                         .checked_add(exit.cycle_count)
                         .ok_or_else(|| DolrusError::new("gba machine prepared Thumb load-multiple terminal branch cycle count overflowed"))?;
-                    self.arm7tdmi_register_file = working_register_file;
                     self.arm7tdmi_game_pak_prefetch_state = exit.game_pak_prefetch_state;
                 }
             }

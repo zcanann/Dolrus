@@ -34,7 +34,6 @@ pub(super) struct GbaMachinePreparedTerminalBranchExit {
 
 impl GbaMachine {
     pub(super) fn try_execute_prepared_arm_terminal_branch_exit(
-        &mut self,
         run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
         exit_contract: EffectGraphPreparedExitContract,
         working_register_file: &mut ArmRegisterFile,
@@ -129,7 +128,6 @@ impl GbaMachine {
     }
 
     pub(super) fn try_execute_prepared_thumb_terminal_branch_exit(
-        &mut self,
         run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
         exit_contract: EffectGraphPreparedExitContract,
         working_register_file: &mut ArmRegisterFile,
