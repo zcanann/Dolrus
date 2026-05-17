@@ -1,0 +1,22 @@
+Session: 2026-05-16 19:48:35
+
+Goal
+- Keep removing prepared block-memory test wrapper debt so direct-memory behavior is validated through production prepared span execution.
+
+What changed
+- Added a small test helper that resolves the prepared source for current execution and runs it through the prepared span contract path.
+- Migrated another direct-memory test cluster off `execute_prepared_static_block_memory_effect_block_entry_run`, covering literal loads, pointer-chase, ARM immediate load/store variants, writeback transfers, halfword transfers, register prefix/suffix layouts, and terminal branch exits.
+- Reduced remaining block-memory wrapper call sites in `step/tests.rs` from 70 to 56.
+
+Why
+- The old wrapper carried explicit entry kind, op-count, and static-exit arguments that are no longer the durable foreground shape.
+- Using current-execution prepared source lookup plus span execution keeps tests aligned with the intended architecture: prepared lookup, contract/lease, executable span/member run, commit/fallback.
+
+Validation
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine prepared_direct_memory -- --nocapture`
+- `cargo test --workspace`
+
+Next
+- Continue the wrapper migration with the remaining direct-memory runtime-flush and IO cases, then dense memory, then block transfer/single-register copy cases.
+- Delete the test-only block-memory entry-run wrapper and source-based memory payload accessors after the last caller is gone.

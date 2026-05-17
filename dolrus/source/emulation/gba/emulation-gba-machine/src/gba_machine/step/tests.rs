@@ -106,6 +106,14 @@ fn execute_prepared_static_span_run_for_source(
     super::execute_prepared_static_execution_block_span_run(machine, span_run_contract)
 }
 
+fn execute_prepared_static_span_run_for_current_execution(
+    machine: &mut GbaMachine,
+    cycle_budget: u32,
+) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
+    let prepared_static_source = prepared_static_block_entry_source_for_current_execution_without_recording_lookup(machine);
+    execute_prepared_static_span_run_for_source(machine, prepared_static_source, cycle_budget)
+}
+
 #[test]
 fn prepared_effect_block_source_is_selected_by_current_pc() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
@@ -1674,14 +1682,7 @@ fn prepared_direct_memory_entry_executes_thumb_literal_load_without_aggregate_la
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let prepared_run_step = machine
-        .execute_prepared_static_block_memory_effect_block_entry_run(
-            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
-            64,
-            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
-            1,
-            ENTRY_ADDRESS + 6,
-        )
+    let prepared_run_step = execute_prepared_static_span_run_for_current_execution(&mut machine, 64)
         .unwrap()
         .expect("expected prepared Thumb literal direct-memory run to execute");
 
@@ -1743,14 +1744,7 @@ fn prepared_direct_memory_entry_executes_varied_thumb_pointer_chase_with_known_l
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let prepared_run_step = machine
-        .execute_prepared_static_block_memory_effect_block_entry_run(
-            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Thumb),
-            128,
-            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
-            4,
-            ENTRY_ADDRESS + 12,
-        )
+    let prepared_run_step = execute_prepared_static_span_run_for_current_execution(&mut machine, 128)
         .unwrap()
         .expect("expected prepared varied Thumb direct-memory pointer chase to execute");
 
@@ -1796,14 +1790,7 @@ fn prepared_direct_memory_entry_executes_arm_literal_load_without_aggregate_layo
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let prepared_run_step = machine
-        .execute_prepared_static_block_memory_effect_block_entry_run(
-            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Arm),
-            64,
-            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
-            1,
-            ENTRY_ADDRESS + 12,
-        )
+    let prepared_run_step = execute_prepared_static_span_run_for_current_execution(&mut machine, 64)
         .unwrap()
         .expect("expected prepared ARM literal direct-memory run to execute");
 
@@ -1855,14 +1842,7 @@ fn prepared_direct_memory_entry_executes_multiple_arm_immediate_loads_without_ag
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let prepared_run_step = machine
-        .execute_prepared_static_block_memory_effect_block_entry_run(
-            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Arm),
-            64,
-            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
-            2,
-            ENTRY_ADDRESS + 16,
-        )
+    let prepared_run_step = execute_prepared_static_span_run_for_current_execution(&mut machine, 64)
         .unwrap()
         .expect("expected prepared ARM multi direct-memory run to execute");
 
@@ -1926,14 +1906,7 @@ fn prepared_direct_memory_entry_executes_arm_negative_offset_loads_without_aggre
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let prepared_run_step = machine
-        .execute_prepared_static_block_memory_effect_block_entry_run(
-            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Arm),
-            64,
-            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
-            2,
-            ENTRY_ADDRESS + 16,
-        )
+    let prepared_run_step = execute_prepared_static_span_run_for_current_execution(&mut machine, 64)
         .unwrap()
         .expect("expected prepared ARM subtract-offset direct-memory run to execute");
 
@@ -1989,14 +1962,7 @@ fn prepared_direct_memory_entry_executes_arm_negative_offset_stores_without_aggr
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let prepared_run_step = machine
-        .execute_prepared_static_block_memory_effect_block_entry_run(
-            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Arm),
-            64,
-            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
-            2,
-            ENTRY_ADDRESS + 16,
-        )
+    let prepared_run_step = execute_prepared_static_span_run_for_current_execution(&mut machine, 64)
         .unwrap()
         .expect("expected prepared ARM subtract-offset store run to execute");
 
@@ -2040,14 +2006,7 @@ fn prepared_direct_memory_entry_executes_arm_program_counter_source_stores_witho
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let prepared_run_step = machine
-        .execute_prepared_static_block_memory_effect_block_entry_run(
-            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Arm),
-            64,
-            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
-            2,
-            ENTRY_ADDRESS + 16,
-        )
+    let prepared_run_step = execute_prepared_static_span_run_for_current_execution(&mut machine, 64)
         .unwrap()
         .expect("expected prepared ARM PC-source store run to execute");
 
@@ -2095,14 +2054,7 @@ fn prepared_direct_memory_entry_executes_arm_writeback_transfers_without_aggrega
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let prepared_run_step = machine
-        .execute_prepared_static_block_memory_effect_block_entry_run(
-            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Arm),
-            64,
-            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
-            2,
-            ENTRY_ADDRESS + 16,
-        )
+    let prepared_run_step = execute_prepared_static_span_run_for_current_execution(&mut machine, 64)
         .unwrap()
         .expect("expected prepared ARM writeback direct-memory run to execute");
 
@@ -2154,14 +2106,7 @@ fn prepared_direct_memory_entry_executes_arm_halfword_writeback_transfers_withou
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let prepared_run_step = machine
-        .execute_prepared_static_block_memory_effect_block_entry_run(
-            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Arm),
-            64,
-            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
-            2,
-            ENTRY_ADDRESS + 16,
-        )
+    let prepared_run_step = execute_prepared_static_span_run_for_current_execution(&mut machine, 64)
         .unwrap()
         .expect("expected prepared ARM halfword writeback direct-memory run to execute");
 
@@ -2211,14 +2156,7 @@ fn prepared_direct_memory_entry_executes_multiple_arm_immediate_stores_without_a
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let prepared_run_step = machine
-        .execute_prepared_static_block_memory_effect_block_entry_run(
-            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Arm),
-            64,
-            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
-            2,
-            ENTRY_ADDRESS + 16,
-        )
+    let prepared_run_step = execute_prepared_static_span_run_for_current_execution(&mut machine, 64)
         .unwrap()
         .expect("expected prepared ARM multi store run to execute");
 
@@ -2268,14 +2206,7 @@ fn prepared_direct_memory_entry_executes_multiple_arm_immediate_loads_with_termi
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let prepared_run_step = machine
-        .execute_prepared_static_block_memory_effect_block_entry_run(
-            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Arm),
-            64,
-            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
-            2,
-            ENTRY_ADDRESS + 16,
-        )
+    let prepared_run_step = execute_prepared_static_span_run_for_current_execution(&mut machine, 64)
         .unwrap()
         .expect("expected prepared ARM multi direct-memory terminal branch run to execute");
 
@@ -2326,14 +2257,7 @@ fn prepared_direct_memory_entry_executes_multiple_arm_immediate_halfword_transfe
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let prepared_run_step = machine
-        .execute_prepared_static_block_memory_effect_block_entry_run(
-            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Arm),
-            64,
-            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
-            2,
-            ENTRY_ADDRESS + 16,
-        )
+    let prepared_run_step = execute_prepared_static_span_run_for_current_execution(&mut machine, 64)
         .unwrap()
         .expect("expected prepared ARM halfword direct-memory run to execute");
 
@@ -2381,14 +2305,7 @@ fn prepared_direct_memory_entry_executes_arm_register_prefix_load_layout() {
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let prepared_run_step = machine
-        .execute_prepared_static_block_memory_effect_block_entry_run(
-            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Arm),
-            64,
-            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
-            2,
-            ENTRY_ADDRESS + 16,
-        )
+    let prepared_run_step = execute_prepared_static_span_run_for_current_execution(&mut machine, 64)
         .unwrap()
         .expect("expected prepared ARM register-prefix direct-memory run to execute");
 
@@ -2436,14 +2353,7 @@ fn prepared_direct_memory_entry_executes_arm_register_suffix_load_without_aggreg
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let prepared_run_step = machine
-        .execute_prepared_static_block_memory_effect_block_entry_run(
-            prepared_static_block_entry_source_for_test(ENTRY_ADDRESS, ArmExecutionMode::Arm),
-            64,
-            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
-            2,
-            ENTRY_ADDRESS + 16,
-        )
+    let prepared_run_step = execute_prepared_static_span_run_for_current_execution(&mut machine, 64)
         .unwrap()
         .expect("expected prepared ARM register-suffix direct-memory run to execute");
 
