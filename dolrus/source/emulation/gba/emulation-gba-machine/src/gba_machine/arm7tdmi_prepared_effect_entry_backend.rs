@@ -106,25 +106,6 @@ impl GbaMachine {
         validate_prepared_static_span_member_run_contract(self, run_contract, prepared_run_step)
     }
 
-    #[cfg(test)]
-    pub(super) fn execute_prepared_static_register_only_effect_block_entry_run(
-        &mut self,
-        prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
-        max_cycle_count: u32,
-        prepared_register_run_op_count: u16,
-        static_exit_program_counter: u32,
-    ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
-        let run_contract = GbaMachineArm7tdmiPreparedStaticEntryContract::new(
-            prepared_static_source.instruction_address(),
-            prepared_static_source.execution_mode(),
-            max_cycle_count,
-            prepared_register_run_op_count,
-            static_exit_program_counter,
-        );
-        let prepared_register_payload = self.prepared_register_effect_payload_for_source(prepared_static_source);
-        self.execute_prepared_static_register_only_effect_block_entry_contract_run(run_contract, prepared_register_payload)
-    }
-
     fn execute_prepared_static_register_only_effect_block_entry_contract_run(
         &mut self,
         run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,

@@ -4342,14 +4342,6 @@ impl GbaMachine {
             .prepared_register_effect_payload(instruction_address, execution_mode)
     }
 
-    #[cfg(test)]
-    pub(super) fn prepared_register_effect_payload_for_source(
-        &self,
-        prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
-    ) -> GbaMachineArm7tdmiPreparedRegisterEffectPayload {
-        self.prepared_register_effect_payload_for_execution_address(prepared_static_source.instruction_address(), prepared_static_source.execution_mode())
-    }
-
     pub(super) fn prepared_register_effect_payload_for_payload_handle(
         &self,
         payload_handle: ArenaHandle,

@@ -1,0 +1,22 @@
+Session: 2026-05-16 19:41:52
+
+Goal
+- Continue reducing stale prepared-execution helper surface so register payload behavior is validated through the same span/member path used by foreground execution.
+
+What changed
+- Migrated prepared register payload tests from the old test-only `execute_prepared_static_register_only_effect_block_entry_run` wrapper to a helper that builds a prepared span run contract for the current source and executes it through `execute_prepared_static_execution_block_span_run`.
+- Deleted the test-only register entry-run wrapper from `arm7tdmi_prepared_effect_entry_backend`.
+- Deleted the source-based `prepared_register_effect_payload_for_source` accessor from the machine surface.
+- Replaced direct register-payload `op_count` assertions with `prepared_static_entry_op_count_for_source` checks so tests observe the prepared entry shape rather than reaching back into payload lookup by source.
+
+Why
+- The old register wrapper let tests fabricate entry-run parameters and bypass the prepared foreground shape. That kept stale vocabulary alive even though production execution now flows through prepared span contracts and payload handles.
+- Removing it forces register-only prepared behavior to stay aligned with the executable effect-block path we are trying to optimize: prepared source lookup, contract/lease, span/member execution, commit or fallback.
+
+Validation
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine prepared_register_payload`
+- `cargo test --workspace`
+
+Next
+- The remaining stale helper pocket is the block-memory test wrapper, `execute_prepared_static_block_memory_effect_block_entry_run`, plus its source-based memory payload accessors. Migrate those tests in small groups to the span/member contract path where the new shape remains clearer than a backend micro-harness.
