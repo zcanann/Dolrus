@@ -3553,6 +3553,9 @@ impl GbaMachine {
                 entry_import.exit_contract(),
             )
         };
+        if !entry_import.has_valid_exit_contract() {
+            return None;
+        }
         let direct_memory_layout_only_entry = Self::prepared_direct_memory_layout_entry_can_execute(memory_effect_layout, entry_import.op_count());
         if entry_import.kind() == GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory
             && direct_memory_payload.op_count() == 0

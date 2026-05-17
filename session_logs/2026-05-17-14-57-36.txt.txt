@@ -1,0 +1,26 @@
+Prepared execution checkpoint.
+
+Context:
+- Continued from the prepared Thumb copy-loop work. The latest 2 Games in 1 failure log showed the old shape where a prepared composed direct-memory run expected one static exit and reached another.
+- Re-read README delivery priorities, dependency rules, prepared-execution plan, and the two newest session logs before choosing the next step.
+
+Change:
+- Rejected prepared block-memory imports whose exit contract does not match the entry geometry.
+- Added a shared block-memory import predicate: a valid prepared entry must have nonzero op_count and either no explicit exit contract, the exact static fallthrough PC implied by address/mode/op_count, or a dynamic terminal instruction address at the real terminal instruction.
+- Applied that rejection at the runtime payload builder, test payload import constructor, block-store payload import construction, and direct test-table recording path.
+- Updated the stale payload lookup regression to use a valid Thumb static fallthrough instead of a deliberately impossible one.
+- Added a regression test proving an inconsistent static fallthrough import resolves to the ZII dummy prepared memory entry and produces no prepared static source.
+
+Why:
+- Bad analyzed static contracts should die before publication. Letting them become executable prepared entries creates hot-path static-exit mismatch guards and can reproduce the stale session-failure shape reported for 2 Games in 1.
+- This keeps the prepared-block architecture honest: analysis/import validation gets stricter while runtime execution stays simpler.
+
+Verification:
+- cargo test -p emulation-gba-machine prepared_block_memory_import_rejects_inconsistent_static_fallthrough_contract -- --nocapture
+- cargo test -p emulation-gba-machine prepared_block_memory_source_uses_execution_block_payload_after_pc_payload_lookup_is_stale -- --nocapture
+- cargo test --workspace
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --duration-seconds 10 --gba-count 4 --step-collection live --scenario idle --stop-after-worker-errors 1 --allow-visual-failures
+  Result: VisibleProgress, frames=22, unique=12, no worker error.
+
+Next:
+- Keep cutting runtime tax. The visible perf profile still points at prepared span lookup/guards, active-tail fallback, and runtime boundary servicing as the places where prepared execution is paying too much per block.

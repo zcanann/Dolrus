@@ -167,6 +167,10 @@ impl GbaMachineArm7tdmiPreparedPayloadImports {
         register_payload_imports: Vec<GbaMachineArm7tdmiPreparedRegisterPayloadImport>,
         block_memory_payload_imports: Vec<GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport>,
     ) -> Self {
+        let block_memory_payload_imports: Vec<_> = block_memory_payload_imports
+            .into_iter()
+            .filter(|payload_import| payload_import.entry_import().has_valid_exit_contract())
+            .collect();
         let mut register_page_reserve = GbaMachineArm7tdmiPreparedPageVectorReserve::default();
         for payload_import in register_payload_imports.iter().copied() {
             register_page_reserve.observe_page_slot(payload_import.entry_import().execution_mode(), payload_import.page_slot());
@@ -290,6 +294,9 @@ impl GbaMachineArm7tdmiPreparedPayloadImportBuilder {
         &mut self,
         payload_import: GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport,
     ) {
+        if !payload_import.entry_import().has_valid_exit_contract() {
+            return;
+        }
         self.block_memory_page_reserve
             .observe_page_slot(payload_import.entry_import().execution_mode(), payload_import.page_slot());
         self.block_memory_payload_imports.push(payload_import);
@@ -449,6 +456,10 @@ impl GbaMachineArm7tdmiPreparedBlockMemoryEntryImport {
 
     pub const fn exit_contract(self) -> EffectGraphPreparedExitContract {
         self.contract.exit_contract()
+    }
+
+    pub const fn has_valid_exit_contract(self) -> bool {
+        prepared_static_entry_exit_contract_is_valid_for_entry(self.instruction_address(), self.execution_mode(), self.op_count(), self.exit_contract())
     }
 }
 
@@ -3309,6 +3320,9 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         memory_effect_layout: EffectGraphMemoryEffectLayout,
         exit_contract: EffectGraphPreparedExitContract,
     ) {
+        if !prepared_static_entry_exit_contract_is_valid_for_entry(instruction_address, execution_mode, op_count, exit_contract) {
+            return;
+        }
         let Some((page_index, slot_index)) = prepared_register_entry_page_slot(instruction_address, execution_mode) else {
             return;
         };
@@ -3810,6 +3824,33 @@ pub(super) const fn static_fallthrough_program_counter_for_prepared_entry(
             .saturating_add(2)
             .saturating_mul(instruction_width),
     )
+}
+
+const fn prepared_static_entry_exit_contract_is_valid_for_entry(
+    instruction_address: u32,
+    execution_mode: ArmExecutionMode,
+    op_count: u16,
+    exit_contract: EffectGraphPreparedExitContract,
+) -> bool {
+    if op_count == 0 {
+        return false;
+    }
+
+    if exit_contract.is_noop() {
+        return true;
+    }
+
+    if exit_contract.is_static_fallthrough() {
+        return exit_contract.fallthrough_program_counter()
+            == static_fallthrough_program_counter_for_prepared_entry(instruction_address, execution_mode, op_count);
+    }
+
+    if !exit_contract.has_dynamic_exit() {
+        return false;
+    }
+
+    exit_contract.terminal_instruction_address()
+        == (instruction_address as u64).saturating_add((op_count as u64).saturating_mul(execution_mode.instruction_width_bytes() as u64))
 }
 
 pub(super) fn prepared_register_entry_page_slot(
