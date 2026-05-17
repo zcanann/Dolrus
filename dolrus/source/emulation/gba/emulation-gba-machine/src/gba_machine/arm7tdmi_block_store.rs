@@ -3154,11 +3154,13 @@ impl GbaMachine {
         if let Some(run) = GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(entry_import.op_count()) {
             self.arm7tdmi_block_store
                 .executable_effect_blocks
-                .record_static_run(entry_import.instruction_address(), entry_import.execution_mode(), run);
+                .record_static_prepared_register_payload_entry(
+                    entry_import.instruction_address(),
+                    entry_import.execution_mode(),
+                    run,
+                    payload_import.payload(),
+                );
         }
-        self.arm7tdmi_block_store
-            .executable_effect_blocks
-            .record_static_prepared_register_effect_payload(entry_import.instruction_address(), entry_import.execution_mode(), payload_import.payload());
     }
 
     fn import_static_arm7tdmi_prepared_block_memory_payload_entry(
@@ -3166,29 +3168,21 @@ impl GbaMachine {
         payload_import: GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport,
     ) {
         let entry_import = payload_import.entry_import();
+        let bulk_memory_plan_handle = self
+            .arm7tdmi_block_store
+            .static_bulk_memory_plan_handle(entry_import.instruction_address(), entry_import.execution_mode());
         self.arm7tdmi_block_store
             .executable_effect_blocks
-            .record_static_prepared_memory_entry_with_layout_and_exit_contract(
+            .record_static_prepared_block_memory_payload_entry(
                 entry_import.instruction_address(),
                 entry_import.execution_mode(),
                 entry_import.kind(),
                 entry_import.op_count(),
                 entry_import.memory_effect_layout(),
                 entry_import.exit_contract(),
-            );
-        self.arm7tdmi_block_store
-            .executable_effect_blocks
-            .record_static_prepared_direct_memory_effect_payload(
-                entry_import.instruction_address(),
-                entry_import.execution_mode(),
                 payload_import.direct_memory_payload(),
+                bulk_memory_plan_handle,
             );
-        let bulk_memory_plan_handle = self
-            .arm7tdmi_block_store
-            .static_bulk_memory_plan_handle(entry_import.instruction_address(), entry_import.execution_mode());
-        self.arm7tdmi_block_store
-            .executable_effect_blocks
-            .record_static_prepared_bulk_memory_plan_handle(entry_import.instruction_address(), entry_import.execution_mode(), bulk_memory_plan_handle);
     }
 
     fn static_prepared_register_effect_payload(

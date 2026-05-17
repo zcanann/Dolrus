@@ -1,0 +1,37 @@
+Session: 2026-05-17 08:33:12
+
+Goal
+- Continue the prepared ARM executable-block work from the active prepared-execution plan.
+- Focus on storage/import debt that keeps prepared publication noisier than it needs to be before larger serial spans and bulk backends can matter.
+
+Context
+- Continued from commit 42288210.
+- Read README.md, docs/architecture/dependency-rules.md, docs/architecture/plans/prepared-execution.md, and the two newest session logs.
+- Recent work had already trimmed prepared payload page bookkeeping; the next clear candidate was reducing repeated static-run page handle lookup while recording several payload facts for the same imported instruction address.
+
+Changes
+- Added a batched prepared register payload recorder that records the register run and register payload against one static run page/slot lookup.
+- Added a batched prepared block-memory payload recorder that records the memory entry, selected memory payload, direct-memory payload, and bulk-memory plan handle against one static run page/slot lookup.
+- Split page-slot payload handle upsert helpers for register, direct-memory, and memory payload arenas so the legacy APIs and the batched import path share the same ZII/default-handle behavior.
+- Changed static prepared payload import to call the batched recorders instead of recording each payload fact through separate table APIs.
+- Split the static run page handle materialization helper so callers that already know the page slot do not recompute it.
+
+Why
+- Prepared payload import is a publication/import boundary, not foreground execution, but it is still on the startup path and should stay boring and coarse.
+- Block-memory imports previously found/materialized the same execution block repeatedly while recording adjacent facts for one entry.
+- This moves the import path closer to carrying/importing durable execution-block handles and keeps payload handles packed on the execution block for later span dispatch.
+
+Verification
+- `cargo fmt --all`
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine prepared -- --nocapture`
+- `cargo test -p emulation-gba-machine executable_effect_block -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next
+- Continue prepared dispatch/storage debt reduction.
+- Good next candidates:
+  - Carry execution block handles through prepared payload import entries so imported payloads can avoid even the single table lookup once the batch builder owns handle assignment.
+  - Revisit span descriptor/member access now that import-side payload bookkeeping is less noisy.
+  - Look for remaining prepared import APIs that are only test scaffolding or old active-tail carryover and fence/remove them if they do not serve executable block publication.
