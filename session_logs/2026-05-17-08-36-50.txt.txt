@@ -1,0 +1,35 @@
+Session: 2026-05-17 08:36:50
+
+Goal
+- Continue the prepared execution storage cleanup after batching payload import recording.
+- Keep moving prepared publication/import toward coarse, predictable work that does not repeat page setup for every adjacent payload entry.
+
+Context
+- Continued from commit 0cee5570 in the same execution loop.
+- The previous checkpoint batched payload fact recording per imported entry.
+- The next visible nearby issue was reserve-time page materialization walking every payload import and re-ensuring pages that had already been materialized for adjacent entries.
+
+Changes
+- Added page-index based runtime feedback page materialization so callers that already computed the page do not need to route back through an address helper.
+- Changed prepared payload import reserve to skip consecutive duplicate register and block-memory pages while materializing static run, payload, memory-entry, and runtime feedback pages.
+- Removed the now-unused address-level import page helpers.
+
+Why
+- Startup imports are sorted by prepared entry address in the normal publication path, so many adjacent payloads land on the same prepared page.
+- The table still keeps exact page materialization for sparse imports, but avoids repeated work for the common adjacent-page case.
+- This supports the long-term prepared execution direction by keeping import/storage costs coarse and predictable before the foreground path consumes the prepared image.
+
+Verification
+- `cargo fmt --all`
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine prepared -- --nocapture`
+- `cargo test -p emulation-gba-machine executable_effect_block -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next
+- Continue toward carrying more precomputed import facts through `GbaMachineArm7tdmiPreparedPayloadImport` values.
+- Good candidates:
+  - Carry page-slot facts directly in payload imports so reserve and record paths do not recalculate them.
+  - Carry or preassign execution block handles at import publication once the batch builder can safely own handle assignment.
+  - Revisit prepared span member/descriptor access once the import path is quiet enough that dispatch work dominates again.

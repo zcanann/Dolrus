@@ -1443,6 +1443,14 @@ impl GbaMachineArm7tdmiPreparedStaticRuntimeFeedbackTable {
         let Some((page_index, _)) = prepared_register_entry_page_slot(instruction_address, execution_mode) else {
             return;
         };
+        self.ensure_entry_page(execution_mode, page_index);
+    }
+
+    fn ensure_entry_page(
+        &mut self,
+        execution_mode: ArmExecutionMode,
+        page_index: usize,
+    ) {
         self.ensure_reject_page(execution_mode, page_index);
         self.ensure_success_min_cycle_page(execution_mode, page_index);
         self.ensure_runtime_cycle_floor_page(execution_mode, page_index);
@@ -1862,13 +1870,31 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         self.reserve_static_prepared_register_page_vector_capacity(payload_imports.register_page_reserve);
         self.reserve_static_prepared_block_memory_page_vector_capacity(payload_imports.block_memory_page_reserve);
 
+        let mut last_register_page = None;
         for payload_import in payload_imports.register_payload_imports.iter().copied() {
             let entry_import = payload_import.entry_import();
-            self.ensure_static_prepared_register_import_pages(entry_import.instruction_address(), entry_import.execution_mode());
+            let Some((page_index, _)) = prepared_register_entry_page_slot(entry_import.instruction_address(), entry_import.execution_mode()) else {
+                continue;
+            };
+            let page_key = (entry_import.execution_mode(), page_index);
+            if last_register_page == Some(page_key) {
+                continue;
+            }
+            self.ensure_static_prepared_register_import_page(entry_import.execution_mode(), page_index);
+            last_register_page = Some(page_key);
         }
+        let mut last_block_memory_page = None;
         for payload_import in payload_imports.block_memory_payload_imports.iter().copied() {
             let entry_import = payload_import.entry_import();
-            self.ensure_static_prepared_block_memory_import_pages(entry_import.instruction_address(), entry_import.execution_mode());
+            let Some((page_index, _)) = prepared_register_entry_page_slot(entry_import.instruction_address(), entry_import.execution_mode()) else {
+                continue;
+            };
+            let page_key = (entry_import.execution_mode(), page_index);
+            if last_block_memory_page == Some(page_key) {
+                continue;
+            }
+            self.ensure_static_prepared_block_memory_import_page(entry_import.execution_mode(), page_index);
+            last_block_memory_page = Some(page_key);
         }
     }
 
@@ -1910,30 +1936,24 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         );
     }
 
-    fn ensure_static_prepared_register_import_pages(
+    fn ensure_static_prepared_register_import_page(
         &mut self,
-        instruction_address: u32,
         execution_mode: ArmExecutionMode,
+        page_index: usize,
     ) {
-        let Some((page_index, _)) = prepared_register_entry_page_slot(instruction_address, execution_mode) else {
-            return;
-        };
         self.prepared_static_runtime_feedback
-            .ensure_entry_pages(instruction_address, execution_mode);
+            .ensure_entry_page(execution_mode, page_index);
         ensure_prepared_page(self.static_run_pages_mut(execution_mode), page_index, new_prepared_handle_page);
         ensure_prepared_page(self.prepared_register_payload_pages_mut(execution_mode), page_index, new_prepared_handle_page);
     }
 
-    fn ensure_static_prepared_block_memory_import_pages(
+    fn ensure_static_prepared_block_memory_import_page(
         &mut self,
-        instruction_address: u32,
         execution_mode: ArmExecutionMode,
+        page_index: usize,
     ) {
-        let Some((page_index, _)) = prepared_register_entry_page_slot(instruction_address, execution_mode) else {
-            return;
-        };
         self.prepared_static_runtime_feedback
-            .ensure_entry_pages(instruction_address, execution_mode);
+            .ensure_entry_page(execution_mode, page_index);
         ensure_prepared_page(self.static_run_pages_mut(execution_mode), page_index, new_prepared_handle_page);
         ensure_prepared_page(
             self.prepared_block_memory_entry_pages_mut(execution_mode),
