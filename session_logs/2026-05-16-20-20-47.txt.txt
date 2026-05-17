@@ -1,0 +1,21 @@
+Session focus:
+- Continued prepared-execution debt burn after the direct-memory handle cleanup.
+- Removed test-only runtime feedback helpers that recorded by prepared source.
+
+Changes made:
+- Added a step-test helper that derives a prepared static entry contract from the prepared span contract.
+- Replaced runtime success/cycle-floor test calls with the entry-contract recording API.
+- Deleted `record_prepared_static_entry_runtime_success_for_source`.
+- Deleted `record_prepared_static_entry_runtime_cycle_floor_for_source`.
+
+Why this matters:
+- Runtime feedback tests now use the same entry-contract surface as prepared execution.
+- This narrows the source-address convenience layer and keeps pressure on the span/contract foreground path.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test --workspace`
+
+Next useful debt:
+- The remaining source helpers are either active foreground plumbing (`*_for_source`) or test probes for materialized feedback pages; inspect them before deleting rather than flattening useful architecture names.

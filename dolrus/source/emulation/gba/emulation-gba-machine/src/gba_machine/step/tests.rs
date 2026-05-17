@@ -42,7 +42,8 @@ use super::super::{
     arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState,
     arm7tdmi_prepared_runtime_window_lease::{GbaMachineArm7tdmiPreparedRuntimeWindowLease, GbaMachineArm7tdmiPreparedRuntimeWindowLeaseStopKind},
     arm7tdmi_prepared_static_entry_contract::{
-        GbaMachineArm7tdmiPreparedStaticBlockEntrySource, GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice,
+        GbaMachineArm7tdmiPreparedStaticBlockEntrySource, GbaMachineArm7tdmiPreparedStaticEntryContract,
+        GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice,
     },
     dma_service::GbaMachineDmaServiceSummary,
 };
@@ -114,6 +115,21 @@ fn execute_prepared_static_span_run_for_source(
         return Ok(None);
     };
     super::execute_prepared_static_execution_block_span_run(machine, span_run_contract)
+}
+
+fn prepared_static_entry_contract_for_source(
+    machine: &GbaMachine,
+    prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
+    cycle_budget: u32,
+) -> GbaMachineArm7tdmiPreparedStaticEntryContract {
+    let span_run_contract = super::prepared_static_execution_block_span_run_contract_for_source(
+        machine,
+        prepared_static_source,
+        GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(cycle_budget),
+    )
+    .expect("expected prepared span run contract");
+    let entry_member = span_run_contract.span().member_at_offset(0);
+    span_run_contract.entry_contract(entry_member, cycle_budget)
 }
 
 fn execute_prepared_static_span_run_for_current_execution(
@@ -284,7 +300,8 @@ fn prepared_effect_block_source_is_suppressed_after_runtime_rejects_and_reopened
             .is_none()
     );
 
-    machine.record_prepared_static_entry_runtime_success_for_source(prepared_static_source, 7);
+    let entry_contract = prepared_static_entry_contract_for_source(&machine, prepared_static_source, 64);
+    machine.record_prepared_static_entry_runtime_success_for_entry_contract(entry_contract, 7);
     assert!(
         super::prepared_static_instruction_execution_source_for_current_execution_without_recording_lookup(&mut machine)
             .unwrap()
@@ -314,10 +331,11 @@ fn prepared_static_min_cycle_budget_uses_runtime_feedback_floor() {
 
     assert_eq!(super::prepared_static_min_cycle_budget(&machine, prepared_static_source), 3);
 
-    machine.record_prepared_static_entry_runtime_success_for_source(prepared_static_source, 18);
+    let entry_contract = prepared_static_entry_contract_for_source(&machine, prepared_static_source, 64);
+    machine.record_prepared_static_entry_runtime_success_for_entry_contract(entry_contract, 18);
     assert_eq!(super::prepared_static_min_cycle_budget(&machine, prepared_static_source), 18);
 
-    machine.record_prepared_static_entry_runtime_cycle_floor_for_source(prepared_static_source, 25);
+    machine.record_prepared_static_entry_runtime_cycle_floor_for_entry_contract(entry_contract, 25);
     assert_eq!(super::prepared_static_min_cycle_budget(&machine, prepared_static_source), 25);
 }
 

@@ -4204,19 +4204,6 @@ impl GbaMachine {
             .record_prepared_static_entry_runtime_success(instruction_address, execution_mode, cycle_count);
     }
 
-    #[cfg(test)]
-    pub(super) fn record_prepared_static_entry_runtime_success_for_source(
-        &mut self,
-        prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
-        cycle_count: u32,
-    ) {
-        self.record_prepared_static_entry_runtime_success_for_execution_address(
-            prepared_static_source.instruction_address(),
-            prepared_static_source.execution_mode(),
-            cycle_count,
-        );
-    }
-
     pub(super) fn record_prepared_static_entry_runtime_success_for_entry_contract(
         &mut self,
         entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
@@ -4248,19 +4235,6 @@ impl GbaMachine {
         self.record_prepared_static_entry_runtime_cycle_floor_for_execution_address(
             entry_contract.instruction_address(),
             entry_contract.execution_mode(),
-            cycle_count,
-        );
-    }
-
-    #[cfg(test)]
-    pub(super) fn record_prepared_static_entry_runtime_cycle_floor_for_source(
-        &mut self,
-        prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
-        cycle_count: u32,
-    ) {
-        self.record_prepared_static_entry_runtime_cycle_floor_for_execution_address(
-            prepared_static_source.instruction_address(),
-            prepared_static_source.execution_mode(),
             cycle_count,
         );
     }
