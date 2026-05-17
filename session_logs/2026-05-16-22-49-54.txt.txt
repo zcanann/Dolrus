@@ -1,0 +1,32 @@
+Session: 2026-05-16 22:49:54
+
+Goal
+- Continue the executable ARM effect-block work from README and prepared-execution priorities.
+- Keep removing hot-path debt around prepared dispatch/storage while preserving ZII/default-handle behavior.
+
+Context read
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/plans/prepared-execution.md
+- session_logs/2026-05-16-22-35-07.txt.txt
+- session_logs/2026-05-16-22-30-24.txt.txt
+
+Changes
+- Added a prepared-continuation source probe that only checks for the next prepared-static block and otherwise returns the standard positioned source.
+- Changed batched prepared foreground completion to use that cheaper probe instead of the full `arm7tdmi_instruction_execution_source_for_current_execution` path.
+
+Why
+- After a prepared run, the continuation decision only needs to know whether another prepared block is immediately executable.
+- The old path could activate active-tail fallback machinery just to answer that question, which is extra dispatch work on the prepared fast path and does not serve the current continuation decision.
+- This keeps the prepared lane focused on cheap prepared/static-or-scalar transitions while leaving active-tail fallback to the normal scalar path.
+
+Verification
+- `cargo fmt --all`
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine prepared -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next
+- Keep reducing prepared dispatch overhead: span lookup, span member access, and contract construction are still visible in profiles.
+- Consider caching or carrying span/member handles through the prepared foreground loop so repeated lookup is less expensive.

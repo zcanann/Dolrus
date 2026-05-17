@@ -125,7 +125,7 @@ fn complete_batched_prepared_static_foreground_run(
 
     let mut can_continue_with_prepared_static_runtime_proof = false;
     if prepared_static_runtime_window.has_remaining_cycle_budget(*available_cycles) {
-        *current_instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(machine)?;
+        *current_instruction_source = prepared_static_or_standard_instruction_execution_source_for_current_execution(machine)?;
         if (*current_instruction_source)
             .prepared_static_block_entry_source()
             .is_some()

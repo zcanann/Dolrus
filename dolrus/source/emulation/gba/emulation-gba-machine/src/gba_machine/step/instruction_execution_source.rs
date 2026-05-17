@@ -69,6 +69,18 @@ pub(super) fn prepared_static_instruction_execution_source_for_current_execution
     ))
 }
 
+pub(super) fn prepared_static_or_standard_instruction_execution_source_for_current_execution(
+    machine: &mut GbaMachine
+) -> Result<GbaMachineArm7tdmiInstructionExecutionSource, DolrusError> {
+    let standard_execution_source = machine.standard_arm7tdmi_execution_source_for_current_execution()?;
+    Ok(prepared_static_instruction_execution_source_for_standard_execution_source(
+        machine,
+        standard_execution_source,
+        GbaMachineArm7tdmiPreparedStaticLookupRecording::RecordHitAndMiss,
+    )
+    .unwrap_or(GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(standard_execution_source)))
+}
+
 pub(super) fn prepared_static_instruction_execution_source_for_current_execution_without_recording_lookup(
     machine: &mut GbaMachine
 ) -> Result<Option<GbaMachineArm7tdmiInstructionExecutionSource>, DolrusError> {
