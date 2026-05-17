@@ -1,0 +1,33 @@
+Session: 2026-05-17 08:40:15
+
+Goal
+- Continue prepared storage/import cleanup after de-duplicating import page materialization.
+- Move toward carrying precomputed import facts through payload batches rather than rediscovering them in each table stage.
+
+Context
+- Continued from commit b6a479e2 in the same execution loop.
+- The previous checkpoint skipped consecutive duplicate page materialization, but reserve and record paths still recalculated the page slot from each payload entry address.
+
+Changes
+- Added a prepared page-slot field to register and block-memory payload import values.
+- Payload import constructors now calculate the page slot once at construction time.
+- Payload import builders and test constructors use the stored page slot for page-reserve facts.
+- Prepared import reserve uses the stored page slot when de-duplicating adjacent page materialization.
+- Batched register and block-memory payload recorders consume the stored page slot instead of recalculating it from address/mode.
+
+Why
+- Payload imports are frozen batch values at the publication/import boundary, so they are a good place to carry cheap derived facts.
+- This keeps page lookup work out of repeated reserve/record code and is a small step toward carrying durable execution block handles through the same batch values later.
+- ZII/default behavior is unchanged: non-page entries carry `None`, take the existing fallback path, and dummy handles still resolve to no-op/default records.
+
+Verification
+- `cargo fmt --all`
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine prepared -- --nocapture`
+- `cargo test -p emulation-gba-machine executable_effect_block -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next
+- The next natural step is execution-block handle carrying/preassignment for prepared payload imports, likely by staging handle assignment at machine-owned import time.
+- After that, revisit span descriptor/member access and prepared span contract construction if profiles show dispatch work dominating over import/storage.

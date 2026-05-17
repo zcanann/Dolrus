@@ -25,6 +25,7 @@ type GbaMachineArm7tdmiExecutionBlockHandlePage = Box<[ArenaHandle; GBA_ARM7TDMI
 type GbaMachineArm7tdmiPreparedPayloadHandlePage = Box<[ArenaHandle; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]>;
 type GbaMachineArm7tdmiPreparedStaticRuntimeRejectPage = Box<[u8; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]>;
 type GbaMachineArm7tdmiPreparedStaticSuccessMinCyclePage = Box<[u16; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]>;
+type GbaMachineArm7tdmiPreparedEntryPageSlot = (usize, usize);
 
 fn new_prepared_handle_page() -> GbaMachineArm7tdmiPreparedPayloadHandlePage {
     Box::new([ArenaHandle::dummy(); GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT])
@@ -110,12 +111,14 @@ impl Default for GbaMachineArm7tdmiPreparedBlockMemoryEntryImport {
 pub(super) struct GbaMachineArm7tdmiPreparedRegisterPayloadImport {
     entry_import: GbaMachineArm7tdmiPreparedRegisterEntryImport,
     payload: GbaMachineArm7tdmiPreparedRegisterEffectPayload,
+    page_slot: Option<GbaMachineArm7tdmiPreparedEntryPageSlot>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport {
     entry_import: GbaMachineArm7tdmiPreparedBlockMemoryEntryImport,
     direct_memory_payload: GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload,
+    page_slot: Option<GbaMachineArm7tdmiPreparedEntryPageSlot>,
 }
 
 #[derive(Debug, Default)]
@@ -141,14 +144,12 @@ impl GbaMachineArm7tdmiPreparedPayloadImports {
     ) -> Self {
         let mut register_page_reserve = GbaMachineArm7tdmiPreparedPageVectorReserve::default();
         for payload_import in register_payload_imports.iter().copied() {
-            let entry_import = payload_import.entry_import();
-            register_page_reserve.observe_entry(entry_import.instruction_address(), entry_import.execution_mode());
+            register_page_reserve.observe_page_slot(payload_import.entry_import().execution_mode(), payload_import.page_slot());
         }
 
         let mut block_memory_page_reserve = GbaMachineArm7tdmiPreparedPageVectorReserve::default();
         for payload_import in block_memory_payload_imports.iter().copied() {
-            let entry_import = payload_import.entry_import();
-            block_memory_page_reserve.observe_entry(entry_import.instruction_address(), entry_import.execution_mode());
+            block_memory_page_reserve.observe_page_slot(payload_import.entry_import().execution_mode(), payload_import.page_slot());
         }
 
         Self {
@@ -191,9 +192,8 @@ impl GbaMachineArm7tdmiPreparedPayloadImportBuilder {
         &mut self,
         payload_import: GbaMachineArm7tdmiPreparedRegisterPayloadImport,
     ) {
-        let entry_import = payload_import.entry_import();
         self.register_page_reserve
-            .observe_entry(entry_import.instruction_address(), entry_import.execution_mode());
+            .observe_page_slot(payload_import.entry_import().execution_mode(), payload_import.page_slot());
         self.register_payload_imports.push(payload_import);
     }
 
@@ -201,9 +201,8 @@ impl GbaMachineArm7tdmiPreparedPayloadImportBuilder {
         &mut self,
         payload_import: GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport,
     ) {
-        let entry_import = payload_import.entry_import();
         self.block_memory_page_reserve
-            .observe_entry(entry_import.instruction_address(), entry_import.execution_mode());
+            .observe_page_slot(payload_import.entry_import().execution_mode(), payload_import.page_slot());
         self.block_memory_payload_imports.push(payload_import);
     }
 
@@ -218,11 +217,15 @@ impl GbaMachineArm7tdmiPreparedPayloadImportBuilder {
 }
 
 impl GbaMachineArm7tdmiPreparedRegisterPayloadImport {
-    pub(super) const fn new(
+    pub(super) fn new(
         entry_import: GbaMachineArm7tdmiPreparedRegisterEntryImport,
         payload: GbaMachineArm7tdmiPreparedRegisterEffectPayload,
     ) -> Self {
-        Self { entry_import, payload }
+        Self {
+            entry_import,
+            payload,
+            page_slot: prepared_register_entry_page_slot(entry_import.instruction_address(), entry_import.execution_mode()),
+        }
     }
 
     pub(super) const fn entry_import(self) -> GbaMachineArm7tdmiPreparedRegisterEntryImport {
@@ -232,16 +235,21 @@ impl GbaMachineArm7tdmiPreparedRegisterPayloadImport {
     pub(super) const fn payload(self) -> GbaMachineArm7tdmiPreparedRegisterEffectPayload {
         self.payload
     }
+
+    pub(super) const fn page_slot(self) -> Option<GbaMachineArm7tdmiPreparedEntryPageSlot> {
+        self.page_slot
+    }
 }
 
 impl GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport {
-    pub(super) const fn new(
+    pub(super) fn new(
         entry_import: GbaMachineArm7tdmiPreparedBlockMemoryEntryImport,
         direct_memory_payload: GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload,
     ) -> Self {
         Self {
             entry_import,
             direct_memory_payload,
+            page_slot: prepared_register_entry_page_slot(entry_import.instruction_address(), entry_import.execution_mode()),
         }
     }
 
@@ -251,6 +259,10 @@ impl GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport {
 
     pub(super) const fn direct_memory_payload(self) -> GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload {
         self.direct_memory_payload
+    }
+
+    pub(super) const fn page_slot(self) -> Option<GbaMachineArm7tdmiPreparedEntryPageSlot> {
+        self.page_slot
     }
 }
 
@@ -1364,9 +1376,15 @@ impl GbaMachineArm7tdmiPreparedPageVectorReserve {
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
     ) {
-        let Some((page_index, _)) = prepared_register_entry_page_slot(instruction_address, execution_mode) else {
-            return;
-        };
+        self.observe_page_slot(execution_mode, prepared_register_entry_page_slot(instruction_address, execution_mode));
+    }
+
+    pub(super) fn observe_page_slot(
+        &mut self,
+        execution_mode: ArmExecutionMode,
+        page_slot: Option<GbaMachineArm7tdmiPreparedEntryPageSlot>,
+    ) {
+        let Some((page_index, _)) = page_slot else { return };
         let page_count = page_index.saturating_add(1);
         match execution_mode {
             ArmExecutionMode::Arm => self.arm_page_count = self.arm_page_count.max(page_count),
@@ -1873,9 +1891,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         let mut last_register_page = None;
         for payload_import in payload_imports.register_payload_imports.iter().copied() {
             let entry_import = payload_import.entry_import();
-            let Some((page_index, _)) = prepared_register_entry_page_slot(entry_import.instruction_address(), entry_import.execution_mode()) else {
-                continue;
-            };
+            let Some((page_index, _)) = payload_import.page_slot() else { continue };
             let page_key = (entry_import.execution_mode(), page_index);
             if last_register_page == Some(page_key) {
                 continue;
@@ -1886,9 +1902,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         let mut last_block_memory_page = None;
         for payload_import in payload_imports.block_memory_payload_imports.iter().copied() {
             let entry_import = payload_import.entry_import();
-            let Some((page_index, _)) = prepared_register_entry_page_slot(entry_import.instruction_address(), entry_import.execution_mode()) else {
-                continue;
-            };
+            let Some((page_index, _)) = payload_import.page_slot() else { continue };
             let page_key = (entry_import.execution_mode(), page_index);
             if last_block_memory_page == Some(page_key) {
                 continue;
@@ -2406,11 +2420,12 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         execution_mode: ArmExecutionMode,
         run: GbaMachineArm7tdmiExecutableEffectBlockRun,
         payload: GbaMachineArm7tdmiPreparedRegisterEffectPayload,
+        page_slot: Option<GbaMachineArm7tdmiPreparedEntryPageSlot>,
     ) {
         if payload.op_count() == 0 {
             return;
         }
-        if let Some((page_index, slot_index)) = prepared_register_entry_page_slot(instruction_address, execution_mode) {
+        if let Some((page_index, slot_index)) = page_slot {
             let Some(execution_block_handle) =
                 self.static_run_page_execution_block_handle_for_page_slot_for_recording(instruction_address, execution_mode, page_index, slot_index)
             else {
@@ -2876,8 +2891,9 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         exit_contract: EffectGraphPreparedExitContract,
         direct_memory_payload: GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload,
         bulk_memory_plan_handle: ArenaHandle,
+        page_slot: Option<GbaMachineArm7tdmiPreparedEntryPageSlot>,
     ) {
-        let Some((page_index, slot_index)) = prepared_register_entry_page_slot(instruction_address, execution_mode) else {
+        let Some((page_index, slot_index)) = page_slot else {
             self.record_static_prepared_memory_entry_with_layout_and_exit_contract(
                 instruction_address,
                 execution_mode,

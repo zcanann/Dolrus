@@ -3159,6 +3159,7 @@ impl GbaMachine {
                     entry_import.execution_mode(),
                     run,
                     payload_import.payload(),
+                    payload_import.page_slot(),
                 );
         }
     }
@@ -3182,6 +3183,7 @@ impl GbaMachine {
                 entry_import.exit_contract(),
                 payload_import.direct_memory_payload(),
                 bulk_memory_plan_handle,
+                payload_import.page_slot(),
             );
     }
 
