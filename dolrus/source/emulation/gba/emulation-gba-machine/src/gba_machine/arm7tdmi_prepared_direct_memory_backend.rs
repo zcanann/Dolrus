@@ -1,5 +1,4 @@
 use common_errors::DolrusError;
-use common_types::ArenaHandle;
 use emulation_arm_arm7tdmi::{
     Arm7tdmiArmHalfwordSignedDataTransferOffset, Arm7tdmiArmHalfwordSignedDataTransferOpcode, Arm7tdmiArmSingleDataTransferOffset,
     Arm7tdmiArmSingleDataTransferOpcode, Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbLoadStoreOpcode, Arm7tdmiThumbLoadStoreOperation,
@@ -555,14 +554,15 @@ impl GbaMachine {
         self.record_prepared_static_entry_runtime_cycle_floor_for_entry_contract(run_contract, cycle_count);
     }
 
-    fn prepared_static_direct_memory_first_op_cycle_floor_for_execution_address(
+    pub(super) fn prepared_static_direct_memory_first_op_cycle_floor_for_source(
         &self,
-        instruction_address: u32,
-        execution_mode: ArmExecutionMode,
-        execution_block_handle: ArenaHandle,
+        prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
         memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
         memory_payload: GbaMachineArm7tdmiPreparedMemoryEffectPayload,
     ) -> Option<u32> {
+        let instruction_address = prepared_static_source.instruction_address();
+        let execution_mode = prepared_static_source.execution_mode();
+        let execution_block_handle = prepared_static_source.execution_block_handle();
         if memory_entry_kind != GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory || memory_payload.kind() != memory_entry_kind {
             return None;
         }
@@ -653,21 +653,6 @@ impl GbaMachine {
             .ok()?
         };
         Some(timing_outcome.total_cycle_count())
-    }
-
-    pub(super) fn prepared_static_direct_memory_first_op_cycle_floor_for_source(
-        &self,
-        prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
-        memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
-        memory_payload: GbaMachineArm7tdmiPreparedMemoryEffectPayload,
-    ) -> Option<u32> {
-        self.prepared_static_direct_memory_first_op_cycle_floor_for_execution_address(
-            prepared_static_source.instruction_address(),
-            prepared_static_source.execution_mode(),
-            prepared_static_source.execution_block_handle(),
-            memory_entry_kind,
-            memory_payload,
-        )
     }
 
     fn try_store_prepared_direct_memory_value(

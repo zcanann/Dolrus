@@ -1,0 +1,22 @@
+Checkpoint: folded direct-memory cycle-floor lookup into the prepared source path.
+
+Context:
+- Continuing to remove old PC-keyed prepared helper shapes after checkpointing selection-aware payload handles.
+- Direct-memory runtime cycle-floor calculation had a private helper named around execution address plus execution-block handle, even though its only caller already had `GbaMachineArm7tdmiPreparedStaticBlockEntrySource`.
+- The prepared source is the better long-term boundary because it carries the entry address, mode, and execution-block handle as one selected artifact.
+
+Changes:
+- Moved the cycle-floor body into `prepared_static_direct_memory_first_op_cycle_floor_for_source`.
+- Removed the private `prepared_static_direct_memory_first_op_cycle_floor_for_execution_address` helper.
+- Removed the now-unused `ArenaHandle` import from the direct-memory prepared backend.
+
+Verification:
+- `cargo fmt --all --check`
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine prepared_direct_memory -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check` passed with only the usual LF-to-CRLF warning for the edited Rust file.
+
+Next:
+- Keep collapsing prepared execution around source/contracts/handles rather than standalone PC-keyed helper layers.
