@@ -1,0 +1,36 @@
+Session: 2026-05-17 09:13:00
+
+Goal
+- Continue prepared import storage cleanup after assignment records landed.
+- Reduce duplicated memory-entry selection code without prematurely carrying stale selected-entry facts.
+
+Context
+- Continued from commit f427fbfe.
+- Block-memory import assignment can preassign payload handles, but selected memory-entry facts still depend on the real payload layout when multiple imports target the same slot.
+- Carrying selected entries through assignment would be unsafe until assignment can also stage the real memory payload values in import order.
+
+Changes
+- Added one helper for selecting a prepared memory entry from an existing page slot plus an incoming entry/layout.
+- Added one helper for writing the selected prepared memory entry into its page slot.
+- Routed assignment-time memory payload handle selection, generic prepared memory entry recording, and block-memory payload recording through the shared selection helper.
+- Routed both prepared memory entry recording paths through the shared page-slot write helper.
+
+Why
+- The selection policy is now one code path instead of repeated inline lookup/select/write blocks.
+- This keeps current correctness around duplicate same-slot imports while preparing a future move where assignment can stage real payload values before carrying selected-entry facts.
+- No new hot-path allocations or nullable paths were introduced.
+
+Verification
+- `cargo fmt --all --check`
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine prepared_memory -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared -- --nocapture`
+- `cargo test -p emulation-gba-machine executable_effect_block -- --nocapture`
+- `cargo fmt --all`
+- `cargo test --workspace`
+- `git diff --check` reported only the repository's CRLF warning for the touched Rust file.
+
+Next
+- Consider staging real memory payload values during assignment before carrying selected-entry facts.
+- If that lands, block-memory record-time selection can become a simple use of the already-staged assignment result.
+- Continue checking prepared span/member construction for repeated lookup work after import staging is boring.
