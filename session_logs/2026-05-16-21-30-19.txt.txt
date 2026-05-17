@@ -1,0 +1,29 @@
+Session log: 2026-05-16 21:30:19
+
+Goal
+- Keep reducing prepared ARM execution debt on the path to explicit executable effect blocks.
+- Remove naming/API ambiguity around prepared import publication.
+
+Context read
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-16-21-26-21.txt.txt
+- session_logs/2026-05-16-21-23-25.txt.txt
+- docs/architecture/plans/prepared-execution.md
+
+Changes
+- Renamed the machine ROM block cache helper from `warm_arm7tdmi_rom_block_cache_for_execution_candidate*` to `stage_and_import_arm7tdmi_rom_block_cache_for_execution_candidate*`.
+- Renamed the linked-session helper from `warm_arm7tdmi_rom_block_cache_for_all_machines*` to `stage_and_import_arm7tdmi_rom_block_cache_for_all_machines*`.
+- Updated machine and step tests plus bulk-memory execution tests to use the explicit stage/import naming.
+- Verified that the old ambiguous `warm_arm7tdmi_rom_block_cache...` names remain only in historical session logs.
+
+Verification
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine warmup -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_bulk -- --nocapture`
+- `cargo test -p emulation-gba-machine step_uses_prepared_direct_memory_imported_from_direct_safe_warmup -- --nocapture`
+- `cargo test -p emulation-session-orchestrator warm -- --nocapture`
+- `cargo test --workspace`
+
+Follow-up
+- The next debt pass should look for remaining APIs that do work publication under observational names, especially around prepared static imports and bulk-memory plan import surfaces.

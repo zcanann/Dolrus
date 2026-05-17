@@ -353,7 +353,11 @@ fn rom_block_warmup_candidate_can_upgrade_existing_shared_rom_block_past_default
     );
 
     let warmed = machine
-        .warm_arm7tdmi_rom_block_cache_for_execution_candidate(GbaMachineArm7tdmiRomBlockWarmupCandidate::new(0x0800_0000, ArmExecutionMode::Thumb, 96))
+        .stage_and_import_arm7tdmi_rom_block_cache_for_execution_candidate(GbaMachineArm7tdmiRomBlockWarmupCandidate::new(
+            0x0800_0000,
+            ArmExecutionMode::Thumb,
+            96,
+        ))
         .unwrap();
 
     assert!(warmed);
@@ -407,7 +411,11 @@ fn rom_block_warmup_candidate_marks_existing_aliased_block_from_candidate_addres
     );
 
     let warmed = machine
-        .warm_arm7tdmi_rom_block_cache_for_execution_candidate(GbaMachineArm7tdmiRomBlockWarmupCandidate::new(0x0800_0002, ArmExecutionMode::Thumb, 2))
+        .stage_and_import_arm7tdmi_rom_block_cache_for_execution_candidate(GbaMachineArm7tdmiRomBlockWarmupCandidate::new(
+            0x0800_0002,
+            ArmExecutionMode::Thumb,
+            2,
+        ))
         .unwrap();
 
     assert!(warmed);
@@ -582,7 +590,7 @@ fn preproved_memory_tail_warmup_reports_entry_direct_safe_memory_run_count() {
     machine.set_shared_arm7tdmi_rom_block_cache(Arc::clone(&shared_rom_block_cache));
 
     let outcome = machine
-        .warm_arm7tdmi_rom_block_cache_for_execution_candidate_with_outcome(
+        .stage_and_import_arm7tdmi_rom_block_cache_for_execution_candidate_with_outcome(
             GbaMachineArm7tdmiRomBlockWarmupCandidate::new(0x0800_0000, ArmExecutionMode::Thumb, 2).with_memory_effect_start(),
         )
         .unwrap();
@@ -669,7 +677,7 @@ fn preproved_memory_tail_warmup_reports_entry_direct_safe_memory_run_count() {
         0
     );
     let second_machine_outcome = second_machine
-        .warm_arm7tdmi_rom_block_cache_for_execution_candidate_with_outcome(
+        .stage_and_import_arm7tdmi_rom_block_cache_for_execution_candidate_with_outcome(
             GbaMachineArm7tdmiRomBlockWarmupCandidate::new(0x0800_0000, ArmExecutionMode::Thumb, 2).with_memory_effect_start(),
         )
         .unwrap();
@@ -740,7 +748,7 @@ fn active_tail_effect_block_runs_carry_static_bulk_memory_plan_or_noop() {
     let mut machine = GbaMachine::new().unwrap();
     machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
     machine
-        .warm_arm7tdmi_rom_block_cache_for_execution_candidate_with_outcome(
+        .stage_and_import_arm7tdmi_rom_block_cache_for_execution_candidate_with_outcome(
             GbaMachineArm7tdmiRomBlockWarmupCandidate::new(0x0800_0000, ArmExecutionMode::Thumb, 2).with_memory_effect_start(),
         )
         .unwrap();

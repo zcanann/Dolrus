@@ -127,16 +127,16 @@ impl GbaLinkedSession {
         Ok(())
     }
 
-    pub fn warm_arm7tdmi_rom_block_cache_for_all_machines(
+    pub fn stage_and_import_arm7tdmi_rom_block_cache_for_all_machines(
         &mut self,
         candidates: &[GbaMachineArm7tdmiRomBlockWarmupCandidate],
     ) -> Result<usize, DolrusError> {
         Ok(self
-            .warm_arm7tdmi_rom_block_cache_for_all_machines_with_outcome(candidates)?
+            .stage_and_import_arm7tdmi_rom_block_cache_for_all_machines_with_outcome(candidates)?
             .success_count())
     }
 
-    pub fn warm_arm7tdmi_rom_block_cache_for_all_machines_with_outcome(
+    pub fn stage_and_import_arm7tdmi_rom_block_cache_for_all_machines_with_outcome(
         &mut self,
         candidates: &[GbaMachineArm7tdmiRomBlockWarmupCandidate],
     ) -> Result<GbaLinkedSessionArm7tdmiRomBlockWarmupOutcome, DolrusError> {

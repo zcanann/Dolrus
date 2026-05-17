@@ -150,7 +150,11 @@ fn prepared_effect_block_source_is_selected_by_current_pc() {
     machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
     machine.set_execution_diagnostics_enabled(false);
     machine
-        .warm_arm7tdmi_rom_block_cache_for_execution_candidate(GbaMachineArm7tdmiRomBlockWarmupCandidate::new(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 2))
+        .stage_and_import_arm7tdmi_rom_block_cache_for_execution_candidate(GbaMachineArm7tdmiRomBlockWarmupCandidate::new(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            2,
+        ))
         .unwrap();
     machine.import_static_arm7tdmi_prepared_register_entries(&[GbaMachineArm7tdmiPreparedRegisterEntryImport::new(
         ENTRY_ADDRESS,
@@ -319,7 +323,11 @@ fn prepared_static_min_cycle_budget_uses_runtime_feedback_floor() {
     rom_bytes[4..6].copy_from_slice(&0x1C00u16.to_le_bytes());
     machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
     machine
-        .warm_arm7tdmi_rom_block_cache_for_execution_candidate(GbaMachineArm7tdmiRomBlockWarmupCandidate::new(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 3))
+        .stage_and_import_arm7tdmi_rom_block_cache_for_execution_candidate(GbaMachineArm7tdmiRomBlockWarmupCandidate::new(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            3,
+        ))
         .unwrap();
     machine.import_static_arm7tdmi_prepared_register_entries(&[GbaMachineArm7tdmiPreparedRegisterEntryImport::new(
         ENTRY_ADDRESS,
@@ -504,7 +512,11 @@ fn prepared_effect_block_source_executes_and_advances_pc() {
     machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
     machine.set_execution_diagnostics_enabled(false);
     machine
-        .warm_arm7tdmi_rom_block_cache_for_execution_candidate(GbaMachineArm7tdmiRomBlockWarmupCandidate::new(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 2))
+        .stage_and_import_arm7tdmi_rom_block_cache_for_execution_candidate(GbaMachineArm7tdmiRomBlockWarmupCandidate::new(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            2,
+        ))
         .unwrap();
     machine.import_static_arm7tdmi_prepared_register_entries(&[GbaMachineArm7tdmiPreparedRegisterEntryImport::new(
         ENTRY_ADDRESS,
@@ -5483,7 +5495,11 @@ fn step_enters_prepared_effect_block_from_current_pc() {
     machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
     machine.set_execution_diagnostics_enabled(false);
     machine
-        .warm_arm7tdmi_rom_block_cache_for_execution_candidate(GbaMachineArm7tdmiRomBlockWarmupCandidate::new(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 2))
+        .stage_and_import_arm7tdmi_rom_block_cache_for_execution_candidate(GbaMachineArm7tdmiRomBlockWarmupCandidate::new(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            2,
+        ))
         .unwrap();
     machine.import_static_arm7tdmi_prepared_register_entries(&[GbaMachineArm7tdmiPreparedRegisterEntryImport::new(
         ENTRY_ADDRESS,
@@ -6233,7 +6249,7 @@ fn step_uses_prepared_direct_memory_imported_from_direct_safe_warmup() {
     machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
     machine.set_execution_diagnostics_enabled(false);
     machine
-        .warm_arm7tdmi_rom_block_cache_for_execution_candidate(
+        .stage_and_import_arm7tdmi_rom_block_cache_for_execution_candidate(
             GbaMachineArm7tdmiRomBlockWarmupCandidate::new(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 2).with_memory_effect_start(),
         )
         .unwrap();

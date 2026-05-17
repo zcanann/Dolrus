@@ -254,7 +254,7 @@ mod tests {
             .store(SOURCE_ADDRESS + 4, Arm7tdmiMemoryAccessWidth::Word, SECOND_VALUE)
             .unwrap();
         machine
-            .warm_arm7tdmi_rom_block_cache_for_execution_candidate_with_outcome(
+            .stage_and_import_arm7tdmi_rom_block_cache_for_execution_candidate_with_outcome(
                 GbaMachineArm7tdmiRomBlockWarmupCandidate::new(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 4).with_memory_effect_start(),
             )
             .unwrap();
@@ -424,7 +424,7 @@ mod tests {
             .load_cartridge_rom_bytes(&thumb_bulk_fill_test_rom(transfer_count))
             .unwrap();
         machine
-            .warm_arm7tdmi_rom_block_cache_for_execution_candidate_with_outcome(
+            .stage_and_import_arm7tdmi_rom_block_cache_for_execution_candidate_with_outcome(
                 GbaMachineArm7tdmiRomBlockWarmupCandidate::new(ENTRY_ADDRESS, ArmExecutionMode::Thumb, transfer_count).with_memory_effect_start(),
             )
             .unwrap();
