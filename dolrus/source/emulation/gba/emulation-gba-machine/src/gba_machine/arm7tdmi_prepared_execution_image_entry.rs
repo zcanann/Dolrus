@@ -1,7 +1,6 @@
 use super::arm7tdmi_prepared_execution_block::{
     GbaMachineArm7tdmiPreparedExecutionBlock, GbaMachineArm7tdmiPreparedExecutionBlockExitKind, GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition,
 };
-use super::arm7tdmi_prepared_execution_guard::GbaMachineArm7tdmiPreparedExecutionGuard;
 use super::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticEntryContract;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -9,7 +8,6 @@ pub(crate) struct GbaMachineArm7tdmiPreparedExecutionImageEntry {
     backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
     entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
     execution_block_descriptor: GbaMachineArm7tdmiPreparedExecutionBlock,
-    execution_guard: GbaMachineArm7tdmiPreparedExecutionGuard,
 }
 
 impl GbaMachineArm7tdmiPreparedExecutionImageEntry {
@@ -17,14 +15,12 @@ impl GbaMachineArm7tdmiPreparedExecutionImageEntry {
     pub(super) const fn from_static_entry_contract(
         backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
         entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
-        executable_region_generation: u32,
         exit_kind: GbaMachineArm7tdmiPreparedExecutionBlockExitKind,
         fallback_condition: GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition,
     ) -> Self {
         Self::from_static_entry_contract_with_descriptor_instruction_count(
             backend_kind,
             entry_contract,
-            executable_region_generation,
             entry_contract.op_count(),
             exit_kind,
             fallback_condition,
@@ -34,7 +30,6 @@ impl GbaMachineArm7tdmiPreparedExecutionImageEntry {
     pub(super) const fn from_static_entry_contract_with_descriptor_instruction_count(
         backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
         entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
-        executable_region_generation: u32,
         descriptor_instruction_count: u16,
         exit_kind: GbaMachineArm7tdmiPreparedExecutionBlockExitKind,
         fallback_condition: GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition,
@@ -48,7 +43,6 @@ impl GbaMachineArm7tdmiPreparedExecutionImageEntry {
                 exit_kind,
                 fallback_condition,
             ),
-            execution_guard: GbaMachineArm7tdmiPreparedExecutionGuard::from_static_entry_contract(entry_contract, executable_region_generation),
         }
     }
 
@@ -100,18 +94,15 @@ mod tests {
     use crate::gba_machine::arm7tdmi_prepared_execution_block::{
         GbaMachineArm7tdmiPreparedExecutionBlockExitKind, GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition,
     };
-    use crate::gba_machine::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
     use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticEntryContract;
 
     #[test]
-    fn static_image_entry_groups_descriptor_and_guard_without_allocations() {
-        let runtime_window_lease = GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(13);
+    fn static_image_entry_groups_backend_contract_and_descriptor_without_allocations() {
         let entry_contract = GbaMachineArm7tdmiPreparedStaticEntryContract::new(0x0800_0120, ArmExecutionMode::Thumb, 13, 5, 0x0800_012A);
 
         let image_entry = GbaMachineArm7tdmiPreparedExecutionImageEntry::from_static_entry_contract(
             GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly,
             entry_contract,
-            runtime_window_lease.executable_region_generation(),
             GbaMachineArm7tdmiPreparedExecutionBlockExitKind::StaticFallthrough,
             GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition::None,
         );
@@ -131,13 +122,11 @@ mod tests {
 
     #[test]
     fn static_image_entry_can_allow_terminal_instruction_without_widening_body_contract() {
-        let runtime_window_lease = GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(21);
         let entry_contract = GbaMachineArm7tdmiPreparedStaticEntryContract::new(0x0800_0200, ArmExecutionMode::Thumb, 21, 3, 0x0800_020A);
 
         let image_entry = GbaMachineArm7tdmiPreparedExecutionImageEntry::from_static_entry_contract_with_descriptor_instruction_count(
             GbaMachineArm7tdmiPreparedExecutionBackendKind::BlockMemory,
             entry_contract,
-            runtime_window_lease.executable_region_generation(),
             4,
             GbaMachineArm7tdmiPreparedExecutionBlockExitKind::StaticBranch,
             GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition::None,
@@ -153,13 +142,11 @@ mod tests {
 
     #[test]
     fn static_image_entry_leaves_block_memory_exit_validation_to_memory_backends() {
-        let runtime_window_lease = GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(13);
         let entry_contract = GbaMachineArm7tdmiPreparedStaticEntryContract::new(0x0800_0300, ArmExecutionMode::Thumb, 13, 1, 0x0800_0306);
 
         let image_entry = GbaMachineArm7tdmiPreparedExecutionImageEntry::from_static_entry_contract(
             GbaMachineArm7tdmiPreparedExecutionBackendKind::BlockMemory,
             entry_contract,
-            runtime_window_lease.executable_region_generation(),
             GbaMachineArm7tdmiPreparedExecutionBlockExitKind::StaticFallthrough,
             GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition::None,
         );

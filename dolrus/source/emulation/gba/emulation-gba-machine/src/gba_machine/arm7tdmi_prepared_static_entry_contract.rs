@@ -108,7 +108,6 @@ impl GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract {
             execution_image_entry: prepared_static_execution_image_entry_for_descriptor(
                 span_member.backend_kind(),
                 entry_contract,
-                runtime_window_lease,
                 span_member.descriptor_instruction_count(),
             ),
             runtime_window_lease,
@@ -243,7 +242,6 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
 const fn prepared_static_execution_image_entry_for_descriptor(
     backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
     entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
-    runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
     descriptor_instruction_count: u16,
 ) -> GbaMachineArm7tdmiPreparedExecutionImageEntry {
     let descriptor_exit_kind = if descriptor_instruction_count > entry_contract.op_count() {
@@ -253,7 +251,6 @@ const fn prepared_static_execution_image_entry_for_descriptor(
     };
     entry_contract.prepared_execution_image_entry_with_descriptor_instruction_count(
         backend_kind,
-        runtime_window_lease.executable_region_generation(),
         descriptor_instruction_count,
         descriptor_exit_kind,
         GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition::None,
@@ -355,19 +352,9 @@ impl GbaMachineArm7tdmiPreparedStaticEntryContract {
             .requires_current_execution_source_validation()
     }
 
-    #[cfg(test)]
-    pub(super) const fn prepared_execution_block_descriptor(
-        self,
-        exit_kind: GbaMachineArm7tdmiPreparedExecutionBlockExitKind,
-        fallback_condition: GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition,
-    ) -> super::arm7tdmi_prepared_execution_block::GbaMachineArm7tdmiPreparedExecutionBlock {
-        super::arm7tdmi_prepared_execution_block::GbaMachineArm7tdmiPreparedExecutionBlock::from_static_entry_contract(self, exit_kind, fallback_condition)
-    }
-
     pub(super) const fn prepared_execution_image_entry_with_descriptor_instruction_count(
         self,
         backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
-        executable_region_generation: u32,
         descriptor_instruction_count: u16,
         exit_kind: GbaMachineArm7tdmiPreparedExecutionBlockExitKind,
         fallback_condition: GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition,
@@ -375,7 +362,6 @@ impl GbaMachineArm7tdmiPreparedStaticEntryContract {
         GbaMachineArm7tdmiPreparedExecutionImageEntry::from_static_entry_contract_with_descriptor_instruction_count(
             backend_kind,
             self,
-            executable_region_generation,
             descriptor_instruction_count,
             exit_kind,
             fallback_condition,

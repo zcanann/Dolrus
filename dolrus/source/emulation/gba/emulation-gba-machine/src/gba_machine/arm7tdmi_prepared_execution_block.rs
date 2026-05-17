@@ -391,7 +391,8 @@ mod tests {
     fn execution_block_descriptor_can_be_seeded_from_static_entry_contract() {
         let entry_contract = GbaMachineArm7tdmiPreparedStaticEntryContract::new(0x0800_0200, ArmExecutionMode::Arm, 17, 3, 0x0800_020C);
 
-        let block = entry_contract.prepared_execution_block_descriptor(
+        let block = GbaMachineArm7tdmiPreparedExecutionBlock::from_static_entry_contract(
+            entry_contract,
             GbaMachineArm7tdmiPreparedExecutionBlockExitKind::StaticFallthrough,
             GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition::None,
         );
@@ -409,11 +410,13 @@ mod tests {
     #[test]
     fn static_fallthrough_descriptor_requires_exit_validation_only_after_complete_body() {
         let entry_contract = GbaMachineArm7tdmiPreparedStaticEntryContract::new(0x0800_0000, ArmExecutionMode::Thumb, 8, 2, 0x0800_0008);
-        let fallthrough_block = entry_contract.prepared_execution_block_descriptor(
+        let fallthrough_block = GbaMachineArm7tdmiPreparedExecutionBlock::from_static_entry_contract(
+            entry_contract,
             GbaMachineArm7tdmiPreparedExecutionBlockExitKind::StaticFallthrough,
             GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition::None,
         );
-        let branch_block = entry_contract.prepared_execution_block_descriptor(
+        let branch_block = GbaMachineArm7tdmiPreparedExecutionBlock::from_static_entry_contract(
+            entry_contract,
             GbaMachineArm7tdmiPreparedExecutionBlockExitKind::StaticBranch,
             GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition::None,
         );

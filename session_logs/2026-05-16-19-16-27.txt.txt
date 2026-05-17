@@ -1,0 +1,23 @@
+Session: 2026-05-16 19:16:27
+
+Goal
+- Continue reducing debt around prepared ARM execution so executable effect blocks keep moving toward a compact foreground shape:
+  prepared lookup -> span/member contract -> cheap guard/lease -> execute payload handle -> commit/fallback.
+
+What changed
+- Deleted the stale `arm7tdmi_prepared_execution_guard` module.
+- Removed the unused `execution_guard` field from `GbaMachineArm7tdmiPreparedExecutionImageEntry`.
+- Removed executable-region-generation plumbing from prepared image-entry construction now that the image entry no longer owns a separate guard object.
+- Removed the test-only `prepared_execution_block_descriptor` helper from `GbaMachineArm7tdmiPreparedStaticEntryContract`; descriptor tests now call the descriptor constructor directly.
+
+Why
+- The foreground prepared execution path now validates through span run contracts and runtime-window leases. Keeping a second guard object on image entries made the prepared-entry shape look more complicated than the executable-block architecture actually uses.
+- Trimming helper surface from the static entry contract keeps that type focused on execution-source/cycle/op-count contracts instead of becoming a grab bag for test descriptor construction.
+
+Validation
+- `cargo fmt --all`
+- `cargo test --workspace`
+
+Next
+- The remaining large debt is the test harness still driving many prepared memory/register payload tests through `execute_prepared_static_*_effect_block_entry_run` wrappers. Those wrappers are `#[cfg(test)]`, so they are not hot-path debt, but they still preserve the old entry-run vocabulary in tests. Migrate them gradually only when it clarifies real span/member behavior.
+- Continue biasing production work toward payload-handle execution from prepared span members and away from source/address lookups in the foreground.

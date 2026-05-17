@@ -392,7 +392,6 @@ mod tests {
         };
         let execution_image_entry = entry_contract.prepared_execution_image_entry_with_descriptor_instruction_count(
             GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly,
-            runtime_window_lease.executable_region_generation(),
             descriptor_instruction_count,
             exit_kind,
             GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition::None,
