@@ -1,0 +1,21 @@
+Continued after a0c008ef toward prepared instruction blocks from analyzed ARM code.
+
+Goal:
+- Remove stale helper layers left behind after moving prepared span facts onto execution blocks.
+- Keep span candidate construction direct and metadata-driven.
+
+Changes:
+- Inlined prepared span candidate op count, backend kind, memory layout, and exit contract reads from GbaMachineArm7tdmiExecutionBlock.
+- Removed now-stale prepared_static_entry_*_for_execution_block helper methods that only forwarded to execution-block metadata.
+- Kept the test-only handle op-count helper, but made it read directly from the execution block.
+
+Verification:
+- cargo fmt --all --check
+- cargo check -p emulation-gba-machine
+- cargo test -p emulation-gba-machine prepared -- --nocapture
+- cargo test --workspace
+- git diff --check
+
+Notes:
+- git diff --check only reported the usual LF-to-CRLF warning for arm7tdmi_effect_block.rs.
+- Next: continue pruning transitional lookup helpers and inspect active-tail/static bulk plan paths for older PC-keyed lookup flow that can be replaced by execution block handles where appropriate.

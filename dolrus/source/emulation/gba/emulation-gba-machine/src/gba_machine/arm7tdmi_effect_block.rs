@@ -2466,11 +2466,15 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         block_op_offset: u16,
     ) -> GbaMachineArm7tdmiPreparedExecutionBlockSpanCandidate {
         let execution_block = self.execution_block(execution_block_handle);
-        let op_count = self.prepared_static_entry_op_count_for_execution_block(execution_block);
-        let backend_kind = self.prepared_static_entry_backend_kind_for_execution_block(execution_block);
+        let op_count = execution_block.prepared_static_entry_op_count();
+        let backend_kind = if execution_block.has_prepared_memory_entry() {
+            GbaMachineArm7tdmiPreparedExecutionBackendKind::BlockMemory
+        } else {
+            GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly
+        };
         let memory_entry_kind = execution_block.prepared_memory_entry().kind();
-        let memory_effect_layout = self.prepared_static_entry_memory_effect_layout_for_execution_block(execution_block, memory_entry_kind);
-        let exit_contract = self.prepared_static_entry_exit_contract_for_execution_block(execution_block);
+        let memory_effect_layout = execution_block.prepared_static_entry_memory_effect_layout();
+        let exit_contract = execution_block.prepared_static_entry_exit_contract();
         let descriptor_instruction_count = Self::prepared_static_entry_descriptor_instruction_count_for_exit_contract(exit_contract, op_count);
         let static_exit_program_counter =
             Self::prepared_static_entry_static_exit_program_counter_for_exit_contract(exit_contract, instruction_address, execution_mode, op_count);
@@ -2499,33 +2503,8 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         &self,
         execution_block_handle: ArenaHandle,
     ) -> u16 {
-        self.prepared_static_entry_op_count_for_execution_block(self.execution_block(execution_block_handle))
-    }
-
-    fn prepared_static_entry_op_count_for_execution_block(
-        &self,
-        execution_block: GbaMachineArm7tdmiExecutionBlock,
-    ) -> u16 {
-        execution_block.prepared_static_entry_op_count()
-    }
-
-    fn prepared_static_entry_backend_kind_for_execution_block(
-        &self,
-        execution_block: GbaMachineArm7tdmiExecutionBlock,
-    ) -> GbaMachineArm7tdmiPreparedExecutionBackendKind {
-        if execution_block.has_prepared_memory_entry() {
-            GbaMachineArm7tdmiPreparedExecutionBackendKind::BlockMemory
-        } else {
-            GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly
-        }
-    }
-
-    fn prepared_static_entry_memory_effect_layout_for_execution_block(
-        &self,
-        execution_block: GbaMachineArm7tdmiExecutionBlock,
-        _memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
-    ) -> EffectGraphMemoryEffectLayout {
-        execution_block.prepared_static_entry_memory_effect_layout()
+        self.execution_block(execution_block_handle)
+            .prepared_static_entry_op_count()
     }
 
     const fn prepared_static_entry_descriptor_instruction_count_for_exit_contract(
@@ -2540,13 +2519,6 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         } else {
             op_count
         }
-    }
-
-    fn prepared_static_entry_exit_contract_for_execution_block(
-        &self,
-        execution_block: GbaMachineArm7tdmiExecutionBlock,
-    ) -> EffectGraphPreparedExitContract {
-        execution_block.prepared_static_entry_exit_contract()
     }
 
     fn prepared_static_entry_static_exit_program_counter_for_exit_contract(
