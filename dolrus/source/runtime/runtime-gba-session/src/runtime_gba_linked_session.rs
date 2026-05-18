@@ -6,7 +6,7 @@ use crate::runtime_gba_linked_session_diagnostics::{
 use crate::runtime_gba_linked_session_step_window::{RuntimeGbaLinkedSessionStepBoundaryState, RuntimeGbaLinkedSessionStepWindowPolicy};
 use crate::runtime_gba_rom_load_plan_cache::{load_cached_rom_load_plan_from_path, load_cached_rom_startup_effect_graph_analysis_from_path};
 use crate::{
-    RuntimeGbaEffectGraphPreparedEntryImportShards, RuntimeGbaEffectGraphRefinementProjection, RuntimeGbaEffectGraphSeedAddresses,
+    RuntimeGbaEffectGraphPreparedEntryImportBatches, RuntimeGbaEffectGraphRefinementProjection, RuntimeGbaEffectGraphSeedAddresses,
     RuntimeGbaEffectGraphStartupAnalysis, RuntimeGbaEffectGraphStartupSummaryPublication, RuntimeGbaEffectGraphStartupSummarySource,
     runtime_gba_effect_graph_refinement::build_runtime_gba_effect_graph_seeded_refined_startup_analysis_from_seed_addresses,
 };
@@ -92,7 +92,7 @@ struct RuntimeGbaEffectGraphRefinementPublicationWorkerOutcome {
     ignored_sample_count: u64,
     build_elapsed_nanoseconds: u64,
     bulk_memory_plan_imports: RuntimeGbaEffectGraphBulkMemoryPlanImportShards,
-    prepared_entry_imports: RuntimeGbaEffectGraphPreparedEntryImportShards,
+    prepared_entry_imports: RuntimeGbaEffectGraphPreparedEntryImportBatches,
     published: bool,
     skipped: bool,
 }
@@ -683,12 +683,12 @@ fn record_effect_graph_startup_static_imports(
     linked_session
         .publish_static_arm7tdmi_prepared_payload_shards_for_all_machines(
             analysis
-                .static_prepared_entry_import_shards()
+                .static_prepared_entry_import_batches()
                 .iter()
-                .map(|shard| {
+                .map(|batch| {
                     (
-                        shard.static_prepared_register_entry_imports(),
-                        shard.static_prepared_block_memory_entry_imports(),
+                        batch.static_prepared_register_entry_imports(),
+                        batch.static_prepared_block_memory_entry_imports(),
                     )
                 }),
         )
@@ -756,10 +756,10 @@ fn record_effect_graph_refinement_static_imports(
         )
         .map_err(|error| format!("Live linked GBA session effect graph bulk memory plan import failed: {}", error.message()))?;
     linked_session
-        .publish_static_arm7tdmi_prepared_payload_shards_for_all_machines(outcome.prepared_entry_imports.shards().iter().map(|shard| {
+        .publish_static_arm7tdmi_prepared_payload_shards_for_all_machines(outcome.prepared_entry_imports.batches().iter().map(|batch| {
             (
-                shard.static_prepared_register_entry_imports(),
-                shard.static_prepared_block_memory_entry_imports(),
+                batch.static_prepared_register_entry_imports(),
+                batch.static_prepared_block_memory_entry_imports(),
             )
         }))
         .map_err(|error| format!("Live linked GBA session effect graph prepared payload publication failed: {}", error.message()))?;

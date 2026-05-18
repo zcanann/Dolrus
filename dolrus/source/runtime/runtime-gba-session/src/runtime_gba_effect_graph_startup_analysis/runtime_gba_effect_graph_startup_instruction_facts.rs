@@ -123,30 +123,30 @@ impl RuntimeGbaEffectGraphInstructionFactOutput {
 }
 
 #[derive(Debug, Default)]
-struct RuntimeGbaEffectGraphInstructionFactOutputShards {
-    shards: Vec<RuntimeGbaEffectGraphInstructionFactOutput>,
+struct RuntimeGbaEffectGraphInstructionFactOutputBatches {
+    batches: Vec<RuntimeGbaEffectGraphInstructionFactOutput>,
     arm_fact_count: usize,
     thumb_fact_count: usize,
 }
 
-impl RuntimeGbaEffectGraphInstructionFactOutputShards {
-    fn from_shards(shards: Vec<RuntimeGbaEffectGraphInstructionFactOutput>) -> Self {
+impl RuntimeGbaEffectGraphInstructionFactOutputBatches {
+    fn from_batches(batches: Vec<RuntimeGbaEffectGraphInstructionFactOutput>) -> Self {
         let mut arm_fact_count = 0usize;
         let mut thumb_fact_count = 0usize;
-        for shard in &shards {
-            match shard.instruction_set {
+        for batch in &batches {
+            match batch.instruction_set {
                 EffectInstructionSet::ARM7TDMI_ARM => {
-                    arm_fact_count = arm_fact_count.saturating_add(shard.facts.len());
+                    arm_fact_count = arm_fact_count.saturating_add(batch.facts.len());
                 }
                 EffectInstructionSet::ARM7TDMI_THUMB => {
-                    thumb_fact_count = thumb_fact_count.saturating_add(shard.facts.len());
+                    thumb_fact_count = thumb_fact_count.saturating_add(batch.facts.len());
                 }
                 _ => {}
             }
         }
 
         Self {
-            shards,
+            batches,
             arm_fact_count,
             thumb_fact_count,
         }
@@ -199,13 +199,13 @@ impl RuntimeGbaEffectGraphInstructionFactScratch {
         }
     }
 
-    fn append_output_shards(
+    fn append_output_batches(
         &mut self,
-        output_shards: RuntimeGbaEffectGraphInstructionFactOutputShards,
+        output_batches: RuntimeGbaEffectGraphInstructionFactOutputBatches,
     ) {
-        self.reset_for_fact_counts(output_shards.arm_fact_count, output_shards.thumb_fact_count);
-        for shard in output_shards.shards {
-            self.append_output(shard);
+        self.reset_for_fact_counts(output_batches.arm_fact_count, output_batches.thumb_fact_count);
+        for batch in output_batches.batches {
+            self.append_output(batch);
         }
     }
 }
@@ -283,8 +283,8 @@ pub(super) fn collect_parallel_instruction_fact_sets_into_scratch(
     let work_ranges = range_scratch.instruction_fact_work_ranges();
     let rom_bytes = rom_region.current_values();
     if gba_effect_graph_independent_range_partitioning().should_run_parallel(work_ranges.len()) {
-        let output_shards = collect_parallel_instruction_fact_output_shards(rom_region.base_address(), rom_bytes, work_ranges, seeded);
-        fact_scratch.append_output_shards(output_shards);
+        let output_batches = collect_parallel_instruction_fact_output_batches(rom_region.base_address(), rom_bytes, work_ranges, seeded);
+        fact_scratch.append_output_batches(output_batches);
     } else {
         fact_scratch.reset_for_work_ranges(work_ranges, seeded);
         for work_range in work_ranges {
@@ -293,18 +293,18 @@ pub(super) fn collect_parallel_instruction_fact_sets_into_scratch(
     }
 }
 
-fn collect_parallel_instruction_fact_output_shards(
+fn collect_parallel_instruction_fact_output_batches(
     base_address: u64,
     rom_bytes: &[u8],
     work_ranges: &[RuntimeGbaEffectGraphInstructionFactWorkRange],
     seeded: bool,
-) -> RuntimeGbaEffectGraphInstructionFactOutputShards {
-    let shards: Vec<RuntimeGbaEffectGraphInstructionFactOutput> = work_ranges
+) -> RuntimeGbaEffectGraphInstructionFactOutputBatches {
+    let batches: Vec<RuntimeGbaEffectGraphInstructionFactOutput> = work_ranges
         .par_iter()
         .map(|work_range| collect_instruction_fact_output_from_work_range(base_address, rom_bytes, *work_range, seeded))
         .collect();
 
-    RuntimeGbaEffectGraphInstructionFactOutputShards::from_shards(shards)
+    RuntimeGbaEffectGraphInstructionFactOutputBatches::from_batches(batches)
 }
 
 fn collect_instruction_fact_output_from_work_range(
