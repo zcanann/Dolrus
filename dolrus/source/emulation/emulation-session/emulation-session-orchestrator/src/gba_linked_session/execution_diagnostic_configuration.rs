@@ -191,47 +191,41 @@ impl GbaLinkedSession {
             entry_import_batches
                 .par_iter()
                 .map(|(register_entry_imports, block_memory_entry_imports)| {
-                    payload_source
-                        .build_non_empty_static_arm7tdmi_prepared_payload_import_batches_with_shard_count(register_entry_imports, block_memory_entry_imports)
+                    payload_source.build_non_empty_static_arm7tdmi_prepared_payload_import_batch_group(register_entry_imports, block_memory_entry_imports)
                 })
                 .collect()
         } else {
             entry_import_batches
                 .iter()
                 .map(|(register_entry_imports, block_memory_entry_imports)| {
-                    payload_source
-                        .build_non_empty_static_arm7tdmi_prepared_payload_import_batches_with_shard_count(register_entry_imports, block_memory_entry_imports)
+                    payload_source.build_non_empty_static_arm7tdmi_prepared_payload_import_batch_group(register_entry_imports, block_memory_entry_imports)
                 })
                 .collect()
         };
         stats.payload_build_elapsed_nanoseconds = saturating_nanoseconds(payload_build_started_at);
         stats.payload_build_shard_count = payload_import_batch_groups
             .iter()
-            .map(|(_, shard_count)| *shard_count)
+            .map(|payload_import_batch_group| payload_import_batch_group.payload_build_shard_count())
             .sum();
         stats.payload_import_batch_count = payload_import_batch_groups
             .iter()
-            .map(|(payload_imports, _)| payload_imports.len())
+            .map(|payload_import_batch_group| {
+                payload_import_batch_group
+                    .summary()
+                    .payload_import_batch_count()
+            })
             .sum();
         if stats.payload_import_batch_count == 0 {
             return Ok(stats);
         }
         let payload_import_started_at = Instant::now();
         if self.machines.len() >= PARALLEL_STATIC_IMPORT_MIN_MACHINE_COUNT {
-            self.machines.par_iter_mut().for_each(|machine| {
-                machine.import_static_arm7tdmi_prepared_payload_batch_iter(
-                    payload_import_batch_groups
-                        .iter()
-                        .flat_map(|(payload_imports, _)| payload_imports.iter()),
-                )
-            });
+            self.machines
+                .par_iter_mut()
+                .for_each(|machine| machine.import_static_arm7tdmi_prepared_payload_batch_groups(payload_import_batch_groups.iter()));
         } else {
             for machine in &mut self.machines {
-                machine.import_static_arm7tdmi_prepared_payload_batch_iter(
-                    payload_import_batch_groups
-                        .iter()
-                        .flat_map(|(payload_imports, _)| payload_imports.iter()),
-                );
+                machine.import_static_arm7tdmi_prepared_payload_batch_groups(payload_import_batch_groups.iter());
             }
         }
         stats.payload_import_elapsed_nanoseconds = saturating_nanoseconds(payload_import_started_at);
@@ -274,5 +268,6 @@ mod tests {
         assert_eq!(stats.prepared_register_entry_import_count(), 2);
         assert_eq!(stats.prepared_block_memory_entry_import_count(), 1);
         assert_eq!(stats.payload_build_shard_count(), 2);
+        assert_eq!(stats.payload_import_batch_count(), 1);
     }
 }

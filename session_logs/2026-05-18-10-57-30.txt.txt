@@ -1,0 +1,20 @@
+Continued the prepared-execution publication/import plan by carrying compact payload-import metadata alongside the nested payload-build output.
+
+Changes:
+- Added `GbaMachineArm7tdmiPreparedPayloadImportSummary` with non-empty payload batch count, run/payload counts, and page reserve metadata.
+- Added `GbaMachineArm7tdmiPreparedPayloadImportBatchGroup` so static payload source output carries nested payload import batches plus build-shard count and import summary.
+- Updated static payload source batch builders to produce batch groups while preserving older vector/shard-count wrappers for compatibility.
+- Updated machine import to consume payload batch groups, pre-reserve from their summaries, then walk nested batches only for page allocation and actual import.
+- Updated linked-session publication stats to read payload build shard count and import batch count from the batch group metadata.
+- Updated `docs/architecture/plans/prepared-execution.md` to mark compact payload-import summaries complete and narrow the remaining metadata task to richer profile-driven shard metadata.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine static_prepared_payload -- --nocapture`
+- `cargo test -p emulation-session-orchestrator prepared_payload_publication_stats -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next:
+- Run fresh boot profiles with the new publication diagnostics and compare worker utilization, payload-build shard count, and payload import timing.
+- If publication/import still dominates, extend shard metadata with address/mode/page ranges or move toward shared immutable prepared image import for same-ROM linked machines.

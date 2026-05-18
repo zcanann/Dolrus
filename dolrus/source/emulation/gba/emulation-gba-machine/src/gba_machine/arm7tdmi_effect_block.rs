@@ -132,6 +132,23 @@ pub struct GbaMachineArm7tdmiPreparedPayloadImports {
     block_memory_page_reserve: GbaMachineArm7tdmiPreparedPageVectorReserve,
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct GbaMachineArm7tdmiPreparedPayloadImportSummary {
+    payload_import_batch_count: usize,
+    run_count: usize,
+    register_payload_count: usize,
+    block_memory_payload_count: usize,
+    register_page_reserve: GbaMachineArm7tdmiPreparedPageVectorReserve,
+    block_memory_page_reserve: GbaMachineArm7tdmiPreparedPageVectorReserve,
+}
+
+#[derive(Debug, Default)]
+pub struct GbaMachineArm7tdmiPreparedPayloadImportBatchGroup {
+    payload_import_batches: Vec<GbaMachineArm7tdmiPreparedPayloadImports>,
+    payload_build_shard_count: usize,
+    summary: GbaMachineArm7tdmiPreparedPayloadImportSummary,
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct GbaMachineArm7tdmiPreparedPayloadImportPageGroup {
     execution_mode: ArmExecutionMode,
@@ -276,6 +293,86 @@ impl GbaMachineArm7tdmiPreparedPayloadImports {
 
     fn unpaged_block_memory_payload_imports(&self) -> &[GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport] {
         &self.block_memory_payload_imports[self.block_memory_unpaged_start..]
+    }
+
+    pub fn summary(&self) -> GbaMachineArm7tdmiPreparedPayloadImportSummary {
+        GbaMachineArm7tdmiPreparedPayloadImportSummary::from_payload_imports(self)
+    }
+}
+
+impl GbaMachineArm7tdmiPreparedPayloadImportSummary {
+    fn from_payload_imports(payload_imports: &GbaMachineArm7tdmiPreparedPayloadImports) -> Self {
+        if payload_imports.is_empty() {
+            return Self::default();
+        }
+        Self {
+            payload_import_batch_count: 1,
+            run_count: payload_imports.payload_count(),
+            register_payload_count: payload_imports.register_payload_imports.len(),
+            block_memory_payload_count: payload_imports.block_memory_payload_imports.len(),
+            register_page_reserve: payload_imports.register_page_reserve,
+            block_memory_page_reserve: payload_imports.block_memory_page_reserve,
+        }
+    }
+
+    pub const fn payload_import_batch_count(self) -> usize {
+        self.payload_import_batch_count
+    }
+
+    pub const fn is_empty(self) -> bool {
+        self.payload_import_batch_count == 0
+    }
+
+    pub(super) fn merge(
+        &mut self,
+        other: Self,
+    ) {
+        self.payload_import_batch_count = self
+            .payload_import_batch_count
+            .saturating_add(other.payload_import_batch_count);
+        self.run_count = self.run_count.saturating_add(other.run_count);
+        self.register_payload_count = self
+            .register_payload_count
+            .saturating_add(other.register_payload_count);
+        self.block_memory_payload_count = self
+            .block_memory_payload_count
+            .saturating_add(other.block_memory_payload_count);
+        self.register_page_reserve.merge(other.register_page_reserve);
+        self.block_memory_page_reserve
+            .merge(other.block_memory_page_reserve);
+    }
+}
+
+impl GbaMachineArm7tdmiPreparedPayloadImportBatchGroup {
+    pub fn new(
+        payload_import_batches: Vec<GbaMachineArm7tdmiPreparedPayloadImports>,
+        payload_build_shard_count: usize,
+    ) -> Self {
+        let mut summary = GbaMachineArm7tdmiPreparedPayloadImportSummary::default();
+        for payload_imports in &payload_import_batches {
+            summary.merge(payload_imports.summary());
+        }
+        Self {
+            payload_import_batches,
+            payload_build_shard_count,
+            summary,
+        }
+    }
+
+    pub fn into_payload_import_batches(self) -> Vec<GbaMachineArm7tdmiPreparedPayloadImports> {
+        self.payload_import_batches
+    }
+
+    pub fn payload_import_batches(&self) -> &[GbaMachineArm7tdmiPreparedPayloadImports] {
+        &self.payload_import_batches
+    }
+
+    pub const fn payload_build_shard_count(&self) -> usize {
+        self.payload_build_shard_count
+    }
+
+    pub const fn summary(&self) -> GbaMachineArm7tdmiPreparedPayloadImportSummary {
+        self.summary
     }
 }
 
@@ -2531,17 +2628,11 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         &mut self,
         payload_imports: &GbaMachineArm7tdmiPreparedPayloadImports,
     ) {
-        self.reserve_static_prepared_payload_import_storage_capacity(
-            payload_imports.payload_count(),
-            payload_imports.register_payload_imports.len(),
-            payload_imports.block_memory_payload_imports.len(),
-            payload_imports.block_memory_payload_imports.len(),
-            payload_imports.register_page_reserve,
-            payload_imports.block_memory_page_reserve,
-        );
+        self.reserve_static_prepared_payload_import_summary_capacity(payload_imports.summary());
         self.ensure_static_prepared_payload_import_pages(payload_imports);
     }
 
+    #[cfg(test)]
     pub(super) fn reserve_static_prepared_payload_batch_import_capacity<'a, I>(
         &mut self,
         payload_import_batches: I,
@@ -2578,6 +2669,34 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             block_memory_page_reserve,
         );
         for payload_imports in payload_import_batches.filter(|payload_imports| !payload_imports.is_empty()) {
+            self.ensure_static_prepared_payload_import_pages(payload_imports);
+        }
+    }
+
+    pub(super) fn reserve_static_prepared_payload_import_summary_capacity(
+        &mut self,
+        summary: GbaMachineArm7tdmiPreparedPayloadImportSummary,
+    ) {
+        self.reserve_static_prepared_payload_import_storage_capacity(
+            summary.run_count,
+            summary.register_payload_count,
+            summary.block_memory_payload_count,
+            summary.block_memory_payload_count,
+            summary.register_page_reserve,
+            summary.block_memory_page_reserve,
+        );
+    }
+
+    pub(super) fn ensure_static_prepared_payload_batch_import_pages<'a, I>(
+        &mut self,
+        payload_import_batches: I,
+    ) where
+        I: IntoIterator<Item = &'a GbaMachineArm7tdmiPreparedPayloadImports>,
+    {
+        for payload_imports in payload_import_batches
+            .into_iter()
+            .filter(|payload_imports| !payload_imports.is_empty())
+        {
             self.ensure_static_prepared_payload_import_pages(payload_imports);
         }
     }

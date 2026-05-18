@@ -45,9 +45,10 @@ use super::arm7tdmi_effect_block::{
     GbaMachineArm7tdmiActiveTailExecutableEffectBlockRuns, GbaMachineArm7tdmiExecutableEffectBlockRun, GbaMachineArm7tdmiExecutableEffectBlockTable,
     GbaMachineArm7tdmiExecutionBlock, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport,
     GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload, GbaMachineArm7tdmiPreparedExecutionBlockSpan, GbaMachineArm7tdmiPreparedMemoryEffectPayload,
-    GbaMachineArm7tdmiPreparedMemoryEntryKind, GbaMachineArm7tdmiPreparedPayloadImportBuilder, GbaMachineArm7tdmiPreparedPayloadImports,
-    GbaMachineArm7tdmiPreparedRegisterEffectOp, GbaMachineArm7tdmiPreparedRegisterEffectPayload, GbaMachineArm7tdmiPreparedRegisterEntryImport,
-    GbaMachineArm7tdmiPreparedRegisterPayloadImport, prepared_register_entry_page_slot,
+    GbaMachineArm7tdmiPreparedMemoryEntryKind, GbaMachineArm7tdmiPreparedPayloadImportBatchGroup, GbaMachineArm7tdmiPreparedPayloadImportBuilder,
+    GbaMachineArm7tdmiPreparedPayloadImportSummary, GbaMachineArm7tdmiPreparedPayloadImports, GbaMachineArm7tdmiPreparedRegisterEffectOp,
+    GbaMachineArm7tdmiPreparedRegisterEffectPayload, GbaMachineArm7tdmiPreparedRegisterEntryImport, GbaMachineArm7tdmiPreparedRegisterPayloadImport,
+    prepared_register_entry_page_slot,
 };
 use super::arm7tdmi_prepared_static_entry_contract::{GbaMachineArm7tdmiPreparedStaticBlockEntrySource, GbaMachineArm7tdmiPreparedStaticEntryContract};
 #[cfg(test)]
@@ -2843,8 +2844,8 @@ impl<'a> GbaMachineArm7tdmiStaticPreparedPayloadSource<'a> {
         register_entry_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
         block_memory_entry_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
     ) -> Vec<GbaMachineArm7tdmiPreparedPayloadImports> {
-        self.build_non_empty_static_arm7tdmi_prepared_payload_import_batches_with_shard_count(register_entry_imports, block_memory_entry_imports)
-            .0
+        self.build_non_empty_static_arm7tdmi_prepared_payload_import_batch_group(register_entry_imports, block_memory_entry_imports)
+            .into_payload_import_batches()
     }
 
     pub fn build_non_empty_static_arm7tdmi_prepared_payload_import_batches_with_shard_count(
@@ -2852,6 +2853,17 @@ impl<'a> GbaMachineArm7tdmiStaticPreparedPayloadSource<'a> {
         register_entry_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
         block_memory_entry_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
     ) -> (Vec<GbaMachineArm7tdmiPreparedPayloadImports>, usize) {
+        let payload_import_batch_group =
+            self.build_non_empty_static_arm7tdmi_prepared_payload_import_batch_group(register_entry_imports, block_memory_entry_imports);
+        let payload_build_shard_count = payload_import_batch_group.payload_build_shard_count();
+        (payload_import_batch_group.into_payload_import_batches(), payload_build_shard_count)
+    }
+
+    pub fn build_non_empty_static_arm7tdmi_prepared_payload_import_batch_group(
+        self,
+        register_entry_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
+        block_memory_entry_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
+    ) -> GbaMachineArm7tdmiPreparedPayloadImportBatchGroup {
         let payload_entry_import_shards = static_prepared_payload_entry_import_shards(register_entry_imports, block_memory_entry_imports);
         let payload_entry_import_shard_count = payload_entry_import_shards.len();
         let payload_imports = payload_entry_import_shards
@@ -2861,7 +2873,7 @@ impl<'a> GbaMachineArm7tdmiStaticPreparedPayloadSource<'a> {
             })
             .collect();
 
-        (payload_imports, payload_entry_import_shard_count)
+        GbaMachineArm7tdmiPreparedPayloadImportBatchGroup::new(payload_imports, payload_entry_import_shard_count)
     }
 
     fn collect_static_arm7tdmi_prepared_payload_imports(
@@ -3635,10 +3647,53 @@ impl GbaMachine {
         I::IntoIter: Clone,
     {
         let payload_import_batches = payload_import_batches.into_iter();
+        let mut summary = GbaMachineArm7tdmiPreparedPayloadImportSummary::default();
+        for payload_imports in payload_import_batches
+            .clone()
+            .filter(|payload_imports| !payload_imports.is_empty())
+        {
+            summary.merge(payload_imports.summary());
+        }
         self.arm7tdmi_block_store
             .executable_effect_blocks
-            .reserve_static_prepared_payload_batch_import_capacity(payload_import_batches.clone());
+            .reserve_static_prepared_payload_import_summary_capacity(summary);
+        self.arm7tdmi_block_store
+            .executable_effect_blocks
+            .ensure_static_prepared_payload_batch_import_pages(payload_import_batches.clone());
         for payload_imports in payload_import_batches.filter(|payload_imports| !payload_imports.is_empty()) {
+            self.import_static_arm7tdmi_prepared_payloads_after_capacity_reserve(payload_imports);
+        }
+    }
+
+    pub fn import_static_arm7tdmi_prepared_payload_batch_groups<'a, I>(
+        &mut self,
+        payload_import_batch_groups: I,
+    ) where
+        I: IntoIterator<Item = &'a GbaMachineArm7tdmiPreparedPayloadImportBatchGroup>,
+        I::IntoIter: Clone,
+    {
+        let payload_import_batch_groups = payload_import_batch_groups.into_iter();
+        let mut summary = GbaMachineArm7tdmiPreparedPayloadImportSummary::default();
+        for payload_import_batch_group in payload_import_batch_groups.clone() {
+            summary.merge(payload_import_batch_group.summary());
+        }
+        if summary.is_empty() {
+            return;
+        }
+        self.arm7tdmi_block_store
+            .executable_effect_blocks
+            .reserve_static_prepared_payload_import_summary_capacity(summary);
+        self.arm7tdmi_block_store
+            .executable_effect_blocks
+            .ensure_static_prepared_payload_batch_import_pages(
+                payload_import_batch_groups
+                    .clone()
+                    .flat_map(|payload_import_batch_group| payload_import_batch_group.payload_import_batches().iter()),
+            );
+        for payload_imports in payload_import_batch_groups
+            .flat_map(|payload_import_batch_group| payload_import_batch_group.payload_import_batches().iter())
+            .filter(|payload_imports| !payload_imports.is_empty())
+        {
             self.import_static_arm7tdmi_prepared_payloads_after_capacity_reserve(payload_imports);
         }
     }
