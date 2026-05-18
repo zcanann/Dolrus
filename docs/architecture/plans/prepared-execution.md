@@ -36,6 +36,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Boot-smoke/runtime diagnostics now report startup prepared-entry batch count, payload-build shard count, payload import batch count, and payload build/import elapsed time.
 - Linked-session static prepared payload publication now imports nested payload-build output through machine shard iterators instead of first flattening to one process-wide payload-import vector.
 - Prepared payload-build output now carries compact import-batch summaries so publication stats and machine import reservation use shard metadata instead of recounting payload batches at the linked-session boundary.
+- Prepared payload import summaries now also carry ARM/Thumb payload distribution plus instruction-address and page-index ranges for profile attribution and future shard-aware publication decisions.
 
 ## Hot-Path Rules
 
@@ -99,8 +100,8 @@ Startup is intended to be stupidly parallelizable. The current work is to stop f
 Latest boot profiles show the remaining blocker clearly: static prepared payload publication is still entering `publish_static_arm7tdmi_prepared_payload_batches_for_all_machines` as `Once<...>`, so the prepared-payload builder sees one giant work item. The expensive part then becomes `GbaMachineArm7tdmiPreparedPayloadImportBuilder::finish`, dominated by global stable `sort_by_key` over register and block-memory payload imports.
 
 Tasks:
-- Extend shard metadata beyond import counts where profiles show it matters: address/mode range, page range, first/last execution address, and proof-domain keys.
-- Use the new startup publication diagnostics in fresh boot profiles, then decide whether the next work is richer shard metadata, another split inside payload construction, or shared immutable prepared image import.
+- Extend shard metadata with proof-domain keys if fresh profiles show publication still needs to distinguish domains beyond address/mode/page range.
+- Use the new startup publication diagnostics in fresh boot profiles, then decide whether the next work is proof-domain metadata, another split inside payload construction, or shared immutable prepared image import.
 
 Acceptance:
 - static fact, summary, prepared-entry, and import phases preserve shard identity across phase boundaries.

@@ -138,6 +138,12 @@ pub struct GbaMachineArm7tdmiPreparedPayloadImportSummary {
     run_count: usize,
     register_payload_count: usize,
     block_memory_payload_count: usize,
+    arm_payload_count: usize,
+    thumb_payload_count: usize,
+    first_instruction_address: Option<u32>,
+    last_instruction_address: Option<u32>,
+    first_page_index: Option<usize>,
+    last_page_index: Option<usize>,
     register_page_reserve: GbaMachineArm7tdmiPreparedPageVectorReserve,
     block_memory_page_reserve: GbaMachineArm7tdmiPreparedPageVectorReserve,
 }
@@ -295,6 +301,19 @@ impl GbaMachineArm7tdmiPreparedPayloadImports {
         &self.block_memory_payload_imports[self.block_memory_unpaged_start..]
     }
 
+    fn payload_range_summary(&self) -> GbaMachineArm7tdmiPreparedPayloadImportSummary {
+        let mut summary = GbaMachineArm7tdmiPreparedPayloadImportSummary::default();
+        for payload_import in self.register_payload_imports.iter().copied() {
+            let entry_import = payload_import.entry_import();
+            summary.observe_entry(entry_import.instruction_address(), entry_import.execution_mode(), payload_import.page_slot());
+        }
+        for payload_import in self.block_memory_payload_imports.iter().copied() {
+            let entry_import = payload_import.entry_import();
+            summary.observe_entry(entry_import.instruction_address(), entry_import.execution_mode(), payload_import.page_slot());
+        }
+        summary
+    }
+
     pub fn summary(&self) -> GbaMachineArm7tdmiPreparedPayloadImportSummary {
         GbaMachineArm7tdmiPreparedPayloadImportSummary::from_payload_imports(self)
     }
@@ -312,11 +331,36 @@ impl GbaMachineArm7tdmiPreparedPayloadImportSummary {
             block_memory_payload_count: payload_imports.block_memory_payload_imports.len(),
             register_page_reserve: payload_imports.register_page_reserve,
             block_memory_page_reserve: payload_imports.block_memory_page_reserve,
+            ..payload_imports.payload_range_summary()
         }
     }
 
     pub const fn payload_import_batch_count(self) -> usize {
         self.payload_import_batch_count
+    }
+
+    pub const fn arm_payload_count(self) -> usize {
+        self.arm_payload_count
+    }
+
+    pub const fn thumb_payload_count(self) -> usize {
+        self.thumb_payload_count
+    }
+
+    pub const fn first_instruction_address(self) -> Option<u32> {
+        self.first_instruction_address
+    }
+
+    pub const fn last_instruction_address(self) -> Option<u32> {
+        self.last_instruction_address
+    }
+
+    pub const fn first_page_index(self) -> Option<usize> {
+        self.first_page_index
+    }
+
+    pub const fn last_page_index(self) -> Option<usize> {
+        self.last_page_index
     }
 
     pub const fn is_empty(self) -> bool {
@@ -337,9 +381,90 @@ impl GbaMachineArm7tdmiPreparedPayloadImportSummary {
         self.block_memory_payload_count = self
             .block_memory_payload_count
             .saturating_add(other.block_memory_payload_count);
+        self.arm_payload_count = self.arm_payload_count.saturating_add(other.arm_payload_count);
+        self.thumb_payload_count = self
+            .thumb_payload_count
+            .saturating_add(other.thumb_payload_count);
+        self.merge_instruction_address_range(other);
+        self.merge_page_range(other);
         self.register_page_reserve.merge(other.register_page_reserve);
         self.block_memory_page_reserve
             .merge(other.block_memory_page_reserve);
+    }
+
+    fn observe_entry(
+        &mut self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        page_slot: Option<GbaMachineArm7tdmiPreparedEntryPageSlot>,
+    ) {
+        match execution_mode {
+            ArmExecutionMode::Arm => self.arm_payload_count = self.arm_payload_count.saturating_add(1),
+            ArmExecutionMode::Thumb => self.thumb_payload_count = self.thumb_payload_count.saturating_add(1),
+        }
+        self.first_instruction_address = Some(
+            self.first_instruction_address
+                .map(|first_instruction_address| first_instruction_address.min(instruction_address))
+                .unwrap_or(instruction_address),
+        );
+        self.last_instruction_address = Some(
+            self.last_instruction_address
+                .map(|last_instruction_address| last_instruction_address.max(instruction_address))
+                .unwrap_or(instruction_address),
+        );
+        let Some((page_index, _)) = page_slot else {
+            return;
+        };
+        self.first_page_index = Some(
+            self.first_page_index
+                .map(|first_page_index| first_page_index.min(page_index))
+                .unwrap_or(page_index),
+        );
+        self.last_page_index = Some(
+            self.last_page_index
+                .map(|last_page_index| last_page_index.max(page_index))
+                .unwrap_or(page_index),
+        );
+    }
+
+    fn merge_instruction_address_range(
+        &mut self,
+        other: Self,
+    ) {
+        if let Some(other_first_instruction_address) = other.first_instruction_address {
+            self.first_instruction_address = Some(
+                self.first_instruction_address
+                    .map(|first_instruction_address| first_instruction_address.min(other_first_instruction_address))
+                    .unwrap_or(other_first_instruction_address),
+            );
+        }
+        if let Some(other_last_instruction_address) = other.last_instruction_address {
+            self.last_instruction_address = Some(
+                self.last_instruction_address
+                    .map(|last_instruction_address| last_instruction_address.max(other_last_instruction_address))
+                    .unwrap_or(other_last_instruction_address),
+            );
+        }
+    }
+
+    fn merge_page_range(
+        &mut self,
+        other: Self,
+    ) {
+        if let Some(other_first_page_index) = other.first_page_index {
+            self.first_page_index = Some(
+                self.first_page_index
+                    .map(|first_page_index| first_page_index.min(other_first_page_index))
+                    .unwrap_or(other_first_page_index),
+            );
+        }
+        if let Some(other_last_page_index) = other.last_page_index {
+            self.last_page_index = Some(
+                self.last_page_index
+                    .map(|last_page_index| last_page_index.max(other_last_page_index))
+                    .unwrap_or(other_last_page_index),
+            );
+        }
     }
 }
 
@@ -6039,6 +6164,30 @@ mod tests {
         assert!(table.static_prepared.thumb_prepared_block_memory_entry_pages[block_memory_page_index].is_some());
         assert!(table.static_prepared.thumb_prepared_direct_memory_payload_pages[block_memory_page_index].is_some());
         assert!(table.static_prepared.thumb_prepared_memory_payload_pages[block_memory_page_index].is_some());
+    }
+
+    #[test]
+    fn static_prepared_payload_import_summary_carries_address_mode_and_page_ranges() {
+        let arm_payload_import = GbaMachineArm7tdmiPreparedRegisterPayloadImport::new(
+            GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_0000, ArmExecutionMode::Arm, 1),
+            test_prepared_register_payload(1),
+        );
+        let thumb_payload_import = GbaMachineArm7tdmiPreparedRegisterPayloadImport::new(
+            GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_3000, ArmExecutionMode::Thumb, 1),
+            test_prepared_register_payload(1),
+        );
+        let payload_imports = GbaMachineArm7tdmiPreparedPayloadImports::new(vec![thumb_payload_import, arm_payload_import], Vec::new());
+        let summary = payload_imports.summary();
+        let (arm_page_index, _) = prepared_register_entry_page_slot(0x0800_0000, ArmExecutionMode::Arm).expect("ARM import should be page-backed");
+        let (thumb_page_index, _) = prepared_register_entry_page_slot(0x0800_3000, ArmExecutionMode::Thumb).expect("Thumb import should be page-backed");
+
+        assert_eq!(summary.payload_import_batch_count(), 1);
+        assert_eq!(summary.arm_payload_count(), 1);
+        assert_eq!(summary.thumb_payload_count(), 1);
+        assert_eq!(summary.first_instruction_address(), Some(0x0800_0000));
+        assert_eq!(summary.last_instruction_address(), Some(0x0800_3000));
+        assert_eq!(summary.first_page_index(), Some(arm_page_index.min(thumb_page_index)));
+        assert_eq!(summary.last_page_index(), Some(arm_page_index.max(thumb_page_index)));
     }
 
     #[test]
