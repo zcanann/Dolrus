@@ -37,6 +37,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Linked-session static prepared payload publication now imports nested payload-build output through machine shard iterators instead of first flattening to one process-wide payload-import vector.
 - Prepared payload-build output now carries compact import-batch summaries so publication stats and machine import reservation use shard metadata instead of recounting payload batches at the linked-session boundary.
 - Prepared payload import summaries now also carry ARM/Thumb payload distribution plus instruction-address and page-index ranges for profile attribution and future shard-aware publication decisions.
+- Boot-smoke/runtime startup static-import diagnostics now surface prepared payload ARM/Thumb distribution plus instruction-address and page-index ranges next to payload build/import timing.
 
 ## Hot-Path Rules
 
@@ -101,7 +102,7 @@ Latest boot profiles show the remaining blocker clearly: static prepared payload
 
 Tasks:
 - Extend shard metadata with proof-domain keys if fresh profiles show publication still needs to distinguish domains beyond address/mode/page range.
-- Use the new startup publication diagnostics in fresh boot profiles, then decide whether the next work is proof-domain metadata, another split inside payload construction, or shared immutable prepared image import.
+- Run fresh boot profiles with the startup static-import diagnostics carrying payload mode/address/page ranges, then decide whether the next work is proof-domain metadata, another split inside payload construction, or shared immutable prepared image import.
 
 Acceptance:
 - static fact, summary, prepared-entry, and import phases preserve shard identity across phase boundaries.

@@ -2,8 +2,8 @@ use common_errors::DolrusError;
 
 use super::GbaLinkedSession;
 use emulation_gba_machine::{
-    GbaMachineArm7tdmiBulkMemoryPlanImport, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedRegisterEntryImport,
-    GbaMachineArm7tdmiSharedRomBlockCache, GbaMachineArm7tdmiSharedRomDecodeCache,
+    GbaMachineArm7tdmiBulkMemoryPlanImport, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedPayloadImportSummary,
+    GbaMachineArm7tdmiPreparedRegisterEntryImport, GbaMachineArm7tdmiSharedRomBlockCache, GbaMachineArm7tdmiSharedRomDecodeCache,
 };
 use rayon::prelude::*;
 use std::sync::Arc;
@@ -19,6 +19,12 @@ pub struct GbaLinkedSessionStaticPreparedPayloadPublicationStats {
     prepared_block_memory_entry_import_count: usize,
     payload_build_shard_count: usize,
     payload_import_batch_count: usize,
+    payload_import_arm_payload_count: usize,
+    payload_import_thumb_payload_count: usize,
+    payload_import_first_instruction_address: Option<u32>,
+    payload_import_last_instruction_address: Option<u32>,
+    payload_import_first_page_index: Option<usize>,
+    payload_import_last_page_index: Option<usize>,
     payload_build_elapsed_nanoseconds: u64,
     payload_import_elapsed_nanoseconds: u64,
 }
@@ -42,6 +48,30 @@ impl GbaLinkedSessionStaticPreparedPayloadPublicationStats {
 
     pub const fn payload_import_batch_count(self) -> usize {
         self.payload_import_batch_count
+    }
+
+    pub const fn payload_import_arm_payload_count(self) -> usize {
+        self.payload_import_arm_payload_count
+    }
+
+    pub const fn payload_import_thumb_payload_count(self) -> usize {
+        self.payload_import_thumb_payload_count
+    }
+
+    pub const fn payload_import_first_instruction_address(self) -> Option<u32> {
+        self.payload_import_first_instruction_address
+    }
+
+    pub const fn payload_import_last_instruction_address(self) -> Option<u32> {
+        self.payload_import_last_instruction_address
+    }
+
+    pub const fn payload_import_first_page_index(self) -> Option<usize> {
+        self.payload_import_first_page_index
+    }
+
+    pub const fn payload_import_last_page_index(self) -> Option<usize> {
+        self.payload_import_last_page_index
     }
 
     pub const fn payload_build_elapsed_nanoseconds(self) -> u64 {
@@ -207,14 +237,17 @@ impl GbaLinkedSession {
             .iter()
             .map(|payload_import_batch_group| payload_import_batch_group.payload_build_shard_count())
             .sum();
-        stats.payload_import_batch_count = payload_import_batch_groups
-            .iter()
-            .map(|payload_import_batch_group| {
-                payload_import_batch_group
-                    .summary()
-                    .payload_import_batch_count()
-            })
-            .sum();
+        let mut payload_import_summary = GbaMachineArm7tdmiPreparedPayloadImportSummary::default();
+        for payload_import_batch_group in &payload_import_batch_groups {
+            payload_import_summary.merge(payload_import_batch_group.summary());
+        }
+        stats.payload_import_batch_count = payload_import_summary.payload_import_batch_count();
+        stats.payload_import_arm_payload_count = payload_import_summary.arm_payload_count();
+        stats.payload_import_thumb_payload_count = payload_import_summary.thumb_payload_count();
+        stats.payload_import_first_instruction_address = payload_import_summary.first_instruction_address();
+        stats.payload_import_last_instruction_address = payload_import_summary.last_instruction_address();
+        stats.payload_import_first_page_index = payload_import_summary.first_page_index();
+        stats.payload_import_last_page_index = payload_import_summary.last_page_index();
         if stats.payload_import_batch_count == 0 {
             return Ok(stats);
         }
@@ -269,5 +302,18 @@ mod tests {
         assert_eq!(stats.prepared_block_memory_entry_import_count(), 1);
         assert_eq!(stats.payload_build_shard_count(), 2);
         assert_eq!(stats.payload_import_batch_count(), 1);
+        assert_eq!(stats.payload_import_arm_payload_count(), 0);
+        assert!(stats.payload_import_thumb_payload_count() > 0);
+        assert!(stats.payload_import_first_instruction_address().is_some());
+        assert!(
+            stats
+                .payload_import_last_instruction_address()
+                .expect("last payload import instruction address")
+                >= stats
+                    .payload_import_first_instruction_address()
+                    .expect("first payload import instruction address")
+        );
+        assert!(stats.payload_import_first_page_index().is_some());
+        assert!(stats.payload_import_last_page_index().is_some());
     }
 }

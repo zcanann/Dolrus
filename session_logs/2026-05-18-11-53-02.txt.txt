@@ -1,0 +1,19 @@
+Continued the prepared-execution publication/import diagnostics work by carrying the new payload import summary metadata out to runtime and boot-smoke reporting.
+
+Changes:
+- Made `GbaMachineArm7tdmiPreparedPayloadImportSummary::merge` public so higher layers can combine summary metadata without walking payload import batches.
+- Extended linked-session static prepared payload publication stats with ARM/Thumb payload counts, first/last instruction address, and first/last page index.
+- Recorded those publication summary fields in runtime linked-session diagnostics snapshots.
+- Added the fields to boot-smoke runtime diagnostics JSON and the printed `startup_static_imports` perf line.
+- Updated `docs/architecture/plans/prepared-execution.md` to mark startup static-import mode/range diagnostics as completed and leave fresh profile measurement as the next decision point.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-session-orchestrator prepared_payload_publication_stats -- --nocapture`
+- `cargo test -p runtime-gba-session --lib`
+- `cargo test -p app-headless boot_smoke -- --nocapture`
+- `cargo test --workspace`
+
+Next:
+- Run fresh boot profiles and inspect the `startup_static_imports` line for payload mode distribution, address range, page range, build shards, and import timing.
+- If publication/import remains the boot bottleneck, decide from those ranges whether to add proof-domain metadata, split payload construction further, or move toward a shared immutable prepared image for same-ROM linked machines.

@@ -225,6 +225,12 @@ pub struct RuntimeGbaLinkedSessionDiagnosticsSnapshot {
     effect_graph_startup_static_import_prepared_block_memory_entry_import_count: usize,
     effect_graph_startup_static_import_payload_build_shard_count: usize,
     effect_graph_startup_static_import_payload_import_batch_count: usize,
+    effect_graph_startup_static_import_payload_import_arm_payload_count: usize,
+    effect_graph_startup_static_import_payload_import_thumb_payload_count: usize,
+    effect_graph_startup_static_import_payload_import_first_instruction_address: Option<u32>,
+    effect_graph_startup_static_import_payload_import_last_instruction_address: Option<u32>,
+    effect_graph_startup_static_import_payload_import_first_page_index: Option<usize>,
+    effect_graph_startup_static_import_payload_import_last_page_index: Option<usize>,
     effect_graph_startup_static_import_payload_build_elapsed_nanoseconds: u64,
     effect_graph_startup_static_import_payload_import_elapsed_nanoseconds: u64,
     effect_graph_refinement_publication_spawn_count: u64,
@@ -638,6 +644,30 @@ impl RuntimeGbaLinkedSessionDiagnosticsSnapshot {
 
     pub const fn effect_graph_startup_static_import_payload_import_batch_count(&self) -> usize {
         self.effect_graph_startup_static_import_payload_import_batch_count
+    }
+
+    pub const fn effect_graph_startup_static_import_payload_import_arm_payload_count(&self) -> usize {
+        self.effect_graph_startup_static_import_payload_import_arm_payload_count
+    }
+
+    pub const fn effect_graph_startup_static_import_payload_import_thumb_payload_count(&self) -> usize {
+        self.effect_graph_startup_static_import_payload_import_thumb_payload_count
+    }
+
+    pub const fn effect_graph_startup_static_import_payload_import_first_instruction_address(&self) -> Option<u32> {
+        self.effect_graph_startup_static_import_payload_import_first_instruction_address
+    }
+
+    pub const fn effect_graph_startup_static_import_payload_import_last_instruction_address(&self) -> Option<u32> {
+        self.effect_graph_startup_static_import_payload_import_last_instruction_address
+    }
+
+    pub const fn effect_graph_startup_static_import_payload_import_first_page_index(&self) -> Option<usize> {
+        self.effect_graph_startup_static_import_payload_import_first_page_index
+    }
+
+    pub const fn effect_graph_startup_static_import_payload_import_last_page_index(&self) -> Option<usize> {
+        self.effect_graph_startup_static_import_payload_import_last_page_index
     }
 
     pub const fn effect_graph_startup_static_import_payload_build_elapsed_nanoseconds(&self) -> u64 {
@@ -1342,6 +1372,18 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
             .effect_graph_startup_static_import_payload_build_shard_count = stats.payload_build_shard_count();
         self.snapshot
             .effect_graph_startup_static_import_payload_import_batch_count = stats.payload_import_batch_count();
+        self.snapshot
+            .effect_graph_startup_static_import_payload_import_arm_payload_count = stats.payload_import_arm_payload_count();
+        self.snapshot
+            .effect_graph_startup_static_import_payload_import_thumb_payload_count = stats.payload_import_thumb_payload_count();
+        self.snapshot
+            .effect_graph_startup_static_import_payload_import_first_instruction_address = stats.payload_import_first_instruction_address();
+        self.snapshot
+            .effect_graph_startup_static_import_payload_import_last_instruction_address = stats.payload_import_last_instruction_address();
+        self.snapshot
+            .effect_graph_startup_static_import_payload_import_first_page_index = stats.payload_import_first_page_index();
+        self.snapshot
+            .effect_graph_startup_static_import_payload_import_last_page_index = stats.payload_import_last_page_index();
         self.snapshot
             .effect_graph_startup_static_import_payload_build_elapsed_nanoseconds = stats.payload_build_elapsed_nanoseconds();
         self.snapshot

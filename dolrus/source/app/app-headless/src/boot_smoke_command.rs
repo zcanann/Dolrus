@@ -541,6 +541,12 @@ pub struct BootSmokeRuntimeDiagnostics {
     effect_graph_startup_static_import_prepared_block_memory_entry_import_count: usize,
     effect_graph_startup_static_import_payload_build_shard_count: usize,
     effect_graph_startup_static_import_payload_import_batch_count: usize,
+    effect_graph_startup_static_import_payload_import_arm_payload_count: usize,
+    effect_graph_startup_static_import_payload_import_thumb_payload_count: usize,
+    effect_graph_startup_static_import_payload_import_first_instruction_address: Option<u32>,
+    effect_graph_startup_static_import_payload_import_last_instruction_address: Option<u32>,
+    effect_graph_startup_static_import_payload_import_first_page_index: Option<usize>,
+    effect_graph_startup_static_import_payload_import_last_page_index: Option<usize>,
     effect_graph_startup_static_import_payload_build_elapsed_nanoseconds: u64,
     effect_graph_startup_static_import_payload_import_elapsed_nanoseconds: u64,
     effect_graph_refinement_publication_spawn_count: u64,
@@ -1372,6 +1378,15 @@ impl BootSmokeRuntimeDiagnostics {
                 .effect_graph_startup_static_import_prepared_block_memory_entry_import_count(),
             effect_graph_startup_static_import_payload_build_shard_count: snapshot.effect_graph_startup_static_import_payload_build_shard_count(),
             effect_graph_startup_static_import_payload_import_batch_count: snapshot.effect_graph_startup_static_import_payload_import_batch_count(),
+            effect_graph_startup_static_import_payload_import_arm_payload_count: snapshot.effect_graph_startup_static_import_payload_import_arm_payload_count(),
+            effect_graph_startup_static_import_payload_import_thumb_payload_count: snapshot
+                .effect_graph_startup_static_import_payload_import_thumb_payload_count(),
+            effect_graph_startup_static_import_payload_import_first_instruction_address: snapshot
+                .effect_graph_startup_static_import_payload_import_first_instruction_address(),
+            effect_graph_startup_static_import_payload_import_last_instruction_address: snapshot
+                .effect_graph_startup_static_import_payload_import_last_instruction_address(),
+            effect_graph_startup_static_import_payload_import_first_page_index: snapshot.effect_graph_startup_static_import_payload_import_first_page_index(),
+            effect_graph_startup_static_import_payload_import_last_page_index: snapshot.effect_graph_startup_static_import_payload_import_last_page_index(),
             effect_graph_startup_static_import_payload_build_elapsed_nanoseconds: snapshot
                 .effect_graph_startup_static_import_payload_build_elapsed_nanoseconds(),
             effect_graph_startup_static_import_payload_import_elapsed_nanoseconds: snapshot
@@ -2647,12 +2662,18 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             );
         }
         println!(
-            "  perf: effect_graph startup_static_imports entry_batches={} register_entries={} block_memory_entries={} payload_build_shards={} payload_import_batches={} payload_build_ns={} payload_import_ns={}",
+            "  perf: effect_graph startup_static_imports entry_batches={} register_entries={} block_memory_entries={} payload_build_shards={} payload_import_batches={} payload_arm={} payload_thumb={} payload_addr_range={}-{} payload_page_range={}-{} payload_build_ns={} payload_import_ns={}",
             runtime_diagnostics.effect_graph_startup_static_import_prepared_entry_batch_count,
             runtime_diagnostics.effect_graph_startup_static_import_prepared_register_entry_import_count,
             runtime_diagnostics.effect_graph_startup_static_import_prepared_block_memory_entry_import_count,
             runtime_diagnostics.effect_graph_startup_static_import_payload_build_shard_count,
             runtime_diagnostics.effect_graph_startup_static_import_payload_import_batch_count,
+            runtime_diagnostics.effect_graph_startup_static_import_payload_import_arm_payload_count,
+            runtime_diagnostics.effect_graph_startup_static_import_payload_import_thumb_payload_count,
+            format_optional_u32_hex(runtime_diagnostics.effect_graph_startup_static_import_payload_import_first_instruction_address),
+            format_optional_u32_hex(runtime_diagnostics.effect_graph_startup_static_import_payload_import_last_instruction_address),
+            format_optional_usize(runtime_diagnostics.effect_graph_startup_static_import_payload_import_first_page_index),
+            format_optional_usize(runtime_diagnostics.effect_graph_startup_static_import_payload_import_last_page_index),
             runtime_diagnostics.effect_graph_startup_static_import_payload_build_elapsed_nanoseconds,
             runtime_diagnostics.effect_graph_startup_static_import_payload_import_elapsed_nanoseconds,
         );
@@ -3348,6 +3369,12 @@ fn format_optional_u16_hex(raw_value: Option<u16>) -> String {
 fn format_optional_u32_hex(raw_value: Option<u32>) -> String {
     raw_value
         .map(|raw_value| format!("0x{raw_value:08X}"))
+        .unwrap_or_else(|| "-".to_string())
+}
+
+fn format_optional_usize(raw_value: Option<usize>) -> String {
+    raw_value
+        .map(|raw_value| raw_value.to_string())
         .unwrap_or_else(|| "-".to_string())
 }
 

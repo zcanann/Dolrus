@@ -367,7 +367,7 @@ impl GbaMachineArm7tdmiPreparedPayloadImportSummary {
         self.payload_import_batch_count == 0
     }
 
-    pub(super) fn merge(
+    pub fn merge(
         &mut self,
         other: Self,
     ) {
