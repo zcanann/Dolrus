@@ -1,0 +1,23 @@
+Continued prepared-execution startup performance work.
+
+Context:
+- Read the runbook-required README, dependency rules, and recent session logs before choosing work.
+- The owner profile still points at startup static prepared payload publication/import shape: payload construction/sort work, Rayon worker waiting around coarse bursts, and repeated linked-machine import cost.
+
+Changes:
+- Updated `docs/architecture/plans/prepared-execution.md` to keep completed prepared-payload summary/capacity work out of the active queue and to add the profile-shaped follow-up tasks:
+  - remove remaining payload-build `sort_by_key` dominance by carrying page/mode/order metadata into builders.
+  - split remaining large payload-build/import groups when Rayon profiles mostly show worker waiting.
+  - move toward a shared immutable prepared image for same-ROM linked machines if import remains duplicated per machine.
+- Exposed prepared payload import summary counts for total runs, register payloads, and block-memory payloads.
+- Routed test batch-capacity reservation through `GbaMachineArm7tdmiPreparedPayloadImportSummary` instead of manually recounting payload families and page reserves.
+- Extended prepared payload summary coverage to assert total/register/block and ARM/Thumb count behavior across mixed register and block-memory payload imports.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine static_prepared_payload -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Result:
+- Workspace tests pass. This is a small enabling cleanup rather than a direct wall-time win, but it tightens the import metadata path needed for the next profile-driven payload-build/import split.

@@ -339,6 +339,18 @@ impl GbaMachineArm7tdmiPreparedPayloadImportSummary {
         self.payload_import_batch_count
     }
 
+    pub const fn run_count(self) -> usize {
+        self.run_count
+    }
+
+    pub const fn register_payload_count(self) -> usize {
+        self.register_payload_count
+    }
+
+    pub const fn block_memory_payload_count(self) -> usize {
+        self.block_memory_payload_count
+    }
+
     pub const fn arm_payload_count(self) -> usize {
         self.arm_payload_count
     }
@@ -2765,34 +2777,17 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         I: IntoIterator<Item = &'a GbaMachineArm7tdmiPreparedPayloadImports>,
         I::IntoIter: Clone,
     {
-        let mut run_count = 0usize;
-        let mut register_payload_count = 0usize;
-        let mut direct_memory_payload_count = 0usize;
-        let mut memory_payload_count = 0usize;
-        let mut register_page_reserve = GbaMachineArm7tdmiPreparedPageVectorReserve::default();
-        let mut block_memory_page_reserve = GbaMachineArm7tdmiPreparedPageVectorReserve::default();
         let payload_import_batches = payload_import_batches.into_iter();
+        let mut summary = GbaMachineArm7tdmiPreparedPayloadImportSummary::default();
 
         for payload_imports in payload_import_batches
             .clone()
             .filter(|payload_imports| !payload_imports.is_empty())
         {
-            run_count = run_count.saturating_add(payload_imports.payload_count());
-            register_payload_count = register_payload_count.saturating_add(payload_imports.register_payload_imports.len());
-            direct_memory_payload_count = direct_memory_payload_count.saturating_add(payload_imports.block_memory_payload_imports.len());
-            memory_payload_count = memory_payload_count.saturating_add(payload_imports.block_memory_payload_imports.len());
-            register_page_reserve.merge(payload_imports.register_page_reserve);
-            block_memory_page_reserve.merge(payload_imports.block_memory_page_reserve);
+            summary.merge(payload_imports.summary());
         }
 
-        self.reserve_static_prepared_payload_import_storage_capacity(
-            run_count,
-            register_payload_count,
-            direct_memory_payload_count,
-            memory_payload_count,
-            register_page_reserve,
-            block_memory_page_reserve,
-        );
+        self.reserve_static_prepared_payload_import_summary_capacity(summary);
         for payload_imports in payload_import_batches.filter(|payload_imports| !payload_imports.is_empty()) {
             self.ensure_static_prepared_payload_import_pages(payload_imports);
         }
@@ -6176,14 +6171,26 @@ mod tests {
             GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_3000, ArmExecutionMode::Thumb, 1),
             test_prepared_register_payload(1),
         );
-        let payload_imports = GbaMachineArm7tdmiPreparedPayloadImports::new(vec![thumb_payload_import, arm_payload_import], Vec::new());
+        let block_memory_payload_import = GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport::new(
+            GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new(0x0800_2000, ArmExecutionMode::Thumb, 1),
+            GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::new_with_opcode_direct_requirement(
+                1,
+                1,
+                GbaMachineArm7tdmiPreparedRegisterEffectPayload::default(),
+                false,
+            ),
+        );
+        let payload_imports = GbaMachineArm7tdmiPreparedPayloadImports::new(vec![thumb_payload_import, arm_payload_import], vec![block_memory_payload_import]);
         let summary = payload_imports.summary();
         let (arm_page_index, _) = prepared_register_entry_page_slot(0x0800_0000, ArmExecutionMode::Arm).expect("ARM import should be page-backed");
         let (thumb_page_index, _) = prepared_register_entry_page_slot(0x0800_3000, ArmExecutionMode::Thumb).expect("Thumb import should be page-backed");
 
         assert_eq!(summary.payload_import_batch_count(), 1);
+        assert_eq!(summary.run_count(), 3);
+        assert_eq!(summary.register_payload_count(), 2);
+        assert_eq!(summary.block_memory_payload_count(), 1);
         assert_eq!(summary.arm_payload_count(), 1);
-        assert_eq!(summary.thumb_payload_count(), 1);
+        assert_eq!(summary.thumb_payload_count(), 2);
         assert_eq!(summary.first_instruction_address(), Some(0x0800_0000));
         assert_eq!(summary.last_instruction_address(), Some(0x0800_3000));
         assert_eq!(summary.first_page_index(), Some(arm_page_index.min(thumb_page_index)));
