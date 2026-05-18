@@ -656,8 +656,9 @@ fn record_effect_graph_static_imports(
                 error.message()
             )
         })?;
+    let (register_entry_imports, block_memory_entry_imports) = publication_imports.prepared_payload_entry_imports();
     linked_session
-        .publish_static_arm7tdmi_prepared_payload_batches_for_all_machines(publication_imports.prepared_payload_entry_import_batches())
+        .publish_static_arm7tdmi_prepared_payloads_for_all_machines(register_entry_imports, block_memory_entry_imports)
         .map_err(|error| {
             format!(
                 "Live linked GBA session {import_context} effect graph prepared payload publication failed: {}",

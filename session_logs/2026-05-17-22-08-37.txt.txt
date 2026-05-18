@@ -1,0 +1,14 @@
+Prepared execution startup publication checkpoint:
+- Profile showed startup CPU dominated by prepared payload publication/import rather than first-pass ROM analysis.
+- Startup publication now exposes the merged prepared-entry import set instead of the raw shard batches.
+- Linked-session publication now publishes one merged prepared payload set per startup/refinement import, avoiding repeated payload construction and machine staging across analysis shards.
+- This keeps shard batches internal to startup analysis while using the already-merged/deduplicated import vectors for machine publication.
+
+Validation:
+- cargo test -p runtime-gba-session startup_analysis -- --nocapture
+- cargo test -p runtime-gba-session -- --nocapture
+- cargo test --workspace
+
+Next useful work:
+- Re-profile desktop startup and confirm `publish_static_arm7tdmi_prepared_payload_batches_for_all_machines` no longer dominates with many shard imports.
+- If import remains hot, inspect machine-side page allocation/staging and consider a machine-owned bulk staging path that preserves final prepared-entry selection semantics.
