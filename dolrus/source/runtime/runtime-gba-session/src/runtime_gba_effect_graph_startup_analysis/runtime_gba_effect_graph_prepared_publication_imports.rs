@@ -77,11 +77,45 @@ impl<'a> RuntimeGbaEffectGraphPreparedPublicationImportView<'a> {
             &'a [GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
         ),
     > {
-        std::iter::once((
-            self.prepared_entry_imports
-                .static_prepared_register_entry_imports(),
-            self.prepared_entry_imports
-                .static_prepared_block_memory_entry_imports(),
-        ))
+        self.prepared_entry_imports.batches().iter().map(|batch| {
+            (
+                batch.static_prepared_register_entry_imports(),
+                batch.static_prepared_block_memory_entry_imports(),
+            )
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{RuntimeGbaEffectGraphBulkMemoryPlanImportBatches, RuntimeGbaEffectGraphPreparedPublicationImportView};
+    use crate::{RuntimeGbaEffectGraphPreparedEntryImportBatch, RuntimeGbaEffectGraphPreparedEntryImportBatches};
+    use emulation_arm_core::ArmExecutionMode;
+    use emulation_gba_machine::{GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedRegisterEntryImport};
+
+    #[test]
+    fn prepared_payload_entry_import_batches_preserve_prepared_entry_shards() {
+        let first_register_import = GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_0000, ArmExecutionMode::Thumb, 1);
+        let second_register_import = GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_1000, ArmExecutionMode::Arm, 2);
+        let first_memory_import = GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new(0x0800_2000, ArmExecutionMode::Thumb, 3);
+        let second_memory_import = GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new(0x0800_3000, ArmExecutionMode::Arm, 4);
+        let prepared_entry_imports = RuntimeGbaEffectGraphPreparedEntryImportBatches::from_test_batches(vec![
+            RuntimeGbaEffectGraphPreparedEntryImportBatch::from_test_import_vectors(vec![first_register_import], Vec::new()),
+            RuntimeGbaEffectGraphPreparedEntryImportBatch::from_test_import_vectors(vec![second_register_import], vec![first_memory_import]),
+            RuntimeGbaEffectGraphPreparedEntryImportBatch::from_test_import_vectors(Vec::new(), vec![second_memory_import]),
+        ]);
+        let bulk_memory_plan_imports = RuntimeGbaEffectGraphBulkMemoryPlanImportBatches::default();
+        let publication_imports = RuntimeGbaEffectGraphPreparedPublicationImportView::new(&bulk_memory_plan_imports, &prepared_entry_imports);
+        let prepared_payload_batches = publication_imports
+            .prepared_payload_entry_import_batches()
+            .collect::<Vec<_>>();
+
+        assert_eq!(prepared_payload_batches.len(), 3);
+        assert_eq!(prepared_payload_batches[0].0, &[first_register_import]);
+        assert!(prepared_payload_batches[0].1.is_empty());
+        assert_eq!(prepared_payload_batches[1].0, &[second_register_import]);
+        assert_eq!(prepared_payload_batches[1].1, &[first_memory_import]);
+        assert!(prepared_payload_batches[2].0.is_empty());
+        assert_eq!(prepared_payload_batches[2].1, &[second_memory_import]);
     }
 }

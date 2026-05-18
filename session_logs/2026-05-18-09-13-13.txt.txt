@@ -1,0 +1,25 @@
+Continued the prepared-execution startup parallelization plan.
+
+Context:
+- Latest profile showed static prepared payload publication still entering `publish_static_arm7tdmi_prepared_payload_batches_for_all_machines` as `Once<...>`.
+- That meant the source-machine payload builder still saw one giant startup work item and spent most CPU in `GbaMachineArm7tdmiPreparedPayloadImportBuilder::finish`, especially global stable sorts.
+
+Changes:
+- Changed `RuntimeGbaEffectGraphPreparedPublicationImportView::prepared_payload_entry_import_batches` so it now returns the preserved prepared-entry import batches instead of wrapping the merged register/block-memory vectors in `std::iter::once`.
+- Added test-only constructors for prepared-entry import batches so publication-shape regression tests can build exact shard layouts without a huge synthetic ROM.
+- Added `prepared_payload_entry_import_batches_preserve_prepared_entry_shards`, which verifies mixed register/block-memory shards remain three publication batches.
+
+Validation:
+- `cargo test -p runtime-gba-session prepared_payload_entry_import_batches_preserve_prepared_entry_shards`
+- `cargo test -p runtime-gba-session`
+- `cargo test --workspace`
+
+Result:
+- Startup/refinement static prepared payload publication now consumes the existing prepared-entry shard list directly.
+- A real startup analysis with multiple non-empty prepared-entry batches should no longer profile as `publish_static_arm7tdmi_prepared_payload_batches_for_all_machines<Once<...>>`.
+
+Next:
+- Re-profile boot startup to confirm Rayon worker time appears in source-machine payload materialization.
+- Split payload materialization by page/shard inside `GbaMachineArm7tdmiPreparedPayloadImportBuilder`.
+- Replace the remaining global stable `sort_by_key` in payload finishing with ordered shard construction, page buckets, or a single k-way merge at the final import boundary.
+- Add lightweight startup counters for prepared-entry batch count, payload-build batch count, and payload sort/merge time if the next profile still needs more attribution.

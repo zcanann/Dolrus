@@ -40,6 +40,17 @@ impl RuntimeGbaEffectGraphPreparedEntryImportBatch {
         }
     }
 
+    #[cfg(test)]
+    pub(in crate::runtime_gba_effect_graph_startup_analysis) fn from_test_import_vectors(
+        static_prepared_register_entry_imports: Vec<GbaMachineArm7tdmiPreparedRegisterEntryImport>,
+        static_prepared_block_memory_entry_imports: Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport>,
+    ) -> Self {
+        Self {
+            static_prepared_register_entry_imports,
+            static_prepared_block_memory_entry_imports,
+        }
+    }
+
     pub fn static_prepared_register_entry_imports(&self) -> &[GbaMachineArm7tdmiPreparedRegisterEntryImport] {
         &self.static_prepared_register_entry_imports
     }
@@ -82,6 +93,27 @@ impl RuntimeGbaEffectGraphPreparedEntryImportBatches {
             .map(RuntimeGbaEffectGraphPreparedEntryImportBatch::from_output)
             .collect();
         let (static_prepared_register_entry_imports, static_prepared_block_memory_entry_imports) = merged_output.into_import_vectors();
+
+        Self {
+            batches,
+            static_prepared_register_entry_imports,
+            static_prepared_block_memory_entry_imports,
+        }
+    }
+
+    #[cfg(test)]
+    pub(in crate::runtime_gba_effect_graph_startup_analysis) fn from_test_batches(mut batches: Vec<RuntimeGbaEffectGraphPreparedEntryImportBatch>) -> Self {
+        batches.retain(|batch| !batch.is_empty());
+        let static_prepared_register_entry_imports = batches
+            .iter()
+            .flat_map(RuntimeGbaEffectGraphPreparedEntryImportBatch::static_prepared_register_entry_imports)
+            .copied()
+            .collect();
+        let static_prepared_block_memory_entry_imports = batches
+            .iter()
+            .flat_map(RuntimeGbaEffectGraphPreparedEntryImportBatch::static_prepared_block_memory_entry_imports)
+            .copied()
+            .collect();
 
         Self {
             batches,
