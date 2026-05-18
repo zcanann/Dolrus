@@ -3682,21 +3682,6 @@ impl GbaMachine {
         });
     }
 
-    pub fn import_static_arm7tdmi_prepared_payload_batch_groups<'a, I>(
-        &mut self,
-        payload_import_batch_groups: I,
-    ) where
-        I: IntoIterator<Item = &'a GbaMachineArm7tdmiPreparedPayloadImportBatchGroup>,
-        I::IntoIter: Clone,
-    {
-        let payload_import_batch_groups = payload_import_batch_groups.into_iter();
-        let mut summary = GbaMachineArm7tdmiPreparedPayloadImportSummary::default();
-        for payload_import_batch_group in payload_import_batch_groups.clone() {
-            summary.merge(payload_import_batch_group.summary());
-        }
-        self.import_static_arm7tdmi_prepared_payload_batch_groups_with_summary(payload_import_batch_groups, summary);
-    }
-
     pub fn import_static_arm7tdmi_prepared_payload_batch_groups_with_summary<'a, I>(
         &mut self,
         payload_import_batch_groups: I,

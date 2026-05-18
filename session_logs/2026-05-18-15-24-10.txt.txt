@@ -1,0 +1,23 @@
+Session: 2026-05-18 15:24:10
+
+Runbook context:
+- Continued after commit d530a867 on the prepared-execution publication/import sharding track.
+- The previous checkpoint removed the flat prepared-payload batch import API.
+
+Work completed:
+- Removed the unused GbaMachine::import_static_arm7tdmi_prepared_payload_batch_groups compatibility wrapper that recomputed grouped import summaries.
+- Kept GbaMachine::import_static_arm7tdmi_prepared_payload_batch_groups_with_summary as the only grouped machine import surface, forcing callers to pass cached summary metadata at the publication boundary.
+- Confirmed no source references remain for the removed non-summary grouped import name.
+- Updated the prepared execution plan's completed work list.
+
+Owner-visible direction:
+- Advances GBA prepared startup/import throughput and architecture hygiene by eliminating another stale recount path from linked-session prepared payload publication.
+
+Verification:
+- cargo fmt
+- cargo test -p emulation-gba-machine static_prepared_payload -- --nocapture
+- cargo test -p emulation-session-orchestrator prepared_payload -- --nocapture
+- rg -n "import_static_arm7tdmi_prepared_payload_batch_groups[^_]" dolrus\source (no matches)
+- cargo fmt --check
+- git diff --check (only LF-to-CRLF warnings)
+- cargo test --workspace
