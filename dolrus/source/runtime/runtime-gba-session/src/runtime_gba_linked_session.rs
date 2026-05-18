@@ -91,10 +91,37 @@ struct RuntimeGbaEffectGraphRefinementPublicationWorkerOutcome {
     seeded_sample_count: u64,
     ignored_sample_count: u64,
     build_elapsed_nanoseconds: u64,
-    bulk_memory_plan_imports: Vec<GbaMachineArm7tdmiBulkMemoryPlanImport>,
+    bulk_memory_plan_imports: RuntimeGbaEffectGraphBulkMemoryPlanImportShards,
     prepared_entry_imports: RuntimeGbaEffectGraphPreparedEntryImportShards,
     published: bool,
     skipped: bool,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+struct RuntimeGbaEffectGraphBulkMemoryPlanImportShards {
+    shards: Vec<Vec<GbaMachineArm7tdmiBulkMemoryPlanImport>>,
+    plan_imports: Vec<GbaMachineArm7tdmiBulkMemoryPlanImport>,
+}
+
+impl RuntimeGbaEffectGraphBulkMemoryPlanImportShards {
+    fn from_shards(shards: Vec<Vec<GbaMachineArm7tdmiBulkMemoryPlanImport>>) -> Self {
+        let plan_import_count = shards.iter().map(Vec::len).sum();
+        let mut plan_imports = Vec::with_capacity(plan_import_count);
+        for shard in &shards {
+            plan_imports.extend_from_slice(shard);
+        }
+
+        Self { shards, plan_imports }
+    }
+
+    #[cfg(test)]
+    fn plan_imports(&self) -> &[GbaMachineArm7tdmiBulkMemoryPlanImport] {
+        &self.plan_imports
+    }
+
+    fn shards(&self) -> &[Vec<GbaMachineArm7tdmiBulkMemoryPlanImport>] {
+        &self.shards
+    }
 }
 
 pub struct RuntimeGbaLinkedSession {
@@ -646,7 +673,7 @@ fn record_effect_graph_startup_static_imports(
 ) -> Result<(), String> {
     let bulk_memory_plan_imports = effect_graph_bulk_memory_plan_imports(analysis);
     linked_session
-        .import_static_arm7tdmi_bulk_memory_plans_for_all_machines(&bulk_memory_plan_imports)
+        .import_static_arm7tdmi_bulk_memory_plan_shards_for_all_machines(bulk_memory_plan_imports.shards().iter().map(Vec::as_slice))
         .map_err(|error| {
             format!(
                 "Live linked GBA session startup effect graph bulk memory plan import failed: {}",
@@ -720,7 +747,13 @@ fn record_effect_graph_refinement_static_imports(
         return Ok(());
     }
     linked_session
-        .import_static_arm7tdmi_bulk_memory_plans_for_all_machines(&outcome.bulk_memory_plan_imports)
+        .import_static_arm7tdmi_bulk_memory_plan_shards_for_all_machines(
+            outcome
+                .bulk_memory_plan_imports
+                .shards()
+                .iter()
+                .map(Vec::as_slice),
+        )
         .map_err(|error| format!("Live linked GBA session effect graph bulk memory plan import failed: {}", error.message()))?;
     linked_session
         .publish_static_arm7tdmi_prepared_payload_shards_for_all_machines(outcome.prepared_entry_imports.shards().iter().map(|shard| {
@@ -773,20 +806,20 @@ fn spawn_effect_graph_refinement_publication_worker(
     })
 }
 
-fn effect_graph_bulk_memory_plan_imports(analysis: &RuntimeGbaEffectGraphStartupAnalysis) -> Vec<GbaMachineArm7tdmiBulkMemoryPlanImport> {
-    let (mut plan_imports, mut thumb_plan_imports) = rayon::join(
-        || collect_effect_graph_bulk_memory_plan_imports(analysis.arm_linear_prepared_bundle()),
-        || collect_effect_graph_bulk_memory_plan_imports(analysis.thumb_linear_prepared_bundle()),
+fn effect_graph_bulk_memory_plan_imports(analysis: &RuntimeGbaEffectGraphStartupAnalysis) -> RuntimeGbaEffectGraphBulkMemoryPlanImportShards {
+    let (mut arm_shards, mut thumb_shards) = rayon::join(
+        || collect_effect_graph_bulk_memory_plan_import_shards(analysis.arm_linear_prepared_bundle()),
+        || collect_effect_graph_bulk_memory_plan_import_shards(analysis.thumb_linear_prepared_bundle()),
     );
-    plan_imports.append(&mut thumb_plan_imports);
-    plan_imports
+    arm_shards.append(&mut thumb_shards);
+    RuntimeGbaEffectGraphBulkMemoryPlanImportShards::from_shards(arm_shards)
 }
 
-fn collect_effect_graph_bulk_memory_plan_imports(prepared_bundle: &EffectGraphPreparedSummaryBundle) -> Vec<GbaMachineArm7tdmiBulkMemoryPlanImport> {
+fn collect_effect_graph_bulk_memory_plan_import_shards(prepared_bundle: &EffectGraphPreparedSummaryBundle) -> Vec<Vec<GbaMachineArm7tdmiBulkMemoryPlanImport>> {
     let bundle = prepared_bundle.summary_bundle();
     let effect_blocks = bundle.executable_effect_blocks();
     if effect_blocks.len() >= EFFECT_GRAPH_BULK_PLAN_IMPORT_RANGE_TARGET_BLOCKS.saturating_mul(EFFECT_GRAPH_BULK_PLAN_IMPORT_PARALLEL_MIN_RANGES) {
-        let local_plan_imports: Vec<_> = effect_blocks
+        return effect_blocks
             .par_chunks(EFFECT_GRAPH_BULK_PLAN_IMPORT_RANGE_TARGET_BLOCKS)
             .enumerate()
             .map(|(range_index, effect_block_range)| {
@@ -794,10 +827,13 @@ fn collect_effect_graph_bulk_memory_plan_imports(prepared_bundle: &EffectGraphPr
                 collect_effect_graph_bulk_memory_plan_imports_from_blocks(prepared_bundle, first_effect_block_index, effect_block_range)
             })
             .collect();
-        return local_plan_imports.into_iter().flatten().collect();
     }
 
-    collect_effect_graph_bulk_memory_plan_imports_from_blocks(prepared_bundle, 0, effect_blocks)
+    vec![collect_effect_graph_bulk_memory_plan_imports_from_blocks(
+        prepared_bundle,
+        0,
+        effect_blocks,
+    )]
 }
 
 fn collect_effect_graph_bulk_memory_plan_imports_from_blocks(
@@ -1032,11 +1068,14 @@ mod tests {
 
         let imports = effect_graph_bulk_memory_plan_imports(&analysis);
 
-        assert_eq!(imports.len(), 1);
-        assert_eq!(imports[0].instruction_address(), 0x0800_0000);
-        assert_eq!(imports[0].execution_mode(), ArmExecutionMode::Arm);
-        assert_eq!(imports[0].plan().kind(), EffectGraphBulkMemoryPlanKind::Fill);
-        assert_eq!(imports[0].plan().vector_lane_plan().kind(), EffectGraphPreparedVectorLaneKind::Fill);
+        assert_eq!(imports.plan_imports().len(), 1);
+        assert_eq!(imports.plan_imports()[0].instruction_address(), 0x0800_0000);
+        assert_eq!(imports.plan_imports()[0].execution_mode(), ArmExecutionMode::Arm);
+        assert_eq!(imports.plan_imports()[0].plan().kind(), EffectGraphBulkMemoryPlanKind::Fill);
+        assert_eq!(
+            imports.plan_imports()[0].plan().vector_lane_plan().kind(),
+            EffectGraphPreparedVectorLaneKind::Fill
+        );
     }
 
     #[test]

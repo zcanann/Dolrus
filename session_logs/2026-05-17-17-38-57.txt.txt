@@ -1,0 +1,28 @@
+Session: 2026-05-17 17:38:57
+
+Context
+- Continued the shard-preserving prepared startup work.
+- Previous session left bulk memory plan import collection as an explicit offender because it collected per-range Rayon outputs and immediately flattened them.
+
+Change
+- Added `RuntimeGbaEffectGraphBulkMemoryPlanImportShards` inside runtime linked-session startup/refinement publication.
+- `effect_graph_bulk_memory_plan_imports` now returns sharded plan imports:
+  - ARM and Thumb remain independently collected with `rayon::join`.
+  - each `par_chunks` range remains a `Vec<GbaMachineArm7tdmiBulkMemoryPlanImport>` shard.
+  - the flat vector exists only for compatibility/test access.
+- Added `GbaLinkedSession::import_static_arm7tdmi_bulk_memory_plan_shards_for_all_machines`.
+- Added `GbaMachine::import_static_arm7tdmi_bulk_memory_plan_shards`.
+- Existing flat bulk-plan import APIs remain wrappers over a single shard.
+- Runtime startup and refinement publication now import bulk memory plans through shard iterators.
+
+Remaining offenders
+- Summary bundle construction still collects `local_outputs: Vec<_>` and then serial-appends into one bundle/build scratch.
+- Prepared entry imports and bulk memory plan imports still retain flat compatibility vectors. The next deeper step is a shard-preserving dedup/winner table and eventually a shared immutable static prepared image builder outside `GbaMachine`.
+
+Validation
+- `cargo check -p runtime-gba-session` passed.
+- `cargo test -p runtime-gba-session effect_graph_bulk_memory_plan_imports_include_prepared_dense_plans -- --nocapture` passed.
+- `cargo test -p runtime-gba-session startup_analysis -- --nocapture` passed: 41 tests.
+- `cargo test -p emulation-session-orchestrator` passed: 776 tests.
+- `cargo test --workspace` passed.
+- `git diff --check` passed with only repository line-ending warnings.

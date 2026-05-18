@@ -3037,13 +3037,32 @@ impl GbaMachine {
         &mut self,
         plan_imports: &[GbaMachineArm7tdmiBulkMemoryPlanImport],
     ) {
+        self.import_static_arm7tdmi_bulk_memory_plan_shards(std::iter::once(plan_imports));
+    }
+
+    pub fn import_static_arm7tdmi_bulk_memory_plan_shards<'a>(
+        &mut self,
+        plan_import_shards: impl IntoIterator<Item = &'a [GbaMachineArm7tdmiBulkMemoryPlanImport]>,
+    ) {
+        let plan_import_shards: Vec<_> = plan_import_shards
+            .into_iter()
+            .filter(|plan_imports| !plan_imports.is_empty())
+            .collect();
+        let plan_import_count = plan_import_shards
+            .iter()
+            .map(|plan_imports| plan_imports.len())
+            .sum();
         self.arm7tdmi_block_store
-            .reserve_static_bulk_memory_plan_capacity(plan_imports.len());
-        self.arm7tdmi_block_store
-            .reserve_static_bulk_memory_plan_import_page_vector_capacity(plan_imports);
-        for plan_import in plan_imports.iter().copied() {
+            .reserve_static_bulk_memory_plan_capacity(plan_import_count);
+        for plan_imports in &plan_import_shards {
             self.arm7tdmi_block_store
-                .record_static_bulk_memory_plan(plan_import.instruction_address(), plan_import.execution_mode(), plan_import.plan());
+                .reserve_static_bulk_memory_plan_import_page_vector_capacity(plan_imports);
+        }
+        for plan_imports in plan_import_shards {
+            for plan_import in plan_imports.iter().copied() {
+                self.arm7tdmi_block_store
+                    .record_static_bulk_memory_plan(plan_import.instruction_address(), plan_import.execution_mode(), plan_import.plan());
+            }
         }
     }
 

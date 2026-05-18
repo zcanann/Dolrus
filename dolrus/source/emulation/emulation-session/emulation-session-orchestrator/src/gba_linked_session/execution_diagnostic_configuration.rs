@@ -63,13 +63,27 @@ impl GbaLinkedSession {
         &mut self,
         plan_imports: &[GbaMachineArm7tdmiBulkMemoryPlanImport],
     ) -> Result<(), DolrusError> {
+        self.import_static_arm7tdmi_bulk_memory_plan_shards_for_all_machines(std::iter::once(plan_imports))
+    }
+
+    pub fn import_static_arm7tdmi_bulk_memory_plan_shards_for_all_machines<'a>(
+        &mut self,
+        plan_import_shards: impl IntoIterator<Item = &'a [GbaMachineArm7tdmiBulkMemoryPlanImport]>,
+    ) -> Result<(), DolrusError> {
+        let plan_import_shards: Vec<_> = plan_import_shards
+            .into_iter()
+            .filter(|plan_imports| !plan_imports.is_empty())
+            .collect();
+        if plan_import_shards.is_empty() {
+            return Ok(());
+        }
         if self.machines.len() >= PARALLEL_STATIC_IMPORT_MIN_MACHINE_COUNT {
             self.machines
                 .par_iter_mut()
-                .for_each(|machine| machine.import_static_arm7tdmi_bulk_memory_plans(plan_imports));
+                .for_each(|machine| machine.import_static_arm7tdmi_bulk_memory_plan_shards(plan_import_shards.iter().copied()));
         } else {
             for machine in &mut self.machines {
-                machine.import_static_arm7tdmi_bulk_memory_plans(plan_imports);
+                machine.import_static_arm7tdmi_bulk_memory_plan_shards(plan_import_shards.iter().copied());
             }
         }
 
