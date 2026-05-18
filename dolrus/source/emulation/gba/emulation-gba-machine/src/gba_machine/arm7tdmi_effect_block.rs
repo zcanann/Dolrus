@@ -152,6 +152,7 @@ pub struct GbaMachineArm7tdmiPreparedPayloadImportSummary {
 pub struct GbaMachineArm7tdmiPreparedPayloadImportBatchGroup {
     payload_import_batches: Vec<GbaMachineArm7tdmiPreparedPayloadImports>,
     payload_build_shard_count: usize,
+    page_group_count: usize,
     summary: GbaMachineArm7tdmiPreparedPayloadImportSummary,
 }
 
@@ -541,12 +542,15 @@ impl GbaMachineArm7tdmiPreparedPayloadImportBatchGroup {
         payload_build_shard_count: usize,
     ) -> Self {
         let mut summary = GbaMachineArm7tdmiPreparedPayloadImportSummary::default();
+        let mut page_group_count = 0usize;
         for payload_imports in &payload_import_batches {
             summary.merge(payload_imports.summary());
+            page_group_count = page_group_count.saturating_add(payload_imports.page_groups.len());
         }
         Self {
             payload_import_batches,
             payload_build_shard_count,
+            page_group_count,
             summary,
         }
     }
@@ -563,11 +567,8 @@ impl GbaMachineArm7tdmiPreparedPayloadImportBatchGroup {
         self.summary
     }
 
-    fn page_group_count(&self) -> usize {
-        self.payload_import_batches
-            .iter()
-            .map(|payload_imports| payload_imports.page_groups.len())
-            .sum()
+    const fn page_group_count(&self) -> usize {
+        self.page_group_count
     }
 }
 
@@ -6687,6 +6688,7 @@ mod tests {
         let page_payload_imports = GbaMachineArm7tdmiPreparedPayloadImports::new(vec![page_backed_register_payload], Vec::new());
         let payload_import_batch_group = GbaMachineArm7tdmiPreparedPayloadImportBatchGroup::new(vec![unpaged_payload_imports, page_payload_imports], 2);
 
+        assert_eq!(payload_import_batch_group.page_group_count(), 1);
         table.reserve_static_prepared_payload_import_summary_capacity(payload_import_batch_group.summary());
         table.import_static_prepared_payload_batch_group_after_capacity_reserve(&payload_import_batch_group, |_, _| ArenaHandle::dummy());
 

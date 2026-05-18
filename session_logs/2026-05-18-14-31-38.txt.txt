@@ -1,0 +1,22 @@
+Session: 2026-05-18 14:31:38
+
+Runbook context:
+- Read README.md, docs/architecture/dependency-rules.md, and the two latest session logs before choosing the continuation point.
+- Continued the prepared execution throughput plan from docs/architecture/plans/prepared-execution.md.
+
+Work completed:
+- Cached the prepared payload batch-group page-group count at construction time in GbaMachineArm7tdmiPreparedPayloadImportBatchGroup.
+- Switched page_group_count() to return the cached metadata directly so linked-machine import reserve paths avoid re-walking every grouped shard output.
+- Added a regression assertion covering the grouped page-backed plus unpaged-tail import ordering path.
+- Updated the prepared execution plan's completed work list with the new metadata-carrying step.
+
+Owner-visible direction:
+- This keeps shaving repeated startup/import metadata work from the GBA prepared payload publication path, matching the current profiling focus around static prepared imports and linked-session boot parallelism.
+
+Verification:
+- cargo fmt
+- cargo test -p emulation-gba-machine static_prepared_payload_batch_group_import_keeps_unpaged_tails_after_all_pages -- --nocapture
+- cargo test -p emulation-gba-machine static_prepared_payload -- --nocapture
+- cargo fmt --check
+- git diff --check (only LF-to-CRLF warnings)
+- cargo test --workspace

@@ -50,6 +50,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Prepared payload-entry shards now carry their page/mode or unpaged proof-domain layout into payload construction, and local order regressions split before the builder takes the ordered-shard path.
 - Static prepared payload import staging now caches register/block merge keys when payloads are staged, avoiding repeated key reconstruction while importing staged payload ranges.
 - Machine import now stages prepared payload batch groups as one unit, staging all page-backed payloads before unpaged tails and avoiding per-shard scratch resets inside a group.
+- Prepared payload batch groups now cache their page-group count at construction so every linked machine can reserve staging metadata without re-walking the grouped shard outputs.
 
 ## Hot-Path Rules
 
