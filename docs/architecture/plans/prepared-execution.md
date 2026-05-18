@@ -66,6 +66,22 @@ Rules:
 
 The Squalr-style pattern to emulate is: keep region/filter batches nested, parallelize the outer batch list, let each worker own a meaningful chunk, and flatten only for final consumption.
 
+## Source Shape
+
+Prepared-execution code should be shaped like the data pipeline it implements. A monolithic startup-analysis source file is architecture debt because it hides phase boundaries and makes accidental flattening look normal.
+
+Use files and modules that map to durable phase lanes:
+
+- startup orchestration: ROM/static-region setup, timing stats, and phase wiring only.
+- range and instruction-fact collection: range partitioning, seeded windows, per-range fact shards, and instruction decoding.
+- flow and summary publication: audit construction, summary bundle construction, and published-plan-set assembly.
+- prepared import extraction: register entries, memory entries, Thumb special cases, bulk memory plans, sorting/dedup, and shard metadata.
+- runtime publication/refinement glue: session-owned publication, cache lookup, and live refinement inputs.
+
+Each lane should expose shard-shaped values or scratch-backed sinks. Cross-lane helpers should be temporary and explicit; if two lanes need the same helper, either move it to the lowest sensible lane module or promote it into a common prepared-execution pipeline crate.
+
+The README should stay a map, not the architecture itself. Durable prepared-execution rules belong in architecture docs and this plan; README should point to them and keep only the short product, build, and current-status orientation.
+
 ## Priority Order
 
 1. Make prepared publication/import sharded.

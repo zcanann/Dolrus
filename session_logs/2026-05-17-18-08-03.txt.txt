@@ -1,0 +1,24 @@
+Session: 2026-05-17 18:08:03
+
+Context
+- User called out that startup analysis is monolithic and asked whether folder/README structure is organized enough for the prepared-execution problem.
+- Inspection confirmed `runtime_gba_effect_graph_startup_analysis.rs` was carrying orchestration, range partitioning, instruction-fact collection, instruction decoding, summary publication, prepared imports, Thumb special cases, stats, and tests in one file.
+
+Change
+- Split startup range partitioning and instruction-fact collection into `runtime_gba_effect_graph_startup_analysis/runtime_gba_effect_graph_startup_instruction_facts.rs`.
+- Kept the public runtime-gba-session API unchanged.
+- Left startup orchestration, prepared import extraction, summary publication, instruction classification, and tests in the parent file for now.
+- Added a "Source Shape" section to `docs/architecture/plans/prepared-execution.md`:
+  - prepared-execution source should mirror pipeline lanes.
+  - startup orchestration, range/fact collection, summary publication, prepared import extraction, and runtime publication/refinement should live in distinct files/modules.
+  - README should stay a map, with durable architecture rules in docs.
+
+Assessment
+- Current folder structure is not sufficient yet: startup analysis is still too large, but now has a first real lane boundary.
+- README is useful but overloaded. It should stay as product/build/current-status orientation and link to durable architecture docs instead of carrying the architecture body itself.
+- The next clean split is prepared entry import extraction, because it now visibly shares range utilities with instruction fact collection and occupies a large middle of the parent file.
+
+Validation
+- `cargo check -p runtime-gba-session` passed.
+- `cargo test -p runtime-gba-session startup_analysis -- --nocapture` passed: 41 tests.
+- `cargo test --workspace` passed.
