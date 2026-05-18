@@ -55,6 +55,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Machine payload import now materializes page storage at the page-group staging boundary, removing the separate grouped-import page walk before staging while keeping all page-backed payloads ahead of unpaged tails.
 - Linked-session prepared payload grouping now drops empty shard windows before machine import while carrying total build-shard counts and merged import summaries separately.
 - Linked-session machine import now passes the already-merged prepared payload summary into each machine, avoiding per-machine summary recomputation across shared batch groups.
+- Removed the stale flat prepared-payload batch import API from the GBA machine path; publication now uses single-batch import or shard-preserving batch groups.
 
 ## Hot-Path Rules
 

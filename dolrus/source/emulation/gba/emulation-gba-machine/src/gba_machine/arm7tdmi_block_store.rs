@@ -3682,36 +3682,6 @@ impl GbaMachine {
         });
     }
 
-    pub fn import_static_arm7tdmi_prepared_payload_batches(
-        &mut self,
-        payload_import_batches: &[GbaMachineArm7tdmiPreparedPayloadImports],
-    ) {
-        self.import_static_arm7tdmi_prepared_payload_batch_iter(payload_import_batches.iter());
-    }
-
-    pub fn import_static_arm7tdmi_prepared_payload_batch_iter<'a, I>(
-        &mut self,
-        payload_import_batches: I,
-    ) where
-        I: IntoIterator<Item = &'a GbaMachineArm7tdmiPreparedPayloadImports>,
-        I::IntoIter: Clone,
-    {
-        let payload_import_batches = payload_import_batches.into_iter();
-        let mut summary = GbaMachineArm7tdmiPreparedPayloadImportSummary::default();
-        for payload_imports in payload_import_batches
-            .clone()
-            .filter(|payload_imports| !payload_imports.is_empty())
-        {
-            summary.merge(payload_imports.summary());
-        }
-        self.arm7tdmi_block_store
-            .executable_effect_blocks
-            .reserve_static_prepared_payload_import_summary_capacity(summary);
-        for payload_imports in payload_import_batches.filter(|payload_imports| !payload_imports.is_empty()) {
-            self.import_static_arm7tdmi_prepared_payloads_after_capacity_reserve(payload_imports);
-        }
-    }
-
     pub fn import_static_arm7tdmi_prepared_payload_batch_groups<'a, I>(
         &mut self,
         payload_import_batch_groups: I,

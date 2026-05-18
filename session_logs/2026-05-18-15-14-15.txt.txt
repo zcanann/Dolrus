@@ -1,0 +1,23 @@
+Session: 2026-05-18 15:14:15
+
+Runbook context:
+- Continued immediately after commit ffeb6567 on the prepared-execution publication/import sharding track.
+- Looked for stale flat import APIs after moving linked-session publication onto summary-aware batch groups.
+
+Work completed:
+- Removed the unused GbaMachine flat prepared-payload batch import APIs that accepted slices/iterators of GbaMachineArm7tdmiPreparedPayloadImports.
+- Kept the surviving import surfaces aligned with the current architecture: direct single-batch import for local callers and shard-preserving batch-group import for linked-session publication.
+- Confirmed no source references remain for the removed flat batch importer names.
+- Updated the prepared execution plan's completed work list.
+
+Owner-visible direction:
+- Advances GBA prepared execution architecture cleanup by pruning an old flatten-friendly import surface that no longer serves the prepared block pipeline.
+
+Verification:
+- cargo fmt
+- cargo test -p emulation-gba-machine static_prepared_payload -- --nocapture
+- cargo test -p emulation-session-orchestrator prepared_payload -- --nocapture
+- rg -n "import_static_arm7tdmi_prepared_payload_batches|import_static_arm7tdmi_prepared_payload_batch_iter" dolrus\source (no matches)
+- cargo fmt --check
+- git diff --check (only LF-to-CRLF warnings)
+- cargo test --workspace
