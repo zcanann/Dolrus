@@ -1,0 +1,35 @@
+Session: 2026-05-17 17:08:08
+
+Context
+- User called out poor startup CPU use and pointed to Squalr's snapshot filter collection as the model for "stupidly parallelizable" Rayon work.
+- Re-read README, dependency rules, recent session logs, and inspected the Squalr README plus:
+  - C:\Projects\squalr_workspace\squalr-engine-api\src\structures\scanning\filters\snapshot_region_filter_collection.rs
+  - C:\Projects\squalr_workspace\squalr-engine-scanning\src\scanners\element_scan_dispatcher.rs
+  - C:\Projects\squalr_workspace\squalr-engine-scanning\src\scanners\element_scan_executor_task.rs
+  - C:\Projects\squalr_workspace\squalr-engine-scanning\src\scanners\value_collector_task.rs
+  - C:\Projects\squalr_workspace\squalr-engine-scanning\src\scanners\snapshot_region_memory_reader.rs
+
+Findings
+- Squalr keeps natural shard boundaries alive as Vec<Vec<...>> and parallelizes over the outer vector, so each worker owns a meaningful chunk and produces local output.
+- Dolrus startup analysis had some Rayon, but still serialized important outer phases:
+  - ARM and Thumb summary bundle construction reused one scratch object and ran serially.
+  - Prepared entry import collection walked ARM then Thumb serially before merging.
+  - Static payload import across machines only used Rayon for 8+ machines, so the desktop default 4-GBA path and the 2-GBA crash repro path were explicitly serial.
+
+Change
+- Lowered static prepared import fanout threshold from 8 machines to 2 machines so default 4-GBA and 2-GBA launches use per-machine Rayon import.
+- Changed startup summary bundle construction to build ARM and Thumb bundles with `rayon::join` instead of serial scratch reuse.
+- Changed static prepared entry import collection to fork ARM and Thumb collection with `rayon::join` before the final merge/dedup step.
+- Removed now-dead scratch-only import helpers that existed to support the serial import collection path.
+
+Validation
+- `cargo test -p runtime-gba-session startup_analysis -- --nocapture`
+  - 41 passed.
+- `cargo test -p emulation-session-orchestrator`
+  - 776 passed.
+- `cargo test --workspace`
+  - Passed.
+
+Notes / Next
+- This is the first correction, not the end state. The Squalr lesson says the next larger architecture step is to stop flattening prepared analysis/imports between every phase. We should preserve partitioned/sharded prepared outputs longer, then let machine import consume shards directly.
+- Startup import still does per-machine private arena/page construction. That is now parallel for 2+ machines, but the long-view target should be a shared immutable prepared image plus machine-local runtime feedback, so identical linked GBAs do not rebuild the same static payload tables N times.

@@ -8,7 +8,7 @@ use emulation_gba_machine::{
 use rayon::prelude::*;
 use std::sync::Arc;
 
-const PARALLEL_STATIC_IMPORT_MIN_MACHINE_COUNT: usize = 8;
+const PARALLEL_STATIC_IMPORT_MIN_MACHINE_COUNT: usize = 2;
 
 impl GbaLinkedSession {
     pub fn set_execution_diagnostics_enabled_for_all_machines(
