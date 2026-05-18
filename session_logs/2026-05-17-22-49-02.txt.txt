@@ -1,0 +1,20 @@
+Continued the startup-analysis parallelization/data-layout work for GBA prepared payload publication.
+
+Changes:
+- Moved prepared payload import staging to consume the normalized page groups instead of walking one flat register list and one flat block-memory list.
+- Added staged page-group spans so import commit can process page-backed register and block-memory payloads as page-sized ranges.
+- Kept unpaged fallback imports as a trailing range so invalid/outside-page ROM payloads still publish through the existing deterministic path.
+- Ordered prepared payload import page groups by page first, then execution mode, so startup publication follows the natural ROM page layout.
+
+Why:
+- The profile showed that startup is still spending most time publishing static ARM7TDMI prepared payloads into every machine, especially reserve/stage/import work.
+- The prior checkpoint grouped capacity allocation by page, but staging and import were still structurally flat. This checkpoint pushes that shape further down the machine-side importer, creating deterministic work units that can later be prepared/committed with a shorter serial phase.
+
+Validation:
+- `cargo test -p emulation-gba-machine -- --nocapture`
+- `cargo test -p runtime-gba-session -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next useful work:
+- Split the page-group commit path into a page-local prepare phase and a short table-install phase, so the expensive payload handle/materialization work can run in parallel without letting the machine's mutable tables race.
