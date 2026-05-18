@@ -48,6 +48,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Refined prepared-publication handoff now clones only prepared-entry shard batches instead of the full merged flat prepared-entry audit vectors.
 - Static prepared payload finishing now skips unpaged tail sorts when those tail shards are already ordered by instruction address.
 - Prepared payload-entry shards now carry their page/mode or unpaged proof-domain layout into payload construction, and local order regressions split before the builder takes the ordered-shard path.
+- Static prepared payload import staging now caches register/block merge keys when payloads are staged, avoiding repeated key reconstruction while importing staged payload ranges.
 
 ## Hot-Path Rules
 

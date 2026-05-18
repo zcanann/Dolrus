@@ -175,6 +175,7 @@ pub(super) struct GbaMachineArm7tdmiStagedPreparedPayloadImports {
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiStagedPreparedRegisterPayloadImport {
     payload_import: GbaMachineArm7tdmiPreparedRegisterPayloadImport,
+    import_key: GbaMachineArm7tdmiStaticPreparedPayloadImportKey,
     execution_block_handle: ArenaHandle,
     payload_handle: ArenaHandle,
 }
@@ -182,6 +183,7 @@ pub(super) struct GbaMachineArm7tdmiStagedPreparedRegisterPayloadImport {
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiStagedPreparedBlockMemoryPayloadImport {
     payload_import: GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport,
+    import_key: GbaMachineArm7tdmiStaticPreparedPayloadImportKey,
     execution_block_handle: ArenaHandle,
     selected_memory_entry: GbaMachineArm7tdmiPreparedMemoryEntry,
     selected_memory_effect_layout: EffectGraphMemoryEffectLayout,
@@ -206,6 +208,13 @@ struct GbaMachineArm7tdmiStagedPreparedPayloadImportPageGroup {
     register_payload_count: usize,
     block_memory_payload_start: usize,
     block_memory_payload_count: usize,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd)]
+struct GbaMachineArm7tdmiStaticPreparedPayloadImportKey {
+    instruction_address: u32,
+    execution_mode_rank: u8,
+    payload_kind_rank: u8,
 }
 
 pub(super) struct GbaMachineArm7tdmiPreparedPayloadImportBuilder {
@@ -629,6 +638,10 @@ impl GbaMachineArm7tdmiStagedPreparedRegisterPayloadImport {
         self.payload_import
     }
 
+    const fn import_key(self) -> GbaMachineArm7tdmiStaticPreparedPayloadImportKey {
+        self.import_key
+    }
+
     pub(super) const fn execution_block_handle(self) -> ArenaHandle {
         self.execution_block_handle
     }
@@ -641,6 +654,10 @@ impl GbaMachineArm7tdmiStagedPreparedRegisterPayloadImport {
 impl GbaMachineArm7tdmiStagedPreparedBlockMemoryPayloadImport {
     pub(super) const fn payload_import(self) -> GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport {
         self.payload_import
+    }
+
+    const fn import_key(self) -> GbaMachineArm7tdmiStaticPreparedPayloadImportKey {
+        self.import_key
     }
 
     pub(super) const fn execution_block_handle(self) -> ArenaHandle {
@@ -2135,22 +2152,24 @@ fn page_reserve_for_payload_import_page(
     page_reserve
 }
 
-fn static_prepared_register_import_key(staged_payload_import: GbaMachineArm7tdmiStagedPreparedRegisterPayloadImport) -> (u32, u8, u8) {
-    let entry_import = staged_payload_import.payload_import().entry_import();
-    (
-        entry_import.instruction_address(),
-        prepared_payload_import_execution_mode_rank(entry_import.execution_mode()),
-        1,
-    )
+fn static_prepared_register_import_key(payload_import: GbaMachineArm7tdmiPreparedRegisterPayloadImport) -> GbaMachineArm7tdmiStaticPreparedPayloadImportKey {
+    let entry_import = payload_import.entry_import();
+    GbaMachineArm7tdmiStaticPreparedPayloadImportKey {
+        instruction_address: entry_import.instruction_address(),
+        execution_mode_rank: prepared_payload_import_execution_mode_rank(entry_import.execution_mode()),
+        payload_kind_rank: 1,
+    }
 }
 
-fn static_prepared_block_memory_import_key(staged_payload_import: GbaMachineArm7tdmiStagedPreparedBlockMemoryPayloadImport) -> (u32, u8, u8) {
-    let entry_import = staged_payload_import.payload_import().entry_import();
-    (
-        entry_import.instruction_address(),
-        prepared_payload_import_execution_mode_rank(entry_import.execution_mode()),
-        0,
-    )
+fn static_prepared_block_memory_import_key(
+    payload_import: GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport
+) -> GbaMachineArm7tdmiStaticPreparedPayloadImportKey {
+    let entry_import = payload_import.entry_import();
+    GbaMachineArm7tdmiStaticPreparedPayloadImportKey {
+        instruction_address: entry_import.instruction_address(),
+        execution_mode_rank: prepared_payload_import_execution_mode_rank(entry_import.execution_mode()),
+        payload_kind_rank: 0,
+    }
 }
 
 fn order_static_prepared_register_payload_imports(
@@ -2943,6 +2962,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             let entry_import = payload_import.entry_import();
             register_payload_imports.push(GbaMachineArm7tdmiStagedPreparedRegisterPayloadImport {
                 payload_import,
+                import_key: static_prepared_register_import_key(payload_import),
                 execution_block_handle: self.stage_static_prepared_payload_import_execution_block_handle(
                     entry_import.instruction_address(),
                     entry_import.execution_mode(),
@@ -2972,6 +2992,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
                 );
             block_memory_payload_imports.push(GbaMachineArm7tdmiStagedPreparedBlockMemoryPayloadImport {
                 payload_import,
+                import_key: static_prepared_block_memory_import_key(payload_import),
                 execution_block_handle: self.stage_static_prepared_payload_import_execution_block_handle(
                     entry_import.instruction_address(),
                     entry_import.execution_mode(),
@@ -3102,6 +3123,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         let entry_import = payload_import.entry_import();
         let staged_payload_import = GbaMachineArm7tdmiStagedPreparedRegisterPayloadImport {
             payload_import,
+            import_key: static_prepared_register_import_key(payload_import),
             execution_block_handle: self.stage_static_prepared_payload_import_execution_block_handle(
                 entry_import.instruction_address(),
                 entry_import.execution_mode(),
@@ -3137,6 +3159,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             );
         let staged_payload_import = GbaMachineArm7tdmiStagedPreparedBlockMemoryPayloadImport {
             payload_import,
+            import_key: static_prepared_block_memory_import_key(payload_import),
             execution_block_handle: self.stage_static_prepared_payload_import_execution_block_handle(
                 entry_import.instruction_address(),
                 entry_import.execution_mode(),
@@ -3283,7 +3306,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
                 .prepared_payload_import_staging
                 .block_memory_payload_imports
                 .as_slice()[block_memory_payload_index];
-            if static_prepared_block_memory_import_key(block_memory_payload_import) <= static_prepared_register_import_key(register_payload_import) {
+            if block_memory_payload_import.import_key() <= register_payload_import.import_key() {
                 self.import_static_prepared_block_memory_payload_entry(block_memory_payload_import);
                 block_memory_payload_index += 1;
             } else {

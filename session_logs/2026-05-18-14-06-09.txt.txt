@@ -1,0 +1,27 @@
+Session: 2026-05-18 14:06:09
+
+Read before continuing:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-18-14-00-25.txt.txt
+- session_logs/2026-05-18-13-49-53.txt.txt
+- docs/architecture/plans/prepared-execution.md
+
+Work completed:
+- Continued the prepared execution startup/import performance plan.
+- Added a compact staged prepared payload import key that is computed once while staging register and block-memory payload imports.
+- Switched staged register/block import merging to compare cached keys instead of reconstructing instruction-address/mode/kind tuples on every merge comparison.
+- Updated prepared-execution.md to mark the cached staged import-key work complete.
+
+Verification:
+- cargo fmt
+- cargo test -p emulation-gba-machine static_prepared_payload_import_reuses_table_staging_buffers -- --nocapture
+- cargo test -p emulation-gba-machine static_prepared_payload -- --nocapture
+- cargo fmt --check
+- git diff --check
+- cargo test --workspace
+
+Notes:
+- Workspace tests pass.
+- The larger capability advanced is GBA prepared startup/import throughput. This slice trims repeated work in the machine-local import stage after payload-build shards have already been constructed.
+- The next likely task remains startup profiling or another small payload/import-stage reduction if profiles still show machine import rather than payload construction or Rayon wait as the next limit.
