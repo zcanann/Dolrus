@@ -1,0 +1,22 @@
+Session: 2026-05-18 15:12:10
+
+Runbook context:
+- Continued immediately after commit 45bf1094 on the prepared-execution publication/import sharding track.
+- The previous checkpoint made linked-session grouping keep total shard diagnostics while dropping empty machine-import groups.
+
+Work completed:
+- Added GbaMachine::import_static_arm7tdmi_prepared_payload_batch_groups_with_summary so callers with cached summary metadata can reserve machine storage without recomputing the same group summary.
+- Updated linked-session static prepared payload publication to pass its already-merged payload import summary to every machine during import.
+- Kept the older machine batch-group iterator API as a compatibility wrapper that computes the summary once and delegates to the summary-aware path.
+- Updated the prepared execution plan's completed work list.
+
+Owner-visible direction:
+- Advances GBA prepared startup/import throughput by removing another repeated linked-machine walk over shared prepared payload batch-group metadata.
+
+Verification:
+- cargo fmt
+- cargo test -p emulation-session-orchestrator prepared_payload -- --nocapture
+- cargo test -p emulation-gba-machine static_prepared_payload -- --nocapture
+- cargo fmt --check
+- git diff --check (only LF-to-CRLF warnings)
+- cargo test --workspace

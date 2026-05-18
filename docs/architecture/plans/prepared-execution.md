@@ -54,6 +54,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Prepared payload import batches now cache their compact summary metadata at construction, so linked-session grouping and machine reserve paths reuse shard counts/ranges instead of rescanning payload vectors.
 - Machine payload import now materializes page storage at the page-group staging boundary, removing the separate grouped-import page walk before staging while keeping all page-backed payloads ahead of unpaged tails.
 - Linked-session prepared payload grouping now drops empty shard windows before machine import while carrying total build-shard counts and merged import summaries separately.
+- Linked-session machine import now passes the already-merged prepared payload summary into each machine, avoiding per-machine summary recomputation across shared batch groups.
 
 ## Hot-Path Rules
 

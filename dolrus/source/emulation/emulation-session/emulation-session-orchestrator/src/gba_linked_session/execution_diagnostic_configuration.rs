@@ -260,11 +260,17 @@ impl GbaLinkedSession {
         let payload_import_started_at = Instant::now();
         if self.machines.len() >= PARALLEL_STATIC_IMPORT_MIN_MACHINE_COUNT {
             self.machines.par_iter_mut().for_each(|machine| {
-                machine.import_static_arm7tdmi_prepared_payload_batch_groups(payload_import_batch_groups.payload_import_batch_groups.iter())
+                machine.import_static_arm7tdmi_prepared_payload_batch_groups_with_summary(
+                    payload_import_batch_groups.payload_import_batch_groups.iter(),
+                    payload_import_batch_groups.summary,
+                )
             });
         } else {
             for machine in &mut self.machines {
-                machine.import_static_arm7tdmi_prepared_payload_batch_groups(payload_import_batch_groups.payload_import_batch_groups.iter());
+                machine.import_static_arm7tdmi_prepared_payload_batch_groups_with_summary(
+                    payload_import_batch_groups.payload_import_batch_groups.iter(),
+                    payload_import_batch_groups.summary,
+                );
             }
         }
         stats.payload_import_elapsed_nanoseconds = saturating_nanoseconds(payload_import_started_at);
