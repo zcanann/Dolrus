@@ -1,0 +1,28 @@
+Continued the prepared-execution startup parallelization plan.
+
+Context:
+- The previous session preserved prepared-entry shards through runtime publication, so source-machine payload materialization should now receive many batches instead of `Once<...>`.
+- The next profile hotspot in the plan was `GbaMachineArm7tdmiPreparedPayloadImportBuilder::finish`, especially global stable `sort_by_key` over register and block-memory payload imports.
+
+Changes:
+- Replaced full-vector page-backed prepared payload import sorting in `GbaMachineArm7tdmiPreparedPayloadImports::from_payload_import_vectors`.
+- Added page/mode/slot bucket staging for register and block-memory payload imports.
+- Flattening now emits page-backed imports in the same `(page, mode, slot)` order expected by import page groups, with unpaged fallback payloads kept in the tail.
+- Kept small unpaged-tail `sort_by_key` calls by instruction address; the page-backed startup payload vectors no longer use global sort helpers.
+- Removed the old full-vector payload sort-key and unpaged-start scan helpers.
+
+Validation:
+- `cargo test -p emulation-gba-machine static_prepared_payload -- --nocapture`
+- `cargo test -p runtime-gba-session startup_analysis -- --nocapture`
+- `cargo test -p emulation-session-orchestrator publish_static_arm7tdmi_prepared_payload -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Result:
+- Prepared payload finishing no longer performs one global stable sort over all page-backed register payload imports and one over all page-backed block-memory payload imports.
+- Existing page grouping, mixed-mode ordering, unpaged-tail behavior, storage reservation, and startup analysis tests still pass.
+
+Next:
+- Re-profile boot startup. Expected change: the old `alloc::slice::stable_sort` frames under `GbaMachineArm7tdmiPreparedPayloadImportBuilder::finish` should fall sharply or disappear for page-backed startup payloads.
+- If payload materialization itself remains hot, split builder output into page-local payload import batches before final import.
+- Add lightweight startup diagnostics for prepared-entry batch count, payload-build batch count, and payload bucket/sort timing if the next profile needs more attribution.
