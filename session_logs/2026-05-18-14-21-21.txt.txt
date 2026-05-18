@@ -1,0 +1,29 @@
+Session: 2026-05-18 14:21:21
+
+Read before continuing:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-18-14-06-09.txt.txt
+- session_logs/2026-05-18-14-00-25.txt.txt
+- docs/architecture/plans/prepared-execution.md
+
+Work completed:
+- Continued the prepared execution startup/import performance plan.
+- Added a machine-local prepared payload batch-group import path.
+- Batch groups now stage all page-backed payloads first, then all unpaged tails, and import the staged group once.
+- Linked-session machine import now uses the batch-group path instead of resetting staging scratch for every payload shard inside a group.
+- Added a regression test covering an unpaged shard that appears before a later page-backed shard in the same group.
+- Updated prepared-execution.md with the completed batch-group staging/import work.
+
+Verification:
+- cargo fmt
+- cargo test -p emulation-gba-machine static_prepared_payload_batch_group_import_keeps_unpaged_tails_after_all_pages -- --nocapture
+- cargo test -p emulation-gba-machine static_prepared_payload -- --nocapture
+- cargo fmt --check
+- git diff --check
+- cargo test --workspace
+
+Notes:
+- Workspace tests pass.
+- The larger capability advanced is GBA prepared startup/import throughput. This slice reduces per-shard machine-local import overhead after linked-session publication has already grouped payload-build outputs.
+- The next likely task is a fresh boot/profile run using the existing static-import diagnostics, or moving toward shared immutable prepared images if profiles show each linked machine still repeats too much import work.

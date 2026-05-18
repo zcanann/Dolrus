@@ -3734,14 +3734,21 @@ impl GbaMachine {
             if payload_import_batch_group.summary().is_empty() {
                 continue;
             }
-            for payload_imports in payload_import_batch_group
-                .payload_import_batches()
-                .iter()
-                .filter(|payload_imports| !payload_imports.is_empty())
-            {
-                self.import_static_arm7tdmi_prepared_payloads_after_capacity_reserve(payload_imports);
-            }
+            self.import_static_arm7tdmi_prepared_payload_batch_group_after_capacity_reserve(payload_import_batch_group);
         }
+    }
+
+    fn import_static_arm7tdmi_prepared_payload_batch_group_after_capacity_reserve(
+        &mut self,
+        payload_import_batch_group: &GbaMachineArm7tdmiPreparedPayloadImportBatchGroup,
+    ) {
+        let block_store = &mut self.arm7tdmi_block_store;
+        let bulk_memory_plans = &block_store.bulk_memory_plans;
+        let executable_effect_blocks = &mut block_store.executable_effect_blocks;
+        executable_effect_blocks
+            .import_static_prepared_payload_batch_group_after_capacity_reserve(payload_import_batch_group, |instruction_address, execution_mode| {
+                bulk_memory_plans.static_plan_handle(instruction_address, execution_mode)
+            });
     }
 
     #[cfg(test)]

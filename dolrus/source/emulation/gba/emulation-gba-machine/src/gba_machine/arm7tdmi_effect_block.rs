@@ -562,6 +562,13 @@ impl GbaMachineArm7tdmiPreparedPayloadImportBatchGroup {
     pub const fn summary(&self) -> GbaMachineArm7tdmiPreparedPayloadImportSummary {
         self.summary
     }
+
+    fn page_group_count(&self) -> usize {
+        self.payload_import_batches
+            .iter()
+            .map(|payload_imports| payload_imports.page_groups.len())
+            .sum()
+    }
 }
 
 impl Default for GbaMachineArm7tdmiPreparedPayloadImportPageGroup {
@@ -3027,6 +3034,26 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         self.import_staged_static_prepared_payloads();
     }
 
+    pub(super) fn import_static_prepared_payload_batch_group_after_capacity_reserve(
+        &mut self,
+        payload_import_batch_group: &GbaMachineArm7tdmiPreparedPayloadImportBatchGroup,
+        resolve_bulk_memory_plan_handle: impl Fn(u32, ArmExecutionMode) -> ArenaHandle,
+    ) {
+        if payload_import_batch_group.summary().is_empty() {
+            return;
+        }
+
+        for payload_imports in payload_import_batch_group
+            .payload_import_batches()
+            .iter()
+            .filter(|payload_imports| !payload_imports.is_empty())
+        {
+            self.ensure_static_prepared_payload_import_pages(payload_imports);
+        }
+        self.stage_static_prepared_payload_batch_group_into_scratch(payload_import_batch_group, resolve_bulk_memory_plan_handle);
+        self.import_staged_static_prepared_payloads();
+    }
+
     fn stage_static_prepared_payload_imports_into_scratch(
         &mut self,
         payload_imports: &GbaMachineArm7tdmiPreparedPayloadImports,
@@ -3050,6 +3077,45 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         }
 
         self.stage_unpaged_static_prepared_payload_imports_into_scratch(payload_imports, &resolve_bulk_memory_plan_handle);
+    }
+
+    fn stage_static_prepared_payload_batch_group_into_scratch(
+        &mut self,
+        payload_import_batch_group: &GbaMachineArm7tdmiPreparedPayloadImportBatchGroup,
+        resolve_bulk_memory_plan_handle: impl Fn(u32, ArmExecutionMode) -> ArenaHandle,
+    ) {
+        let summary = payload_import_batch_group.summary();
+        self.prepared_payload_import_staging
+            .register_payload_imports
+            .reset_with_min_capacity(summary.register_payload_count());
+        self.prepared_payload_import_staging
+            .block_memory_payload_imports
+            .reset_with_min_capacity(summary.block_memory_payload_count());
+        self.prepared_payload_import_staging
+            .page_groups
+            .reset_with_min_capacity(payload_import_batch_group.page_group_count());
+
+        for payload_imports in payload_import_batch_group
+            .payload_import_batches()
+            .iter()
+            .filter(|payload_imports| !payload_imports.is_empty())
+        {
+            for page_group in payload_imports.page_groups.iter().copied() {
+                let staged_page_group =
+                    self.stage_static_prepared_payload_page_group_into_scratch(payload_imports, page_group, &resolve_bulk_memory_plan_handle);
+                self.prepared_payload_import_staging
+                    .page_groups
+                    .push(staged_page_group);
+            }
+        }
+
+        for payload_imports in payload_import_batch_group
+            .payload_import_batches()
+            .iter()
+            .filter(|payload_imports| !payload_imports.is_empty())
+        {
+            self.stage_unpaged_static_prepared_payload_imports_into_scratch(payload_imports, &resolve_bulk_memory_plan_handle);
+        }
     }
 
     fn stage_static_prepared_payload_page_group_into_scratch(
@@ -6603,6 +6669,38 @@ mod tests {
                 .prepared_memory_effect_payload(0x0800_0002, ArmExecutionMode::Thumb)
                 .op_count(),
             1
+        );
+    }
+
+    #[test]
+    fn static_prepared_payload_batch_group_import_keeps_unpaged_tails_after_all_pages() {
+        let mut table = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
+        let unpaged_register_payload = GbaMachineArm7tdmiPreparedRegisterPayloadImport::new(
+            GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0200_0000, ArmExecutionMode::Thumb, 1),
+            test_prepared_register_payload(1),
+        );
+        let page_backed_register_payload = GbaMachineArm7tdmiPreparedRegisterPayloadImport::new(
+            GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_0000, ArmExecutionMode::Thumb, 1),
+            test_prepared_register_payload(2),
+        );
+        let unpaged_payload_imports = GbaMachineArm7tdmiPreparedPayloadImports::new(vec![unpaged_register_payload], Vec::new());
+        let page_payload_imports = GbaMachineArm7tdmiPreparedPayloadImports::new(vec![page_backed_register_payload], Vec::new());
+        let payload_import_batch_group = GbaMachineArm7tdmiPreparedPayloadImportBatchGroup::new(vec![unpaged_payload_imports, page_payload_imports], 2);
+
+        table.reserve_static_prepared_payload_import_summary_capacity(payload_import_batch_group.summary());
+        table.import_static_prepared_payload_batch_group_after_capacity_reserve(&payload_import_batch_group, |_, _| ArenaHandle::dummy());
+
+        assert_eq!(
+            table
+                .prepared_register_effect_payload(0x0200_0000, ArmExecutionMode::Thumb)
+                .op_count(),
+            1
+        );
+        assert_eq!(
+            table
+                .prepared_register_effect_payload(0x0800_0000, ArmExecutionMode::Thumb)
+                .op_count(),
+            2
         );
     }
 
