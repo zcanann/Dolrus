@@ -2899,30 +2899,6 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         self.ensure_static_prepared_payload_import_pages(payload_imports);
     }
 
-    #[cfg(test)]
-    pub(super) fn reserve_static_prepared_payload_batch_import_capacity<'a, I>(
-        &mut self,
-        payload_import_batches: I,
-    ) where
-        I: IntoIterator<Item = &'a GbaMachineArm7tdmiPreparedPayloadImports>,
-        I::IntoIter: Clone,
-    {
-        let payload_import_batches = payload_import_batches.into_iter();
-        let mut summary = GbaMachineArm7tdmiPreparedPayloadImportSummary::default();
-
-        for payload_imports in payload_import_batches
-            .clone()
-            .filter(|payload_imports| !payload_imports.is_empty())
-        {
-            summary.merge(payload_imports.summary());
-        }
-
-        self.reserve_static_prepared_payload_import_summary_capacity(summary);
-        for payload_imports in payload_import_batches.filter(|payload_imports| !payload_imports.is_empty()) {
-            self.ensure_static_prepared_payload_import_pages(payload_imports);
-        }
-    }
-
     pub(super) fn reserve_static_prepared_payload_import_summary_capacity(
         &mut self,
         summary: GbaMachineArm7tdmiPreparedPayloadImportSummary,
@@ -6301,7 +6277,7 @@ mod tests {
     }
 
     #[test]
-    fn static_prepared_payload_batch_import_reserves_storage_and_pages_across_batches() {
+    fn static_prepared_payload_batch_group_import_reserves_storage_and_materializes_pages_at_staging() {
         let mut table = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
         let register_payload_import = GbaMachineArm7tdmiPreparedRegisterPayloadImport::new(
             GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_0000, ArmExecutionMode::Thumb, 1),
@@ -6318,8 +6294,10 @@ mod tests {
         );
         let register_payload_imports = GbaMachineArm7tdmiPreparedPayloadImports::new(vec![register_payload_import], Vec::new());
         let block_memory_payload_imports = GbaMachineArm7tdmiPreparedPayloadImports::new(Vec::new(), vec![block_memory_payload_import]);
+        let payload_import_batch_group =
+            GbaMachineArm7tdmiPreparedPayloadImportBatchGroup::new(vec![register_payload_imports, block_memory_payload_imports], 2);
 
-        table.reserve_static_prepared_payload_batch_import_capacity(&[register_payload_imports, block_memory_payload_imports]);
+        table.reserve_static_prepared_payload_import_summary_capacity(payload_import_batch_group.summary());
 
         let (register_page_index, _) = prepared_register_entry_page_slot(0x0800_0000, ArmExecutionMode::Thumb).expect("register import should be page-backed");
         let (block_memory_page_index, _) =
@@ -6334,6 +6312,15 @@ mod tests {
                 >= 2
         );
         assert!(table.static_prepared.prepared_memory_payload_arena.capacity() >= 2);
+        assert!(table.thumb_static_run_pages[register_page_index].is_none());
+        assert!(table.static_prepared.thumb_prepared_register_payload_pages[register_page_index].is_none());
+        assert!(table.thumb_static_run_pages[block_memory_page_index].is_none());
+        assert!(table.static_prepared.thumb_prepared_block_memory_entry_pages[block_memory_page_index].is_none());
+        assert!(table.static_prepared.thumb_prepared_direct_memory_payload_pages[block_memory_page_index].is_none());
+        assert!(table.static_prepared.thumb_prepared_memory_payload_pages[block_memory_page_index].is_none());
+
+        table.import_static_prepared_payload_batch_group_after_capacity_reserve(&payload_import_batch_group, |_, _| ArenaHandle::dummy());
+
         assert!(table.thumb_static_run_pages[register_page_index].is_some());
         assert!(table.static_prepared.thumb_prepared_register_payload_pages[register_page_index].is_some());
         assert!(table.thumb_static_run_pages[block_memory_page_index].is_some());

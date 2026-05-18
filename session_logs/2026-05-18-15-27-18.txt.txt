@@ -1,0 +1,22 @@
+Session: 2026-05-18 15:27:18
+
+Runbook context:
+- Continued after commit 263994a0 on the prepared-execution publication/import sharding track.
+- Looked for stale helper/test surfaces still modeling old flat batch reserve behavior.
+
+Work completed:
+- Removed the test-only reserve_static_prepared_payload_batch_import_capacity helper from GbaMachineArm7tdmiExecutableEffectBlockTable.
+- Updated the prepared payload batch coverage to use GbaMachineArm7tdmiPreparedPayloadImportBatchGroup plus cached summary reservation.
+- Made the test assert current architecture explicitly: summary reservation grows storage capacity, while page storage is still materialized lazily at batch-group staging/import time.
+- Updated the prepared execution plan's completed work list.
+
+Owner-visible direction:
+- Advances GBA prepared execution architecture cleanup by deleting stale flat-batch reserve behavior and keeping tests aligned with lazy page staging.
+
+Verification:
+- cargo fmt
+- cargo test -p emulation-gba-machine static_prepared_payload -- --nocapture
+- rg -n "reserve_static_prepared_payload_batch_import_capacity|static_prepared_payload_batch_import_reserves_storage_and_pages" dolrus\source (no matches)
+- cargo fmt --check
+- git diff --check (only LF-to-CRLF warnings)
+- cargo test --workspace

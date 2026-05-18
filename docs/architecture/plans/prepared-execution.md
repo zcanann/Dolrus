@@ -57,6 +57,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Linked-session machine import now passes the already-merged prepared payload summary into each machine, avoiding per-machine summary recomputation across shared batch groups.
 - Removed the stale flat prepared-payload batch import API from the GBA machine path; publication now uses single-batch import or shard-preserving batch groups.
 - Removed the stale non-summary prepared-payload batch-group import wrapper; grouped machine import now requires cached summary metadata at the call boundary.
+- Removed the test-only flat prepared-payload batch reserve helper and updated coverage to assert summary reservation plus lazy page materialization during batch-group staging.
 
 ## Hot-Path Rules
 
