@@ -1,0 +1,27 @@
+Continued the prepared-dispatch cleanup after commit 36da3b49.
+
+Context:
+- Recent work had removed duplicate prepared-entry lookup around active-tail handoff.
+- The outer scalar/prepared handoff still did a silent prepared lookup before flushing batched scalar cycles, then repeated the same prepared lookup afterward to record/select the entry.
+
+Work completed:
+- Changed the outer ARM7TDMI step loop to carry the silently-found prepared instruction source across the scalar runtime-window flush.
+- After the flush, the loop records the carried prepared lookup directly and dispatches that same source instead of probing the prepared-entry table again.
+- Updated the prepared-execution plan's completed list.
+
+Why it matters:
+- This removes another foreground `prepared_static_instruction_execution_source_for_current_execution` table walk on scalar-to-prepared transitions.
+- It keeps the prepared fast path moving toward lookup-once, flush/guard, execute, rather than revalidating the same PC/mode through old per-instruction loop shape.
+
+Verification:
+- `cargo test -p emulation-gba-machine step_carries_eventless_runtime_proof_from_scalar_fallthrough_to_prepared_entry -- --nocapture`
+- `cargo test -p emulation-gba-machine step_carries_eventless_runtime_proof_from_prepared_entry_to_scalar_fallthrough -- --nocapture`
+- `cargo test -p emulation-gba-machine active_tail -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo fmt --check`
+- `git diff --check`
+- `cargo test --workspace`
+
+Next:
+- Publication/import still needs a fresh startup profile before choosing the next large branch.
+- Continue looking for remaining foreground duplicate lookup, guard, and runtime-window service work that can be safely collapsed without changing prepared correctness boundaries.

@@ -59,6 +59,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Removed the stale non-summary prepared-payload batch-group import wrapper; grouped machine import now requires cached summary metadata at the call boundary.
 - Removed the test-only flat prepared-payload batch reserve helper and updated coverage to assert summary reservation plus lazy page materialization during batch-group staging.
 - Active-tail runtime-safe execution now carries the prepared entry found while capping a run before the next prepared PC, avoiding an immediate duplicate prepared-entry lookup when the loop advances or returns a carried cursor.
+- Scalar-to-prepared foreground handoff now records the prepared entry found before flushing batched scalar cycles instead of re-running the same prepared-entry lookup after the flush.
 
 ## Hot-Path Rules
 

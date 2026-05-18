@@ -1120,7 +1120,8 @@ fn execute_arm7tdmi_instruction_budget(
             }
 
             let prepared_instruction_source = if instruction_runtime_window.has_batched_cycles() {
-                if prepared_static_instruction_execution_source_for_current_execution_without_recording_lookup(machine)?.is_some() {
+                if let Some(prepared_instruction_source) = prepared_static_instruction_execution_source_for_current_execution_without_recording_lookup(machine)?
+                {
                     instruction_runtime_window.flush_with_proven_quiet_window(
                         machine,
                         machine_step_outcome,
@@ -1138,7 +1139,8 @@ fn execute_arm7tdmi_instruction_budget(
                                 .saturating_add(1);
                         }
                     }
-                    prepared_static_instruction_execution_source_for_current_execution(machine)?
+                    record_prepared_static_instruction_execution_source_lookup(machine, prepared_instruction_source);
+                    Some(prepared_instruction_source)
                 } else {
                     None
                 }
