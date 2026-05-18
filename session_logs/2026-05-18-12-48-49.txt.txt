@@ -1,0 +1,23 @@
+Continued prepared-execution startup publication work.
+
+Context:
+- Read `README.md`, `docs/architecture/dependency-rules.md`, and the two most recent session logs.
+- The active prepared-execution plan still points at avoiding flattened global vectors between startup prepared payload phases.
+- The next concrete issue was linked-session publication building payloads per page/mode shard, then wrapping every shard result back into one large payload import batch group before machine import.
+
+Changes:
+- Changed linked-session static prepared payload publication to retain one `Option<PreparedPayloadImports>` result per payload-entry shard.
+- Added bounded conversion from shard outputs into `GbaMachineArm7tdmiPreparedPayloadImportBatchGroup`s, currently grouping up to 16 payload-build shards per import group.
+- Preserved empty shard accounting in `payload_build_shard_count` while still excluding empty shard outputs from payload import batches.
+- Added coverage for bounded shard-count grouping.
+- Updated `docs/architecture/plans/prepared-execution.md` to mark bounded shard-output publication groups completed.
+
+Verification:
+- `cargo fmt`
+- `cargo fmt --check`
+- `cargo test -p emulation-session-orchestrator prepared_payload -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Result:
+- Workspace tests pass. Startup publication no longer collapses every page/mode payload-build shard result into one import group, which keeps more structure available for the next machine-import scheduling work.
