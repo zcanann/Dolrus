@@ -91,27 +91,27 @@ struct RuntimeGbaEffectGraphRefinementPublicationWorkerOutcome {
     seeded_sample_count: u64,
     ignored_sample_count: u64,
     build_elapsed_nanoseconds: u64,
-    bulk_memory_plan_imports: RuntimeGbaEffectGraphBulkMemoryPlanImportShards,
+    bulk_memory_plan_imports: RuntimeGbaEffectGraphBulkMemoryPlanImportBatches,
     prepared_entry_imports: RuntimeGbaEffectGraphPreparedEntryImportBatches,
     published: bool,
     skipped: bool,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-struct RuntimeGbaEffectGraphBulkMemoryPlanImportShards {
-    shards: Vec<Vec<GbaMachineArm7tdmiBulkMemoryPlanImport>>,
+struct RuntimeGbaEffectGraphBulkMemoryPlanImportBatches {
+    batches: Vec<Vec<GbaMachineArm7tdmiBulkMemoryPlanImport>>,
     plan_imports: Vec<GbaMachineArm7tdmiBulkMemoryPlanImport>,
 }
 
-impl RuntimeGbaEffectGraphBulkMemoryPlanImportShards {
-    fn from_shards(shards: Vec<Vec<GbaMachineArm7tdmiBulkMemoryPlanImport>>) -> Self {
-        let plan_import_count = shards.iter().map(Vec::len).sum();
+impl RuntimeGbaEffectGraphBulkMemoryPlanImportBatches {
+    fn from_batches(batches: Vec<Vec<GbaMachineArm7tdmiBulkMemoryPlanImport>>) -> Self {
+        let plan_import_count = batches.iter().map(Vec::len).sum();
         let mut plan_imports = Vec::with_capacity(plan_import_count);
-        for shard in &shards {
-            plan_imports.extend_from_slice(shard);
+        for batch in &batches {
+            plan_imports.extend_from_slice(batch);
         }
 
-        Self { shards, plan_imports }
+        Self { batches, plan_imports }
     }
 
     #[cfg(test)]
@@ -119,8 +119,8 @@ impl RuntimeGbaEffectGraphBulkMemoryPlanImportShards {
         &self.plan_imports
     }
 
-    fn shards(&self) -> &[Vec<GbaMachineArm7tdmiBulkMemoryPlanImport>] {
-        &self.shards
+    fn batches(&self) -> &[Vec<GbaMachineArm7tdmiBulkMemoryPlanImport>] {
+        &self.batches
     }
 }
 
@@ -673,7 +673,7 @@ fn record_effect_graph_startup_static_imports(
 ) -> Result<(), String> {
     let bulk_memory_plan_imports = effect_graph_bulk_memory_plan_imports(analysis);
     linked_session
-        .import_static_arm7tdmi_bulk_memory_plan_shards_for_all_machines(bulk_memory_plan_imports.shards().iter().map(Vec::as_slice))
+        .import_static_arm7tdmi_bulk_memory_plan_batches_for_all_machines(bulk_memory_plan_imports.batches().iter().map(Vec::as_slice))
         .map_err(|error| {
             format!(
                 "Live linked GBA session startup effect graph bulk memory plan import failed: {}",
@@ -681,7 +681,7 @@ fn record_effect_graph_startup_static_imports(
             )
         })?;
     linked_session
-        .publish_static_arm7tdmi_prepared_payload_shards_for_all_machines(
+        .publish_static_arm7tdmi_prepared_payload_batches_for_all_machines(
             analysis
                 .static_prepared_entry_import_batches()
                 .iter()
@@ -747,16 +747,16 @@ fn record_effect_graph_refinement_static_imports(
         return Ok(());
     }
     linked_session
-        .import_static_arm7tdmi_bulk_memory_plan_shards_for_all_machines(
+        .import_static_arm7tdmi_bulk_memory_plan_batches_for_all_machines(
             outcome
                 .bulk_memory_plan_imports
-                .shards()
+                .batches()
                 .iter()
                 .map(Vec::as_slice),
         )
         .map_err(|error| format!("Live linked GBA session effect graph bulk memory plan import failed: {}", error.message()))?;
     linked_session
-        .publish_static_arm7tdmi_prepared_payload_shards_for_all_machines(outcome.prepared_entry_imports.batches().iter().map(|batch| {
+        .publish_static_arm7tdmi_prepared_payload_batches_for_all_machines(outcome.prepared_entry_imports.batches().iter().map(|batch| {
             (
                 batch.static_prepared_register_entry_imports(),
                 batch.static_prepared_block_memory_entry_imports(),
@@ -806,16 +806,18 @@ fn spawn_effect_graph_refinement_publication_worker(
     })
 }
 
-fn effect_graph_bulk_memory_plan_imports(analysis: &RuntimeGbaEffectGraphStartupAnalysis) -> RuntimeGbaEffectGraphBulkMemoryPlanImportShards {
-    let (mut arm_shards, mut thumb_shards) = rayon::join(
-        || collect_effect_graph_bulk_memory_plan_import_shards(analysis.arm_linear_prepared_bundle()),
-        || collect_effect_graph_bulk_memory_plan_import_shards(analysis.thumb_linear_prepared_bundle()),
+fn effect_graph_bulk_memory_plan_imports(analysis: &RuntimeGbaEffectGraphStartupAnalysis) -> RuntimeGbaEffectGraphBulkMemoryPlanImportBatches {
+    let (mut arm_batches, mut thumb_batches) = rayon::join(
+        || collect_effect_graph_bulk_memory_plan_import_batches(analysis.arm_linear_prepared_bundle()),
+        || collect_effect_graph_bulk_memory_plan_import_batches(analysis.thumb_linear_prepared_bundle()),
     );
-    arm_shards.append(&mut thumb_shards);
-    RuntimeGbaEffectGraphBulkMemoryPlanImportShards::from_shards(arm_shards)
+    arm_batches.append(&mut thumb_batches);
+    RuntimeGbaEffectGraphBulkMemoryPlanImportBatches::from_batches(arm_batches)
 }
 
-fn collect_effect_graph_bulk_memory_plan_import_shards(prepared_bundle: &EffectGraphPreparedSummaryBundle) -> Vec<Vec<GbaMachineArm7tdmiBulkMemoryPlanImport>> {
+fn collect_effect_graph_bulk_memory_plan_import_batches(
+    prepared_bundle: &EffectGraphPreparedSummaryBundle
+) -> Vec<Vec<GbaMachineArm7tdmiBulkMemoryPlanImport>> {
     let bundle = prepared_bundle.summary_bundle();
     let effect_blocks = bundle.executable_effect_blocks();
     if effect_blocks.len() >= EFFECT_GRAPH_BULK_PLAN_IMPORT_RANGE_TARGET_BLOCKS.saturating_mul(EFFECT_GRAPH_BULK_PLAN_IMPORT_PARALLEL_MIN_RANGES) {

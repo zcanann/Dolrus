@@ -1,0 +1,26 @@
+Session: 2026-05-17 20:26:12
+
+Context
+- Continued cleanup after machine prepared payload import batches were reserved together.
+- User previously called out that the `Shard` suffix was odd. The runtime-side prepared entry API had already moved to `Batch`; machine/orchestrator import boundaries still used `shard` naming for concrete import batch lists.
+
+Change
+- Renamed machine/orchestrator prepared import boundary APIs from shard terminology to batch terminology:
+  - `import_static_arm7tdmi_bulk_memory_plan_batches`
+  - `import_static_arm7tdmi_bulk_memory_plan_batches_for_all_machines`
+  - `publish_static_arm7tdmi_prepared_payload_batches_for_all_machines`
+  - `import_static_arm7tdmi_prepared_payload_batches`
+  - `reserve_static_prepared_payload_batch_import_capacity`
+- Renamed runtime bulk memory plan import collection from `RuntimeGbaEffectGraphBulkMemoryPlanImportShards` to `RuntimeGbaEffectGraphBulkMemoryPlanImportBatches`.
+- Confirmed the touched runtime/machine/orchestrator boundary no longer uses `shard` naming for these concrete batch values.
+
+Why
+- These values are worker/range import batches, not durable semantic shards. Naming them as batches keeps the source close to the real data shape and avoids encoding a vague architecture term at the machine boundary.
+
+Validation
+- `cargo check -p runtime-gba-session` passed.
+- `cargo test -p runtime-gba-session startup_analysis -- --nocapture` passed: 41 tests.
+- `cargo test --workspace` passed.
+
+Next
+- Inspect prepared span execution and staging allocation next. The current candidate debt is that import staging still materializes per-batch staged vectors before final attach.

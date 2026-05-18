@@ -3037,28 +3037,28 @@ impl GbaMachine {
         &mut self,
         plan_imports: &[GbaMachineArm7tdmiBulkMemoryPlanImport],
     ) {
-        self.import_static_arm7tdmi_bulk_memory_plan_shards(std::iter::once(plan_imports));
+        self.import_static_arm7tdmi_bulk_memory_plan_batches(std::iter::once(plan_imports));
     }
 
-    pub fn import_static_arm7tdmi_bulk_memory_plan_shards<'a>(
+    pub fn import_static_arm7tdmi_bulk_memory_plan_batches<'a>(
         &mut self,
-        plan_import_shards: impl IntoIterator<Item = &'a [GbaMachineArm7tdmiBulkMemoryPlanImport]>,
+        plan_import_batches: impl IntoIterator<Item = &'a [GbaMachineArm7tdmiBulkMemoryPlanImport]>,
     ) {
-        let plan_import_shards: Vec<_> = plan_import_shards
+        let plan_import_batches: Vec<_> = plan_import_batches
             .into_iter()
             .filter(|plan_imports| !plan_imports.is_empty())
             .collect();
-        let plan_import_count = plan_import_shards
+        let plan_import_count = plan_import_batches
             .iter()
             .map(|plan_imports| plan_imports.len())
             .sum();
         self.arm7tdmi_block_store
             .reserve_static_bulk_memory_plan_capacity(plan_import_count);
-        for plan_imports in &plan_import_shards {
+        for plan_imports in &plan_import_batches {
             self.arm7tdmi_block_store
                 .reserve_static_bulk_memory_plan_import_page_vector_capacity(plan_imports);
         }
-        for plan_imports in plan_import_shards {
+        for plan_imports in plan_import_batches {
             for plan_import in plan_imports.iter().copied() {
                 self.arm7tdmi_block_store
                     .record_static_bulk_memory_plan(plan_import.instruction_address(), plan_import.execution_mode(), plan_import.plan());
@@ -3187,18 +3187,18 @@ impl GbaMachine {
         }
     }
 
-    pub fn import_static_arm7tdmi_prepared_payload_shards(
+    pub fn import_static_arm7tdmi_prepared_payload_batches(
         &mut self,
-        payload_import_shards: &[GbaMachineArm7tdmiPreparedPayloadImports],
+        payload_import_batches: &[GbaMachineArm7tdmiPreparedPayloadImports],
     ) {
-        let payload_import_shards: Vec<_> = payload_import_shards
+        let payload_import_batches: Vec<_> = payload_import_batches
             .iter()
             .filter(|payload_imports| !payload_imports.is_empty())
             .collect();
         self.arm7tdmi_block_store
             .executable_effect_blocks
-            .reserve_static_prepared_payload_shard_import_capacity(&payload_import_shards);
-        for payload_imports in payload_import_shards {
+            .reserve_static_prepared_payload_batch_import_capacity(&payload_import_batches);
+        for payload_imports in payload_import_batches {
             self.import_static_arm7tdmi_prepared_payloads_after_capacity_reserve(payload_imports);
         }
     }

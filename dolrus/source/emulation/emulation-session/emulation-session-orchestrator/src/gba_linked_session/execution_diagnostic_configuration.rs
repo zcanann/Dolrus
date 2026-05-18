@@ -63,27 +63,27 @@ impl GbaLinkedSession {
         &mut self,
         plan_imports: &[GbaMachineArm7tdmiBulkMemoryPlanImport],
     ) -> Result<(), DolrusError> {
-        self.import_static_arm7tdmi_bulk_memory_plan_shards_for_all_machines(std::iter::once(plan_imports))
+        self.import_static_arm7tdmi_bulk_memory_plan_batches_for_all_machines(std::iter::once(plan_imports))
     }
 
-    pub fn import_static_arm7tdmi_bulk_memory_plan_shards_for_all_machines<'a>(
+    pub fn import_static_arm7tdmi_bulk_memory_plan_batches_for_all_machines<'a>(
         &mut self,
-        plan_import_shards: impl IntoIterator<Item = &'a [GbaMachineArm7tdmiBulkMemoryPlanImport]>,
+        plan_import_batches: impl IntoIterator<Item = &'a [GbaMachineArm7tdmiBulkMemoryPlanImport]>,
     ) -> Result<(), DolrusError> {
-        let plan_import_shards: Vec<_> = plan_import_shards
+        let plan_import_batches: Vec<_> = plan_import_batches
             .into_iter()
             .filter(|plan_imports| !plan_imports.is_empty())
             .collect();
-        if plan_import_shards.is_empty() {
+        if plan_import_batches.is_empty() {
             return Ok(());
         }
         if self.machines.len() >= PARALLEL_STATIC_IMPORT_MIN_MACHINE_COUNT {
             self.machines
                 .par_iter_mut()
-                .for_each(|machine| machine.import_static_arm7tdmi_bulk_memory_plan_shards(plan_import_shards.iter().copied()));
+                .for_each(|machine| machine.import_static_arm7tdmi_bulk_memory_plan_batches(plan_import_batches.iter().copied()));
         } else {
             for machine in &mut self.machines {
-                machine.import_static_arm7tdmi_bulk_memory_plan_shards(plan_import_shards.iter().copied());
+                machine.import_static_arm7tdmi_bulk_memory_plan_batches(plan_import_batches.iter().copied());
             }
         }
 
@@ -95,12 +95,12 @@ impl GbaLinkedSession {
         register_entry_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
         block_memory_entry_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
     ) -> Result<(), DolrusError> {
-        self.publish_static_arm7tdmi_prepared_payload_shards_for_all_machines(std::iter::once((register_entry_imports, block_memory_entry_imports)))
+        self.publish_static_arm7tdmi_prepared_payload_batches_for_all_machines(std::iter::once((register_entry_imports, block_memory_entry_imports)))
     }
 
-    pub fn publish_static_arm7tdmi_prepared_payload_shards_for_all_machines<'a>(
+    pub fn publish_static_arm7tdmi_prepared_payload_batches_for_all_machines<'a>(
         &mut self,
-        entry_import_shards: impl IntoIterator<
+        entry_import_batches: impl IntoIterator<
             Item = (
                 &'a [GbaMachineArm7tdmiPreparedRegisterEntryImport],
                 &'a [GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
@@ -110,7 +110,7 @@ impl GbaLinkedSession {
         let Some(source_machine) = self.machines.first() else {
             return Ok(());
         };
-        let payload_imports: Vec<_> = entry_import_shards
+        let payload_imports: Vec<_> = entry_import_batches
             .into_iter()
             .filter(|(register_entry_imports, block_memory_entry_imports)| !register_entry_imports.is_empty() || !block_memory_entry_imports.is_empty())
             .map(|(register_entry_imports, block_memory_entry_imports)| {
@@ -124,10 +124,10 @@ impl GbaLinkedSession {
         if self.machines.len() >= PARALLEL_STATIC_IMPORT_MIN_MACHINE_COUNT {
             self.machines
                 .par_iter_mut()
-                .for_each(|machine| machine.import_static_arm7tdmi_prepared_payload_shards(&payload_imports));
+                .for_each(|machine| machine.import_static_arm7tdmi_prepared_payload_batches(&payload_imports));
         } else {
             for machine in &mut self.machines {
-                machine.import_static_arm7tdmi_prepared_payload_shards(&payload_imports);
+                machine.import_static_arm7tdmi_prepared_payload_batches(&payload_imports);
             }
         }
 

@@ -2068,9 +2068,9 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         self.ensure_static_prepared_payload_import_pages(payload_imports);
     }
 
-    pub(super) fn reserve_static_prepared_payload_shard_import_capacity(
+    pub(super) fn reserve_static_prepared_payload_batch_import_capacity(
         &mut self,
-        payload_import_shards: &[&GbaMachineArm7tdmiPreparedPayloadImports],
+        payload_import_batches: &[&GbaMachineArm7tdmiPreparedPayloadImports],
     ) {
         let mut run_count = 0usize;
         let mut register_payload_count = 0usize;
@@ -2079,7 +2079,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         let mut register_page_reserve = GbaMachineArm7tdmiPreparedPageVectorReserve::default();
         let mut block_memory_page_reserve = GbaMachineArm7tdmiPreparedPageVectorReserve::default();
 
-        for payload_imports in payload_import_shards.iter().copied() {
+        for payload_imports in payload_import_batches.iter().copied() {
             run_count = run_count.saturating_add(payload_imports.payload_count());
             register_payload_count = register_payload_count.saturating_add(payload_imports.register_payload_imports.len());
             direct_memory_payload_count = direct_memory_payload_count.saturating_add(payload_imports.block_memory_payload_imports.len());
@@ -2096,7 +2096,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             register_page_reserve,
             block_memory_page_reserve,
         );
-        for payload_imports in payload_import_shards.iter().copied() {
+        for payload_imports in payload_import_batches.iter().copied() {
             self.ensure_static_prepared_payload_import_pages(payload_imports);
         }
     }
@@ -5047,7 +5047,7 @@ mod tests {
     }
 
     #[test]
-    fn static_prepared_payload_shard_import_reserves_storage_and_pages_across_batches() {
+    fn static_prepared_payload_batch_import_reserves_storage_and_pages_across_batches() {
         let mut table = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
         let register_payload_import = GbaMachineArm7tdmiPreparedRegisterPayloadImport::new(
             GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_0000, ArmExecutionMode::Thumb, 1),
@@ -5065,7 +5065,7 @@ mod tests {
         let register_payload_imports = GbaMachineArm7tdmiPreparedPayloadImports::new(vec![register_payload_import], Vec::new());
         let block_memory_payload_imports = GbaMachineArm7tdmiPreparedPayloadImports::new(Vec::new(), vec![block_memory_payload_import]);
 
-        table.reserve_static_prepared_payload_shard_import_capacity(&[&register_payload_imports, &block_memory_payload_imports]);
+        table.reserve_static_prepared_payload_batch_import_capacity(&[&register_payload_imports, &block_memory_payload_imports]);
 
         let (register_page_index, _) = prepared_register_entry_page_slot(0x0800_0000, ArmExecutionMode::Thumb).expect("register import should be page-backed");
         let (block_memory_page_index, _) =
