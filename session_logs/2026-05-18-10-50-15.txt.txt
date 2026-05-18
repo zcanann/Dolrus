@@ -1,0 +1,18 @@
+Continued the prepared-execution publication plan after the startup profile showed payload publication still bottlenecked around flattened import batches and payload finishing.
+
+Changes:
+- Added machine-side static prepared payload import by iterator so callers can pass nested payload-build output directly instead of only a pre-flattened slice.
+- Generalized executable-effect-block capacity reservation to consume cloneable payload-import iterators, preserving the existing reserve-before-insert behavior without requiring a process-wide `Vec<GbaMachineArm7tdmiPreparedPayloadImports>`.
+- Updated linked-session static prepared payload publication to keep `Vec<(Vec<GbaMachineArm7tdmiPreparedPayloadImports>, shard_count)>` nested through import, sum diagnostics from the outer groups, and import via shard iterators for both serial and parallel machine publication.
+- Updated `docs/architecture/plans/prepared-execution.md` to remove the completed process-wide flattening task and leave compact shard metadata plus fresh profile measurement as the next work.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-session-orchestrator prepared_payload_publication_stats -- --nocapture`
+- `cargo test -p emulation-gba-machine static_prepared_payload -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next:
+- Use fresh boot profiles to compare `payload_build_shard_count`, `payload_import_batch_count`, and worker utilization after direct nested import.
+- Carry compact shard metadata through prepared-entry and payload-build phases so publication can pre-reserve from shard metadata instead of recounting near import.

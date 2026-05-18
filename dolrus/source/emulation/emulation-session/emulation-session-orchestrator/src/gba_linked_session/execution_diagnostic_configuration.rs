@@ -209,22 +209,29 @@ impl GbaLinkedSession {
             .iter()
             .map(|(_, shard_count)| *shard_count)
             .sum();
-        let payload_imports: Vec<_> = payload_import_batch_groups
-            .into_iter()
-            .flat_map(|(payload_imports, _)| payload_imports)
-            .collect();
-        stats.payload_import_batch_count = payload_imports.len();
-        if payload_imports.is_empty() {
+        stats.payload_import_batch_count = payload_import_batch_groups
+            .iter()
+            .map(|(payload_imports, _)| payload_imports.len())
+            .sum();
+        if stats.payload_import_batch_count == 0 {
             return Ok(stats);
         }
         let payload_import_started_at = Instant::now();
         if self.machines.len() >= PARALLEL_STATIC_IMPORT_MIN_MACHINE_COUNT {
-            self.machines
-                .par_iter_mut()
-                .for_each(|machine| machine.import_static_arm7tdmi_prepared_payload_batches(&payload_imports));
+            self.machines.par_iter_mut().for_each(|machine| {
+                machine.import_static_arm7tdmi_prepared_payload_batch_iter(
+                    payload_import_batch_groups
+                        .iter()
+                        .flat_map(|(payload_imports, _)| payload_imports.iter()),
+                )
+            });
         } else {
             for machine in &mut self.machines {
-                machine.import_static_arm7tdmi_prepared_payload_batches(&payload_imports);
+                machine.import_static_arm7tdmi_prepared_payload_batch_iter(
+                    payload_import_batch_groups
+                        .iter()
+                        .flat_map(|(payload_imports, _)| payload_imports.iter()),
+                );
             }
         }
         stats.payload_import_elapsed_nanoseconds = saturating_nanoseconds(payload_import_started_at);

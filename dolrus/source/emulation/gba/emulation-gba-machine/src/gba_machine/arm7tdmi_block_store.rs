@@ -3624,13 +3624,21 @@ impl GbaMachine {
         &mut self,
         payload_import_batches: &[GbaMachineArm7tdmiPreparedPayloadImports],
     ) {
+        self.import_static_arm7tdmi_prepared_payload_batch_iter(payload_import_batches.iter());
+    }
+
+    pub fn import_static_arm7tdmi_prepared_payload_batch_iter<'a, I>(
+        &mut self,
+        payload_import_batches: I,
+    ) where
+        I: IntoIterator<Item = &'a GbaMachineArm7tdmiPreparedPayloadImports>,
+        I::IntoIter: Clone,
+    {
+        let payload_import_batches = payload_import_batches.into_iter();
         self.arm7tdmi_block_store
             .executable_effect_blocks
-            .reserve_static_prepared_payload_batch_import_capacity(payload_import_batches);
-        for payload_imports in payload_import_batches
-            .iter()
-            .filter(|payload_imports| !payload_imports.is_empty())
-        {
+            .reserve_static_prepared_payload_batch_import_capacity(payload_import_batches.clone());
+        for payload_imports in payload_import_batches.filter(|payload_imports| !payload_imports.is_empty()) {
             self.import_static_arm7tdmi_prepared_payloads_after_capacity_reserve(payload_imports);
         }
     }

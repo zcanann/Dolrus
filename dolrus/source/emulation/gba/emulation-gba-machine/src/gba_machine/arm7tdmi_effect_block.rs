@@ -2542,19 +2542,23 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         self.ensure_static_prepared_payload_import_pages(payload_imports);
     }
 
-    pub(super) fn reserve_static_prepared_payload_batch_import_capacity(
+    pub(super) fn reserve_static_prepared_payload_batch_import_capacity<'a, I>(
         &mut self,
-        payload_import_batches: &[GbaMachineArm7tdmiPreparedPayloadImports],
-    ) {
+        payload_import_batches: I,
+    ) where
+        I: IntoIterator<Item = &'a GbaMachineArm7tdmiPreparedPayloadImports>,
+        I::IntoIter: Clone,
+    {
         let mut run_count = 0usize;
         let mut register_payload_count = 0usize;
         let mut direct_memory_payload_count = 0usize;
         let mut memory_payload_count = 0usize;
         let mut register_page_reserve = GbaMachineArm7tdmiPreparedPageVectorReserve::default();
         let mut block_memory_page_reserve = GbaMachineArm7tdmiPreparedPageVectorReserve::default();
+        let payload_import_batches = payload_import_batches.into_iter();
 
         for payload_imports in payload_import_batches
-            .iter()
+            .clone()
             .filter(|payload_imports| !payload_imports.is_empty())
         {
             run_count = run_count.saturating_add(payload_imports.payload_count());
@@ -2573,10 +2577,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             register_page_reserve,
             block_memory_page_reserve,
         );
-        for payload_imports in payload_import_batches
-            .iter()
-            .filter(|payload_imports| !payload_imports.is_empty())
-        {
+        for payload_imports in payload_import_batches.filter(|payload_imports| !payload_imports.is_empty()) {
             self.ensure_static_prepared_payload_import_pages(payload_imports);
         }
     }
