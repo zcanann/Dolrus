@@ -1,0 +1,20 @@
+Prepared execution startup publication layout checkpoint:
+- Reshaped static ARM7TDMI prepared payload imports around deterministic static page groups.
+- Prepared payload import construction now normalizes register and block-memory payload ordering and builds page-group metadata once.
+- Machine page reservation/allocation consumes the stored page groups instead of rediscovering pages by rescanning flat payload vectors.
+- Added coverage for sorted page grouping across register and block-memory payload imports.
+
+Why this matters:
+- The profile showed startup publication/import dominated by machine-owned staging/page work.
+- Flat payload arrays were the wrong shape for future per-page startup parallelism because each importer had to infer independent work units.
+- Page groups make the intended partition explicit while preserving existing import semantics and avoiding a Rayon dependency in the machine crate.
+
+Validation:
+- cargo test -p emulation-gba-machine static_prepared_payload -- --nocapture
+- cargo test -p emulation-gba-machine -- --nocapture
+- cargo test -p runtime-gba-session -- --nocapture
+- cargo test --workspace
+
+Next useful work:
+- Move staging/import over the page groups so each page can become a deterministic two-phase unit: parallel prepare payload handles/pages, then short serial commit.
+- Re-profile desktop startup after merged publication plus page grouping to confirm the next bottleneck.
