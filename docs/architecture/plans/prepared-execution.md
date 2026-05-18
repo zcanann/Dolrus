@@ -41,6 +41,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Linked-session static prepared payload publication now schedules the machine source's page/mode payload-entry shards directly, so one large startup prepared-entry batch can feed many Rayon jobs.
 - Prepared payload import summaries now expose total/register/block payload counts, and batch-capacity reservation uses those summaries instead of hand-recounting payload families and page reserves.
 - Page/mode payload-entry shards now finish through an ordered single-shard payload-import path, avoiding the generic absolute-page rebucketing pass when shard order already proves one page and one execution mode.
+- Machine payload import now materializes pages per payload batch just before staging, removing the separate batch-wide page materialization pass before import.
 
 ## Hot-Path Rules
 

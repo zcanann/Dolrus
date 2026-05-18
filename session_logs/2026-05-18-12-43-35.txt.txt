@@ -1,0 +1,22 @@
+Continued prepared-execution startup publication/import work.
+
+Context:
+- Read `README.md`, `docs/architecture/dependency-rules.md`, and the two most recent session logs.
+- The active prepared-execution plan is still focused on preserving shard identity and removing redundant startup payload publication/import passes.
+- After ordered page/mode shard finishing, the next concrete cleanup was the machine import path walking every payload batch once to materialize pages and then again to import.
+
+Changes:
+- Moved prepared payload page materialization into `import_static_prepared_payloads_after_capacity_reserve`, immediately before staging each payload batch.
+- Removed the separate batch-wide page materialization pass from both payload batch and payload batch-group machine import APIs.
+- Deleted the now-unused `ensure_static_prepared_payload_batch_import_pages` helper.
+- Updated `docs/architecture/plans/prepared-execution.md` to mark the per-batch page materialization import shape completed.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine static_prepared_payload -- --nocapture`
+- `cargo test -p emulation-session-orchestrator prepared_payload_publication_stats -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Result:
+- Workspace tests pass. This reduces startup machine import traversal work while keeping the page-before-staging invariant local to the import helper that needs it.

@@ -3697,9 +3697,6 @@ impl GbaMachine {
         self.arm7tdmi_block_store
             .executable_effect_blocks
             .reserve_static_prepared_payload_import_summary_capacity(summary);
-        self.arm7tdmi_block_store
-            .executable_effect_blocks
-            .ensure_static_prepared_payload_batch_import_pages(payload_import_batches.clone());
         for payload_imports in payload_import_batches.filter(|payload_imports| !payload_imports.is_empty()) {
             self.import_static_arm7tdmi_prepared_payloads_after_capacity_reserve(payload_imports);
         }
@@ -3723,13 +3720,6 @@ impl GbaMachine {
         self.arm7tdmi_block_store
             .executable_effect_blocks
             .reserve_static_prepared_payload_import_summary_capacity(summary);
-        self.arm7tdmi_block_store
-            .executable_effect_blocks
-            .ensure_static_prepared_payload_batch_import_pages(
-                payload_import_batch_groups
-                    .clone()
-                    .flat_map(|payload_import_batch_group| payload_import_batch_group.payload_import_batches().iter()),
-            );
         for payload_imports in payload_import_batch_groups
             .flat_map(|payload_import_batch_group| payload_import_batch_group.payload_import_batches().iter())
             .filter(|payload_imports| !payload_imports.is_empty())

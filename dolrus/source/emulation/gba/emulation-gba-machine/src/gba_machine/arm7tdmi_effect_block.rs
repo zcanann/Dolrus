@@ -2977,20 +2977,6 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         );
     }
 
-    pub(super) fn ensure_static_prepared_payload_batch_import_pages<'a, I>(
-        &mut self,
-        payload_import_batches: I,
-    ) where
-        I: IntoIterator<Item = &'a GbaMachineArm7tdmiPreparedPayloadImports>,
-    {
-        for payload_imports in payload_import_batches
-            .into_iter()
-            .filter(|payload_imports| !payload_imports.is_empty())
-        {
-            self.ensure_static_prepared_payload_import_pages(payload_imports);
-        }
-    }
-
     fn reserve_static_prepared_payload_import_storage_capacity(
         &mut self,
         run_count: usize,
@@ -3089,6 +3075,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         payload_imports: &GbaMachineArm7tdmiPreparedPayloadImports,
         resolve_bulk_memory_plan_handle: impl Fn(u32, ArmExecutionMode) -> ArenaHandle,
     ) {
+        self.ensure_static_prepared_payload_import_pages(payload_imports);
         self.stage_static_prepared_payload_imports_into_scratch(payload_imports, resolve_bulk_memory_plan_handle);
         self.import_staged_static_prepared_payloads();
     }
