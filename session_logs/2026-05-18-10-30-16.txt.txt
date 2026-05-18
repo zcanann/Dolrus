@@ -1,0 +1,23 @@
+Continued the prepared-execution startup parallelization plan.
+
+Context:
+- The previous checkpoint bucketed page-backed prepared payload imports so the payload finish path no longer globally sorts the register and block-memory payload vectors.
+- One smaller sort remained in that same finish path: page groups were collected from register groups and block-memory groups, then globally sorted and merged.
+
+Changes:
+- Replaced `page_groups.sort_by_key(...)` in `collect_static_prepared_payload_import_page_groups` with a linear merge of the already ordered register and block-memory page group streams.
+- Preserved the existing page group output order and same-key merge behavior.
+- The only remaining `sort_by_key` calls in `arm7tdmi_effect_block.rs` for this payload finish area are the unpaged fallback tails, not the normal ROM page-backed startup payload path.
+
+Validation:
+- `cargo test -p emulation-gba-machine static_prepared_payload -- --nocapture`
+- `cargo test -p runtime-gba-session startup_analysis -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Result:
+- Page-backed prepared payload finishing now uses bucketed ordering plus linear page-group merge instead of global sort passes.
+
+Next:
+- Re-profile boot startup to verify the old `alloc::slice::stable_sort` samples under prepared payload finishing disappear.
+- If materialization remains hot, split source-machine payload materialization into page-local batches or add lightweight diagnostics for prepared-entry batch count, payload-build batch count, and bucket/merge timing.

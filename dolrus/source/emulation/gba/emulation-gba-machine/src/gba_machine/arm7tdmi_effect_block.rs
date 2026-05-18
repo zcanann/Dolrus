@@ -1947,19 +1947,49 @@ fn collect_static_prepared_payload_import_page_groups(
     register_payload_imports: &[GbaMachineArm7tdmiPreparedRegisterPayloadImport],
     block_memory_payload_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport],
 ) -> Vec<GbaMachineArm7tdmiPreparedPayloadImportPageGroup> {
-    let mut page_groups = Vec::new();
-    append_static_prepared_register_payload_import_page_groups(register_payload_imports, &mut page_groups);
-    append_static_prepared_block_memory_payload_import_page_groups(block_memory_payload_imports, &mut page_groups);
-    page_groups.sort_by_key(|page_group| page_group.key());
-    let mut merged_page_groups: Vec<GbaMachineArm7tdmiPreparedPayloadImportPageGroup> = Vec::with_capacity(page_groups.len());
-    for page_group in page_groups {
-        if let Some(last_page_group) = merged_page_groups.last_mut() {
-            if last_page_group.key() == page_group.key() {
-                last_page_group.merge(page_group);
-                continue;
+    let mut register_page_groups = Vec::new();
+    append_static_prepared_register_payload_import_page_groups(register_payload_imports, &mut register_page_groups);
+    let mut block_memory_page_groups = Vec::new();
+    append_static_prepared_block_memory_payload_import_page_groups(block_memory_payload_imports, &mut block_memory_page_groups);
+    merge_ordered_static_prepared_payload_import_page_groups(register_page_groups, block_memory_page_groups)
+}
+
+fn merge_ordered_static_prepared_payload_import_page_groups(
+    register_page_groups: Vec<GbaMachineArm7tdmiPreparedPayloadImportPageGroup>,
+    block_memory_page_groups: Vec<GbaMachineArm7tdmiPreparedPayloadImportPageGroup>,
+) -> Vec<GbaMachineArm7tdmiPreparedPayloadImportPageGroup> {
+    let mut register_page_groups = register_page_groups.into_iter().peekable();
+    let mut block_memory_page_groups = block_memory_page_groups.into_iter().peekable();
+    let mut merged_page_groups = Vec::with_capacity(
+        register_page_groups
+            .size_hint()
+            .0
+            .saturating_add(block_memory_page_groups.size_hint().0),
+    );
+    while register_page_groups.peek().is_some() || block_memory_page_groups.peek().is_some() {
+        let next_page_group = match (register_page_groups.peek(), block_memory_page_groups.peek()) {
+            (Some(register_page_group), Some(block_memory_page_group)) if register_page_group.key() == block_memory_page_group.key() => {
+                let mut page_group = register_page_groups.next().expect("peeked register page group");
+                page_group.merge(
+                    block_memory_page_groups
+                        .next()
+                        .expect("peeked block-memory page group"),
+                );
+                page_group
             }
-        }
-        merged_page_groups.push(page_group);
+            (Some(register_page_group), Some(block_memory_page_group)) if register_page_group.key() < block_memory_page_group.key() => {
+                register_page_groups.next().expect("peeked register page group")
+            }
+            (Some(_), Some(_)) => block_memory_page_groups
+                .next()
+                .expect("peeked block-memory page group"),
+            (Some(_), None) => register_page_groups.next().expect("peeked register page group"),
+            (None, Some(_)) => block_memory_page_groups
+                .next()
+                .expect("peeked block-memory page group"),
+            (None, None) => break,
+        };
+        merged_page_groups.push(next_page_group);
     }
     merged_page_groups
 }
