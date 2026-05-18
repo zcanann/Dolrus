@@ -109,6 +109,32 @@ pub struct GbaMachineArm7tdmiStaticPreparedPayloadSource<'a> {
     bulk_memory_plans: &'a GbaMachineArm7tdmiBulkMemoryPlanTable,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct GbaMachineArm7tdmiStaticPreparedPayloadEntryImportShard<'a> {
+    register_entry_imports: &'a [GbaMachineArm7tdmiPreparedRegisterEntryImport],
+    block_memory_entry_imports: &'a [GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
+}
+
+impl<'a> GbaMachineArm7tdmiStaticPreparedPayloadEntryImportShard<'a> {
+    const fn new(
+        register_entry_imports: &'a [GbaMachineArm7tdmiPreparedRegisterEntryImport],
+        block_memory_entry_imports: &'a [GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
+    ) -> Self {
+        Self {
+            register_entry_imports,
+            block_memory_entry_imports,
+        }
+    }
+
+    pub const fn register_entry_imports(self) -> &'a [GbaMachineArm7tdmiPreparedRegisterEntryImport] {
+        self.register_entry_imports
+    }
+
+    pub const fn block_memory_entry_imports(self) -> &'a [GbaMachineArm7tdmiPreparedBlockMemoryEntryImport] {
+        self.block_memory_entry_imports
+    }
+}
+
 fn prepared_thumb_direct_memory_opcode_matches_layout(
     opcode_bits: u16,
     memory_effect_layout: EffectGraphMemoryEffectLayout,
@@ -2748,10 +2774,7 @@ fn static_prepared_payload_entry_import_shard_ranges<T: Copy>(
 fn static_prepared_payload_entry_import_shards<'a>(
     register_entry_imports: &'a [GbaMachineArm7tdmiPreparedRegisterEntryImport],
     block_memory_entry_imports: &'a [GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
-) -> Vec<(
-    &'a [GbaMachineArm7tdmiPreparedRegisterEntryImport],
-    &'a [GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
-)> {
+) -> Vec<GbaMachineArm7tdmiStaticPreparedPayloadEntryImportShard<'a>> {
     let register_ranges = static_prepared_payload_entry_import_shard_ranges(register_entry_imports, |entry_import| {
         static_prepared_payload_entry_import_shard_key(entry_import.instruction_address(), entry_import.execution_mode())
     });
@@ -2768,7 +2791,7 @@ fn static_prepared_payload_entry_import_shards<'a>(
             block_memory_ranges.get(block_memory_range_index).copied(),
         ) {
             (Some(register_range), Some(block_memory_range)) if register_range.key == block_memory_range.key => {
-                shards.push((
+                shards.push(GbaMachineArm7tdmiStaticPreparedPayloadEntryImportShard::new(
                     &register_entry_imports[register_range.start..register_range.end],
                     &block_memory_entry_imports[block_memory_range.start..block_memory_range.end],
                 ));
@@ -2776,28 +2799,28 @@ fn static_prepared_payload_entry_import_shards<'a>(
                 block_memory_range_index += 1;
             }
             (Some(register_range), Some(block_memory_range)) if register_range.key < block_memory_range.key => {
-                shards.push((
+                shards.push(GbaMachineArm7tdmiStaticPreparedPayloadEntryImportShard::new(
                     &register_entry_imports[register_range.start..register_range.end],
                     &block_memory_entry_imports[0..0],
                 ));
                 register_range_index += 1;
             }
             (Some(_), Some(block_memory_range)) => {
-                shards.push((
+                shards.push(GbaMachineArm7tdmiStaticPreparedPayloadEntryImportShard::new(
                     &register_entry_imports[0..0],
                     &block_memory_entry_imports[block_memory_range.start..block_memory_range.end],
                 ));
                 block_memory_range_index += 1;
             }
             (Some(register_range), None) => {
-                shards.push((
+                shards.push(GbaMachineArm7tdmiStaticPreparedPayloadEntryImportShard::new(
                     &register_entry_imports[register_range.start..register_range.end],
                     &block_memory_entry_imports[0..0],
                 ));
                 register_range_index += 1;
             }
             (None, Some(block_memory_range)) => {
-                shards.push((
+                shards.push(GbaMachineArm7tdmiStaticPreparedPayloadEntryImportShard::new(
                     &register_entry_imports[0..0],
                     &block_memory_entry_imports[block_memory_range.start..block_memory_range.end],
                 ));
@@ -2859,6 +2882,24 @@ impl<'a> GbaMachineArm7tdmiStaticPreparedPayloadSource<'a> {
         (payload_import_batch_group.into_payload_import_batches(), payload_build_shard_count)
     }
 
+    pub fn static_prepared_payload_entry_import_shards<'b>(
+        self,
+        register_entry_imports: &'b [GbaMachineArm7tdmiPreparedRegisterEntryImport],
+        block_memory_entry_imports: &'b [GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
+    ) -> Vec<GbaMachineArm7tdmiStaticPreparedPayloadEntryImportShard<'b>> {
+        static_prepared_payload_entry_import_shards(register_entry_imports, block_memory_entry_imports)
+    }
+
+    pub fn build_non_empty_static_arm7tdmi_prepared_payload_import_shard(
+        self,
+        payload_entry_import_shard: GbaMachineArm7tdmiStaticPreparedPayloadEntryImportShard<'_>,
+    ) -> Option<GbaMachineArm7tdmiPreparedPayloadImports> {
+        self.build_non_empty_static_arm7tdmi_prepared_payload_imports(
+            payload_entry_import_shard.register_entry_imports(),
+            payload_entry_import_shard.block_memory_entry_imports(),
+        )
+    }
+
     pub fn build_non_empty_static_arm7tdmi_prepared_payload_import_batch_group(
         self,
         register_entry_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
@@ -2868,9 +2909,7 @@ impl<'a> GbaMachineArm7tdmiStaticPreparedPayloadSource<'a> {
         let payload_entry_import_shard_count = payload_entry_import_shards.len();
         let payload_imports = payload_entry_import_shards
             .into_iter()
-            .filter_map(|(register_entry_imports, block_memory_entry_imports)| {
-                self.build_non_empty_static_arm7tdmi_prepared_payload_imports(register_entry_imports, block_memory_entry_imports)
-            })
+            .filter_map(|payload_entry_import_shard| self.build_non_empty_static_arm7tdmi_prepared_payload_import_shard(payload_entry_import_shard))
             .collect();
 
         GbaMachineArm7tdmiPreparedPayloadImportBatchGroup::new(payload_imports, payload_entry_import_shard_count)

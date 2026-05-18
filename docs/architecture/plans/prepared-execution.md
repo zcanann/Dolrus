@@ -38,6 +38,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Prepared payload-build output now carries compact import-batch summaries so publication stats and machine import reservation use shard metadata instead of recounting payload batches at the linked-session boundary.
 - Prepared payload import summaries now also carry ARM/Thumb payload distribution plus instruction-address and page-index ranges for profile attribution and future shard-aware publication decisions.
 - Boot-smoke/runtime startup static-import diagnostics now surface prepared payload ARM/Thumb distribution plus instruction-address and page-index ranges next to payload build/import timing.
+- Linked-session static prepared payload publication now schedules the machine source's page/mode payload-entry shards directly, so one large startup prepared-entry batch can feed many Rayon jobs.
 
 ## Hot-Path Rules
 
@@ -98,7 +99,7 @@ The README should stay a map, not the architecture itself. Durable prepared-exec
 
 Startup is intended to be stupidly parallelizable. The current work is to stop flattening prepared analysis and import payloads between every phase, then let machine import consume shard slices directly.
 
-Latest boot profiles show the remaining blocker clearly: static prepared payload publication is still entering `publish_static_arm7tdmi_prepared_payload_batches_for_all_machines` as `Once<...>`, so the prepared-payload builder sees one giant work item. The expensive part then becomes `GbaMachineArm7tdmiPreparedPayloadImportBuilder::finish`, dominated by global stable `sort_by_key` over register and block-memory payload imports.
+Recent work removed the obvious `Once<...>` publication bottleneck: linked-session publication now fans page/mode payload-entry shards out before payload construction. The next question needs fresh profiles: whether publication is now limited by remaining proof-domain coarseness, payload construction internals, import into each machine, or the absence of a shared immutable prepared image for same-ROM linked machines.
 
 Tasks:
 - Extend shard metadata with proof-domain keys if fresh profiles show publication still needs to distinguish domains beyond address/mode/page range.

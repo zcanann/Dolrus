@@ -112,7 +112,9 @@ use emulation_gba_timers::GbaTimerController;
 
 use self::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockCursor;
 use self::arm7tdmi_block_store::GbaMachineArm7tdmiBlockStore;
-pub use self::arm7tdmi_block_store::{GbaMachineArm7tdmiSharedRomBlockCache, GbaMachineArm7tdmiStaticPreparedPayloadSource};
+pub use self::arm7tdmi_block_store::{
+    GbaMachineArm7tdmiSharedRomBlockCache, GbaMachineArm7tdmiStaticPreparedPayloadEntryImportShard, GbaMachineArm7tdmiStaticPreparedPayloadSource,
+};
 pub use self::arm7tdmi_bulk_memory_plan::GbaMachineArm7tdmiBulkMemoryPlanImport;
 use self::arm7tdmi_decode_cache::GbaMachineArm7tdmiDecodeCache;
 pub use self::arm7tdmi_decode_cache::GbaMachineArm7tdmiSharedRomDecodeCache;

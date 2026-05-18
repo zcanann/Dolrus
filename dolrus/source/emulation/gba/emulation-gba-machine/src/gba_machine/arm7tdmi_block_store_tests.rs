@@ -111,12 +111,12 @@ fn static_prepared_payload_entry_import_shards_preserve_page_local_batches() {
     let shards = static_prepared_payload_entry_import_shards(&register_entry_imports, &block_memory_entry_imports);
 
     assert_eq!(shards.len(), 3);
-    assert_eq!(shards[0].0, &register_entry_imports[0..1]);
-    assert_eq!(shards[0].1, &block_memory_entry_imports[0..1]);
-    assert_eq!(shards[1].0, &register_entry_imports[1..3]);
-    assert_eq!(shards[1].1, &block_memory_entry_imports[1..2]);
-    assert_eq!(shards[2].0, &register_entry_imports[0..0]);
-    assert_eq!(shards[2].1, &block_memory_entry_imports[2..3]);
+    assert_eq!(shards[0].register_entry_imports(), &register_entry_imports[0..1]);
+    assert_eq!(shards[0].block_memory_entry_imports(), &block_memory_entry_imports[0..1]);
+    assert_eq!(shards[1].register_entry_imports(), &register_entry_imports[1..3]);
+    assert_eq!(shards[1].block_memory_entry_imports(), &block_memory_entry_imports[1..2]);
+    assert_eq!(shards[2].register_entry_imports(), &register_entry_imports[0..0]);
+    assert_eq!(shards[2].block_memory_entry_imports(), &block_memory_entry_imports[2..3]);
 }
 
 fn cached_rom_block_op_count(

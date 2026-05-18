@@ -1,0 +1,18 @@
+Continued the prepared-execution publication/import plan by making linked-session payload construction schedule page/mode payload-entry shards directly.
+
+Changes:
+- Added `GbaMachineArm7tdmiStaticPreparedPayloadEntryImportShard` as a borrowed shard descriptor over register and block-memory prepared-entry imports.
+- Exposed shard splitting and single-shard payload construction through `GbaMachineArm7tdmiStaticPreparedPayloadSource`.
+- Updated linked-session static prepared payload publication to collect all source page/mode shards across prepared-entry batches and use those shards as the Rayon scheduling unit.
+- Kept machine import consuming nested payload batch groups, while the payload-build shard count now comes from the direct scheduling shard list.
+- Updated the prepared-execution plan to mark direct page/mode payload-entry shard scheduling complete and leave fresh profile measurement as the next decision point.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine static_prepared_payload -- --nocapture`
+- `cargo test -p emulation-session-orchestrator prepared_payload_publication_stats -- --nocapture`
+- `cargo test --workspace`
+
+Next:
+- Run fresh boot profiles and check whether static prepared payload publication now shows wider Rayon worker utilization.
+- If publication/import remains dominant, use the existing startup static-import diagnostics to decide between proof-domain shard metadata, further payload-construction splits, or shared immutable prepared images for same-ROM linked machines.
