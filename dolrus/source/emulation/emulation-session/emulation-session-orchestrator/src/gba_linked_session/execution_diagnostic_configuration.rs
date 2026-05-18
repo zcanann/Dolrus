@@ -110,9 +110,15 @@ impl GbaLinkedSession {
         let Some(source_machine) = self.machines.first() else {
             return Ok(());
         };
-        let payload_imports: Vec<_> = entry_import_batches
+        let entry_import_batches: Vec<_> = entry_import_batches
             .into_iter()
             .filter(|(register_entry_imports, block_memory_entry_imports)| !register_entry_imports.is_empty() || !block_memory_entry_imports.is_empty())
+            .collect();
+        if entry_import_batches.is_empty() {
+            return Ok(());
+        }
+        let payload_imports: Vec<_> = entry_import_batches
+            .iter()
             .filter_map(|(register_entry_imports, block_memory_entry_imports)| {
                 source_machine.build_non_empty_static_arm7tdmi_prepared_payload_imports(register_entry_imports, block_memory_entry_imports)
             })

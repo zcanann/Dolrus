@@ -69,17 +69,19 @@ impl<'a> RuntimeGbaEffectGraphPreparedPublicationImportView<'a> {
             .map(Vec::as_slice)
     }
 
-    pub(crate) fn prepared_payload_entry_imports(
+    pub(crate) fn prepared_payload_entry_import_batches(
         self
-    ) -> (
-        &'a [GbaMachineArm7tdmiPreparedRegisterEntryImport],
-        &'a [GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
-    ) {
-        (
+    ) -> impl Iterator<
+        Item = (
+            &'a [GbaMachineArm7tdmiPreparedRegisterEntryImport],
+            &'a [GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
+        ),
+    > {
+        std::iter::once((
             self.prepared_entry_imports
                 .static_prepared_register_entry_imports(),
             self.prepared_entry_imports
                 .static_prepared_block_memory_entry_imports(),
-        )
+        ))
     }
 }

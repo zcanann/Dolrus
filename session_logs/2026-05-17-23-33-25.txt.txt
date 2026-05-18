@@ -1,0 +1,26 @@
+Continued the prepared-execution startup publication and import layout work.
+
+Changes:
+- Split page-backed prepared payload imports from unpaged fallback imports inside `GbaMachineArm7tdmiPreparedPayloadImports`.
+- Stored register and block-memory unpaged tail starts after normalized sorting, so staging no longer rescans the global payload vectors looking for `page_slot().is_none()`.
+- Added coverage proving mixed page-backed and unpaged payload imports keep page groups first and unpaged payloads in explicit tails.
+- Kept runtime prepared payload publication on the merged/deduplicated prepared-entry set while routing it through the batch-shaped linked-session API.
+- Made the linked-session prepared payload batch publisher materialize its incoming iterator once before source-machine payload construction.
+
+Why:
+- The latest profile still showed startup dominated by static prepared payload publication/import, not first-pass analysis.
+- Page groups were explicit, but unpaged payloads were still an implicit global filter pass. That was a small but real structural mismatch for future page-parallel import preparation.
+- I tried to parallelize source-machine payload construction over prepared-entry batches, but `GbaMachine` is not `Sync` because it owns PPU `RefCell` workspace. The right long-term fix is to extract a small thread-shareable ARM7TDMI/static-ROM prepared-payload source instead of sharing the entire machine.
+
+Validation:
+- `cargo test -p emulation-gba-machine static_prepared_payload -- --nocapture`
+- `cargo test -p runtime-gba-session startup_analysis -- --nocapture`
+- `cargo test -p emulation-session-orchestrator publish_static_arm7tdmi_prepared_payload -- --nocapture`
+- `cargo test -p emulation-gba-machine -- --nocapture`
+- `cargo test -p runtime-gba-session -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next useful work:
+- Extract prepared payload materialization behind a smaller `Sync` source/view that borrows only the static ROM/read-only ARM7TDMI data needed to build `GbaMachineArm7tdmiPreparedPayloadImports`.
+- Once that source exists, parallelize payload import construction across page/shard work before the mutable machine table commit.
