@@ -1,0 +1,24 @@
+Continued prepared-execution publication-shape work.
+
+Context:
+- Read `README.md`, `docs/architecture/dependency-rules.md`, and the two most recent session logs.
+- The active prepared-execution plan still prioritizes preserving shard identity and avoiding unnecessary flattening/cloning between prepared publication phases.
+- Recent sessions preserved payload-build shard groups through linked-session and machine import, then filtered prepared-entry publication batches through the globally merged/deduped entry selection.
+- The next local issue was the refined publication worker's owned handoff cloning the full `RuntimeGbaEffectGraphPreparedEntryImportBatches`, including merged flat audit vectors, even though publication only consumes shard batches.
+
+Changes:
+- Added a publication-only prepared-entry batch owner that stores only `Vec<RuntimeGbaEffectGraphPreparedEntryImportBatch>`.
+- Updated `RuntimeGbaEffectGraphPreparedPublicationImports` to clone only those shard batches from startup analysis for refined publication.
+- Updated `RuntimeGbaEffectGraphPreparedPublicationImportView` to borrow a prepared-entry batch slice instead of the whole full analysis batch object.
+- Updated `docs/architecture/plans/prepared-execution.md` to mark the refined publication handoff cleanup complete.
+
+Verification:
+- `cargo fmt`
+- `cargo fmt --check`
+- `cargo test -p runtime-gba-session prepared_payload_entry_import_batches_preserve_prepared_entry_shards -- --nocapture`
+- `cargo test -p runtime-gba-session runtime_gba_effect_graph_startup_analysis -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Result:
+- Workspace tests pass. Refined prepared publication now carries only the shard-shaped data needed by linked-session payload publication, avoiding another clone of the merged flat prepared-entry vectors.

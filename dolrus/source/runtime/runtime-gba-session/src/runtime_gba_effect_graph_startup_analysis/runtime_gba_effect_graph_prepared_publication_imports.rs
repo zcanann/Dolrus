@@ -2,7 +2,7 @@ use super::RuntimeGbaEffectGraphStartupAnalysis;
 use super::runtime_gba_effect_graph_bulk_memory_plan_import_batches::{
     RuntimeGbaEffectGraphBulkMemoryPlanImportBatches, effect_graph_bulk_memory_plan_imports,
 };
-use super::runtime_gba_effect_graph_prepared_import_batches::RuntimeGbaEffectGraphPreparedEntryImportBatches;
+use super::runtime_gba_effect_graph_prepared_import_batches::{RuntimeGbaEffectGraphPreparedEntryImportBatch, RuntimeGbaEffectGraphPreparedEntryImportBatches};
 use emulation_gba_machine::{
     GbaMachineArm7tdmiBulkMemoryPlanImport, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedRegisterEntryImport,
 };
@@ -10,7 +10,7 @@ use emulation_gba_machine::{
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct RuntimeGbaEffectGraphPreparedPublicationImports {
     bulk_memory_plan_imports: RuntimeGbaEffectGraphBulkMemoryPlanImportBatches,
-    prepared_entry_imports: RuntimeGbaEffectGraphPreparedEntryImportBatches,
+    prepared_entry_imports: RuntimeGbaEffectGraphPreparedPublicationEntryImportBatches,
 }
 
 #[derive(Debug)]
@@ -19,22 +19,29 @@ pub(crate) struct RuntimeGbaEffectGraphStartupPreparedPublicationImports<'a> {
     prepared_entry_imports: &'a RuntimeGbaEffectGraphPreparedEntryImportBatches,
 }
 
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+struct RuntimeGbaEffectGraphPreparedPublicationEntryImportBatches {
+    batches: Vec<RuntimeGbaEffectGraphPreparedEntryImportBatch>,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct RuntimeGbaEffectGraphPreparedPublicationImportView<'a> {
     bulk_memory_plan_imports: &'a RuntimeGbaEffectGraphBulkMemoryPlanImportBatches,
-    prepared_entry_imports: &'a RuntimeGbaEffectGraphPreparedEntryImportBatches,
+    prepared_entry_import_batches: &'a [RuntimeGbaEffectGraphPreparedEntryImportBatch],
 }
 
 impl RuntimeGbaEffectGraphPreparedPublicationImports {
     pub(crate) fn from_startup_analysis(analysis: &RuntimeGbaEffectGraphStartupAnalysis) -> Self {
         Self {
             bulk_memory_plan_imports: effect_graph_bulk_memory_plan_imports(analysis),
-            prepared_entry_imports: analysis.static_prepared_entry_imports().clone(),
+            prepared_entry_imports: RuntimeGbaEffectGraphPreparedPublicationEntryImportBatches::from_prepared_entry_imports(
+                analysis.static_prepared_entry_imports(),
+            ),
         }
     }
 
     pub(crate) fn as_view(&self) -> RuntimeGbaEffectGraphPreparedPublicationImportView<'_> {
-        RuntimeGbaEffectGraphPreparedPublicationImportView::new(&self.bulk_memory_plan_imports, &self.prepared_entry_imports)
+        RuntimeGbaEffectGraphPreparedPublicationImportView::new(&self.bulk_memory_plan_imports, self.prepared_entry_imports.batches())
     }
 }
 
@@ -47,18 +54,30 @@ impl<'a> RuntimeGbaEffectGraphStartupPreparedPublicationImports<'a> {
     }
 
     pub(crate) fn as_view(&self) -> RuntimeGbaEffectGraphPreparedPublicationImportView<'_> {
-        RuntimeGbaEffectGraphPreparedPublicationImportView::new(&self.bulk_memory_plan_imports, self.prepared_entry_imports)
+        RuntimeGbaEffectGraphPreparedPublicationImportView::new(&self.bulk_memory_plan_imports, self.prepared_entry_imports.batches())
+    }
+}
+
+impl RuntimeGbaEffectGraphPreparedPublicationEntryImportBatches {
+    fn from_prepared_entry_imports(prepared_entry_imports: &RuntimeGbaEffectGraphPreparedEntryImportBatches) -> Self {
+        Self {
+            batches: prepared_entry_imports.batches().to_vec(),
+        }
+    }
+
+    fn batches(&self) -> &[RuntimeGbaEffectGraphPreparedEntryImportBatch] {
+        &self.batches
     }
 }
 
 impl<'a> RuntimeGbaEffectGraphPreparedPublicationImportView<'a> {
     pub(crate) const fn new(
         bulk_memory_plan_imports: &'a RuntimeGbaEffectGraphBulkMemoryPlanImportBatches,
-        prepared_entry_imports: &'a RuntimeGbaEffectGraphPreparedEntryImportBatches,
+        prepared_entry_import_batches: &'a [RuntimeGbaEffectGraphPreparedEntryImportBatch],
     ) -> Self {
         Self {
             bulk_memory_plan_imports,
-            prepared_entry_imports,
+            prepared_entry_import_batches,
         }
     }
 
@@ -77,7 +96,7 @@ impl<'a> RuntimeGbaEffectGraphPreparedPublicationImportView<'a> {
             &'a [GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
         ),
     > {
-        self.prepared_entry_imports.batches().iter().map(|batch| {
+        self.prepared_entry_import_batches.iter().map(|batch| {
             (
                 batch.static_prepared_register_entry_imports(),
                 batch.static_prepared_block_memory_entry_imports(),
@@ -105,7 +124,7 @@ mod tests {
             RuntimeGbaEffectGraphPreparedEntryImportBatch::from_test_import_vectors(Vec::new(), vec![second_memory_import]),
         ]);
         let bulk_memory_plan_imports = RuntimeGbaEffectGraphBulkMemoryPlanImportBatches::default();
-        let publication_imports = RuntimeGbaEffectGraphPreparedPublicationImportView::new(&bulk_memory_plan_imports, &prepared_entry_imports);
+        let publication_imports = RuntimeGbaEffectGraphPreparedPublicationImportView::new(&bulk_memory_plan_imports, prepared_entry_imports.batches());
         let prepared_payload_batches = publication_imports
             .prepared_payload_entry_import_batches()
             .collect::<Vec<_>>();
