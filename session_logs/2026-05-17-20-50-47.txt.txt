@@ -1,0 +1,11 @@
+Prepared execution checkpoint:
+- Removed the `*_into_vec` prepared register suffix collection APIs.
+- Suffix register import discovery now emits entries through visitor functions, while `RuntimeGbaEffectGraphPreparedImportOutput` owns storage and capacity decisions.
+- This trims one more concrete-storage dependency out of startup prepared-import collection and keeps the collector closer to an adjacent transform that publishes representation data.
+
+Validation:
+- `cargo test -p runtime-gba-session startup_analysis -- --nocapture`
+- `cargo test --workspace`
+
+Next useful work:
+- Inspect whether the prepared import batch/output structures should stop exposing their internal vectors as `pub(super)` and instead expose append/iterate APIs only. That would make later arena-backed or scratch-backed storage changes much less invasive.

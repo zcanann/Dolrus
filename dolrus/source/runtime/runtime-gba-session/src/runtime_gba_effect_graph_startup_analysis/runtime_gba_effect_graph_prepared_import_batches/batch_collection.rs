@@ -1,7 +1,7 @@
 use super::memory_imports::static_prepared_block_memory_entry_import_from_block;
 use super::register_imports::{
-    collect_static_prepared_register_suffix_entry_imports_from_memory_block_into_vec,
-    collect_static_prepared_register_suffix_entry_imports_from_non_optimizable_register_block_into_vec, static_prepared_register_entry_import_from_block,
+    for_each_static_prepared_register_suffix_entry_import_from_memory_block,
+    for_each_static_prepared_register_suffix_entry_import_from_non_optimizable_register_block, static_prepared_register_entry_import_from_block,
     static_prepared_register_prefix_entry_import_from_memory_block,
 };
 use super::sorting::{merge_static_prepared_block_memory_entry_imports_in_scratch, merge_static_prepared_register_entry_imports_in_scratch};
@@ -304,20 +304,14 @@ fn collect_static_prepared_entry_imports_from_blocks(
             if let Some(entry_import) = static_prepared_register_prefix_entry_import_from_memory_block(rom_region, block, execution_mode) {
                 imports.push_register_entry_import(entry_import);
             }
-            collect_static_prepared_register_suffix_entry_imports_from_memory_block_into_vec(
-                rom_region,
-                block,
-                execution_mode,
-                &mut imports.static_prepared_register_entry_imports,
-            );
+            for_each_static_prepared_register_suffix_entry_import_from_memory_block(rom_region, block, execution_mode, |entry_import| {
+                imports.push_register_entry_import(entry_import)
+            });
         } else if let Some(entry_import) = static_prepared_register_entry_import_from_block(rom_region, block, execution_mode) {
             imports.push_register_entry_import(entry_import);
-            collect_static_prepared_register_suffix_entry_imports_from_non_optimizable_register_block_into_vec(
-                rom_region,
-                block,
-                execution_mode,
-                &mut imports.static_prepared_register_entry_imports,
-            );
+            for_each_static_prepared_register_suffix_entry_import_from_non_optimizable_register_block(rom_region, block, execution_mode, |entry_import| {
+                imports.push_register_entry_import(entry_import)
+            });
         }
     }
     imports

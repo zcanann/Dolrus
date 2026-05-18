@@ -28,15 +28,13 @@ pub(super) fn static_prepared_register_entry_import_from_block(
     ))
 }
 
-pub(super) fn collect_static_prepared_register_suffix_entry_imports_from_memory_block_into_vec(
+pub(super) fn for_each_static_prepared_register_suffix_entry_import_from_memory_block(
     rom_region: EffectGraphExecutableRegion<'_>,
     block: &EffectGraphBlock,
     execution_mode: emulation_arm_core::ArmExecutionMode,
-    imports: &mut Vec<GbaMachineArm7tdmiPreparedRegisterEntryImport>,
+    visit: impl FnMut(GbaMachineArm7tdmiPreparedRegisterEntryImport),
 ) {
-    for_each_static_prepared_register_suffix_entry_import_from_memory_block(rom_region, block, execution_mode, |entry_import| {
-        imports.push(entry_import);
-    });
+    visit_static_prepared_register_suffix_entry_imports_from_memory_block(rom_region, block, execution_mode, visit);
 }
 
 pub(super) fn static_prepared_register_prefix_entry_import_from_memory_block(
@@ -72,18 +70,16 @@ pub(super) fn static_prepared_register_prefix_entry_import_from_memory_block(
     ))
 }
 
-pub(super) fn collect_static_prepared_register_suffix_entry_imports_from_non_optimizable_register_block_into_vec(
+pub(super) fn for_each_static_prepared_register_suffix_entry_import_from_non_optimizable_register_block(
     rom_region: EffectGraphExecutableRegion<'_>,
     block: &EffectGraphBlock,
     execution_mode: emulation_arm_core::ArmExecutionMode,
-    imports: &mut Vec<GbaMachineArm7tdmiPreparedRegisterEntryImport>,
+    visit: impl FnMut(GbaMachineArm7tdmiPreparedRegisterEntryImport),
 ) {
-    for_each_static_prepared_register_suffix_entry_import_from_non_optimizable_register_block(rom_region, block, execution_mode, |entry_import| {
-        imports.push(entry_import);
-    });
+    visit_static_prepared_register_suffix_entry_imports_from_non_optimizable_register_block(rom_region, block, execution_mode, visit);
 }
 
-fn for_each_static_prepared_register_suffix_entry_import_from_non_optimizable_register_block(
+fn visit_static_prepared_register_suffix_entry_imports_from_non_optimizable_register_block(
     rom_region: EffectGraphExecutableRegion<'_>,
     block: &EffectGraphBlock,
     execution_mode: emulation_arm_core::ArmExecutionMode,
@@ -121,7 +117,7 @@ fn for_each_static_prepared_register_suffix_entry_import_from_non_optimizable_re
     }
 }
 
-fn for_each_static_prepared_register_suffix_entry_import_from_memory_block(
+fn visit_static_prepared_register_suffix_entry_imports_from_memory_block(
     rom_region: EffectGraphExecutableRegion<'_>,
     block: &EffectGraphBlock,
     execution_mode: emulation_arm_core::ArmExecutionMode,
