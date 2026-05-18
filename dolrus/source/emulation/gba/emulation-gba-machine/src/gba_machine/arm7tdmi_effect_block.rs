@@ -1747,20 +1747,26 @@ fn static_prepared_block_memory_import_key(staged_payload_import: GbaMachineArm7
     )
 }
 
-fn static_prepared_register_payload_import_sort_key(payload_import: &GbaMachineArm7tdmiPreparedRegisterPayloadImport) -> (u32, u8) {
+fn static_prepared_register_payload_import_sort_key(payload_import: &GbaMachineArm7tdmiPreparedRegisterPayloadImport) -> (usize, u8, usize, u32) {
     let entry_import = payload_import.entry_import();
-    (
-        entry_import.instruction_address(),
-        prepared_payload_import_execution_mode_rank(entry_import.execution_mode()),
-    )
+    static_prepared_payload_import_sort_key(entry_import.instruction_address(), entry_import.execution_mode(), payload_import.page_slot())
 }
 
-fn static_prepared_block_memory_payload_import_sort_key(payload_import: &GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport) -> (u32, u8) {
+fn static_prepared_block_memory_payload_import_sort_key(payload_import: &GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport) -> (usize, u8, usize, u32) {
     let entry_import = payload_import.entry_import();
-    (
-        entry_import.instruction_address(),
-        prepared_payload_import_execution_mode_rank(entry_import.execution_mode()),
-    )
+    static_prepared_payload_import_sort_key(entry_import.instruction_address(), entry_import.execution_mode(), payload_import.page_slot())
+}
+
+fn static_prepared_payload_import_sort_key(
+    instruction_address: u32,
+    execution_mode: ArmExecutionMode,
+    page_slot: Option<GbaMachineArm7tdmiPreparedEntryPageSlot>,
+) -> (usize, u8, usize, u32) {
+    let execution_mode_rank = prepared_payload_import_execution_mode_rank(execution_mode);
+    let Some((page_index, slot_index)) = page_slot else {
+        return (usize::MAX, execution_mode_rank, usize::MAX, instruction_address);
+    };
+    (page_index, execution_mode_rank, slot_index, instruction_address)
 }
 
 fn collect_static_prepared_payload_import_page_groups(
@@ -5693,6 +5699,68 @@ mod tests {
         assert_eq!(payload_imports.page_groups[1].register_payload_start, 1);
         assert_eq!(payload_imports.page_groups[1].register_payload_count, 1);
         assert_eq!(payload_imports.page_groups[1].block_memory_payload_count, 0);
+    }
+
+    #[test]
+    fn static_prepared_payload_page_groups_keep_mixed_modes_contiguous() {
+        let arm_payload_first = GbaMachineArm7tdmiPreparedRegisterPayloadImport::new(
+            GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_0000, ArmExecutionMode::Arm, 1),
+            test_prepared_register_payload(1),
+        );
+        let thumb_payload_between_arm_slots = GbaMachineArm7tdmiPreparedRegisterPayloadImport::new(
+            GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_0002, ArmExecutionMode::Thumb, 1),
+            test_prepared_register_payload(1),
+        );
+        let arm_payload_second = GbaMachineArm7tdmiPreparedRegisterPayloadImport::new(
+            GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_0004, ArmExecutionMode::Arm, 1),
+            test_prepared_register_payload(1),
+        );
+        let arm_block_memory_payload = GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport::new(
+            GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new(0x0800_0008, ArmExecutionMode::Arm, 1),
+            GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::new_with_opcode_direct_requirement(
+                1,
+                1,
+                GbaMachineArm7tdmiPreparedRegisterEffectPayload::default(),
+                false,
+            ),
+        );
+        let thumb_block_memory_payload = GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport::new(
+            GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new(0x0800_000A, ArmExecutionMode::Thumb, 1),
+            GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::new_with_opcode_direct_requirement(
+                1,
+                1,
+                GbaMachineArm7tdmiPreparedRegisterEffectPayload::default(),
+                false,
+            ),
+        );
+
+        let payload_imports = GbaMachineArm7tdmiPreparedPayloadImports::new(
+            vec![
+                arm_payload_first,
+                thumb_payload_between_arm_slots,
+                arm_payload_second,
+            ],
+            vec![thumb_block_memory_payload, arm_block_memory_payload],
+        );
+
+        assert_eq!(payload_imports.page_group_count(), 2);
+        assert_eq!(payload_imports.register_payload_imports[0], arm_payload_first);
+        assert_eq!(payload_imports.register_payload_imports[1], arm_payload_second);
+        assert_eq!(payload_imports.register_payload_imports[2], thumb_payload_between_arm_slots);
+        assert_eq!(payload_imports.block_memory_payload_imports[0], arm_block_memory_payload);
+        assert_eq!(payload_imports.block_memory_payload_imports[1], thumb_block_memory_payload);
+        assert_eq!(payload_imports.page_groups[0].execution_mode, ArmExecutionMode::Arm);
+        assert_eq!(payload_imports.page_groups[0].page_index, 0);
+        assert_eq!(payload_imports.page_groups[0].register_payload_start, 0);
+        assert_eq!(payload_imports.page_groups[0].register_payload_count, 2);
+        assert_eq!(payload_imports.page_groups[0].block_memory_payload_start, 0);
+        assert_eq!(payload_imports.page_groups[0].block_memory_payload_count, 1);
+        assert_eq!(payload_imports.page_groups[1].execution_mode, ArmExecutionMode::Thumb);
+        assert_eq!(payload_imports.page_groups[1].page_index, 0);
+        assert_eq!(payload_imports.page_groups[1].register_payload_start, 2);
+        assert_eq!(payload_imports.page_groups[1].register_payload_count, 1);
+        assert_eq!(payload_imports.page_groups[1].block_memory_payload_start, 1);
+        assert_eq!(payload_imports.page_groups[1].block_memory_payload_count, 1);
     }
 
     #[test]

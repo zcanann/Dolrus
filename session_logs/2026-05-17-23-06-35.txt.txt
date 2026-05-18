@@ -1,0 +1,21 @@
+Continued the GBA startup prepared-payload publication data-layout work.
+
+Changes:
+- Fixed the prepared payload import sort order so page-backed imports are ordered by page, execution mode, and page slot before unpaged imports.
+- Added coverage for mixed ARM and Thumb payloads interleaved within the same ROM page.
+
+Why:
+- The previous page-group importer assumed each page/mode group described a contiguous slice of register and block-memory payload imports.
+- Address-first sorting could break that invariant when ARM and Thumb payloads shared a page, causing a merged page group to span imports from the other execution mode.
+- Honest contiguous page/mode ranges are a prerequisite for any page-local prepare/commit work and eventual parallel startup import.
+
+Validation:
+- `cargo test -p emulation-gba-machine static_prepared_payload -- --nocapture`
+- `cargo fmt --check`
+- `cargo test -p emulation-gba-machine -- --nocapture`
+- `cargo test -p runtime-gba-session -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next useful work:
+- With page-group contiguity fixed, split page-backed staging into a page-local helper that can later become the parallel prepare unit, while keeping unpaged fallback handling separate.
