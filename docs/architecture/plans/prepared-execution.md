@@ -43,6 +43,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Page/mode payload-entry shards now finish through an ordered single-shard payload-import path, avoiding the generic absolute-page rebucketing pass when shard order already proves one page and one execution mode.
 - Machine payload import now materializes pages per payload batch just before staging, removing the separate batch-wide page materialization pass before import.
 - Linked-session static prepared payload publication now preserves payload-build shard outputs in bounded import batch groups instead of collapsing every shard result into one publication group.
+- Machine payload batch-group import now walks groups explicitly after one merged capacity reservation, and stale source helpers that returned flat payload batch vectors have been removed.
 
 ## Hot-Path Rules
 

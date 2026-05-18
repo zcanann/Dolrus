@@ -549,10 +549,6 @@ impl GbaMachineArm7tdmiPreparedPayloadImportBatchGroup {
         }
     }
 
-    pub fn into_payload_import_batches(self) -> Vec<GbaMachineArm7tdmiPreparedPayloadImports> {
-        self.payload_import_batches
-    }
-
     pub fn payload_import_batches(&self) -> &[GbaMachineArm7tdmiPreparedPayloadImports] {
         &self.payload_import_batches
     }

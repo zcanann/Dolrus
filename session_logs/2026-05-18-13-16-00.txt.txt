@@ -1,0 +1,23 @@
+Continued prepared-execution startup import work.
+
+Context:
+- Read `README.md`, `docs/architecture/dependency-rules.md`, and the two most recent session logs.
+- The active prepared-execution plan still prioritizes preserving shard identity through prepared payload publication/import.
+- The previous session preserved payload-build shard outputs in bounded linked-session import batch groups. The next remaining local issue was machine import immediately flattening those groups again.
+
+Changes:
+- Updated machine static prepared payload batch-group import to walk each batch group explicitly after one merged capacity reservation.
+- Removed the stale static prepared payload source helpers that returned flat payload batch vectors or batch vectors with shard counts.
+- Removed the now-unused `GbaMachineArm7tdmiPreparedPayloadImportBatchGroup::into_payload_import_batches` escape hatch.
+- Updated `docs/architecture/plans/prepared-execution.md` to mark machine group import and flat-vector helper cleanup completed.
+
+Verification:
+- `cargo fmt`
+- `cargo fmt --check`
+- `cargo test -p emulation-gba-machine static_prepared_payload -- --nocapture`
+- `cargo test -p emulation-session-orchestrator prepared_payload -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Result:
+- Workspace tests pass. Machine import now consumes prepared payload batch groups as groups, and the older flat-vector helper path is no longer available for new startup publication code to reuse.
