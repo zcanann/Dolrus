@@ -17,7 +17,7 @@ pub use emulation_gba_cartridge::{GbaCartridgeEepromCommandState, GbaCartridgeEe
 pub use gba_machine::{
     GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT, GbaMachine, GbaMachineArm7tdmiBulkMemoryPlanImport, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport,
     GbaMachineArm7tdmiPreparedMemoryEntryKind, GbaMachineArm7tdmiPreparedPayloadImports, GbaMachineArm7tdmiPreparedRegisterEntryImport,
-    GbaMachineArm7tdmiSharedRomBlockCache, GbaMachineArm7tdmiSharedRomDecodeCache,
+    GbaMachineArm7tdmiSharedRomBlockCache, GbaMachineArm7tdmiSharedRomDecodeCache, GbaMachineArm7tdmiStaticPreparedPayloadSource,
 };
 pub use gba_machine_arm7tdmi_performance_counters::{
     GBA_MACHINE_ARM7TDMI_BLOCK_FALLBACK_REASON_COUNT, GBA_MACHINE_ARM7TDMI_BULK_MEMORY_PLAN_GUARD_FAIL_REASON_COUNT,

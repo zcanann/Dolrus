@@ -9,6 +9,7 @@ use rayon::prelude::*;
 use std::sync::Arc;
 
 const PARALLEL_STATIC_IMPORT_MIN_MACHINE_COUNT: usize = 2;
+const PARALLEL_STATIC_PREPARED_PAYLOAD_BUILD_MIN_BATCH_COUNT: usize = 2;
 
 impl GbaLinkedSession {
     pub fn set_execution_diagnostics_enabled_for_all_machines(
@@ -117,12 +118,22 @@ impl GbaLinkedSession {
         if entry_import_batches.is_empty() {
             return Ok(());
         }
-        let payload_imports: Vec<_> = entry_import_batches
-            .iter()
-            .filter_map(|(register_entry_imports, block_memory_entry_imports)| {
-                source_machine.build_non_empty_static_arm7tdmi_prepared_payload_imports(register_entry_imports, block_memory_entry_imports)
-            })
-            .collect();
+        let payload_source = source_machine.static_arm7tdmi_prepared_payload_source();
+        let payload_imports: Vec<_> = if entry_import_batches.len() >= PARALLEL_STATIC_PREPARED_PAYLOAD_BUILD_MIN_BATCH_COUNT {
+            entry_import_batches
+                .par_iter()
+                .filter_map(|(register_entry_imports, block_memory_entry_imports)| {
+                    payload_source.build_non_empty_static_arm7tdmi_prepared_payload_imports(register_entry_imports, block_memory_entry_imports)
+                })
+                .collect()
+        } else {
+            entry_import_batches
+                .iter()
+                .filter_map(|(register_entry_imports, block_memory_entry_imports)| {
+                    payload_source.build_non_empty_static_arm7tdmi_prepared_payload_imports(register_entry_imports, block_memory_entry_imports)
+                })
+                .collect()
+        };
         if payload_imports.is_empty() {
             return Ok(());
         }

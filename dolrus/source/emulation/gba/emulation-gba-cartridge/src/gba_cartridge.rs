@@ -257,6 +257,10 @@ impl GbaCartridge {
         self.visible_rom_byte_count
     }
 
+    pub fn visible_rom_bytes(&self) -> &[u8] {
+        &self.rom_bytes[..self.visible_rom_byte_count]
+    }
+
     pub const fn loaded_save_byte_count(&self) -> Option<usize> {
         self.loaded_save_byte_count
     }

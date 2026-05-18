@@ -14,9 +14,11 @@ use emulation_arm_interpreter::{
     ArmDataProcessingImmediateEffect, ArmDataProcessingRegisterEffect, ArmMultiplyEffect, ArmProgramStatusTransferEffect, ArmShiftAmount,
     ArmShiftedRegisterOperandSpec, ThumbAddressOperationEffect, ThumbDataProcessingEffect, ThumbHighRegisterEffectOperation, ThumbRegisterOperationEffect,
 };
-use emulation_common_effect_graph_representations::{EffectGraphBulkMemoryPlan, EffectGraphBulkMemoryPlanKind, EffectGraphMemoryEffectLayout};
 #[cfg(test)]
-use emulation_common_effect_graph_representations::{EffectGraphMemoryEffectKind, EffectGraphPreparedExitContract};
+use emulation_common_effect_graph_representations::EffectGraphMemoryEffectKind;
+use emulation_common_effect_graph_representations::{
+    EffectGraphBulkMemoryPlan, EffectGraphBulkMemoryPlanKind, EffectGraphMemoryEffectLayout, EffectGraphPreparedExitContract,
+};
 use emulation_gba_cartridge::GBA_CARTRIDGE_ROM_WINDOW_BYTE_COUNT;
 use emulation_gba_memory::GbaMemoryMap;
 use std::{
@@ -61,6 +63,10 @@ const GBA_EWRAM_BYTE_COUNT: u32 = 0x0004_0000;
 const GBA_EWRAM_START_ADDRESS: u32 = 0x0200_0000;
 const GBA_IWRAM_BYTE_COUNT: u32 = 0x0000_8000;
 const GBA_IWRAM_START_ADDRESS: u32 = 0x0300_0000;
+const GBA_GAME_PAK_ROM0_START_ADDRESS: u32 = 0x0800_0000;
+const GBA_GAME_PAK_ROM1_START_ADDRESS: u32 = 0x0A00_0000;
+const GBA_GAME_PAK_ROM2_START_ADDRESS: u32 = 0x0C00_0000;
+const GBA_BUS_ADDRESS_MASK: u32 = 0x0FFF_FFFF;
 const GBA_ROM_LOCAL_BASE_ADDRESS: u32 = 0;
 const ARM_PROGRAM_STATUS_TRANSFER_WRITE_REGISTER_CLASS_MASK: u32 = 0x0FB0_FFF0;
 const ARM_PROGRAM_STATUS_TRANSFER_WRITE_REGISTER_CLASS_BITS: u32 = 0x0120_F000;
@@ -94,6 +100,12 @@ const THUMB_HIGH_REGISTER_OPERATION_MASK: u16 = 0x0300;
 const THUMB_HIGH_REGISTER_BRANCH_EXCHANGE_BITS: u16 = 0x0300;
 #[cfg(test)]
 const THUMB_HIGH_REGISTER_DESTINATION_HIGH_BIT: u16 = 1 << 7;
+
+#[derive(Clone, Copy, Debug)]
+pub struct GbaMachineArm7tdmiStaticPreparedPayloadSource<'a> {
+    visible_rom_bytes: Option<&'a [u8]>,
+    bulk_memory_plans: &'a GbaMachineArm7tdmiBulkMemoryPlanTable,
+}
 
 fn prepared_thumb_direct_memory_opcode_matches_layout(
     opcode_bits: u16,
@@ -2668,6 +2680,335 @@ fn reserve_vec_min_capacity<T>(
     }
 }
 
+impl<'a> GbaMachineArm7tdmiStaticPreparedPayloadSource<'a> {
+    fn new(
+        visible_rom_bytes: Option<&'a [u8]>,
+        bulk_memory_plans: &'a GbaMachineArm7tdmiBulkMemoryPlanTable,
+    ) -> Self {
+        Self {
+            visible_rom_bytes,
+            bulk_memory_plans,
+        }
+    }
+
+    pub fn build_static_arm7tdmi_prepared_payload_imports(
+        self,
+        register_entry_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
+        block_memory_entry_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
+    ) -> GbaMachineArm7tdmiPreparedPayloadImports {
+        self.collect_static_arm7tdmi_prepared_payload_imports(register_entry_imports, block_memory_entry_imports)
+            .finish()
+    }
+
+    pub fn build_non_empty_static_arm7tdmi_prepared_payload_imports(
+        self,
+        register_entry_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
+        block_memory_entry_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
+    ) -> Option<GbaMachineArm7tdmiPreparedPayloadImports> {
+        self.collect_static_arm7tdmi_prepared_payload_imports(register_entry_imports, block_memory_entry_imports)
+            .finish_if_non_empty()
+    }
+
+    fn collect_static_arm7tdmi_prepared_payload_imports(
+        self,
+        register_entry_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
+        block_memory_entry_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
+    ) -> GbaMachineArm7tdmiPreparedPayloadImportBuilder {
+        let mut payload_imports_builder =
+            GbaMachineArm7tdmiPreparedPayloadImportBuilder::with_capacity(register_entry_imports.len(), block_memory_entry_imports.len());
+        for entry_import in register_entry_imports.iter().copied() {
+            let register_effect_payload = self.static_prepared_register_effect_payload(entry_import);
+            if register_effect_payload.op_count() == 0 {
+                continue;
+            }
+            payload_imports_builder.push_register_payload_import(GbaMachineArm7tdmiPreparedRegisterPayloadImport::new(entry_import, register_effect_payload));
+        }
+
+        for entry_import in block_memory_entry_imports.iter().copied() {
+            if let Some(payload_import) = self.static_arm7tdmi_prepared_block_memory_payload_import(entry_import) {
+                payload_imports_builder.push_block_memory_payload_import(payload_import);
+            }
+        }
+
+        payload_imports_builder
+    }
+
+    fn static_prepared_register_effect_payload(
+        self,
+        entry_import: GbaMachineArm7tdmiPreparedRegisterEntryImport,
+    ) -> GbaMachineArm7tdmiPreparedRegisterEffectPayload {
+        match entry_import.execution_mode() {
+            ArmExecutionMode::Arm => self.static_prepared_arm_register_effect_payload_for_range(
+                entry_import.instruction_address(),
+                entry_import.op_count(),
+                entry_import.exit_contract(),
+            ),
+            ArmExecutionMode::Thumb => self.static_prepared_thumb_register_effect_payload_for_range(
+                entry_import.instruction_address(),
+                entry_import.op_count(),
+                entry_import.exit_contract(),
+            ),
+        }
+    }
+
+    fn static_prepared_arm_register_effect_payload_for_range(
+        self,
+        instruction_address: u32,
+        op_count: u16,
+        exit_contract: EffectGraphPreparedExitContract,
+    ) -> GbaMachineArm7tdmiPreparedRegisterEffectPayload {
+        if op_count == 0 || usize::from(op_count) > GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT {
+            return GbaMachineArm7tdmiPreparedRegisterEffectPayload::default();
+        }
+        let mut ops = [GbaMachineArm7tdmiPreparedRegisterEffectOp::None; GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT];
+        for op_offset in 0..usize::from(op_count) {
+            let current_instruction_address =
+                instruction_address.wrapping_add((op_offset as u32).saturating_mul(ArmExecutionMode::Arm.instruction_width_bytes()));
+            let Some(opcode_bits) = self.load_common_visible_rom_opcode_bits(current_instruction_address, Arm7tdmiMemoryAccessWidth::Word) else {
+                return GbaMachineArm7tdmiPreparedRegisterEffectPayload::default();
+            };
+            let Some(op) = prepared_arm_register_effect_op_from_opcode_bits(opcode_bits) else {
+                return GbaMachineArm7tdmiPreparedRegisterEffectPayload::default();
+            };
+            ops[op_offset] = op;
+        }
+        GbaMachineArm7tdmiPreparedRegisterEffectPayload::from_ops_with_exit_contract(&ops[..usize::from(op_count)], exit_contract)
+    }
+
+    fn static_prepared_thumb_register_effect_payload_for_range(
+        self,
+        instruction_address: u32,
+        op_count: u16,
+        exit_contract: EffectGraphPreparedExitContract,
+    ) -> GbaMachineArm7tdmiPreparedRegisterEffectPayload {
+        if op_count == 0 || usize::from(op_count) > GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT {
+            return GbaMachineArm7tdmiPreparedRegisterEffectPayload::default();
+        }
+        let mut ops = [GbaMachineArm7tdmiPreparedRegisterEffectOp::None; GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT];
+        for op_offset in 0..usize::from(op_count) {
+            let current_instruction_address =
+                instruction_address.wrapping_add((op_offset as u32).saturating_mul(ArmExecutionMode::Thumb.instruction_width_bytes()));
+            let Some(opcode_bits) = self.load_common_visible_rom_opcode_bits(current_instruction_address, Arm7tdmiMemoryAccessWidth::Halfword) else {
+                return GbaMachineArm7tdmiPreparedRegisterEffectPayload::default();
+            };
+            let Some(op) = prepared_thumb_register_effect_op_from_opcode_bits(opcode_bits as u16) else {
+                return GbaMachineArm7tdmiPreparedRegisterEffectPayload::default();
+            };
+            ops[op_offset] = op;
+        }
+        GbaMachineArm7tdmiPreparedRegisterEffectPayload::from_ops_with_exit_contract(&ops[..usize::from(op_count)], exit_contract)
+    }
+
+    fn static_prepared_direct_memory_effect_payload(
+        self,
+        entry_import: GbaMachineArm7tdmiPreparedBlockMemoryEntryImport,
+    ) -> GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload {
+        if entry_import.kind() != GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory
+            || entry_import.op_count() == 0
+            || usize::from(entry_import.op_count()) > GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT
+        {
+            return GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default();
+        }
+        let memory_effect_layout = entry_import.memory_effect_layout();
+        let memory_effect_layout_is_static_preparable = direct_memory_effect_layout_is_static_preparable(memory_effect_layout);
+        if memory_effect_layout.is_known() && !memory_effect_layout_is_static_preparable {
+            return GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default();
+        }
+        let mut memory_op_mask = 0u64;
+        let mut requires_opcode_direct_execution = false;
+        let varied_direct_memory_opcode_can_use_opcode_direct_execution = memory_effect_layout_is_static_preparable && entry_import.op_count() > 1;
+        let mut register_ops = [GbaMachineArm7tdmiPreparedRegisterEffectOp::None; GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT];
+        let mut register_op_count = 0usize;
+        for op_offset in 0..usize::from(entry_import.op_count()) {
+            let current_instruction_address = entry_import
+                .instruction_address()
+                .wrapping_add((op_offset as u32).saturating_mul(entry_import.execution_mode().instruction_width_bytes()));
+            let opcode_is_static_direct_memory = match entry_import.execution_mode() {
+                ArmExecutionMode::Arm => {
+                    let Some(opcode_bits) = self.load_common_visible_rom_opcode_bits(current_instruction_address, Arm7tdmiMemoryAccessWidth::Word) else {
+                        return GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default();
+                    };
+                    if memory_effect_layout_is_static_preparable {
+                        if prepared_arm_direct_memory_opcode_matches_layout(opcode_bits, memory_effect_layout) {
+                            true
+                        } else if prepared_arm_direct_memory_opcode_requires_opcode_direct_execution(opcode_bits)
+                            || (varied_direct_memory_opcode_can_use_opcode_direct_execution
+                                && prepared_arm_direct_memory_opcode_is_static_preparable(opcode_bits))
+                        {
+                            requires_opcode_direct_execution = true;
+                            true
+                        } else {
+                            false
+                        }
+                    } else {
+                        let is_static_preparable = prepared_arm_direct_memory_opcode_is_static_preparable(opcode_bits);
+                        requires_opcode_direct_execution |= is_static_preparable;
+                        is_static_preparable
+                    }
+                }
+                ArmExecutionMode::Thumb => {
+                    let Some(opcode_bits) = self.load_common_visible_rom_opcode_bits(current_instruction_address, Arm7tdmiMemoryAccessWidth::Halfword) else {
+                        return GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default();
+                    };
+                    let opcode_bits = opcode_bits as u16;
+                    if memory_effect_layout_is_static_preparable {
+                        if prepared_thumb_direct_memory_opcode_matches_layout(opcode_bits, memory_effect_layout) {
+                            true
+                        } else if prepared_thumb_direct_memory_opcode_requires_opcode_direct_execution(opcode_bits)
+                            || (varied_direct_memory_opcode_can_use_opcode_direct_execution
+                                && prepared_thumb_direct_memory_opcode_is_static_preparable(opcode_bits))
+                        {
+                            requires_opcode_direct_execution = true;
+                            true
+                        } else {
+                            false
+                        }
+                    } else {
+                        let is_static_preparable = prepared_thumb_direct_memory_opcode_is_static_preparable(opcode_bits);
+                        requires_opcode_direct_execution |= is_static_preparable;
+                        is_static_preparable
+                    }
+                }
+            };
+            if opcode_is_static_direct_memory {
+                let Ok(op_offset) = u16::try_from(op_offset) else {
+                    return GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default();
+                };
+                if op_offset >= u64::BITS as u16 {
+                    return GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default();
+                }
+                memory_op_mask |= 1u64 << op_offset;
+            } else {
+                let register_op = match entry_import.execution_mode() {
+                    ArmExecutionMode::Arm => {
+                        let Some(opcode_bits) = self.load_common_visible_rom_opcode_bits(current_instruction_address, Arm7tdmiMemoryAccessWidth::Word) else {
+                            return GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default();
+                        };
+                        prepared_arm_register_effect_op_from_opcode_bits(opcode_bits)
+                    }
+                    ArmExecutionMode::Thumb => {
+                        let Some(opcode_bits) = self.load_common_visible_rom_opcode_bits(current_instruction_address, Arm7tdmiMemoryAccessWidth::Halfword)
+                        else {
+                            return GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default();
+                        };
+                        prepared_thumb_register_effect_op_from_opcode_bits(opcode_bits as u16)
+                    }
+                };
+                if let Some(op) = register_op {
+                    if register_op_count >= GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT {
+                        return GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default();
+                    }
+                    register_ops[register_op_count] = op;
+                    register_op_count = register_op_count.saturating_add(1);
+                } else {
+                    return GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default();
+                }
+            }
+        }
+        if memory_op_mask == 0 {
+            return GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default();
+        }
+        let register_ops = GbaMachineArm7tdmiPreparedRegisterEffectPayload::from_ops(&register_ops[..register_op_count]);
+        GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::new_with_opcode_direct_requirement(
+            entry_import.op_count(),
+            memory_op_mask,
+            register_ops,
+            requires_opcode_direct_execution,
+        )
+    }
+
+    fn static_arm7tdmi_prepared_block_memory_payload_import(
+        self,
+        entry_import: GbaMachineArm7tdmiPreparedBlockMemoryEntryImport,
+    ) -> Option<GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport> {
+        let direct_memory_payload = self.static_prepared_direct_memory_effect_payload(entry_import);
+        let memory_effect_layout = self.prepared_block_memory_import_layout(entry_import);
+        let entry_import = if memory_effect_layout == entry_import.memory_effect_layout() {
+            entry_import
+        } else {
+            GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout_and_exit_contract(
+                entry_import.instruction_address(),
+                entry_import.execution_mode(),
+                entry_import.kind(),
+                entry_import.op_count(),
+                memory_effect_layout,
+                entry_import.exit_contract(),
+            )
+        };
+        if !entry_import.has_valid_exit_contract() {
+            return None;
+        }
+        let direct_memory_layout_only_entry = GbaMachine::prepared_direct_memory_layout_entry_can_execute(memory_effect_layout, entry_import.op_count());
+        if entry_import.kind() == GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory
+            && direct_memory_payload.op_count() == 0
+            && !direct_memory_layout_only_entry
+        {
+            return None;
+        }
+        if entry_import.kind() == GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory
+            && !GbaMachine::prepared_dense_memory_layout_entry_can_execute_as_table_init(memory_effect_layout, entry_import.op_count())
+            && self
+                .static_arm7tdmi_bulk_memory_plan_for_execution_address(entry_import.instruction_address(), entry_import.execution_mode())
+                .is_noop()
+        {
+            return None;
+        }
+        Some(GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport::new(entry_import, direct_memory_payload))
+    }
+
+    fn prepared_block_memory_import_layout(
+        self,
+        entry_import: GbaMachineArm7tdmiPreparedBlockMemoryEntryImport,
+    ) -> EffectGraphMemoryEffectLayout {
+        let memory_effect_layout = entry_import.memory_effect_layout();
+        if memory_effect_layout.is_known() || entry_import.kind() != GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory {
+            return memory_effect_layout;
+        }
+
+        let bulk_plan = self.static_arm7tdmi_bulk_memory_plan_for_execution_address(entry_import.instruction_address(), entry_import.execution_mode());
+        GbaMachine::dense_memory_layout_from_bulk_memory_plan(bulk_plan).unwrap_or(memory_effect_layout)
+    }
+
+    fn static_arm7tdmi_bulk_memory_plan_for_execution_address(
+        self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) -> EffectGraphBulkMemoryPlan {
+        self.bulk_memory_plans
+            .static_plan(instruction_address, execution_mode)
+    }
+
+    fn load_common_visible_rom_opcode_bits(
+        self,
+        instruction_address: u32,
+        access_width: Arm7tdmiMemoryAccessWidth,
+    ) -> Option<u32> {
+        let local_address = usize::try_from(Self::common_visible_rom_local_address(instruction_address)?).ok()?;
+        let visible_rom_bytes = self.visible_rom_bytes?;
+        match access_width {
+            Arm7tdmiMemoryAccessWidth::Word => {
+                let bytes = visible_rom_bytes.get(local_address..local_address.checked_add(4)?)?;
+                Some(u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
+            }
+            Arm7tdmiMemoryAccessWidth::Halfword => {
+                let bytes = visible_rom_bytes.get(local_address..local_address.checked_add(2)?)?;
+                Some(u32::from(u16::from_le_bytes([bytes[0], bytes[1]])))
+            }
+            Arm7tdmiMemoryAccessWidth::Byte => visible_rom_bytes.get(local_address).copied().map(u32::from),
+        }
+    }
+
+    fn common_visible_rom_local_address(instruction_address: u32) -> Option<u32> {
+        let instruction_address = instruction_address & GBA_BUS_ADDRESS_MASK;
+        match instruction_address >> 24 {
+            0x08 | 0x09 => Some(instruction_address.wrapping_sub(GBA_GAME_PAK_ROM0_START_ADDRESS)),
+            0x0A | 0x0B => Some(instruction_address.wrapping_sub(GBA_GAME_PAK_ROM1_START_ADDRESS)),
+            0x0C => Some(instruction_address.wrapping_sub(GBA_GAME_PAK_ROM2_START_ADDRESS)),
+            _ => None,
+        }
+    }
+}
+
 impl GbaMachine {
     pub fn set_shared_arm7tdmi_rom_block_cache(
         &mut self,
@@ -3082,8 +3423,8 @@ impl GbaMachine {
         register_entry_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
         block_memory_entry_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
     ) -> GbaMachineArm7tdmiPreparedPayloadImports {
-        self.collect_static_arm7tdmi_prepared_payload_imports(register_entry_imports, block_memory_entry_imports)
-            .finish()
+        self.static_arm7tdmi_prepared_payload_source()
+            .build_static_arm7tdmi_prepared_payload_imports(register_entry_imports, block_memory_entry_imports)
     }
 
     pub fn build_non_empty_static_arm7tdmi_prepared_payload_imports(
@@ -3091,32 +3432,15 @@ impl GbaMachine {
         register_entry_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
         block_memory_entry_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
     ) -> Option<GbaMachineArm7tdmiPreparedPayloadImports> {
-        self.collect_static_arm7tdmi_prepared_payload_imports(register_entry_imports, block_memory_entry_imports)
-            .finish_if_non_empty()
+        self.static_arm7tdmi_prepared_payload_source()
+            .build_non_empty_static_arm7tdmi_prepared_payload_imports(register_entry_imports, block_memory_entry_imports)
     }
 
-    fn collect_static_arm7tdmi_prepared_payload_imports(
-        &self,
-        register_entry_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
-        block_memory_entry_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
-    ) -> GbaMachineArm7tdmiPreparedPayloadImportBuilder {
-        let mut payload_imports_builder =
-            GbaMachineArm7tdmiPreparedPayloadImportBuilder::with_capacity(register_entry_imports.len(), block_memory_entry_imports.len());
-        for entry_import in register_entry_imports.iter().copied() {
-            let register_effect_payload = self.static_prepared_register_effect_payload(entry_import);
-            if register_effect_payload.op_count() == 0 {
-                continue;
-            }
-            payload_imports_builder.push_register_payload_import(GbaMachineArm7tdmiPreparedRegisterPayloadImport::new(entry_import, register_effect_payload));
-        }
-
-        for entry_import in block_memory_entry_imports.iter().copied() {
-            if let Some(payload_import) = self.static_arm7tdmi_prepared_block_memory_payload_import(entry_import) {
-                payload_imports_builder.push_block_memory_payload_import(payload_import);
-            }
-        }
-
-        payload_imports_builder
+    pub fn static_arm7tdmi_prepared_payload_source(&self) -> GbaMachineArm7tdmiStaticPreparedPayloadSource<'_> {
+        GbaMachineArm7tdmiStaticPreparedPayloadSource::new(
+            self.memory_map.cartridge_visible_rom_bytes().ok().flatten(),
+            &self.arm7tdmi_block_store.bulk_memory_plans,
+        )
     }
 
     pub fn import_static_arm7tdmi_prepared_payloads(
@@ -3153,24 +3477,6 @@ impl GbaMachine {
             .filter(|payload_imports| !payload_imports.is_empty())
         {
             self.import_static_arm7tdmi_prepared_payloads_after_capacity_reserve(payload_imports);
-        }
-    }
-
-    fn static_prepared_register_effect_payload(
-        &self,
-        entry_import: GbaMachineArm7tdmiPreparedRegisterEntryImport,
-    ) -> GbaMachineArm7tdmiPreparedRegisterEffectPayload {
-        match entry_import.execution_mode() {
-            ArmExecutionMode::Arm => self.static_prepared_arm_register_effect_payload_for_range(
-                entry_import.instruction_address(),
-                entry_import.op_count(),
-                entry_import.exit_contract(),
-            ),
-            ArmExecutionMode::Thumb => self.static_prepared_thumb_register_effect_payload_for_range(
-                entry_import.instruction_address(),
-                entry_import.op_count(),
-                entry_import.exit_contract(),
-            ),
         }
     }
 
@@ -3213,189 +3519,6 @@ impl GbaMachine {
                 static_prepared_thumb_register_terminal_branch_exit_contract(terminal_instruction_address, opcode_bits)
             }
         }
-    }
-
-    fn static_prepared_arm_register_effect_payload_for_range(
-        &self,
-        instruction_address: u32,
-        op_count: u16,
-        exit_contract: emulation_common_effect_graph_representations::EffectGraphPreparedExitContract,
-    ) -> GbaMachineArm7tdmiPreparedRegisterEffectPayload {
-        if op_count == 0 || usize::from(op_count) > GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT {
-            return GbaMachineArm7tdmiPreparedRegisterEffectPayload::default();
-        }
-        let mut ops = [GbaMachineArm7tdmiPreparedRegisterEffectOp::None; GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT];
-        for op_offset in 0..usize::from(op_count) {
-            let current_instruction_address =
-                instruction_address.wrapping_add((op_offset as u32).saturating_mul(ArmExecutionMode::Arm.instruction_width_bytes()));
-            let Ok(opcode_bits) = self
-                .memory_map
-                .load_common_visible_rom_opcode_bits(current_instruction_address, Arm7tdmiMemoryAccessWidth::Word)
-            else {
-                return GbaMachineArm7tdmiPreparedRegisterEffectPayload::default();
-            };
-            let Some(op) = prepared_arm_register_effect_op_from_opcode_bits(opcode_bits) else {
-                return GbaMachineArm7tdmiPreparedRegisterEffectPayload::default();
-            };
-            ops[op_offset] = op;
-        }
-        GbaMachineArm7tdmiPreparedRegisterEffectPayload::from_ops_with_exit_contract(&ops[..usize::from(op_count)], exit_contract)
-    }
-
-    fn static_prepared_thumb_register_effect_payload_for_range(
-        &self,
-        instruction_address: u32,
-        op_count: u16,
-        exit_contract: emulation_common_effect_graph_representations::EffectGraphPreparedExitContract,
-    ) -> GbaMachineArm7tdmiPreparedRegisterEffectPayload {
-        if op_count == 0 || usize::from(op_count) > GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT {
-            return GbaMachineArm7tdmiPreparedRegisterEffectPayload::default();
-        }
-        let mut ops = [GbaMachineArm7tdmiPreparedRegisterEffectOp::None; GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT];
-        for op_offset in 0..usize::from(op_count) {
-            let current_instruction_address =
-                instruction_address.wrapping_add((op_offset as u32).saturating_mul(ArmExecutionMode::Thumb.instruction_width_bytes()));
-            let Ok(opcode_bits) = self
-                .memory_map
-                .load_common_visible_rom_opcode_bits(current_instruction_address, Arm7tdmiMemoryAccessWidth::Halfword)
-            else {
-                return GbaMachineArm7tdmiPreparedRegisterEffectPayload::default();
-            };
-            let Some(op) = prepared_thumb_register_effect_op_from_opcode_bits(opcode_bits as u16) else {
-                return GbaMachineArm7tdmiPreparedRegisterEffectPayload::default();
-            };
-            ops[op_offset] = op;
-        }
-        GbaMachineArm7tdmiPreparedRegisterEffectPayload::from_ops_with_exit_contract(&ops[..usize::from(op_count)], exit_contract)
-    }
-
-    fn static_prepared_direct_memory_effect_payload(
-        &self,
-        entry_import: GbaMachineArm7tdmiPreparedBlockMemoryEntryImport,
-    ) -> GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload {
-        if entry_import.kind() != GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory
-            || entry_import.op_count() == 0
-            || usize::from(entry_import.op_count()) > GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT
-        {
-            return GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default();
-        }
-        let memory_effect_layout = entry_import.memory_effect_layout();
-        let memory_effect_layout_is_static_preparable = direct_memory_effect_layout_is_static_preparable(memory_effect_layout);
-        if memory_effect_layout.is_known() && !memory_effect_layout_is_static_preparable {
-            return GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default();
-        }
-        let mut memory_op_mask = 0u64;
-        let mut requires_opcode_direct_execution = false;
-        let varied_direct_memory_opcode_can_use_opcode_direct_execution = memory_effect_layout_is_static_preparable && entry_import.op_count() > 1;
-        let mut register_ops = [GbaMachineArm7tdmiPreparedRegisterEffectOp::None; GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT];
-        let mut register_op_count = 0usize;
-        for op_offset in 0..usize::from(entry_import.op_count()) {
-            let current_instruction_address = entry_import
-                .instruction_address()
-                .wrapping_add((op_offset as u32).saturating_mul(entry_import.execution_mode().instruction_width_bytes()));
-            let opcode_is_static_direct_memory = match entry_import.execution_mode() {
-                ArmExecutionMode::Arm => {
-                    let Ok(opcode_bits) = self
-                        .memory_map
-                        .load_common_visible_rom_opcode_bits(current_instruction_address, Arm7tdmiMemoryAccessWidth::Word)
-                    else {
-                        return GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default();
-                    };
-                    if memory_effect_layout_is_static_preparable {
-                        if prepared_arm_direct_memory_opcode_matches_layout(opcode_bits, memory_effect_layout) {
-                            true
-                        } else if prepared_arm_direct_memory_opcode_requires_opcode_direct_execution(opcode_bits)
-                            || (varied_direct_memory_opcode_can_use_opcode_direct_execution
-                                && prepared_arm_direct_memory_opcode_is_static_preparable(opcode_bits))
-                        {
-                            requires_opcode_direct_execution = true;
-                            true
-                        } else {
-                            false
-                        }
-                    } else {
-                        let is_static_preparable = prepared_arm_direct_memory_opcode_is_static_preparable(opcode_bits);
-                        requires_opcode_direct_execution |= is_static_preparable;
-                        is_static_preparable
-                    }
-                }
-                ArmExecutionMode::Thumb => {
-                    let Ok(opcode_bits) = self
-                        .memory_map
-                        .load_common_visible_rom_opcode_bits(current_instruction_address, Arm7tdmiMemoryAccessWidth::Halfword)
-                    else {
-                        return GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default();
-                    };
-                    let opcode_bits = opcode_bits as u16;
-                    if memory_effect_layout_is_static_preparable {
-                        if prepared_thumb_direct_memory_opcode_matches_layout(opcode_bits, memory_effect_layout) {
-                            true
-                        } else if prepared_thumb_direct_memory_opcode_requires_opcode_direct_execution(opcode_bits)
-                            || (varied_direct_memory_opcode_can_use_opcode_direct_execution
-                                && prepared_thumb_direct_memory_opcode_is_static_preparable(opcode_bits))
-                        {
-                            requires_opcode_direct_execution = true;
-                            true
-                        } else {
-                            false
-                        }
-                    } else {
-                        let is_static_preparable = prepared_thumb_direct_memory_opcode_is_static_preparable(opcode_bits);
-                        requires_opcode_direct_execution |= is_static_preparable;
-                        is_static_preparable
-                    }
-                }
-            };
-            if opcode_is_static_direct_memory {
-                let Ok(op_offset) = u16::try_from(op_offset) else {
-                    return GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default();
-                };
-                if op_offset >= u64::BITS as u16 {
-                    return GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default();
-                }
-                memory_op_mask |= 1u64 << op_offset;
-            } else {
-                let register_op = match entry_import.execution_mode() {
-                    ArmExecutionMode::Arm => {
-                        let Ok(opcode_bits) = self
-                            .memory_map
-                            .load_common_visible_rom_opcode_bits(current_instruction_address, Arm7tdmiMemoryAccessWidth::Word)
-                        else {
-                            return GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default();
-                        };
-                        prepared_arm_register_effect_op_from_opcode_bits(opcode_bits)
-                    }
-                    ArmExecutionMode::Thumb => {
-                        let Ok(opcode_bits) = self
-                            .memory_map
-                            .load_common_visible_rom_opcode_bits(current_instruction_address, Arm7tdmiMemoryAccessWidth::Halfword)
-                        else {
-                            return GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default();
-                        };
-                        prepared_thumb_register_effect_op_from_opcode_bits(opcode_bits as u16)
-                    }
-                };
-                if let Some(op) = register_op {
-                    if register_op_count >= GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT {
-                        return GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default();
-                    }
-                    register_ops[register_op_count] = op;
-                    register_op_count = register_op_count.saturating_add(1);
-                } else {
-                    return GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default();
-                }
-            }
-        }
-        if memory_op_mask == 0 {
-            return GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default();
-        }
-        let register_ops = GbaMachineArm7tdmiPreparedRegisterEffectPayload::from_ops(&register_ops[..register_op_count]);
-        GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::new_with_opcode_direct_requirement(
-            entry_import.op_count(),
-            memory_op_mask,
-            register_ops,
-            requires_opcode_direct_execution,
-        )
     }
 
     fn prepared_direct_memory_layout_entry_can_execute(
@@ -3459,58 +3582,6 @@ impl GbaMachine {
     ) {
         let payload_imports = self.build_static_arm7tdmi_prepared_payload_imports(&[], entry_imports);
         self.import_static_arm7tdmi_prepared_payloads(&payload_imports);
-    }
-
-    fn static_arm7tdmi_prepared_block_memory_payload_import(
-        &self,
-        entry_import: GbaMachineArm7tdmiPreparedBlockMemoryEntryImport,
-    ) -> Option<GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport> {
-        let direct_memory_payload = self.static_prepared_direct_memory_effect_payload(entry_import);
-        let memory_effect_layout = self.prepared_block_memory_import_layout(entry_import);
-        let entry_import = if memory_effect_layout == entry_import.memory_effect_layout() {
-            entry_import
-        } else {
-            GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout_and_exit_contract(
-                entry_import.instruction_address(),
-                entry_import.execution_mode(),
-                entry_import.kind(),
-                entry_import.op_count(),
-                memory_effect_layout,
-                entry_import.exit_contract(),
-            )
-        };
-        if !entry_import.has_valid_exit_contract() {
-            return None;
-        }
-        let direct_memory_layout_only_entry = Self::prepared_direct_memory_layout_entry_can_execute(memory_effect_layout, entry_import.op_count());
-        if entry_import.kind() == GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory
-            && direct_memory_payload.op_count() == 0
-            && !direct_memory_layout_only_entry
-        {
-            return None;
-        }
-        if entry_import.kind() == GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory
-            && !Self::prepared_dense_memory_layout_entry_can_execute_as_table_init(memory_effect_layout, entry_import.op_count())
-            && self
-                .static_arm7tdmi_bulk_memory_plan_for_execution_address(entry_import.instruction_address(), entry_import.execution_mode())
-                .is_noop()
-        {
-            return None;
-        }
-        Some(GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport::new(entry_import, direct_memory_payload))
-    }
-
-    fn prepared_block_memory_import_layout(
-        &self,
-        entry_import: GbaMachineArm7tdmiPreparedBlockMemoryEntryImport,
-    ) -> EffectGraphMemoryEffectLayout {
-        let memory_effect_layout = entry_import.memory_effect_layout();
-        if memory_effect_layout.is_known() || entry_import.kind() != GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory {
-            return memory_effect_layout;
-        }
-
-        let bulk_plan = self.static_arm7tdmi_bulk_memory_plan_for_execution_address(entry_import.instruction_address(), entry_import.execution_mode());
-        Self::dense_memory_layout_from_bulk_memory_plan(bulk_plan).unwrap_or(memory_effect_layout)
     }
 
     fn dense_memory_layout_from_bulk_memory_plan(bulk_plan: EffectGraphBulkMemoryPlan) -> Option<EffectGraphMemoryEffectLayout> {

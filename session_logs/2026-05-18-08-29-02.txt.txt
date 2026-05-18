@@ -1,0 +1,30 @@
+Session: 2026-05-18 08:29:02
+
+Goal
+- Continue pushing GBA prepared execution startup toward shared immutable analysis and parallel machine-owned import publication.
+- Address the profiling evidence that game boot spends heavy CPU in static ARM7TDMI prepared payload construction/import and that whole-machine borrowing was blocking parallelization.
+
+Changes
+- Added `GbaMachineArm7tdmiStaticPreparedPayloadSource`, a narrow copyable prepared-payload materialization source that borrows visible ROM bytes plus static bulk-memory plans instead of borrowing `GbaMachine`.
+- Moved static prepared register/direct/dense payload construction onto that source and deleted the stale machine-bound duplicate materializers.
+- Exposed borrowed visible ROM bytes from `GbaCartridge` and `GbaMemoryMap` so source materialization can read immutable ROM without touching the mapped bus or PPU-containing machine.
+- Updated linked-session static prepared payload publication to build non-empty payload batches with Rayon across entry batches, then import the resulting prepared payload batches into each machine.
+- Re-exported the source type from `emulation-gba-machine` for orchestration use.
+
+Architecture Notes
+- This removes the previous `GbaMachine: !Sync` blocker from payload materialization; the parallel build path now depends on immutable ROM bytes and bulk-memory plan tables.
+- Foreground machine state remains the owner of imported prepared execution images. The shared build stage now produces immutable `GbaMachineArm7tdmiPreparedPayloadImports` values before per-machine publication.
+- This is aligned with the prepared-execution plan: shared/off-thread analysis feeds coarse prepared import batches, and per-machine import is only publication into machine-owned tables.
+
+Verification
+- `cargo test -p emulation-gba-machine static_prepared_payload -- --nocapture`
+- `cargo test -p emulation-session-orchestrator publish_static_arm7tdmi_prepared_payload -- --nocapture`
+- `cargo test -p runtime-gba-session startup_analysis -- --nocapture`
+- `cargo test -p emulation-gba-cartridge visible_rom -- --nocapture`
+- `cargo test -p emulation-gba-memory cartridge_visible_rom -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next
+- Push the same source/view separation further upstream: build larger immutable prepared publication batches from analysis so boot has fewer flattening and per-batch allocation edges.
+- Consider instrumentation around batch counts and payload-build wall time to confirm the new parallel branch is exercised on real profiled ROMs.
