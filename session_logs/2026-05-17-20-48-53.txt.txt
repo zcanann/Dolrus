@@ -1,0 +1,12 @@
+Prepared execution checkpoint:
+- Added explicit constructors and push helpers for `RuntimeGbaEffectGraphPreparedImportOutput`.
+- Replaced open-coded output literals in the Thumb special prepared-import collectors with the output constructors.
+- Gave per-report prepared import collection an initial capacity based on the block slice it is consuming, instead of starting from empty vectors.
+- This keeps the output type closer to a real prepared-import batch representation and reduces casual raw-Vec construction at call sites.
+
+Validation:
+- `cargo test -p runtime-gba-session startup_analysis -- --nocapture`
+- `cargo test --workspace`
+
+Next useful work:
+- The remaining suffix collectors still take `&mut Vec<_>` directly. A good next cleanup is to route those through the prepared-import output API or a small register-import sink so suffix collection does not depend on the concrete storage type.

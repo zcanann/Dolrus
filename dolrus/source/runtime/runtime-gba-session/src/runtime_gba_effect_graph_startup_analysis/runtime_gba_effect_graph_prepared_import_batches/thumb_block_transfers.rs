@@ -24,24 +24,24 @@ pub(super) fn collect_static_thumb_block_transfer_entry_imports(
     if gba_effect_graph_independent_range_partitioning().should_run_parallel(ranges.len()) {
         return ranges
             .par_iter()
-            .map(|range| RuntimeGbaEffectGraphPreparedImportOutput {
-                static_prepared_register_entry_imports: Vec::new(),
-                static_prepared_block_memory_entry_imports: collect_static_thumb_block_transfer_entry_imports_from_range(
+            .map(|range| {
+                RuntimeGbaEffectGraphPreparedImportOutput::from_block_memory_entry_imports(collect_static_thumb_block_transfer_entry_imports_from_range(
                     rom_region.base_address(),
                     rom_bytes,
                     *range,
-                ),
+                ))
             })
             .collect();
     }
 
-    vec![RuntimeGbaEffectGraphPreparedImportOutput {
-        static_prepared_register_entry_imports: Vec::new(),
-        static_prepared_block_memory_entry_imports: ranges
-            .iter()
-            .flat_map(|range| collect_static_thumb_block_transfer_entry_imports_from_range(rom_region.base_address(), rom_bytes, *range))
-            .collect(),
-    }]
+    vec![
+        RuntimeGbaEffectGraphPreparedImportOutput::from_block_memory_entry_imports(
+            ranges
+                .iter()
+                .flat_map(|range| collect_static_thumb_block_transfer_entry_imports_from_range(rom_region.base_address(), rom_bytes, *range))
+                .collect(),
+        ),
+    ]
 }
 
 fn collect_static_thumb_block_transfer_entry_imports_from_range(
@@ -72,14 +72,10 @@ pub(super) fn collect_static_thumb_seeded_block_transfer_entry_imports(
     if partitioning.should_run_parallel(seed_addresses.len()) {
         return seed_addresses
             .par_chunks(partitioning.target_items_per_partition())
-            .map(|seed_addresses| RuntimeGbaEffectGraphPreparedImportOutput {
-                static_prepared_register_entry_imports: Vec::new(),
-                static_prepared_block_memory_entry_imports: collect_static_thumb_seeded_block_transfer_entry_imports_from_seed_addresses(
-                    rom_region,
-                    rom_bytes,
-                    aligned_byte_count,
-                    seed_addresses,
-                ),
+            .map(|seed_addresses| {
+                RuntimeGbaEffectGraphPreparedImportOutput::from_block_memory_entry_imports(
+                    collect_static_thumb_seeded_block_transfer_entry_imports_from_seed_addresses(rom_region, rom_bytes, aligned_byte_count, seed_addresses),
+                )
             })
             .filter(|output| !output.static_prepared_block_memory_entry_imports.is_empty())
             .collect();
@@ -87,10 +83,7 @@ pub(super) fn collect_static_thumb_seeded_block_transfer_entry_imports(
 
     let static_prepared_block_memory_entry_imports =
         collect_static_thumb_seeded_block_transfer_entry_imports_from_seed_addresses(rom_region, rom_bytes, aligned_byte_count, seed_addresses);
-    vec![RuntimeGbaEffectGraphPreparedImportOutput {
-        static_prepared_register_entry_imports: Vec::new(),
-        static_prepared_block_memory_entry_imports,
-    }]
+    vec![RuntimeGbaEffectGraphPreparedImportOutput::from_block_memory_entry_imports(static_prepared_block_memory_entry_imports)]
 }
 
 fn collect_static_thumb_seeded_block_transfer_entry_imports_from_seed_addresses(

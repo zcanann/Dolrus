@@ -108,6 +108,45 @@ pub(super) struct RuntimeGbaEffectGraphPreparedImportOutput {
 }
 
 impl RuntimeGbaEffectGraphPreparedImportOutput {
+    pub(super) fn with_capacity(
+        register_entry_import_capacity: usize,
+        block_memory_entry_import_capacity: usize,
+    ) -> Self {
+        Self {
+            static_prepared_register_entry_imports: Vec::with_capacity(register_entry_import_capacity),
+            static_prepared_block_memory_entry_imports: Vec::with_capacity(block_memory_entry_import_capacity),
+        }
+    }
+
+    pub(super) fn from_import_vectors(
+        static_prepared_register_entry_imports: Vec<GbaMachineArm7tdmiPreparedRegisterEntryImport>,
+        static_prepared_block_memory_entry_imports: Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport>,
+    ) -> Self {
+        Self {
+            static_prepared_register_entry_imports,
+            static_prepared_block_memory_entry_imports,
+        }
+    }
+
+    pub(super) fn from_block_memory_entry_imports(static_prepared_block_memory_entry_imports: Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport>) -> Self {
+        Self::from_import_vectors(Vec::new(), static_prepared_block_memory_entry_imports)
+    }
+
+    pub(super) fn push_register_entry_import(
+        &mut self,
+        entry_import: GbaMachineArm7tdmiPreparedRegisterEntryImport,
+    ) {
+        self.static_prepared_register_entry_imports.push(entry_import);
+    }
+
+    pub(super) fn push_block_memory_entry_import(
+        &mut self,
+        entry_import: GbaMachineArm7tdmiPreparedBlockMemoryEntryImport,
+    ) {
+        self.static_prepared_block_memory_entry_imports
+            .push(entry_import);
+    }
+
     fn is_empty(&self) -> bool {
         self.static_prepared_register_entry_imports.is_empty() && self.static_prepared_block_memory_entry_imports.is_empty()
     }
@@ -152,13 +191,12 @@ impl RuntimeGbaEffectGraphPreparedImportScratch {
         merge_static_prepared_register_entry_imports_in_scratch(&mut self.static_prepared_register_entry_imports);
         merge_static_prepared_block_memory_entry_imports_in_scratch(&mut self.static_prepared_block_memory_entry_imports);
 
-        RuntimeGbaEffectGraphPreparedImportOutput {
-            static_prepared_register_entry_imports: self.static_prepared_register_entry_imports.as_slice().to_vec(),
-            static_prepared_block_memory_entry_imports: self
-                .static_prepared_block_memory_entry_imports
+        RuntimeGbaEffectGraphPreparedImportOutput::from_import_vectors(
+            self.static_prepared_register_entry_imports.as_slice().to_vec(),
+            self.static_prepared_block_memory_entry_imports
                 .as_slice()
                 .to_vec(),
-        }
+        )
     }
 }
 
@@ -257,18 +295,14 @@ fn collect_static_prepared_entry_imports_from_blocks(
     blocks: &[EffectGraphBlock],
     execution_mode: emulation_arm_core::ArmExecutionMode,
 ) -> RuntimeGbaEffectGraphPreparedImportOutput {
-    let mut imports = RuntimeGbaEffectGraphPreparedImportOutput::default();
+    let mut imports = RuntimeGbaEffectGraphPreparedImportOutput::with_capacity(blocks.len(), blocks.len());
     for block in blocks {
         if block.has_memory_effect() {
             if let Some(entry_import) = static_prepared_block_memory_entry_import_from_block(rom_region, block, execution_mode) {
-                imports
-                    .static_prepared_block_memory_entry_imports
-                    .push(entry_import);
+                imports.push_block_memory_entry_import(entry_import);
             }
             if let Some(entry_import) = static_prepared_register_prefix_entry_import_from_memory_block(rom_region, block, execution_mode) {
-                imports
-                    .static_prepared_register_entry_imports
-                    .push(entry_import);
+                imports.push_register_entry_import(entry_import);
             }
             collect_static_prepared_register_suffix_entry_imports_from_memory_block_into_vec(
                 rom_region,
@@ -277,9 +311,7 @@ fn collect_static_prepared_entry_imports_from_blocks(
                 &mut imports.static_prepared_register_entry_imports,
             );
         } else if let Some(entry_import) = static_prepared_register_entry_import_from_block(rom_region, block, execution_mode) {
-            imports
-                .static_prepared_register_entry_imports
-                .push(entry_import);
+            imports.push_register_entry_import(entry_import);
             collect_static_prepared_register_suffix_entry_imports_from_non_optimizable_register_block_into_vec(
                 rom_region,
                 block,
