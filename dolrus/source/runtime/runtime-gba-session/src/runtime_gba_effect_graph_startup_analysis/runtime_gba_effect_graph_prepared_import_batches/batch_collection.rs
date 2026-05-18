@@ -54,12 +54,24 @@ impl RuntimeGbaEffectGraphPreparedEntryImportBatch {
 
 impl RuntimeGbaEffectGraphPreparedEntryImportBatches {
     fn from_raw_outputs(
-        raw_outputs: Vec<RuntimeGbaEffectGraphPreparedImportOutput>,
+        mut raw_outputs: Vec<RuntimeGbaEffectGraphPreparedImportOutput>,
         expected_register_count: usize,
         expected_block_memory_count: usize,
         scratch: &mut RuntimeGbaEffectGraphPreparedImportScratch,
     ) -> Self {
-        scratch.reset(expected_register_count, expected_block_memory_count);
+        raw_outputs.retain(|output| !output.is_empty());
+        let actual_register_count = raw_outputs
+            .iter()
+            .map(|output| output.static_prepared_register_entry_imports.len())
+            .sum();
+        let actual_block_memory_count = raw_outputs
+            .iter()
+            .map(|output| output.static_prepared_block_memory_entry_imports.len())
+            .sum();
+        scratch.reset(
+            expected_register_count.max(actual_register_count),
+            expected_block_memory_count.max(actual_block_memory_count),
+        );
         for output in &raw_outputs {
             scratch.append_copy(output);
         }
@@ -67,7 +79,6 @@ impl RuntimeGbaEffectGraphPreparedEntryImportBatches {
         let batches = raw_outputs
             .into_iter()
             .map(RuntimeGbaEffectGraphPreparedEntryImportBatch::from_output)
-            .filter(|batch| !batch.is_empty())
             .collect();
 
         Self {
@@ -94,6 +105,12 @@ impl RuntimeGbaEffectGraphPreparedEntryImportBatches {
 pub(super) struct RuntimeGbaEffectGraphPreparedImportOutput {
     pub(super) static_prepared_register_entry_imports: Vec<GbaMachineArm7tdmiPreparedRegisterEntryImport>,
     pub(super) static_prepared_block_memory_entry_imports: Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport>,
+}
+
+impl RuntimeGbaEffectGraphPreparedImportOutput {
+    fn is_empty(&self) -> bool {
+        self.static_prepared_register_entry_imports.is_empty() && self.static_prepared_block_memory_entry_imports.is_empty()
+    }
 }
 
 #[derive(Debug, Default)]

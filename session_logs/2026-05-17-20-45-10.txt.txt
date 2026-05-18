@@ -1,0 +1,11 @@
+Prepared execution checkpoint:
+- Tightened prepared import batch construction so empty raw outputs are dropped before merge and before per-batch publication.
+- Sized reusable merge scratch from the actual collected raw-output counts, with the prior report-derived estimate kept only as a floor.
+- This avoids under-reserving when register suffixes or special Thumb prepared imports exceed report summary estimates.
+
+Validation:
+- `cargo test -p runtime-gba-session startup_analysis -- --nocapture`
+- `cargo test --workspace`
+
+Next useful work:
+- Continue searching for startup-analysis vectors that are still named or owned like temporary compiler artifacts rather than durable prepared-execution representations. Good candidates are per-block prepared register suffix collection and the output structs that still expose raw `Vec` fields directly.
