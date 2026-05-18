@@ -33,9 +33,10 @@ pub struct RuntimeGbaEffectGraphPreparedEntryImportBatches {
 
 impl RuntimeGbaEffectGraphPreparedEntryImportBatch {
     fn from_output(output: RuntimeGbaEffectGraphPreparedImportOutput) -> Self {
+        let (static_prepared_register_entry_imports, static_prepared_block_memory_entry_imports) = output.into_import_vectors();
         Self {
-            static_prepared_register_entry_imports: output.static_prepared_register_entry_imports,
-            static_prepared_block_memory_entry_imports: output.static_prepared_block_memory_entry_imports,
+            static_prepared_register_entry_imports,
+            static_prepared_block_memory_entry_imports,
         }
     }
 
@@ -80,11 +81,12 @@ impl RuntimeGbaEffectGraphPreparedEntryImportBatches {
             .into_iter()
             .map(RuntimeGbaEffectGraphPreparedEntryImportBatch::from_output)
             .collect();
+        let (static_prepared_register_entry_imports, static_prepared_block_memory_entry_imports) = merged_output.into_import_vectors();
 
         Self {
             batches,
-            static_prepared_register_entry_imports: merged_output.static_prepared_register_entry_imports,
-            static_prepared_block_memory_entry_imports: merged_output.static_prepared_block_memory_entry_imports,
+            static_prepared_register_entry_imports,
+            static_prepared_block_memory_entry_imports,
         }
     }
 
@@ -130,6 +132,15 @@ impl RuntimeGbaEffectGraphPreparedImportOutput {
 
     pub(super) fn from_block_memory_entry_imports(static_prepared_block_memory_entry_imports: Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport>) -> Self {
         Self::from_import_vectors(Vec::new(), static_prepared_block_memory_entry_imports)
+    }
+
+    fn into_import_vectors(
+        self
+    ) -> (
+        Vec<GbaMachineArm7tdmiPreparedRegisterEntryImport>,
+        Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport>,
+    ) {
+        (self.static_prepared_register_entry_imports, self.static_prepared_block_memory_entry_imports)
     }
 
     pub(super) fn push_register_entry_import(
@@ -194,17 +205,10 @@ impl RuntimeGbaEffectGraphPreparedImportScratch {
         &mut self,
         output: &RuntimeGbaEffectGraphPreparedImportOutput,
     ) {
-        for entry_import in output.static_prepared_register_entry_imports().iter().copied() {
-            self.static_prepared_register_entry_imports.push(entry_import);
-        }
-        for entry_import in output
-            .static_prepared_block_memory_entry_imports()
-            .iter()
-            .copied()
-        {
-            self.static_prepared_block_memory_entry_imports
-                .push(entry_import);
-        }
+        self.static_prepared_register_entry_imports
+            .extend_from_slice(output.static_prepared_register_entry_imports());
+        self.static_prepared_block_memory_entry_imports
+            .extend_from_slice(output.static_prepared_block_memory_entry_imports());
     }
 
     fn freeze_merged(&mut self) -> RuntimeGbaEffectGraphPreparedImportOutput {

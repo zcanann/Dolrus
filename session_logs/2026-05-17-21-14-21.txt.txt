@@ -1,0 +1,11 @@
+Prepared execution checkpoint:
+- Centralized prepared import output ownership by adding `into_import_vectors`.
+- Moved scratch merge ingestion from hand-written push loops to `ScratchVec::extend_from_slice`.
+- Kept prepared import scratch responsible for copying from output slices into reusable merge storage.
+
+Validation:
+- `cargo test -p runtime-gba-session startup_analysis -- --nocapture`
+- `cargo test --workspace`
+
+Next useful work:
+- Inspect the representation boundary between `RuntimeGbaEffectGraphPreparedEntryImportBatches` and machine import. The runtime currently still publishes raw entry import slices; the next step may be to make the published plan-set style stronger before payload building.
