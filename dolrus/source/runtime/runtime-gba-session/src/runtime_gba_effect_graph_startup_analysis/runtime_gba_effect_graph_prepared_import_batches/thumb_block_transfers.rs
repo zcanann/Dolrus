@@ -77,7 +77,7 @@ pub(super) fn collect_static_thumb_seeded_block_transfer_entry_imports(
                     collect_static_thumb_seeded_block_transfer_entry_imports_from_seed_addresses(rom_region, rom_bytes, aligned_byte_count, seed_addresses),
                 )
             })
-            .filter(|output| !output.static_prepared_block_memory_entry_imports.is_empty())
+            .filter(RuntimeGbaEffectGraphPreparedImportOutput::has_block_memory_entry_imports)
             .collect();
     }
 
@@ -239,7 +239,7 @@ mod tests {
         let outputs = collect_static_thumb_seeded_block_transfer_entry_imports(rom_region, &seed_addresses);
         let import_count: usize = outputs
             .iter()
-            .map(|output| output.static_prepared_block_memory_entry_imports.len())
+            .map(|output| output.block_memory_entry_import_count())
             .sum();
 
         assert_eq!(outputs.len(), 2);

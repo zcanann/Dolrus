@@ -78,7 +78,7 @@ pub(super) fn collect_static_thumb_seeded_single_register_block_copy_entry_impor
                     ),
                 )
             })
-            .filter(|output| !output.static_prepared_block_memory_entry_imports.is_empty())
+            .filter(RuntimeGbaEffectGraphPreparedImportOutput::has_block_memory_entry_imports)
             .collect();
     }
 
@@ -314,7 +314,7 @@ mod tests {
         let outputs = collect_static_thumb_seeded_single_register_block_copy_entry_imports(rom_region, &seed_addresses);
         let import_count: usize = outputs
             .iter()
-            .map(|output| output.static_prepared_block_memory_entry_imports.len())
+            .map(|output| output.block_memory_entry_import_count())
             .sum();
 
         assert_eq!(outputs.len(), 2);

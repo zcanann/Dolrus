@@ -1,0 +1,12 @@
+Prepared execution checkpoint:
+- Encapsulated the prepared import batch/output/scratch vectors inside `batch_collection.rs`.
+- Added count, slice, and predicate methods on `RuntimeGbaEffectGraphPreparedImportOutput`.
+- Updated Thumb special import collectors and tests to query output capabilities instead of reaching into raw vector storage.
+- This makes later arena-backed, scratch-backed, or published-representation storage changes less invasive because sibling modules no longer depend on the current `Vec` layout.
+
+Validation:
+- `cargo test -p runtime-gba-session startup_analysis -- --nocapture`
+- `cargo test --workspace`
+
+Next useful work:
+- Continue reducing storage-shape leakage around prepared import construction. The next likely target is to introduce reusable append/copy methods for scratch merge so `RuntimeGbaEffectGraphPreparedImportScratch` can own merge ingestion instead of looping over slices manually in `batch_collection.rs`.
