@@ -36,6 +36,7 @@ const GBA_EFFECT_GRAPH_REFINEMENT_MAX_INSTRUCTIONS_PER_SEED: usize = 64;
 const GBA_EFFECT_GRAPH_ANALYSIS_RANGE_TARGET_BYTES: usize = 16 * 1024;
 const GBA_EFFECT_GRAPH_SUMMARY_RANGE_TARGET_BLOCKS: usize = 1024;
 const GBA_EFFECT_GRAPH_IMPORT_RANGE_TARGET_BLOCKS: usize = 1024;
+const GBA_EFFECT_GRAPH_SEED_IMPORT_TARGET_SEEDS: usize = 64;
 const GBA_EFFECT_GRAPH_PARALLEL_MIN_RANGES: usize = 2;
 const GBA_EFFECT_GRAPH_THUMB_COPY_PAIR_MIN_PAIR_COUNT: usize = 4;
 const GBA_EFFECT_GRAPH_THUMB_COPY_PAIR_MAX_PAIR_COUNT: usize = GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT / 2;
@@ -54,6 +55,10 @@ const fn gba_effect_graph_summary_partitioning() -> EffectGraphPipelinePartition
 
 const fn gba_effect_graph_import_partitioning() -> EffectGraphPipelinePartitioning {
     EffectGraphPipelinePartitioning::new(GBA_EFFECT_GRAPH_IMPORT_RANGE_TARGET_BLOCKS, GBA_EFFECT_GRAPH_PARALLEL_MIN_RANGES)
+}
+
+const fn gba_effect_graph_seed_import_partitioning() -> EffectGraphPipelinePartitioning {
+    EffectGraphPipelinePartitioning::new(GBA_EFFECT_GRAPH_SEED_IMPORT_TARGET_SEEDS, GBA_EFFECT_GRAPH_PARALLEL_MIN_RANGES)
 }
 
 const fn gba_effect_graph_independent_range_partitioning() -> EffectGraphPipelinePartitioning {

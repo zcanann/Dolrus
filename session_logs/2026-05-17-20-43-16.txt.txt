@@ -1,0 +1,13 @@
+Prepared execution checkpoint:
+- Replaced the parallel seeded Thumb special-import paths that produced one tiny prepared-import output per successful seed.
+- Added a dedicated seed-import partitioning policy so seeded block-transfer and copy-pair scans group seeds into chunks before collecting prepared block-memory imports.
+- Kept range-based scans using independent range partitioning, because those ranges are already meaningful analysis units.
+- Added regression coverage proving 65 matching seeded Thumb copy-pair imports and 65 matching seeded Thumb block-transfer imports become two chunk outputs instead of per-import singleton outputs.
+
+Validation:
+- `cargo test -p runtime-gba-session seeded_thumb -- --nocapture`
+- `cargo test -p runtime-gba-session startup_analysis -- --nocapture`
+- `cargo test --workspace`
+
+Next useful work:
+- Continue pushing prepared-import collection toward chunk-owned outputs and reusable scratch. The next likely target is the raw-output merge/freeze path in `batch_collection.rs`, which still copies merged scratch into owned vectors after collecting per-partition outputs.
