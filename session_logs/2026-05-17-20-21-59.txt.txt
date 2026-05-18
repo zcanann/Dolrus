@@ -1,0 +1,26 @@
+Session: 2026-05-17 20:21:59
+
+Context
+- Continued prepared-execution cleanup after the startup-analysis split had already landed.
+- Current plan priority is preserving batch/shard shape through prepared publication/import and preventing steady-state prepared execution from paying allocation/growth costs.
+
+Change
+- Added aggregate prepared payload import reservation for machine-side prepared payload batches.
+- `GbaMachine::import_static_arm7tdmi_prepared_payload_shards` now filters empty batches, reserves storage/page capacity once across all non-empty batches, then stages/imports each batch without re-running per-batch reserve.
+- Added `GbaMachineArm7tdmiPreparedPayloadImports::is_empty` and `GbaMachineArm7tdmiPreparedPageVectorReserve::merge`.
+- Added a table-level regression test proving shard import reserve covers execution-block storage, register/direct/memory payload arenas, and page materialization across separate batches.
+
+Why
+- Runtime startup analysis now preserves prepared-entry batches. The machine import edge should consume that shape instead of flattening or triggering repeated reserve/growth work per batch.
+- This keeps allocation at publication/import boundaries and moves the machine storage model closer to boring prepared image construction.
+
+Validation
+- `cargo check -p emulation-gba-machine` passed.
+- `cargo test -p emulation-gba-machine static_prepared_payload_shard_import_reserves_storage_and_pages_across_batches -- --nocapture` passed.
+- `cargo test -p emulation-gba-machine arm7tdmi_effect_block::tests -- --nocapture` passed: 40 tests.
+- `cargo test -p runtime-gba-session startup_analysis -- --nocapture` passed: 41 tests.
+- `cargo test --workspace` passed.
+
+Next
+- Continue reducing machine import/storage debt: prepared payload shard APIs still use historical "shard" naming at the machine boundary, and staging still allocates temporary per-batch staged vectors.
+- Inspect whether prepared span execution can trust batch-reserved handles more directly and avoid remaining per-member probe/lookup work.

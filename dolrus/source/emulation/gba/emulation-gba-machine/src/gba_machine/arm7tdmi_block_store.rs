@@ -3116,6 +3116,13 @@ impl GbaMachine {
         self.arm7tdmi_block_store
             .executable_effect_blocks
             .reserve_static_prepared_payload_import_capacity(payload_imports);
+        self.import_static_arm7tdmi_prepared_payloads_after_capacity_reserve(payload_imports);
+    }
+
+    fn import_static_arm7tdmi_prepared_payloads_after_capacity_reserve(
+        &mut self,
+        payload_imports: &GbaMachineArm7tdmiPreparedPayloadImports,
+    ) {
         let block_store = &mut self.arm7tdmi_block_store;
         let bulk_memory_plans = &block_store.bulk_memory_plans;
         let staged_payload_imports = block_store
@@ -3184,8 +3191,15 @@ impl GbaMachine {
         &mut self,
         payload_import_shards: &[GbaMachineArm7tdmiPreparedPayloadImports],
     ) {
+        let payload_import_shards: Vec<_> = payload_import_shards
+            .iter()
+            .filter(|payload_imports| !payload_imports.is_empty())
+            .collect();
+        self.arm7tdmi_block_store
+            .executable_effect_blocks
+            .reserve_static_prepared_payload_shard_import_capacity(&payload_import_shards);
         for payload_imports in payload_import_shards {
-            self.import_static_arm7tdmi_prepared_payloads(payload_imports);
+            self.import_static_arm7tdmi_prepared_payloads_after_capacity_reserve(payload_imports);
         }
     }
 
