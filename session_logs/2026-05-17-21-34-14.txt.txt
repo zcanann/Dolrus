@@ -1,0 +1,14 @@
+Prepared execution checkpoint:
+- Moved bulk-memory plan import batch construction out of `runtime_gba_linked_session.rs`.
+- Added `runtime_gba_effect_graph_bulk_memory_plan_import_batches.rs` under startup analysis so bulk plan import batches sit beside the prepared entry import batch code.
+- Linked-session code now consumes the startup-analysis publication artifact instead of owning the collection logic.
+- Kept the dense-plan import and empty-batch pruning tests with the batch builder.
+
+Validation:
+- `cargo test -p runtime-gba-session effect_graph_bulk_memory_plan_import -- --nocapture`
+- `cargo test -p runtime-gba-session startup_analysis -- --nocapture`
+- `cargo test --workspace`
+
+Next useful work:
+- Continue removing representation-building code from `runtime_gba_linked_session.rs`; it should orchestrate publication/import, not define prepared-analysis transforms.
+- Inspect whether refinement publication can consume a shared prepared publication bundle type that groups bulk-memory plans and prepared entry imports without cloning or flattening.

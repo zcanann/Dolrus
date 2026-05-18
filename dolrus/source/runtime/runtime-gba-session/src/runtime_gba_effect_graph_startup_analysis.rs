@@ -10,6 +10,7 @@ use std::time::Instant;
 
 mod runtime_gba_arm7tdmi_instruction_classification;
 mod runtime_gba_effect_graph_analysis_stats;
+mod runtime_gba_effect_graph_bulk_memory_plan_import_batches;
 mod runtime_gba_effect_graph_flow_reports;
 mod runtime_gba_effect_graph_prepared_import_batches;
 mod runtime_gba_effect_graph_startup_instruction_facts;
@@ -22,6 +23,9 @@ pub use runtime_gba_effect_graph_analysis_stats::{
     RuntimeGbaEffectGraphBuildPhaseStats, RuntimeGbaEffectGraphBuildRangeStats, RuntimeGbaEffectGraphBundleStats,
 };
 use runtime_gba_effect_graph_analysis_stats::{bundle_stats, linear_build_range_stats, saturating_nanoseconds, seeded_build_range_stats};
+pub(crate) use runtime_gba_effect_graph_bulk_memory_plan_import_batches::{
+    RuntimeGbaEffectGraphBulkMemoryPlanImportBatches, effect_graph_bulk_memory_plan_imports,
+};
 use runtime_gba_effect_graph_flow_reports::{build_linear_audit_reports, build_seeded_audit_reports};
 pub use runtime_gba_effect_graph_prepared_import_batches::{RuntimeGbaEffectGraphPreparedEntryImportBatch, RuntimeGbaEffectGraphPreparedEntryImportBatches};
 use runtime_gba_effect_graph_prepared_import_batches::{static_prepared_entry_imports_from_reports, static_seeded_prepared_entry_imports_from_reports};

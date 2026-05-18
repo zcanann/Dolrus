@@ -9,20 +9,15 @@ use crate::{
     RuntimeGbaEffectGraphPreparedEntryImportBatches, RuntimeGbaEffectGraphRefinementProjection, RuntimeGbaEffectGraphSeedAddresses,
     RuntimeGbaEffectGraphStartupAnalysis, RuntimeGbaEffectGraphStartupSummaryPublication, RuntimeGbaEffectGraphStartupSummarySource,
     runtime_gba_effect_graph_refinement::build_runtime_gba_effect_graph_seeded_refined_startup_analysis_from_seed_addresses,
+    runtime_gba_effect_graph_startup_analysis::{RuntimeGbaEffectGraphBulkMemoryPlanImportBatches, effect_graph_bulk_memory_plan_imports},
 };
 use common_errors::DolrusError;
-use emulation_arm_core::ArmExecutionMode;
-use emulation_common_effect_graph_representations::{
-    EffectGraphExecutableEffectBlockHandle, EffectGraphExecutableEffectBlockRecord, EffectGraphPreparedSummaryBundle, EffectInstructionSet,
-};
+use emulation_common_effect_graph_representations::EffectInstructionSet;
 use emulation_gba_audio::GbaAudioStereoSample;
 use emulation_gba_cartridge::GbaCartridgeRomLoadPlan;
-use emulation_gba_machine::{
-    GbaMachineArm7tdmiBulkMemoryPlanImport, GbaMachineArm7tdmiSharedRomBlockCache, GbaMachineArm7tdmiSharedRomDecodeCache, GbaMachineStepCollection,
-};
+use emulation_gba_machine::{GbaMachineArm7tdmiSharedRomBlockCache, GbaMachineArm7tdmiSharedRomDecodeCache, GbaMachineStepCollection};
 use emulation_session_orchestrator::{GbaLinkedSession, GbaLinkedSessionStepOutcome};
 use emulation_session_types::SessionId;
-use rayon::prelude::*;
 use std::{
     backtrace::Backtrace,
     env,
@@ -48,8 +43,6 @@ const EFFECT_GRAPH_REFINEMENT_MIN_MISS_SAMPLE_COUNT: u64 = 1_024;
 const EFFECT_GRAPH_REFINEMENT_MIN_UNIQUE_MISS_SAMPLE_COUNT: usize = 8;
 const EFFECT_GRAPH_REFINEMENT_MIN_SEEDED_SAMPLE_COUNT: u64 = 64;
 const EFFECT_GRAPH_REFINEMENT_MIN_HOT_SHAPE_SEEDED_SAMPLE_COUNT: u64 = 256;
-const EFFECT_GRAPH_BULK_PLAN_IMPORT_RANGE_TARGET_BLOCKS: usize = 1024;
-const EFFECT_GRAPH_BULK_PLAN_IMPORT_PARALLEL_MIN_RANGES: usize = 2;
 
 pub type RuntimeGbaLinkedSessionAudioCallback = Arc<dyn Fn(&[GbaAudioStereoSample]) + Send + Sync>;
 
@@ -95,23 +88,6 @@ struct RuntimeGbaEffectGraphRefinementPublicationWorkerOutcome {
     prepared_entry_imports: RuntimeGbaEffectGraphPreparedEntryImportBatches,
     published: bool,
     skipped: bool,
-}
-
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-struct RuntimeGbaEffectGraphBulkMemoryPlanImportBatches {
-    batches: Vec<Vec<GbaMachineArm7tdmiBulkMemoryPlanImport>>,
-}
-
-impl RuntimeGbaEffectGraphBulkMemoryPlanImportBatches {
-    fn from_batches(batches: Vec<Vec<GbaMachineArm7tdmiBulkMemoryPlanImport>>) -> Self {
-        Self {
-            batches: batches.into_iter().filter(|batch| !batch.is_empty()).collect(),
-        }
-    }
-
-    fn batches(&self) -> &[Vec<GbaMachineArm7tdmiBulkMemoryPlanImport>] {
-        &self.batches
-    }
 }
 
 pub struct RuntimeGbaLinkedSession {
@@ -796,73 +772,6 @@ fn spawn_effect_graph_refinement_publication_worker(
     })
 }
 
-fn effect_graph_bulk_memory_plan_imports(analysis: &RuntimeGbaEffectGraphStartupAnalysis) -> RuntimeGbaEffectGraphBulkMemoryPlanImportBatches {
-    let (mut arm_batches, mut thumb_batches) = rayon::join(
-        || collect_effect_graph_bulk_memory_plan_import_batches(analysis.arm_linear_prepared_bundle()),
-        || collect_effect_graph_bulk_memory_plan_import_batches(analysis.thumb_linear_prepared_bundle()),
-    );
-    arm_batches.append(&mut thumb_batches);
-    RuntimeGbaEffectGraphBulkMemoryPlanImportBatches::from_batches(arm_batches)
-}
-
-fn collect_effect_graph_bulk_memory_plan_import_batches(
-    prepared_bundle: &EffectGraphPreparedSummaryBundle
-) -> Vec<Vec<GbaMachineArm7tdmiBulkMemoryPlanImport>> {
-    let bundle = prepared_bundle.summary_bundle();
-    let effect_blocks = bundle.executable_effect_blocks();
-    if effect_blocks.len() >= EFFECT_GRAPH_BULK_PLAN_IMPORT_RANGE_TARGET_BLOCKS.saturating_mul(EFFECT_GRAPH_BULK_PLAN_IMPORT_PARALLEL_MIN_RANGES) {
-        return effect_blocks
-            .par_chunks(EFFECT_GRAPH_BULK_PLAN_IMPORT_RANGE_TARGET_BLOCKS)
-            .enumerate()
-            .map(|(range_index, effect_block_range)| {
-                let first_effect_block_index = range_index.saturating_mul(EFFECT_GRAPH_BULK_PLAN_IMPORT_RANGE_TARGET_BLOCKS);
-                collect_effect_graph_bulk_memory_plan_imports_from_blocks(prepared_bundle, first_effect_block_index, effect_block_range)
-            })
-            .collect();
-    }
-
-    vec![collect_effect_graph_bulk_memory_plan_imports_from_blocks(
-        prepared_bundle,
-        0,
-        effect_blocks,
-    )]
-}
-
-fn collect_effect_graph_bulk_memory_plan_imports_from_blocks(
-    prepared_bundle: &EffectGraphPreparedSummaryBundle,
-    first_effect_block_index: usize,
-    effect_blocks: &[EffectGraphExecutableEffectBlockRecord],
-) -> Vec<GbaMachineArm7tdmiBulkMemoryPlanImport> {
-    effect_blocks
-        .iter()
-        .copied()
-        .enumerate()
-        .filter_map(|(local_effect_block_index, effect_block)| {
-            let execution_mode = effect_instruction_set_execution_mode(effect_block.instruction_set())?;
-            let instruction_address = u32::try_from(effect_block.entry_address()).ok()?;
-            let effect_block_index = u32::try_from(first_effect_block_index.saturating_add(local_effect_block_index)).ok()?;
-            let plan = *prepared_bundle.bulk_memory_plans().plan(
-                prepared_bundle
-                    .bulk_memory_plans()
-                    .plan_handle_for_effect_block(EffectGraphExecutableEffectBlockHandle::new(effect_block_index)),
-            );
-            if plan.is_noop() {
-                return None;
-            }
-
-            Some(GbaMachineArm7tdmiBulkMemoryPlanImport::new(instruction_address, execution_mode, plan))
-        })
-        .collect()
-}
-
-fn effect_instruction_set_execution_mode(instruction_set: EffectInstructionSet) -> Option<ArmExecutionMode> {
-    match instruction_set {
-        EffectInstructionSet::ARM7TDMI_ARM => Some(ArmExecutionMode::Arm),
-        EffectInstructionSet::ARM7TDMI_THUMB => Some(ArmExecutionMode::Thumb),
-        _ => None,
-    }
-}
-
 fn saturating_nanoseconds(duration: Duration) -> u64 {
     duration.as_nanos().min(u128::from(u64::MAX)) as u64
 }
@@ -1018,18 +927,14 @@ fn find_writable_published_frame_slot_index<Frame>(
 #[cfg(test)]
 mod tests {
     use super::{
-        RuntimeGbaEffectGraphBulkMemoryPlanImportBatches, effect_graph_bulk_memory_plan_imports, effect_graph_refinement_seed_addresses_are_refined_published,
-        effect_graph_refinement_seed_addresses_match_last_publication, find_writable_published_frame_slot_index,
+        effect_graph_refinement_seed_addresses_are_refined_published, effect_graph_refinement_seed_addresses_match_last_publication,
+        find_writable_published_frame_slot_index,
     };
     use crate::{
         RuntimeGbaEffectGraphSeedAddresses, RuntimeGbaEffectGraphStartupSummaryPublication, build_runtime_gba_effect_graph_startup_analysis,
         build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses,
     };
-    use emulation_arm_core::ArmExecutionMode;
-    use emulation_common_effect_graph_representations::{
-        EffectGraphBulkMemoryPlan, EffectGraphBulkMemoryPlanKind, EffectGraphPreparedVectorLaneKind, EffectInstructionSet,
-    };
-    use emulation_gba_machine::GbaMachineArm7tdmiBulkMemoryPlanImport;
+    use emulation_common_effect_graph_representations::EffectInstructionSet;
     use std::sync::Arc;
 
     #[test]
@@ -1050,36 +955,6 @@ mod tests {
         let writable_slot_index = find_writable_published_frame_slot_index(&published_frames, 0);
 
         assert_eq!(writable_slot_index, None);
-    }
-
-    #[test]
-    fn effect_graph_bulk_memory_plan_imports_include_prepared_dense_plans() {
-        let mut rom_bytes = vec![0u8; 16];
-        rom_bytes[0..4].copy_from_slice(&0xE581_2000u32.to_le_bytes());
-        rom_bytes[4..8].copy_from_slice(&0xE581_2004u32.to_le_bytes());
-        rom_bytes[8..12].copy_from_slice(&0xE581_2008u32.to_le_bytes());
-        rom_bytes[12..16].copy_from_slice(&0xE581_200Cu32.to_le_bytes());
-        let analysis = build_runtime_gba_effect_graph_startup_analysis(&rom_bytes, Some(rom_bytes.len()));
-
-        let imports = effect_graph_bulk_memory_plan_imports(&analysis);
-        let mut plan_imports = imports.batches().iter().flat_map(|batch| batch.iter().copied());
-        let plan_import = plan_imports.next().expect("dense plan import");
-
-        assert!(plan_imports.next().is_none());
-        assert_eq!(plan_import.instruction_address(), 0x0800_0000);
-        assert_eq!(plan_import.execution_mode(), ArmExecutionMode::Arm);
-        assert_eq!(plan_import.plan().kind(), EffectGraphBulkMemoryPlanKind::Fill);
-        assert_eq!(plan_import.plan().vector_lane_plan().kind(), EffectGraphPreparedVectorLaneKind::Fill);
-    }
-
-    #[test]
-    fn effect_graph_bulk_memory_plan_import_batches_drop_empty_batches() {
-        let plan_import = GbaMachineArm7tdmiBulkMemoryPlanImport::new(0x0800_1000, ArmExecutionMode::Arm, EffectGraphBulkMemoryPlan::default());
-
-        let imports = RuntimeGbaEffectGraphBulkMemoryPlanImportBatches::from_batches(vec![Vec::new(), vec![plan_import], Vec::new()]);
-
-        assert_eq!(imports.batches().len(), 1);
-        assert_eq!(imports.batches()[0], [plan_import]);
     }
 
     #[test]
