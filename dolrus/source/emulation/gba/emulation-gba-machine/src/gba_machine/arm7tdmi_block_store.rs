@@ -2894,10 +2894,11 @@ impl<'a> GbaMachineArm7tdmiStaticPreparedPayloadSource<'a> {
         self,
         payload_entry_import_shard: GbaMachineArm7tdmiStaticPreparedPayloadEntryImportShard<'_>,
     ) -> Option<GbaMachineArm7tdmiPreparedPayloadImports> {
-        self.build_non_empty_static_arm7tdmi_prepared_payload_imports(
+        self.collect_static_arm7tdmi_prepared_payload_imports(
             payload_entry_import_shard.register_entry_imports(),
             payload_entry_import_shard.block_memory_entry_imports(),
         )
+        .finish_ordered_single_page_mode_if_non_empty()
     }
 
     pub fn build_non_empty_static_arm7tdmi_prepared_payload_import_batch_group(

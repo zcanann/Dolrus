@@ -1,0 +1,26 @@
+Continued prepared-execution startup publication/import work.
+
+Context:
+- Read `README.md`, `docs/architecture/dependency-rules.md`, and the two most recent session logs.
+- The active plan still points at startup prepared payload construction/import shape after direct page/mode shard scheduling.
+- The next concrete enabling task was to stop page/mode payload-entry shards from re-entering the generic payload-import finisher when the shard itself already proves a single page and execution mode.
+
+Changes:
+- Added an ordered single page/mode payload-import finish path in `arm7tdmi_effect_block`.
+- The ordered path:
+  - Retains the existing safe fallback to generic payload vector ordering if the inputs are not one ordered page/mode layout.
+  - Builds the single page group directly without allocating absolute page-index bucket vectors.
+  - Preserves unpaged handling and rejects mixed execution-mode/layout inputs.
+- Updated static prepared payload shard construction to use the ordered shard finisher.
+- Added coverage for a high-page Thumb shard with register and block-memory payload imports, checking that page groups, unpaged starts, and payload order are preserved.
+- Updated the prepared-execution plan to mark the ordered single-shard path completed and narrow remaining work to deeper proof-domain/order metadata if fresh profiles still show generic finish/sort cost.
+
+Verification:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine static_prepared_payload -- --nocapture`
+- `cargo test -p emulation-session-orchestrator prepared_payload_publication_stats -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Result:
+- Workspace tests pass. This advances GBA startup performance by removing a needless rebucketing path for the already-sharded prepared payload build pipeline.

@@ -40,6 +40,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Boot-smoke/runtime startup static-import diagnostics now surface prepared payload ARM/Thumb distribution plus instruction-address and page-index ranges next to payload build/import timing.
 - Linked-session static prepared payload publication now schedules the machine source's page/mode payload-entry shards directly, so one large startup prepared-entry batch can feed many Rayon jobs.
 - Prepared payload import summaries now expose total/register/block payload counts, and batch-capacity reservation uses those summaries instead of hand-recounting payload families and page reserves.
+- Page/mode payload-entry shards now finish through an ordered single-shard payload-import path, avoiding the generic absolute-page rebucketing pass when shard order already proves one page and one execution mode.
 
 ## Hot-Path Rules
 
@@ -104,7 +105,7 @@ Recent work removed the obvious `Once<...>` publication bottleneck: linked-sessi
 
 Tasks:
 - Extend shard metadata with proof-domain keys if fresh profiles show publication still needs to distinguish domains beyond address/mode/page range.
-- If fresh profiles still show `GbaMachineArm7tdmiPreparedPayloadImports::from_payload_import_vectors`, `GbaMachineArm7tdmiPreparedPayloadImportBuilder::finish`, or payload `sort_by_key` calls dominating startup, carry page/mode/order metadata from prepared-entry shards into payload construction so builders can bucket/append in final order instead of sorting completed payload vectors.
+- If fresh profiles still show `GbaMachineArm7tdmiPreparedPayloadImports::from_payload_import_vectors`, `GbaMachineArm7tdmiPreparedPayloadImportBuilder::finish`, or payload `sort_by_key` calls dominating startup, carry deeper proof-domain/order metadata from prepared-entry shards into payload construction so builders can append in final order across more than the single page/mode shard case.
 - If Rayon worker time is mostly `wait_until` around one or two large startup spikes, split the remaining large payload-build and machine-import groups at the address-page or proof-domain boundary before final import.
 - If linked-machine startup is still paying the same prepared-image import cost per machine, move toward one shared immutable static prepared image for identical ROM/static bytes, with only machine-local runtime feedback and invalidation state staying per machine.
 - Run fresh boot profiles with the startup static-import diagnostics carrying payload mode/address/page ranges, then decide whether the next work is proof-domain metadata, another split inside payload construction, or shared immutable prepared image import.
