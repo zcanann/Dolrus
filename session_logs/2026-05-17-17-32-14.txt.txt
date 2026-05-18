@@ -1,0 +1,29 @@
+Session: 2026-05-17 17:32:14
+
+Context
+- User asked to fix the prepared import architecture after identifying `local_imports: Vec<_> = blocks.par_chunks(...).collect()` as an offender.
+- Recent plan update now says prepared analysis/publication should preserve shards instead of flattening between phases.
+
+Change
+- Added `RuntimeGbaEffectGraphPreparedEntryImportShard` and `RuntimeGbaEffectGraphPreparedEntryImportShards`.
+- `RuntimeGbaEffectGraphStartupAnalysis` now stores static prepared entry import shards as a first-class value.
+- Kept merged flat accessors for existing tests/audit callers, but startup and refinement publication now use shard accessors.
+- Reworked static prepared entry import collection so `par_chunks` outputs remain raw shard outputs instead of immediately being serial-appended into one output.
+- Reworked Thumb special prepared import collection to return shard outputs and deleted the old scratch-push serial collection helpers.
+- Added shard-aware linked-session publication:
+  - `GbaLinkedSession::publish_static_arm7tdmi_prepared_payload_shards_for_all_machines`.
+  - `GbaMachine::import_static_arm7tdmi_prepared_payload_shards`.
+- Existing flat publication API remains as a compatibility wrapper over a single shard.
+- Tried parallelizing source-machine payload construction over shards, but backed it out because `GbaMachine` is not `Sync` due non-thread-shared PPU workspace state. That should be fixed by moving payload construction toward an immutable prepared/static image builder rather than forcing the whole machine to be shareable.
+
+Remaining offenders
+- Bulk memory plan import collection still has `local_plan_imports.into_iter().flatten().collect()`.
+- Summary bundle building still collects local outputs and serial-appends into one bundle.
+- The new sharded import value still keeps merged flat vectors for compatibility and global dedup. The next architecture step is to move dedup/merge to a shard-preserving winner table or a true publication/import boundary.
+
+Validation
+- `cargo check -p runtime-gba-session` passed.
+- `cargo test -p runtime-gba-session startup_analysis -- --nocapture` passed: 41 tests.
+- `cargo test -p emulation-session-orchestrator` passed: 776 tests.
+- `cargo test --workspace` passed.
+- `git diff --check` passed with only repository line-ending warnings.

@@ -299,22 +299,82 @@ impl RuntimeGbaEffectGraphInstructionFactScratch {
     }
 }
 
-#[derive(Debug, Default)]
-struct RuntimeGbaEffectGraphPreparedImportOutput {
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct RuntimeGbaEffectGraphPreparedEntryImportShard {
     static_prepared_register_entry_imports: Vec<GbaMachineArm7tdmiPreparedRegisterEntryImport>,
     static_prepared_block_memory_entry_imports: Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport>,
 }
 
-impl RuntimeGbaEffectGraphPreparedImportOutput {
-    fn append(
-        &mut self,
-        mut output: Self,
-    ) {
-        self.static_prepared_register_entry_imports
-            .append(&mut output.static_prepared_register_entry_imports);
-        self.static_prepared_block_memory_entry_imports
-            .append(&mut output.static_prepared_block_memory_entry_imports);
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct RuntimeGbaEffectGraphPreparedEntryImportShards {
+    shards: Vec<RuntimeGbaEffectGraphPreparedEntryImportShard>,
+    static_prepared_register_entry_imports: Vec<GbaMachineArm7tdmiPreparedRegisterEntryImport>,
+    static_prepared_block_memory_entry_imports: Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport>,
+}
+
+impl RuntimeGbaEffectGraphPreparedEntryImportShard {
+    fn from_output(output: RuntimeGbaEffectGraphPreparedImportOutput) -> Self {
+        Self {
+            static_prepared_register_entry_imports: output.static_prepared_register_entry_imports,
+            static_prepared_block_memory_entry_imports: output.static_prepared_block_memory_entry_imports,
+        }
     }
+
+    pub fn static_prepared_register_entry_imports(&self) -> &[GbaMachineArm7tdmiPreparedRegisterEntryImport] {
+        &self.static_prepared_register_entry_imports
+    }
+
+    pub fn static_prepared_block_memory_entry_imports(&self) -> &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport] {
+        &self.static_prepared_block_memory_entry_imports
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.static_prepared_register_entry_imports.is_empty() && self.static_prepared_block_memory_entry_imports.is_empty()
+    }
+}
+
+impl RuntimeGbaEffectGraphPreparedEntryImportShards {
+    fn from_raw_outputs(
+        raw_outputs: Vec<RuntimeGbaEffectGraphPreparedImportOutput>,
+        expected_register_count: usize,
+        expected_block_memory_count: usize,
+        scratch: &mut RuntimeGbaEffectGraphPreparedImportScratch,
+    ) -> Self {
+        scratch.reset(expected_register_count, expected_block_memory_count);
+        for output in &raw_outputs {
+            scratch.append_copy(output);
+        }
+        let merged_output = scratch.freeze_merged();
+        let shards = raw_outputs
+            .into_iter()
+            .map(RuntimeGbaEffectGraphPreparedEntryImportShard::from_output)
+            .filter(|shard| !shard.is_empty())
+            .collect();
+
+        Self {
+            shards,
+            static_prepared_register_entry_imports: merged_output.static_prepared_register_entry_imports,
+            static_prepared_block_memory_entry_imports: merged_output.static_prepared_block_memory_entry_imports,
+        }
+    }
+
+    pub fn shards(&self) -> &[RuntimeGbaEffectGraphPreparedEntryImportShard] {
+        &self.shards
+    }
+
+    pub fn static_prepared_register_entry_imports(&self) -> &[GbaMachineArm7tdmiPreparedRegisterEntryImport] {
+        &self.static_prepared_register_entry_imports
+    }
+
+    pub fn static_prepared_block_memory_entry_imports(&self) -> &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport] {
+        &self.static_prepared_block_memory_entry_imports
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+struct RuntimeGbaEffectGraphPreparedImportOutput {
+    static_prepared_register_entry_imports: Vec<GbaMachineArm7tdmiPreparedRegisterEntryImport>,
+    static_prepared_block_memory_entry_imports: Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport>,
 }
 
 #[derive(Debug, Default)]
@@ -335,25 +395,21 @@ impl RuntimeGbaEffectGraphPreparedImportScratch {
             .reset_with_min_capacity(expected_block_memory_count);
     }
 
-    fn append(
+    fn append_copy(
         &mut self,
-        mut output: RuntimeGbaEffectGraphPreparedImportOutput,
+        output: &RuntimeGbaEffectGraphPreparedImportOutput,
     ) {
-        for entry_import in output.static_prepared_register_entry_imports.drain(..) {
+        for entry_import in output.static_prepared_register_entry_imports.iter().copied() {
             self.static_prepared_register_entry_imports.push(entry_import);
         }
-        for entry_import in output.static_prepared_block_memory_entry_imports.drain(..) {
+        for entry_import in output
+            .static_prepared_block_memory_entry_imports
+            .iter()
+            .copied()
+        {
             self.static_prepared_block_memory_entry_imports
                 .push(entry_import);
         }
-    }
-
-    fn push_block_memory(
-        &mut self,
-        entry_import: GbaMachineArm7tdmiPreparedBlockMemoryEntryImport,
-    ) {
-        self.static_prepared_block_memory_entry_imports
-            .push(entry_import);
     }
 
     fn freeze_merged(&mut self) -> RuntimeGbaEffectGraphPreparedImportOutput {
@@ -461,8 +517,7 @@ pub struct RuntimeGbaEffectGraphStartupAnalysis {
     thumb_linear_summary: EffectGraphAuditSummary,
     thumb_linear_prepared_bundle: EffectGraphPreparedSummaryBundle,
     thumb_linear_bundle_stats: RuntimeGbaEffectGraphBundleStats,
-    static_prepared_register_entry_imports: Vec<GbaMachineArm7tdmiPreparedRegisterEntryImport>,
-    static_prepared_block_memory_entry_imports: Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport>,
+    static_prepared_entry_imports: RuntimeGbaEffectGraphPreparedEntryImportShards,
 }
 
 impl RuntimeGbaEffectGraphStartupAnalysis {
@@ -511,11 +566,21 @@ impl RuntimeGbaEffectGraphStartupAnalysis {
     }
 
     pub fn static_prepared_register_entry_imports(&self) -> &[GbaMachineArm7tdmiPreparedRegisterEntryImport] {
-        &self.static_prepared_register_entry_imports
+        self.static_prepared_entry_imports
+            .static_prepared_register_entry_imports()
     }
 
     pub fn static_prepared_block_memory_entry_imports(&self) -> &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport] {
-        &self.static_prepared_block_memory_entry_imports
+        self.static_prepared_entry_imports
+            .static_prepared_block_memory_entry_imports()
+    }
+
+    pub fn static_prepared_entry_import_shards(&self) -> &[RuntimeGbaEffectGraphPreparedEntryImportShard] {
+        self.static_prepared_entry_imports.shards()
+    }
+
+    pub fn static_prepared_entry_imports(&self) -> &RuntimeGbaEffectGraphPreparedEntryImportShards {
+        &self.static_prepared_entry_imports
     }
 
     pub fn usable_summary_for_entry(
@@ -656,8 +721,7 @@ pub fn build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses(
         thumb_linear_summary: thumb_report.summary().clone(),
         thumb_linear_prepared_bundle,
         thumb_linear_bundle_stats: thumb_bundle_stats,
-        static_prepared_register_entry_imports: prepared_imports.static_prepared_register_entry_imports,
-        static_prepared_block_memory_entry_imports: prepared_imports.static_prepared_block_memory_entry_imports,
+        static_prepared_entry_imports: prepared_imports,
     }
 }
 
@@ -714,8 +778,7 @@ pub(crate) fn build_runtime_gba_effect_graph_seeded_startup_analysis_from_seed_a
         thumb_linear_summary: thumb_report.summary().clone(),
         thumb_linear_prepared_bundle,
         thumb_linear_bundle_stats: thumb_bundle_stats,
-        static_prepared_register_entry_imports: prepared_imports.static_prepared_register_entry_imports,
-        static_prepared_block_memory_entry_imports: prepared_imports.static_prepared_block_memory_entry_imports,
+        static_prepared_entry_imports: prepared_imports,
     }
 }
 
@@ -832,8 +895,7 @@ fn empty_runtime_gba_effect_graph_startup_analysis(audited_byte_count: usize) ->
         thumb_linear_summary: EffectGraphAuditSummary::default(),
         thumb_linear_bundle_stats: RuntimeGbaEffectGraphBundleStats::default(),
         thumb_linear_prepared_bundle,
-        static_prepared_register_entry_imports: Vec::new(),
-        static_prepared_block_memory_entry_imports: Vec::new(),
+        static_prepared_entry_imports: RuntimeGbaEffectGraphPreparedEntryImportShards::default(),
     }
 }
 
@@ -842,7 +904,7 @@ fn static_prepared_entry_imports_from_reports(
     arm_report: &EffectGraphBuildReport,
     thumb_report: &EffectGraphBuildReport,
     build_scratch: &mut RuntimeGbaEffectGraphStartupBuildScratch,
-) -> RuntimeGbaEffectGraphPreparedImportOutput {
+) -> RuntimeGbaEffectGraphPreparedEntryImportShards {
     let expected_register_count = arm_report
         .summary()
         .straight_line_optimizable_block_count()
@@ -851,12 +913,17 @@ fn static_prepared_entry_imports_from_reports(
         .summary()
         .memory_effect_block_count()
         .saturating_add(thumb_report.summary().memory_effect_block_count());
-    build_scratch
-        .imports
-        .reset(expected_register_count, expected_block_memory_count);
-    collect_static_prepared_entry_imports_from_reports_into_scratch(rom_region, arm_report, thumb_report, &mut build_scratch.imports);
-    collect_static_thumb_special_block_memory_entry_imports_into_scratch(rom_region, &mut build_scratch.ranges, &mut build_scratch.imports);
-    build_scratch.imports.freeze_merged()
+    let mut raw_outputs = collect_static_prepared_entry_imports_from_reports(rom_region, arm_report, thumb_report);
+    raw_outputs.append(&mut collect_static_thumb_special_block_memory_entry_imports(
+        rom_region,
+        &mut build_scratch.ranges,
+    ));
+    RuntimeGbaEffectGraphPreparedEntryImportShards::from_raw_outputs(
+        raw_outputs,
+        expected_register_count,
+        expected_block_memory_count,
+        &mut build_scratch.imports,
+    )
 }
 
 fn static_seeded_prepared_entry_imports_from_reports(
@@ -865,7 +932,7 @@ fn static_seeded_prepared_entry_imports_from_reports(
     thumb_report: &EffectGraphBuildReport,
     thumb_seed_block_start_addresses: &[u64],
     build_scratch: &mut RuntimeGbaEffectGraphStartupBuildScratch,
-) -> RuntimeGbaEffectGraphPreparedImportOutput {
+) -> RuntimeGbaEffectGraphPreparedEntryImportShards {
     let expected_register_count = arm_report
         .summary()
         .straight_line_optimizable_block_count()
@@ -875,26 +942,30 @@ fn static_seeded_prepared_entry_imports_from_reports(
         .memory_effect_block_count()
         .saturating_add(thumb_report.summary().memory_effect_block_count())
         .saturating_add(thumb_seed_block_start_addresses.len().saturating_mul(2));
-    build_scratch
-        .imports
-        .reset(expected_register_count, expected_block_memory_count);
-    collect_static_prepared_entry_imports_from_reports_into_scratch(rom_region, arm_report, thumb_report, &mut build_scratch.imports);
-    collect_static_thumb_seeded_special_block_memory_entry_imports_into_scratch(rom_region, thumb_seed_block_start_addresses, &mut build_scratch.imports);
-    build_scratch.imports.freeze_merged()
+    let mut raw_outputs = collect_static_prepared_entry_imports_from_reports(rom_region, arm_report, thumb_report);
+    raw_outputs.append(&mut collect_static_thumb_seeded_special_block_memory_entry_imports(
+        rom_region,
+        thumb_seed_block_start_addresses,
+    ));
+    RuntimeGbaEffectGraphPreparedEntryImportShards::from_raw_outputs(
+        raw_outputs,
+        expected_register_count,
+        expected_block_memory_count,
+        &mut build_scratch.imports,
+    )
 }
 
-fn collect_static_prepared_entry_imports_from_reports_into_scratch(
+fn collect_static_prepared_entry_imports_from_reports(
     rom_region: EffectGraphExecutableRegion<'_>,
     arm_report: &EffectGraphBuildReport,
     thumb_report: &EffectGraphBuildReport,
-    scratch: &mut RuntimeGbaEffectGraphPreparedImportScratch,
-) {
-    let (arm_imports, thumb_imports) = rayon::join(
-        || collect_static_prepared_entry_imports_from_report(rom_region, arm_report, emulation_arm_core::ArmExecutionMode::Arm),
-        || collect_static_prepared_entry_imports_from_report(rom_region, thumb_report, emulation_arm_core::ArmExecutionMode::Thumb),
+) -> Vec<RuntimeGbaEffectGraphPreparedImportOutput> {
+    let (mut arm_imports, mut thumb_imports) = rayon::join(
+        || collect_static_prepared_entry_import_shards_from_report(rom_region, arm_report, emulation_arm_core::ArmExecutionMode::Arm),
+        || collect_static_prepared_entry_import_shards_from_report(rom_region, thumb_report, emulation_arm_core::ArmExecutionMode::Thumb),
     );
-    scratch.append(arm_imports);
-    scratch.append(thumb_imports);
+    arm_imports.append(&mut thumb_imports);
+    arm_imports
 }
 
 fn merge_static_prepared_register_entry_imports_in_scratch(scratch: &mut ScratchVec<GbaMachineArm7tdmiPreparedRegisterEntryImport>) {
@@ -908,26 +979,25 @@ fn merge_static_prepared_register_entry_imports_in_scratch(scratch: &mut Scratch
     scratch.dedup_by(|left, right| left.instruction_address() == right.instruction_address() && left.execution_mode() == right.execution_mode());
 }
 
-fn collect_static_prepared_entry_imports_from_report(
+fn collect_static_prepared_entry_import_shards_from_report(
     rom_region: EffectGraphExecutableRegion<'_>,
     report: &EffectGraphBuildReport,
     execution_mode: emulation_arm_core::ArmExecutionMode,
-) -> RuntimeGbaEffectGraphPreparedImportOutput {
+) -> Vec<RuntimeGbaEffectGraphPreparedImportOutput> {
     let blocks = report.blocks();
     let partitioning = gba_effect_graph_import_partitioning();
     if partitioning.should_run_parallel(blocks.len()) {
-        let local_imports: Vec<_> = blocks
+        return blocks
             .par_chunks(partitioning.target_items_per_partition())
             .map(|block_range| collect_static_prepared_entry_imports_from_blocks(rom_region, block_range, execution_mode))
             .collect();
-        let mut imports = RuntimeGbaEffectGraphPreparedImportOutput::default();
-        for local_import in local_imports {
-            imports.append(local_import);
-        }
-        return imports;
     }
 
-    collect_static_prepared_entry_imports_from_blocks(rom_region, blocks, execution_mode)
+    vec![collect_static_prepared_entry_imports_from_blocks(
+        rom_region,
+        blocks,
+        execution_mode,
+    )]
 }
 
 fn collect_static_prepared_entry_imports_from_blocks(
@@ -1270,47 +1340,54 @@ fn static_prepared_block_memory_entry_import_from_block(
     ))
 }
 
-fn collect_static_thumb_special_block_memory_entry_imports_into_scratch(
+fn collect_static_thumb_special_block_memory_entry_imports(
     rom_region: EffectGraphExecutableRegion<'_>,
     range_scratch: &mut RuntimeGbaEffectGraphAnalysisRangeScratch,
-    import_scratch: &mut RuntimeGbaEffectGraphPreparedImportScratch,
-) {
+) -> Vec<RuntimeGbaEffectGraphPreparedImportOutput> {
     collect_linear_instruction_ranges_into_scratch(rom_region, 2, &mut range_scratch.thumb_ranges);
-    collect_static_thumb_single_register_block_copy_entry_imports_into_scratch(rom_region, range_scratch.thumb_ranges.as_slice(), import_scratch);
-    collect_static_thumb_block_transfer_entry_imports_into_scratch(rom_region, range_scratch.thumb_ranges.as_slice(), import_scratch);
+    let mut outputs = collect_static_thumb_single_register_block_copy_entry_imports(rom_region, range_scratch.thumb_ranges.as_slice());
+    outputs.append(&mut collect_static_thumb_block_transfer_entry_imports(
+        rom_region,
+        range_scratch.thumb_ranges.as_slice(),
+    ));
+    outputs
 }
 
-fn collect_static_thumb_seeded_special_block_memory_entry_imports_into_scratch(
+fn collect_static_thumb_seeded_special_block_memory_entry_imports(
     rom_region: EffectGraphExecutableRegion<'_>,
     seed_addresses: &[u64],
-    import_scratch: &mut RuntimeGbaEffectGraphPreparedImportScratch,
-) {
-    collect_static_thumb_seeded_single_register_block_copy_entry_imports_into_scratch(rom_region, seed_addresses, import_scratch);
-    collect_static_thumb_seeded_block_transfer_entry_imports_into_scratch(rom_region, seed_addresses, import_scratch);
+) -> Vec<RuntimeGbaEffectGraphPreparedImportOutput> {
+    let mut outputs = collect_static_thumb_seeded_single_register_block_copy_entry_imports(rom_region, seed_addresses);
+    outputs.append(&mut collect_static_thumb_seeded_block_transfer_entry_imports(rom_region, seed_addresses));
+    outputs
 }
 
-fn collect_static_thumb_single_register_block_copy_entry_imports_into_scratch(
+fn collect_static_thumb_single_register_block_copy_entry_imports(
     rom_region: EffectGraphExecutableRegion<'_>,
     ranges: &[RuntimeGbaEffectGraphAnalysisRange],
-    scratch: &mut RuntimeGbaEffectGraphPreparedImportScratch,
-) {
+) -> Vec<RuntimeGbaEffectGraphPreparedImportOutput> {
     let rom_bytes = rom_region.current_values();
     if gba_effect_graph_independent_range_partitioning().should_run_parallel(ranges.len()) {
-        let local_imports: Vec<_> = ranges
+        return ranges
             .par_iter()
-            .map(|range| collect_static_thumb_single_register_block_copy_entry_imports_from_range(rom_region.base_address(), rom_bytes, *range))
+            .map(|range| RuntimeGbaEffectGraphPreparedImportOutput {
+                static_prepared_register_entry_imports: Vec::new(),
+                static_prepared_block_memory_entry_imports: collect_static_thumb_single_register_block_copy_entry_imports_from_range(
+                    rom_region.base_address(),
+                    rom_bytes,
+                    *range,
+                ),
+            })
             .collect();
-        for local_import in local_imports {
-            for entry_import in local_import {
-                scratch.push_block_memory(entry_import);
-            }
-        }
-        return;
     }
 
-    for range in ranges {
-        collect_static_thumb_single_register_block_copy_entry_imports_from_range_into_scratch(rom_region.base_address(), rom_bytes, *range, scratch);
-    }
+    vec![RuntimeGbaEffectGraphPreparedImportOutput {
+        static_prepared_register_entry_imports: Vec::new(),
+        static_prepared_block_memory_entry_imports: ranges
+            .iter()
+            .flat_map(|range| collect_static_thumb_single_register_block_copy_entry_imports_from_range(rom_region.base_address(), rom_bytes, *range))
+            .collect(),
+    }]
 }
 
 fn collect_static_thumb_single_register_block_copy_entry_imports_from_range(
@@ -1329,51 +1406,37 @@ fn collect_static_thumb_single_register_block_copy_entry_imports_from_range(
     imports
 }
 
-fn collect_static_thumb_single_register_block_copy_entry_imports_from_range_into_scratch(
-    base_address: u64,
-    rom_bytes: &[u8],
-    range: RuntimeGbaEffectGraphAnalysisRange,
-    scratch: &mut RuntimeGbaEffectGraphPreparedImportScratch,
-) {
-    let mut byte_offset = range.start_byte_offset();
-    while byte_offset.saturating_add(4) <= range.end_byte_offset() {
-        if let Some(entry_import) = static_thumb_single_register_block_copy_entry_import(base_address, rom_bytes, byte_offset, range.end_byte_offset()) {
-            scratch.push_block_memory(entry_import);
-        }
-        byte_offset += 2;
-    }
-}
-
-fn collect_static_thumb_seeded_single_register_block_copy_entry_imports_into_scratch(
+fn collect_static_thumb_seeded_single_register_block_copy_entry_imports(
     rom_region: EffectGraphExecutableRegion<'_>,
     seed_addresses: &[u64],
-    scratch: &mut RuntimeGbaEffectGraphPreparedImportScratch,
-) {
+) -> Vec<RuntimeGbaEffectGraphPreparedImportOutput> {
     let rom_bytes = rom_region.current_values();
     let aligned_byte_count = rom_bytes.len() & !1;
     if gba_effect_graph_independent_range_partitioning().should_run_parallel(seed_addresses.len()) {
-        let local_imports: Vec<_> = seed_addresses
+        return seed_addresses
             .par_iter()
             .filter_map(|seed_address| {
                 let byte_offset = local_offset_for_seed(rom_region, aligned_byte_count, *seed_address, 2)?;
                 static_thumb_single_register_block_copy_entry_import(rom_region.base_address(), rom_bytes, byte_offset, aligned_byte_count)
             })
+            .map(|entry_import| RuntimeGbaEffectGraphPreparedImportOutput {
+                static_prepared_register_entry_imports: Vec::new(),
+                static_prepared_block_memory_entry_imports: vec![entry_import],
+            })
             .collect();
-        for entry_import in local_imports {
-            scratch.push_block_memory(entry_import);
-        }
-    } else {
-        for seed_address in seed_addresses {
-            let Some(byte_offset) = local_offset_for_seed(rom_region, aligned_byte_count, *seed_address, 2) else {
-                continue;
-            };
-            if let Some(entry_import) =
-                static_thumb_single_register_block_copy_entry_import(rom_region.base_address(), rom_bytes, byte_offset, aligned_byte_count)
-            {
-                scratch.push_block_memory(entry_import);
-            }
-        }
     }
+
+    let static_prepared_block_memory_entry_imports = seed_addresses
+        .iter()
+        .filter_map(|seed_address| {
+            let byte_offset = local_offset_for_seed(rom_region, aligned_byte_count, *seed_address, 2)?;
+            static_thumb_single_register_block_copy_entry_import(rom_region.base_address(), rom_bytes, byte_offset, aligned_byte_count)
+        })
+        .collect();
+    vec![RuntimeGbaEffectGraphPreparedImportOutput {
+        static_prepared_register_entry_imports: Vec::new(),
+        static_prepared_block_memory_entry_imports,
+    }]
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -1558,28 +1621,32 @@ fn thumb_single_register_block_transfer_shape(
     })
 }
 
-fn collect_static_thumb_block_transfer_entry_imports_into_scratch(
+fn collect_static_thumb_block_transfer_entry_imports(
     rom_region: EffectGraphExecutableRegion<'_>,
     ranges: &[RuntimeGbaEffectGraphAnalysisRange],
-    scratch: &mut RuntimeGbaEffectGraphPreparedImportScratch,
-) {
+) -> Vec<RuntimeGbaEffectGraphPreparedImportOutput> {
     let rom_bytes = rom_region.current_values();
     if gba_effect_graph_independent_range_partitioning().should_run_parallel(ranges.len()) {
-        let local_imports: Vec<_> = ranges
+        return ranges
             .par_iter()
-            .map(|range| collect_static_thumb_block_transfer_entry_imports_from_range(rom_region.base_address(), rom_bytes, *range))
+            .map(|range| RuntimeGbaEffectGraphPreparedImportOutput {
+                static_prepared_register_entry_imports: Vec::new(),
+                static_prepared_block_memory_entry_imports: collect_static_thumb_block_transfer_entry_imports_from_range(
+                    rom_region.base_address(),
+                    rom_bytes,
+                    *range,
+                ),
+            })
             .collect();
-        for local_import in local_imports {
-            for entry_import in local_import {
-                scratch.push_block_memory(entry_import);
-            }
-        }
-        return;
     }
 
-    for range in ranges {
-        collect_static_thumb_block_transfer_entry_imports_from_range_into_scratch(rom_region.base_address(), rom_bytes, *range, scratch);
-    }
+    vec![RuntimeGbaEffectGraphPreparedImportOutput {
+        static_prepared_register_entry_imports: Vec::new(),
+        static_prepared_block_memory_entry_imports: ranges
+            .iter()
+            .flat_map(|range| collect_static_thumb_block_transfer_entry_imports_from_range(rom_region.base_address(), rom_bytes, *range))
+            .collect(),
+    }]
 }
 
 fn collect_static_thumb_block_transfer_entry_imports_from_range(
@@ -1600,32 +1667,14 @@ fn collect_static_thumb_block_transfer_entry_imports_from_range(
     imports
 }
 
-fn collect_static_thumb_block_transfer_entry_imports_from_range_into_scratch(
-    base_address: u64,
-    rom_bytes: &[u8],
-    range: RuntimeGbaEffectGraphAnalysisRange,
-    scratch: &mut RuntimeGbaEffectGraphPreparedImportScratch,
-) {
-    let mut byte_offset = range.start_byte_offset();
-    while byte_offset.saturating_add(2) <= range.end_byte_offset() {
-        let opcode = u16::from_le_bytes([rom_bytes[byte_offset], rom_bytes[byte_offset + 1]]);
-        let terminal_opcode = thumb_opcode_bits_at_local_offset(rom_bytes, byte_offset.saturating_add(2), range.end_byte_offset());
-        if let Some(entry_import) = static_thumb_block_transfer_entry_import(base_address + byte_offset as u64, opcode, terminal_opcode) {
-            scratch.push_block_memory(entry_import);
-        }
-        byte_offset += 2;
-    }
-}
-
-fn collect_static_thumb_seeded_block_transfer_entry_imports_into_scratch(
+fn collect_static_thumb_seeded_block_transfer_entry_imports(
     rom_region: EffectGraphExecutableRegion<'_>,
     seed_addresses: &[u64],
-    scratch: &mut RuntimeGbaEffectGraphPreparedImportScratch,
-) {
+) -> Vec<RuntimeGbaEffectGraphPreparedImportOutput> {
     let rom_bytes = rom_region.current_values();
     let aligned_byte_count = rom_bytes.len() & !1;
     if gba_effect_graph_independent_range_partitioning().should_run_parallel(seed_addresses.len()) {
-        let local_imports: Vec<_> = seed_addresses
+        return seed_addresses
             .par_iter()
             .filter_map(|seed_address| {
                 let byte_offset = local_offset_for_seed(rom_region, aligned_byte_count, *seed_address, 2)?;
@@ -1633,22 +1682,26 @@ fn collect_static_thumb_seeded_block_transfer_entry_imports_into_scratch(
                 let terminal_opcode = thumb_opcode_bits_at_local_offset(rom_bytes, byte_offset.saturating_add(2), aligned_byte_count);
                 static_thumb_block_transfer_entry_import(*seed_address, opcode, terminal_opcode)
             })
+            .map(|entry_import| RuntimeGbaEffectGraphPreparedImportOutput {
+                static_prepared_register_entry_imports: Vec::new(),
+                static_prepared_block_memory_entry_imports: vec![entry_import],
+            })
             .collect();
-        for entry_import in local_imports {
-            scratch.push_block_memory(entry_import);
-        }
-    } else {
-        for seed_address in seed_addresses {
-            let Some(byte_offset) = local_offset_for_seed(rom_region, aligned_byte_count, *seed_address, 2) else {
-                continue;
-            };
+    }
+
+    let static_prepared_block_memory_entry_imports = seed_addresses
+        .iter()
+        .filter_map(|seed_address| {
+            let byte_offset = local_offset_for_seed(rom_region, aligned_byte_count, *seed_address, 2)?;
             let opcode = u16::from_le_bytes([rom_bytes[byte_offset], rom_bytes[byte_offset + 1]]);
             let terminal_opcode = thumb_opcode_bits_at_local_offset(rom_bytes, byte_offset.saturating_add(2), aligned_byte_count);
-            if let Some(entry_import) = static_thumb_block_transfer_entry_import(*seed_address, opcode, terminal_opcode) {
-                scratch.push_block_memory(entry_import);
-            }
-        }
-    }
+            static_thumb_block_transfer_entry_import(*seed_address, opcode, terminal_opcode)
+        })
+        .collect();
+    vec![RuntimeGbaEffectGraphPreparedImportOutput {
+        static_prepared_register_entry_imports: Vec::new(),
+        static_prepared_block_memory_entry_imports,
+    }]
 }
 
 fn static_thumb_block_transfer_entry_import(

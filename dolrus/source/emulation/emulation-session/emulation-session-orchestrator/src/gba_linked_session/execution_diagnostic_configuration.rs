@@ -81,17 +81,39 @@ impl GbaLinkedSession {
         register_entry_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
         block_memory_entry_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
     ) -> Result<(), DolrusError> {
+        self.publish_static_arm7tdmi_prepared_payload_shards_for_all_machines(std::iter::once((register_entry_imports, block_memory_entry_imports)))
+    }
+
+    pub fn publish_static_arm7tdmi_prepared_payload_shards_for_all_machines<'a>(
+        &mut self,
+        entry_import_shards: impl IntoIterator<
+            Item = (
+                &'a [GbaMachineArm7tdmiPreparedRegisterEntryImport],
+                &'a [GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
+            ),
+        >,
+    ) -> Result<(), DolrusError> {
         let Some(source_machine) = self.machines.first() else {
             return Ok(());
         };
-        let payload_imports = source_machine.build_static_arm7tdmi_prepared_payload_imports(register_entry_imports, block_memory_entry_imports);
+        let payload_imports: Vec<_> = entry_import_shards
+            .into_iter()
+            .filter(|(register_entry_imports, block_memory_entry_imports)| !register_entry_imports.is_empty() || !block_memory_entry_imports.is_empty())
+            .map(|(register_entry_imports, block_memory_entry_imports)| {
+                source_machine.build_static_arm7tdmi_prepared_payload_imports(register_entry_imports, block_memory_entry_imports)
+            })
+            .filter(|payload_imports| payload_imports.payload_count() != 0)
+            .collect();
+        if payload_imports.is_empty() {
+            return Ok(());
+        }
         if self.machines.len() >= PARALLEL_STATIC_IMPORT_MIN_MACHINE_COUNT {
             self.machines
                 .par_iter_mut()
-                .for_each(|machine| machine.import_static_arm7tdmi_prepared_payloads(&payload_imports));
+                .for_each(|machine| machine.import_static_arm7tdmi_prepared_payload_shards(&payload_imports));
         } else {
             for machine in &mut self.machines {
-                machine.import_static_arm7tdmi_prepared_payloads(&payload_imports);
+                machine.import_static_arm7tdmi_prepared_payload_shards(&payload_imports);
             }
         }
 

@@ -3161,6 +3161,15 @@ impl GbaMachine {
         }
     }
 
+    pub fn import_static_arm7tdmi_prepared_payload_shards(
+        &mut self,
+        payload_import_shards: &[GbaMachineArm7tdmiPreparedPayloadImports],
+    ) {
+        for payload_imports in payload_import_shards {
+            self.import_static_arm7tdmi_prepared_payloads(payload_imports);
+        }
+    }
+
     fn import_static_arm7tdmi_prepared_register_payload_entry(
         &mut self,
         staged_payload_import: GbaMachineArm7tdmiStagedPreparedRegisterPayloadImport,

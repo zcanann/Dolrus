@@ -189,7 +189,7 @@ impl GbaMachineArm7tdmiPreparedPayloadImports {
         }
     }
 
-    pub(super) fn payload_count(&self) -> usize {
+    pub fn payload_count(&self) -> usize {
         self.register_payload_imports
             .len()
             .saturating_add(self.block_memory_payload_imports.len())
