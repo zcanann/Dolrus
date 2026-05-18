@@ -6,10 +6,12 @@ use crate::runtime_gba_linked_session_diagnostics::{
 use crate::runtime_gba_linked_session_step_window::{RuntimeGbaLinkedSessionStepBoundaryState, RuntimeGbaLinkedSessionStepWindowPolicy};
 use crate::runtime_gba_rom_load_plan_cache::{load_cached_rom_load_plan_from_path, load_cached_rom_startup_effect_graph_analysis_from_path};
 use crate::{
-    RuntimeGbaEffectGraphPreparedEntryImportBatches, RuntimeGbaEffectGraphRefinementProjection, RuntimeGbaEffectGraphSeedAddresses,
-    RuntimeGbaEffectGraphStartupAnalysis, RuntimeGbaEffectGraphStartupSummaryPublication, RuntimeGbaEffectGraphStartupSummarySource,
+    RuntimeGbaEffectGraphRefinementProjection, RuntimeGbaEffectGraphSeedAddresses, RuntimeGbaEffectGraphStartupAnalysis,
+    RuntimeGbaEffectGraphStartupSummaryPublication, RuntimeGbaEffectGraphStartupSummarySource,
     runtime_gba_effect_graph_refinement::build_runtime_gba_effect_graph_seeded_refined_startup_analysis_from_seed_addresses,
-    runtime_gba_effect_graph_startup_analysis::{RuntimeGbaEffectGraphBulkMemoryPlanImportBatches, effect_graph_bulk_memory_plan_imports},
+    runtime_gba_effect_graph_startup_analysis::{
+        RuntimeGbaEffectGraphPreparedPublicationImportView, RuntimeGbaEffectGraphPreparedPublicationImports, effect_graph_bulk_memory_plan_imports,
+    },
 };
 use common_errors::DolrusError;
 use emulation_common_effect_graph_representations::EffectInstructionSet;
@@ -84,8 +86,7 @@ struct RuntimeGbaEffectGraphRefinementPublicationWorkerOutcome {
     seeded_sample_count: u64,
     ignored_sample_count: u64,
     build_elapsed_nanoseconds: u64,
-    bulk_memory_plan_imports: RuntimeGbaEffectGraphBulkMemoryPlanImportBatches,
-    prepared_entry_imports: RuntimeGbaEffectGraphPreparedEntryImportBatches,
+    prepared_publication_imports: RuntimeGbaEffectGraphPreparedPublicationImports,
     published: bool,
     skipped: bool,
 }
@@ -638,29 +639,28 @@ fn record_effect_graph_startup_static_imports(
     analysis: &RuntimeGbaEffectGraphStartupAnalysis,
 ) -> Result<(), String> {
     let bulk_memory_plan_imports = effect_graph_bulk_memory_plan_imports(analysis);
+    let publication_imports = RuntimeGbaEffectGraphPreparedPublicationImportView::new(&bulk_memory_plan_imports, analysis.static_prepared_entry_imports());
+    record_effect_graph_static_imports(linked_session, publication_imports, "startup")
+}
+
+fn record_effect_graph_static_imports(
+    linked_session: &mut GbaLinkedSession,
+    publication_imports: RuntimeGbaEffectGraphPreparedPublicationImportView<'_>,
+    import_context: &str,
+) -> Result<(), String> {
     linked_session
-        .import_static_arm7tdmi_bulk_memory_plan_batches_for_all_machines(bulk_memory_plan_imports.batches().iter().map(Vec::as_slice))
+        .import_static_arm7tdmi_bulk_memory_plan_batches_for_all_machines(publication_imports.bulk_memory_plan_import_batches())
         .map_err(|error| {
             format!(
-                "Live linked GBA session startup effect graph bulk memory plan import failed: {}",
+                "Live linked GBA session {import_context} effect graph bulk memory plan import failed: {}",
                 error.message()
             )
         })?;
     linked_session
-        .publish_static_arm7tdmi_prepared_payload_batches_for_all_machines(
-            analysis
-                .static_prepared_entry_import_batches()
-                .iter()
-                .map(|batch| {
-                    (
-                        batch.static_prepared_register_entry_imports(),
-                        batch.static_prepared_block_memory_entry_imports(),
-                    )
-                }),
-        )
+        .publish_static_arm7tdmi_prepared_payload_batches_for_all_machines(publication_imports.prepared_payload_entry_import_batches())
         .map_err(|error| {
             format!(
-                "Live linked GBA session startup effect graph prepared payload publication failed: {}",
+                "Live linked GBA session {import_context} effect graph prepared payload publication failed: {}",
                 error.message()
             )
         })?;
@@ -712,25 +712,7 @@ fn record_effect_graph_refinement_static_imports(
     if !outcome.published {
         return Ok(());
     }
-    linked_session
-        .import_static_arm7tdmi_bulk_memory_plan_batches_for_all_machines(
-            outcome
-                .bulk_memory_plan_imports
-                .batches()
-                .iter()
-                .map(Vec::as_slice),
-        )
-        .map_err(|error| format!("Live linked GBA session effect graph bulk memory plan import failed: {}", error.message()))?;
-    linked_session
-        .publish_static_arm7tdmi_prepared_payload_batches_for_all_machines(outcome.prepared_entry_imports.batches().iter().map(|batch| {
-            (
-                batch.static_prepared_register_entry_imports(),
-                batch.static_prepared_block_memory_entry_imports(),
-            )
-        }))
-        .map_err(|error| format!("Live linked GBA session effect graph prepared payload publication failed: {}", error.message()))?;
-
-    Ok(())
+    record_effect_graph_static_imports(linked_session, outcome.prepared_publication_imports.as_view(), "refined")
 }
 
 fn spawn_effect_graph_refinement_publication_worker(
@@ -752,18 +734,13 @@ fn spawn_effect_graph_refinement_publication_worker(
             build_runtime_gba_effect_graph_seeded_refined_startup_analysis_from_seed_addresses(rom_load_plan.visible_rom_bytes(), None, seed_addresses);
         let build_elapsed_nanoseconds = saturating_nanoseconds(build_started_at.elapsed());
         let seed_addresses = refined_analysis.seed_addresses();
-        let bulk_memory_plan_imports = effect_graph_bulk_memory_plan_imports(refined_analysis.startup_analysis());
-        let prepared_entry_imports = refined_analysis
-            .startup_analysis()
-            .static_prepared_entry_imports()
-            .clone();
+        let prepared_publication_imports = RuntimeGbaEffectGraphPreparedPublicationImports::from_startup_analysis(refined_analysis.startup_analysis());
         let outcome = RuntimeGbaEffectGraphRefinementPublicationWorkerOutcome {
             seed_address_count: seed_addresses.unique_seed_address_count(),
             seeded_sample_count: seed_addresses.seeded_sample_count(),
             ignored_sample_count: seed_addresses.ignored_sample_count(),
             build_elapsed_nanoseconds,
-            bulk_memory_plan_imports,
-            prepared_entry_imports,
+            prepared_publication_imports,
             published: startup_effect_graph_publication.publish_refined_analysis(refined_analysis.into_startup_analysis()),
             skipped: false,
         };

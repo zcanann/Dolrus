@@ -1,0 +1,14 @@
+Prepared execution checkpoint:
+- Added a prepared publication import artifact/view for runtime GBA startup analysis.
+- Startup import now uses a borrowed publication view so prepared entry imports are not cloned just to publish baseline startup artifacts.
+- Refinement workers now return one owned prepared publication artifact instead of separate bulk-plan and prepared-entry fields.
+- Linked-session import code now consumes a publication artifact view, reducing duplicated representation-family mapping in `runtime_gba_linked_session.rs`.
+
+Validation:
+- `cargo test -p runtime-gba-session startup_analysis -- --nocapture`
+- `cargo test -p runtime-gba-session -- --nocapture`
+- `cargo test --workspace`
+
+Next useful work:
+- Continue moving publication/import vocabulary out of `runtime_gba_linked_session.rs`.
+- Inspect whether startup-analysis should expose one high-level import publication method instead of exporting raw bulk-plan construction.
