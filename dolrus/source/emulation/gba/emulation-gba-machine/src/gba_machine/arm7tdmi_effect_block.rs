@@ -2288,8 +2288,8 @@ fn order_static_prepared_register_payload_imports(
         page_bucket.append_into(&mut ordered_payload_imports);
     }
     let unpaged_start = ordered_payload_imports.len();
-    unpaged_arm_payload_imports.sort_by_key(|payload_import| payload_import.entry_import().instruction_address());
-    unpaged_thumb_payload_imports.sort_by_key(|payload_import| payload_import.entry_import().instruction_address());
+    sort_unpaged_register_payload_imports_by_instruction_address(&mut unpaged_arm_payload_imports);
+    sort_unpaged_register_payload_imports_by_instruction_address(&mut unpaged_thumb_payload_imports);
     ordered_payload_imports.append(&mut unpaged_arm_payload_imports);
     ordered_payload_imports.append(&mut unpaged_thumb_payload_imports);
 
@@ -2335,12 +2335,38 @@ fn order_static_prepared_block_memory_payload_imports(
         page_bucket.append_into(&mut ordered_payload_imports);
     }
     let unpaged_start = ordered_payload_imports.len();
-    unpaged_arm_payload_imports.sort_by_key(|payload_import| payload_import.entry_import().instruction_address());
-    unpaged_thumb_payload_imports.sort_by_key(|payload_import| payload_import.entry_import().instruction_address());
+    sort_unpaged_block_memory_payload_imports_by_instruction_address(&mut unpaged_arm_payload_imports);
+    sort_unpaged_block_memory_payload_imports_by_instruction_address(&mut unpaged_thumb_payload_imports);
     ordered_payload_imports.append(&mut unpaged_arm_payload_imports);
     ordered_payload_imports.append(&mut unpaged_thumb_payload_imports);
 
     (ordered_payload_imports, unpaged_start, page_reserve)
+}
+
+fn sort_unpaged_register_payload_imports_by_instruction_address(payload_imports: &mut [GbaMachineArm7tdmiPreparedRegisterPayloadImport]) {
+    if register_payload_imports_are_ordered_by_instruction_address(payload_imports) {
+        return;
+    }
+    payload_imports.sort_by_key(|payload_import| payload_import.entry_import().instruction_address());
+}
+
+fn register_payload_imports_are_ordered_by_instruction_address(payload_imports: &[GbaMachineArm7tdmiPreparedRegisterPayloadImport]) -> bool {
+    payload_imports
+        .windows(2)
+        .all(|payload_import_pair| payload_import_pair[0].entry_import().instruction_address() <= payload_import_pair[1].entry_import().instruction_address())
+}
+
+fn sort_unpaged_block_memory_payload_imports_by_instruction_address(payload_imports: &mut [GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport]) {
+    if block_memory_payload_imports_are_ordered_by_instruction_address(payload_imports) {
+        return;
+    }
+    payload_imports.sort_by_key(|payload_import| payload_import.entry_import().instruction_address());
+}
+
+fn block_memory_payload_imports_are_ordered_by_instruction_address(payload_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport]) -> bool {
+    payload_imports
+        .windows(2)
+        .all(|payload_import_pair| payload_import_pair[0].entry_import().instruction_address() <= payload_import_pair[1].entry_import().instruction_address())
 }
 
 fn collect_static_prepared_payload_import_page_groups(
@@ -6539,6 +6565,56 @@ mod tests {
         assert_eq!(payload_imports.page_groups[0].register_payload_count, 1);
         assert_eq!(payload_imports.page_groups[0].block_memory_payload_start, 0);
         assert_eq!(payload_imports.page_groups[0].block_memory_payload_count, 1);
+    }
+
+    #[test]
+    fn static_prepared_payload_imports_order_unpaged_payload_tails_by_address() {
+        let unpaged_register_payload_low = GbaMachineArm7tdmiPreparedRegisterPayloadImport::new(
+            GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0200_0000, ArmExecutionMode::Thumb, 1),
+            test_prepared_register_payload(1),
+        );
+        let unpaged_register_payload_high = GbaMachineArm7tdmiPreparedRegisterPayloadImport::new(
+            GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0200_0020, ArmExecutionMode::Thumb, 1),
+            test_prepared_register_payload(1),
+        );
+        let unpaged_block_memory_payload_low = GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport::new(
+            GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new(0x0200_0002, ArmExecutionMode::Thumb, 1),
+            GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::new_with_opcode_direct_requirement(
+                1,
+                1,
+                GbaMachineArm7tdmiPreparedRegisterEffectPayload::default(),
+                false,
+            ),
+        );
+        let unpaged_block_memory_payload_high = GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport::new(
+            GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new(0x0200_0022, ArmExecutionMode::Thumb, 1),
+            GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::new_with_opcode_direct_requirement(
+                1,
+                1,
+                GbaMachineArm7tdmiPreparedRegisterEffectPayload::default(),
+                false,
+            ),
+        );
+
+        let payload_imports = GbaMachineArm7tdmiPreparedPayloadImports::new(
+            vec![unpaged_register_payload_high, unpaged_register_payload_low],
+            vec![
+                unpaged_block_memory_payload_high,
+                unpaged_block_memory_payload_low,
+            ],
+        );
+
+        assert_eq!(
+            payload_imports.unpaged_register_payload_imports(),
+            &[unpaged_register_payload_low, unpaged_register_payload_high]
+        );
+        assert_eq!(
+            payload_imports.unpaged_block_memory_payload_imports(),
+            &[
+                unpaged_block_memory_payload_low,
+                unpaged_block_memory_payload_high
+            ]
+        );
     }
 
     #[test]

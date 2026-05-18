@@ -1,0 +1,23 @@
+Continued prepared-execution payload finisher work.
+
+Context:
+- Read `README.md`, `docs/architecture/dependency-rules.md`, and the two most recent session logs.
+- The active prepared-execution plan still prioritizes reducing prepared publication/import flattening and payload finishing cost.
+- The fresh profile excerpt still showed prepared payload finishing and payload sorting as remaining startup CPU hot spots after previous sharding work.
+
+Changes:
+- Static prepared payload finishing now checks whether unpaged register and block-memory payload tails are already ordered by instruction address before sorting them.
+- Already-ordered unpaged tails skip the stable sort entirely, preserving the shard-shaped fast path while keeping the existing stable fallback for out-of-order tails.
+- Added a regression test proving reversed unpaged register and block-memory tails are still ordered by address.
+- Updated `docs/architecture/plans/prepared-execution.md` to mark the unpaged-tail sort guard complete.
+
+Verification:
+- `cargo fmt`
+- `cargo fmt --check`
+- `cargo test -p emulation-gba-machine static_prepared_payload_imports_order_unpaged_payload_tails_by_address -- --nocapture`
+- `cargo test -p emulation-gba-machine static_prepared_payload -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Result:
+- Workspace tests pass. Payload finishing now avoids paying sort cost for already-ordered unpaged tails, which is the expected shape for the increasingly sharded startup publication pipeline.

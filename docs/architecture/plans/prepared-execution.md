@@ -46,6 +46,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Machine payload batch-group import now walks groups explicitly after one merged capacity reservation, and stale source helpers that returned flat payload batch vectors have been removed.
 - Runtime prepared-entry publication batches now filter raw worker outputs through the globally merged/deduped import selection, preserving shard boundaries without re-publishing duplicate or lower-priority entries.
 - Refined prepared-publication handoff now clones only prepared-entry shard batches instead of the full merged flat prepared-entry audit vectors.
+- Static prepared payload finishing now skips unpaged tail sorts when those tail shards are already ordered by instruction address.
 
 ## Hot-Path Rules
 
