@@ -221,9 +221,10 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
                 .map_err(|_| DolrusError::new("gba machine runtime-safe tail run instruction count exceeded tail op range"))?;
             remaining_op_count = remaining_op_count.saturating_sub(executed_run_op_count);
             if !run_can_stay_batched {
-                return next_active_block_tail_execution_source_from_carried_cursor(
+                return next_active_block_tail_execution_source_from_carried_cursor_or_pending(
                     machine,
                     run_next_tail_cursor,
+                    pending_prepared_instruction_source.take(),
                     machine_step_outcome,
                     arm7tdmi_step_summary,
                     runtime_boundary_accumulator,
@@ -272,9 +273,10 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
                         continue;
                     }
                 }
-                return next_active_block_tail_execution_source_from_carried_cursor(
+                return next_active_block_tail_execution_source_from_carried_cursor_or_pending(
                     machine,
                     run_next_tail_cursor,
+                    pending_prepared_instruction_source.take(),
                     machine_step_outcome,
                     arm7tdmi_step_summary,
                     runtime_boundary_accumulator,
@@ -328,6 +330,7 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
                 return next_active_block_tail_execution_source_after_flushing_active_cycles(
                     machine,
                     Some(next_cursor),
+                    pending_prepared_instruction_source.take(),
                     machine_step_outcome,
                     arm7tdmi_step_summary,
                     runtime_boundary_accumulator,
@@ -564,6 +567,7 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
         return next_active_block_tail_execution_source_after_flushing_active_cycles(
             machine,
             next_tail_cursor,
+            None,
             machine_step_outcome,
             arm7tdmi_step_summary,
             runtime_boundary_accumulator,
@@ -895,6 +899,7 @@ fn service_rejected_runtime_safe_tail_instruction_boundaries(
 fn next_active_block_tail_execution_source_after_flushing_active_cycles(
     machine: &mut GbaMachine,
     active_block_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
+    pending_prepared_instruction_source: Option<GbaMachineArm7tdmiInstructionExecutionSource>,
     machine_step_outcome: &mut GbaMachineStepOutcome,
     arm7tdmi_step_summary: &mut GbaMachineArm7tdmiStepSummary,
     runtime_boundary_accumulator: &mut GbaMachineRuntimeBoundaryAccumulator,
@@ -903,9 +908,10 @@ fn next_active_block_tail_execution_source_after_flushing_active_cycles(
     step_collection: GbaMachineStepCollection,
 ) -> Result<Option<GbaMachineArm7tdmiInstructionExecutionSource>, DolrusError> {
     flush_runtime_safe_active_block_tail_active_cycles(machine, arm7tdmi_step_summary, batched_active_cycle_count)?;
-    next_active_block_tail_execution_source_from_carried_cursor(
+    next_active_block_tail_execution_source_from_carried_cursor_or_pending(
         machine,
         active_block_tail_cursor,
+        pending_prepared_instruction_source,
         machine_step_outcome,
         arm7tdmi_step_summary,
         runtime_boundary_accumulator,
@@ -942,6 +948,28 @@ pub(super) fn next_active_block_tail_execution_source_from_carried_cursor(
     instruction_runtime_window: &mut GbaMachineInstructionRuntimeWindow<'_>,
     step_collection: GbaMachineStepCollection,
 ) -> Result<Option<GbaMachineArm7tdmiInstructionExecutionSource>, DolrusError> {
+    next_active_block_tail_execution_source_from_carried_cursor_or_pending(
+        machine,
+        active_block_tail_cursor,
+        None,
+        machine_step_outcome,
+        arm7tdmi_step_summary,
+        runtime_boundary_accumulator,
+        instruction_runtime_window,
+        step_collection,
+    )
+}
+
+fn next_active_block_tail_execution_source_from_carried_cursor_or_pending(
+    machine: &mut GbaMachine,
+    active_block_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
+    pending_prepared_instruction_source: Option<GbaMachineArm7tdmiInstructionExecutionSource>,
+    machine_step_outcome: &mut GbaMachineStepOutcome,
+    arm7tdmi_step_summary: &mut GbaMachineArm7tdmiStepSummary,
+    runtime_boundary_accumulator: &mut GbaMachineRuntimeBoundaryAccumulator,
+    instruction_runtime_window: &mut GbaMachineInstructionRuntimeWindow<'_>,
+    step_collection: GbaMachineStepCollection,
+) -> Result<Option<GbaMachineArm7tdmiInstructionExecutionSource>, DolrusError> {
     let Some(active_block_tail_cursor) = active_block_tail_cursor else {
         instruction_runtime_window.flush_with_proven_quiet_window(
             machine,
@@ -952,10 +980,11 @@ pub(super) fn next_active_block_tail_execution_source_from_carried_cursor(
         )?;
         return Ok(None);
     };
-    if let Some(prepared_instruction_source) = prepared_static_instruction_execution_source_for_active_tail_cursor(
+    let mut pending_prepared_instruction_source = pending_prepared_instruction_source;
+    if let Some(prepared_instruction_source) = prepared_static_instruction_execution_source_for_active_tail_cursor_or_pending(
         machine,
         active_block_tail_cursor,
-        GbaMachineArm7tdmiPreparedStaticLookupRecording::Silent,
+        &mut pending_prepared_instruction_source,
     ) {
         instruction_runtime_window.flush_with_proven_quiet_window(
             machine,

@@ -58,7 +58,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Removed the stale flat prepared-payload batch import API from the GBA machine path; publication now uses single-batch import or shard-preserving batch groups.
 - Removed the stale non-summary prepared-payload batch-group import wrapper; grouped machine import now requires cached summary metadata at the call boundary.
 - Removed the test-only flat prepared-payload batch reserve helper and updated coverage to assert summary reservation plus lazy page materialization during batch-group staging.
-- Active-tail runtime-safe execution now carries the prepared entry found while capping a run before the next prepared PC, avoiding an immediate duplicate prepared-entry lookup when the loop advances.
+- Active-tail runtime-safe execution now carries the prepared entry found while capping a run before the next prepared PC, avoiding an immediate duplicate prepared-entry lookup when the loop advances or returns a carried cursor.
 
 ## Hot-Path Rules
 

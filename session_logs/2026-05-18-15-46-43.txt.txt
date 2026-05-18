@@ -1,0 +1,28 @@
+Continued the prepared-dispatch cleanup after commit 09eb27e4.
+
+Context:
+- The prepared payload publication/import lane still wants a fresh startup profile before choosing a larger split or shared-image direction.
+- There were still actionable foreground dispatch cleanups around active-tail handoff and prepared-entry lookup reuse.
+
+Work completed:
+- Extended the active-tail pending prepared-source handoff through carried-cursor return paths.
+- `next_active_block_tail_execution_source_from_carried_cursor` now remains the public/simple wrapper, while an internal helper accepts an already-known prepared source.
+- Runtime-safe active-tail paths that were capped before a prepared PC now pass that pending source through both loop-continuation and return-to-caller handoffs.
+- Updated the prepared-execution plan note to include returned carried cursors, not just internal loop advancement.
+
+Why it matters:
+- This removes another duplicate prepared-entry lookup around active-tail/prepared boundaries.
+- The hot path remains closer to the target shape: discover the next prepared entry once, flush/return as needed, and then dispatch prepared execution from the carried source.
+
+Verification:
+- `cargo test -p emulation-gba-machine active_tail -- --nocapture`
+- `cargo test -p emulation-gba-machine step_carries_eventless_runtime_proof_from_scalar_fallthrough_to_prepared_entry -- --nocapture`
+- `cargo test -p emulation-gba-machine step_intercepts_carried_active_tail_with_prepared_tail_pop_program_counter_entry -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo fmt --check`
+- `git diff --check`
+- `cargo test --workspace`
+
+Next:
+- Continue prepared dispatch/storage cleanup while waiting on a fresh publication/import profile.
+- Good next targets are remaining foreground lookup/guard handoffs, runtime-window service duplication, and stale helpers that keep old per-instruction active-tail shape alive.
