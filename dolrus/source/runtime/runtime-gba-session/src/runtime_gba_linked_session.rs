@@ -100,23 +100,13 @@ struct RuntimeGbaEffectGraphRefinementPublicationWorkerOutcome {
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 struct RuntimeGbaEffectGraphBulkMemoryPlanImportBatches {
     batches: Vec<Vec<GbaMachineArm7tdmiBulkMemoryPlanImport>>,
-    plan_imports: Vec<GbaMachineArm7tdmiBulkMemoryPlanImport>,
 }
 
 impl RuntimeGbaEffectGraphBulkMemoryPlanImportBatches {
     fn from_batches(batches: Vec<Vec<GbaMachineArm7tdmiBulkMemoryPlanImport>>) -> Self {
-        let plan_import_count = batches.iter().map(Vec::len).sum();
-        let mut plan_imports = Vec::with_capacity(plan_import_count);
-        for batch in &batches {
-            plan_imports.extend_from_slice(batch);
+        Self {
+            batches: batches.into_iter().filter(|batch| !batch.is_empty()).collect(),
         }
-
-        Self { batches, plan_imports }
-    }
-
-    #[cfg(test)]
-    fn plan_imports(&self) -> &[GbaMachineArm7tdmiBulkMemoryPlanImport] {
-        &self.plan_imports
     }
 
     fn batches(&self) -> &[Vec<GbaMachineArm7tdmiBulkMemoryPlanImport>] {
@@ -1028,7 +1018,7 @@ fn find_writable_published_frame_slot_index<Frame>(
 #[cfg(test)]
 mod tests {
     use super::{
-        effect_graph_bulk_memory_plan_imports, effect_graph_refinement_seed_addresses_are_refined_published,
+        RuntimeGbaEffectGraphBulkMemoryPlanImportBatches, effect_graph_bulk_memory_plan_imports, effect_graph_refinement_seed_addresses_are_refined_published,
         effect_graph_refinement_seed_addresses_match_last_publication, find_writable_published_frame_slot_index,
     };
     use crate::{
@@ -1036,7 +1026,10 @@ mod tests {
         build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses,
     };
     use emulation_arm_core::ArmExecutionMode;
-    use emulation_common_effect_graph_representations::{EffectGraphBulkMemoryPlanKind, EffectGraphPreparedVectorLaneKind, EffectInstructionSet};
+    use emulation_common_effect_graph_representations::{
+        EffectGraphBulkMemoryPlan, EffectGraphBulkMemoryPlanKind, EffectGraphPreparedVectorLaneKind, EffectInstructionSet,
+    };
+    use emulation_gba_machine::GbaMachineArm7tdmiBulkMemoryPlanImport;
     use std::sync::Arc;
 
     #[test]
@@ -1069,15 +1062,24 @@ mod tests {
         let analysis = build_runtime_gba_effect_graph_startup_analysis(&rom_bytes, Some(rom_bytes.len()));
 
         let imports = effect_graph_bulk_memory_plan_imports(&analysis);
+        let mut plan_imports = imports.batches().iter().flat_map(|batch| batch.iter().copied());
+        let plan_import = plan_imports.next().expect("dense plan import");
 
-        assert_eq!(imports.plan_imports().len(), 1);
-        assert_eq!(imports.plan_imports()[0].instruction_address(), 0x0800_0000);
-        assert_eq!(imports.plan_imports()[0].execution_mode(), ArmExecutionMode::Arm);
-        assert_eq!(imports.plan_imports()[0].plan().kind(), EffectGraphBulkMemoryPlanKind::Fill);
-        assert_eq!(
-            imports.plan_imports()[0].plan().vector_lane_plan().kind(),
-            EffectGraphPreparedVectorLaneKind::Fill
-        );
+        assert!(plan_imports.next().is_none());
+        assert_eq!(plan_import.instruction_address(), 0x0800_0000);
+        assert_eq!(plan_import.execution_mode(), ArmExecutionMode::Arm);
+        assert_eq!(plan_import.plan().kind(), EffectGraphBulkMemoryPlanKind::Fill);
+        assert_eq!(plan_import.plan().vector_lane_plan().kind(), EffectGraphPreparedVectorLaneKind::Fill);
+    }
+
+    #[test]
+    fn effect_graph_bulk_memory_plan_import_batches_drop_empty_batches() {
+        let plan_import = GbaMachineArm7tdmiBulkMemoryPlanImport::new(0x0800_1000, ArmExecutionMode::Arm, EffectGraphBulkMemoryPlan::default());
+
+        let imports = RuntimeGbaEffectGraphBulkMemoryPlanImportBatches::from_batches(vec![Vec::new(), vec![plan_import], Vec::new()]);
+
+        assert_eq!(imports.batches().len(), 1);
+        assert_eq!(imports.batches()[0], [plan_import]);
     }
 
     #[test]
