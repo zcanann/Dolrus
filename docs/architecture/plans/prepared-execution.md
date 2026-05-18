@@ -47,6 +47,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Runtime prepared-entry publication batches now filter raw worker outputs through the globally merged/deduped import selection, preserving shard boundaries without re-publishing duplicate or lower-priority entries.
 - Refined prepared-publication handoff now clones only prepared-entry shard batches instead of the full merged flat prepared-entry audit vectors.
 - Static prepared payload finishing now skips unpaged tail sorts when those tail shards are already ordered by instruction address.
+- Prepared payload-entry shards now carry their page/mode or unpaged proof-domain layout into payload construction, and local order regressions split before the builder takes the ordered-shard path.
 
 ## Hot-Path Rules
 

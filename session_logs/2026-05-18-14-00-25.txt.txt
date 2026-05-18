@@ -1,0 +1,28 @@
+Session: 2026-05-18 14:00:25
+
+Read before continuing:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-18-13-49-53.txt.txt
+- session_logs/2026-05-18-13-32-02.txt.txt
+- docs/architecture/plans/prepared-execution.md
+
+Work completed:
+- Continued the prepared execution startup parallelization plan.
+- Carried the prepared payload-entry shard's proof-domain layout into payload construction as an explicit page/mode or unpaged layout.
+- Split payload-entry shard ranges when local ordering regresses inside a shard, so the ordered-shard builder path is only used for ranges with a sound ordering proof.
+- Replaced the payload builder's layout re-detection path with finish_ordered_shard_if_non_empty(layout), removing the now-dead ordered single-page/mode layout scanning helpers.
+- Updated prepared-execution.md with the completed layout-carrying shard work.
+
+Verification:
+- cargo fmt
+- cargo test -p emulation-gba-machine static_prepared_payload_entry_import_shards_split_page_local_order_regressions -- --nocapture
+- cargo test -p emulation-gba-machine static_prepared_payload_ordered_shard_finish_preserves_single_page_mode_layout -- --nocapture
+- cargo fmt --check
+- cargo test -p emulation-gba-machine static_prepared_payload -- --nocapture
+- git diff --check
+- cargo test --workspace
+
+Notes:
+- Full workspace tests passed after removing the dead layout re-detection helpers that were left behind by the first version of this slice.
+- The next likely startup target is shrinking the remaining payload import sort/key cost inside prepared payload finish, especially any residual stable sort paths reached by multi-page or order-regressed shards.

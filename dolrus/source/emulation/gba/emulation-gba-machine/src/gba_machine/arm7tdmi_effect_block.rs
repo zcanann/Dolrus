@@ -225,8 +225,7 @@ struct GbaMachineArm7tdmiPreparedPayloadImportModeBuckets<T> {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum GbaMachineArm7tdmiPreparedPayloadImportShardLayout {
-    Empty,
+pub(super) enum GbaMachineArm7tdmiPreparedPayloadImportShardLayout {
     Page { execution_mode: ArmExecutionMode, page_index: usize },
     Unpaged { execution_mode: ArmExecutionMode },
 }
@@ -255,19 +254,13 @@ impl GbaMachineArm7tdmiPreparedPayloadImports {
         }
     }
 
-    fn from_ordered_single_page_mode_payload_import_vectors(
+    fn from_ordered_shard_payload_import_vectors(
         register_payload_imports: Vec<GbaMachineArm7tdmiPreparedRegisterPayloadImport>,
         mut block_memory_payload_imports: Vec<GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport>,
+        layout: GbaMachineArm7tdmiPreparedPayloadImportShardLayout,
     ) -> Self {
         block_memory_payload_imports.retain(|payload_import| payload_import.entry_import().has_valid_exit_contract());
-        let Some(layout) = ordered_single_page_mode_payload_import_layout(&register_payload_imports, &block_memory_payload_imports) else {
-            return Self::from_payload_import_vectors(register_payload_imports, block_memory_payload_imports);
-        };
-
         let (register_unpaged_start, block_memory_unpaged_start, register_page_reserve, block_memory_page_reserve, page_groups) = match layout {
-            GbaMachineArm7tdmiPreparedPayloadImportShardLayout::Empty => {
-                return Self::default();
-            }
             GbaMachineArm7tdmiPreparedPayloadImportShardLayout::Unpaged { .. } => (0, 0, Default::default(), Default::default(), Vec::new()),
             GbaMachineArm7tdmiPreparedPayloadImportShardLayout::Page { execution_mode, page_index } => {
                 let register_page_reserve = page_reserve_for_payload_import_page(execution_mode, page_index, !register_payload_imports.is_empty());
@@ -782,14 +775,18 @@ impl GbaMachineArm7tdmiPreparedPayloadImportBuilder {
         Some(self.finish())
     }
 
-    pub(super) fn finish_ordered_single_page_mode_if_non_empty(self) -> Option<GbaMachineArm7tdmiPreparedPayloadImports> {
+    pub(super) fn finish_ordered_shard_if_non_empty(
+        self,
+        layout: GbaMachineArm7tdmiPreparedPayloadImportShardLayout,
+    ) -> Option<GbaMachineArm7tdmiPreparedPayloadImports> {
         if self.is_empty() {
             return None;
         }
 
-        let payload_imports = GbaMachineArm7tdmiPreparedPayloadImports::from_ordered_single_page_mode_payload_import_vectors(
+        let payload_imports = GbaMachineArm7tdmiPreparedPayloadImports::from_ordered_shard_payload_import_vectors(
             self.register_payload_imports,
             self.block_memory_payload_imports,
+            layout,
         );
         (!payload_imports.is_empty()).then_some(payload_imports)
     }
@@ -2136,99 +2133,6 @@ fn page_reserve_for_payload_import_page(
         page_reserve.observe_page_slot(execution_mode, Some((page_index, 0)));
     }
     page_reserve
-}
-
-fn ordered_single_page_mode_payload_import_layout(
-    register_payload_imports: &[GbaMachineArm7tdmiPreparedRegisterPayloadImport],
-    block_memory_payload_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport],
-) -> Option<GbaMachineArm7tdmiPreparedPayloadImportShardLayout> {
-    let mut layout = GbaMachineArm7tdmiPreparedPayloadImportShardLayout::Empty;
-    if !ordered_register_payload_imports_match_single_page_mode_layout(register_payload_imports, &mut layout) {
-        return None;
-    }
-    if !ordered_block_memory_payload_imports_match_single_page_mode_layout(block_memory_payload_imports, &mut layout) {
-        return None;
-    }
-    Some(layout)
-}
-
-fn ordered_register_payload_imports_match_single_page_mode_layout(
-    payload_imports: &[GbaMachineArm7tdmiPreparedRegisterPayloadImport],
-    layout: &mut GbaMachineArm7tdmiPreparedPayloadImportShardLayout,
-) -> bool {
-    let mut previous_order_key = None;
-    for payload_import in payload_imports.iter().copied() {
-        let entry_import = payload_import.entry_import();
-        let Some(order_key) = observe_single_page_mode_payload_layout(
-            layout,
-            entry_import.execution_mode(),
-            payload_import.page_slot(),
-            entry_import.instruction_address(),
-        ) else {
-            return false;
-        };
-        if previous_order_key
-            .map(|previous_order_key| previous_order_key > order_key)
-            .unwrap_or(false)
-        {
-            return false;
-        }
-        previous_order_key = Some(order_key);
-    }
-    true
-}
-
-fn ordered_block_memory_payload_imports_match_single_page_mode_layout(
-    payload_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport],
-    layout: &mut GbaMachineArm7tdmiPreparedPayloadImportShardLayout,
-) -> bool {
-    let mut previous_order_key = None;
-    for payload_import in payload_imports.iter().copied() {
-        let entry_import = payload_import.entry_import();
-        let Some(order_key) = observe_single_page_mode_payload_layout(
-            layout,
-            entry_import.execution_mode(),
-            payload_import.page_slot(),
-            entry_import.instruction_address(),
-        ) else {
-            return false;
-        };
-        if previous_order_key
-            .map(|previous_order_key| previous_order_key > order_key)
-            .unwrap_or(false)
-        {
-            return false;
-        }
-        previous_order_key = Some(order_key);
-    }
-    true
-}
-
-fn observe_single_page_mode_payload_layout(
-    layout: &mut GbaMachineArm7tdmiPreparedPayloadImportShardLayout,
-    execution_mode: ArmExecutionMode,
-    page_slot: Option<GbaMachineArm7tdmiPreparedEntryPageSlot>,
-    instruction_address: u32,
-) -> Option<usize> {
-    let (next_layout, order_key) = match page_slot {
-        Some((page_index, slot_index)) => (
-            GbaMachineArm7tdmiPreparedPayloadImportShardLayout::Page { execution_mode, page_index },
-            slot_index,
-        ),
-        None => (
-            GbaMachineArm7tdmiPreparedPayloadImportShardLayout::Unpaged { execution_mode },
-            instruction_address as usize,
-        ),
-    };
-
-    match *layout {
-        GbaMachineArm7tdmiPreparedPayloadImportShardLayout::Empty => {
-            *layout = next_layout;
-            Some(order_key)
-        }
-        current_layout if current_layout == next_layout => Some(order_key),
-        _ => None,
-    }
 }
 
 fn static_prepared_register_import_key(staged_payload_import: GbaMachineArm7tdmiStagedPreparedRegisterPayloadImport) -> (u32, u8, u8) {
@@ -6440,11 +6344,14 @@ mod tests {
         payload_imports_builder.push_register_payload_import(register_payload_first);
         payload_imports_builder.push_register_payload_import(register_payload_second);
         payload_imports_builder.push_block_memory_payload_import(block_memory_payload);
+        let (page_index, _) = prepared_register_entry_page_slot(0x0800_9000, ArmExecutionMode::Thumb).expect("test address should be page-backed");
 
         let payload_imports = payload_imports_builder
-            .finish_ordered_single_page_mode_if_non_empty()
+            .finish_ordered_shard_if_non_empty(GbaMachineArm7tdmiPreparedPayloadImportShardLayout::Page {
+                execution_mode: ArmExecutionMode::Thumb,
+                page_index,
+            })
             .expect("ordered shard should finish");
-        let (page_index, _) = prepared_register_entry_page_slot(0x0800_9000, ArmExecutionMode::Thumb).expect("test address should be page-backed");
 
         assert_eq!(payload_imports.register_payload_imports[0], register_payload_first);
         assert_eq!(payload_imports.register_payload_imports[1], register_payload_second);

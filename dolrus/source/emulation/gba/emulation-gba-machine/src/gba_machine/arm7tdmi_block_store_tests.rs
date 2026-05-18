@@ -119,6 +119,20 @@ fn static_prepared_payload_entry_import_shards_preserve_page_local_batches() {
     assert_eq!(shards[2].block_memory_entry_imports(), &block_memory_entry_imports[2..3]);
 }
 
+#[test]
+fn static_prepared_payload_entry_import_shards_split_page_local_order_regressions() {
+    let register_entry_imports = [
+        GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_1002, ArmExecutionMode::Thumb, 1),
+        GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_1000, ArmExecutionMode::Thumb, 1),
+    ];
+
+    let shards = static_prepared_payload_entry_import_shards(&register_entry_imports, &[]);
+
+    assert_eq!(shards.len(), 2);
+    assert_eq!(shards[0].register_entry_imports(), &register_entry_imports[0..1]);
+    assert_eq!(shards[1].register_entry_imports(), &register_entry_imports[1..2]);
+}
+
 fn cached_rom_block_op_count(
     machine: &GbaMachine,
     instruction_address: u32,
