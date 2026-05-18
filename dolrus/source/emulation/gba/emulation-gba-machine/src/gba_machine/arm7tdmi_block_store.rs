@@ -45,8 +45,7 @@ use super::arm7tdmi_effect_block::{
     GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload, GbaMachineArm7tdmiPreparedExecutionBlockSpan, GbaMachineArm7tdmiPreparedMemoryEffectPayload,
     GbaMachineArm7tdmiPreparedMemoryEntryKind, GbaMachineArm7tdmiPreparedPayloadImportBuilder, GbaMachineArm7tdmiPreparedPayloadImports,
     GbaMachineArm7tdmiPreparedRegisterEffectOp, GbaMachineArm7tdmiPreparedRegisterEffectPayload, GbaMachineArm7tdmiPreparedRegisterEntryImport,
-    GbaMachineArm7tdmiPreparedRegisterPayloadImport, GbaMachineArm7tdmiStagedPreparedBlockMemoryPayloadImport,
-    GbaMachineArm7tdmiStagedPreparedRegisterPayloadImport,
+    GbaMachineArm7tdmiPreparedRegisterPayloadImport,
 };
 use super::arm7tdmi_prepared_static_entry_contract::{GbaMachineArm7tdmiPreparedStaticBlockEntrySource, GbaMachineArm7tdmiPreparedStaticEntryContract};
 #[cfg(test)]
@@ -95,13 +94,6 @@ const THUMB_HIGH_REGISTER_OPERATION_MASK: u16 = 0x0300;
 const THUMB_HIGH_REGISTER_BRANCH_EXCHANGE_BITS: u16 = 0x0300;
 #[cfg(test)]
 const THUMB_HIGH_REGISTER_DESTINATION_HIGH_BIT: u16 = 1 << 7;
-
-const fn arm7tdmi_execution_mode_import_rank(execution_mode: ArmExecutionMode) -> u8 {
-    match execution_mode {
-        ArmExecutionMode::Arm => 0,
-        ArmExecutionMode::Thumb => 1,
-    }
-}
 
 fn prepared_thumb_direct_memory_opcode_matches_layout(
     opcode_bits: u16,
@@ -3125,66 +3117,10 @@ impl GbaMachine {
     ) {
         let block_store = &mut self.arm7tdmi_block_store;
         let bulk_memory_plans = &block_store.bulk_memory_plans;
-        let staged_payload_imports = block_store
-            .executable_effect_blocks
-            .stage_static_prepared_payload_imports(payload_imports, |instruction_address, execution_mode| {
-                bulk_memory_plans.static_plan_handle(instruction_address, execution_mode)
-            });
-        let register_payload_imports = staged_payload_imports.register_payload_imports();
-        let block_memory_payload_imports = staged_payload_imports.block_memory_payload_imports();
-
-        if block_memory_payload_imports.is_empty() {
-            for payload_import in register_payload_imports.iter().copied() {
-                self.import_static_arm7tdmi_prepared_register_payload_entry(payload_import);
-            }
-            return;
-        }
-        if register_payload_imports.is_empty() {
-            for payload_import in block_memory_payload_imports.iter().copied() {
-                self.import_static_arm7tdmi_prepared_block_memory_payload_entry(payload_import);
-            }
-            return;
-        }
-
-        let mut register_payload_index = 0;
-        let mut block_memory_payload_index = 0;
-        while register_payload_index < register_payload_imports.len() && block_memory_payload_index < block_memory_payload_imports.len() {
-            let register_entry = register_payload_imports[register_payload_index]
-                .payload_import()
-                .entry_import();
-            let block_memory_entry = block_memory_payload_imports[block_memory_payload_index]
-                .payload_import()
-                .entry_import();
-            let register_key = (
-                register_entry.instruction_address(),
-                arm7tdmi_execution_mode_import_rank(register_entry.execution_mode()),
-                1u8,
-            );
-            let block_memory_key = (
-                block_memory_entry.instruction_address(),
-                arm7tdmi_execution_mode_import_rank(block_memory_entry.execution_mode()),
-                0u8,
-            );
-            if block_memory_key <= register_key {
-                self.import_static_arm7tdmi_prepared_block_memory_payload_entry(block_memory_payload_imports[block_memory_payload_index]);
-                block_memory_payload_index += 1;
-            } else {
-                self.import_static_arm7tdmi_prepared_register_payload_entry(register_payload_imports[register_payload_index]);
-                register_payload_index += 1;
-            }
-        }
-        for payload_import in register_payload_imports[register_payload_index..]
-            .iter()
-            .copied()
-        {
-            self.import_static_arm7tdmi_prepared_register_payload_entry(payload_import);
-        }
-        for payload_import in block_memory_payload_imports[block_memory_payload_index..]
-            .iter()
-            .copied()
-        {
-            self.import_static_arm7tdmi_prepared_block_memory_payload_entry(payload_import);
-        }
+        let executable_effect_blocks = &mut block_store.executable_effect_blocks;
+        executable_effect_blocks.import_static_prepared_payloads_after_capacity_reserve(payload_imports, |instruction_address, execution_mode| {
+            bulk_memory_plans.static_plan_handle(instruction_address, execution_mode)
+        });
     }
 
     pub fn import_static_arm7tdmi_prepared_payload_batches(
@@ -3200,68 +3136,6 @@ impl GbaMachine {
             .reserve_static_prepared_payload_batch_import_capacity(&payload_import_batches);
         for payload_imports in payload_import_batches {
             self.import_static_arm7tdmi_prepared_payloads_after_capacity_reserve(payload_imports);
-        }
-    }
-
-    fn import_static_arm7tdmi_prepared_register_payload_entry(
-        &mut self,
-        staged_payload_import: GbaMachineArm7tdmiStagedPreparedRegisterPayloadImport,
-    ) {
-        let payload_import = staged_payload_import.payload_import();
-        let entry_import = payload_import.entry_import();
-        if let Some(run) = GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(entry_import.op_count()) {
-            if payload_import.page_slot().is_some() {
-                self.arm7tdmi_block_store
-                    .executable_effect_blocks
-                    .attach_static_prepared_register_payload_entry(
-                        run,
-                        staged_payload_import.execution_block_handle(),
-                        staged_payload_import.payload_handle(),
-                        entry_import.exit_contract(),
-                    );
-            } else {
-                self.arm7tdmi_block_store
-                    .executable_effect_blocks
-                    .record_unpaged_static_prepared_register_payload_entry(
-                        entry_import.instruction_address(),
-                        entry_import.execution_mode(),
-                        run,
-                        payload_import.payload(),
-                    );
-            }
-        }
-    }
-
-    fn import_static_arm7tdmi_prepared_block_memory_payload_entry(
-        &mut self,
-        staged_payload_import: GbaMachineArm7tdmiStagedPreparedBlockMemoryPayloadImport,
-    ) {
-        let payload_import = staged_payload_import.payload_import();
-        let entry_import = payload_import.entry_import();
-        if payload_import.page_slot().is_some() {
-            self.arm7tdmi_block_store
-                .executable_effect_blocks
-                .attach_static_prepared_block_memory_payload_entry(
-                    staged_payload_import.execution_block_handle(),
-                    staged_payload_import.selected_memory_entry(),
-                    staged_payload_import.selected_memory_effect_layout(),
-                    staged_payload_import.selected_exit_contract(),
-                    staged_payload_import.direct_memory_payload_handle(),
-                    staged_payload_import.memory_payload_handle(),
-                    staged_payload_import.bulk_memory_plan_handle(),
-                );
-        } else {
-            self.arm7tdmi_block_store
-                .executable_effect_blocks
-                .record_unpaged_static_prepared_block_memory_payload_entry(
-                    entry_import.instruction_address(),
-                    entry_import.execution_mode(),
-                    entry_import.kind(),
-                    entry_import.op_count(),
-                    entry_import.memory_effect_layout(),
-                    entry_import.exit_contract(),
-                    payload_import.direct_memory_payload(),
-                );
         }
     }
 

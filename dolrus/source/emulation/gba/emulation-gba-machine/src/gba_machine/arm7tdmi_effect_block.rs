@@ -1,4 +1,4 @@
-use common_types::{Arena, ArenaHandle};
+use common_types::{Arena, ArenaHandle, ScratchVec};
 use emulation_arm_core::ArmExecutionMode;
 use emulation_arm_interpreter::{
     ArmDataProcessingImmediateEffect, ArmDataProcessingRegisterEffect, ThumbAddressOperationEffect, ThumbDataProcessingEffect, ThumbRegisterOperationEffect,
@@ -107,14 +107,14 @@ impl Default for GbaMachineArm7tdmiPreparedBlockMemoryEntryImport {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedRegisterPayloadImport {
     entry_import: GbaMachineArm7tdmiPreparedRegisterEntryImport,
     payload: GbaMachineArm7tdmiPreparedRegisterEffectPayload,
     page_slot: Option<GbaMachineArm7tdmiPreparedEntryPageSlot>,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport {
     entry_import: GbaMachineArm7tdmiPreparedBlockMemoryEntryImport,
     direct_memory_payload: GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload,
@@ -130,19 +130,20 @@ pub struct GbaMachineArm7tdmiPreparedPayloadImports {
 }
 
 #[derive(Debug, Default)]
+#[cfg(test)]
 pub(super) struct GbaMachineArm7tdmiStagedPreparedPayloadImports {
     register_payload_imports: Box<[GbaMachineArm7tdmiStagedPreparedRegisterPayloadImport]>,
     block_memory_payload_imports: Box<[GbaMachineArm7tdmiStagedPreparedBlockMemoryPayloadImport]>,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiStagedPreparedRegisterPayloadImport {
     payload_import: GbaMachineArm7tdmiPreparedRegisterPayloadImport,
     execution_block_handle: ArenaHandle,
     payload_handle: ArenaHandle,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiStagedPreparedBlockMemoryPayloadImport {
     payload_import: GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport,
     execution_block_handle: ArenaHandle,
@@ -152,6 +153,12 @@ pub(super) struct GbaMachineArm7tdmiStagedPreparedBlockMemoryPayloadImport {
     direct_memory_payload_handle: ArenaHandle,
     memory_payload_handle: ArenaHandle,
     bulk_memory_plan_handle: ArenaHandle,
+}
+
+#[derive(Debug, Default)]
+struct GbaMachineArm7tdmiPreparedPayloadImportStaging {
+    register_payload_imports: ScratchVec<GbaMachineArm7tdmiStagedPreparedRegisterPayloadImport>,
+    block_memory_payload_imports: ScratchVec<GbaMachineArm7tdmiStagedPreparedBlockMemoryPayloadImport>,
 }
 
 pub(super) struct GbaMachineArm7tdmiPreparedPayloadImportBuilder {
@@ -248,6 +255,7 @@ impl GbaMachineArm7tdmiStagedPreparedBlockMemoryPayloadImport {
     }
 }
 
+#[cfg(test)]
 impl GbaMachineArm7tdmiStagedPreparedPayloadImports {
     fn new(
         register_payload_imports: Vec<GbaMachineArm7tdmiStagedPreparedRegisterPayloadImport>,
@@ -1589,6 +1597,31 @@ fn reserve_prepared_page_vec_len<T>(
     }
 }
 
+const fn prepared_payload_import_execution_mode_rank(execution_mode: ArmExecutionMode) -> u8 {
+    match execution_mode {
+        ArmExecutionMode::Arm => 0,
+        ArmExecutionMode::Thumb => 1,
+    }
+}
+
+fn static_prepared_register_import_key(staged_payload_import: GbaMachineArm7tdmiStagedPreparedRegisterPayloadImport) -> (u32, u8, u8) {
+    let entry_import = staged_payload_import.payload_import().entry_import();
+    (
+        entry_import.instruction_address(),
+        prepared_payload_import_execution_mode_rank(entry_import.execution_mode()),
+        1,
+    )
+}
+
+fn static_prepared_block_memory_import_key(staged_payload_import: GbaMachineArm7tdmiStagedPreparedBlockMemoryPayloadImport) -> (u32, u8, u8) {
+    let entry_import = staged_payload_import.payload_import().entry_import();
+    (
+        entry_import.instruction_address(),
+        prepared_payload_import_execution_mode_rank(entry_import.execution_mode()),
+        0,
+    )
+}
+
 fn ensure_prepared_page<T>(
     pages: &mut Vec<Option<T>>,
     page_index: usize,
@@ -1960,6 +1993,7 @@ pub(super) struct GbaMachineArm7tdmiExecutableEffectBlockTable {
     thumb_static_run_pages: Vec<Option<GbaMachineArm7tdmiExecutionBlockHandlePage>>,
     static_prepared: GbaMachineArm7tdmiStaticPreparedEffectBlockTable,
     prepared_static_runtime_feedback: GbaMachineArm7tdmiPreparedStaticRuntimeFeedbackTable,
+    prepared_payload_import_staging: Box<GbaMachineArm7tdmiPreparedPayloadImportStaging>,
 }
 
 impl GbaMachineArm7tdmiExecutableEffectBlockTable {
@@ -1971,6 +2005,12 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         self.thumb_static_run_pages.clear();
         self.static_prepared.clear();
         self.prepared_static_runtime_feedback.clear();
+        self.prepared_payload_import_staging
+            .register_payload_imports
+            .reset();
+        self.prepared_payload_import_staging
+            .block_memory_payload_imports
+            .reset();
     }
 
     fn static_prepared(&self) -> &GbaMachineArm7tdmiStaticPreparedEffectBlockTable {
@@ -2144,6 +2184,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         }
     }
 
+    #[cfg(test)]
     pub(super) fn stage_static_prepared_payload_imports(
         &mut self,
         payload_imports: &GbaMachineArm7tdmiPreparedPayloadImports,
@@ -2205,6 +2246,208 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         }
 
         GbaMachineArm7tdmiStagedPreparedPayloadImports::new(register_payload_imports, block_memory_payload_imports)
+    }
+
+    pub(super) fn import_static_prepared_payloads_after_capacity_reserve(
+        &mut self,
+        payload_imports: &GbaMachineArm7tdmiPreparedPayloadImports,
+        resolve_bulk_memory_plan_handle: impl Fn(u32, ArmExecutionMode) -> ArenaHandle,
+    ) {
+        self.stage_static_prepared_payload_imports_into_scratch(payload_imports, resolve_bulk_memory_plan_handle);
+        self.import_staged_static_prepared_payloads();
+    }
+
+    fn stage_static_prepared_payload_imports_into_scratch(
+        &mut self,
+        payload_imports: &GbaMachineArm7tdmiPreparedPayloadImports,
+        resolve_bulk_memory_plan_handle: impl Fn(u32, ArmExecutionMode) -> ArenaHandle,
+    ) {
+        self.prepared_payload_import_staging
+            .register_payload_imports
+            .reset_with_min_capacity(payload_imports.register_payload_imports.len());
+        self.prepared_payload_import_staging
+            .block_memory_payload_imports
+            .reset_with_min_capacity(payload_imports.block_memory_payload_imports.len());
+
+        for payload_import in payload_imports.register_payload_imports.iter().copied() {
+            let entry_import = payload_import.entry_import();
+            let staged_payload_import = GbaMachineArm7tdmiStagedPreparedRegisterPayloadImport {
+                payload_import,
+                execution_block_handle: self.stage_static_prepared_payload_import_execution_block_handle(
+                    entry_import.instruction_address(),
+                    entry_import.execution_mode(),
+                    payload_import.page_slot(),
+                ),
+                payload_handle: self.stage_static_prepared_register_payload_import_payload_handle(
+                    entry_import.execution_mode(),
+                    payload_import.page_slot(),
+                    payload_import.payload(),
+                ),
+            };
+            self.prepared_payload_import_staging
+                .register_payload_imports
+                .push(staged_payload_import);
+        }
+
+        for payload_import in payload_imports.block_memory_payload_imports.iter().copied() {
+            let entry_import = payload_import.entry_import();
+            let bulk_memory_plan_handle = resolve_bulk_memory_plan_handle(entry_import.instruction_address(), entry_import.execution_mode());
+            let (memory_payload_handle, selected_memory_entry, selected_memory_effect_layout, selected_exit_contract) = self
+                .stage_static_prepared_memory_payload_import_payload_handle(
+                    entry_import.instruction_address(),
+                    entry_import.execution_mode(),
+                    entry_import.kind(),
+                    entry_import.op_count(),
+                    entry_import.memory_effect_layout(),
+                    entry_import.exit_contract(),
+                    payload_import.page_slot(),
+                );
+            let staged_payload_import = GbaMachineArm7tdmiStagedPreparedBlockMemoryPayloadImport {
+                payload_import,
+                execution_block_handle: self.stage_static_prepared_payload_import_execution_block_handle(
+                    entry_import.instruction_address(),
+                    entry_import.execution_mode(),
+                    payload_import.page_slot(),
+                ),
+                selected_memory_entry,
+                selected_memory_effect_layout,
+                selected_exit_contract,
+                direct_memory_payload_handle: self.stage_static_prepared_direct_memory_payload_import_payload_handle(
+                    entry_import.execution_mode(),
+                    selected_memory_entry,
+                    payload_import.page_slot(),
+                    payload_import.direct_memory_payload(),
+                ),
+                memory_payload_handle,
+                bulk_memory_plan_handle: selected_memory_entry_accepts_bulk_memory_plan_handle(selected_memory_entry, bulk_memory_plan_handle)
+                    .then_some(bulk_memory_plan_handle)
+                    .unwrap_or_else(ArenaHandle::dummy),
+            };
+            self.prepared_payload_import_staging
+                .block_memory_payload_imports
+                .push(staged_payload_import);
+        }
+    }
+
+    fn import_staged_static_prepared_payloads(&mut self) {
+        let register_payload_count = self
+            .prepared_payload_import_staging
+            .register_payload_imports
+            .len();
+        let block_memory_payload_count = self
+            .prepared_payload_import_staging
+            .block_memory_payload_imports
+            .len();
+        if block_memory_payload_count == 0 {
+            for register_payload_index in 0..register_payload_count {
+                let payload_import = self
+                    .prepared_payload_import_staging
+                    .register_payload_imports
+                    .as_slice()[register_payload_index];
+                self.import_static_prepared_register_payload_entry(payload_import);
+            }
+            return;
+        }
+        if register_payload_count == 0 {
+            for block_memory_payload_index in 0..block_memory_payload_count {
+                let payload_import = self
+                    .prepared_payload_import_staging
+                    .block_memory_payload_imports
+                    .as_slice()[block_memory_payload_index];
+                self.import_static_prepared_block_memory_payload_entry(payload_import);
+            }
+            return;
+        }
+
+        let mut register_payload_index = 0;
+        let mut block_memory_payload_index = 0;
+        while register_payload_index < register_payload_count && block_memory_payload_index < block_memory_payload_count {
+            let register_payload_import = self
+                .prepared_payload_import_staging
+                .register_payload_imports
+                .as_slice()[register_payload_index];
+            let block_memory_payload_import = self
+                .prepared_payload_import_staging
+                .block_memory_payload_imports
+                .as_slice()[block_memory_payload_index];
+            if static_prepared_block_memory_import_key(block_memory_payload_import) <= static_prepared_register_import_key(register_payload_import) {
+                self.import_static_prepared_block_memory_payload_entry(block_memory_payload_import);
+                block_memory_payload_index += 1;
+            } else {
+                self.import_static_prepared_register_payload_entry(register_payload_import);
+                register_payload_index += 1;
+            }
+        }
+        while register_payload_index < register_payload_count {
+            let payload_import = self
+                .prepared_payload_import_staging
+                .register_payload_imports
+                .as_slice()[register_payload_index];
+            self.import_static_prepared_register_payload_entry(payload_import);
+            register_payload_index += 1;
+        }
+        while block_memory_payload_index < block_memory_payload_count {
+            let payload_import = self
+                .prepared_payload_import_staging
+                .block_memory_payload_imports
+                .as_slice()[block_memory_payload_index];
+            self.import_static_prepared_block_memory_payload_entry(payload_import);
+            block_memory_payload_index += 1;
+        }
+    }
+
+    fn import_static_prepared_register_payload_entry(
+        &mut self,
+        staged_payload_import: GbaMachineArm7tdmiStagedPreparedRegisterPayloadImport,
+    ) {
+        let payload_import = staged_payload_import.payload_import();
+        let entry_import = payload_import.entry_import();
+        if let Some(run) = GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(entry_import.op_count()) {
+            if payload_import.page_slot().is_some() {
+                self.attach_static_prepared_register_payload_entry(
+                    run,
+                    staged_payload_import.execution_block_handle(),
+                    staged_payload_import.payload_handle(),
+                    entry_import.exit_contract(),
+                );
+            } else {
+                self.record_unpaged_static_prepared_register_payload_entry(
+                    entry_import.instruction_address(),
+                    entry_import.execution_mode(),
+                    run,
+                    payload_import.payload(),
+                );
+            }
+        }
+    }
+
+    fn import_static_prepared_block_memory_payload_entry(
+        &mut self,
+        staged_payload_import: GbaMachineArm7tdmiStagedPreparedBlockMemoryPayloadImport,
+    ) {
+        let payload_import = staged_payload_import.payload_import();
+        let entry_import = payload_import.entry_import();
+        if payload_import.page_slot().is_some() {
+            self.attach_static_prepared_block_memory_payload_entry(
+                staged_payload_import.execution_block_handle(),
+                staged_payload_import.selected_memory_entry(),
+                staged_payload_import.selected_memory_effect_layout(),
+                staged_payload_import.selected_exit_contract(),
+                staged_payload_import.direct_memory_payload_handle(),
+                staged_payload_import.memory_payload_handle(),
+                staged_payload_import.bulk_memory_plan_handle(),
+            );
+        } else {
+            self.record_unpaged_static_prepared_block_memory_payload_entry(
+                entry_import.instruction_address(),
+                entry_import.execution_mode(),
+                entry_import.kind(),
+                entry_import.op_count(),
+                entry_import.memory_effect_layout(),
+                entry_import.exit_contract(),
+                payload_import.direct_memory_payload(),
+            );
+        }
     }
 
     fn stage_static_prepared_payload_import_execution_block_handle(
@@ -5086,6 +5329,65 @@ mod tests {
         assert!(table.static_prepared.thumb_prepared_block_memory_entry_pages[block_memory_page_index].is_some());
         assert!(table.static_prepared.thumb_prepared_direct_memory_payload_pages[block_memory_page_index].is_some());
         assert!(table.static_prepared.thumb_prepared_memory_payload_pages[block_memory_page_index].is_some());
+    }
+
+    #[test]
+    fn static_prepared_payload_import_reuses_table_staging_buffers() {
+        let mut table = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
+        let register_payload_import = GbaMachineArm7tdmiPreparedRegisterPayloadImport::new(
+            GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_0000, ArmExecutionMode::Thumb, 1),
+            test_prepared_register_payload(1),
+        );
+        let block_memory_payload_import = GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport::new(
+            GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new(0x0800_0002, ArmExecutionMode::Thumb, 1),
+            GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::new_with_opcode_direct_requirement(
+                1,
+                1,
+                GbaMachineArm7tdmiPreparedRegisterEffectPayload::default(),
+                false,
+            ),
+        );
+        let payload_imports = GbaMachineArm7tdmiPreparedPayloadImports::new(vec![register_payload_import], vec![block_memory_payload_import]);
+
+        table.reserve_static_prepared_payload_import_capacity(&payload_imports);
+        table.import_static_prepared_payloads_after_capacity_reserve(&payload_imports, |_, _| ArenaHandle::dummy());
+        let register_staging_capacity = table
+            .prepared_payload_import_staging
+            .register_payload_imports
+            .capacity();
+        let block_memory_staging_capacity = table
+            .prepared_payload_import_staging
+            .block_memory_payload_imports
+            .capacity();
+
+        table.import_static_prepared_payloads_after_capacity_reserve(&payload_imports, |_, _| ArenaHandle::dummy());
+
+        assert_eq!(
+            table
+                .prepared_payload_import_staging
+                .register_payload_imports
+                .capacity(),
+            register_staging_capacity
+        );
+        assert_eq!(
+            table
+                .prepared_payload_import_staging
+                .block_memory_payload_imports
+                .capacity(),
+            block_memory_staging_capacity
+        );
+        assert_eq!(
+            table
+                .prepared_register_effect_payload(0x0800_0000, ArmExecutionMode::Thumb)
+                .op_count(),
+            1
+        );
+        assert_eq!(
+            table
+                .prepared_memory_effect_payload(0x0800_0002, ArmExecutionMode::Thumb)
+                .op_count(),
+            1
+        );
     }
 
     #[test]

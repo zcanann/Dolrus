@@ -1,0 +1,16 @@
+Prepared execution checkpoint:
+- Moved static prepared payload import merging into `GbaMachineArm7tdmiExecutableEffectBlockTable` so the machine import path delegates to the table that owns execution blocks and payload arenas.
+- Replaced the per-import owned staging allocation used by production imports with table-owned `ScratchVec` staging buffers.
+- Kept the old owned staged import wrapper behind `cfg(test)` for existing staging tests, while production now stages into reusable scratch and imports from there.
+- Added explicit import ordering keys so block-memory and register payload imports still merge by instruction address, execution mode, and payload family.
+- Added a regression test proving repeated static prepared payload imports reuse staging buffer capacity.
+- The first full workspace run caught `GbaMachine` growing past its stack-size guard. Fixed that by boxing the table-owned prepared payload import staging object so scratch capacity reuse does not inflate the parent machine struct.
+
+Validation:
+- `cargo test -p emulation-gba-machine gba_machine_keeps_large_frame_buffers_off_the_stack -- --nocapture`
+- `cargo test -p emulation-gba-machine arm7tdmi_effect_block::tests -- --nocapture`
+- `cargo test -p runtime-gba-session startup_analysis -- --nocapture`
+- `cargo test --workspace`
+
+Next useful work:
+- Continue shrinking the prepared import path around data-owned tables and reusable scratch, then look for remaining startup-analysis construction paths that allocate transient vectors per batch where an arena/scratch-owned representation would better match the prepared-execution pipeline.
