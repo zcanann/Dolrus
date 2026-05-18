@@ -4,6 +4,7 @@ use super::register_imports::{
     for_each_static_prepared_register_suffix_entry_import_from_non_optimizable_register_block, static_prepared_register_entry_import_from_block,
     static_prepared_register_prefix_entry_import_from_memory_block,
 };
+use super::sorting::{execution_mode_rank, prepared_memory_entry_kind_rank};
 use super::sorting::{merge_static_prepared_block_memory_entry_imports_in_scratch, merge_static_prepared_register_entry_imports_in_scratch};
 use super::thumb_block_transfers::{collect_static_thumb_block_transfer_entry_imports, collect_static_thumb_seeded_block_transfer_entry_imports};
 use super::thumb_copy_pairs::{
@@ -17,6 +18,10 @@ use common_types::ScratchVec;
 use emulation_common_effect_graph_representations::{EffectGraphBlock, EffectGraphBuildReport, EffectGraphExecutableRegion};
 use emulation_gba_machine::{GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedRegisterEntryImport};
 use rayon::prelude::*;
+use std::collections::{HashMap, HashSet};
+
+type PreparedRegisterEntryImportKey = (u32, u8);
+type PreparedBlockMemoryEntryImportKey = (u32, u8, u8);
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct RuntimeGbaEffectGraphPreparedEntryImportBatch {
@@ -32,14 +37,6 @@ pub struct RuntimeGbaEffectGraphPreparedEntryImportBatches {
 }
 
 impl RuntimeGbaEffectGraphPreparedEntryImportBatch {
-    fn from_output(output: RuntimeGbaEffectGraphPreparedImportOutput) -> Self {
-        let (static_prepared_register_entry_imports, static_prepared_block_memory_entry_imports) = output.into_import_vectors();
-        Self {
-            static_prepared_register_entry_imports,
-            static_prepared_block_memory_entry_imports,
-        }
-    }
-
     #[cfg(test)]
     pub(in crate::runtime_gba_effect_graph_startup_analysis) fn from_test_import_vectors(
         static_prepared_register_entry_imports: Vec<GbaMachineArm7tdmiPreparedRegisterEntryImport>,
@@ -88,10 +85,7 @@ impl RuntimeGbaEffectGraphPreparedEntryImportBatches {
             scratch.append_copy(output);
         }
         let merged_output = scratch.freeze_merged();
-        let batches = raw_outputs
-            .into_iter()
-            .map(RuntimeGbaEffectGraphPreparedEntryImportBatch::from_output)
-            .collect();
+        let batches = filtered_batches_from_raw_outputs(raw_outputs, &merged_output);
         let (static_prepared_register_entry_imports, static_prepared_block_memory_entry_imports) = merged_output.into_import_vectors();
 
         Self {
@@ -133,6 +127,71 @@ impl RuntimeGbaEffectGraphPreparedEntryImportBatches {
     pub fn static_prepared_block_memory_entry_imports(&self) -> &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport] {
         &self.static_prepared_block_memory_entry_imports
     }
+}
+
+fn filtered_batches_from_raw_outputs(
+    raw_outputs: Vec<RuntimeGbaEffectGraphPreparedImportOutput>,
+    merged_output: &RuntimeGbaEffectGraphPreparedImportOutput,
+) -> Vec<RuntimeGbaEffectGraphPreparedEntryImportBatch> {
+    let selected_register_imports: HashMap<_, _> = merged_output
+        .static_prepared_register_entry_imports()
+        .iter()
+        .copied()
+        .map(|entry_import| (prepared_register_entry_import_key(entry_import), entry_import))
+        .collect();
+    let selected_block_memory_imports: HashMap<_, _> = merged_output
+        .static_prepared_block_memory_entry_imports()
+        .iter()
+        .copied()
+        .map(|entry_import| (prepared_block_memory_entry_import_key(entry_import), entry_import))
+        .collect();
+    let mut emitted_register_import_keys = HashSet::with_capacity(selected_register_imports.len());
+    let mut emitted_block_memory_import_keys = HashSet::with_capacity(selected_block_memory_imports.len());
+    let mut batches = Vec::with_capacity(raw_outputs.len());
+
+    for output in raw_outputs {
+        let RuntimeGbaEffectGraphPreparedImportOutput {
+            static_prepared_register_entry_imports: raw_register_entry_imports,
+            static_prepared_block_memory_entry_imports: raw_block_memory_entry_imports,
+        } = output;
+        let mut static_prepared_register_entry_imports = Vec::with_capacity(raw_register_entry_imports.len());
+        for entry_import in raw_register_entry_imports {
+            let key = prepared_register_entry_import_key(entry_import);
+            if selected_register_imports.get(&key) == Some(&entry_import) && emitted_register_import_keys.insert(key) {
+                static_prepared_register_entry_imports.push(entry_import);
+            }
+        }
+
+        let mut static_prepared_block_memory_entry_imports = Vec::with_capacity(raw_block_memory_entry_imports.len());
+        for entry_import in raw_block_memory_entry_imports {
+            let key = prepared_block_memory_entry_import_key(entry_import);
+            if selected_block_memory_imports.get(&key) == Some(&entry_import) && emitted_block_memory_import_keys.insert(key) {
+                static_prepared_block_memory_entry_imports.push(entry_import);
+            }
+        }
+
+        let batch = RuntimeGbaEffectGraphPreparedEntryImportBatch {
+            static_prepared_register_entry_imports,
+            static_prepared_block_memory_entry_imports,
+        };
+        if !batch.is_empty() {
+            batches.push(batch);
+        }
+    }
+
+    batches
+}
+
+fn prepared_register_entry_import_key(entry_import: GbaMachineArm7tdmiPreparedRegisterEntryImport) -> PreparedRegisterEntryImportKey {
+    (entry_import.instruction_address(), execution_mode_rank(entry_import.execution_mode()))
+}
+
+fn prepared_block_memory_entry_import_key(entry_import: GbaMachineArm7tdmiPreparedBlockMemoryEntryImport) -> PreparedBlockMemoryEntryImportKey {
+    (
+        entry_import.instruction_address(),
+        execution_mode_rank(entry_import.execution_mode()),
+        prepared_memory_entry_kind_rank(entry_import.kind()),
+    )
 }
 
 #[derive(Clone, Debug, Default)]
@@ -393,4 +452,54 @@ fn collect_static_thumb_seeded_special_block_memory_entry_imports(
     let mut outputs = collect_static_thumb_seeded_single_register_block_copy_entry_imports(rom_region, seed_addresses);
     outputs.append(&mut collect_static_thumb_seeded_block_transfer_entry_imports(rom_region, seed_addresses));
     outputs
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use emulation_arm_core::ArmExecutionMode;
+
+    #[test]
+    fn prepared_entry_import_batches_keep_only_globally_selected_duplicates() {
+        let rejected_register_import = GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_0000, ArmExecutionMode::Thumb, 1);
+        let selected_register_import = GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_0000, ArmExecutionMode::Thumb, 3);
+        let selected_first_batch_register_import = GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_0010, ArmExecutionMode::Thumb, 1);
+        let rejected_block_memory_import = GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new(0x0800_1000, ArmExecutionMode::Thumb, 1);
+        let selected_block_memory_import = GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new(0x0800_1000, ArmExecutionMode::Thumb, 4);
+
+        let mut scratch = RuntimeGbaEffectGraphPreparedImportScratch::default();
+        let batches = RuntimeGbaEffectGraphPreparedEntryImportBatches::from_raw_outputs(
+            vec![
+                RuntimeGbaEffectGraphPreparedImportOutput::from_import_vectors(
+                    vec![rejected_register_import, selected_first_batch_register_import],
+                    vec![rejected_block_memory_import],
+                ),
+                RuntimeGbaEffectGraphPreparedImportOutput::from_import_vectors(vec![selected_register_import], vec![selected_block_memory_import]),
+            ],
+            3,
+            2,
+            &mut scratch,
+        );
+
+        assert_eq!(
+            batches.static_prepared_register_entry_imports(),
+            &[selected_register_import, selected_first_batch_register_import]
+        );
+        assert_eq!(batches.static_prepared_block_memory_entry_imports(), &[selected_block_memory_import]);
+        assert_eq!(batches.batches().len(), 2);
+        assert_eq!(
+            batches.batches()[0].static_prepared_register_entry_imports(),
+            &[selected_first_batch_register_import]
+        );
+        assert!(
+            batches.batches()[0]
+                .static_prepared_block_memory_entry_imports()
+                .is_empty()
+        );
+        assert_eq!(batches.batches()[1].static_prepared_register_entry_imports(), &[selected_register_import]);
+        assert_eq!(
+            batches.batches()[1].static_prepared_block_memory_entry_imports(),
+            &[selected_block_memory_import]
+        );
+    }
 }

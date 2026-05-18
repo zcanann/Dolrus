@@ -1,0 +1,24 @@
+Continued prepared-execution startup publication work.
+
+Context:
+- Read `README.md`, `docs/architecture/dependency-rules.md`, and the two most recent session logs.
+- The active prepared-execution plan still prioritizes preserving shard identity through prepared analysis and publication.
+- Recent sessions shaped linked-session payload publication and machine import into explicit groups. The next discovered issue was one phase earlier: runtime prepared-entry publication batches were still built from raw worker outputs, while the merged flat audit list was deduped separately.
+
+Changes:
+- Runtime prepared-entry batch construction now filters raw worker outputs through the globally merged/deduped import selection.
+- Shard boundaries are preserved, but duplicate or lower-priority prepared register/block-memory entries are no longer re-published through the sharded batch path.
+- Added a regression test proving publication batches keep only the globally selected duplicate winner while preserving surviving batch boundaries.
+- Updated `docs/architecture/plans/prepared-execution.md` to mark this completed.
+
+Verification:
+- `cargo fmt`
+- `cargo fmt --check`
+- `cargo test -p runtime-gba-session prepared_entry_import_batches_keep_only_globally_selected_duplicates -- --nocapture`
+- `cargo test -p runtime-gba-session prepared_payload_entry_import_batches_preserve_prepared_entry_shards -- --nocapture`
+- `cargo test -p runtime-gba-session runtime_gba_effect_graph_startup_analysis -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Result:
+- Workspace tests pass. Startup publication now keeps prepared-entry shards, but those shards carry the same duplicate-eliminated choices as the merged analysis output, reducing redundant payload build/import work without returning to a single global publication vector.
