@@ -14,7 +14,7 @@ use super::{
     GbaMachineArm7tdmiBlockMemoryPlanKind, GbaMachineArm7tdmiBlockStore, GbaMachineArm7tdmiBulkMemoryPlanImport, GbaMachineArm7tdmiExecutableEffectBlockRun,
     GbaMachineArm7tdmiInstructionFetchTimingPlan, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedMemoryEntryKind,
     GbaMachineArm7tdmiPreparedRegisterEntryImport, GbaMachineArm7tdmiRegisterOnlyInternalWaitKind, GbaMachineArm7tdmiSharedRomBlockCache,
-    arm7tdmi_block_lane_selector_for_execution_address,
+    arm7tdmi_block_lane_selector_for_execution_address, static_prepared_payload_entry_import_shards,
 };
 
 fn build_test_cartridge_rom() -> Vec<u8> {
@@ -93,6 +93,30 @@ fn build_test_memory_write(
         next_address,
         EffectGraphInstructionEdges::empty(),
     )
+}
+
+#[test]
+fn static_prepared_payload_entry_import_shards_preserve_page_local_batches() {
+    let register_entry_imports = [
+        GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_0000, ArmExecutionMode::Thumb, 1),
+        GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_1000, ArmExecutionMode::Thumb, 1),
+        GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_1002, ArmExecutionMode::Thumb, 1),
+    ];
+    let block_memory_entry_imports = [
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new(0x0800_0002, ArmExecutionMode::Thumb, 1),
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new(0x0800_1004, ArmExecutionMode::Thumb, 1),
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new(0x0800_2000, ArmExecutionMode::Thumb, 1),
+    ];
+
+    let shards = static_prepared_payload_entry_import_shards(&register_entry_imports, &block_memory_entry_imports);
+
+    assert_eq!(shards.len(), 3);
+    assert_eq!(shards[0].0, &register_entry_imports[0..1]);
+    assert_eq!(shards[0].1, &block_memory_entry_imports[0..1]);
+    assert_eq!(shards[1].0, &register_entry_imports[1..3]);
+    assert_eq!(shards[1].1, &block_memory_entry_imports[1..2]);
+    assert_eq!(shards[2].0, &register_entry_imports[0..0]);
+    assert_eq!(shards[2].1, &block_memory_entry_imports[2..3]);
 }
 
 fn cached_rom_block_op_count(

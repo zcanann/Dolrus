@@ -1,0 +1,24 @@
+Prepared payload publication shard split.
+
+Read:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-18-10-30-16.txt.txt
+- session_logs/2026-05-18-09-32-20.txt.txt
+- docs/architecture/plans/prepared-execution.md
+
+Changes:
+- Added page/mode prepared-entry shard planning in arm7tdmi_block_store so one oversized prepared-entry batch is split before static payload materialization.
+- Added GbaMachineArm7tdmiStaticPreparedPayloadSource::build_non_empty_static_arm7tdmi_prepared_payload_import_batches to build multiple non-empty payload-import batches from those shards.
+- Updated linked-session static prepared payload publication to use the new shard-producing materialization path, with Rayon flattening shard outputs only at the machine import boundary.
+- Added a regression test proving register and block-memory prepared-entry imports are grouped into matching page-local shards when possible.
+- Updated docs/architecture/plans/prepared-execution.md so recently completed prepared-entry preservation, payload page-bucket ordering, and payload-build sharding are no longer presented as open tasks.
+
+Validation:
+- cargo test -p emulation-gba-machine static_prepared_payload -- --nocapture
+- cargo test -p emulation-session-orchestrator publish_static_arm7tdmi_prepared_payload -- --nocapture
+- cargo test --workspace
+- git diff --check
+
+Notes:
+- Remaining Priority 1 work is now the import ABI edge and lightweight startup diagnostics for prepared-entry batch count, payload-build shard count, and payload sort/merge time.

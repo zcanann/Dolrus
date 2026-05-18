@@ -47,7 +47,7 @@ use super::arm7tdmi_effect_block::{
     GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload, GbaMachineArm7tdmiPreparedExecutionBlockSpan, GbaMachineArm7tdmiPreparedMemoryEffectPayload,
     GbaMachineArm7tdmiPreparedMemoryEntryKind, GbaMachineArm7tdmiPreparedPayloadImportBuilder, GbaMachineArm7tdmiPreparedPayloadImports,
     GbaMachineArm7tdmiPreparedRegisterEffectOp, GbaMachineArm7tdmiPreparedRegisterEffectPayload, GbaMachineArm7tdmiPreparedRegisterEntryImport,
-    GbaMachineArm7tdmiPreparedRegisterPayloadImport,
+    GbaMachineArm7tdmiPreparedRegisterPayloadImport, prepared_register_entry_page_slot,
 };
 use super::arm7tdmi_prepared_static_entry_contract::{GbaMachineArm7tdmiPreparedStaticBlockEntrySource, GbaMachineArm7tdmiPreparedStaticEntryContract};
 #[cfg(test)]
@@ -68,6 +68,7 @@ const GBA_GAME_PAK_ROM1_START_ADDRESS: u32 = 0x0A00_0000;
 const GBA_GAME_PAK_ROM2_START_ADDRESS: u32 = 0x0C00_0000;
 const GBA_BUS_ADDRESS_MASK: u32 = 0x0FFF_FFFF;
 const GBA_ROM_LOCAL_BASE_ADDRESS: u32 = 0;
+const GBA_ARM7TDMI_STATIC_PREPARED_PAYLOAD_ENTRY_IMPORT_TARGET_BATCH_COUNT: usize = 256;
 const ARM_PROGRAM_STATUS_TRANSFER_WRITE_REGISTER_CLASS_MASK: u32 = 0x0FB0_FFF0;
 const ARM_PROGRAM_STATUS_TRANSFER_WRITE_REGISTER_CLASS_BITS: u32 = 0x0120_F000;
 const ARM_PROGRAM_STATUS_TRANSFER_READ_CLASS_MASK: u32 = 0x0FBF_0FFF;
@@ -2680,6 +2681,134 @@ fn reserve_vec_min_capacity<T>(
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+struct GbaMachineArm7tdmiStaticPreparedPayloadEntryImportShardKey {
+    page_index: usize,
+    execution_mode_rank: u8,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct GbaMachineArm7tdmiStaticPreparedPayloadEntryImportShardRange {
+    key: GbaMachineArm7tdmiStaticPreparedPayloadEntryImportShardKey,
+    start: usize,
+    end: usize,
+}
+
+fn static_prepared_payload_entry_import_shard_key(
+    instruction_address: u32,
+    execution_mode: ArmExecutionMode,
+) -> GbaMachineArm7tdmiStaticPreparedPayloadEntryImportShardKey {
+    let page_index = prepared_register_entry_page_slot(instruction_address, execution_mode)
+        .map(|(page_index, _)| page_index)
+        .unwrap_or(usize::MAX);
+    let execution_mode_rank = match execution_mode {
+        ArmExecutionMode::Arm => 0,
+        ArmExecutionMode::Thumb => 1,
+    };
+
+    GbaMachineArm7tdmiStaticPreparedPayloadEntryImportShardKey {
+        page_index,
+        execution_mode_rank,
+    }
+}
+
+fn static_prepared_payload_entry_import_shard_ranges<T: Copy>(
+    entry_imports: &[T],
+    mut shard_key_for_entry: impl FnMut(T) -> GbaMachineArm7tdmiStaticPreparedPayloadEntryImportShardKey,
+) -> Vec<GbaMachineArm7tdmiStaticPreparedPayloadEntryImportShardRange> {
+    if entry_imports.is_empty() {
+        return Vec::new();
+    }
+
+    let mut ranges = Vec::new();
+    let mut range_start = 0;
+    let mut range_key = shard_key_for_entry(entry_imports[0]);
+    for (index, entry_import) in entry_imports.iter().copied().enumerate().skip(1) {
+        let entry_key = shard_key_for_entry(entry_import);
+        if entry_key != range_key || index - range_start >= GBA_ARM7TDMI_STATIC_PREPARED_PAYLOAD_ENTRY_IMPORT_TARGET_BATCH_COUNT {
+            ranges.push(GbaMachineArm7tdmiStaticPreparedPayloadEntryImportShardRange {
+                key: range_key,
+                start: range_start,
+                end: index,
+            });
+            range_start = index;
+            range_key = entry_key;
+        }
+    }
+
+    ranges.push(GbaMachineArm7tdmiStaticPreparedPayloadEntryImportShardRange {
+        key: range_key,
+        start: range_start,
+        end: entry_imports.len(),
+    });
+    ranges
+}
+
+fn static_prepared_payload_entry_import_shards<'a>(
+    register_entry_imports: &'a [GbaMachineArm7tdmiPreparedRegisterEntryImport],
+    block_memory_entry_imports: &'a [GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
+) -> Vec<(
+    &'a [GbaMachineArm7tdmiPreparedRegisterEntryImport],
+    &'a [GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
+)> {
+    let register_ranges = static_prepared_payload_entry_import_shard_ranges(register_entry_imports, |entry_import| {
+        static_prepared_payload_entry_import_shard_key(entry_import.instruction_address(), entry_import.execution_mode())
+    });
+    let block_memory_ranges = static_prepared_payload_entry_import_shard_ranges(block_memory_entry_imports, |entry_import| {
+        static_prepared_payload_entry_import_shard_key(entry_import.instruction_address(), entry_import.execution_mode())
+    });
+    let mut shards = Vec::with_capacity(register_ranges.len().max(block_memory_ranges.len()));
+    let mut register_range_index = 0;
+    let mut block_memory_range_index = 0;
+
+    while register_range_index < register_ranges.len() || block_memory_range_index < block_memory_ranges.len() {
+        match (
+            register_ranges.get(register_range_index).copied(),
+            block_memory_ranges.get(block_memory_range_index).copied(),
+        ) {
+            (Some(register_range), Some(block_memory_range)) if register_range.key == block_memory_range.key => {
+                shards.push((
+                    &register_entry_imports[register_range.start..register_range.end],
+                    &block_memory_entry_imports[block_memory_range.start..block_memory_range.end],
+                ));
+                register_range_index += 1;
+                block_memory_range_index += 1;
+            }
+            (Some(register_range), Some(block_memory_range)) if register_range.key < block_memory_range.key => {
+                shards.push((
+                    &register_entry_imports[register_range.start..register_range.end],
+                    &block_memory_entry_imports[0..0],
+                ));
+                register_range_index += 1;
+            }
+            (Some(_), Some(block_memory_range)) => {
+                shards.push((
+                    &register_entry_imports[0..0],
+                    &block_memory_entry_imports[block_memory_range.start..block_memory_range.end],
+                ));
+                block_memory_range_index += 1;
+            }
+            (Some(register_range), None) => {
+                shards.push((
+                    &register_entry_imports[register_range.start..register_range.end],
+                    &block_memory_entry_imports[0..0],
+                ));
+                register_range_index += 1;
+            }
+            (None, Some(block_memory_range)) => {
+                shards.push((
+                    &register_entry_imports[0..0],
+                    &block_memory_entry_imports[block_memory_range.start..block_memory_range.end],
+                ));
+                block_memory_range_index += 1;
+            }
+            (None, None) => break,
+        }
+    }
+
+    shards
+}
+
 impl<'a> GbaMachineArm7tdmiStaticPreparedPayloadSource<'a> {
     fn new(
         visible_rom_bytes: Option<&'a [u8]>,
@@ -2707,6 +2836,19 @@ impl<'a> GbaMachineArm7tdmiStaticPreparedPayloadSource<'a> {
     ) -> Option<GbaMachineArm7tdmiPreparedPayloadImports> {
         self.collect_static_arm7tdmi_prepared_payload_imports(register_entry_imports, block_memory_entry_imports)
             .finish_if_non_empty()
+    }
+
+    pub fn build_non_empty_static_arm7tdmi_prepared_payload_import_batches(
+        self,
+        register_entry_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
+        block_memory_entry_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
+    ) -> Vec<GbaMachineArm7tdmiPreparedPayloadImports> {
+        static_prepared_payload_entry_import_shards(register_entry_imports, block_memory_entry_imports)
+            .into_iter()
+            .filter_map(|(register_entry_imports, block_memory_entry_imports)| {
+                self.build_non_empty_static_arm7tdmi_prepared_payload_imports(register_entry_imports, block_memory_entry_imports)
+            })
+            .collect()
     }
 
     fn collect_static_arm7tdmi_prepared_payload_imports(

@@ -30,6 +30,9 @@ Remove these from future work queues unless a profile proves they regressed:
 - Startup analysis now fans out the obvious ARM/Thumb outer phases with Rayon, and linked-machine static import publication starts parallelizing with two or more machines instead of waiting for eight.
 - Static prepared payload materialization no longer borrows the whole `GbaMachine`; it uses a narrow source over immutable ROM bytes and static bulk-memory plans, removing the old `GbaMachine: !Sync` blocker.
 - Linked machines now build static prepared payload imports once from the source machine before publishing them to each machine, instead of rebuilding identical static payloads independently.
+- Startup-analysis prepared-entry batches now flow through linked-session publication as real shard batches instead of being flattened into one `Once<...>` payload-build item.
+- Static prepared payload finishing now uses page/mode bucket ordering plus linear page-group merge instead of one global stable sort over all register and block-memory payload imports.
+- Static prepared payload materialization now splits each prepared-entry batch into page/mode-sized payload-build shards before constructing payload import vectors.
 
 ## Hot-Path Rules
 
@@ -93,10 +96,8 @@ Startup is intended to be stupidly parallelizable. The current work is to stop f
 Latest boot profiles show the remaining blocker clearly: static prepared payload publication is still entering `publish_static_arm7tdmi_prepared_payload_batches_for_all_machines` as `Once<...>`, so the prepared-payload builder sees one giant work item. The expensive part then becomes `GbaMachineArm7tdmiPreparedPayloadImportBuilder::finish`, dominated by global stable `sort_by_key` over register and block-memory payload imports.
 
 Tasks:
-- Preserve startup-analysis prepared-entry batch/shard structure through `record_effect_graph_static_imports` so publication receives many batches instead of `std::iter::once((register_entries, block_memory_entries))`.
-- Split static prepared payload materialization by page/shard, preferably using the same page/mode/address key space the importer already wants.
-- Replace global payload `sort_by_key` in `GbaMachineArm7tdmiPreparedPayloadImportBuilder::finish` with ordered shard construction, page buckets, or a single k-way merge at the true import boundary.
-- Avoid constructing one giant transient `Vec` for register payload imports and one giant transient `Vec` for block-memory payload imports. Workers should produce page-local or shard-local outputs with precomputed capacity.
+- Continue shrinking payload publication/import ABI edges so machines can consume prepared shards or shard iterators without first collecting a process-wide `Vec<GbaMachineArm7tdmiPreparedPayloadImports>`.
+- Carry lightweight shard metadata/counts through prepared-entry and payload-build phases so publication can pre-reserve by shard and expose useful startup diagnostics.
 - Add lightweight startup diagnostics for prepared-entry batch count, payload-build shard count, and payload-sort/merge time so profiles can confirm Rayon is doing useful worker work.
 
 Acceptance:

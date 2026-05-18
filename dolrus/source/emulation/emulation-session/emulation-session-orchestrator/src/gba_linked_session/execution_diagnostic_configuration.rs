@@ -122,15 +122,15 @@ impl GbaLinkedSession {
         let payload_imports: Vec<_> = if entry_import_batches.len() >= PARALLEL_STATIC_PREPARED_PAYLOAD_BUILD_MIN_BATCH_COUNT {
             entry_import_batches
                 .par_iter()
-                .filter_map(|(register_entry_imports, block_memory_entry_imports)| {
-                    payload_source.build_non_empty_static_arm7tdmi_prepared_payload_imports(register_entry_imports, block_memory_entry_imports)
+                .flat_map_iter(|(register_entry_imports, block_memory_entry_imports)| {
+                    payload_source.build_non_empty_static_arm7tdmi_prepared_payload_import_batches(register_entry_imports, block_memory_entry_imports)
                 })
                 .collect()
         } else {
             entry_import_batches
                 .iter()
-                .filter_map(|(register_entry_imports, block_memory_entry_imports)| {
-                    payload_source.build_non_empty_static_arm7tdmi_prepared_payload_imports(register_entry_imports, block_memory_entry_imports)
+                .flat_map(|(register_entry_imports, block_memory_entry_imports)| {
+                    payload_source.build_non_empty_static_arm7tdmi_prepared_payload_import_batches(register_entry_imports, block_memory_entry_imports)
                 })
                 .collect()
         };
