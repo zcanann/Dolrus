@@ -1,0 +1,22 @@
+Session: 2026-05-17 17:45:55
+
+Context
+- Continued the startup parallelization cleanup after prepared entry import shards and bulk memory plan import shards.
+- Latest remaining offender was summary bundle construction in the common prepared-execution pipeline: Rayon chunk outputs were collected as anonymous locals and immediately serial-appended into one output/build scratch.
+
+Change
+- Added `EffectGraphSummaryBuildOutputShards` inside the summary bundle builder.
+- Parallel summary bundle construction now preserves per-partition `EffectGraphSummaryBuildOutput` values as named shards.
+- Final flat bundle materialization now happens through the shard carrier, with exact summary/dependency capacity reservation before dependency ranges are offset.
+- The build-scratch parallel path now imports the shard carrier directly instead of resetting by block count and looping anonymous local outputs.
+- Removed the visible `local_outputs` serial append loops from the summary bundle builder.
+
+Remaining offenders
+- Prepared entry imports and bulk memory plan imports still retain flat compatibility views for tests/audit access.
+- Runtime startup fact collection still has scratch-output append machinery that should be reviewed against the same shard-preservation rule.
+- The deeper architecture target remains a shared immutable prepared/static image builder outside `GbaMachine`, so publication/import can stop pushing console-owned staging work through the foreground machine shape.
+
+Validation
+- `cargo test -p emulation-common-effect-graph-pipeline` passed: 23 tests.
+- `cargo test -p runtime-gba-session startup_analysis -- --nocapture` passed: 41 tests.
+- `cargo test --workspace` passed.

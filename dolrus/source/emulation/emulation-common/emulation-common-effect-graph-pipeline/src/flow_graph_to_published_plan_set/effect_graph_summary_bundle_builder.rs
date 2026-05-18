@@ -19,8 +19,16 @@ impl EffectGraphSummaryBundleBuildScratch {
         &mut self,
         block_count: usize,
     ) {
-        self.summaries.reset_with_min_capacity(block_count);
-        self.dependencies.reset_with_min_capacity(block_count);
+        self.reset_for_output_counts(block_count, block_count);
+    }
+
+    fn reset_for_output_counts(
+        &mut self,
+        summary_count: usize,
+        dependency_count: usize,
+    ) {
+        self.summaries.reset_with_min_capacity(summary_count);
+        self.dependencies.reset_with_min_capacity(dependency_count);
     }
 
     fn push_dependency(
@@ -56,6 +64,16 @@ impl EffectGraphSummaryBundleBuildScratch {
         }
         for dependency in output.dependencies.drain(..) {
             self.dependencies.push(dependency);
+        }
+    }
+
+    fn append_output_shards(
+        &mut self,
+        output_shards: EffectGraphSummaryBuildOutputShards,
+    ) {
+        self.reset_for_output_counts(output_shards.summary_count, output_shards.dependency_count);
+        for shard in output_shards.shards {
+            self.append_output(shard);
         }
     }
 
@@ -101,6 +119,47 @@ impl EffectGraphSummaryBuildOutput {
             ))
         }));
         self.dependencies.append(&mut other.dependencies);
+    }
+}
+
+#[derive(Debug, Default)]
+struct EffectGraphSummaryBuildOutputShards {
+    shards: Vec<EffectGraphSummaryBuildOutput>,
+    summary_count: usize,
+    dependency_count: usize,
+}
+
+impl EffectGraphSummaryBuildOutputShards {
+    fn from_shards(shards: Vec<EffectGraphSummaryBuildOutput>) -> Self {
+        let summary_count = shards.iter().map(|shard| shard.summaries.len()).sum();
+        let dependency_count = shards.iter().map(|shard| shard.dependencies.len()).sum();
+
+        Self {
+            shards,
+            summary_count,
+            dependency_count,
+        }
+    }
+
+    fn into_output(self) -> EffectGraphSummaryBuildOutput {
+        let mut output = EffectGraphSummaryBuildOutput {
+            summaries: Vec::with_capacity(self.summary_count),
+            dependencies: Vec::with_capacity(self.dependency_count),
+        };
+        for shard in self.shards {
+            output.append(shard);
+        }
+
+        output
+    }
+
+    fn into_bundle_with_index_scratch(
+        self,
+        generation: u64,
+        index_scratch: &mut EffectGraphSummaryBundleIndexScratch,
+    ) -> EffectGraphSummaryBundle {
+        self.into_output()
+            .into_bundle_with_index_scratch(generation, index_scratch)
     }
 }
 
@@ -196,16 +255,8 @@ pub fn build_effect_graph_summary_bundle_from_blocks_with_partitioning_and_index
         return build_effect_graph_summary_bundle_from_blocks_with_index_scratch(snapshot, build_report, instruction_set, generation, index_scratch);
     }
 
-    let local_outputs: Vec<_> = blocks
-        .par_chunks(partitioning.target_items_per_partition())
-        .map(|block_range| collect_summary_build_output_from_blocks(snapshot, block_range, instruction_set, generation))
-        .collect();
-    let mut output = EffectGraphSummaryBuildOutput::default();
-    for local_output in local_outputs {
-        output.append(local_output);
-    }
-
-    output.into_bundle_with_index_scratch(generation, index_scratch)
+    collect_summary_build_output_shards_from_blocks(snapshot, blocks, instruction_set, generation, partitioning)
+        .into_bundle_with_index_scratch(generation, index_scratch)
 }
 
 pub fn build_effect_graph_summary_bundle_from_blocks_with_partitioning_and_build_scratch(
@@ -221,16 +272,25 @@ pub fn build_effect_graph_summary_bundle_from_blocks_with_partitioning_and_build
         return build_effect_graph_summary_bundle_from_blocks_with_build_scratch(snapshot, build_report, instruction_set, generation, build_scratch);
     }
 
-    let local_outputs: Vec<_> = blocks
+    let output_shards = collect_summary_build_output_shards_from_blocks(snapshot, blocks, instruction_set, generation, partitioning);
+    build_scratch.append_output_shards(output_shards);
+
+    build_scratch.freeze_bundle(generation)
+}
+
+fn collect_summary_build_output_shards_from_blocks(
+    snapshot: &EffectGraphExecutionSnapshot<'_>,
+    blocks: &[EffectGraphBlock],
+    instruction_set: EffectInstructionSet,
+    generation: u64,
+    partitioning: EffectGraphPipelinePartitioning,
+) -> EffectGraphSummaryBuildOutputShards {
+    let shards: Vec<EffectGraphSummaryBuildOutput> = blocks
         .par_chunks(partitioning.target_items_per_partition())
         .map(|block_range| collect_summary_build_output_from_blocks(snapshot, block_range, instruction_set, generation))
         .collect();
-    build_scratch.reset_for_block_count(blocks.len());
-    for local_output in local_outputs {
-        build_scratch.append_output(local_output);
-    }
 
-    build_scratch.freeze_bundle(generation)
+    EffectGraphSummaryBuildOutputShards::from_shards(shards)
 }
 
 fn collect_summary_build_output_from_blocks_into_scratch(
