@@ -37,6 +37,7 @@ use emulation_gba_loader::GbaProgramLoadReport;
 use emulation_gba_machine::GbaMachine;
 use emulation_gba_serial::GbaSerialTransferRequest;
 use emulation_session_types::SessionTopologySummary;
+pub use execution_diagnostic_configuration::GbaLinkedSessionStaticPreparedPayloadPublicationStats;
 use serial_step_plan::GbaLinkedSessionSerialStepPlan;
 
 use crate::GbaLinkedSessionMachineVec;

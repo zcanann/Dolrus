@@ -7,9 +7,51 @@ use emulation_gba_machine::{
 };
 use rayon::prelude::*;
 use std::sync::Arc;
+use std::time::Instant;
 
 const PARALLEL_STATIC_IMPORT_MIN_MACHINE_COUNT: usize = 2;
 const PARALLEL_STATIC_PREPARED_PAYLOAD_BUILD_MIN_BATCH_COUNT: usize = 2;
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct GbaLinkedSessionStaticPreparedPayloadPublicationStats {
+    prepared_entry_batch_count: usize,
+    prepared_register_entry_import_count: usize,
+    prepared_block_memory_entry_import_count: usize,
+    payload_build_shard_count: usize,
+    payload_import_batch_count: usize,
+    payload_build_elapsed_nanoseconds: u64,
+    payload_import_elapsed_nanoseconds: u64,
+}
+
+impl GbaLinkedSessionStaticPreparedPayloadPublicationStats {
+    pub const fn prepared_entry_batch_count(self) -> usize {
+        self.prepared_entry_batch_count
+    }
+
+    pub const fn prepared_register_entry_import_count(self) -> usize {
+        self.prepared_register_entry_import_count
+    }
+
+    pub const fn prepared_block_memory_entry_import_count(self) -> usize {
+        self.prepared_block_memory_entry_import_count
+    }
+
+    pub const fn payload_build_shard_count(self) -> usize {
+        self.payload_build_shard_count
+    }
+
+    pub const fn payload_import_batch_count(self) -> usize {
+        self.payload_import_batch_count
+    }
+
+    pub const fn payload_build_elapsed_nanoseconds(self) -> u64 {
+        self.payload_build_elapsed_nanoseconds
+    }
+
+    pub const fn payload_import_elapsed_nanoseconds(self) -> u64 {
+        self.payload_import_elapsed_nanoseconds
+    }
+}
 
 impl GbaLinkedSession {
     pub fn set_execution_diagnostics_enabled_for_all_machines(
@@ -108,35 +150,74 @@ impl GbaLinkedSession {
             ),
         >,
     ) -> Result<(), DolrusError> {
+        self.publish_static_arm7tdmi_prepared_payload_batches_for_all_machines_with_stats(entry_import_batches)
+            .map(|_| ())
+    }
+
+    pub fn publish_static_arm7tdmi_prepared_payload_batches_for_all_machines_with_stats<'a>(
+        &mut self,
+        entry_import_batches: impl IntoIterator<
+            Item = (
+                &'a [GbaMachineArm7tdmiPreparedRegisterEntryImport],
+                &'a [GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
+            ),
+        >,
+    ) -> Result<GbaLinkedSessionStaticPreparedPayloadPublicationStats, DolrusError> {
         let Some(source_machine) = self.machines.first() else {
-            return Ok(());
+            return Ok(GbaLinkedSessionStaticPreparedPayloadPublicationStats::default());
         };
         let entry_import_batches: Vec<_> = entry_import_batches
             .into_iter()
             .filter(|(register_entry_imports, block_memory_entry_imports)| !register_entry_imports.is_empty() || !block_memory_entry_imports.is_empty())
             .collect();
+        let mut stats = GbaLinkedSessionStaticPreparedPayloadPublicationStats {
+            prepared_entry_batch_count: entry_import_batches.len(),
+            prepared_register_entry_import_count: entry_import_batches
+                .iter()
+                .map(|(register_entry_imports, _)| register_entry_imports.len())
+                .sum(),
+            prepared_block_memory_entry_import_count: entry_import_batches
+                .iter()
+                .map(|(_, block_memory_entry_imports)| block_memory_entry_imports.len())
+                .sum(),
+            ..GbaLinkedSessionStaticPreparedPayloadPublicationStats::default()
+        };
         if entry_import_batches.is_empty() {
-            return Ok(());
+            return Ok(stats);
         }
         let payload_source = source_machine.static_arm7tdmi_prepared_payload_source();
-        let payload_imports: Vec<_> = if entry_import_batches.len() >= PARALLEL_STATIC_PREPARED_PAYLOAD_BUILD_MIN_BATCH_COUNT {
+        let payload_build_started_at = Instant::now();
+        let payload_import_batch_groups: Vec<_> = if entry_import_batches.len() >= PARALLEL_STATIC_PREPARED_PAYLOAD_BUILD_MIN_BATCH_COUNT {
             entry_import_batches
                 .par_iter()
-                .flat_map_iter(|(register_entry_imports, block_memory_entry_imports)| {
-                    payload_source.build_non_empty_static_arm7tdmi_prepared_payload_import_batches(register_entry_imports, block_memory_entry_imports)
+                .map(|(register_entry_imports, block_memory_entry_imports)| {
+                    payload_source
+                        .build_non_empty_static_arm7tdmi_prepared_payload_import_batches_with_shard_count(register_entry_imports, block_memory_entry_imports)
                 })
                 .collect()
         } else {
             entry_import_batches
                 .iter()
-                .flat_map(|(register_entry_imports, block_memory_entry_imports)| {
-                    payload_source.build_non_empty_static_arm7tdmi_prepared_payload_import_batches(register_entry_imports, block_memory_entry_imports)
+                .map(|(register_entry_imports, block_memory_entry_imports)| {
+                    payload_source
+                        .build_non_empty_static_arm7tdmi_prepared_payload_import_batches_with_shard_count(register_entry_imports, block_memory_entry_imports)
                 })
                 .collect()
         };
+        stats.payload_build_elapsed_nanoseconds = saturating_nanoseconds(payload_build_started_at);
+        stats.payload_build_shard_count = payload_import_batch_groups
+            .iter()
+            .map(|(_, shard_count)| *shard_count)
+            .sum();
+        let payload_imports: Vec<_> = payload_import_batch_groups
+            .into_iter()
+            .flat_map(|(payload_imports, _)| payload_imports)
+            .collect();
+        stats.payload_import_batch_count = payload_imports.len();
         if payload_imports.is_empty() {
-            return Ok(());
+            return Ok(stats);
         }
+        let payload_import_started_at = Instant::now();
         if self.machines.len() >= PARALLEL_STATIC_IMPORT_MIN_MACHINE_COUNT {
             self.machines
                 .par_iter_mut()
@@ -146,7 +227,45 @@ impl GbaLinkedSession {
                 machine.import_static_arm7tdmi_prepared_payload_batches(&payload_imports);
             }
         }
+        stats.payload_import_elapsed_nanoseconds = saturating_nanoseconds(payload_import_started_at);
 
-        Ok(())
+        Ok(stats)
+    }
+}
+
+fn saturating_nanoseconds(started_at: Instant) -> u64 {
+    started_at.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use emulation_arm_core::ArmExecutionMode;
+    use emulation_session_types::SessionId;
+
+    #[test]
+    fn prepared_payload_publication_stats_count_entry_batches_and_build_shards() {
+        let mut linked_session = GbaLinkedSession::new(SessionId(1), 1).expect("linked session");
+        let register_entry_imports = [
+            GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_0000, ArmExecutionMode::Thumb, 1),
+            GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_1000, ArmExecutionMode::Thumb, 1),
+        ];
+        let block_memory_entry_imports = [GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new(
+            0x0800_1002,
+            ArmExecutionMode::Thumb,
+            1,
+        )];
+
+        let stats = linked_session
+            .publish_static_arm7tdmi_prepared_payload_batches_for_all_machines_with_stats(std::iter::once((
+                register_entry_imports.as_slice(),
+                block_memory_entry_imports.as_slice(),
+            )))
+            .expect("publication stats");
+
+        assert_eq!(stats.prepared_entry_batch_count(), 1);
+        assert_eq!(stats.prepared_register_entry_import_count(), 2);
+        assert_eq!(stats.prepared_block_memory_entry_import_count(), 1);
+        assert_eq!(stats.payload_build_shard_count(), 2);
     }
 }

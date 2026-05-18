@@ -1,0 +1,26 @@
+Prepared publication startup diagnostics.
+
+Read:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-18-10-37-47.txt.txt
+- session_logs/2026-05-18-10-30-16.txt.txt
+- docs/architecture/plans/prepared-execution.md
+
+Changes:
+- Added GbaLinkedSessionStaticPreparedPayloadPublicationStats for static prepared payload publication.
+- Added a stats-returning linked-session publication path that reports prepared-entry batch count, register/block-memory entry counts, payload-build shard count, payload import batch count, and payload build/import elapsed nanoseconds.
+- Threaded startup static import publication stats into RuntimeGbaLinkedSessionDiagnosticsSnapshot.
+- Added boot-smoke runtime diagnostics fields and performance console output for startup static import shape/timing.
+- Updated the prepared-execution plan to mark startup publication diagnostics as completed and focus remaining Priority 1 work on import ABI shrinkage and shard metadata.
+- Kept the existing publication API as a compatibility wrapper around the stats-returning path.
+
+Validation:
+- cargo test -p emulation-session-orchestrator prepared_payload_publication_stats -- --nocapture
+- cargo test -p runtime-gba-session --lib
+- cargo test -p app-headless boot_smoke_command -- --nocapture
+- cargo test --workspace
+- git diff --check
+
+Notes:
+- The timing currently measures payload build and machine import as publication-boundary spans. It gives boot profiles a durable count/timing signal without adding per-payload timer noise inside the hot materialization loops.

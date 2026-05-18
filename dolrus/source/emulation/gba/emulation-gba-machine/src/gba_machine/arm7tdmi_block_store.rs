@@ -2843,12 +2843,25 @@ impl<'a> GbaMachineArm7tdmiStaticPreparedPayloadSource<'a> {
         register_entry_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
         block_memory_entry_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
     ) -> Vec<GbaMachineArm7tdmiPreparedPayloadImports> {
-        static_prepared_payload_entry_import_shards(register_entry_imports, block_memory_entry_imports)
+        self.build_non_empty_static_arm7tdmi_prepared_payload_import_batches_with_shard_count(register_entry_imports, block_memory_entry_imports)
+            .0
+    }
+
+    pub fn build_non_empty_static_arm7tdmi_prepared_payload_import_batches_with_shard_count(
+        self,
+        register_entry_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
+        block_memory_entry_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
+    ) -> (Vec<GbaMachineArm7tdmiPreparedPayloadImports>, usize) {
+        let payload_entry_import_shards = static_prepared_payload_entry_import_shards(register_entry_imports, block_memory_entry_imports);
+        let payload_entry_import_shard_count = payload_entry_import_shards.len();
+        let payload_imports = payload_entry_import_shards
             .into_iter()
             .filter_map(|(register_entry_imports, block_memory_entry_imports)| {
                 self.build_non_empty_static_arm7tdmi_prepared_payload_imports(register_entry_imports, block_memory_entry_imports)
             })
-            .collect()
+            .collect();
+
+        (payload_imports, payload_entry_import_shard_count)
     }
 
     fn collect_static_arm7tdmi_prepared_payload_imports(

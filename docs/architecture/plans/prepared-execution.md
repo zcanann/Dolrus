@@ -33,6 +33,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Startup-analysis prepared-entry batches now flow through linked-session publication as real shard batches instead of being flattened into one `Once<...>` payload-build item.
 - Static prepared payload finishing now uses page/mode bucket ordering plus linear page-group merge instead of one global stable sort over all register and block-memory payload imports.
 - Static prepared payload materialization now splits each prepared-entry batch into page/mode-sized payload-build shards before constructing payload import vectors.
+- Boot-smoke/runtime diagnostics now report startup prepared-entry batch count, payload-build shard count, payload import batch count, and payload build/import elapsed time.
 
 ## Hot-Path Rules
 
@@ -97,8 +98,8 @@ Latest boot profiles show the remaining blocker clearly: static prepared payload
 
 Tasks:
 - Continue shrinking payload publication/import ABI edges so machines can consume prepared shards or shard iterators without first collecting a process-wide `Vec<GbaMachineArm7tdmiPreparedPayloadImports>`.
-- Carry lightweight shard metadata/counts through prepared-entry and payload-build phases so publication can pre-reserve by shard and expose useful startup diagnostics.
-- Add lightweight startup diagnostics for prepared-entry batch count, payload-build shard count, and payload-sort/merge time so profiles can confirm Rayon is doing useful worker work.
+- Carry compact shard metadata through prepared-entry and payload-build phases so publication can pre-reserve by shard instead of recomputing counts near the import boundary.
+- Use the new startup publication diagnostics in fresh boot profiles, then decide whether the next work is direct shard-iterator import or another split inside payload construction.
 
 Acceptance:
 - static fact, summary, prepared-entry, and import phases preserve shard identity across phase boundaries.

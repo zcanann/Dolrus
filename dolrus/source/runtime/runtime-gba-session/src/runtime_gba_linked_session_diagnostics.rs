@@ -10,6 +10,7 @@ use emulation_gba_machine::{
     GBA_MACHINE_RUNTIME_BOUNDARY_SPAN_BUCKET_COUNT, GbaMachine, GbaMachineArm7tdmiPerformanceCounters, GbaMachineDisplayState, GbaMachineLowPowerState,
     GbaMachineRuntimeState, GbaMachineStepOutcome,
 };
+use emulation_session_orchestrator::GbaLinkedSessionStaticPreparedPayloadPublicationStats;
 
 const GBA_DISPLAY_MODE_DIAGNOSTIC_BUCKET_COUNT: usize = 8;
 const GBA_BITMAP_DIRECT_SCANLINE_MISS_REASON_DIAGNOSTIC_BUCKET_COUNT: usize = 7;
@@ -219,6 +220,13 @@ pub struct RuntimeGbaLinkedSessionDiagnosticsSnapshot {
     effect_graph_startup_prewarm_memory_tail_direct_safe_success_count: usize,
     effect_graph_startup_prewarm_memory_tail_direct_safe_instruction_count: u64,
     effect_graph_startup_prewarm_memory_tail_direct_safe_max_instruction_count: u16,
+    effect_graph_startup_static_import_prepared_entry_batch_count: usize,
+    effect_graph_startup_static_import_prepared_register_entry_import_count: usize,
+    effect_graph_startup_static_import_prepared_block_memory_entry_import_count: usize,
+    effect_graph_startup_static_import_payload_build_shard_count: usize,
+    effect_graph_startup_static_import_payload_import_batch_count: usize,
+    effect_graph_startup_static_import_payload_build_elapsed_nanoseconds: u64,
+    effect_graph_startup_static_import_payload_import_elapsed_nanoseconds: u64,
     effect_graph_refinement_publication_spawn_count: u64,
     effect_graph_refinement_publication_complete_count: u64,
     effect_graph_refinement_publication_skip_count: u64,
@@ -610,6 +618,34 @@ impl RuntimeGbaLinkedSessionDiagnosticsSnapshot {
 
     pub const fn effect_graph_startup_prewarm_memory_tail_direct_safe_max_instruction_count(&self) -> u16 {
         self.effect_graph_startup_prewarm_memory_tail_direct_safe_max_instruction_count
+    }
+
+    pub const fn effect_graph_startup_static_import_prepared_entry_batch_count(&self) -> usize {
+        self.effect_graph_startup_static_import_prepared_entry_batch_count
+    }
+
+    pub const fn effect_graph_startup_static_import_prepared_register_entry_import_count(&self) -> usize {
+        self.effect_graph_startup_static_import_prepared_register_entry_import_count
+    }
+
+    pub const fn effect_graph_startup_static_import_prepared_block_memory_entry_import_count(&self) -> usize {
+        self.effect_graph_startup_static_import_prepared_block_memory_entry_import_count
+    }
+
+    pub const fn effect_graph_startup_static_import_payload_build_shard_count(&self) -> usize {
+        self.effect_graph_startup_static_import_payload_build_shard_count
+    }
+
+    pub const fn effect_graph_startup_static_import_payload_import_batch_count(&self) -> usize {
+        self.effect_graph_startup_static_import_payload_import_batch_count
+    }
+
+    pub const fn effect_graph_startup_static_import_payload_build_elapsed_nanoseconds(&self) -> u64 {
+        self.effect_graph_startup_static_import_payload_build_elapsed_nanoseconds
+    }
+
+    pub const fn effect_graph_startup_static_import_payload_import_elapsed_nanoseconds(&self) -> u64 {
+        self.effect_graph_startup_static_import_payload_import_elapsed_nanoseconds
     }
 
     pub const fn effect_graph_refinement_publication_spawn_count(&self) -> u64 {
@@ -1290,6 +1326,26 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
             .saturating_add(1);
         self.snapshot.effect_graph_refinement_publication_pending = true;
         self.record_effect_graph_refinement_publication_seed_summary(seed_address_count, seeded_sample_count, ignored_sample_count);
+    }
+
+    pub(crate) fn record_effect_graph_startup_static_import_publication(
+        &mut self,
+        stats: GbaLinkedSessionStaticPreparedPayloadPublicationStats,
+    ) {
+        self.snapshot
+            .effect_graph_startup_static_import_prepared_entry_batch_count = stats.prepared_entry_batch_count();
+        self.snapshot
+            .effect_graph_startup_static_import_prepared_register_entry_import_count = stats.prepared_register_entry_import_count();
+        self.snapshot
+            .effect_graph_startup_static_import_prepared_block_memory_entry_import_count = stats.prepared_block_memory_entry_import_count();
+        self.snapshot
+            .effect_graph_startup_static_import_payload_build_shard_count = stats.payload_build_shard_count();
+        self.snapshot
+            .effect_graph_startup_static_import_payload_import_batch_count = stats.payload_import_batch_count();
+        self.snapshot
+            .effect_graph_startup_static_import_payload_build_elapsed_nanoseconds = stats.payload_build_elapsed_nanoseconds();
+        self.snapshot
+            .effect_graph_startup_static_import_payload_import_elapsed_nanoseconds = stats.payload_import_elapsed_nanoseconds();
     }
 
     pub(crate) fn record_effect_graph_refinement_publication_complete(

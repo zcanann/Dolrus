@@ -536,6 +536,13 @@ pub struct BootSmokeRuntimeDiagnostics {
     effect_graph_startup_prewarm_memory_tail_direct_safe_success_count: usize,
     effect_graph_startup_prewarm_memory_tail_direct_safe_instruction_count: u64,
     effect_graph_startup_prewarm_memory_tail_direct_safe_max_instruction_count: u16,
+    effect_graph_startup_static_import_prepared_entry_batch_count: usize,
+    effect_graph_startup_static_import_prepared_register_entry_import_count: usize,
+    effect_graph_startup_static_import_prepared_block_memory_entry_import_count: usize,
+    effect_graph_startup_static_import_payload_build_shard_count: usize,
+    effect_graph_startup_static_import_payload_import_batch_count: usize,
+    effect_graph_startup_static_import_payload_build_elapsed_nanoseconds: u64,
+    effect_graph_startup_static_import_payload_import_elapsed_nanoseconds: u64,
     effect_graph_refinement_publication_spawn_count: u64,
     effect_graph_refinement_publication_complete_count: u64,
     effect_graph_refinement_publication_skip_count: u64,
@@ -1358,6 +1365,17 @@ impl BootSmokeRuntimeDiagnostics {
                 .effect_graph_startup_prewarm_memory_tail_direct_safe_instruction_count(),
             effect_graph_startup_prewarm_memory_tail_direct_safe_max_instruction_count: snapshot
                 .effect_graph_startup_prewarm_memory_tail_direct_safe_max_instruction_count(),
+            effect_graph_startup_static_import_prepared_entry_batch_count: snapshot.effect_graph_startup_static_import_prepared_entry_batch_count(),
+            effect_graph_startup_static_import_prepared_register_entry_import_count: snapshot
+                .effect_graph_startup_static_import_prepared_register_entry_import_count(),
+            effect_graph_startup_static_import_prepared_block_memory_entry_import_count: snapshot
+                .effect_graph_startup_static_import_prepared_block_memory_entry_import_count(),
+            effect_graph_startup_static_import_payload_build_shard_count: snapshot.effect_graph_startup_static_import_payload_build_shard_count(),
+            effect_graph_startup_static_import_payload_import_batch_count: snapshot.effect_graph_startup_static_import_payload_import_batch_count(),
+            effect_graph_startup_static_import_payload_build_elapsed_nanoseconds: snapshot
+                .effect_graph_startup_static_import_payload_build_elapsed_nanoseconds(),
+            effect_graph_startup_static_import_payload_import_elapsed_nanoseconds: snapshot
+                .effect_graph_startup_static_import_payload_import_elapsed_nanoseconds(),
             effect_graph_refinement_publication_spawn_count: snapshot.effect_graph_refinement_publication_spawn_count(),
             effect_graph_refinement_publication_complete_count: snapshot.effect_graph_refinement_publication_complete_count(),
             effect_graph_refinement_publication_skip_count: snapshot.effect_graph_refinement_publication_skip_count(),
@@ -2628,6 +2646,16 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
                 build_stats.import_elapsed_nanoseconds,
             );
         }
+        println!(
+            "  perf: effect_graph startup_static_imports entry_batches={} register_entries={} block_memory_entries={} payload_build_shards={} payload_import_batches={} payload_build_ns={} payload_import_ns={}",
+            runtime_diagnostics.effect_graph_startup_static_import_prepared_entry_batch_count,
+            runtime_diagnostics.effect_graph_startup_static_import_prepared_register_entry_import_count,
+            runtime_diagnostics.effect_graph_startup_static_import_prepared_block_memory_entry_import_count,
+            runtime_diagnostics.effect_graph_startup_static_import_payload_build_shard_count,
+            runtime_diagnostics.effect_graph_startup_static_import_payload_import_batch_count,
+            runtime_diagnostics.effect_graph_startup_static_import_payload_build_elapsed_nanoseconds,
+            runtime_diagnostics.effect_graph_startup_static_import_payload_import_elapsed_nanoseconds,
+        );
         println!(
             "  perf: effect_graph hot_summary_shapes=[{}]",
             top_effect_graph_summary_shape_summary(&runtime_diagnostics.effect_graph_startup_summary_hot_shapes, 6),

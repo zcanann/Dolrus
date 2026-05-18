@@ -17,7 +17,7 @@ mod gba_normal_link_step_outcome;
 #[cfg(test)]
 mod gba_linked_session_tests;
 pub use emulation_gba_loader::GbaProgramLoadReport;
-pub use gba_linked_session::GbaLinkedSession;
+pub use gba_linked_session::{GbaLinkedSession, GbaLinkedSessionStaticPreparedPayloadPublicationStats};
 pub use gba_linked_session_arm7tdmi_bootstrap_outcome::GbaLinkedSessionArm7tdmiBootstrapOutcome;
 pub use gba_linked_session_blocked_joybus_host_work_batch::GbaLinkedSessionBlockedJoybusHostWorkBatch;
 pub use gba_linked_session_completed_frame_event::GbaLinkedSessionCompletedFrameEvent;

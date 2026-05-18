@@ -396,7 +396,8 @@ fn run_linked_session_worker(
     let collect_arm7tdmi_performance_counters = step_collection.collect_arm7tdmi_performance_counters();
     let mut effect_graph_refinement_worker = None;
     let mut last_effect_graph_refinement_seed_addresses = None;
-    record_effect_graph_startup_static_imports(linked_session, startup_effect_graph_publication.current_analysis())?;
+    let startup_static_import_stats = record_effect_graph_startup_static_imports(linked_session, startup_effect_graph_publication.current_analysis())?;
+    diagnostics_accumulator.record_effect_graph_startup_static_import_publication(startup_static_import_stats);
 
     while !stop_requested.load(Ordering::Relaxed) {
         let next_pressed_keys_mask = pressed_keys_mask.load(Ordering::Relaxed);
@@ -638,7 +639,7 @@ fn effect_graph_refinement_seed_addresses_are_refined_published(
 fn record_effect_graph_startup_static_imports(
     linked_session: &mut GbaLinkedSession,
     analysis: &RuntimeGbaEffectGraphStartupAnalysis,
-) -> Result<(), String> {
+) -> Result<emulation_session_orchestrator::GbaLinkedSessionStaticPreparedPayloadPublicationStats, String> {
     let publication_imports = RuntimeGbaEffectGraphStartupPreparedPublicationImports::from_startup_analysis(analysis);
     record_effect_graph_static_imports(linked_session, publication_imports.as_view(), "startup")
 }
@@ -647,7 +648,7 @@ fn record_effect_graph_static_imports(
     linked_session: &mut GbaLinkedSession,
     publication_imports: RuntimeGbaEffectGraphPreparedPublicationImportView<'_>,
     import_context: &str,
-) -> Result<(), String> {
+) -> Result<emulation_session_orchestrator::GbaLinkedSessionStaticPreparedPayloadPublicationStats, String> {
     linked_session
         .import_static_arm7tdmi_bulk_memory_plan_batches_for_all_machines(publication_imports.bulk_memory_plan_import_batches())
         .map_err(|error| {
@@ -656,8 +657,8 @@ fn record_effect_graph_static_imports(
                 error.message()
             )
         })?;
-    linked_session
-        .publish_static_arm7tdmi_prepared_payload_batches_for_all_machines(publication_imports.prepared_payload_entry_import_batches())
+    let stats = linked_session
+        .publish_static_arm7tdmi_prepared_payload_batches_for_all_machines_with_stats(publication_imports.prepared_payload_entry_import_batches())
         .map_err(|error| {
             format!(
                 "Live linked GBA session {import_context} effect graph prepared payload publication failed: {}",
@@ -665,7 +666,7 @@ fn record_effect_graph_static_imports(
             )
         })?;
 
-    Ok(())
+    Ok(stats)
 }
 
 fn record_completed_effect_graph_refinement_publication_worker(
@@ -712,7 +713,7 @@ fn record_effect_graph_refinement_static_imports(
     if !outcome.published {
         return Ok(());
     }
-    record_effect_graph_static_imports(linked_session, outcome.prepared_publication_imports.as_view(), "refined")
+    record_effect_graph_static_imports(linked_session, outcome.prepared_publication_imports.as_view(), "refined").map(|_| ())
 }
 
 fn spawn_effect_graph_refinement_publication_worker(
