@@ -51,6 +51,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Static prepared payload import staging now caches register/block merge keys when payloads are staged, avoiding repeated key reconstruction while importing staged payload ranges.
 - Machine import now stages prepared payload batch groups as one unit, staging all page-backed payloads before unpaged tails and avoiding per-shard scratch resets inside a group.
 - Prepared payload batch groups now cache their page-group count at construction so every linked machine can reserve staging metadata without re-walking the grouped shard outputs.
+- Prepared payload import batches now cache their compact summary metadata at construction, so linked-session grouping and machine reserve paths reuse shard counts/ranges instead of rescanning payload vectors.
 
 ## Hot-Path Rules
 

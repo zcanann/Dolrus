@@ -1,0 +1,21 @@
+Session: 2026-05-18 14:35:33
+
+Runbook context:
+- Read README.md, docs/architecture/dependency-rules.md, and the two latest session logs before choosing work.
+- Continued docs/architecture/plans/prepared-execution.md.
+
+Work completed:
+- Cached GbaMachineArm7tdmiPreparedPayloadImports summary metadata at construction time for both generic and ordered-shard payload import paths.
+- Kept the existing summary() API, but made it return the cached compact metadata instead of rescanning register and block-memory payload vectors.
+- Updated the prepared execution plan's completed work list.
+
+Owner-visible direction:
+- Advances GBA prepared startup/import throughput by carrying shard counts/ranges with the import batches, reducing repeated linked-session grouping and per-machine reserve bookkeeping.
+
+Verification:
+- cargo fmt
+- cargo test -p emulation-gba-machine static_prepared_payload_import_summary_carries_address_mode_and_page_ranges -- --nocapture
+- cargo test -p emulation-gba-machine static_prepared_payload -- --nocapture
+- cargo fmt --check
+- git diff --check (only LF-to-CRLF warnings)
+- cargo test --workspace

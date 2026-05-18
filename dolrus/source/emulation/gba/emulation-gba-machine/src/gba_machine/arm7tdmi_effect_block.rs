@@ -130,6 +130,7 @@ pub struct GbaMachineArm7tdmiPreparedPayloadImports {
     page_groups: Box<[GbaMachineArm7tdmiPreparedPayloadImportPageGroup]>,
     register_page_reserve: GbaMachineArm7tdmiPreparedPageVectorReserve,
     block_memory_page_reserve: GbaMachineArm7tdmiPreparedPageVectorReserve,
+    summary: GbaMachineArm7tdmiPreparedPayloadImportSummary,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -253,7 +254,7 @@ impl GbaMachineArm7tdmiPreparedPayloadImports {
 
         let page_groups = collect_static_prepared_payload_import_page_groups(&register_payload_imports, &block_memory_payload_imports);
 
-        Self {
+        let mut payload_imports = Self {
             register_payload_imports: register_payload_imports.into_boxed_slice(),
             block_memory_payload_imports: block_memory_payload_imports.into_boxed_slice(),
             register_unpaged_start,
@@ -261,7 +262,10 @@ impl GbaMachineArm7tdmiPreparedPayloadImports {
             page_groups: page_groups.into_boxed_slice(),
             register_page_reserve,
             block_memory_page_reserve,
-        }
+            summary: GbaMachineArm7tdmiPreparedPayloadImportSummary::default(),
+        };
+        payload_imports.summary = GbaMachineArm7tdmiPreparedPayloadImportSummary::from_payload_imports(&payload_imports);
+        payload_imports
     }
 
     fn from_ordered_shard_payload_import_vectors(
@@ -293,7 +297,7 @@ impl GbaMachineArm7tdmiPreparedPayloadImports {
             }
         };
 
-        Self {
+        let mut payload_imports = Self {
             register_payload_imports: register_payload_imports.into_boxed_slice(),
             block_memory_payload_imports: block_memory_payload_imports.into_boxed_slice(),
             register_unpaged_start,
@@ -301,7 +305,10 @@ impl GbaMachineArm7tdmiPreparedPayloadImports {
             page_groups: page_groups.into_boxed_slice(),
             register_page_reserve,
             block_memory_page_reserve,
-        }
+            summary: GbaMachineArm7tdmiPreparedPayloadImportSummary::default(),
+        };
+        payload_imports.summary = GbaMachineArm7tdmiPreparedPayloadImportSummary::from_payload_imports(&payload_imports);
+        payload_imports
     }
 
     #[cfg(test)]
@@ -370,8 +377,8 @@ impl GbaMachineArm7tdmiPreparedPayloadImports {
         summary
     }
 
-    pub fn summary(&self) -> GbaMachineArm7tdmiPreparedPayloadImportSummary {
-        GbaMachineArm7tdmiPreparedPayloadImportSummary::from_payload_imports(self)
+    pub const fn summary(&self) -> GbaMachineArm7tdmiPreparedPayloadImportSummary {
+        self.summary
     }
 }
 
