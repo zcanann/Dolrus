@@ -13,6 +13,12 @@ pub(crate) struct RuntimeGbaEffectGraphPreparedPublicationImports {
     prepared_entry_imports: RuntimeGbaEffectGraphPreparedEntryImportBatches,
 }
 
+#[derive(Debug)]
+pub(crate) struct RuntimeGbaEffectGraphStartupPreparedPublicationImports<'a> {
+    bulk_memory_plan_imports: RuntimeGbaEffectGraphBulkMemoryPlanImportBatches,
+    prepared_entry_imports: &'a RuntimeGbaEffectGraphPreparedEntryImportBatches,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct RuntimeGbaEffectGraphPreparedPublicationImportView<'a> {
     bulk_memory_plan_imports: &'a RuntimeGbaEffectGraphBulkMemoryPlanImportBatches,
@@ -29,6 +35,19 @@ impl RuntimeGbaEffectGraphPreparedPublicationImports {
 
     pub(crate) fn as_view(&self) -> RuntimeGbaEffectGraphPreparedPublicationImportView<'_> {
         RuntimeGbaEffectGraphPreparedPublicationImportView::new(&self.bulk_memory_plan_imports, &self.prepared_entry_imports)
+    }
+}
+
+impl<'a> RuntimeGbaEffectGraphStartupPreparedPublicationImports<'a> {
+    pub(crate) fn from_startup_analysis(analysis: &'a RuntimeGbaEffectGraphStartupAnalysis) -> Self {
+        Self {
+            bulk_memory_plan_imports: effect_graph_bulk_memory_plan_imports(analysis),
+            prepared_entry_imports: analysis.static_prepared_entry_imports(),
+        }
+    }
+
+    pub(crate) fn as_view(&self) -> RuntimeGbaEffectGraphPreparedPublicationImportView<'_> {
+        RuntimeGbaEffectGraphPreparedPublicationImportView::new(&self.bulk_memory_plan_imports, self.prepared_entry_imports)
     }
 }
 

@@ -1,0 +1,13 @@
+Prepared execution checkpoint:
+- Added a startup-owned prepared publication import wrapper that owns bulk-memory plan import batches and borrows prepared entry imports.
+- `runtime_gba_linked_session.rs` no longer calls raw bulk-memory plan import construction directly.
+- Startup analysis keeps raw bulk-plan construction internal to its publication-import module.
+- Baseline startup publication still avoids cloning prepared entry imports; refinement publication still returns an owned artifact.
+
+Validation:
+- `cargo test -p runtime-gba-session startup_analysis -- --nocapture`
+- `cargo test --workspace`
+
+Next useful work:
+- Inspect whether `RuntimeGbaEffectGraphRefinementPublicationWorkerOutcome` can move out of `runtime_gba_linked_session.rs` or be trimmed to diagnostics plus prepared publication imports.
+- Continue shrinking linked-session toward orchestration-only code.

@@ -10,7 +10,8 @@ use crate::{
     RuntimeGbaEffectGraphStartupSummaryPublication, RuntimeGbaEffectGraphStartupSummarySource,
     runtime_gba_effect_graph_refinement::build_runtime_gba_effect_graph_seeded_refined_startup_analysis_from_seed_addresses,
     runtime_gba_effect_graph_startup_analysis::{
-        RuntimeGbaEffectGraphPreparedPublicationImportView, RuntimeGbaEffectGraphPreparedPublicationImports, effect_graph_bulk_memory_plan_imports,
+        RuntimeGbaEffectGraphPreparedPublicationImportView, RuntimeGbaEffectGraphPreparedPublicationImports,
+        RuntimeGbaEffectGraphStartupPreparedPublicationImports,
     },
 };
 use common_errors::DolrusError;
@@ -638,9 +639,8 @@ fn record_effect_graph_startup_static_imports(
     linked_session: &mut GbaLinkedSession,
     analysis: &RuntimeGbaEffectGraphStartupAnalysis,
 ) -> Result<(), String> {
-    let bulk_memory_plan_imports = effect_graph_bulk_memory_plan_imports(analysis);
-    let publication_imports = RuntimeGbaEffectGraphPreparedPublicationImportView::new(&bulk_memory_plan_imports, analysis.static_prepared_entry_imports());
-    record_effect_graph_static_imports(linked_session, publication_imports, "startup")
+    let publication_imports = RuntimeGbaEffectGraphStartupPreparedPublicationImports::from_startup_analysis(analysis);
+    record_effect_graph_static_imports(linked_session, publication_imports.as_view(), "startup")
 }
 
 fn record_effect_graph_static_imports(
