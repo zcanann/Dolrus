@@ -262,6 +262,37 @@ impl RuntimeGbaEffectGraphInstructionFactOutput {
 }
 
 #[derive(Debug, Default)]
+struct RuntimeGbaEffectGraphInstructionFactOutputShards {
+    shards: Vec<RuntimeGbaEffectGraphInstructionFactOutput>,
+    arm_fact_count: usize,
+    thumb_fact_count: usize,
+}
+
+impl RuntimeGbaEffectGraphInstructionFactOutputShards {
+    fn from_shards(shards: Vec<RuntimeGbaEffectGraphInstructionFactOutput>) -> Self {
+        let mut arm_fact_count = 0usize;
+        let mut thumb_fact_count = 0usize;
+        for shard in &shards {
+            match shard.instruction_set {
+                EffectInstructionSet::ARM7TDMI_ARM => {
+                    arm_fact_count = arm_fact_count.saturating_add(shard.facts.len());
+                }
+                EffectInstructionSet::ARM7TDMI_THUMB => {
+                    thumb_fact_count = thumb_fact_count.saturating_add(shard.facts.len());
+                }
+                _ => {}
+            }
+        }
+
+        Self {
+            shards,
+            arm_fact_count,
+            thumb_fact_count,
+        }
+    }
+}
+
+#[derive(Debug, Default)]
 struct RuntimeGbaEffectGraphInstructionFactScratch {
     arm_facts: ScratchVec<EffectGraphInstructionFacts>,
     thumb_facts: ScratchVec<EffectGraphInstructionFacts>,
@@ -277,6 +308,15 @@ impl RuntimeGbaEffectGraphInstructionFactScratch {
         let thumb_capacity = estimated_instruction_fact_count(work_ranges, EffectInstructionSet::ARM7TDMI_THUMB, seeded);
         self.arm_facts.reset_with_min_capacity(arm_capacity);
         self.thumb_facts.reset_with_min_capacity(thumb_capacity);
+    }
+
+    fn reset_for_fact_counts(
+        &mut self,
+        arm_fact_count: usize,
+        thumb_fact_count: usize,
+    ) {
+        self.arm_facts.reset_with_min_capacity(arm_fact_count);
+        self.thumb_facts.reset_with_min_capacity(thumb_fact_count);
     }
 
     fn append_output(
@@ -295,6 +335,16 @@ impl RuntimeGbaEffectGraphInstructionFactScratch {
                 }
             }
             _ => {}
+        }
+    }
+
+    fn append_output_shards(
+        &mut self,
+        output_shards: RuntimeGbaEffectGraphInstructionFactOutputShards,
+    ) {
+        self.reset_for_fact_counts(output_shards.arm_fact_count, output_shards.thumb_fact_count);
+        for shard in output_shards.shards {
+            self.append_output(shard);
         }
     }
 }
@@ -2154,21 +2204,30 @@ fn collect_parallel_instruction_fact_sets_into_scratch(
     fact_scratch: &mut RuntimeGbaEffectGraphInstructionFactScratch,
 ) {
     let work_ranges = range_scratch.instruction_fact_work_ranges();
-    fact_scratch.reset_for_work_ranges(work_ranges, seeded);
     let rom_bytes = rom_region.current_values();
     if gba_effect_graph_independent_range_partitioning().should_run_parallel(work_ranges.len()) {
-        let outputs: Vec<_> = work_ranges
-            .par_iter()
-            .map(|work_range| collect_instruction_fact_output_from_work_range(rom_region.base_address(), rom_bytes, *work_range, seeded))
-            .collect();
-        for output in outputs {
-            fact_scratch.append_output(output);
-        }
+        let output_shards = collect_parallel_instruction_fact_output_shards(rom_region.base_address(), rom_bytes, work_ranges, seeded);
+        fact_scratch.append_output_shards(output_shards);
     } else {
+        fact_scratch.reset_for_work_ranges(work_ranges, seeded);
         for work_range in work_ranges {
             collect_instruction_facts_from_work_range_into_scratch(rom_region.base_address(), rom_bytes, *work_range, seeded, fact_scratch);
         }
     }
+}
+
+fn collect_parallel_instruction_fact_output_shards(
+    base_address: u64,
+    rom_bytes: &[u8],
+    work_ranges: &[RuntimeGbaEffectGraphInstructionFactWorkRange],
+    seeded: bool,
+) -> RuntimeGbaEffectGraphInstructionFactOutputShards {
+    let shards: Vec<RuntimeGbaEffectGraphInstructionFactOutput> = work_ranges
+        .par_iter()
+        .map(|work_range| collect_instruction_fact_output_from_work_range(base_address, rom_bytes, *work_range, seeded))
+        .collect();
+
+    RuntimeGbaEffectGraphInstructionFactOutputShards::from_shards(shards)
 }
 
 fn collect_instruction_fact_output_from_work_range(

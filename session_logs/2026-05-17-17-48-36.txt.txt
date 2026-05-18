@@ -1,0 +1,21 @@
+Session: 2026-05-17 17:48:36
+
+Context
+- Continued after the summary bundle shard checkpoint.
+- Next offender was runtime startup instruction fact collection: independent Rayon work ranges were collected as anonymous outputs and then appended into ARM/Thumb scratch.
+
+Change
+- Added `RuntimeGbaEffectGraphInstructionFactOutputShards`.
+- Parallel instruction fact collection now preserves each work-range output as an explicit shard value.
+- The parallel path now resets ARM/Thumb fact scratch from exact shard fact counts instead of estimated counts before collection.
+- The serial path still uses the existing scratch-backed direct collection path.
+
+Remaining offenders
+- Prepared entry imports and bulk memory plan imports still expose flat compatibility vectors for tests/audit callers.
+- The import/publication boundary still needs a stronger shard-preserving winner table or immutable prepared/static image builder so global dedup does not keep pulling data back into flat compatibility surfaces.
+- `GbaMachine` still owns too much of the prepared payload staging shape; the long-term win is to move source-machine payload construction toward a common/static builder and import an already-packed console image.
+
+Validation
+- `cargo check -p runtime-gba-session` passed.
+- `cargo test -p runtime-gba-session startup_analysis -- --nocapture` passed: 41 tests.
+- `cargo test --workspace` passed.
