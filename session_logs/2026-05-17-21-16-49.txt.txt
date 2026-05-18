@@ -1,0 +1,14 @@
+Prepared execution checkpoint:
+- Removed the temporary `Vec<&GbaMachineArm7tdmiPreparedPayloadImports>` allocation from machine-side static prepared payload batch import.
+- `GbaMachineArm7tdmiExecutableEffectBlockTable` now reserves directly from the payload batch slice and skips empty batches internally.
+- `GbaMachine::import_static_arm7tdmi_prepared_payload_batches` now imports directly from the original batch slice after reservation.
+- Updated the batch reservation test to match the direct-slice API.
+
+Validation:
+- `cargo test -p emulation-gba-machine arm7tdmi_effect_block::tests::static_prepared_payload_batch_import_reserves_storage_and_pages_across_batches -- --nocapture`
+- `cargo test -p emulation-gba-machine arm7tdmi_effect_block::tests -- --nocapture`
+- `cargo test -p runtime-gba-session startup_analysis -- --nocapture`
+- `cargo test --workspace`
+
+Next useful work:
+- Continue reducing publication/import allocations near the boundary where runtime analysis becomes machine-owned prepared execution image data. The next candidate is the runtime/orchestrator `payload_imports: Vec<_>` construction path, which may need a clearer reusable batch builder if repeated refinement publication becomes hot.
