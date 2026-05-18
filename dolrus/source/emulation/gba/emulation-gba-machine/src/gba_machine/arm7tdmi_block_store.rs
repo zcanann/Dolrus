@@ -3082,6 +3082,24 @@ impl GbaMachine {
         register_entry_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
         block_memory_entry_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
     ) -> GbaMachineArm7tdmiPreparedPayloadImports {
+        self.collect_static_arm7tdmi_prepared_payload_imports(register_entry_imports, block_memory_entry_imports)
+            .finish()
+    }
+
+    pub fn build_non_empty_static_arm7tdmi_prepared_payload_imports(
+        &self,
+        register_entry_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
+        block_memory_entry_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
+    ) -> Option<GbaMachineArm7tdmiPreparedPayloadImports> {
+        self.collect_static_arm7tdmi_prepared_payload_imports(register_entry_imports, block_memory_entry_imports)
+            .finish_if_non_empty()
+    }
+
+    fn collect_static_arm7tdmi_prepared_payload_imports(
+        &self,
+        register_entry_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
+        block_memory_entry_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
+    ) -> GbaMachineArm7tdmiPreparedPayloadImportBuilder {
         let mut payload_imports_builder =
             GbaMachineArm7tdmiPreparedPayloadImportBuilder::with_capacity(register_entry_imports.len(), block_memory_entry_imports.len());
         for entry_import in register_entry_imports.iter().copied() {
@@ -3098,7 +3116,7 @@ impl GbaMachine {
             }
         }
 
-        payload_imports_builder.finish()
+        payload_imports_builder
     }
 
     pub fn import_static_arm7tdmi_prepared_payloads(

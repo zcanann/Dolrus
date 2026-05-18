@@ -13,7 +13,8 @@ use super::{
     GBA_ARM7TDMI_INITIAL_ROM_BLOCK_RESERVE_BYTE_COUNT, GBA_EWRAM_BYTE_COUNT, GBA_IWRAM_BYTE_COUNT, GbaMachine, GbaMachineArm7tdmiAccessRegion,
     GbaMachineArm7tdmiBlockMemoryPlanKind, GbaMachineArm7tdmiBlockStore, GbaMachineArm7tdmiBulkMemoryPlanImport, GbaMachineArm7tdmiExecutableEffectBlockRun,
     GbaMachineArm7tdmiInstructionFetchTimingPlan, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedMemoryEntryKind,
-    GbaMachineArm7tdmiRegisterOnlyInternalWaitKind, GbaMachineArm7tdmiSharedRomBlockCache, arm7tdmi_block_lane_selector_for_execution_address,
+    GbaMachineArm7tdmiPreparedRegisterEntryImport, GbaMachineArm7tdmiRegisterOnlyInternalWaitKind, GbaMachineArm7tdmiSharedRomBlockCache,
+    arm7tdmi_block_lane_selector_for_execution_address,
 };
 
 fn build_test_cartridge_rom() -> Vec<u8> {
@@ -220,6 +221,22 @@ fn cartridge_load_reserves_bounded_rom_block_capacity() {
             .arm_rom
             .has_reserved_slot_capacity_for_byte_len(reserved_byte_count)
     );
+}
+
+#[test]
+fn non_empty_static_prepared_payload_import_builder_drops_empty_payload_batches() {
+    let machine = GbaMachine::new().unwrap();
+
+    let payload_imports = machine.build_non_empty_static_arm7tdmi_prepared_payload_imports(
+        &[GbaMachineArm7tdmiPreparedRegisterEntryImport::new(
+            0x0800_1000,
+            ArmExecutionMode::Thumb,
+            1,
+        )],
+        &[],
+    );
+
+    assert!(payload_imports.is_none());
 }
 
 #[test]

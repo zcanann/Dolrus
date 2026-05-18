@@ -1,0 +1,14 @@
+Prepared execution checkpoint:
+- Added a non-empty prepared payload import build path on `GbaMachine`.
+- `GbaLinkedSession::publish_static_arm7tdmi_prepared_payload_batches_for_all_machines` now uses that path so empty entry batches do not get finalized into boxed payload-import batches before being discarded.
+- Kept the existing always-build payload import API for tests and direct callers that still want an explicit empty import object.
+- Added coverage for the non-empty builder returning `None` when entry imports produce no usable payload.
+
+Validation:
+- `cargo test -p emulation-gba-machine non_empty_static_prepared_payload_import_builder_drops_empty_payload_batches -- --nocapture`
+- `cargo test -p runtime-gba-session startup_analysis -- --nocapture`
+- `cargo test --workspace`
+
+Next useful work:
+- Continue tightening the prepared publication boundary by inspecting whether bulk memory plan batch import should use a named reusable publication view instead of collecting raw slice references in the orchestrator.
+- After that, inspect the prepared import batch structures for remaining raw vector exposure that belongs behind batch/published-plan vocabulary.

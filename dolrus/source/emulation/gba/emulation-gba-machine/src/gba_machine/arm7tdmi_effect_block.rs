@@ -310,6 +310,18 @@ impl GbaMachineArm7tdmiPreparedPayloadImportBuilder {
         self.block_memory_payload_imports.push(payload_import);
     }
 
+    pub(super) fn is_empty(&self) -> bool {
+        self.register_payload_imports.is_empty() && self.block_memory_payload_imports.is_empty()
+    }
+
+    pub(super) fn finish_if_non_empty(self) -> Option<GbaMachineArm7tdmiPreparedPayloadImports> {
+        if self.is_empty() {
+            return None;
+        }
+
+        Some(self.finish())
+    }
+
     pub(super) fn finish(self) -> GbaMachineArm7tdmiPreparedPayloadImports {
         GbaMachineArm7tdmiPreparedPayloadImports {
             register_payload_imports: self.register_payload_imports.into_boxed_slice(),
