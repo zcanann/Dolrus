@@ -1,0 +1,23 @@
+Continued the GBA startup prepared-payload publication layout work.
+
+Changes:
+- Split page-backed prepared-payload staging into an explicit page-group helper.
+- Kept unpaged fallback staging on a separate tail helper.
+- Carried execution mode and page index on staged page-group spans.
+- Added a debug invariant check before page-group commit to ensure staged ranges still match the page/mode metadata.
+
+Why:
+- The importer now has a named page-local staging boundary instead of a loop body hidden inside the bulk staging method.
+- This does not parallelize the machine-owned mutable tables yet, but it makes the next split clearer: page-local prepare/range staging first, short serial commit second.
+- Separating the unpaged tail keeps the future parallel page path from needing to account for fallback key-table publication.
+
+Validation:
+- `cargo test -p emulation-gba-machine static_prepared_payload -- --nocapture`
+- `cargo fmt --check`
+- `cargo test -p emulation-gba-machine -- --nocapture`
+- `cargo test -p runtime-gba-session -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next useful work:
+- Move the expensive per-payload handle materialization behind a page-local preparation structure so page groups can be prepared independently before the mutable table commit.
