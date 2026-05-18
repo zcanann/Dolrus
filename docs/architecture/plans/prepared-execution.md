@@ -28,6 +28,8 @@ Remove these from future work queues unless a profile proves they regressed:
 - Terminal branch probing no longer takes broad register snapshots for reject paths that can be gated or collapsed.
 - Staged bulk memory planning no longer collects temporary handle vectors in the hot preparation path.
 - Startup analysis now fans out the obvious ARM/Thumb outer phases with Rayon, and linked-machine static import publication starts parallelizing with two or more machines instead of waiting for eight.
+- Static prepared payload materialization no longer borrows the whole `GbaMachine`; it uses a narrow source over immutable ROM bytes and static bulk-memory plans, removing the old `GbaMachine: !Sync` blocker.
+- Linked machines now build static prepared payload imports once from the source machine before publishing them to each machine, instead of rebuilding identical static payloads independently.
 
 ## Hot-Path Rules
 
@@ -88,10 +90,20 @@ The README should stay a map, not the architecture itself. Durable prepared-exec
 
 Startup is intended to be stupidly parallelizable. The current work is to stop flattening prepared analysis and import payloads between every phase, then let machine import consume shard slices directly.
 
+Latest boot profiles show the remaining blocker clearly: static prepared payload publication is still entering `publish_static_arm7tdmi_prepared_payload_batches_for_all_machines` as `Once<...>`, so the prepared-payload builder sees one giant work item. The expensive part then becomes `GbaMachineArm7tdmiPreparedPayloadImportBuilder::finish`, dominated by global stable `sort_by_key` over register and block-memory payload imports.
+
+Tasks:
+- Preserve startup-analysis prepared-entry batch/shard structure through `record_effect_graph_static_imports` so publication receives many batches instead of `std::iter::once((register_entries, block_memory_entries))`.
+- Split static prepared payload materialization by page/shard, preferably using the same page/mode/address key space the importer already wants.
+- Replace global payload `sort_by_key` in `GbaMachineArm7tdmiPreparedPayloadImportBuilder::finish` with ordered shard construction, page buckets, or a single k-way merge at the true import boundary.
+- Avoid constructing one giant transient `Vec` for register payload imports and one giant transient `Vec` for block-memory payload imports. Workers should produce page-local or shard-local outputs with precomputed capacity.
+- Add lightweight startup diagnostics for prepared-entry batch count, payload-build shard count, and payload-sort/merge time so profiles can confirm Rayon is doing useful worker work.
+
 Acceptance:
 - static fact, summary, prepared-entry, and import phases preserve shard identity across phase boundaries.
 - machine import APIs accept prepared shards or shard iterators, not only pre-flattened global vectors.
-- linked machines sharing static bytes do not rebuild identical static payloads independently.
+- static prepared payload publication does not enter as a single `Once<...>` batch for real ROM startup.
+- payload import finishing does not perform one global stable sort over all register and block-memory payload imports.
 - Rayon work appears as useful worker time, not mostly coordinator/wait time.
 
 2. Make prepared dispatch cheap.
