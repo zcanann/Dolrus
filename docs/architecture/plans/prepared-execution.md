@@ -52,6 +52,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Machine import now stages prepared payload batch groups as one unit, staging all page-backed payloads before unpaged tails and avoiding per-shard scratch resets inside a group.
 - Prepared payload batch groups now cache their page-group count at construction so every linked machine can reserve staging metadata without re-walking the grouped shard outputs.
 - Prepared payload import batches now cache their compact summary metadata at construction, so linked-session grouping and machine reserve paths reuse shard counts/ranges instead of rescanning payload vectors.
+- Machine payload import now materializes page storage at the page-group staging boundary, removing the separate grouped-import page walk before staging while keeping all page-backed payloads ahead of unpaged tails.
 
 ## Hot-Path Rules
 
