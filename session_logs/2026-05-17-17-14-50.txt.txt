@@ -1,0 +1,27 @@
+Updated prepared-execution plan after the Squalr parallelization review.
+
+Owner request:
+- Remove finished work from the prepared-execution docs.
+- Add new work.
+- Make the intended data structure for maximum Rayon parallelization explicit.
+
+Changes:
+- Added a Recently Completed section for the clone-removal and startup outer-phase Rayon wins already landed.
+- Added a Parallel Data Shape section that makes shard-preserving data the architecture rule:
+  - `Vec<Shard>` / `Vec<Vec<T>>` over repeated flatten/sort/dedup global vectors.
+  - outer vectors are scheduling units.
+  - inner vectors are worker-owned local output.
+  - flatten only at a real ABI edge.
+  - machine import should learn to consume shards directly.
+  - linked machines should move toward a shared immutable static prepared image with machine-local runtime feedback.
+- Promoted sharded prepared publication/import to the first active priority.
+- Removed the stale non-goal that discouraged startup parallelism, replacing it with a non-goal against cosmetic Rayon conversions that immediately flatten back into serial global vectors.
+
+Validation:
+- `git diff --check` passed, with only the repository line-ending warning for the edited markdown file.
+- No Rust tests were run because this was a docs-only change.
+
+Next work:
+- Replace flattened prepared analysis/import handoffs with explicit sharded output types.
+- Teach machine import to consume shard slices or shard iterators.
+- Move linked-session startup toward one shared immutable prepared image for identical static bytes.

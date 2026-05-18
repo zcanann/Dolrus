@@ -20,6 +20,15 @@ pc/mode/generation
 
 The fast path consumes already-published prepared artifacts. It does not analyze, import, lower, allocate, or rebuild confidence one tiny instruction at a time.
 
+## Recently Completed
+
+Remove these from future work queues unless a profile proves they regressed:
+
+- Direct-memory read execution no longer clones register snapshots to prove ordinary register-only loads.
+- Terminal branch probing no longer takes broad register snapshots for reject paths that can be gated or collapsed.
+- Staged bulk memory planning no longer collects temporary handle vectors in the hot preparation path.
+- Startup analysis now fans out the obvious ARM/Thumb outer phases with Rayon, and linked-machine static import publication starts parallelizing with two or more machines instead of waiting for eight.
+
 ## Hot-Path Rules
 
 - No prepared imports from foreground instruction stepping.
@@ -30,9 +39,46 @@ The fast path consumes already-published prepared artifacts. It does not analyze
 - Direct-safe and interpreter execution are fallbacks, not permanent peer fast paths.
 - ZII remains the handle model: zero/dummy handles resolve to no-op defaults, are safe to operate on, and are not successes.
 
+## Parallel Data Shape
+
+Prepared analysis and publication should be structured like a wide data pipeline, not like a serial pipeline with Rayon sprinkled between global vectors.
+
+The durable shape is:
+
+```text
+source bytes / decoded facts
+  -> Vec<analysis shard>
+  -> Vec<prepared shard>
+  -> publish/import shards
+  -> immutable prepared image + machine-local runtime feedback
+```
+
+Rules:
+
+- Preserve natural shard boundaries as first-class data: ROM/BIOS/EWRAM ranges, ARM versus Thumb streams, page ranges, basic-block groups, and contiguous prepared-handle spans.
+- Prefer `Vec<Shard>` or `Vec<Vec<T>>` over repeatedly flattening into one global `Vec<T>`. The outer vector is the scheduling unit; the inner vector is cache-local worker-owned output.
+- Workers should produce local shard output, local stats, and local dedup/sort state. Avoid shared pushes, mutex-protected collectors, atomics in per-instruction loops, and global sort/dedup between every phase.
+- Flatten only at a real ABI edge. If the next phase can consume shards, make it consume shards. If a final import table requires global order, merge once at publication/import boundaries.
+- Carry compact shard metadata with the data: address range, instruction set, generation, page range, first/last execution address, local counts, and any proof-domain key needed by the next stage.
+- Use `par_iter`, `par_iter_mut`, `into_par_iter`, or `par_chunks` across coarse shards. Nested Rayon is acceptable only when the outer shard count is too small and the inner work is large enough to amortize scheduling.
+- Pre-reserve per-shard and destination capacity from counts gathered in the previous phase. Publication/import may allocate; successful foreground prepared execution must not.
+- Linked-session startup should build one shared immutable static prepared image when machines share the same ROM/static bytes. Machines should import or lease that image and keep runtime feedback machine-local.
+
+The Squalr-style pattern to emulate is: keep region/filter batches nested, parallelize the outer batch list, let each worker own a meaningful chunk, and flatten only for final consumption.
+
 ## Priority Order
 
-1. Make prepared dispatch cheap.
+1. Make prepared publication/import sharded.
+
+Startup is intended to be stupidly parallelizable. The current work is to stop flattening prepared analysis and import payloads between every phase, then let machine import consume shard slices directly.
+
+Acceptance:
+- static fact, summary, prepared-entry, and import phases preserve shard identity across phase boundaries.
+- machine import APIs accept prepared shards or shard iterators, not only pre-flattened global vectors.
+- linked machines sharing static bytes do not rebuild identical static payloads independently.
+- Rayon work appears as useful worker time, not mostly coordinator/wait time.
+
+2. Make prepared dispatch cheap.
 
 Prepared execution should be selected by lookup, guarded once, and retired under one lease. Span execution should trust published adjacent fallthrough handles while still respecting descriptor limits, scheduler deadlines, invalidation, and fallback conditions.
 
@@ -42,7 +88,7 @@ Acceptance:
 - active-tail/direct-safe CPU share falls.
 - runtime quiet queries and exact-boundary services fall.
 
-2. Make prepared storage boring.
+3. Make prepared storage boring.
 
 Prepared image storage should be coarse, pre-reserved, and machine-owned. Imports may grow storage at publication/import boundaries; steady-state execution must not.
 
@@ -51,7 +97,7 @@ Acceptance:
 - payload families are consolidated by access pattern rather than historical accident.
 - arena/vector growth disappears from steady-state execution profiles.
 
-3. Grow serial prepared spans.
+4. Grow serial prepared spans.
 
 Use compact span descriptors over contiguous prepared handles. Contiguity is a cache/layout win; contracts and footprints decide safety. Start serial, keep deterministic commit machine-owned, and use one lease for profitable prefixes.
 
@@ -60,7 +106,7 @@ Acceptance:
 - old-path instruction count falls.
 - runtime-window service cost falls because prepared run size rises.
 
-4. Lower hot contracts into bulk backends.
+5. Lower hot contracts into bulk backends.
 
 Once entry/span overhead is cheap enough, use already-published contracts to run boring kernels:
 - fill/memset.
@@ -75,7 +121,7 @@ Acceptance:
 - payload bytes rise together with wall-time improvement or old-path reduction.
 - backend execution does not perform proof or analysis by looking backward into instruction facts.
 
-5. Add parallel spans only after serial spans are profitable.
+6. Add parallel spans only after serial spans are profitable.
 
 Parallel execution requires footprint/barrier proofs, deterministic machine-owned commit, and chunk sizes large enough to beat scheduling overhead.
 
@@ -86,7 +132,7 @@ Do not spend standalone sessions on:
 - active-tail successor carry depth.
 - prefix metadata that only helps cursor execution.
 - runtime scheduler micro-polish outside block/span leases.
-- startup parallelism while foreground execution still imports, mutates shared prepared images, or repeatedly probes.
+- cosmetic Rayon conversions that flatten back into a global vector before the next phase.
 - counter-only work.
 - new tiny arenas or payload-specific storage without a capacity and locality reason.
 
