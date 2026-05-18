@@ -12,6 +12,7 @@ enum GbaMachineArm7tdmiActiveTailEffectRunDispatch {
     Run {
         step: Option<GbaMachineArm7tdmiActiveBlockTailRunStep>,
         direct_memory_plan_was_active: bool,
+        prepared_instruction_source_after_run: Option<GbaMachineArm7tdmiInstructionExecutionSource>,
     },
     DirectMemoryPlanBudgetExhausted,
     DirectMemoryPlanStoppedBeforeRun,
@@ -36,12 +37,13 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
     if initial_effect_block_runs.runtime_safe_op_count() != 0 {
         remaining_op_count = remaining_op_count.min(initial_effect_block_runs.runtime_safe_op_count());
     }
+    let mut pending_prepared_instruction_source = None;
     let mut active_executable_span_candidate = GbaMachineArm7tdmiActiveTailExecutableSpanCandidate::default();
     loop {
-        if let Some(prepared_instruction_source) = prepared_static_instruction_execution_source_for_active_tail_cursor(
+        if let Some(prepared_instruction_source) = prepared_static_instruction_execution_source_for_active_tail_cursor_or_pending(
             machine,
             active_block_tail_cursor,
-            GbaMachineArm7tdmiPreparedStaticLookupRecording::Silent,
+            &mut pending_prepared_instruction_source,
         ) {
             flush_active_tail_cycles_and_runtime_window(
                 machine,
@@ -85,7 +87,11 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
             GbaMachineArm7tdmiActiveTailEffectRunDispatch::Run {
                 step,
                 direct_memory_plan_was_active,
-            } => (step, direct_memory_plan_was_active),
+                prepared_instruction_source_after_run,
+            } => {
+                pending_prepared_instruction_source = prepared_instruction_source_after_run;
+                (step, direct_memory_plan_was_active)
+            }
             GbaMachineArm7tdmiActiveTailEffectRunDispatch::DirectMemoryPlanBudgetExhausted => {
                 flush_active_tail_cycles_and_runtime_window(
                     machine,
@@ -108,6 +114,9 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
             }
         };
         if let Some(runtime_safe_tail_run_step) = runtime_safe_tail_run_step {
+            if runtime_safe_tail_run_step.executed_instruction_count() != 1 {
+                pending_prepared_instruction_source = None;
+            }
             machine
                 .arm7tdmi_performance_counters
                 .record_runtime_safe_active_block_tail_preproved_runtime_safe_run(
@@ -165,6 +174,7 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
             {
                 active_executable_span_candidate.clear();
                 run_next_tail_cursor = None;
+                pending_prepared_instruction_source = None;
             }
 
             let consumed_run_cycle_count = run_cycle_count.min(*available_cycles);
@@ -617,6 +627,7 @@ fn try_execute_active_tail_prepared_bulk_memory_plan_run(
     Ok(Some(GbaMachineArm7tdmiActiveTailEffectRunDispatch::Run {
         step: Some(prepared_bulk_run_step),
         direct_memory_plan_was_active: false,
+        prepared_instruction_source_after_run: None,
     }))
 }
 
@@ -674,9 +685,11 @@ fn execute_active_tail_effect_block_run(
             return Ok(GbaMachineArm7tdmiActiveTailEffectRunDispatch::Run {
                 step: None,
                 direct_memory_plan_was_active,
+                prepared_instruction_source_after_run: None,
             });
         }
-        let direct_memory_max_op_count = active_tail_run_op_count_capped_before_prepared_entry(machine, active_block_tail_cursor, remaining_op_count);
+        let (direct_memory_max_op_count, prepared_instruction_source_after_run) =
+            active_tail_run_op_count_capped_before_prepared_entry(machine, active_block_tail_cursor, remaining_op_count);
         let (direct_safe_run_step, direct_safe_stop_reason) = active_executable_span_candidate
             .execute_direct_safe_cursor_span_run(machine, active_block_tail_cursor, runtime_safe_run_cycle_budget, direct_memory_max_op_count)?
             .into_parts();
@@ -684,6 +697,7 @@ fn execute_active_tail_effect_block_run(
             Some(direct_safe_run_step) => GbaMachineArm7tdmiActiveTailEffectRunDispatch::Run {
                 step: Some(direct_safe_run_step),
                 direct_memory_plan_was_active,
+                prepared_instruction_source_after_run,
             },
             None if direct_safe_stop_reason.reached_runtime_budget() => GbaMachineArm7tdmiActiveTailEffectRunDispatch::DirectMemoryPlanBudgetExhausted,
             None => GbaMachineArm7tdmiActiveTailEffectRunDispatch::DirectMemoryPlanStoppedBeforeRun,
@@ -694,6 +708,7 @@ fn execute_active_tail_effect_block_run(
         return Ok(GbaMachineArm7tdmiActiveTailEffectRunDispatch::Run {
             step: None,
             direct_memory_plan_was_active,
+            prepared_instruction_source_after_run: None,
         });
     }
 
@@ -702,7 +717,7 @@ fn execute_active_tail_effect_block_run(
         .map_or(remaining_op_count, |executable_register_tape_run| {
             remaining_op_count.min(executable_register_tape_run.op_count())
         });
-    let register_tape_remaining_op_count =
+    let (register_tape_remaining_op_count, prepared_instruction_source_after_run) =
         active_tail_run_op_count_capped_before_prepared_entry(machine, active_block_tail_cursor, register_tape_remaining_op_count);
     Ok(GbaMachineArm7tdmiActiveTailEffectRunDispatch::Run {
         step: machine.execute_register_only_cached_arm7tdmi_active_block_tail_run(
@@ -712,28 +727,59 @@ fn execute_active_tail_effect_block_run(
             register_only_run_setup_is_trusted,
         )?,
         direct_memory_plan_was_active,
+        prepared_instruction_source_after_run,
     })
+}
+
+fn prepared_static_instruction_execution_source_matches_active_tail_cursor(
+    prepared_instruction_source: GbaMachineArm7tdmiInstructionExecutionSource,
+    active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+) -> bool {
+    prepared_instruction_source
+        .prepared_static_block_entry_source()
+        .is_some_and(|prepared_static_source| {
+            prepared_static_source.instruction_address() == active_block_tail_cursor.instruction_address()
+                && prepared_static_source.execution_mode() == active_block_tail_cursor.execution_mode()
+        })
+}
+
+fn prepared_static_instruction_execution_source_for_active_tail_cursor_or_pending(
+    machine: &mut GbaMachine,
+    active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    pending_prepared_instruction_source: &mut Option<GbaMachineArm7tdmiInstructionExecutionSource>,
+) -> Option<GbaMachineArm7tdmiInstructionExecutionSource> {
+    if let Some(prepared_instruction_source) = pending_prepared_instruction_source.take()
+        && prepared_static_instruction_execution_source_matches_active_tail_cursor(prepared_instruction_source, active_block_tail_cursor)
+    {
+        return Some(prepared_instruction_source);
+    }
+
+    prepared_static_instruction_execution_source_for_active_tail_cursor(
+        machine,
+        active_block_tail_cursor,
+        GbaMachineArm7tdmiPreparedStaticLookupRecording::Silent,
+    )
 }
 
 fn active_tail_run_op_count_capped_before_prepared_entry(
     machine: &mut GbaMachine,
     active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
     run_op_count: u16,
-) -> u16 {
+) -> (u16, Option<GbaMachineArm7tdmiInstructionExecutionSource>) {
     if run_op_count <= 1 {
-        return run_op_count;
+        return (run_op_count, None);
     }
 
     let Some(next_tail_cursor) = active_block_tail_cursor.trusted_next_tail_cursor_after_one_op() else {
-        return run_op_count;
+        return (run_op_count, None);
     };
-    if prepared_static_instruction_execution_source_for_active_tail_cursor(machine, next_tail_cursor, GbaMachineArm7tdmiPreparedStaticLookupRecording::Silent)
-        .is_some()
+    if let Some(prepared_instruction_source) =
+        prepared_static_instruction_execution_source_for_active_tail_cursor(machine, next_tail_cursor, GbaMachineArm7tdmiPreparedStaticLookupRecording::Silent)
     {
-        return 1;
+        return (1, Some(prepared_instruction_source));
     }
 
-    run_op_count
+    (run_op_count, None)
 }
 
 fn try_reopen_runtime_safe_tail_window_after_boundary(

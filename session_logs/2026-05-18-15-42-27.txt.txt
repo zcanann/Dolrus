@@ -1,0 +1,31 @@
+Continued the prepared-execution runbook after the static prepared payload publication/import lane reached a fresh-profile decision point.
+
+Context read:
+- README/dependency-rule/session-log direction remains centered on prepared ARM/Thumb execution blocks, ZII handles, and removing stale architecture.
+- The prepared-execution plan now says deeper publication/import choices need fresh startup profiles with the existing static-import diagnostics.
+- Recent logs showed several import/publication recount and flat-vector paths were already removed, so I shifted to the actionable foreground dispatch lane.
+
+Work completed:
+- Updated runtime-safe active-tail execution to carry a prepared entry source that was already found while capping a direct-safe/register run before the next prepared PC.
+- The active-tail loop now consumes that pending prepared source when the cursor advances to the same address/mode, avoiding the immediate duplicate prepared-entry lookup.
+- Pending prepared sources are discarded if the run executes more than the single capped op or if post-instruction DMA invalidates the carried tail.
+- Documented the completed foreground handoff cleanup in `docs/architecture/plans/prepared-execution.md`.
+
+Why it matters:
+- This trims a small but hot prepared-dispatch tax: the old path probed the next prepared entry to avoid crossing it, then re-probed the same PC on the next loop trip.
+- It keeps the foreground shape aligned with the prepared-execution target: select once, carry the proven entry source, flush runtime state, then hand off to prepared execution.
+- The larger startup publication/import branch still wants a fresh profile before choosing proof-domain metadata, deeper payload construction splits, machine-import splitting, or shared immutable prepared images.
+
+Verification:
+- `cargo test -p emulation-gba-machine step_carries_eventless_runtime_proof_from_scalar_fallthrough_to_prepared_entry -- --nocapture`
+- `cargo test -p emulation-gba-machine step_intercepts_carried_active_tail_with_prepared_tail_pop_program_counter_entry -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_static_span_run_executes_adjacent -- --nocapture`
+- `cargo test -p emulation-gba-machine active_tail -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo fmt --check`
+- `git diff --check`
+- `cargo test --workspace`
+
+Next:
+- Fresh boot profiles are useful for the publication/import lane now.
+- Without a new profile, keep working the prepared-dispatch/storage lane: reduce foreground lookup/guard/runtime-window tax and remove stale helpers that only preserve old per-instruction execution shape.
