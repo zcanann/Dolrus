@@ -1,0 +1,18 @@
+Prepared execution plan cleanup.
+
+Context:
+- After the boot architecture change, the active prepared-execution plan still listed linked-machine prepared image import as pending work.
+- The owner asked to update the plan doc, remove finished work, and add pending work.
+
+Changes:
+- Updated `docs/architecture/plans/prepared-execution.md`.
+- Moved lazy prepared static runtime feedback pages into Recently Completed.
+- Moved one-machine static prepared image import plus sibling image installation into Recently Completed.
+- Replaced the old "make prepared publication/import sharded" top priority with the remaining shared static prepared-image ownership work.
+- Added pending tasks for splitting immutable static image ownership from mutable execution/feedback state, converting clone/install into `Arc` sharing, preserving ROM/static-generation identity checks, and keeping runtime feedback machine-local.
+
+Verification:
+- Doc-only change; `cargo test --workspace` was not rerun.
+
+Next:
+- Implement the shared immutable static prepared image owner so matching linked GBAs read one `Arc` image rather than cloned prepared storage.
