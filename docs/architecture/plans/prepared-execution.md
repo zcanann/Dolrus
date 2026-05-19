@@ -81,6 +81,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Machine prepared payload batch groups now finalize their owned payload batch list into a boxed slice at construction, so startup publication does not carry spare vector capacity through immutable handoff containers.
 - Linked-session static prepared payload publication now freezes its outer payload batch-group list into a boxed slice after grouping, keeping the image-builder handoff immutable and capacity-free.
 - Startup prepared-entry shard batches now freeze their per-batch register and block-memory import lists into boxed slices after filtering, so `Arc<[Batch]>` publication handoff stores immutable, capacity-free shard payloads.
+- Startup bulk-memory plan import batches now freeze each non-empty shard into a boxed slice before storing it in the shared `Arc<[Shard]>` handoff, matching the prepared-entry shard shape.
 
 ## Hot-Path Rules
 

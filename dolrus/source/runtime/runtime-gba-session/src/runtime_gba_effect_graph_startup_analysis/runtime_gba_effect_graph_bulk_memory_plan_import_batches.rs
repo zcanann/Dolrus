@@ -12,7 +12,7 @@ const EFFECT_GRAPH_BULK_PLAN_IMPORT_PARALLEL_MIN_RANGES: usize = 2;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct RuntimeGbaEffectGraphBulkMemoryPlanImportBatches {
-    batches: Arc<[Vec<GbaMachineArm7tdmiBulkMemoryPlanImport>]>,
+    batches: Arc<[Box<[GbaMachineArm7tdmiBulkMemoryPlanImport]>]>,
 }
 
 impl RuntimeGbaEffectGraphBulkMemoryPlanImportBatches {
@@ -21,12 +21,13 @@ impl RuntimeGbaEffectGraphBulkMemoryPlanImportBatches {
             batches: batches
                 .into_iter()
                 .filter(|batch| !batch.is_empty())
+                .map(Vec::into_boxed_slice)
                 .collect::<Vec<_>>()
                 .into(),
         }
     }
 
-    pub(crate) fn batches(&self) -> &[Vec<GbaMachineArm7tdmiBulkMemoryPlanImport>] {
+    pub(crate) fn batches(&self) -> &[Box<[GbaMachineArm7tdmiBulkMemoryPlanImport]>] {
         &self.batches
     }
 }
@@ -134,7 +135,7 @@ mod tests {
         let imports = RuntimeGbaEffectGraphBulkMemoryPlanImportBatches::from_batches(vec![Vec::new(), vec![plan_import], Vec::new()]);
 
         assert_eq!(imports.batches().len(), 1);
-        assert_eq!(imports.batches()[0], [plan_import]);
+        assert_eq!(imports.batches()[0].as_ref(), &[plan_import]);
     }
 
     #[test]
@@ -145,6 +146,6 @@ mod tests {
         let cloned_imports = imports.clone();
 
         assert!(Arc::ptr_eq(&imports.batches, &cloned_imports.batches));
-        assert_eq!(cloned_imports.batches()[0], [plan_import]);
+        assert_eq!(cloned_imports.batches()[0].as_ref(), &[plan_import]);
     }
 }

@@ -86,7 +86,7 @@ impl<'a> RuntimeGbaEffectGraphPreparedPublicationImportView<'a> {
         self.bulk_memory_plan_imports
             .batches()
             .iter()
-            .map(Vec::as_slice)
+            .map(Box::as_ref)
     }
 
     pub(crate) fn prepared_payload_entry_import_batches(

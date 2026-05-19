@@ -1,0 +1,17 @@
+Session focus:
+- Continued startup publication container cleanup after prepared-entry shard boxing.
+- Targeted bulk-memory plan import shard storage.
+
+Changes:
+- Changed `RuntimeGbaEffectGraphBulkMemoryPlanImportBatches` from `Arc<[Vec<GbaMachineArm7tdmiBulkMemoryPlanImport>]>` to `Arc<[Box<[GbaMachineArm7tdmiBulkMemoryPlanImport]>]>`.
+- Kept workers building ordinary `Vec` batches locally, then froze non-empty shard batches before sharing them through the publication handoff.
+- Updated the publication view to expose boxed shard payloads as slices.
+- Updated `docs/architecture/plans/prepared-execution.md` with the completed bulk-plan shard freeze.
+
+Verification:
+- `cargo test -p runtime-gba-session bulk_memory_plan_import_batches`
+- `cargo test --workspace`
+
+Next:
+- Continue scanning for startup/publication containers that are immutable after construction but still store `Vec` internally.
+- Larger prepared-image storage packing remains the next higher-risk structural item; it should be approached with targeted tests around shared-image install/execution and ZII handle behavior.
