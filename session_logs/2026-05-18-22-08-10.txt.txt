@@ -1,0 +1,25 @@
+Session: 2026-05-18 22:08:10
+
+Focus:
+- Continued the prepared-execution startup parallelization plan.
+- Removed one remaining static prepared image publication fallback that could mutate a target machine's existing table after a shared-image identity rejection.
+
+Changes:
+- Updated linked-session static prepared payload publication so target machines first try to install the source machine's shared imported static prepared image.
+- When a target rejects that shared image, it now builds a machine-local imported image from the target machine's own static prepared payload source and installs that immutable image by Arc.
+- Extracted static prepared payload import batch construction into a helper that can run in parallel for the source build and serially for target-local fallback builds, avoiding nested Rayon inside the target-machine parallel publication loop.
+- Updated `docs/architecture/plans/prepared-execution.md` to record this fallback cleanup as completed work.
+
+Why:
+- Startup profiles were still showing clone/materialization-heavy static prepared image paths.
+- Reusing source-built payload batches on a target whose static image identity rejected the shared image kept a structural escape hatch open.
+- Building a target-local image on rejection keeps immutable static images and mutable runtime tables separated by construction.
+
+Validation:
+- `cargo test -p emulation-session-orchestrator prepared_payload_publication_stats_count_entry_batches_and_build_shards`
+- `cargo test -p emulation-session-orchestrator prepared_payload_import_batch_groups_keep_bounded_shard_counts`
+- `cargo test --workspace`
+
+Next:
+- Continue reducing startup serial points by moving prepared-entry/import batch containers toward shared immutable slices and explicit per-machine overlays.
+- Look for remaining startup paths that clone arenas, page-slot tables, or imported prepared images instead of sharing immutable structures.
