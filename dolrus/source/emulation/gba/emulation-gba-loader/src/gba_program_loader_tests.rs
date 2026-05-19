@@ -1,7 +1,7 @@
 use emulation_arm_core::ARM_PROGRAM_COUNTER_REGISTER_INDEX;
 use emulation_gba_cartridge::{GBA_CARTRIDGE_HEADER_BYTE_COUNT, GbaCartridgeHeader, GbaCartridgeRomLoadPlan, GbaCartridgeSaveType};
 use emulation_gba_firmware::{GBA_FIRMWARE_BIOS_BYTE_COUNT, GBA_OFFICIAL_BIOS_CHECKSUM, GbaFirmwareImageKind};
-use emulation_gba_machine::{GbaMachineBootPath, GbaMachineStepOutcome};
+use emulation_gba_machine::{GbaMachineArm7tdmiStaticPreparedImageIdentity, GbaMachineBootPath, GbaMachineStepOutcome};
 
 use crate::{GbaCartridgeHardwareFeature, GbaProgramLoadRequest, GbaProgramLoader};
 
@@ -667,4 +667,21 @@ fn loads_cartridge_from_a_reusable_rom_load_plan() {
     assert_eq!(cartridge_metadata.detected_save_type(), Some(GbaCartridgeSaveType::Sram));
     assert_eq!(cartridge_metadata.pristine_rom_byte_count(), 0x0002_0000);
     assert_eq!(machine.cartridge_detected_save_type().unwrap(), Some(GbaCartridgeSaveType::Sram));
+}
+
+#[test]
+fn loads_cartridge_from_a_reusable_rom_load_plan_with_carried_static_prepared_image_identity() {
+    let cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000, Some((0x0100, b"SRAM_V")));
+    let rom_load_plan = GbaCartridgeRomLoadPlan::from_rom_bytes(&cartridge_rom_bytes).unwrap();
+    let static_prepared_image_identity = GbaMachineArm7tdmiStaticPreparedImageIdentity::from_visible_rom_bytes(rom_load_plan.visible_rom_bytes());
+
+    let (machine, load_report) = GbaProgramLoader::load_machine(
+        GbaProgramLoadRequest::new().with_cartridge_rom_load_plan_and_static_prepared_image_identity(&rom_load_plan, static_prepared_image_identity),
+    )
+    .unwrap();
+    let cartridge_metadata = load_report.cartridge_metadata().unwrap();
+
+    assert_eq!(load_report.boot_path(), GbaMachineBootPath::SkipBios);
+    assert_eq!(cartridge_metadata.detected_save_type(), Some(GbaCartridgeSaveType::Sram));
+    assert_eq!(machine.static_arm7tdmi_prepared_image_identity(), Some(static_prepared_image_identity));
 }

@@ -24,10 +24,19 @@ impl GbaMachine {
         &mut self,
         rom_load_plan: &GbaCartridgeRomLoadPlan,
     ) -> Result<(), DolrusError> {
+        self.load_cartridge_rom_plan_with_static_prepared_image_identity(
+            rom_load_plan,
+            GbaMachineArm7tdmiStaticPreparedImageIdentity::from_visible_rom_bytes(rom_load_plan.visible_rom_bytes()),
+        )
+    }
+
+    pub fn load_cartridge_rom_plan_with_static_prepared_image_identity(
+        &mut self,
+        rom_load_plan: &GbaCartridgeRomLoadPlan,
+        static_prepared_image_identity: GbaMachineArm7tdmiStaticPreparedImageIdentity,
+    ) -> Result<(), DolrusError> {
         self.memory_map.load_cartridge_rom_plan(rom_load_plan)?;
-        self.arm7tdmi_static_prepared_image_identity = Some(GbaMachineArm7tdmiStaticPreparedImageIdentity::from_visible_rom_bytes(
-            rom_load_plan.visible_rom_bytes(),
-        ));
+        self.arm7tdmi_static_prepared_image_identity = Some(static_prepared_image_identity);
         self.reserve_arm7tdmi_rom_execution_capacity()?;
         self.clear_machine_owned_game_pak_runtime_state()?;
         Ok(())

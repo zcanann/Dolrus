@@ -71,6 +71,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Shared-ROM conservative block commits no longer record legacy static prepared run metadata after a shared static prepared image is installed, avoiding foreground clone-on-write materialization of the shared image during normal execution.
 - Linked-session startup now builds the shared static prepared image directly from prepared payload batch groups and consumes the temporary image table into the shared `Arc`, instead of importing into a source machine and exporting/cloning the populated table as the normal path.
 - GBA machines now cache static prepared image identity when cartridge ROM media is loaded or replaced, so shared-image build/install checks no longer rescan visible ROM bytes on the publication path.
+- Runtime cached ROM load plans now carry static prepared image identity metadata, and linked-session repeated ROM loads pass that identity through the program loader into each machine instead of making each layer rediscover the same visible-ROM fingerprint.
 
 ## Hot-Path Rules
 
@@ -150,16 +151,7 @@ Acceptance:
 - conservative decoded block cache commits cannot write legacy prepared-run metadata into shared static image storage.
 - tests cover install-then-execute paths without forcing COW.
 
-3. Carry ROM/static image identity from runtime load plans.
-
-Visible-ROM fingerprints and static executable-region generation identity should be computed once when the ROM/load plan is built, then carried into analysis, image construction, install checks, diagnostics, and cache keys as metadata. Machine-local cartridge loads already cache the identity after media load; the remaining work is to make the runtime load-plan/cache boundary carry that same metadata explicitly instead of letting each layer rebuild equivalent identity.
-
-Acceptance:
-- runtime ROM load plans expose carried identity metadata for prepared startup analysis and diagnostics.
-- linked machines compare carried identity metadata across publication boundaries instead of each layer recomputing fingerprints.
-- identity metadata is available to diagnostics and cache keys.
-
-4. Reduce clone/drop-heavy startup containers.
+3. Reduce clone/drop-heavy startup containers.
 
 Prepared-publication handoff should prefer move-only builders, boxed slices, or `Arc<[Shard]>` for immutable shared shard lists. Avoid cloning large `Vec` families, arena-slot vectors, page vectors, or nested import-batch containers unless the clone is the actual published sharing boundary.
 
@@ -168,7 +160,7 @@ Acceptance:
 - image construction consumes builder-owned vectors and finalizes them into immutable storage.
 - temporary import containers have clear ownership and drop at one boundary.
 
-5. Pack static prepared storage by access pattern.
+4. Pack static prepared storage by access pattern.
 
 Do this only where capacity and locality justify it. The likely target is static prepared image payload and execution-block storage, where immutable bulk-published data can be packed more tightly than generic mutable `ArenaSlot<T>` storage.
 

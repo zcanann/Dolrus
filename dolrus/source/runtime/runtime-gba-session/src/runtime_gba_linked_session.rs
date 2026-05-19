@@ -4,7 +4,9 @@ use crate::runtime_gba_linked_session_diagnostics::{
     RuntimeGbaEffectGraphStartupSummarySample, RuntimeGbaLinkedSessionDiagnosticsAccumulator, RuntimeGbaLinkedSessionDiagnosticsSnapshot,
 };
 use crate::runtime_gba_linked_session_step_window::{RuntimeGbaLinkedSessionStepBoundaryState, RuntimeGbaLinkedSessionStepWindowPolicy};
-use crate::runtime_gba_rom_load_plan_cache::{load_cached_rom_load_plan_from_path, load_cached_rom_startup_effect_graph_analysis_from_path};
+use crate::runtime_gba_rom_load_plan_cache::{
+    RuntimeGbaCachedRomLoadPlan, load_cached_rom_load_plan_from_path, load_cached_rom_startup_effect_graph_analysis_from_path,
+};
 use crate::{
     RuntimeGbaEffectGraphRefinementProjection, RuntimeGbaEffectGraphSeedAddresses, RuntimeGbaEffectGraphStartupAnalysis,
     RuntimeGbaEffectGraphStartupSummaryPublication, RuntimeGbaEffectGraphStartupSummarySource,
@@ -17,7 +19,6 @@ use crate::{
 use common_errors::DolrusError;
 use emulation_common_effect_graph_representations::EffectInstructionSet;
 use emulation_gba_audio::GbaAudioStereoSample;
-use emulation_gba_cartridge::GbaCartridgeRomLoadPlan;
 use emulation_gba_machine::{GbaMachineArm7tdmiSharedRomBlockCache, GbaMachineArm7tdmiSharedRomDecodeCache, GbaMachineStepCollection};
 use emulation_session_orchestrator::{GbaLinkedSession, GbaLinkedSessionStepOutcome};
 use emulation_session_types::SessionId;
@@ -94,7 +95,7 @@ struct RuntimeGbaEffectGraphRefinementPublicationWorkerOutcome {
 
 pub struct RuntimeGbaLinkedSession {
     primary_rom_path: PathBuf,
-    rom_load_plan: Arc<GbaCartridgeRomLoadPlan>,
+    rom_load_plan: Arc<RuntimeGbaCachedRomLoadPlan>,
     startup_effect_graph_publication: RuntimeGbaEffectGraphStartupSummaryPublication,
     raw_frame_state: Arc<RwLock<RuntimeGbaLinkedSessionRawFrameState>>,
     pressed_keys_mask: Arc<AtomicU16>,
@@ -132,7 +133,14 @@ impl RuntimeGbaLinkedSession {
         let startup_effect_graph_publication = RuntimeGbaEffectGraphStartupSummaryPublication::new(startup_effect_graph_analysis);
         let session_id = SessionId(NEXT_SESSION_ID.fetch_add(1, Ordering::Relaxed));
         let machine_load_requests = (0..machine_count)
-            .map(|_| Some(emulation_gba_loader::GbaProgramLoadRequest::new().with_cartridge_rom_load_plan(rom_load_plan.as_ref())))
+            .map(|_| {
+                Some(
+                    emulation_gba_loader::GbaProgramLoadRequest::new().with_cartridge_rom_load_plan_and_static_prepared_image_identity(
+                        rom_load_plan.rom_load_plan(),
+                        rom_load_plan.static_prepared_image_identity(),
+                    ),
+                )
+            })
             .collect::<Vec<_>>();
         let mut linked_session = GbaLinkedSession::from_machine_count_and_optional_program_load_requests(session_id, machine_count, &machine_load_requests)?;
         linked_session.set_shared_arm7tdmi_rom_decode_cache_for_all_machines(Arc::new(GbaMachineArm7tdmiSharedRomDecodeCache::new()))?;
@@ -325,7 +333,7 @@ impl Drop for RuntimeGbaLinkedSession {
 fn spawn_linked_session_worker(
     mut linked_session: GbaLinkedSession,
     startup_effect_graph_publication: RuntimeGbaEffectGraphStartupSummaryPublication,
-    rom_load_plan: Arc<GbaCartridgeRomLoadPlan>,
+    rom_load_plan: Arc<RuntimeGbaCachedRomLoadPlan>,
     request_repaint: Arc<dyn Fn() + Send + Sync>,
     frame_state: Arc<RwLock<RuntimeGbaLinkedSessionRawFrameState>>,
     pressed_keys_mask: Arc<AtomicU16>,
@@ -373,7 +381,7 @@ fn spawn_linked_session_worker(
 fn run_linked_session_worker(
     linked_session: &mut GbaLinkedSession,
     startup_effect_graph_publication: &RuntimeGbaEffectGraphStartupSummaryPublication,
-    rom_load_plan: &Arc<GbaCartridgeRomLoadPlan>,
+    rom_load_plan: &Arc<RuntimeGbaCachedRomLoadPlan>,
     request_repaint: &Arc<dyn Fn() + Send + Sync>,
     frame_state: &Arc<RwLock<RuntimeGbaLinkedSessionRawFrameState>>,
     pressed_keys_mask: &Arc<AtomicU16>,
@@ -718,7 +726,7 @@ fn record_effect_graph_refinement_static_imports(
 
 fn spawn_effect_graph_refinement_publication_worker(
     startup_effect_graph_publication: RuntimeGbaEffectGraphStartupSummaryPublication,
-    rom_load_plan: Arc<GbaCartridgeRomLoadPlan>,
+    rom_load_plan: Arc<RuntimeGbaCachedRomLoadPlan>,
     seed_addresses: RuntimeGbaEffectGraphSeedAddresses,
 ) -> JoinHandle<RuntimeGbaEffectGraphRefinementPublicationWorkerOutcome> {
     thread::spawn(move || {

@@ -1,10 +1,12 @@
 use emulation_gba_cartridge::GbaCartridgeRomLoadPlan;
+use emulation_gba_machine::GbaMachineArm7tdmiStaticPreparedImageIdentity;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct GbaProgramLoadRequest<'a> {
     bios_bytes: Option<&'a [u8]>,
     cartridge_rom_bytes: Option<&'a [u8]>,
     cartridge_rom_load_plan: Option<&'a GbaCartridgeRomLoadPlan>,
+    cartridge_rom_static_prepared_image_identity: Option<GbaMachineArm7tdmiStaticPreparedImageIdentity>,
     cartridge_save_bytes: Option<&'a [u8]>,
     queued_e_reader_scan_card_bytes: Vec<&'a [u8]>,
     multiboot_ewram_payload_bytes: Option<&'a [u8]>,
@@ -16,6 +18,7 @@ impl<'a> GbaProgramLoadRequest<'a> {
             bios_bytes: None,
             cartridge_rom_bytes: None,
             cartridge_rom_load_plan: None,
+            cartridge_rom_static_prepared_image_identity: None,
             cartridge_save_bytes: None,
             queued_e_reader_scan_card_bytes: Vec::new(),
             multiboot_ewram_payload_bytes: None,
@@ -39,6 +42,7 @@ impl<'a> GbaProgramLoadRequest<'a> {
         Self {
             cartridge_rom_bytes: Some(cartridge_rom_bytes),
             cartridge_rom_load_plan: None,
+            cartridge_rom_static_prepared_image_identity: None,
             ..self
         }
     }
@@ -50,6 +54,20 @@ impl<'a> GbaProgramLoadRequest<'a> {
         Self {
             cartridge_rom_bytes: None,
             cartridge_rom_load_plan: Some(cartridge_rom_load_plan),
+            cartridge_rom_static_prepared_image_identity: None,
+            ..self
+        }
+    }
+
+    pub fn with_cartridge_rom_load_plan_and_static_prepared_image_identity(
+        self,
+        cartridge_rom_load_plan: &'a GbaCartridgeRomLoadPlan,
+        static_prepared_image_identity: GbaMachineArm7tdmiStaticPreparedImageIdentity,
+    ) -> Self {
+        Self {
+            cartridge_rom_bytes: None,
+            cartridge_rom_load_plan: Some(cartridge_rom_load_plan),
+            cartridge_rom_static_prepared_image_identity: Some(static_prepared_image_identity),
             ..self
         }
     }
@@ -92,6 +110,10 @@ impl<'a> GbaProgramLoadRequest<'a> {
 
     pub const fn cartridge_rom_load_plan(&self) -> Option<&'a GbaCartridgeRomLoadPlan> {
         self.cartridge_rom_load_plan
+    }
+
+    pub const fn cartridge_rom_static_prepared_image_identity(&self) -> Option<GbaMachineArm7tdmiStaticPreparedImageIdentity> {
+        self.cartridge_rom_static_prepared_image_identity
     }
 
     pub const fn has_cartridge_rom_media(&self) -> bool {

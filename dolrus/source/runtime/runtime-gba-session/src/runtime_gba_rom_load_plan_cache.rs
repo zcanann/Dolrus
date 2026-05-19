@@ -1,6 +1,7 @@
 use crate::{RuntimeGbaEffectGraphStartupAnalysis, build_runtime_gba_effect_graph_startup_analysis};
 use common_errors::DolrusError;
 use emulation_gba_cartridge::GbaCartridgeRomLoadPlan;
+use emulation_gba_machine::GbaMachineArm7tdmiStaticPreparedImageIdentity;
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
@@ -15,11 +16,17 @@ struct RuntimeGbaRomLoadPlanCacheKey {
     modified_time: Option<SystemTime>,
 }
 
-static ROM_LOAD_PLAN_CACHE: OnceLock<RwLock<HashMap<RuntimeGbaRomLoadPlanCacheKey, Arc<GbaCartridgeRomLoadPlan>>>> = OnceLock::new();
+#[derive(Debug)]
+pub(crate) struct RuntimeGbaCachedRomLoadPlan {
+    rom_load_plan: Arc<GbaCartridgeRomLoadPlan>,
+    static_prepared_image_identity: GbaMachineArm7tdmiStaticPreparedImageIdentity,
+}
+
+static ROM_LOAD_PLAN_CACHE: OnceLock<RwLock<HashMap<RuntimeGbaRomLoadPlanCacheKey, Arc<RuntimeGbaCachedRomLoadPlan>>>> = OnceLock::new();
 static ROM_STARTUP_EFFECT_GRAPH_ANALYSIS_CACHE: OnceLock<RwLock<HashMap<RuntimeGbaRomLoadPlanCacheKey, Arc<RuntimeGbaEffectGraphStartupAnalysis>>>> =
     OnceLock::new();
 
-pub(crate) fn load_cached_rom_load_plan_from_path(rom_path: &Path) -> Result<Arc<GbaCartridgeRomLoadPlan>, DolrusError> {
+pub(crate) fn load_cached_rom_load_plan_from_path(rom_path: &Path) -> Result<Arc<RuntimeGbaCachedRomLoadPlan>, DolrusError> {
     let cache_key = RuntimeGbaRomLoadPlanCacheKey::from_path(rom_path)?;
     let cache = ROM_LOAD_PLAN_CACHE.get_or_init(|| RwLock::new(HashMap::new()));
 
@@ -32,7 +39,8 @@ pub(crate) fn load_cached_rom_load_plan_from_path(rom_path: &Path) -> Result<Arc
     }
 
     let rom_bytes = std::fs::read(rom_path).map_err(|error| DolrusError::new(format!("Failed to read ROM bytes from {}: {}", rom_path.display(), error)))?;
-    let built_load_plan = Arc::new(GbaCartridgeRomLoadPlan::from_rom_byte_vec(rom_bytes)?);
+    let built_rom_load_plan = Arc::new(GbaCartridgeRomLoadPlan::from_rom_byte_vec(rom_bytes)?);
+    let built_load_plan = Arc::new(RuntimeGbaCachedRomLoadPlan::new(built_rom_load_plan));
     let mut cache_guard = cache
         .write()
         .map_err(|_| DolrusError::new("runtime GBA ROM load-plan cache write lock was poisoned"))?;
@@ -67,6 +75,27 @@ pub(crate) fn load_cached_rom_startup_effect_graph_analysis_from_path(rom_path: 
     ))
 }
 
+impl RuntimeGbaCachedRomLoadPlan {
+    fn new(rom_load_plan: Arc<GbaCartridgeRomLoadPlan>) -> Self {
+        Self {
+            static_prepared_image_identity: GbaMachineArm7tdmiStaticPreparedImageIdentity::from_visible_rom_bytes(rom_load_plan.visible_rom_bytes()),
+            rom_load_plan,
+        }
+    }
+
+    pub(crate) fn rom_load_plan(&self) -> &GbaCartridgeRomLoadPlan {
+        &self.rom_load_plan
+    }
+
+    pub(crate) fn visible_rom_bytes(&self) -> &[u8] {
+        self.rom_load_plan.visible_rom_bytes()
+    }
+
+    pub(crate) const fn static_prepared_image_identity(&self) -> GbaMachineArm7tdmiStaticPreparedImageIdentity {
+        self.static_prepared_image_identity
+    }
+}
+
 impl RuntimeGbaRomLoadPlanCacheKey {
     fn from_path(rom_path: &Path) -> Result<Self, DolrusError> {
         let metadata =
@@ -86,6 +115,7 @@ impl RuntimeGbaRomLoadPlanCacheKey {
 #[cfg(test)]
 mod tests {
     use super::{load_cached_rom_load_plan_from_path, load_cached_rom_startup_effect_graph_analysis_from_path};
+    use emulation_gba_machine::GbaMachineArm7tdmiStaticPreparedImageIdentity;
     use std::{
         fs,
         path::PathBuf,
@@ -116,7 +146,22 @@ mod tests {
         let second_load_plan = load_cached_rom_load_plan_from_path(&rom_path).expect("second load plan");
 
         assert!(!Arc::ptr_eq(&first_load_plan, &second_load_plan));
-        assert_eq!(second_load_plan.pristine_rom_byte_count(), 0x0000_0300);
+        assert_eq!(second_load_plan.rom_load_plan().pristine_rom_byte_count(), 0x0000_0300);
+
+        fs::remove_file(rom_path).expect("remove test ROM");
+    }
+
+    #[test]
+    fn cached_load_plan_carries_static_prepared_image_identity() {
+        let rom_path = temporary_rom_path("carried-static-image-identity");
+        fs::write(&rom_path, test_rom_bytes(0x0000_0200)).expect("write test ROM");
+
+        let load_plan = load_cached_rom_load_plan_from_path(&rom_path).expect("load plan");
+
+        assert_eq!(
+            load_plan.static_prepared_image_identity(),
+            GbaMachineArm7tdmiStaticPreparedImageIdentity::from_visible_rom_bytes(load_plan.visible_rom_bytes())
+        );
 
         fs::remove_file(rom_path).expect("remove test ROM");
     }

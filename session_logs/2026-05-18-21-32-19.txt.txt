@@ -1,0 +1,13 @@
+Reviewed README.md, docs/architecture/dependency-rules.md, the two latest session logs, and docs/architecture/plans/prepared-execution.md, then continued the prepared-execution startup plan.
+
+Implemented the next runtime load-plan identity step. Runtime cached ROM load plans now wrap the reusable cartridge ROM load plan with a carried GBA static prepared image identity computed at load-plan construction time. Startup analysis and live refinement continue to read visible ROM bytes through the cached runtime load-plan wrapper, while linked-session repeated ROM loads pass the carried identity into each machine through the program loader.
+
+Added a carried-identity cartridge load request path so `GbaProgramLoadRequest` can pair a reusable `GbaCartridgeRomLoadPlan` with a precomputed `GbaMachineArm7tdmiStaticPreparedImageIdentity`. `GbaMachine` now has an explicit ROM-plan load method that accepts this identity, and the old ROM-plan load method remains as the compatibility path that computes identity locally.
+
+Updated docs/architecture/plans/prepared-execution.md to move runtime load-plan identity carrying into Recently Completed and keep the remaining next action items focused on shard-native finalization, static/runtime image separation, clone/drop-heavy startup containers, and storage packing.
+
+Validation:
+- cargo test -p runtime-gba-session runtime_gba_rom_load_plan_cache
+- cargo test -p emulation-gba-machine static_prepared_image_identity_is_cached_on_cartridge_load_and_reload
+- cargo test -p emulation-gba-loader reusable_rom_load_plan
+- cargo test --workspace

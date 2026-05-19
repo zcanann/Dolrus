@@ -82,7 +82,12 @@ fn load_requested_cartridge_media(
     load_request: &GbaProgramLoadRequest<'_>,
 ) -> Result<(), DolrusError> {
     match load_request.cartridge_rom_load_plan() {
-        Some(cartridge_rom_load_plan) => machine.load_cartridge_rom_plan(cartridge_rom_load_plan)?,
+        Some(cartridge_rom_load_plan) => match load_request.cartridge_rom_static_prepared_image_identity() {
+            Some(static_prepared_image_identity) => {
+                machine.load_cartridge_rom_plan_with_static_prepared_image_identity(cartridge_rom_load_plan, static_prepared_image_identity)?
+            }
+            None => machine.load_cartridge_rom_plan(cartridge_rom_load_plan)?,
+        },
         None => {
             let Some(cartridge_rom_bytes) = load_request.cartridge_rom_bytes() else {
                 return Err(DolrusError::new(
