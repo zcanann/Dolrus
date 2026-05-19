@@ -2686,6 +2686,18 @@ impl GbaMachineArm7tdmiStaticPreparedEffectBlockTable {
         self.prepared_memory_payload_handles.clear();
         self.prepared_memory_payload_arena.reset();
     }
+
+    fn shrink_to_fit(&mut self) {
+        self.prepared_register_payload_keys.shrink_to_fit();
+        self.prepared_register_payload_handles.shrink_to_fit();
+        self.prepared_register_payload_arena.shrink_to_fit();
+        self.prepared_direct_memory_payload_keys.shrink_to_fit();
+        self.prepared_direct_memory_payload_handles.shrink_to_fit();
+        self.prepared_direct_memory_payload_arena.shrink_to_fit();
+        self.prepared_memory_payload_keys.shrink_to_fit();
+        self.prepared_memory_payload_handles.shrink_to_fit();
+        self.prepared_memory_payload_arena.shrink_to_fit();
+    }
 }
 
 #[derive(Debug, Default)]
@@ -2807,9 +2819,11 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
     }
 
     pub(super) fn into_imported_static_prepared_image(
-        self,
+        mut self,
         identity: Option<GbaMachineArm7tdmiStaticPreparedImageIdentity>,
     ) -> Arc<GbaMachineArm7tdmiImportedStaticPreparedImage> {
+        self.execution_block_arena.shrink_to_fit();
+        self.static_prepared.shrink_to_fit();
         Arc::new(GbaMachineArm7tdmiImportedStaticPreparedImage {
             identity,
             keys: self.keys.into_boxed_slice(),

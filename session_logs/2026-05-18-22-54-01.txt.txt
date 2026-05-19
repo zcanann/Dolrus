@@ -1,0 +1,18 @@
+Continued the prepared-execution storage-layout pass after freezing top-level shared static image lists.
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-18-22-50-48.txt.txt
+- session_logs/2026-05-18-22-46-53.txt.txt
+
+Changes:
+- Added `Arena::shrink_to_fit`, preserving live handles while truncating reset/spare slots before shrinking storage.
+- Fixed `Arena::ensure_min_capacity` so it requests additional capacity relative to current length, which is what `Vec::reserve` expects. The old calculation could under-reserve when capacity was already nonzero.
+- Static prepared image publication now shrinks the execution-block arena and static payload table arenas/key lists before wrapping the consumed table in the shared imported image.
+- Updated docs/architecture/plans/prepared-execution.md to record the arena/live-length publication cleanup.
+
+Verification:
+- cargo test -p common-types shrink_to_fit_preserves_live_handles_and_discards_reset_slots
+- cargo test -p emulation-gba-machine imported_static_prepared_image
+- cargo test --workspace

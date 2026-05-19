@@ -91,8 +91,13 @@ impl<T: Default> Arena<T> {
         min_capacity: usize,
     ) {
         if self.slots.capacity() < min_capacity {
-            self.slots.reserve(min_capacity - self.slots.capacity());
+            self.slots.reserve(min_capacity.saturating_sub(self.slots.len()));
         }
+    }
+
+    pub fn shrink_to_fit(&mut self) {
+        self.slots.truncate(self.len);
+        self.slots.shrink_to_fit();
     }
 
     pub fn insert(
@@ -199,6 +204,26 @@ mod tests {
         arena.insert(11_u32);
 
         assert_eq!(arena.len(), 3);
+    }
+
+    #[test]
+    fn shrink_to_fit_preserves_live_handles_and_discards_reset_slots() {
+        let mut arena = Arena::new();
+        let first_handle = arena.insert(7_u32);
+        let stale_handle = arena.insert(9_u32);
+        arena.reset_with_min_capacity(16);
+        let second_handle = arena.insert(11_u32);
+
+        assert!(arena.capacity() >= 16);
+
+        arena.shrink_to_fit();
+
+        assert_eq!(arena.len(), 2);
+        assert_eq!(arena.capacity(), 2);
+        assert_eq!(arena.get(first_handle), &0);
+        assert_eq!(arena.get(stale_handle), &0);
+        assert_eq!(arena.get(second_handle), &11);
+        assert!(arena.is_valid_handle(second_handle));
     }
 
     #[test]
