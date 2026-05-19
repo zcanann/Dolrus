@@ -1,0 +1,18 @@
+Profile response: ensured block-memory page-slot staging
+
+Context:
+- The boot profile still points at machine-side prepared payload import/staging, with page materialization, direct-memory payload slot recording, and memory payload slot recording in the hot path.
+- The prior checkpoint moved page-local register payload imports onto already-ensured pages.
+
+Changes:
+- Added a page-group-only block-memory staging path.
+- The new path records selected memory entries, direct-memory payload handles, memory payload handles, and static-run execution block handles through already-materialized page slots.
+- Added ensured-page helpers for block-memory entry selection/recording, direct-memory payload slots, and memory payload slots.
+- Kept generic helpers for unpaged/keyed fallback behavior.
+
+Verification:
+- `cargo test -p emulation-gba-machine static_prepared_payload`
+- `cargo test --workspace`
+
+Next:
+- Reassess remaining startup import costs. Likely remaining areas are allocation volume in prepared payload import construction and repeated per-machine cloning/import publication shape.
