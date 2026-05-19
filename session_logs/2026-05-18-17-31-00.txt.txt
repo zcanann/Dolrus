@@ -1,0 +1,18 @@
+Profile response: remove hash allocation from prepared batch filtering
+
+Context:
+- The boot profile showed prepared startup import batch construction in the remaining hot branch.
+- `filtered_batches_from_raw_outputs` rebuilt hash maps and emitted-key hash sets from merged imports even though the merged imports are already sorted and deduped by key.
+
+Changes:
+- Replaced selected-import hash maps with binary search over the merged sorted import slices.
+- Replaced emitted-key hash sets with compact emitted-index byte vectors.
+- Preserved existing batch-shape behavior: each raw output still contributes only the globally selected entries it owns, and duplicate selected entries are emitted once.
+
+Verification:
+- `cargo test -p runtime-gba-session prepared_entry_import_batches_keep_only_globally_selected_duplicates`
+- `cargo test -p runtime-gba-session startup_analysis_imports_static_prepared`
+- `cargo test --workspace`
+
+Next:
+- Continue looking for prepared publication/import allocation reductions, especially shard output construction and repeated payload batch materialization.
