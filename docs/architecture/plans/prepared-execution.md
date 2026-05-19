@@ -62,6 +62,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Scalar-to-prepared foreground handoff now records the prepared entry found before flushing batched scalar cycles instead of re-running the same prepared-entry lookup after the flush.
 - Prepared static runtime feedback pages are now lazy. Static import materializes run/payload pages, while reject/success/cycle-floor feedback pages stay machine-local and allocate only when runtime feedback is recorded.
 - Linked-session prepared payload publication now imports the static prepared image into the first machine, then installs that imported image into sibling machines instead of repeating full staging/import for every linked GBA.
+- Linked-session prepared payload publication now shares one `Arc`-owned immutable static prepared image across all linked machines, including the source machine; machine-local runtime feedback and staging state remain outside the shared image.
 
 ## Hot-Path Rules
 
@@ -96,7 +97,7 @@ Rules:
 - Carry compact shard metadata with the data: address range, instruction set, generation, page range, first/last execution address, local counts, and any proof-domain key needed by the next stage.
 - Use `par_iter`, `par_iter_mut`, `into_par_iter`, or `par_chunks` across coarse shards. Nested Rayon is acceptable only when the outer shard count is too small and the inner work is large enough to amortize scheduling.
 - Pre-reserve per-shard and destination capacity from counts gathered in the previous phase. Publication/import may allocate; successful foreground prepared execution must not.
-- Linked-session startup now builds and imports one static prepared image, then installs cloned copies into sibling machines. The pending ownership target is one `Arc`-backed immutable static prepared image for matching ROM/static bytes, with runtime feedback and invalidation state remaining machine-local.
+- Linked-session startup now builds and imports one static prepared image, then installs one `Arc`-backed immutable static prepared image into matching linked machines. Runtime feedback and staging state remain machine-local. The remaining ownership guard is explicit ROM/static-generation identity metadata before sharing.
 
 The Squalr-style pattern to emulate is: keep region/filter batches nested, parallelize the outer batch list, let each worker own a meaningful chunk, and flatten only for final consumption.
 
@@ -118,28 +119,20 @@ The README should stay a map, not the architecture itself. Durable prepared-exec
 
 ## Priority Order
 
-1. Finish shared static prepared-image ownership.
+1. Add shared prepared-image identity guards.
 
-Startup is intended to be stupidly parallelizable, but the latest boot profiles showed a deeper issue: linked machines were all materializing the same immutable prepared payload universe. The current implementation imports the static prepared image into one machine and installs cloned images into sibling machines, with runtime feedback pages kept lazy and machine-local.
+Startup is intended to be stupidly parallelizable, but recent boot profiles showed a deeper issue: linked machines were all materializing the same immutable prepared payload universe. The current implementation imports the static prepared image once and shares it through `Arc`, with runtime feedback pages kept lazy and machine-local.
 
-That removes repeated staging/import algorithm work from the normal multi-GBA path. It is not the final ownership model because sibling machines still receive cloned storage instead of sharing a single immutable table.
+That evolved into a shared `Arc` image: linked machines now read one immutable static prepared table instead of receiving cloned image storage. The remaining correctness work is to make the sharing boundary explicit so future late participants and non-identical static regions cannot accidentally attach to the wrong image.
 
 Tasks:
-- Split the imported static prepared image owner from the mutable execution table owner so machines can read an immutable static image through shared ownership.
-- Convert `GbaMachineArm7tdmiImportedStaticPreparedImage` from clone/install into an `Arc`-backed shared static prepared image for identical ROM/static bytes.
-- Keep machine-local runtime feedback, late refinement state, invalidation, and any writable/generated-region state outside the shared image.
 - Add ROM/static-generation identity checks before sharing a prepared image, so late or mismatched participants attach only when their immutable bytes and generation match.
-- Preserve ZII handles without clone-on-write: foreground execution must read shared static prepared data and mutate only machine-local feedback/state.
 - Run one fresh boot profile after the ownership split to confirm prepared import cost has moved away from per-machine staging/import and to identify any remaining payload construction hotspot.
 
 Acceptance:
-- static fact, summary, prepared-entry, and import phases preserve shard identity across phase boundaries.
-- linked machines no longer run full static prepared payload staging/import independently for the same ROM/static image.
-- matching linked machines share one immutable static prepared image rather than cloned image storage.
-- runtime feedback pages remain lazy and machine-local.
-- static prepared payload publication does not enter as a single `Once<...>` batch for real ROM startup.
-- payload import finishing does not perform one global stable sort over all register and block-memory payload imports.
-- Rayon work appears as useful worker time, not mostly coordinator/wait time.
+- prepared image sharing is guarded by immutable ROM/static byte identity and generation metadata.
+- late or mismatched participants fall back to their own image instead of attaching to an incompatible shared image.
+- a fresh boot profile confirms prepared import CPU no longer scales by linked machine count and identifies the next largest startup/payload hotspot.
 
 2. Make prepared dispatch cheap.
 

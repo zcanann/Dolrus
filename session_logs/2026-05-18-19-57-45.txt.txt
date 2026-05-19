@@ -1,0 +1,21 @@
+Continued the prepared-execution CPU recovery plan from the boot profiles that showed static prepared import dominating early startup.
+
+Implemented shared immutable static prepared-image ownership:
+- `GbaMachineArm7tdmiImportedStaticPreparedImage` is now installed through `Arc`.
+- `GbaMachineArm7tdmiExecutableEffectBlockTable` can read static run handles, execution blocks, payload pages, and static prepared payload arenas from a shared immutable image.
+- Machine-local runtime feedback and import staging remain outside the shared image.
+- Mutating import/build/test paths materialize the shared image back into local storage before mutation; foreground prepared read paths do not use `Arc::make_mut` or clone-on-write.
+- Linked-session publication now imports into the source machine, captures one shared image, and installs the same `Arc` into the source and all target machines.
+- Added coverage that an installed target reads payloads through the shared image while its local static prepared indexes remain empty and runtime feedback pages stay lazy.
+
+Updated `docs/architecture/plans/prepared-execution.md`:
+- Moved shared `Arc` ownership into recently completed work.
+- Replaced the finished ownership item with the next pending item: add ROM/static-generation identity guards before sharing and run one fresh boot profile.
+
+Verification:
+- `cargo test -p emulation-gba-machine imported_static_prepared_image_installs_payloads_without_runtime_feedback`
+- `cargo test --workspace`
+
+Next:
+- Add immutable ROM/static byte identity and generation metadata to the prepared image and require a match before late or mismatched machines attach.
+- Re-profile boot to confirm prepared import CPU no longer scales by linked machine count and identify the next largest startup hotspot.

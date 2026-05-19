@@ -7,6 +7,7 @@ use emulation_common_effect_graph_representations::{
     EffectGraphBulkMemoryPlan, EffectGraphMemoryEffectLayout, EffectGraphPreparedEntryKey, EffectGraphPreparedExitContract,
     EffectGraphPreparedMemoryEntryContract, EffectGraphPreparedMemoryEntryKind, EffectGraphPreparedRegisterEntryContract, EffectInstructionSet,
 };
+use std::sync::Arc;
 
 use crate::gba_machine::arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedExecutionBackendKind;
 
@@ -2738,18 +2739,15 @@ pub(super) struct GbaMachineArm7tdmiExecutableEffectBlockTable {
     arm_static_run_pages: Vec<Option<GbaMachineArm7tdmiExecutionBlockHandlePage>>,
     thumb_static_run_pages: Vec<Option<GbaMachineArm7tdmiExecutionBlockHandlePage>>,
     static_prepared: GbaMachineArm7tdmiStaticPreparedEffectBlockTable,
+    shared_static_prepared_image: Option<Arc<GbaMachineArm7tdmiImportedStaticPreparedImage>>,
     prepared_static_runtime_feedback: GbaMachineArm7tdmiPreparedStaticRuntimeFeedbackTable,
     prepared_payload_import_staging: Box<GbaMachineArm7tdmiPreparedPayloadImportStaging>,
 }
 
 impl GbaMachineArm7tdmiExecutableEffectBlockTable {
     pub(super) fn clear(&mut self) {
-        self.keys.clear();
-        self.execution_block_handles.clear();
-        self.execution_block_arena.reset();
-        self.arm_static_run_pages.clear();
-        self.thumb_static_run_pages.clear();
-        self.static_prepared.clear();
+        self.shared_static_prepared_image = None;
+        self.clear_local_static_prepared_image_storage();
         self.prepared_static_runtime_feedback.clear();
         self.prepared_payload_import_staging
             .register_payload_imports
@@ -2759,29 +2757,19 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             .reset();
     }
 
-    fn static_prepared(&self) -> &GbaMachineArm7tdmiStaticPreparedEffectBlockTable {
-        &self.static_prepared
+    fn clear_local_static_prepared_image_storage(&mut self) {
+        self.keys.clear();
+        self.execution_block_handles.clear();
+        self.execution_block_arena.reset();
+        self.arm_static_run_pages.clear();
+        self.thumb_static_run_pages.clear();
+        self.static_prepared.clear();
     }
 
-    fn static_prepared_mut(&mut self) -> &mut GbaMachineArm7tdmiStaticPreparedEffectBlockTable {
-        &mut self.static_prepared
-    }
-
-    pub(super) fn imported_static_prepared_image(&self) -> GbaMachineArm7tdmiImportedStaticPreparedImage {
-        GbaMachineArm7tdmiImportedStaticPreparedImage {
-            keys: self.keys.clone(),
-            execution_block_handles: self.execution_block_handles.clone(),
-            execution_block_arena: self.execution_block_arena.clone(),
-            arm_static_run_pages: self.arm_static_run_pages.clone(),
-            thumb_static_run_pages: self.thumb_static_run_pages.clone(),
-            static_prepared: self.static_prepared.clone(),
-        }
-    }
-
-    pub(super) fn install_imported_static_prepared_image(
-        &mut self,
-        image: &GbaMachineArm7tdmiImportedStaticPreparedImage,
-    ) {
+    fn materialize_shared_static_prepared_image_for_mutation(&mut self) {
+        let Some(image) = self.shared_static_prepared_image.take() else {
+            return;
+        };
         self.keys.clone_from(&image.keys);
         self.execution_block_handles
             .clone_from(&image.execution_block_handles);
@@ -2791,6 +2779,63 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         self.thumb_static_run_pages
             .clone_from(&image.thumb_static_run_pages);
         self.static_prepared = image.static_prepared.clone();
+    }
+
+    fn execution_block_arena(&self) -> &Arena<GbaMachineArm7tdmiExecutionBlock> {
+        self.shared_static_prepared_image
+            .as_ref()
+            .map_or(&self.execution_block_arena, |image| &image.execution_block_arena)
+    }
+
+    fn execution_block_arena_mut(&mut self) -> &mut Arena<GbaMachineArm7tdmiExecutionBlock> {
+        self.materialize_shared_static_prepared_image_for_mutation();
+        &mut self.execution_block_arena
+    }
+
+    fn static_run_keys(&self) -> &[GbaMachineArm7tdmiExecutableEffectBlockKey] {
+        self.shared_static_prepared_image
+            .as_ref()
+            .map_or(&self.keys, |image| &image.keys)
+    }
+
+    fn static_run_handles(&self) -> &[ArenaHandle] {
+        self.shared_static_prepared_image
+            .as_ref()
+            .map_or(&self.execution_block_handles, |image| &image.execution_block_handles)
+    }
+
+    fn static_prepared(&self) -> &GbaMachineArm7tdmiStaticPreparedEffectBlockTable {
+        self.shared_static_prepared_image
+            .as_ref()
+            .map_or(&self.static_prepared, |image| &image.static_prepared)
+    }
+
+    fn static_prepared_mut(&mut self) -> &mut GbaMachineArm7tdmiStaticPreparedEffectBlockTable {
+        self.materialize_shared_static_prepared_image_for_mutation();
+        &mut self.static_prepared
+    }
+
+    pub(super) fn imported_static_prepared_image(&self) -> Arc<GbaMachineArm7tdmiImportedStaticPreparedImage> {
+        if let Some(image) = self.shared_static_prepared_image.as_ref() {
+            return Arc::clone(image);
+        }
+
+        Arc::new(GbaMachineArm7tdmiImportedStaticPreparedImage {
+            keys: self.keys.clone(),
+            execution_block_handles: self.execution_block_handles.clone(),
+            execution_block_arena: self.execution_block_arena.clone(),
+            arm_static_run_pages: self.arm_static_run_pages.clone(),
+            thumb_static_run_pages: self.thumb_static_run_pages.clone(),
+            static_prepared: self.static_prepared.clone(),
+        })
+    }
+
+    pub(super) fn install_imported_static_prepared_image(
+        &mut self,
+        image: Arc<GbaMachineArm7tdmiImportedStaticPreparedImage>,
+    ) {
+        self.clear_local_static_prepared_image_storage();
+        self.shared_static_prepared_image = Some(image);
         self.prepared_static_runtime_feedback.clear();
         self.prepared_payload_import_staging
             .register_payload_imports
@@ -2805,6 +2850,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         &mut self,
         additional_run_count: usize,
     ) {
+        self.materialize_shared_static_prepared_image_for_mutation();
         self.keys.reserve(additional_run_count);
         self.execution_block_handles.reserve(additional_run_count);
         self.execution_block_arena.ensure_min_capacity(
@@ -3642,6 +3688,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         &mut self,
         page_reserve: GbaMachineArm7tdmiPreparedPageVectorReserve,
     ) {
+        self.materialize_shared_static_prepared_image_for_mutation();
         page_reserve.reserve_vecs(&mut self.arm_static_run_pages, &mut self.thumb_static_run_pages);
 
         let static_prepared = self.static_prepared_mut();
@@ -3655,6 +3702,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         &mut self,
         page_reserve: GbaMachineArm7tdmiPreparedPageVectorReserve,
     ) {
+        self.materialize_shared_static_prepared_image_for_mutation();
         page_reserve.reserve_vecs(&mut self.arm_static_run_pages, &mut self.thumb_static_run_pages);
 
         let static_prepared = self.static_prepared_mut();
@@ -3702,16 +3750,18 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         execution_mode: ArmExecutionMode,
         run: GbaMachineArm7tdmiExecutableEffectBlockRun,
     ) {
+        self.materialize_shared_static_prepared_image_for_mutation();
         let key = GbaMachineArm7tdmiExecutableEffectBlockKey::for_static_region(instruction_address, execution_mode);
         match self.keys.binary_search(&key) {
             Ok(block_index) => {
-                self.execution_block_arena
-                    .get_mut(self.execution_block_handles[block_index])
+                let execution_block_handle = self.execution_block_handles[block_index];
+                self.execution_block_arena_mut()
+                    .get_mut(execution_block_handle)
                     .record_run(run);
             }
             Err(block_index) => {
                 let execution_block_handle = self
-                    .execution_block_arena
+                    .execution_block_arena_mut()
                     .insert(GbaMachineArm7tdmiExecutionBlock::from_run(run));
                 self.keys.insert(block_index, key);
                 self.execution_block_handles
@@ -3744,10 +3794,10 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         }
 
         let key = GbaMachineArm7tdmiExecutableEffectBlockKey::for_static_region(instruction_address, execution_mode);
-        self.keys
+        self.static_run_keys()
             .binary_search(&key)
             .ok()
-            .and_then(|block_index| self.execution_block_handles.get(block_index))
+            .and_then(|block_index| self.static_run_handles().get(block_index))
             .copied()
             .unwrap_or_else(ArenaHandle::dummy)
     }
@@ -3787,7 +3837,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         if max_count == 0 {
             return GbaMachineArm7tdmiPreparedExecutionBlockSpan::default();
         }
-        if !self.execution_block_arena.is_valid_handle(first_handle) {
+        if !self.execution_block_arena().is_valid_handle(first_handle) {
             return GbaMachineArm7tdmiPreparedExecutionBlockSpan::default();
         }
         let first_candidate = self.prepared_static_entry_span_candidate_for_handle(first_handle, instruction_address, execution_mode, 0);
@@ -3819,7 +3869,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             }
 
             let next_handle = page[next_slot_index];
-            if !self.execution_block_arena.is_valid_handle(next_handle) {
+            if !self.execution_block_arena().is_valid_handle(next_handle) {
                 break;
             }
             let next_instruction_address = instruction_address.wrapping_add(u32::from(span_op_count) * u32::from(execution_mode.instruction_width_bytes()));
@@ -3975,7 +4025,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         &self,
         execution_block_handle: ArenaHandle,
     ) -> GbaMachineArm7tdmiExecutionBlock {
-        *self.execution_block_arena.get(execution_block_handle)
+        *self.execution_block_arena().get(execution_block_handle)
     }
 
     #[cfg(test)]
@@ -4084,12 +4134,12 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         exit_contract: EffectGraphPreparedExitContract,
     ) {
         if !self
-            .execution_block_arena
+            .execution_block_arena()
             .is_valid_handle(execution_block_handle)
         {
             return;
         }
-        let execution_block = self.execution_block_arena.get_mut(execution_block_handle);
+        let execution_block = self.execution_block_arena_mut().get_mut(execution_block_handle);
         execution_block.record_run(run);
         if !payload_handle.is_dummy() {
             execution_block.record_prepared_register_payload_handle(payload_handle, run.op_count(), exit_contract);
@@ -4237,7 +4287,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         let Some(execution_block_handle) = self.static_run_page_execution_block_handle_for_recording(instruction_address, execution_mode) else {
             return;
         };
-        self.execution_block_arena
+        self.execution_block_arena_mut()
             .get_mut(execution_block_handle)
             .record_prepared_register_payload_handle(payload_handle, op_count, exit_contract);
     }
@@ -4531,7 +4581,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         let Some(execution_block_handle) = self.static_run_page_execution_block_handle_for_recording(instruction_address, execution_mode) else {
             return;
         };
-        self.execution_block_arena
+        self.execution_block_arena_mut()
             .get_mut(execution_block_handle)
             .record_prepared_direct_memory_payload_handle(payload_handle);
     }
@@ -4819,13 +4869,13 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         bulk_memory_plan_handle: ArenaHandle,
     ) {
         if !self
-            .execution_block_arena
+            .execution_block_arena()
             .is_valid_handle(execution_block_handle)
         {
             return;
         }
 
-        let execution_block = self.execution_block_arena.get_mut(execution_block_handle);
+        let execution_block = self.execution_block_arena_mut().get_mut(execution_block_handle);
         if selected_memory_entry.op_count() != 0 {
             execution_block.record_prepared_memory_entry(selected_memory_entry, memory_effect_layout, exit_contract);
         }
@@ -5130,7 +5180,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         let Some(execution_block_handle) = self.static_run_page_execution_block_handle_for_recording(instruction_address, execution_mode) else {
             return;
         };
-        self.execution_block_arena
+        self.execution_block_arena_mut()
             .get_mut(execution_block_handle)
             .record_prepared_memory_payload_handle(payload_handle);
     }
@@ -5191,7 +5241,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         let Some(execution_block_handle) = self.static_run_page_execution_block_handle_for_recording(instruction_address, execution_mode) else {
             return;
         };
-        self.execution_block_arena
+        self.execution_block_arena_mut()
             .get_mut(execution_block_handle)
             .record_run(run);
     }
@@ -5211,7 +5261,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         let Some(execution_block_handle) = self.static_run_page_execution_block_handle_for_recording(instruction_address, execution_mode) else {
             return;
         };
-        self.execution_block_arena
+        self.execution_block_arena_mut()
             .get_mut(execution_block_handle)
             .record_prepared_memory_entry(prepared_memory_entry, memory_effect_layout, exit_contract);
     }
@@ -5246,7 +5296,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         }
 
         let execution_block_handle = self
-            .execution_block_arena
+            .execution_block_arena_mut()
             .insert(GbaMachineArm7tdmiExecutionBlock::default());
         let pages = self.static_run_pages_mut(execution_mode);
         ensure_prepared_page(pages, page_index, new_prepared_handle_page);
@@ -5277,7 +5327,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         }
 
         let execution_block_handle = self
-            .execution_block_arena
+            .execution_block_arena_mut()
             .insert(GbaMachineArm7tdmiExecutionBlock::default());
         let page = self.static_run_pages_mut(execution_mode)[page_index]
             .as_mut()
@@ -5290,9 +5340,10 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         &self,
         execution_mode: ArmExecutionMode,
     ) -> &[Option<GbaMachineArm7tdmiExecutionBlockHandlePage>] {
+        let shared_image = self.shared_static_prepared_image.as_ref();
         match execution_mode {
-            ArmExecutionMode::Arm => &self.arm_static_run_pages,
-            ArmExecutionMode::Thumb => &self.thumb_static_run_pages,
+            ArmExecutionMode::Arm => shared_image.map_or(&self.arm_static_run_pages, |image| &image.arm_static_run_pages),
+            ArmExecutionMode::Thumb => shared_image.map_or(&self.thumb_static_run_pages, |image| &image.thumb_static_run_pages),
         }
     }
 
@@ -5300,6 +5351,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         &mut self,
         execution_mode: ArmExecutionMode,
     ) -> &mut Vec<Option<GbaMachineArm7tdmiExecutionBlockHandlePage>> {
+        self.materialize_shared_static_prepared_image_for_mutation();
         match execution_mode {
             ArmExecutionMode::Arm => &mut self.arm_static_run_pages,
             ArmExecutionMode::Thumb => &mut self.thumb_static_run_pages,
@@ -6542,12 +6594,22 @@ mod tests {
         source_table.reserve_static_prepared_payload_import_capacity(&payload_imports);
         source_table.import_static_prepared_payloads_after_capacity_reserve(&payload_imports, |_, _| ArenaHandle::dummy());
         let imported_image = source_table.imported_static_prepared_image();
-        target_table.install_imported_static_prepared_image(&imported_image);
+        target_table.install_imported_static_prepared_image(Arc::clone(&imported_image));
 
         let source_handle = source_table.static_run_handle(0x0800_0000, ArmExecutionMode::Thumb);
         let target_handle = target_table.static_run_handle(0x0800_0000, ArmExecutionMode::Thumb);
         assert!(!source_handle.is_dummy());
         assert_eq!(source_handle, target_handle);
+        assert_eq!(Arc::strong_count(&imported_image), 2);
+        assert!(target_table.shared_static_prepared_image.is_some());
+        assert!(target_table.keys.is_empty());
+        assert!(target_table.execution_block_handles.is_empty());
+        assert!(
+            target_table
+                .static_prepared
+                .prepared_register_payload_handles
+                .is_empty()
+        );
         assert_eq!(source_table.execution_block(source_handle), target_table.execution_block(target_handle));
         assert_eq!(
             target_table

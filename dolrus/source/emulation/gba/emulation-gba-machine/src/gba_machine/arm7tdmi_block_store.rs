@@ -3703,7 +3703,7 @@ impl GbaMachine {
         }
     }
 
-    pub fn static_arm7tdmi_imported_prepared_image(&self) -> GbaMachineArm7tdmiImportedStaticPreparedImage {
+    pub fn static_arm7tdmi_imported_prepared_image(&self) -> Arc<GbaMachineArm7tdmiImportedStaticPreparedImage> {
         self.arm7tdmi_block_store
             .executable_effect_blocks
             .imported_static_prepared_image()
@@ -3711,7 +3711,7 @@ impl GbaMachine {
 
     pub fn install_static_arm7tdmi_imported_prepared_image(
         &mut self,
-        image: &GbaMachineArm7tdmiImportedStaticPreparedImage,
+        image: Arc<GbaMachineArm7tdmiImportedStaticPreparedImage>,
     ) {
         self.arm7tdmi_block_store
             .executable_effect_blocks

@@ -265,15 +265,16 @@ impl GbaLinkedSession {
             payload_import_batch_groups.payload_import_batch_groups.iter(),
             payload_import_batch_groups.summary,
         );
+        let prepared_image = source_machine.static_arm7tdmi_imported_prepared_image();
+        source_machine.install_static_arm7tdmi_imported_prepared_image(Arc::clone(&prepared_image));
         if !target_machines.is_empty() {
-            let prepared_image = source_machine.static_arm7tdmi_imported_prepared_image();
             if target_machines.len().saturating_add(1) >= PARALLEL_STATIC_IMPORT_MIN_MACHINE_COUNT {
                 target_machines
                     .par_iter_mut()
-                    .for_each(|machine| machine.install_static_arm7tdmi_imported_prepared_image(&prepared_image));
+                    .for_each(|machine| machine.install_static_arm7tdmi_imported_prepared_image(Arc::clone(&prepared_image)));
             } else {
                 for machine in target_machines {
-                    machine.install_static_arm7tdmi_imported_prepared_image(&prepared_image);
+                    machine.install_static_arm7tdmi_imported_prepared_image(Arc::clone(&prepared_image));
                 }
             }
         }
