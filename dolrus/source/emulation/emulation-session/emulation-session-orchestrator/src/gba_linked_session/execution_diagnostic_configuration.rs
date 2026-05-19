@@ -305,7 +305,10 @@ fn static_prepared_payload_import_batch_groups_from_shard_outputs(
             push_non_empty_static_prepared_payload_import_batch_group(
                 &mut payload_import_batch_groups,
                 &mut summary,
-                std::mem::take(&mut payload_import_batches),
+                std::mem::replace(
+                    &mut payload_import_batches,
+                    Vec::with_capacity(STATIC_PREPARED_PAYLOAD_IMPORT_GROUP_TARGET_SHARD_COUNT),
+                ),
                 group_payload_build_shard_count,
             );
             group_payload_build_shard_count = 0;

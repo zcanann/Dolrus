@@ -1,0 +1,16 @@
+Profile response: keep prepared shard grouping capacity
+
+Context:
+- Prepared payload publication groups shard outputs into fixed target-sized groups.
+- The grouping loop used `std::mem::take`, which leaves the next group's batch vector at zero capacity and forces repeated growth.
+
+Changes:
+- Replaced `std::mem::take` with `std::mem::replace` and a freshly pre-sized vector.
+- Keeps the grouping behavior identical while avoiding avoidable vector regrowth between groups.
+
+Verification:
+- `cargo test -p emulation-session-orchestrator static_prepared_payload` (no matching tests)
+- `cargo test --workspace`
+
+Next:
+- Continue reducing prepared payload publication/import allocation overhead where it is still architectural rather than incidental.
