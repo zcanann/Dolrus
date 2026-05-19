@@ -2453,36 +2453,6 @@ impl GbaMachineArm7tdmiPreparedStaticRuntimeFeedbackTable {
         self.thumb_runtime_cycle_floor_pages.clear();
     }
 
-    fn reserve_entry_page_vector_capacity(
-        &mut self,
-        page_reserve: GbaMachineArm7tdmiPreparedPageVectorReserve,
-    ) {
-        page_reserve.reserve_vecs(&mut self.arm_reject_pages, &mut self.thumb_reject_pages);
-        page_reserve.reserve_vecs(&mut self.arm_success_min_cycle_pages, &mut self.thumb_success_min_cycle_pages);
-        page_reserve.reserve_vecs(&mut self.arm_runtime_cycle_floor_pages, &mut self.thumb_runtime_cycle_floor_pages);
-    }
-
-    fn ensure_entry_pages(
-        &mut self,
-        instruction_address: u32,
-        execution_mode: ArmExecutionMode,
-    ) {
-        let Some((page_index, _)) = prepared_register_entry_page_slot(instruction_address, execution_mode) else {
-            return;
-        };
-        self.ensure_entry_page(execution_mode, page_index);
-    }
-
-    fn ensure_entry_page(
-        &mut self,
-        execution_mode: ArmExecutionMode,
-        page_index: usize,
-    ) {
-        self.ensure_reject_page(execution_mode, page_index);
-        self.ensure_success_min_cycle_page(execution_mode, page_index);
-        self.ensure_runtime_cycle_floor_page(execution_mode, page_index);
-    }
-
     fn entry_is_runtime_suppressed(
         &self,
         instruction_address: u32,
@@ -2646,38 +2616,6 @@ impl GbaMachineArm7tdmiPreparedStaticRuntimeFeedbackTable {
         page[slot_index] = page[slot_index].max(clamped_cycle_count);
     }
 
-    fn ensure_reject_page(
-        &mut self,
-        execution_mode: ArmExecutionMode,
-        page_index: usize,
-    ) {
-        ensure_prepared_page(self.reject_pages_mut(execution_mode), page_index, new_prepared_static_runtime_reject_page);
-    }
-
-    fn ensure_success_min_cycle_page(
-        &mut self,
-        execution_mode: ArmExecutionMode,
-        page_index: usize,
-    ) {
-        ensure_prepared_page(
-            self.success_min_cycle_pages_mut(execution_mode),
-            page_index,
-            new_prepared_static_success_min_cycle_page,
-        );
-    }
-
-    fn ensure_runtime_cycle_floor_page(
-        &mut self,
-        execution_mode: ArmExecutionMode,
-        page_index: usize,
-    ) {
-        ensure_prepared_page(
-            self.runtime_cycle_floor_pages_mut(execution_mode),
-            page_index,
-            new_prepared_static_success_min_cycle_page,
-        );
-    }
-
     fn reject_pages(
         &self,
         execution_mode: ArmExecutionMode,
@@ -2739,7 +2677,7 @@ impl GbaMachineArm7tdmiPreparedStaticRuntimeFeedbackTable {
     }
 }
 
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 struct GbaMachineArm7tdmiStaticPreparedEffectBlockTable {
     prepared_register_payload_keys: Vec<GbaMachineArm7tdmiExecutableEffectBlockKey>,
     prepared_register_payload_handles: Vec<ArenaHandle>,
@@ -2782,6 +2720,16 @@ impl GbaMachineArm7tdmiStaticPreparedEffectBlockTable {
     }
 }
 
+#[derive(Clone, Debug, Default)]
+pub struct GbaMachineArm7tdmiImportedStaticPreparedImage {
+    keys: Vec<GbaMachineArm7tdmiExecutableEffectBlockKey>,
+    execution_block_handles: Vec<ArenaHandle>,
+    execution_block_arena: Arena<GbaMachineArm7tdmiExecutionBlock>,
+    arm_static_run_pages: Vec<Option<GbaMachineArm7tdmiExecutionBlockHandlePage>>,
+    thumb_static_run_pages: Vec<Option<GbaMachineArm7tdmiExecutionBlockHandlePage>>,
+    static_prepared: GbaMachineArm7tdmiStaticPreparedEffectBlockTable,
+}
+
 #[derive(Debug, Default)]
 pub(super) struct GbaMachineArm7tdmiExecutableEffectBlockTable {
     keys: Vec<GbaMachineArm7tdmiExecutableEffectBlockKey>,
@@ -2817,6 +2765,40 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
 
     fn static_prepared_mut(&mut self) -> &mut GbaMachineArm7tdmiStaticPreparedEffectBlockTable {
         &mut self.static_prepared
+    }
+
+    pub(super) fn imported_static_prepared_image(&self) -> GbaMachineArm7tdmiImportedStaticPreparedImage {
+        GbaMachineArm7tdmiImportedStaticPreparedImage {
+            keys: self.keys.clone(),
+            execution_block_handles: self.execution_block_handles.clone(),
+            execution_block_arena: self.execution_block_arena.clone(),
+            arm_static_run_pages: self.arm_static_run_pages.clone(),
+            thumb_static_run_pages: self.thumb_static_run_pages.clone(),
+            static_prepared: self.static_prepared.clone(),
+        }
+    }
+
+    pub(super) fn install_imported_static_prepared_image(
+        &mut self,
+        image: &GbaMachineArm7tdmiImportedStaticPreparedImage,
+    ) {
+        self.keys.clone_from(&image.keys);
+        self.execution_block_handles
+            .clone_from(&image.execution_block_handles);
+        self.execution_block_arena = image.execution_block_arena.clone();
+        self.arm_static_run_pages
+            .clone_from(&image.arm_static_run_pages);
+        self.thumb_static_run_pages
+            .clone_from(&image.thumb_static_run_pages);
+        self.static_prepared = image.static_prepared.clone();
+        self.prepared_static_runtime_feedback.clear();
+        self.prepared_payload_import_staging
+            .register_payload_imports
+            .reset();
+        self.prepared_payload_import_staging
+            .block_memory_payload_imports
+            .reset();
+        self.prepared_payload_import_staging.page_groups.reset();
     }
 
     pub(super) fn reserve_static_run_capacity(
@@ -2944,8 +2926,6 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         let has_register_payloads = page_group.has_register_payloads();
         let has_block_memory_payloads = page_group.has_block_memory_payloads();
         if has_register_payloads || has_block_memory_payloads {
-            self.prepared_static_runtime_feedback
-                .ensure_entry_page(page_group.execution_mode, page_group.page_index);
             ensure_prepared_page(
                 self.static_run_pages_mut(page_group.execution_mode),
                 page_group.page_index,
@@ -3663,8 +3643,6 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         page_reserve: GbaMachineArm7tdmiPreparedPageVectorReserve,
     ) {
         page_reserve.reserve_vecs(&mut self.arm_static_run_pages, &mut self.thumb_static_run_pages);
-        self.prepared_static_runtime_feedback
-            .reserve_entry_page_vector_capacity(page_reserve);
 
         let static_prepared = self.static_prepared_mut();
         page_reserve.reserve_vecs(
@@ -3678,8 +3656,6 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         page_reserve: GbaMachineArm7tdmiPreparedPageVectorReserve,
     ) {
         page_reserve.reserve_vecs(&mut self.arm_static_run_pages, &mut self.thumb_static_run_pages);
-        self.prepared_static_runtime_feedback
-            .reserve_entry_page_vector_capacity(page_reserve);
 
         let static_prepared = self.static_prepared_mut();
         page_reserve.reserve_vecs(
@@ -5251,13 +5227,11 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
 
     fn static_run_page_execution_block_handle_for_page_slot_for_recording(
         &mut self,
-        instruction_address: u32,
+        _instruction_address: u32,
         execution_mode: ArmExecutionMode,
         page_index: usize,
         slot_index: usize,
     ) -> Option<ArenaHandle> {
-        self.prepared_static_runtime_feedback
-            .ensure_entry_pages(instruction_address, execution_mode);
         let pages = self.static_run_pages_mut(execution_mode);
         ensure_prepared_page(pages, page_index, new_prepared_handle_page);
         let existing_execution_block_handle = {
@@ -6554,6 +6528,41 @@ mod tests {
     }
 
     #[test]
+    fn imported_static_prepared_image_installs_payloads_without_runtime_feedback() {
+        let mut source_table = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
+        let mut target_table = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
+        let payload_imports = GbaMachineArm7tdmiPreparedPayloadImports::new(
+            vec![GbaMachineArm7tdmiPreparedRegisterPayloadImport::new(
+                GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_0000, ArmExecutionMode::Thumb, 1),
+                test_prepared_register_payload(1),
+            )],
+            Vec::new(),
+        );
+
+        source_table.reserve_static_prepared_payload_import_capacity(&payload_imports);
+        source_table.import_static_prepared_payloads_after_capacity_reserve(&payload_imports, |_, _| ArenaHandle::dummy());
+        let imported_image = source_table.imported_static_prepared_image();
+        target_table.install_imported_static_prepared_image(&imported_image);
+
+        let source_handle = source_table.static_run_handle(0x0800_0000, ArmExecutionMode::Thumb);
+        let target_handle = target_table.static_run_handle(0x0800_0000, ArmExecutionMode::Thumb);
+        assert!(!source_handle.is_dummy());
+        assert_eq!(source_handle, target_handle);
+        assert_eq!(source_table.execution_block(source_handle), target_table.execution_block(target_handle));
+        assert_eq!(
+            target_table
+                .prepared_register_effect_payload_for_handle(
+                    target_table
+                        .execution_block(target_handle)
+                        .prepared_register_payload_handle()
+                )
+                .op_count(),
+            1
+        );
+        assert!(!target_table.prepared_static_runtime_feedback_pages_are_materialized(0x0800_0000, ArmExecutionMode::Thumb));
+    }
+
+    #[test]
     fn static_prepared_payload_batch_group_import_reserves_storage_and_materializes_pages_at_staging() {
         let mut table = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
         let register_payload_import = GbaMachineArm7tdmiPreparedRegisterPayloadImport::new(
@@ -7263,10 +7272,42 @@ mod tests {
                 .len(),
             0
         );
-        assert_eq!(table.prepared_static_runtime_feedback.arm_reject_pages.len(), 2);
-        assert_eq!(table.prepared_static_runtime_feedback.thumb_reject_pages.len(), 4);
-        assert!(table.prepared_static_runtime_feedback.arm_reject_pages[1].is_some());
-        assert!(table.prepared_static_runtime_feedback.thumb_reject_pages[3].is_some());
+        assert!(
+            table
+                .prepared_static_runtime_feedback
+                .arm_reject_pages
+                .is_empty()
+        );
+        assert!(
+            table
+                .prepared_static_runtime_feedback
+                .thumb_reject_pages
+                .is_empty()
+        );
+        assert!(
+            table
+                .prepared_static_runtime_feedback
+                .arm_success_min_cycle_pages
+                .is_empty()
+        );
+        assert!(
+            table
+                .prepared_static_runtime_feedback
+                .thumb_success_min_cycle_pages
+                .is_empty()
+        );
+        assert!(
+            table
+                .prepared_static_runtime_feedback
+                .arm_runtime_cycle_floor_pages
+                .is_empty()
+        );
+        assert!(
+            table
+                .prepared_static_runtime_feedback
+                .thumb_runtime_cycle_floor_pages
+                .is_empty()
+        );
     }
 
     #[test]
@@ -7329,31 +7370,41 @@ mod tests {
         assert!(table.static_prepared.arm_prepared_memory_payload_pages[2].is_some());
         assert!(table.static_prepared.thumb_prepared_memory_payload_pages[4].is_some());
         assert_eq!(table.static_prepared.arm_prepared_register_payload_pages.len(), 0);
-        assert_eq!(
+        assert!(
+            table
+                .prepared_static_runtime_feedback
+                .arm_reject_pages
+                .is_empty()
+        );
+        assert!(
+            table
+                .prepared_static_runtime_feedback
+                .thumb_reject_pages
+                .is_empty()
+        );
+        assert!(
+            table
+                .prepared_static_runtime_feedback
+                .arm_success_min_cycle_pages
+                .is_empty()
+        );
+        assert!(
+            table
+                .prepared_static_runtime_feedback
+                .thumb_success_min_cycle_pages
+                .is_empty()
+        );
+        assert!(
             table
                 .prepared_static_runtime_feedback
                 .arm_runtime_cycle_floor_pages
-                .len(),
-            3
+                .is_empty()
         );
-        assert_eq!(
+        assert!(
             table
                 .prepared_static_runtime_feedback
                 .thumb_runtime_cycle_floor_pages
-                .len(),
-            5
-        );
-        assert!(
-            table
-                .prepared_static_runtime_feedback
-                .arm_runtime_cycle_floor_pages[2]
-                .is_some()
-        );
-        assert!(
-            table
-                .prepared_static_runtime_feedback
-                .thumb_runtime_cycle_floor_pages[4]
-                .is_some()
+                .is_empty()
         );
     }
 }

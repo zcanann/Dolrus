@@ -69,13 +69,6 @@ const AUDIO_CONTROL_HALFWORD_STORE_OPCODE: u32 = 0xE1C0_10B0;
 const GBA_IO_START_ADDRESS: u32 = 0x0400_0000;
 const GBA_RTC_SECOND_CYCLE_COUNT: u32 = 16_777_216;
 
-fn prepared_static_block_entry_source_for_test(
-    instruction_address: u32,
-    execution_mode: ArmExecutionMode,
-) -> GbaMachineArm7tdmiPreparedStaticBlockEntrySource {
-    GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new(instruction_address, execution_mode, ArenaHandle::dummy())
-}
-
 fn prepared_static_block_entry_source_for_current_execution(machine: &mut GbaMachine) -> GbaMachineArm7tdmiPreparedStaticBlockEntrySource {
     arm7tdmi_instruction_execution_source_for_current_execution(machine)
         .expect("expected instruction source")
@@ -385,7 +378,7 @@ fn prepared_static_min_cycle_budget_uses_runtime_feedback_floor() {
 }
 
 #[test]
-fn prepared_static_runtime_feedback_pages_are_materialized_with_static_entries() {
+fn prepared_static_runtime_feedback_pages_are_lazy_until_runtime_feedback_is_recorded() {
     const REGISTER_ENTRY_ADDRESS: u32 = 0x0800_0000;
     const MEMORY_ENTRY_ADDRESS: u32 = 0x0800_1000;
     let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
@@ -410,18 +403,23 @@ fn prepared_static_runtime_feedback_pages_are_materialized_with_static_entries()
         ),
     ]);
 
-    assert!(
-        machine.prepared_static_runtime_feedback_pages_are_materialized_for_source(prepared_static_block_entry_source_for_test(
-            REGISTER_ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
-        ))
-    );
-    assert!(
-        machine.prepared_static_runtime_feedback_pages_are_materialized_for_source(prepared_static_block_entry_source_for_test(
-            MEMORY_ENTRY_ADDRESS,
-            ArmExecutionMode::Thumb,
-        ))
-    );
+    let register_source = prepared_static_block_entry_source_for_execution_address(&machine, REGISTER_ENTRY_ADDRESS, ArmExecutionMode::Thumb);
+    let memory_source = prepared_static_block_entry_source_for_execution_address(&machine, MEMORY_ENTRY_ADDRESS, ArmExecutionMode::Thumb);
+    assert!(!machine.prepared_static_runtime_feedback_pages_are_materialized_for_source(register_source));
+    assert!(!machine.prepared_static_runtime_feedback_pages_are_materialized_for_source(memory_source));
+
+    machine.record_prepared_static_entry_runtime_reject_for_source(register_source, 64);
+    let register_contract = prepared_static_entry_contract_for_source(&machine, register_source, 64);
+    machine.record_prepared_static_entry_runtime_success_for_entry_contract(register_contract, 7);
+    machine.record_prepared_static_entry_runtime_cycle_floor_for_entry_contract(register_contract, 9);
+
+    machine.record_prepared_static_entry_runtime_reject_for_source(memory_source, 64);
+    let memory_contract = prepared_static_entry_contract_for_source(&machine, memory_source, 64);
+    machine.record_prepared_static_entry_runtime_success_for_entry_contract(memory_contract, 7);
+    machine.record_prepared_static_entry_runtime_cycle_floor_for_entry_contract(memory_contract, 9);
+
+    assert!(machine.prepared_static_runtime_feedback_pages_are_materialized_for_source(register_source));
+    assert!(machine.prepared_static_runtime_feedback_pages_are_materialized_for_source(memory_source));
 }
 
 #[test]

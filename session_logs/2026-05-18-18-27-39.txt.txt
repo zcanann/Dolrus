@@ -1,0 +1,31 @@
+Boot CPU architecture response: prepare once, install static image.
+
+Context:
+- The latest boot profile still spent the dominant CPU slice in static prepared payload publication/import.
+- The hot branch was no longer just an isolated missed reserve; it showed the same immutable static prepared payload universe being materialized into each machine.
+- The architecture docs already call out same-ROM GBA cohorts as candidates for one immutable prepared generation plus per-machine mutable state.
+
+Changes:
+- Made prepared static runtime feedback pages lazy.
+  - Static prepared import now materializes the run/payload pages needed to execute prepared entries.
+  - Reject/success/cycle-floor feedback pages are no longer resized or allocated during import.
+  - Feedback reads already default missing pages to zero, and feedback writes still allocate the specific page they mutate.
+- Added `GbaMachineArm7tdmiImportedStaticPreparedImage`.
+  - A machine can snapshot the imported static prepared execution image: run lookup pages, execution block arena, and immutable payload storage.
+  - Another machine can install that image while clearing its local runtime feedback and staging scratch.
+- Changed linked-session prepared payload publication to import the payload batches into the first machine, then install the prepared image into the remaining machines.
+  - This is a stepping stone toward true shared immutable storage.
+  - It removes repeated per-machine staging/import/binary-search/arena-insert work from the normal multi-GBA publication path.
+
+Verification:
+- `cargo test -p emulation-gba-machine prepared_static_runtime_feedback_pages_are_lazy_until_runtime_feedback_is_recorded`
+- `cargo test -p emulation-gba-machine static_prepared_register_import_page_vector_reserve_materializes_import_pages`
+- `cargo test -p emulation-gba-machine static_prepared_block_memory_import_page_vector_reserve_materializes_import_pages`
+- `cargo test -p emulation-gba-machine imported_static_prepared_image_installs_payloads_without_runtime_feedback`
+- `cargo test -p emulation-session-orchestrator prepared_payload_publication_stats_count_entry_batches_and_build_shards`
+- `cargo test --workspace`
+
+Next:
+- Convert `GbaMachineArm7tdmiImportedStaticPreparedImage` from cloned installation into an `Arc`-backed shared immutable prepared image once the execution table owner split is clean.
+- Keep per-machine mutable runtime feedback separate from shared static payloads.
+- If boot import remains visible in profiling, the next target is moving execution blocks and payload arenas behind shared read-only storage rather than adding more import-stage local trimming.
