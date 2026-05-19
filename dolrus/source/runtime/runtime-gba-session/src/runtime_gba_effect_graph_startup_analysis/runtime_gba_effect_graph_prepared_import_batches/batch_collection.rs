@@ -18,6 +18,7 @@ use common_types::ScratchVec;
 use emulation_common_effect_graph_representations::{EffectGraphBlock, EffectGraphBuildReport, EffectGraphExecutableRegion};
 use emulation_gba_machine::{GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedRegisterEntryImport};
 use rayon::prelude::*;
+use std::sync::Arc;
 
 type PreparedRegisterEntryImportKey = (u32, u8);
 type PreparedBlockMemoryEntryImportKey = (u32, u8, u8);
@@ -30,7 +31,7 @@ pub struct RuntimeGbaEffectGraphPreparedEntryImportBatch {
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct RuntimeGbaEffectGraphPreparedEntryImportBatches {
-    batches: Vec<RuntimeGbaEffectGraphPreparedEntryImportBatch>,
+    batches: Arc<[RuntimeGbaEffectGraphPreparedEntryImportBatch]>,
     static_prepared_register_entry_imports: Vec<GbaMachineArm7tdmiPreparedRegisterEntryImport>,
     static_prepared_block_memory_entry_imports: Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport>,
 }
@@ -88,7 +89,7 @@ impl RuntimeGbaEffectGraphPreparedEntryImportBatches {
         let (static_prepared_register_entry_imports, static_prepared_block_memory_entry_imports) = merged_output.into_import_vectors();
 
         Self {
-            batches,
+            batches: batches.into(),
             static_prepared_register_entry_imports,
             static_prepared_block_memory_entry_imports,
         }
@@ -109,7 +110,7 @@ impl RuntimeGbaEffectGraphPreparedEntryImportBatches {
             .collect();
 
         Self {
-            batches,
+            batches: batches.into(),
             static_prepared_register_entry_imports,
             static_prepared_block_memory_entry_imports,
         }
@@ -117,6 +118,10 @@ impl RuntimeGbaEffectGraphPreparedEntryImportBatches {
 
     pub fn batches(&self) -> &[RuntimeGbaEffectGraphPreparedEntryImportBatch] {
         &self.batches
+    }
+
+    pub(in crate::runtime_gba_effect_graph_startup_analysis) fn clone_shared_batches(&self) -> Arc<[RuntimeGbaEffectGraphPreparedEntryImportBatch]> {
+        Arc::clone(&self.batches)
     }
 
     pub fn static_prepared_register_entry_imports(&self) -> &[GbaMachineArm7tdmiPreparedRegisterEntryImport] {

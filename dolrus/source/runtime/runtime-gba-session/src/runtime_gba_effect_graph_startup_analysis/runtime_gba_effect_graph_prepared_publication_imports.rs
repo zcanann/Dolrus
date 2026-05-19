@@ -6,6 +6,7 @@ use super::runtime_gba_effect_graph_prepared_import_batches::{RuntimeGbaEffectGr
 use emulation_gba_machine::{
     GbaMachineArm7tdmiBulkMemoryPlanImport, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedRegisterEntryImport,
 };
+use std::sync::Arc;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct RuntimeGbaEffectGraphPreparedPublicationImports {
@@ -21,7 +22,7 @@ pub(crate) struct RuntimeGbaEffectGraphStartupPreparedPublicationImports<'a> {
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 struct RuntimeGbaEffectGraphPreparedPublicationEntryImportBatches {
-    batches: Vec<RuntimeGbaEffectGraphPreparedEntryImportBatch>,
+    batches: Arc<[RuntimeGbaEffectGraphPreparedEntryImportBatch]>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -61,7 +62,7 @@ impl<'a> RuntimeGbaEffectGraphStartupPreparedPublicationImports<'a> {
 impl RuntimeGbaEffectGraphPreparedPublicationEntryImportBatches {
     fn from_prepared_entry_imports(prepared_entry_imports: &RuntimeGbaEffectGraphPreparedEntryImportBatches) -> Self {
         Self {
-            batches: prepared_entry_imports.batches().to_vec(),
+            batches: prepared_entry_imports.clone_shared_batches(),
         }
     }
 
@@ -107,10 +108,14 @@ impl<'a> RuntimeGbaEffectGraphPreparedPublicationImportView<'a> {
 
 #[cfg(test)]
 mod tests {
-    use super::{RuntimeGbaEffectGraphBulkMemoryPlanImportBatches, RuntimeGbaEffectGraphPreparedPublicationImportView};
+    use super::{
+        RuntimeGbaEffectGraphBulkMemoryPlanImportBatches, RuntimeGbaEffectGraphPreparedPublicationEntryImportBatches,
+        RuntimeGbaEffectGraphPreparedPublicationImportView,
+    };
     use crate::{RuntimeGbaEffectGraphPreparedEntryImportBatch, RuntimeGbaEffectGraphPreparedEntryImportBatches};
     use emulation_arm_core::ArmExecutionMode;
     use emulation_gba_machine::{GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedRegisterEntryImport};
+    use std::sync::Arc;
 
     #[test]
     fn prepared_payload_entry_import_batches_preserve_prepared_entry_shards() {
@@ -136,5 +141,22 @@ mod tests {
         assert_eq!(prepared_payload_batches[1].1, &[first_memory_import]);
         assert!(prepared_payload_batches[2].0.is_empty());
         assert_eq!(prepared_payload_batches[2].1, &[second_memory_import]);
+    }
+
+    #[test]
+    fn owned_publication_imports_share_prepared_entry_shard_batches() {
+        let register_import = GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_0000, ArmExecutionMode::Thumb, 1);
+        let prepared_entry_imports = RuntimeGbaEffectGraphPreparedEntryImportBatches::from_test_batches(vec![
+            RuntimeGbaEffectGraphPreparedEntryImportBatch::from_test_import_vectors(vec![register_import], Vec::new()),
+        ]);
+
+        let shared_batches = prepared_entry_imports.clone_shared_batches();
+        let publication_entry_imports = RuntimeGbaEffectGraphPreparedPublicationEntryImportBatches::from_prepared_entry_imports(&prepared_entry_imports);
+
+        assert!(Arc::ptr_eq(&shared_batches, &publication_entry_imports.batches));
+        assert_eq!(
+            publication_entry_imports.batches()[0].static_prepared_register_entry_imports(),
+            &[register_import]
+        );
     }
 }

@@ -1,0 +1,13 @@
+Reviewed README.md, docs/architecture/dependency-rules.md, the two latest session logs, and docs/architecture/plans/prepared-execution.md, then continued the prepared-execution startup plan.
+
+Chose the next clone/drop-heavy startup-container task from the plan. Prepared-entry shard batches produced by startup analysis now freeze into shared immutable `Arc<[RuntimeGbaEffectGraphPreparedEntryImportBatch]>` storage instead of remaining as a plain nested `Vec`. This keeps the shard list as the durable scheduling/ownership unit while allowing later publication wrappers to share the batch list cheaply.
+
+Updated refined/static publication handoff so owned `RuntimeGbaEffectGraphPreparedPublicationImports` clones the shared shard-list allocation instead of deep-cloning every prepared-entry batch and its nested register/block-memory vectors. Added a focused regression test that checks the owned publication wrapper shares the same shard-batch allocation.
+
+Updated docs/architecture/plans/prepared-execution.md to record shared prepared-entry shard batches as completed clone/drop-heavy startup work.
+
+Validation:
+- cargo test -p runtime-gba-session prepared_payload_entry_import_batches_preserve_prepared_entry_shards
+- cargo test -p runtime-gba-session prepared_entry_import_batches_keep_only_globally_selected_duplicates
+- cargo test -p runtime-gba-session owned_publication_imports_share_prepared_entry_shard_batches
+- cargo test --workspace

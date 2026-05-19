@@ -72,6 +72,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Linked-session startup now builds the shared static prepared image directly from prepared payload batch groups and consumes the temporary image table into the shared `Arc`, instead of importing into a source machine and exporting/cloning the populated table as the normal path.
 - GBA machines now cache static prepared image identity when cartridge ROM media is loaded or replaced, so shared-image build/install checks no longer rescan visible ROM bytes on the publication path.
 - Runtime cached ROM load plans now carry static prepared image identity metadata, and linked-session repeated ROM loads pass that identity through the program loader into each machine instead of making each layer rediscover the same visible-ROM fingerprint.
+- Startup analysis now stores prepared-entry shard batches as shared immutable `Arc<[Batch]>` data, so refined/publication handoff can keep shard boundaries without deep-cloning nested prepared-entry vectors.
 
 ## Hot-Path Rules
 
