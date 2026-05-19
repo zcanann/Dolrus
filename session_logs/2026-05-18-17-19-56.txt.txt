@@ -1,0 +1,17 @@
+Profile response: staged prepared page-group import debug scan
+
+Context:
+- The new boot profile points strongly at startup prepared payload publication/import, especially machine-side page-group staging/import.
+- `staged_static_prepared_payload_page_group_matches_metadata` showed up in the profile through the debug assertion inside `import_staged_static_prepared_payload_page_group`.
+
+Changes:
+- Removed the full staged page-group metadata rescan from `import_staged_static_prepared_payload_page_group`.
+- Deleted the now-unused verifier.
+- Rationale: page-group staging builds the staged ranges directly from `register_payload_imports_for_page_group` and `block_memory_payload_imports_for_page_group`, so the recorded staged page group is already tied to the source page group. Rechecking every staged payload after that was old defensive scaffolding and added boot/profile cost without moving the architecture forward.
+
+Verification:
+- `cargo test -p emulation-gba-machine static_prepared_payload`
+- `cargo test --workspace`
+
+Next:
+- Continue into the larger profile branch: page-slot staging still repeatedly calls generic ensure/record helpers after page groups have already been materialized. The next likely win is an ensured-page-slot import path for static run handles and register/block-memory payload pages.

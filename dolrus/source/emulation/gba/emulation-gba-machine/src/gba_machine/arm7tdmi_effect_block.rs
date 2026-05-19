@@ -3265,55 +3265,12 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         &mut self,
         page_group: GbaMachineArm7tdmiStagedPreparedPayloadImportPageGroup,
     ) {
-        debug_assert!(self.staged_static_prepared_payload_page_group_matches_metadata(page_group));
         self.import_staged_static_prepared_payload_range(
             page_group.register_payload_start,
             page_group.register_payload_count,
             page_group.block_memory_payload_start,
             page_group.block_memory_payload_count,
         );
-    }
-
-    fn staged_static_prepared_payload_page_group_matches_metadata(
-        &self,
-        page_group: GbaMachineArm7tdmiStagedPreparedPayloadImportPageGroup,
-    ) -> bool {
-        let register_payload_end = page_group.register_payload_end();
-        let block_memory_payload_end = page_group.block_memory_payload_end();
-        let Some(register_payload_imports) = self
-            .prepared_payload_import_staging
-            .register_payload_imports
-            .as_slice()
-            .get(page_group.register_payload_start..register_payload_end)
-        else {
-            return false;
-        };
-        let Some(block_memory_payload_imports) = self
-            .prepared_payload_import_staging
-            .block_memory_payload_imports
-            .as_slice()
-            .get(page_group.block_memory_payload_start..block_memory_payload_end)
-        else {
-            return false;
-        };
-
-        register_payload_imports.iter().all(|staged_payload_import| {
-            let payload_import = staged_payload_import.payload_import();
-            payload_import.entry_import().execution_mode() == page_group.execution_mode
-                && payload_import
-                    .page_slot()
-                    .map(|(payload_page_index, _)| payload_page_index)
-                    == Some(page_group.page_index)
-        }) && block_memory_payload_imports
-            .iter()
-            .all(|staged_payload_import| {
-                let payload_import = staged_payload_import.payload_import();
-                payload_import.entry_import().execution_mode() == page_group.execution_mode
-                    && payload_import
-                        .page_slot()
-                        .map(|(payload_page_index, _)| payload_page_index)
-                        == Some(page_group.page_index)
-            })
     }
 
     fn import_staged_static_prepared_payload_range(
