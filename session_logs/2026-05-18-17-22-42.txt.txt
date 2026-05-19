@@ -1,0 +1,19 @@
+Profile response: ensured register page-slot staging
+
+Context:
+- The provided boot profile shows prepared payload publication/import dominating startup.
+- After removing the staged page-group metadata rescan, the next hot branch is repeated page-slot ensure/record work while staging page-local register payload imports.
+
+Changes:
+- Added a page-group-only register payload staging path.
+- The new path uses already-materialized import pages from `ensure_static_prepared_payload_import_page_group` instead of re-entering the generic static-run/register-payload ensure helpers for every register payload.
+- Added ensured-page helpers for static-run execution block slots and register payload slots.
+- Kept the generic staging path for unpaged imports and unexpected non-page-local cases, preserving zero/dummy handle behavior.
+
+Verification:
+- `cargo test -p emulation-gba-machine static_prepared_payload`
+- `cargo test -p emulation-gba-machine static_prepared_payload_import_staging_allocates_page_slots_once`
+- `cargo test --workspace`
+
+Next:
+- Extend the same ensured-page-slot import pattern to block-memory page-group staging, especially direct-memory payload, memory-entry, and memory-payload slots.
