@@ -76,6 +76,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Startup bulk-memory plan import batches now store their shard list as shared immutable `Arc<[Batch]>` data, so cloned publication/refinement handoff objects do not deep-clone nested plan-import vectors.
 - The production GBA machine API no longer exposes a clone-export path for synthesizing imported static prepared images from mutable table storage; shared static images are built through the consuming temporary-table path and installed by `Arc`.
 - Linked-session static prepared payload publication now builds a machine-local imported image when a target rejects the shared image identity, instead of importing source-built payload batches into the target's existing table and potentially materializing an installed shared image.
+- Startup prepared-entry batch filtering now precomputes selected import key maps, so preserving shard batches no longer binary-searches the merged selected vectors for every raw prepared import.
 
 ## Hot-Path Rules
 

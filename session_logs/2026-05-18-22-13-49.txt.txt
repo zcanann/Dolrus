@@ -1,0 +1,22 @@
+Session: 2026-05-18 22:13:49
+
+Focus:
+- Continued the prepared-execution startup parallelization plan without collecting another profile.
+- Targeted a serial prepared-entry publication filter visible in prior startup traces.
+
+Changes:
+- Replaced per-raw-import binary searches in `filtered_batches_from_raw_outputs` with precomputed selected import key maps.
+- Preserved the existing shard batch order and first-selected emission behavior while making each raw prepared import use a direct key lookup plus exact selected-entry equality check.
+- Updated `docs/architecture/plans/prepared-execution.md` to mark the selected-import lookup cleanup as completed.
+
+Why:
+- Preserving prepared-entry shard batches is the right data shape, but the filtering pass was still paying repeated lookups into globally merged selected vectors.
+- This keeps the shard-preserving path and removes one serial lookup multiplier from startup publication.
+
+Validation:
+- `cargo test -p runtime-gba-session prepared_entry_import_batches_keep_only_globally_selected_duplicates`
+- `cargo test --workspace`
+
+Next:
+- Continue making startup handoff containers shard-native and cheap to publish.
+- Look for remaining places that rebuild or flatten prepared payload/import vectors after the previous phase already has usable shard metadata.
