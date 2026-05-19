@@ -110,15 +110,18 @@ impl RuntimeGbaEffectGraphAnalysisRangeScratch {
 #[derive(Debug)]
 struct RuntimeGbaEffectGraphInstructionFactOutput {
     instruction_set: EffectInstructionSet,
-    facts: Vec<EffectGraphInstructionFacts>,
+    facts: Box<[EffectGraphInstructionFacts]>,
 }
 
 impl RuntimeGbaEffectGraphInstructionFactOutput {
-    const fn new(
+    fn new(
         instruction_set: EffectInstructionSet,
         facts: Vec<EffectGraphInstructionFacts>,
     ) -> Self {
-        Self { instruction_set, facts }
+        Self {
+            instruction_set,
+            facts: facts.into_boxed_slice(),
+        }
     }
 }
 
@@ -182,16 +185,16 @@ impl RuntimeGbaEffectGraphInstructionFactScratch {
 
     fn append_output(
         &mut self,
-        mut output: RuntimeGbaEffectGraphInstructionFactOutput,
+        output: RuntimeGbaEffectGraphInstructionFactOutput,
     ) {
         match output.instruction_set {
             EffectInstructionSet::ARM7TDMI_ARM => {
-                for fact in output.facts.drain(..) {
+                for fact in output.facts {
                     self.arm_facts.push(fact);
                 }
             }
             EffectInstructionSet::ARM7TDMI_THUMB => {
-                for fact in output.facts.drain(..) {
+                for fact in output.facts {
                     self.thumb_facts.push(fact);
                 }
             }

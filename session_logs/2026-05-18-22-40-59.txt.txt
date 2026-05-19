@@ -1,0 +1,19 @@
+Session focus:
+- Continued startup data-shape cleanup after bulk-memory plan shard boxing.
+- Targeted parallel instruction-fact worker outputs.
+
+Changes:
+- Changed `RuntimeGbaEffectGraphInstructionFactOutput` to freeze worker-produced fact vectors into `Box<[EffectGraphInstructionFacts]>` at construction.
+- Updated coordinator merge to consume boxed facts directly instead of draining a mutable vector.
+- Updated `docs/architecture/plans/prepared-execution.md` to record the instruction-fact range-output handoff cleanup.
+
+Verification:
+- `cargo test -p runtime-gba-session startup_analysis`
+- `cargo test --workspace`
+
+Notes:
+- `cargo test -p runtime-gba-session instruction_fact` compiled successfully but matched no tests, so the broader startup-analysis suite was used for behavioral coverage.
+
+Next:
+- The remaining work is less about simple capacity-free handoff containers and more about prepared-image storage layout.
+- Next structural target should be a deliberately tested packed/static image storage step, especially around execution-block and payload arena-slot/page-vector families.
