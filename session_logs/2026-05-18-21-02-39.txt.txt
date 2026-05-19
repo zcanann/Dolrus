@@ -1,0 +1,15 @@
+Updated docs/architecture/plans/prepared-execution.md to make the next startup parallelization work explicit instead of leaving it as broad intent.
+
+Added a Next Action Items section focused on structural serial-point removal before more profiling loops:
+- build shared static prepared images directly from prepared-analysis and payload shards.
+- keep prepared-image construction shard-native through finalization.
+- keep immutable static images separate from machine-local runtime overlays by construction.
+- cache ROM/static image identity at load-plan boundaries.
+- reduce clone/drop-heavy startup containers through move-only builders, boxed slices, or immutable shared shard lists.
+- pack static prepared storage by access pattern where capacity and locality justify it.
+
+Validation:
+- Not run; documentation-only change.
+
+Next useful work:
+- Implement the direct shared static prepared image builder so linked startup no longer imports into a source machine and exports/clones the image as the normal construction path.
