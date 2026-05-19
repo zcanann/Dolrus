@@ -3732,11 +3732,7 @@ impl GbaMachine {
     }
 
     pub fn static_arm7tdmi_prepared_image_identity(&self) -> Option<GbaMachineArm7tdmiStaticPreparedImageIdentity> {
-        self.memory_map
-            .cartridge_visible_rom_bytes()
-            .ok()
-            .flatten()
-            .map(GbaMachineArm7tdmiStaticPreparedImageIdentity::from_visible_rom_bytes)
+        self.arm7tdmi_static_prepared_image_identity
     }
 
     pub fn static_arm7tdmi_imported_prepared_image(&self) -> Arc<GbaMachineArm7tdmiImportedStaticPreparedImage> {

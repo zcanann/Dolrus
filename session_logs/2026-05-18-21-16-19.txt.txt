@@ -1,0 +1,12 @@
+Reviewed README.md, docs/architecture/dependency-rules.md, the two latest session logs, and docs/architecture/plans/prepared-execution.md, then continued the prepared-execution startup plan.
+
+Chose the next concrete serial-point removal from the plan: static prepared image identity caching. GBA machines now store the static prepared image identity when cartridge ROM media is loaded from bytes, loaded from a ROM load plan, or replaced in test/media-reload paths. Shared-image build/install checks now read the cached machine identity instead of rescanning visible ROM bytes during linked-session publication.
+
+Added a focused regression test that verifies the cached identity is absent before media load, matches visible ROM bytes after load, and changes when cartridge ROM bytes are replaced while preserving hardware state.
+
+Updated docs/architecture/plans/prepared-execution.md to record the machine-level identity cache as completed and narrow the remaining identity action item to carrying identity metadata explicitly from runtime ROM load-plan/cache boundaries into analysis, diagnostics, and cache keys.
+
+Validation:
+- cargo test -p emulation-gba-machine static_prepared_image_identity_is_cached_on_cartridge_load_and_reload
+- cargo test -p emulation-gba-machine static_prepared_payload
+- cargo test --workspace

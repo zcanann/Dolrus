@@ -4,7 +4,7 @@ use emulation_gba_interrupts::GbaInterruptKind;
 use emulation_gba_io::GBA_IO_REGISTER_IF_OFFSET;
 
 use super::{
-    GbaMachine,
+    GbaMachine, GbaMachineArm7tdmiStaticPreparedImageIdentity,
     arm7tdmi_irq_delivery::{request_game_pak_interrupt_from_register_bank, synchronize_arm7tdmi_irq_entry_delay_from_register_bank},
 };
 
@@ -14,6 +14,7 @@ impl GbaMachine {
         rom_bytes: &[u8],
     ) -> Result<(), DolrusError> {
         self.memory_map.load_cartridge_rom_bytes(rom_bytes)?;
+        self.refresh_static_arm7tdmi_prepared_image_identity();
         self.reserve_arm7tdmi_rom_execution_capacity()?;
         self.clear_machine_owned_game_pak_runtime_state()?;
         Ok(())
@@ -24,6 +25,9 @@ impl GbaMachine {
         rom_load_plan: &GbaCartridgeRomLoadPlan,
     ) -> Result<(), DolrusError> {
         self.memory_map.load_cartridge_rom_plan(rom_load_plan)?;
+        self.arm7tdmi_static_prepared_image_identity = Some(GbaMachineArm7tdmiStaticPreparedImageIdentity::from_visible_rom_bytes(
+            rom_load_plan.visible_rom_bytes(),
+        ));
         self.reserve_arm7tdmi_rom_execution_capacity()?;
         self.clear_machine_owned_game_pak_runtime_state()?;
         Ok(())
@@ -36,6 +40,7 @@ impl GbaMachine {
     ) -> Result<(), DolrusError> {
         self.memory_map
             .replace_cartridge_rom_bytes_preserving_hardware_state_for_testing(rom_bytes)?;
+        self.refresh_static_arm7tdmi_prepared_image_identity();
         self.reserve_arm7tdmi_rom_execution_capacity()?;
         self.clear_machine_owned_game_pak_runtime_state()?;
         Ok(())
@@ -292,6 +297,15 @@ impl GbaMachine {
         self.arm7tdmi_block_store
             .reserve_rom_capacity(visible_rom_byte_count);
         Ok(())
+    }
+
+    fn refresh_static_arm7tdmi_prepared_image_identity(&mut self) {
+        self.arm7tdmi_static_prepared_image_identity = self
+            .memory_map
+            .cartridge_visible_rom_bytes()
+            .ok()
+            .flatten()
+            .map(GbaMachineArm7tdmiStaticPreparedImageIdentity::from_visible_rom_bytes);
     }
 
     pub(super) fn clear_machine_owned_game_pak_fetch_state(&mut self) {

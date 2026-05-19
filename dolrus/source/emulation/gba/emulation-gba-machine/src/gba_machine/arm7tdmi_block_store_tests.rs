@@ -14,7 +14,7 @@ use super::{
     GbaMachineArm7tdmiBlockMemoryPlanKind, GbaMachineArm7tdmiBlockStore, GbaMachineArm7tdmiBulkMemoryPlanImport, GbaMachineArm7tdmiExecutableEffectBlockRun,
     GbaMachineArm7tdmiInstructionFetchTimingPlan, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedMemoryEntryKind,
     GbaMachineArm7tdmiPreparedRegisterEntryImport, GbaMachineArm7tdmiRegisterOnlyInternalWaitKind, GbaMachineArm7tdmiSharedRomBlockCache,
-    arm7tdmi_block_lane_selector_for_execution_address, static_prepared_payload_entry_import_shards,
+    GbaMachineArm7tdmiStaticPreparedImageIdentity, arm7tdmi_block_lane_selector_for_execution_address, static_prepared_payload_entry_import_shards,
 };
 
 fn build_test_cartridge_rom() -> Vec<u8> {
@@ -36,6 +36,41 @@ fn build_test_cartridge_rom_with_entry_word(entry_word: u32) -> Vec<u8> {
     let mut rom_bytes = build_test_cartridge_rom();
     rom_bytes[0x0000..0x0004].copy_from_slice(&entry_word.to_le_bytes());
     rom_bytes
+}
+
+#[test]
+fn static_prepared_image_identity_is_cached_on_cartridge_load_and_reload() {
+    let mut machine = GbaMachine::new().unwrap();
+    assert_eq!(machine.static_arm7tdmi_prepared_image_identity(), None);
+
+    let mut rom_bytes = build_test_cartridge_rom_with_entry_word(0xEA00_0000);
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    let loaded_identity = machine.static_arm7tdmi_prepared_image_identity().unwrap();
+    let loaded_visible_rom_bytes = machine
+        .memory_map
+        .cartridge_visible_rom_bytes()
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        loaded_identity,
+        GbaMachineArm7tdmiStaticPreparedImageIdentity::from_visible_rom_bytes(loaded_visible_rom_bytes)
+    );
+
+    rom_bytes[0x0000..0x0004].copy_from_slice(&0xEA00_0001u32.to_le_bytes());
+    machine
+        .replace_cartridge_rom_bytes_preserving_hardware_state_for_testing(&rom_bytes)
+        .unwrap();
+    let reloaded_identity = machine.static_arm7tdmi_prepared_image_identity().unwrap();
+    let reloaded_visible_rom_bytes = machine
+        .memory_map
+        .cartridge_visible_rom_bytes()
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        reloaded_identity,
+        GbaMachineArm7tdmiStaticPreparedImageIdentity::from_visible_rom_bytes(reloaded_visible_rom_bytes)
+    );
+    assert_ne!(loaded_identity, reloaded_identity);
 }
 
 fn prepared_direct_memory_payload_op_count_for_execution_block(

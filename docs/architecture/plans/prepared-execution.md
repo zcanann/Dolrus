@@ -70,6 +70,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Machine static prepared payload import now walks prepared import slices directly in page/key order, bypassing the old production scratch vector staging pass and leaving page-backed payload handles attached as they are materialized.
 - Shared-ROM conservative block commits no longer record legacy static prepared run metadata after a shared static prepared image is installed, avoiding foreground clone-on-write materialization of the shared image during normal execution.
 - Linked-session startup now builds the shared static prepared image directly from prepared payload batch groups and consumes the temporary image table into the shared `Arc`, instead of importing into a source machine and exporting/cloning the populated table as the normal path.
+- GBA machines now cache static prepared image identity when cartridge ROM media is loaded or replaced, so shared-image build/install checks no longer rescan visible ROM bytes on the publication path.
 
 ## Hot-Path Rules
 
@@ -149,13 +150,13 @@ Acceptance:
 - conservative decoded block cache commits cannot write legacy prepared-run metadata into shared static image storage.
 - tests cover install-then-execute paths without forcing COW.
 
-3. Cache ROM/static image identity at load-plan boundaries.
+3. Carry ROM/static image identity from runtime load plans.
 
-Visible-ROM fingerprints and static executable-region generation identity should be computed once when the ROM/load plan is built, then carried into analysis, image construction, and install checks as metadata.
+Visible-ROM fingerprints and static executable-region generation identity should be computed once when the ROM/load plan is built, then carried into analysis, image construction, install checks, diagnostics, and cache keys as metadata. Machine-local cartridge loads already cache the identity after media load; the remaining work is to make the runtime load-plan/cache boundary carry that same metadata explicitly instead of letting each layer rebuild equivalent identity.
 
 Acceptance:
-- machine image install does not rescan visible ROM bytes for identity.
-- linked machines compare carried identity metadata instead of recomputing fingerprints.
+- runtime ROM load plans expose carried identity metadata for prepared startup analysis and diagnostics.
+- linked machines compare carried identity metadata across publication boundaries instead of each layer recomputing fingerprints.
 - identity metadata is available to diagnostics and cache keys.
 
 4. Reduce clone/drop-heavy startup containers.
