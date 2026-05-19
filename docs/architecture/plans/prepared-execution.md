@@ -79,6 +79,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Startup prepared-entry batch filtering now precomputes selected import key maps, so preserving shard batches no longer binary-searches the merged selected vectors for every raw prepared import.
 - Startup prepared-entry import batches now store their flattened inspection lists as shared immutable `Arc<[Import]>` data, so cloning startup analyses or refined-analysis wrappers does not deep-clone the flat prepared-entry vectors.
 - Machine prepared payload batch groups now finalize their owned payload batch list into a boxed slice at construction, so startup publication does not carry spare vector capacity through immutable handoff containers.
+- Linked-session static prepared payload publication now freezes its outer payload batch-group list into a boxed slice after grouping, keeping the image-builder handoff immutable and capacity-free.
 
 ## Hot-Path Rules
 

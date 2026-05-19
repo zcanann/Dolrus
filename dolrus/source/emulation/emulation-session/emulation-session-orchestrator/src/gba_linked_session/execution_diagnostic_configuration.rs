@@ -16,7 +16,7 @@ const STATIC_PREPARED_PAYLOAD_IMPORT_GROUP_TARGET_SHARD_COUNT: usize = 16;
 
 #[derive(Debug, Default)]
 struct GbaLinkedSessionStaticPreparedPayloadImportBatchGroups {
-    payload_import_batch_groups: Vec<GbaMachineArm7tdmiPreparedPayloadImportBatchGroup>,
+    payload_import_batch_groups: Box<[GbaMachineArm7tdmiPreparedPayloadImportBatchGroup]>,
     payload_build_shard_count: usize,
     summary: GbaMachineArm7tdmiPreparedPayloadImportSummary,
 }
@@ -363,7 +363,7 @@ fn static_prepared_payload_import_batch_groups_from_shard_outputs(
     }
 
     GbaLinkedSessionStaticPreparedPayloadImportBatchGroups {
-        payload_import_batch_groups,
+        payload_import_batch_groups: payload_import_batch_groups.into_boxed_slice(),
         payload_build_shard_count,
         summary,
     }
