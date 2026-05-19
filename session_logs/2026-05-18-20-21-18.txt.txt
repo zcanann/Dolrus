@@ -1,0 +1,20 @@
+Session: 2026-05-18 20:21:18
+
+Plan context:
+- Continued `docs/architecture/plans/prepared-execution.md` after the profile showed startup static prepared payload import/staging still dominating boot CPU.
+- Recent work had already removed duplicate page-backed register payload handle pages by making execution blocks carry those handles.
+
+Changes:
+- Removed the duplicate page-backed direct-memory payload handle pages from `GbaMachineArm7tdmiStaticPreparedEffectBlockTable`.
+- Page-backed direct-memory payload staging now allocates/updates payloads through the execution block's prepared direct-memory payload handle, matching the register payload shape.
+- Static import page materialization and reservation no longer allocate direct-memory payload handle pages.
+- Tests were updated to stop asserting the removed direct-memory page family while keeping block-memory entry pages and memory-payload pages intact.
+- Updated `docs/architecture/plans/prepared-execution.md` to mark direct-memory handle page removal complete and to clarify that the remaining block-memory entry and memory-payload pages are still intentional staging state for same-slot candidate selection.
+
+Validation:
+- `cargo test -p emulation-gba-machine static_prepared_payload`
+- `cargo test --workspace`
+
+Next useful work:
+- Investigate whether the remaining block-memory entry page and memory-payload page staging can be collapsed into a smaller per-page staging structure without losing same-slot selection semantics.
+- Look at arena insertion costs for prepared payload import, especially whether batch-group import can bulk-reserve or bulk-insert payload arenas more directly.
