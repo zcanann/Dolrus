@@ -1,0 +1,16 @@
+Session focus:
+- Continued immutable startup handoff cleanup after the linked-session batch-group checkpoint.
+- Targeted prepared-entry shard batch payloads.
+
+Changes:
+- Changed `RuntimeGbaEffectGraphPreparedEntryImportBatch` inner register and block-memory import lists from `Vec<T>` to `Box<[T]>`.
+- Filtering still builds mutable vectors locally, then freezes each emitted shard batch before storing it in the shared `Arc<[Batch]>` publication container.
+- Updated `docs/architecture/plans/prepared-execution.md` to record that prepared-entry shard batches now carry immutable, capacity-free payload slices.
+
+Verification:
+- `cargo test -p runtime-gba-session prepared_entry_import_batches`
+- `cargo test --workspace`
+
+Next:
+- The obvious low-risk handoff freezes in the prepared-entry and payload batch paths are now covered.
+- Next work should inspect larger prepared-image storage families and decide where immutable packed storage can replace clone-heavy arena-slot/page-vector families without weakening ZII behavior.

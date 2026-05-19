@@ -26,8 +26,8 @@ type PreparedBlockMemoryEntryImportKey = (u32, u8, u8);
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct RuntimeGbaEffectGraphPreparedEntryImportBatch {
-    static_prepared_register_entry_imports: Vec<GbaMachineArm7tdmiPreparedRegisterEntryImport>,
-    static_prepared_block_memory_entry_imports: Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport>,
+    static_prepared_register_entry_imports: Box<[GbaMachineArm7tdmiPreparedRegisterEntryImport]>,
+    static_prepared_block_memory_entry_imports: Box<[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport]>,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -44,8 +44,8 @@ impl RuntimeGbaEffectGraphPreparedEntryImportBatch {
         static_prepared_block_memory_entry_imports: Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport>,
     ) -> Self {
         Self {
-            static_prepared_register_entry_imports,
-            static_prepared_block_memory_entry_imports,
+            static_prepared_register_entry_imports: static_prepared_register_entry_imports.into_boxed_slice(),
+            static_prepared_block_memory_entry_imports: static_prepared_block_memory_entry_imports.into_boxed_slice(),
         }
     }
 
@@ -180,8 +180,8 @@ fn filtered_batches_from_raw_outputs(
         }
 
         let batch = RuntimeGbaEffectGraphPreparedEntryImportBatch {
-            static_prepared_register_entry_imports,
-            static_prepared_block_memory_entry_imports,
+            static_prepared_register_entry_imports: static_prepared_register_entry_imports.into_boxed_slice(),
+            static_prepared_block_memory_entry_imports: static_prepared_block_memory_entry_imports.into_boxed_slice(),
         };
         if !batch.is_empty() {
             batches.push(batch);
