@@ -1,0 +1,14 @@
+Continued the prepared execution startup CPU plan after reviewing README.md, docs/architecture/dependency-rules.md, and the two latest session logs.
+
+The main change bypasses the old production static prepared payload scratch-staging pass. Machine import now walks prepared payload import slices directly in page/key order, materializes page-backed payload handles, and attaches them to execution blocks immediately. This keeps the block-memory-before-register ordering rule for same-address imports while removing the temporary staged payload vectors from the production import path.
+
+Removed the now-dead production staging buffers and scratch import walk from the GBA machine prepared effect block table. The remaining staged import structs and helpers are test-only because the targeted tests still inspect selected page-backed payload handles before final attachment.
+
+Updated docs/architecture/plans/prepared-execution.md to mark direct slice import complete and keep the remaining storage work focused on payload arena insertion/layout itself.
+
+Validation:
+- cargo test -p emulation-gba-machine static_prepared_payload
+- cargo test --workspace
+
+Next useful work:
+- Continue at the payload arena layer: reduce the remaining one-payload-at-a-time arena insertion cost or change the payload arena layout so startup import spends less time copying large payload records into generic arena slots.

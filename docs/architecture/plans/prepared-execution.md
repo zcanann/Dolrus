@@ -67,6 +67,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Page-backed static register payloads now reuse the execution block's prepared payload handle instead of maintaining a duplicate register-payload handle page table, removing one page family from startup import staging and shared static images.
 - Page-backed static direct-memory payloads now reuse the execution block's prepared direct-memory payload handle instead of maintaining duplicate direct-memory payload handle pages.
 - Page-backed static block-memory entries and memory payloads now also stage through the execution block's prepared memory entry and payload handle, removing the remaining block-memory entry and memory-payload page families from startup import staging and shared static images.
+- Machine static prepared payload import now walks prepared import slices directly in page/key order, bypassing the old production scratch vector staging pass and leaving page-backed payload handles attached as they are materialized.
 
 ## Hot-Path Rules
 
@@ -140,7 +141,7 @@ Prepared image storage should be coarse, pre-reserved, and immutable after publi
 
 Acceptance:
 - batch imports reserve block, payload, key, handle, and page storage before insertion.
-- payload families are consolidated by access pattern rather than historical accident; remaining startup storage work should focus on arena insertion cost and payload arena layout, not reintroducing per-entry register, direct-memory, block-memory entry, or memory-payload handle pages.
+- payload families are consolidated by access pattern rather than historical accident; remaining startup storage work should focus on payload arena insertion/layout itself, not reintroducing scratch import vectors or per-entry register, direct-memory, block-memory entry, or memory-payload handle pages.
 - static ROM payloads and execution-block descriptors can be read through shared immutable ownership.
 - mutable runtime feedback is not stored inside the shared image.
 - arena/vector growth disappears from steady-state execution profiles.
