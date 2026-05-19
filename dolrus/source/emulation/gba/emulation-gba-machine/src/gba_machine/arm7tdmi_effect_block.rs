@@ -28,6 +28,63 @@ type GbaMachineArm7tdmiPreparedStaticRuntimeRejectPage = Box<[u8; GBA_ARM7TDMI_P
 type GbaMachineArm7tdmiPreparedStaticSuccessMinCyclePage = Box<[u16; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]>;
 type GbaMachineArm7tdmiPreparedEntryPageSlot = (usize, usize);
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct GbaMachineArm7tdmiStaticPreparedImageIdentity {
+    executable_region_generation: u32,
+    visible_rom_byte_count: usize,
+    visible_rom_fingerprint: [u64; 4],
+}
+
+impl GbaMachineArm7tdmiStaticPreparedImageIdentity {
+    pub fn from_visible_rom_bytes(visible_rom_bytes: &[u8]) -> Self {
+        Self {
+            executable_region_generation: GBA_ARM7TDMI_STATIC_EXECUTABLE_REGION_GENERATION,
+            visible_rom_byte_count: visible_rom_bytes.len(),
+            visible_rom_fingerprint: static_prepared_image_visible_rom_fingerprint(visible_rom_bytes),
+        }
+    }
+
+    pub const fn executable_region_generation(self) -> u32 {
+        self.executable_region_generation
+    }
+
+    pub const fn visible_rom_byte_count(self) -> usize {
+        self.visible_rom_byte_count
+    }
+
+    pub const fn visible_rom_fingerprint(self) -> [u64; 4] {
+        self.visible_rom_fingerprint
+    }
+}
+
+fn static_prepared_image_visible_rom_fingerprint(visible_rom_bytes: &[u8]) -> [u64; 4] {
+    let mut fingerprint = [
+        0xcbf2_9ce4_8422_2325,
+        0x9ae1_6a3b_2f90_404f,
+        0xc3a5_c85c_97cb_3127,
+        0xb492_b66f_be98_f273,
+    ];
+    for (byte_index, byte) in visible_rom_bytes.iter().copied().enumerate() {
+        let rotated_byte = u64::from(byte).rotate_left((byte_index & 63) as u32);
+        fingerprint[0] = (fingerprint[0] ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3);
+        fingerprint[1] = (fingerprint[1] ^ rotated_byte)
+            .rotate_left(7)
+            .wrapping_mul(0x9e37_79b1_85eb_ca87);
+        fingerprint[2] = fingerprint[2]
+            .wrapping_add(rotated_byte ^ byte_index as u64)
+            .rotate_left(17)
+            .wrapping_mul(0xc2b2_ae3d_27d4_eb4f);
+        fingerprint[3] ^= fingerprint[0]
+            .wrapping_add(fingerprint[1])
+            .wrapping_add(fingerprint[2])
+            .wrapping_add(byte_index as u64);
+        fingerprint[3] = fingerprint[3]
+            .rotate_left(31)
+            .wrapping_mul(0x1656_67b1_9e37_79f9);
+    }
+    fingerprint
+}
+
 fn new_prepared_handle_page() -> GbaMachineArm7tdmiPreparedPayloadHandlePage {
     Box::new([ArenaHandle::dummy(); GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT])
 }
@@ -2723,6 +2780,7 @@ impl GbaMachineArm7tdmiStaticPreparedEffectBlockTable {
 
 #[derive(Clone, Debug, Default)]
 pub struct GbaMachineArm7tdmiImportedStaticPreparedImage {
+    identity: Option<GbaMachineArm7tdmiStaticPreparedImageIdentity>,
     keys: Vec<GbaMachineArm7tdmiExecutableEffectBlockKey>,
     execution_block_handles: Vec<ArenaHandle>,
     execution_block_arena: Arena<GbaMachineArm7tdmiExecutionBlock>,
@@ -2815,12 +2873,18 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         &mut self.static_prepared
     }
 
-    pub(super) fn imported_static_prepared_image(&self) -> Arc<GbaMachineArm7tdmiImportedStaticPreparedImage> {
+    pub(super) fn imported_static_prepared_image(
+        &self,
+        identity: Option<GbaMachineArm7tdmiStaticPreparedImageIdentity>,
+    ) -> Arc<GbaMachineArm7tdmiImportedStaticPreparedImage> {
         if let Some(image) = self.shared_static_prepared_image.as_ref() {
-            return Arc::clone(image);
+            if image.identity == identity {
+                return Arc::clone(image);
+            }
         }
 
         Arc::new(GbaMachineArm7tdmiImportedStaticPreparedImage {
+            identity,
             keys: self.keys.clone(),
             execution_block_handles: self.execution_block_handles.clone(),
             execution_block_arena: self.execution_block_arena.clone(),
@@ -2833,7 +2897,12 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
     pub(super) fn install_imported_static_prepared_image(
         &mut self,
         image: Arc<GbaMachineArm7tdmiImportedStaticPreparedImage>,
-    ) {
+        current_identity: Option<GbaMachineArm7tdmiStaticPreparedImageIdentity>,
+    ) -> bool {
+        if image.identity != current_identity {
+            return false;
+        }
+
         self.clear_local_static_prepared_image_storage();
         self.shared_static_prepared_image = Some(image);
         self.prepared_static_runtime_feedback.clear();
@@ -2844,6 +2913,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             .block_memory_payload_imports
             .reset();
         self.prepared_payload_import_staging.page_groups.reset();
+        true
     }
 
     pub(super) fn reserve_static_run_capacity(
@@ -6593,8 +6663,8 @@ mod tests {
 
         source_table.reserve_static_prepared_payload_import_capacity(&payload_imports);
         source_table.import_static_prepared_payloads_after_capacity_reserve(&payload_imports, |_, _| ArenaHandle::dummy());
-        let imported_image = source_table.imported_static_prepared_image();
-        target_table.install_imported_static_prepared_image(Arc::clone(&imported_image));
+        let imported_image = source_table.imported_static_prepared_image(None);
+        assert!(target_table.install_imported_static_prepared_image(Arc::clone(&imported_image), None));
 
         let source_handle = source_table.static_run_handle(0x0800_0000, ArmExecutionMode::Thumb);
         let target_handle = target_table.static_run_handle(0x0800_0000, ArmExecutionMode::Thumb);
@@ -6622,6 +6692,40 @@ mod tests {
             1
         );
         assert!(!target_table.prepared_static_runtime_feedback_pages_are_materialized(0x0800_0000, ArmExecutionMode::Thumb));
+    }
+
+    #[test]
+    fn imported_static_prepared_image_rejects_mismatched_static_identity() {
+        let mut source_table = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
+        let mut target_table = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
+        let source_identity = GbaMachineArm7tdmiStaticPreparedImageIdentity::from_visible_rom_bytes(&[0x01, 0x02, 0x03, 0x04]);
+        let target_identity = GbaMachineArm7tdmiStaticPreparedImageIdentity::from_visible_rom_bytes(&[0x01, 0x02, 0x03, 0x05]);
+        let payload_imports = GbaMachineArm7tdmiPreparedPayloadImports::new(
+            vec![GbaMachineArm7tdmiPreparedRegisterPayloadImport::new(
+                GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_0000, ArmExecutionMode::Thumb, 1),
+                test_prepared_register_payload(1),
+            )],
+            Vec::new(),
+        );
+
+        source_table.reserve_static_prepared_payload_import_capacity(&payload_imports);
+        source_table.import_static_prepared_payloads_after_capacity_reserve(&payload_imports, |_, _| ArenaHandle::dummy());
+        let imported_image = source_table.imported_static_prepared_image(Some(source_identity));
+
+        assert!(!target_table.install_imported_static_prepared_image(Arc::clone(&imported_image), Some(target_identity)));
+        assert!(target_table.shared_static_prepared_image.is_none());
+        assert!(
+            target_table
+                .static_run_handle(0x0800_0000, ArmExecutionMode::Thumb)
+                .is_dummy()
+        );
+
+        assert!(target_table.install_imported_static_prepared_image(imported_image, Some(source_identity)));
+        assert!(
+            !target_table
+                .static_run_handle(0x0800_0000, ArmExecutionMode::Thumb)
+                .is_dummy()
+        );
     }
 
     #[test]

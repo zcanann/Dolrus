@@ -266,15 +266,26 @@ impl GbaLinkedSession {
             payload_import_batch_groups.summary,
         );
         let prepared_image = source_machine.static_arm7tdmi_imported_prepared_image();
-        source_machine.install_static_arm7tdmi_imported_prepared_image(Arc::clone(&prepared_image));
+        let source_image_installed = source_machine.install_static_arm7tdmi_imported_prepared_image(Arc::clone(&prepared_image));
+        debug_assert!(source_image_installed);
         if !target_machines.is_empty() {
             if target_machines.len().saturating_add(1) >= PARALLEL_STATIC_IMPORT_MIN_MACHINE_COUNT {
-                target_machines
-                    .par_iter_mut()
-                    .for_each(|machine| machine.install_static_arm7tdmi_imported_prepared_image(Arc::clone(&prepared_image)));
+                target_machines.par_iter_mut().for_each(|machine| {
+                    if !machine.install_static_arm7tdmi_imported_prepared_image(Arc::clone(&prepared_image)) {
+                        machine.import_static_arm7tdmi_prepared_payload_batch_groups_with_summary(
+                            payload_import_batch_groups.payload_import_batch_groups.iter(),
+                            payload_import_batch_groups.summary,
+                        );
+                    }
+                });
             } else {
                 for machine in target_machines {
-                    machine.install_static_arm7tdmi_imported_prepared_image(Arc::clone(&prepared_image));
+                    if !machine.install_static_arm7tdmi_imported_prepared_image(Arc::clone(&prepared_image)) {
+                        machine.import_static_arm7tdmi_prepared_payload_batch_groups_with_summary(
+                            payload_import_batch_groups.payload_import_batch_groups.iter(),
+                            payload_import_batch_groups.summary,
+                        );
+                    }
                 }
             }
         }

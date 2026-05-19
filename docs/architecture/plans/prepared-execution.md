@@ -63,6 +63,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Prepared static runtime feedback pages are now lazy. Static import materializes run/payload pages, while reject/success/cycle-floor feedback pages stay machine-local and allocate only when runtime feedback is recorded.
 - Linked-session prepared payload publication now imports the static prepared image into the first machine, then installs that imported image into sibling machines instead of repeating full staging/import for every linked GBA.
 - Linked-session prepared payload publication now shares one `Arc`-owned immutable static prepared image across all linked machines, including the source machine; machine-local runtime feedback and staging state remain outside the shared image.
+- Shared static prepared images now carry visible-ROM byte identity plus executable-region generation metadata; mismatched linked machines reject the shared image and fall back to normal per-machine import.
 
 ## Hot-Path Rules
 
@@ -97,7 +98,7 @@ Rules:
 - Carry compact shard metadata with the data: address range, instruction set, generation, page range, first/last execution address, local counts, and any proof-domain key needed by the next stage.
 - Use `par_iter`, `par_iter_mut`, `into_par_iter`, or `par_chunks` across coarse shards. Nested Rayon is acceptable only when the outer shard count is too small and the inner work is large enough to amortize scheduling.
 - Pre-reserve per-shard and destination capacity from counts gathered in the previous phase. Publication/import may allocate; successful foreground prepared execution must not.
-- Linked-session startup now builds and imports one static prepared image, then installs one `Arc`-backed immutable static prepared image into matching linked machines. Runtime feedback and staging state remain machine-local. The remaining ownership guard is explicit ROM/static-generation identity metadata before sharing.
+- Linked-session startup now builds and imports one static prepared image, then installs one `Arc`-backed immutable static prepared image into matching linked machines. Runtime feedback and staging state remain machine-local. Sharing is guarded by visible-ROM byte identity and static executable-region generation metadata.
 
 The Squalr-style pattern to emulate is: keep region/filter batches nested, parallelize the outer batch list, let each worker own a meaningful chunk, and flatten only for final consumption.
 
@@ -119,22 +120,7 @@ The README should stay a map, not the architecture itself. Durable prepared-exec
 
 ## Priority Order
 
-1. Add shared prepared-image identity guards.
-
-Startup is intended to be stupidly parallelizable, but recent boot profiles showed a deeper issue: linked machines were all materializing the same immutable prepared payload universe. The current implementation imports the static prepared image once and shares it through `Arc`, with runtime feedback pages kept lazy and machine-local.
-
-That evolved into a shared `Arc` image: linked machines now read one immutable static prepared table instead of receiving cloned image storage. The remaining correctness work is to make the sharing boundary explicit so future late participants and non-identical static regions cannot accidentally attach to the wrong image.
-
-Tasks:
-- Add ROM/static-generation identity checks before sharing a prepared image, so late or mismatched participants attach only when their immutable bytes and generation match.
-- Run one fresh boot profile after the ownership split to confirm prepared import cost has moved away from per-machine staging/import and to identify any remaining payload construction hotspot.
-
-Acceptance:
-- prepared image sharing is guarded by immutable ROM/static byte identity and generation metadata.
-- late or mismatched participants fall back to their own image instead of attaching to an incompatible shared image.
-- a fresh boot profile confirms prepared import CPU no longer scales by linked machine count and identifies the next largest startup/payload hotspot.
-
-2. Make prepared dispatch cheap.
+1. Make prepared dispatch cheap.
 
 Prepared execution should be selected by lookup, guarded once, and retired under one lease. Span execution should trust published adjacent fallthrough handles while still respecting descriptor limits, scheduler deadlines, invalidation, and fallback conditions.
 
@@ -143,8 +129,9 @@ Acceptance:
 - average prepared instructions per foreground decision rises.
 - active-tail/direct-safe CPU share falls.
 - runtime quiet queries and exact-boundary services fall.
+- a fresh boot profile confirms prepared import CPU no longer scales by linked machine count and identifies the next largest startup or dispatch hotspot.
 
-3. Make prepared storage boring.
+2. Make prepared storage boring.
 
 Prepared image storage should be coarse, pre-reserved, and immutable after publication. Static ROM prepared images should be shareable across same-ROM machines; machine-owned state should hold mutable runtime feedback, invalidation/refinement state, and writable-region prepared artifacts. Imports may grow storage at publication/import boundaries; steady-state execution must not.
 
@@ -155,7 +142,7 @@ Acceptance:
 - mutable runtime feedback is not stored inside the shared image.
 - arena/vector growth disappears from steady-state execution profiles.
 
-4. Grow serial prepared spans.
+3. Grow serial prepared spans.
 
 Use compact span descriptors over contiguous prepared handles. Contiguity is a cache/layout win; contracts and footprints decide safety. Start serial, keep deterministic commit machine-owned, and use one lease for profitable prefixes.
 
@@ -164,7 +151,7 @@ Acceptance:
 - old-path instruction count falls.
 - runtime-window service cost falls because prepared run size rises.
 
-5. Lower hot contracts into bulk backends.
+4. Lower hot contracts into bulk backends.
 
 Once entry/span overhead is cheap enough, use already-published contracts to run boring kernels:
 - fill/memset.
@@ -179,7 +166,7 @@ Acceptance:
 - payload bytes rise together with wall-time improvement or old-path reduction.
 - backend execution does not perform proof or analysis by looking backward into instruction facts.
 
-6. Add parallel spans only after serial spans are profitable.
+5. Add parallel spans only after serial spans are profitable.
 
 Parallel execution requires footprint/barrier proofs, deterministic machine-owned commit, and chunk sizes large enough to beat scheduling overhead.
 

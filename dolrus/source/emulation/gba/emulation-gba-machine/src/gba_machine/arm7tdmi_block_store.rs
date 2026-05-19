@@ -48,7 +48,8 @@ use super::arm7tdmi_effect_block::{
     GbaMachineArm7tdmiPreparedMemoryEffectPayload, GbaMachineArm7tdmiPreparedMemoryEntryKind, GbaMachineArm7tdmiPreparedPayloadImportBatchGroup,
     GbaMachineArm7tdmiPreparedPayloadImportBuilder, GbaMachineArm7tdmiPreparedPayloadImportShardLayout, GbaMachineArm7tdmiPreparedPayloadImportSummary,
     GbaMachineArm7tdmiPreparedPayloadImports, GbaMachineArm7tdmiPreparedRegisterEffectOp, GbaMachineArm7tdmiPreparedRegisterEffectPayload,
-    GbaMachineArm7tdmiPreparedRegisterEntryImport, GbaMachineArm7tdmiPreparedRegisterPayloadImport, prepared_register_entry_page_slot,
+    GbaMachineArm7tdmiPreparedRegisterEntryImport, GbaMachineArm7tdmiPreparedRegisterPayloadImport, GbaMachineArm7tdmiStaticPreparedImageIdentity,
+    prepared_register_entry_page_slot,
 };
 use super::arm7tdmi_prepared_static_entry_contract::{GbaMachineArm7tdmiPreparedStaticBlockEntrySource, GbaMachineArm7tdmiPreparedStaticEntryContract};
 #[cfg(test)]
@@ -3703,19 +3704,28 @@ impl GbaMachine {
         }
     }
 
+    pub fn static_arm7tdmi_prepared_image_identity(&self) -> Option<GbaMachineArm7tdmiStaticPreparedImageIdentity> {
+        self.memory_map
+            .cartridge_visible_rom_bytes()
+            .ok()
+            .flatten()
+            .map(GbaMachineArm7tdmiStaticPreparedImageIdentity::from_visible_rom_bytes)
+    }
+
     pub fn static_arm7tdmi_imported_prepared_image(&self) -> Arc<GbaMachineArm7tdmiImportedStaticPreparedImage> {
         self.arm7tdmi_block_store
             .executable_effect_blocks
-            .imported_static_prepared_image()
+            .imported_static_prepared_image(self.static_arm7tdmi_prepared_image_identity())
     }
 
     pub fn install_static_arm7tdmi_imported_prepared_image(
         &mut self,
         image: Arc<GbaMachineArm7tdmiImportedStaticPreparedImage>,
-    ) {
+    ) -> bool {
+        let current_identity = self.static_arm7tdmi_prepared_image_identity();
         self.arm7tdmi_block_store
             .executable_effect_blocks
-            .install_imported_static_prepared_image(image);
+            .install_imported_static_prepared_image(image, current_identity)
     }
 
     fn import_static_arm7tdmi_prepared_payload_batch_group_after_capacity_reserve(

@@ -1,0 +1,21 @@
+Continued the prepared-execution plan after adding shared immutable static prepared images.
+
+Implemented shared prepared-image identity guards:
+- Added `GbaMachineArm7tdmiStaticPreparedImageIdentity`, built from visible ROM bytes and the static executable-region generation.
+- Shared `GbaMachineArm7tdmiImportedStaticPreparedImage` instances now carry that identity.
+- Machine-level prepared-image export attaches the current cartridge visible-ROM identity.
+- Machine-level prepared-image install now returns `false` if the current machine identity does not match the shared image identity.
+- Linked-session prepared payload publication now installs the shared image for matching machines and falls back to normal per-machine static prepared payload import for mismatched or missing identity.
+- Added coverage that mismatched identities reject shared install while matching identities still attach and read the prepared payload.
+
+Updated `docs/architecture/plans/prepared-execution.md`:
+- Moved identity-guard work into recently completed work.
+- Promoted prepared dispatch/span work to the top actionable priority.
+- Kept the fresh boot profile as a measurement gate for confirming the import CPU shift and finding the next hotspot.
+
+Verification:
+- `cargo test -p emulation-gba-machine imported_static_prepared_image`
+- `cargo test --workspace`
+
+Next:
+- Work on prepared dispatch/span entry so successful prepared execution amortizes lookup, guard, lease, and runtime-boundary costs across more instructions.
