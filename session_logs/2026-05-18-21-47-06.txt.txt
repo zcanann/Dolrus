@@ -1,0 +1,11 @@
+Reviewed README.md, docs/architecture/dependency-rules.md, the two latest session logs, and docs/architecture/plans/prepared-execution.md, then continued the prepared-execution startup plan.
+
+Chose the next clone/drop-heavy startup-container task adjacent to the prior prepared-entry sharing work. Bulk-memory plan import batches now store their outer shard list as shared immutable `Arc<[Vec<GbaMachineArm7tdmiBulkMemoryPlanImport>]>` data instead of a plain nested `Vec`. This preserves the existing shard-shaped publication view while making cloned owned publication/refinement handoff objects share the bulk-plan batch allocation instead of deep-cloning every nested plan-import vector.
+
+Added a focused regression test proving cloned bulk-memory plan import batches share the same batch-list allocation, and updated docs/architecture/plans/prepared-execution.md to record the work as completed.
+
+Larger capability advanced: prepared-execution startup parallel data shape and clone/drop reduction. This keeps startup publication handoff closer to immutable shard sharing and avoids another serial clone family before pursuing larger image-finalization/storage layout changes.
+
+Validation:
+- cargo test -p runtime-gba-session bulk_memory_plan_import_batches
+- cargo test --workspace

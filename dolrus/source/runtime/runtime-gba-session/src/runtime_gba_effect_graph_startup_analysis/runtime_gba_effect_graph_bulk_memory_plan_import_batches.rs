@@ -5,19 +5,24 @@ use emulation_common_effect_graph_representations::{
 };
 use emulation_gba_machine::GbaMachineArm7tdmiBulkMemoryPlanImport;
 use rayon::prelude::*;
+use std::sync::Arc;
 
 const EFFECT_GRAPH_BULK_PLAN_IMPORT_RANGE_TARGET_BLOCKS: usize = 1024;
 const EFFECT_GRAPH_BULK_PLAN_IMPORT_PARALLEL_MIN_RANGES: usize = 2;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct RuntimeGbaEffectGraphBulkMemoryPlanImportBatches {
-    batches: Vec<Vec<GbaMachineArm7tdmiBulkMemoryPlanImport>>,
+    batches: Arc<[Vec<GbaMachineArm7tdmiBulkMemoryPlanImport>]>,
 }
 
 impl RuntimeGbaEffectGraphBulkMemoryPlanImportBatches {
     fn from_batches(batches: Vec<Vec<GbaMachineArm7tdmiBulkMemoryPlanImport>>) -> Self {
         Self {
-            batches: batches.into_iter().filter(|batch| !batch.is_empty()).collect(),
+            batches: batches
+                .into_iter()
+                .filter(|batch| !batch.is_empty())
+                .collect::<Vec<_>>()
+                .into(),
         }
     }
 
@@ -100,6 +105,7 @@ mod tests {
     use emulation_arm_core::ArmExecutionMode;
     use emulation_common_effect_graph_representations::{EffectGraphBulkMemoryPlan, EffectGraphBulkMemoryPlanKind, EffectGraphPreparedVectorLaneKind};
     use emulation_gba_machine::GbaMachineArm7tdmiBulkMemoryPlanImport;
+    use std::sync::Arc;
 
     #[test]
     fn effect_graph_bulk_memory_plan_imports_include_prepared_dense_plans() {
@@ -129,5 +135,16 @@ mod tests {
 
         assert_eq!(imports.batches().len(), 1);
         assert_eq!(imports.batches()[0], [plan_import]);
+    }
+
+    #[test]
+    fn cloned_bulk_memory_plan_import_batches_share_batch_storage() {
+        let plan_import = GbaMachineArm7tdmiBulkMemoryPlanImport::new(0x0800_1000, ArmExecutionMode::Arm, EffectGraphBulkMemoryPlan::default());
+        let imports = RuntimeGbaEffectGraphBulkMemoryPlanImportBatches::from_batches(vec![vec![plan_import]]);
+
+        let cloned_imports = imports.clone();
+
+        assert!(Arc::ptr_eq(&imports.batches, &cloned_imports.batches));
+        assert_eq!(cloned_imports.batches()[0], [plan_import]);
     }
 }
