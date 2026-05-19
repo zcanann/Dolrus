@@ -1,0 +1,19 @@
+Continued the prepared-execution startup parallelism plan from the latest clean checkpoint.
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-18-22-40-59.txt.txt
+- session_logs/2026-05-18-22-38-54.txt.txt
+
+Changes:
+- Added a regression test proving shared-ROM conservative block metadata can be decoded and committed after a shared static prepared image has been installed without materializing that shared image into local clone-on-write storage.
+- Updated docs/architecture/plans/prepared-execution.md to record the new guard and clarify that install-then-execute coverage includes the shared-ROM conservative metadata path.
+
+Notes:
+- The first draft of the test installed the shared static image before attaching the shared ROM block cache. That failed because setting the shared ROM block cache intentionally resets ROM block lanes and clears static imports. The final test mirrors the real startup order: attach shared ROM cache, install shared static image, then decode/cache ROM metadata.
+- This does not claim every foreground execution path is now proven COW-free, but it locks down the conservative ROM metadata path that showed up in the startup profile.
+
+Verification:
+- cargo test -p emulation-gba-machine shared_rom_metadata_commit_keeps_installed_static_prepared_image_shared
+- cargo test --workspace

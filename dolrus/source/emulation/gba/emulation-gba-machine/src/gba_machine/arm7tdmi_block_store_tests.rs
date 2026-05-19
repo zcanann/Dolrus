@@ -424,6 +424,45 @@ fn shared_common_visible_rom_block_cache_reuses_conservative_block_metadata_acro
 }
 
 #[test]
+fn shared_rom_metadata_commit_keeps_installed_static_prepared_image_shared() {
+    let shared_rom_block_cache = Arc::new(GbaMachineArm7tdmiSharedRomBlockCache::new());
+    let rom_bytes = build_test_cartridge_rom_with_entry_word(0x1C49_1C00);
+    let mut source_machine = GbaMachine::new().unwrap();
+    let mut target_machine = GbaMachine::new().unwrap();
+    source_machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    target_machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    source_machine
+        .arm7tdmi_block_store
+        .record_unprepared_static_arm7tdmi_effect_block_run_for_test(
+            0x0800_0100,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(1).unwrap(),
+        );
+    let imported_image = source_machine
+        .arm7tdmi_block_store
+        .executable_effect_blocks
+        .imported_static_prepared_image(source_machine.static_arm7tdmi_prepared_image_identity());
+
+    target_machine.set_shared_arm7tdmi_rom_block_cache(Arc::clone(&shared_rom_block_cache));
+    assert!(target_machine.install_static_arm7tdmi_imported_prepared_image(imported_image));
+    assert!(target_machine
+        .arm7tdmi_block_store
+        .executable_effect_blocks
+        .has_shared_static_prepared_image());
+
+    let decoded_instruction = target_machine
+        .cached_arm7tdmi_block_decoded_instruction_for_execution(None, ArmExecutionMode::Thumb, 0x0800_0000)
+        .unwrap();
+
+    assert_eq!(decoded_instruction.map(|instruction| instruction.raw_opcode_bits), Some(0x0000_1C00));
+    assert_eq!(shared_rom_block_cache.thumb_rom.cached_entry_count(), 1);
+    assert!(target_machine
+        .arm7tdmi_block_store
+        .executable_effect_blocks
+        .has_shared_static_prepared_image());
+}
+
+#[test]
 fn rom_block_warmup_candidate_can_upgrade_existing_shared_rom_block_past_default_compile_limit() {
     let shared_rom_block_cache = Arc::new(GbaMachineArm7tdmiSharedRomBlockCache::new());
     let mut rom_bytes = build_test_cartridge_rom();

@@ -83,6 +83,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Startup prepared-entry shard batches now freeze their per-batch register and block-memory import lists into boxed slices after filtering, so `Arc<[Batch]>` publication handoff stores immutable, capacity-free shard payloads.
 - Startup bulk-memory plan import batches now freeze each non-empty shard into a boxed slice before storing it in the shared `Arc<[Shard]>` handoff, matching the prepared-entry shard shape.
 - Parallel startup instruction-fact workers now freeze each worker fact vector into a boxed slice before coordinator merge, so the range-output handoff no longer carries spare vector capacity.
+- Shared-ROM conservative block commits now have regression coverage proving they can decode/cache metadata after a shared static prepared image is installed without materializing the image into local clone-on-write storage.
 
 ## Hot-Path Rules
 
@@ -160,7 +161,7 @@ Acceptance:
 - foreground execution has no API path that can materialize, mutate, or clone the installed shared static prepared image.
 - runtime feedback and suppression state remain machine-local.
 - conservative decoded block cache commits cannot write legacy prepared-run metadata into shared static image storage.
-- tests cover install-then-execute paths without forcing COW.
+- tests cover install-then-execute paths without forcing COW, including the shared-ROM conservative metadata path.
 
 3. Reduce clone/drop-heavy startup containers.
 
