@@ -64,6 +64,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Linked-session prepared payload publication now imports the static prepared image into the first machine, then installs that imported image into sibling machines instead of repeating full staging/import for every linked GBA.
 - Linked-session prepared payload publication now shares one `Arc`-owned immutable static prepared image across all linked machines, including the source machine; machine-local runtime feedback and staging state remain outside the shared image.
 - Shared static prepared images now carry visible-ROM byte identity plus executable-region generation metadata; mismatched linked machines reject the shared image and fall back to normal per-machine import.
+- Page-backed static register payloads now reuse the execution block's prepared payload handle instead of maintaining a duplicate register-payload handle page table, removing one page family from startup import staging and shared static images.
 
 ## Hot-Path Rules
 
@@ -137,7 +138,7 @@ Prepared image storage should be coarse, pre-reserved, and immutable after publi
 
 Acceptance:
 - batch imports reserve block, payload, key, handle, and page storage before insertion.
-- payload families are consolidated by access pattern rather than historical accident.
+- payload families are consolidated by access pattern rather than historical accident; remaining startup work should focus on block-memory/direct-memory payload pages and arena insertion cost, not reintroducing per-entry register handle pages.
 - static ROM payloads and execution-block descriptors can be read through shared immutable ownership.
 - mutable runtime feedback is not stored inside the shared image.
 - arena/vector growth disappears from steady-state execution profiles.

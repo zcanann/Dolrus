@@ -1,0 +1,24 @@
+Continued the prepared execution/storage performance plan from the latest boot profile.
+
+The dispatch path already had the main "guard once and trust prepared fallthrough spans" behavior covered, while the provided profile was still dominated by startup static prepared payload staging/import. I focused this pass on removing a duplicate register-payload storage lane from page-backed static prepared imports.
+
+Changes:
+- Removed the page-backed prepared-register payload handle table from the static prepared image.
+- Page-backed register payload imports now allocate/update payloads through the owning execution block handle, which already carries the prepared register payload handle used by execution.
+- Static prepared import page-group staging no longer reserves or materializes register-payload handle pages.
+- Updated tests to assert register imports materialize static run pages without a second register-payload page family.
+- Updated `docs/architecture/plans/prepared-execution.md` with the completed storage step and pointed remaining storage work at block/direct-memory payload pages plus arena insertion cost.
+
+Why this matters:
+- The recent boot profile showed `new_prepared_handle_page`, register payload staging, and arena insertion as visible startup costs.
+- Register-only page-backed imports no longer allocate one extra handle page per touched page just to mirror data already reachable from the execution block.
+- Shared static prepared images now carry less duplicated register-payload metadata.
+
+Verification:
+- `cargo test -p emulation-gba-machine static_prepared_payload`
+- `cargo test -p emulation-gba-machine static_prepared_register_import_page_vector_reserve_materializes_run_pages_without_payload_pages`
+- `cargo test --workspace`
+
+Next useful work:
+- Continue on prepared storage/import pressure: block-memory/direct-memory payload pages still allocate separate page families, and arena insertion remains visible in the profile.
+- Consider whether block/direct-memory payload handles can be similarly reached through execution-block state or consolidated without weakening selection/fallback behavior.
