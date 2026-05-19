@@ -65,7 +65,8 @@ Remove these from future work queues unless a profile proves they regressed:
 - Linked-session prepared payload publication now shares one `Arc`-owned immutable static prepared image across all linked machines, including the source machine; machine-local runtime feedback and staging state remain outside the shared image.
 - Shared static prepared images now carry visible-ROM byte identity plus executable-region generation metadata; mismatched linked machines reject the shared image and fall back to normal per-machine import.
 - Page-backed static register payloads now reuse the execution block's prepared payload handle instead of maintaining a duplicate register-payload handle page table, removing one page family from startup import staging and shared static images.
-- Page-backed static direct-memory payloads now reuse the execution block's prepared direct-memory payload handle instead of maintaining duplicate direct-memory payload handle pages. Block-memory entry pages and memory-payload pages remain for now because staging uses them to compare same-slot memory candidates before final attachment.
+- Page-backed static direct-memory payloads now reuse the execution block's prepared direct-memory payload handle instead of maintaining duplicate direct-memory payload handle pages.
+- Page-backed static block-memory entries and memory payloads now also stage through the execution block's prepared memory entry and payload handle, removing the remaining block-memory entry and memory-payload page families from startup import staging and shared static images.
 
 ## Hot-Path Rules
 
@@ -139,7 +140,7 @@ Prepared image storage should be coarse, pre-reserved, and immutable after publi
 
 Acceptance:
 - batch imports reserve block, payload, key, handle, and page storage before insertion.
-- payload families are consolidated by access pattern rather than historical accident; remaining startup work should focus on the block-memory entry and memory-payload staging pages plus arena insertion cost, not reintroducing per-entry register or direct-memory handle pages.
+- payload families are consolidated by access pattern rather than historical accident; remaining startup storage work should focus on arena insertion cost and payload arena layout, not reintroducing per-entry register, direct-memory, block-memory entry, or memory-payload handle pages.
 - static ROM payloads and execution-block descriptors can be read through shared immutable ownership.
 - mutable runtime feedback is not stored inside the shared image.
 - arena/vector growth disappears from steady-state execution profiles.

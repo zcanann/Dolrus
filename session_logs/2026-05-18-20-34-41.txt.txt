@@ -1,0 +1,12 @@
+Continued the prepared execution startup CPU plan after reviewing README.md, docs/architecture/dependency-rules.md, and the two latest session logs.
+
+The main change removes the remaining page-backed block-memory prepared import storage. Block-memory prepared entries and memory payload handles now stage through the prepared execution block itself, matching the direct-memory cleanup from the prior session and avoiding separate memory-entry/payload page families during startup publication. Static prepared page reservation now only materializes the static run pages for block-memory imports.
+
+Updated docs/architecture/plans/prepared-execution.md to mark the block-memory page-family cleanup complete and to leave the remaining storage work focused on arena insertion cost and payload arena layout rather than reintroducing handle pages.
+
+Validation:
+- cargo test -p emulation-gba-machine static_prepared_payload
+- cargo test --workspace
+
+Next useful work:
+- Continue the architecture-level startup CPU pass at the arena insertion/payload arena layout layer, especially the allocation-heavy static prepared payload import path visible in the boot profiles.
