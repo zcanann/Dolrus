@@ -33,8 +33,8 @@ pub struct RuntimeGbaEffectGraphPreparedEntryImportBatch {
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct RuntimeGbaEffectGraphPreparedEntryImportBatches {
     batches: Arc<[RuntimeGbaEffectGraphPreparedEntryImportBatch]>,
-    static_prepared_register_entry_imports: Vec<GbaMachineArm7tdmiPreparedRegisterEntryImport>,
-    static_prepared_block_memory_entry_imports: Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport>,
+    static_prepared_register_entry_imports: Arc<[GbaMachineArm7tdmiPreparedRegisterEntryImport]>,
+    static_prepared_block_memory_entry_imports: Arc<[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport]>,
 }
 
 impl RuntimeGbaEffectGraphPreparedEntryImportBatch {
@@ -91,20 +91,20 @@ impl RuntimeGbaEffectGraphPreparedEntryImportBatches {
 
         Self {
             batches: batches.into(),
-            static_prepared_register_entry_imports,
-            static_prepared_block_memory_entry_imports,
+            static_prepared_register_entry_imports: static_prepared_register_entry_imports.into(),
+            static_prepared_block_memory_entry_imports: static_prepared_block_memory_entry_imports.into(),
         }
     }
 
     #[cfg(test)]
     pub(in crate::runtime_gba_effect_graph_startup_analysis) fn from_test_batches(mut batches: Vec<RuntimeGbaEffectGraphPreparedEntryImportBatch>) -> Self {
         batches.retain(|batch| !batch.is_empty());
-        let static_prepared_register_entry_imports = batches
+        let static_prepared_register_entry_imports: Vec<GbaMachineArm7tdmiPreparedRegisterEntryImport> = batches
             .iter()
             .flat_map(RuntimeGbaEffectGraphPreparedEntryImportBatch::static_prepared_register_entry_imports)
             .copied()
             .collect();
-        let static_prepared_block_memory_entry_imports = batches
+        let static_prepared_block_memory_entry_imports: Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport> = batches
             .iter()
             .flat_map(RuntimeGbaEffectGraphPreparedEntryImportBatch::static_prepared_block_memory_entry_imports)
             .copied()
@@ -112,8 +112,8 @@ impl RuntimeGbaEffectGraphPreparedEntryImportBatches {
 
         Self {
             batches: batches.into(),
-            static_prepared_register_entry_imports,
-            static_prepared_block_memory_entry_imports,
+            static_prepared_register_entry_imports: static_prepared_register_entry_imports.into(),
+            static_prepared_block_memory_entry_imports: static_prepared_block_memory_entry_imports.into(),
         }
     }
 
@@ -532,5 +532,27 @@ mod tests {
             batches.batches()[1].static_prepared_block_memory_entry_imports(),
             &[selected_block_memory_import]
         );
+    }
+
+    #[test]
+    fn cloned_prepared_entry_import_batches_share_flat_import_vectors() {
+        let register_import = GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_0000, ArmExecutionMode::Thumb, 1);
+        let block_memory_import = GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new(0x0800_1000, ArmExecutionMode::Thumb, 2);
+        let batches = RuntimeGbaEffectGraphPreparedEntryImportBatches::from_test_batches(vec![
+            RuntimeGbaEffectGraphPreparedEntryImportBatch::from_test_import_vectors(vec![register_import], vec![block_memory_import]),
+        ]);
+
+        let cloned_batches = batches.clone();
+
+        assert!(Arc::ptr_eq(
+            &batches.static_prepared_register_entry_imports,
+            &cloned_batches.static_prepared_register_entry_imports
+        ));
+        assert!(Arc::ptr_eq(
+            &batches.static_prepared_block_memory_entry_imports,
+            &cloned_batches.static_prepared_block_memory_entry_imports
+        ));
+        assert_eq!(cloned_batches.static_prepared_register_entry_imports(), &[register_import]);
+        assert_eq!(cloned_batches.static_prepared_block_memory_entry_imports(), &[block_memory_import]);
     }
 }

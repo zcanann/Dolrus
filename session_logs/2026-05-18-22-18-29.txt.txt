@@ -1,0 +1,24 @@
+Session: 2026-05-18 22:18:29
+
+Focus:
+- Continued the prepared-execution startup data-shape plan.
+- Removed another deep-clone path from prepared-entry startup analysis containers.
+
+Changes:
+- Changed `RuntimeGbaEffectGraphPreparedEntryImportBatches` flattened register and block-memory inspection lists from owned `Vec<T>` fields to shared immutable `Arc<[T]>` slices.
+- Kept existing slice-returning APIs intact for diagnostics and tests.
+- Added coverage proving cloned prepared-entry batch collections share the flattened import slices.
+- Updated `docs/architecture/plans/prepared-execution.md` to record the clone/drop cleanup.
+
+Why:
+- Publication already uses shard batches through `Arc<[Batch]>`, but the same container still carried flattened `Vec` lists for inspection.
+- `RuntimeGbaEffectGraphStartupAnalysis` and refined-analysis wrappers are cloneable, so those flat vectors could still be deep-cloned even when the publication path stayed shard-native.
+- This keeps the inspection ABI while making clones cheap and explicit shared ownership.
+
+Validation:
+- `cargo test -p runtime-gba-session prepared_entry_import_batches`
+- `cargo test --workspace`
+
+Next:
+- Continue reducing startup handoff containers that keep both shard-native and flattened ownership.
+- Inspect payload import batch groups for remaining clone/drop-heavy intermediate vectors that can become boxed slices or shared immutable slices after construction.
