@@ -1,0 +1,17 @@
+Profile response: collapse page-group materialization ensures
+
+Context:
+- Page-group staging now uses ensured page slots for register and block-memory payloads.
+- `ensure_static_prepared_payload_import_page_group` still delegated through separate register and block-memory helpers, so mixed pages could re-ensure runtime feedback and static-run pages.
+
+Changes:
+- Collapsed page-group materialization into a single shared runtime/static-run ensure.
+- Materializes only the payload page families required by the page group.
+- Removed the now-unused separate register/block-memory import page helper methods.
+
+Verification:
+- `cargo test -p emulation-gba-machine static_prepared_payload`
+- `cargo test --workspace`
+
+Next:
+- Keep working upstream in prepared import batch construction/publication, especially shard output allocation and per-machine publication shape.

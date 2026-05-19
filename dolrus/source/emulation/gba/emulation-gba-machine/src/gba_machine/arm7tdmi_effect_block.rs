@@ -2941,11 +2941,40 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         &mut self,
         page_group: GbaMachineArm7tdmiPreparedPayloadImportPageGroup,
     ) {
-        if page_group.has_register_payloads() {
-            self.ensure_static_prepared_register_import_page(page_group.execution_mode, page_group.page_index);
+        let has_register_payloads = page_group.has_register_payloads();
+        let has_block_memory_payloads = page_group.has_block_memory_payloads();
+        if has_register_payloads || has_block_memory_payloads {
+            self.prepared_static_runtime_feedback
+                .ensure_entry_page(page_group.execution_mode, page_group.page_index);
+            ensure_prepared_page(
+                self.static_run_pages_mut(page_group.execution_mode),
+                page_group.page_index,
+                new_prepared_handle_page,
+            );
         }
-        if page_group.has_block_memory_payloads() {
-            self.ensure_static_prepared_block_memory_import_page(page_group.execution_mode, page_group.page_index);
+        if has_register_payloads {
+            ensure_prepared_page(
+                self.prepared_register_payload_pages_mut(page_group.execution_mode),
+                page_group.page_index,
+                new_prepared_handle_page,
+            );
+        }
+        if has_block_memory_payloads {
+            ensure_prepared_page(
+                self.prepared_block_memory_entry_pages_mut(page_group.execution_mode),
+                page_group.page_index,
+                new_prepared_memory_entry_page,
+            );
+            ensure_prepared_page(
+                self.prepared_direct_memory_payload_pages_mut(page_group.execution_mode),
+                page_group.page_index,
+                new_prepared_handle_page,
+            );
+            ensure_prepared_page(
+                self.prepared_memory_payload_pages_mut(page_group.execution_mode),
+                page_group.page_index,
+                new_prepared_handle_page,
+            );
         }
     }
 
@@ -3665,38 +3694,6 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             &mut static_prepared.arm_prepared_memory_payload_pages,
             &mut static_prepared.thumb_prepared_memory_payload_pages,
         );
-    }
-
-    fn ensure_static_prepared_register_import_page(
-        &mut self,
-        execution_mode: ArmExecutionMode,
-        page_index: usize,
-    ) {
-        self.prepared_static_runtime_feedback
-            .ensure_entry_page(execution_mode, page_index);
-        ensure_prepared_page(self.static_run_pages_mut(execution_mode), page_index, new_prepared_handle_page);
-        ensure_prepared_page(self.prepared_register_payload_pages_mut(execution_mode), page_index, new_prepared_handle_page);
-    }
-
-    fn ensure_static_prepared_block_memory_import_page(
-        &mut self,
-        execution_mode: ArmExecutionMode,
-        page_index: usize,
-    ) {
-        self.prepared_static_runtime_feedback
-            .ensure_entry_page(execution_mode, page_index);
-        ensure_prepared_page(self.static_run_pages_mut(execution_mode), page_index, new_prepared_handle_page);
-        ensure_prepared_page(
-            self.prepared_block_memory_entry_pages_mut(execution_mode),
-            page_index,
-            new_prepared_memory_entry_page,
-        );
-        ensure_prepared_page(
-            self.prepared_direct_memory_payload_pages_mut(execution_mode),
-            page_index,
-            new_prepared_handle_page,
-        );
-        ensure_prepared_page(self.prepared_memory_payload_pages_mut(execution_mode), page_index, new_prepared_handle_page);
     }
 
     #[cfg(test)]
