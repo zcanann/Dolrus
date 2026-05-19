@@ -1,0 +1,10 @@
+Reviewed README.md, docs/architecture/dependency-rules.md, the two latest session logs, and docs/architecture/plans/prepared-execution.md, then continued the prepared-execution startup plan.
+
+Implemented the first structural next action item: linked-session startup now builds the shared static prepared image directly from prepared payload batch groups. The new path imports payload batch groups into a temporary executable-effect-block table, consumes that table into an Arc-owned immutable static prepared image, and installs the shared image into the source and matching sibling machines. This removes the normal "import into source machine, export/clone populated image, reinstall into source" construction path.
+
+Updated docs/architecture/plans/prepared-execution.md to move direct shared-image construction into Recently Completed and renumber the remaining next action items. The next useful structural work is to keep final image construction shard-native through finalization, then cache ROM/static-image identity at load-plan boundaries to avoid repeated visible-ROM fingerprint work.
+
+Validation:
+- cargo test -p emulation-session-orchestrator prepared_payload
+- cargo test -p emulation-gba-machine static_prepared_payload
+- cargo test --workspace

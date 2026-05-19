@@ -69,6 +69,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Page-backed static block-memory entries and memory payloads now also stage through the execution block's prepared memory entry and payload handle, removing the remaining block-memory entry and memory-payload page families from startup import staging and shared static images.
 - Machine static prepared payload import now walks prepared import slices directly in page/key order, bypassing the old production scratch vector staging pass and leaving page-backed payload handles attached as they are materialized.
 - Shared-ROM conservative block commits no longer record legacy static prepared run metadata after a shared static prepared image is installed, avoiding foreground clone-on-write materialization of the shared image during normal execution.
+- Linked-session startup now builds the shared static prepared image directly from prepared payload batch groups and consumes the temporary image table into the shared `Arc`, instead of importing into a source machine and exporting/cloning the populated table as the normal path.
 
 ## Hot-Path Rules
 
@@ -128,17 +129,7 @@ The README should stay a map, not the architecture itself. Durable prepared-exec
 
 Prefer these structural tasks before collecting more profile snapshots. A new profile is useful as a checkpoint after one of these lands, not as a loop driver.
 
-1. Build shared static prepared images directly.
-
-Replace the current "import into a source machine, export/clone an image, install into sibling machines" shape with a builder that produces an `Arc<GbaMachineArm7tdmiImportedStaticPreparedImage>` directly from prepared-analysis and payload shards. The first machine should not be a special construction host for immutable ROM prepared state.
-
-Acceptance:
-- linked-session startup builds one immutable static prepared image from data shards before foreground execution starts.
-- all matching machines install that image, including the source machine.
-- exporting an image from a populated `GbaMachine` is no longer on the normal startup path.
-- shared image construction does not clone arena slot vectors out of a machine-owned table.
-
-2. Keep prepared-image construction shard-native through finalization.
+1. Keep prepared-image construction shard-native through finalization.
 
 Prepared-entry shards, page/mode payload shards, payload import groups, and compact summaries should remain the scheduling and ownership units until the final image builder needs a table layout. Avoid flattening into one global vector only to rebuild page or key order.
 
@@ -148,7 +139,7 @@ Acceptance:
 - shard handoff moves ownership where possible instead of cloning nested vectors.
 - global sort/dedup phases are limited to boundaries that truly require global order.
 
-3. Make immutable static image and runtime overlays separate by construction.
+2. Make immutable static image and runtime overlays separate by construction.
 
 Static ROM prepared images should be immutable after publication. Runtime-discovered decoded blocks, feedback pages, suppression/refinement state, writable-region artifacts, and any conservative fallback metadata belong in machine-local overlays.
 
@@ -158,7 +149,7 @@ Acceptance:
 - conservative decoded block cache commits cannot write legacy prepared-run metadata into shared static image storage.
 - tests cover install-then-execute paths without forcing COW.
 
-4. Cache ROM/static image identity at load-plan boundaries.
+3. Cache ROM/static image identity at load-plan boundaries.
 
 Visible-ROM fingerprints and static executable-region generation identity should be computed once when the ROM/load plan is built, then carried into analysis, image construction, and install checks as metadata.
 
@@ -167,7 +158,7 @@ Acceptance:
 - linked machines compare carried identity metadata instead of recomputing fingerprints.
 - identity metadata is available to diagnostics and cache keys.
 
-5. Reduce clone/drop-heavy startup containers.
+4. Reduce clone/drop-heavy startup containers.
 
 Prepared-publication handoff should prefer move-only builders, boxed slices, or `Arc<[Shard]>` for immutable shared shard lists. Avoid cloning large `Vec` families, arena-slot vectors, page vectors, or nested import-batch containers unless the clone is the actual published sharing boundary.
 
@@ -176,7 +167,7 @@ Acceptance:
 - image construction consumes builder-owned vectors and finalizes them into immutable storage.
 - temporary import containers have clear ownership and drop at one boundary.
 
-6. Pack static prepared storage by access pattern.
+5. Pack static prepared storage by access pattern.
 
 Do this only where capacity and locality justify it. The likely target is static prepared image payload and execution-block storage, where immutable bulk-published data can be packed more tightly than generic mutable `ArenaSlot<T>` storage.
 

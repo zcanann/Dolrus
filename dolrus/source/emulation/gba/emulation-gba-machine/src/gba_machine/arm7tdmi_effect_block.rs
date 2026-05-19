@@ -2797,6 +2797,21 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         })
     }
 
+    pub(super) fn into_imported_static_prepared_image(
+        self,
+        identity: Option<GbaMachineArm7tdmiStaticPreparedImageIdentity>,
+    ) -> Arc<GbaMachineArm7tdmiImportedStaticPreparedImage> {
+        Arc::new(GbaMachineArm7tdmiImportedStaticPreparedImage {
+            identity,
+            keys: self.keys,
+            execution_block_handles: self.execution_block_handles,
+            execution_block_arena: self.execution_block_arena,
+            arm_static_run_pages: self.arm_static_run_pages,
+            thumb_static_run_pages: self.thumb_static_run_pages,
+            static_prepared: self.static_prepared,
+        })
+    }
+
     pub(super) fn install_imported_static_prepared_image(
         &mut self,
         image: Arc<GbaMachineArm7tdmiImportedStaticPreparedImage>,

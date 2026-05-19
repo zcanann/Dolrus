@@ -258,14 +258,13 @@ impl GbaLinkedSession {
             return Ok(stats);
         }
         let payload_import_started_at = Instant::now();
-        let Some((source_machine, target_machines)) = self.machines.split_first_mut() else {
-            return Ok(stats);
-        };
-        source_machine.import_static_arm7tdmi_prepared_payload_batch_groups_with_summary(
+        let prepared_image = source_machine.build_static_arm7tdmi_imported_prepared_image_from_payload_batch_groups(
             payload_import_batch_groups.payload_import_batch_groups.iter(),
             payload_import_batch_groups.summary,
         );
-        let prepared_image = source_machine.static_arm7tdmi_imported_prepared_image();
+        let Some((source_machine, target_machines)) = self.machines.split_first_mut() else {
+            return Ok(stats);
+        };
         let source_image_installed = source_machine.install_static_arm7tdmi_imported_prepared_image(Arc::clone(&prepared_image));
         debug_assert!(source_image_installed);
         if !target_machines.is_empty() {
