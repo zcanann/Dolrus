@@ -74,6 +74,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Runtime cached ROM load plans now carry static prepared image identity metadata, and linked-session repeated ROM loads pass that identity through the program loader into each machine instead of making each layer rediscover the same visible-ROM fingerprint.
 - Startup analysis now stores prepared-entry shard batches as shared immutable `Arc<[Batch]>` data, so refined/publication handoff can keep shard boundaries without deep-cloning nested prepared-entry vectors.
 - Startup bulk-memory plan import batches now store their shard list as shared immutable `Arc<[Batch]>` data, so cloned publication/refinement handoff objects do not deep-clone nested plan-import vectors.
+- The production GBA machine API no longer exposes a clone-export path for synthesizing imported static prepared images from mutable table storage; shared static images are built through the consuming temporary-table path and installed by `Arc`.
 
 ## Hot-Path Rules
 

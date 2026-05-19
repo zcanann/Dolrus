@@ -2688,7 +2688,7 @@ impl GbaMachineArm7tdmiStaticPreparedEffectBlockTable {
     }
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Debug, Default)]
 pub struct GbaMachineArm7tdmiImportedStaticPreparedImage {
     identity: Option<GbaMachineArm7tdmiStaticPreparedImageIdentity>,
     keys: Vec<GbaMachineArm7tdmiExecutableEffectBlockKey>,
@@ -2776,6 +2776,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         &mut self.static_prepared
     }
 
+    #[cfg(test)]
     pub(super) fn imported_static_prepared_image(
         &self,
         identity: Option<GbaMachineArm7tdmiStaticPreparedImageIdentity>,

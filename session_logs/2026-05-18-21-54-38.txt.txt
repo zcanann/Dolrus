@@ -1,0 +1,14 @@
+Reviewed README.md, docs/architecture/dependency-rules.md, the two latest session logs, and docs/architecture/plans/prepared-execution.md, then continued the prepared-execution plan.
+
+Chose the next static-image structural task after the shared startup-container work. The production GBA machine API no longer exposes `static_arm7tdmi_imported_prepared_image`, which synthesized an imported static prepared image from the current mutable table and could deep-clone the static image families when no shared image was already installed. Normal linked startup now uses the consuming temporary-table builder path, so keeping this clone-export API available in production was an unnecessary escape hatch.
+
+Also removed `Clone` from `GbaMachineArm7tdmiImportedStaticPreparedImage` and made the old table-to-imported-image clone helper test-only. Shared static images remain installable by `Arc`, while production image construction stays on the move/consume path.
+
+Updated docs/architecture/plans/prepared-execution.md to record the removed clone-export path as completed static image separation work.
+
+Larger capability advanced: immutable static image separation and clone/drop reduction. This narrows production APIs so shared ROM prepared images are built and shared deliberately instead of being re-exported from mutable table storage.
+
+Validation:
+- cargo test -p emulation-gba-machine imported_static_prepared_image
+- cargo test -p emulation-gba-machine static_prepared_image
+- cargo test --workspace
