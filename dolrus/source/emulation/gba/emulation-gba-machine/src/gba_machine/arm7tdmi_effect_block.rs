@@ -204,7 +204,7 @@ pub struct GbaMachineArm7tdmiPreparedPayloadImportSummary {
 
 #[derive(Debug, Default)]
 pub struct GbaMachineArm7tdmiPreparedPayloadImportBatchGroup {
-    payload_import_batches: Vec<GbaMachineArm7tdmiPreparedPayloadImports>,
+    payload_import_batches: Box<[GbaMachineArm7tdmiPreparedPayloadImports]>,
     payload_build_shard_count: usize,
     summary: GbaMachineArm7tdmiPreparedPayloadImportSummary,
 }
@@ -590,7 +590,7 @@ impl GbaMachineArm7tdmiPreparedPayloadImportBatchGroup {
             summary.merge(payload_imports.summary());
         }
         Self {
-            payload_import_batches,
+            payload_import_batches: payload_import_batches.into_boxed_slice(),
             payload_build_shard_count,
             summary,
         }

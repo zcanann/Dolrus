@@ -1,0 +1,16 @@
+Session focus:
+- Continued the prepared-execution startup data-shape pass without re-profiling.
+- Targeted clone/drop-heavy handoff containers that are built once and then consumed immutably.
+
+Changes:
+- Changed `GbaMachineArm7tdmiPreparedPayloadImportBatchGroup` to store its owned payload batch list as `Box<[GbaMachineArm7tdmiPreparedPayloadImports]>` after construction.
+- Kept the public constructor and slice accessor shape intact, so callers can still build with a `Vec` while publication/import no longer carries spare vector capacity through immutable handoff storage.
+- Updated `docs/architecture/plans/prepared-execution.md` to record the completed boxed-slice batch-group handoff.
+
+Verification:
+- `cargo test -p emulation-gba-machine prepared_payload`
+- `cargo test --workspace`
+
+Next:
+- Continue reducing startup handoff containers that still carry mutable vector ownership past construction.
+- Inspect linked-session static prepared payload batch-group wrappers and prepared-entry batch inner vectors for another move-to-boxed-slice or shared-slice conversion.
