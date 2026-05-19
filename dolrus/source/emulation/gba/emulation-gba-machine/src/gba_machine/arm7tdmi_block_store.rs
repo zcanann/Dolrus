@@ -2056,28 +2056,30 @@ impl GbaMachineArm7tdmiBlockStore {
         );
         self.ops
             .extend_from_prepared_slice(&metadata.ops, &metadata.prepared_metadata, &metadata.preproof_metadata);
-        self.executable_effect_blocks
-            .reserve_static_run_capacity(metadata.ops.len());
-        for ((block_op, prepared_op), block_op_offset) in metadata
-            .ops
-            .iter()
-            .zip(metadata.prepared_metadata.ops.iter())
-            .zip(0..metadata.ops.len())
-        {
-            self.record_executable_effect_block_run(
-                block_op.instruction_address,
-                metadata.execution_mode,
-                GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(
-                    metadata.preproof_metadata.memory_tail_direct_safe_run_op_counts[block_op_offset],
-                ),
-            );
-            self.record_executable_effect_block_run(
-                block_op.instruction_address,
-                metadata.execution_mode,
-                GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(
-                    metadata.preproof_metadata.runtime_safe_run_op_counts[block_op_offset].min(prepared_op.register_only_run_op_count),
-                ),
-            );
+        if !self.executable_effect_blocks.has_shared_static_prepared_image() {
+            self.executable_effect_blocks
+                .reserve_static_run_capacity(metadata.ops.len());
+            for ((block_op, prepared_op), block_op_offset) in metadata
+                .ops
+                .iter()
+                .zip(metadata.prepared_metadata.ops.iter())
+                .zip(0..metadata.ops.len())
+            {
+                self.record_executable_effect_block_run(
+                    block_op.instruction_address,
+                    metadata.execution_mode,
+                    GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(
+                        metadata.preproof_metadata.memory_tail_direct_safe_run_op_counts[block_op_offset],
+                    ),
+                );
+                self.record_executable_effect_block_run(
+                    block_op.instruction_address,
+                    metadata.execution_mode,
+                    GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(
+                        metadata.preproof_metadata.runtime_safe_run_op_counts[block_op_offset].min(prepared_op.register_only_run_op_count),
+                    ),
+                );
+            }
         }
         self.cached_block_count = self.cached_block_count.saturating_add(1);
 

@@ -1,0 +1,12 @@
+Investigated the latest startup/boot profile after reviewing README.md, docs/architecture/dependency-rules.md, the two latest session logs, and docs/architecture/plans/prepared-execution.md.
+
+The profile shows startup is not structurally sound yet: `materialize_shared_static_prepared_image_for_mutation` is still showing up under normal foreground execution through shared ROM conservative block metadata commits. That means a linked machine can install the shared immutable static prepared image and then clone it back into local mutable storage when normal execution discovers/commits a conservative decoded ROM block. This violates the prepared-execution rule that foreground execution must not clone or mutate prepared images.
+
+Changed shared ROM block metadata commits so they still populate decoded block op/header storage and cache aliases, but skip recording legacy static prepared run metadata once a shared static prepared image is installed. Machines without a shared prepared image keep the old local metadata recording path. Added a narrow `has_shared_static_prepared_image` query on the prepared effect block table and updated the prepared-execution plan to make the rule durable: runtime-discovered conservative block metadata may populate decoded block caches, but it must not mutate or clone the installed shared static prepared image.
+
+Validation:
+- cargo test -p emulation-gba-machine static_prepared_payload
+- cargo test --workspace
+
+Next useful work:
+- Re-profile boot once to confirm `materialize_shared_static_prepared_image_for_mutation` no longer appears under foreground execution. If it is gone, continue with the next structural startup items now visible in the profile: shared-image identity/fingerprint caching, payload-build/import shard cost, and prepared dispatch/span profitability.

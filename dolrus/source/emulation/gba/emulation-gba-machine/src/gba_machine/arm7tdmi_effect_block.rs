@@ -2812,6 +2812,10 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         true
     }
 
+    pub(super) const fn has_shared_static_prepared_image(&self) -> bool {
+        self.shared_static_prepared_image.is_some()
+    }
+
     pub(super) fn reserve_static_run_capacity(
         &mut self,
         additional_run_count: usize,

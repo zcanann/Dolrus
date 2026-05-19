@@ -68,6 +68,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Page-backed static direct-memory payloads now reuse the execution block's prepared direct-memory payload handle instead of maintaining duplicate direct-memory payload handle pages.
 - Page-backed static block-memory entries and memory payloads now also stage through the execution block's prepared memory entry and payload handle, removing the remaining block-memory entry and memory-payload page families from startup import staging and shared static images.
 - Machine static prepared payload import now walks prepared import slices directly in page/key order, bypassing the old production scratch vector staging pass and leaving page-backed payload handles attached as they are materialized.
+- Shared-ROM conservative block commits no longer record legacy static prepared run metadata after a shared static prepared image is installed, avoiding foreground clone-on-write materialization of the shared image during normal execution.
 
 ## Hot-Path Rules
 
@@ -75,6 +76,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - No analysis, lowering, sorting, dedup, formatting, heap allocation, or arena growth in successful prepared execution.
 - No clone-on-write mutation of prepared images during execution.
 - No `Arc::make_mut` or shared prepared-table mutation in `GbaMachine` execution.
+- Runtime-discovered conservative block metadata may populate decoded block caches, but it must not mutate or clone the installed shared static prepared image.
 - No foreground probe lane without a deletion path for the older lane it replaces.
 - Direct-safe and interpreter execution are fallbacks, not permanent peer fast paths.
 - ZII remains the handle model: zero/dummy handles resolve to no-op defaults, are safe to operate on, and are not successes.
