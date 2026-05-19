@@ -83,10 +83,7 @@ impl<'a> RuntimeGbaEffectGraphPreparedPublicationImportView<'a> {
     }
 
     pub(crate) fn bulk_memory_plan_import_batches(self) -> impl Iterator<Item = &'a [GbaMachineArm7tdmiBulkMemoryPlanImport]> {
-        self.bulk_memory_plan_imports
-            .batches()
-            .iter()
-            .map(Box::as_ref)
+        self.bulk_memory_plan_imports.batches().iter().map(Box::as_ref)
     }
 
     pub(crate) fn prepared_payload_entry_import_batches(

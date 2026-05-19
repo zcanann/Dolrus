@@ -1,0 +1,20 @@
+Continued the prepared-execution startup parallelism and storage-layout plan after the shared-ROM conservative metadata guard checkpoint.
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-18-22-46-53.txt.txt
+- session_logs/2026-05-18-22-40-59.txt.txt
+
+Changes:
+- Published shared static prepared images now store finalized top-level run keys, execution-block handles, and ARM/Thumb run-page lists as boxed slices instead of mutable vectors.
+- Materialization from a shared image back into a mutable table now explicitly extends local vectors from immutable slices.
+- Updated docs/architecture/plans/prepared-execution.md to record the top-level shared-image boxed-slice storage cleanup.
+- Ran cargo fmt, which also normalized formatting for the immediately preceding guard test and one prior boxed-slice iterator expression.
+
+Why:
+- The shared static prepared image is immutable after publication, so carrying spare `Vec` capacity inside the `Arc` image is unnecessary. Freezing these lists makes the published image more clearly immutable and capacity-free while keeping staging/import mutation on the local table side.
+
+Verification:
+- cargo test -p emulation-gba-machine imported_static_prepared_image
+- cargo test --workspace

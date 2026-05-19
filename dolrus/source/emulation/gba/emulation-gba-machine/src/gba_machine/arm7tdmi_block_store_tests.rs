@@ -445,10 +445,12 @@ fn shared_rom_metadata_commit_keeps_installed_static_prepared_image_shared() {
 
     target_machine.set_shared_arm7tdmi_rom_block_cache(Arc::clone(&shared_rom_block_cache));
     assert!(target_machine.install_static_arm7tdmi_imported_prepared_image(imported_image));
-    assert!(target_machine
-        .arm7tdmi_block_store
-        .executable_effect_blocks
-        .has_shared_static_prepared_image());
+    assert!(
+        target_machine
+            .arm7tdmi_block_store
+            .executable_effect_blocks
+            .has_shared_static_prepared_image()
+    );
 
     let decoded_instruction = target_machine
         .cached_arm7tdmi_block_decoded_instruction_for_execution(None, ArmExecutionMode::Thumb, 0x0800_0000)
@@ -456,10 +458,12 @@ fn shared_rom_metadata_commit_keeps_installed_static_prepared_image_shared() {
 
     assert_eq!(decoded_instruction.map(|instruction| instruction.raw_opcode_bits), Some(0x0000_1C00));
     assert_eq!(shared_rom_block_cache.thumb_rom.cached_entry_count(), 1);
-    assert!(target_machine
-        .arm7tdmi_block_store
-        .executable_effect_blocks
-        .has_shared_static_prepared_image());
+    assert!(
+        target_machine
+            .arm7tdmi_block_store
+            .executable_effect_blocks
+            .has_shared_static_prepared_image()
+    );
 }
 
 #[test]

@@ -2691,11 +2691,11 @@ impl GbaMachineArm7tdmiStaticPreparedEffectBlockTable {
 #[derive(Debug, Default)]
 pub struct GbaMachineArm7tdmiImportedStaticPreparedImage {
     identity: Option<GbaMachineArm7tdmiStaticPreparedImageIdentity>,
-    keys: Vec<GbaMachineArm7tdmiExecutableEffectBlockKey>,
-    execution_block_handles: Vec<ArenaHandle>,
+    keys: Box<[GbaMachineArm7tdmiExecutableEffectBlockKey]>,
+    execution_block_handles: Box<[ArenaHandle]>,
     execution_block_arena: Arena<GbaMachineArm7tdmiExecutionBlock>,
-    arm_static_run_pages: Vec<Option<GbaMachineArm7tdmiExecutionBlockHandlePage>>,
-    thumb_static_run_pages: Vec<Option<GbaMachineArm7tdmiExecutionBlockHandlePage>>,
+    arm_static_run_pages: Box<[Option<GbaMachineArm7tdmiExecutionBlockHandlePage>]>,
+    thumb_static_run_pages: Box<[Option<GbaMachineArm7tdmiExecutionBlockHandlePage>]>,
     static_prepared: GbaMachineArm7tdmiStaticPreparedEffectBlockTable,
 }
 
@@ -2731,14 +2731,18 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         let Some(image) = self.shared_static_prepared_image.take() else {
             return;
         };
-        self.keys.clone_from(&image.keys);
+        self.keys.clear();
+        self.keys.extend_from_slice(&image.keys);
+        self.execution_block_handles.clear();
         self.execution_block_handles
-            .clone_from(&image.execution_block_handles);
+            .extend_from_slice(&image.execution_block_handles);
         self.execution_block_arena = image.execution_block_arena.clone();
+        self.arm_static_run_pages.clear();
         self.arm_static_run_pages
-            .clone_from(&image.arm_static_run_pages);
+            .extend_from_slice(&image.arm_static_run_pages);
+        self.thumb_static_run_pages.clear();
         self.thumb_static_run_pages
-            .clone_from(&image.thumb_static_run_pages);
+            .extend_from_slice(&image.thumb_static_run_pages);
         self.static_prepared = image.static_prepared.clone();
     }
 
@@ -2754,15 +2758,19 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
     }
 
     fn static_run_keys(&self) -> &[GbaMachineArm7tdmiExecutableEffectBlockKey] {
-        self.shared_static_prepared_image
-            .as_ref()
-            .map_or(&self.keys, |image| &image.keys)
+        if let Some(image) = self.shared_static_prepared_image.as_ref() {
+            &image.keys
+        } else {
+            &self.keys
+        }
     }
 
     fn static_run_handles(&self) -> &[ArenaHandle] {
-        self.shared_static_prepared_image
-            .as_ref()
-            .map_or(&self.execution_block_handles, |image| &image.execution_block_handles)
+        if let Some(image) = self.shared_static_prepared_image.as_ref() {
+            &image.execution_block_handles
+        } else {
+            &self.execution_block_handles
+        }
     }
 
     fn static_prepared(&self) -> &GbaMachineArm7tdmiStaticPreparedEffectBlockTable {
@@ -2789,11 +2797,11 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
 
         Arc::new(GbaMachineArm7tdmiImportedStaticPreparedImage {
             identity,
-            keys: self.keys.clone(),
-            execution_block_handles: self.execution_block_handles.clone(),
+            keys: self.keys.clone().into_boxed_slice(),
+            execution_block_handles: self.execution_block_handles.clone().into_boxed_slice(),
             execution_block_arena: self.execution_block_arena.clone(),
-            arm_static_run_pages: self.arm_static_run_pages.clone(),
-            thumb_static_run_pages: self.thumb_static_run_pages.clone(),
+            arm_static_run_pages: self.arm_static_run_pages.clone().into_boxed_slice(),
+            thumb_static_run_pages: self.thumb_static_run_pages.clone().into_boxed_slice(),
             static_prepared: self.static_prepared.clone(),
         })
     }
@@ -2804,11 +2812,11 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
     ) -> Arc<GbaMachineArm7tdmiImportedStaticPreparedImage> {
         Arc::new(GbaMachineArm7tdmiImportedStaticPreparedImage {
             identity,
-            keys: self.keys,
-            execution_block_handles: self.execution_block_handles,
+            keys: self.keys.into_boxed_slice(),
+            execution_block_handles: self.execution_block_handles.into_boxed_slice(),
             execution_block_arena: self.execution_block_arena,
-            arm_static_run_pages: self.arm_static_run_pages,
-            thumb_static_run_pages: self.thumb_static_run_pages,
+            arm_static_run_pages: self.arm_static_run_pages.into_boxed_slice(),
+            thumb_static_run_pages: self.thumb_static_run_pages.into_boxed_slice(),
             static_prepared: self.static_prepared,
         })
     }
@@ -4704,10 +4712,16 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         &self,
         execution_mode: ArmExecutionMode,
     ) -> &[Option<GbaMachineArm7tdmiExecutionBlockHandlePage>] {
-        let shared_image = self.shared_static_prepared_image.as_ref();
-        match execution_mode {
-            ArmExecutionMode::Arm => shared_image.map_or(&self.arm_static_run_pages, |image| &image.arm_static_run_pages),
-            ArmExecutionMode::Thumb => shared_image.map_or(&self.thumb_static_run_pages, |image| &image.thumb_static_run_pages),
+        if let Some(image) = self.shared_static_prepared_image.as_ref() {
+            match execution_mode {
+                ArmExecutionMode::Arm => &image.arm_static_run_pages,
+                ArmExecutionMode::Thumb => &image.thumb_static_run_pages,
+            }
+        } else {
+            match execution_mode {
+                ArmExecutionMode::Arm => &self.arm_static_run_pages,
+                ArmExecutionMode::Thumb => &self.thumb_static_run_pages,
+            }
         }
     }
 

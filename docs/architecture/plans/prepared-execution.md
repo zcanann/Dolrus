@@ -84,6 +84,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Startup bulk-memory plan import batches now freeze each non-empty shard into a boxed slice before storing it in the shared `Arc<[Shard]>` handoff, matching the prepared-entry shard shape.
 - Parallel startup instruction-fact workers now freeze each worker fact vector into a boxed slice before coordinator merge, so the range-output handoff no longer carries spare vector capacity.
 - Shared-ROM conservative block commits now have regression coverage proving they can decode/cache metadata after a shared static prepared image is installed without materializing the image into local clone-on-write storage.
+- Published shared static prepared images now freeze their top-level run key, execution-block handle, and run-page lists into boxed slices, so immutable `Arc` images do not carry staging vector spare capacity.
 
 ## Hot-Path Rules
 
