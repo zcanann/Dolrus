@@ -1,0 +1,20 @@
+Focus:
+- Stream payload-entry shards directly into linked-session worker groups.
+
+Context:
+- Static prepared payload-entry planning had a cursor-based core, but still exposed only a vector-returning API.
+- Linked-session startup consumed that vector only to move each shard into worker-sized groups.
+
+Changes:
+- Added a visitor-style payload-entry shard API on `GbaMachineArm7tdmiStaticPreparedPayloadSource`.
+- Kept the vector-returning shard API for tests and callers that need materialized shards.
+- Switched linked-session static payload grouping to consume the streaming visitor.
+- Updated the prepared-execution plan completed-work section.
+
+Validation:
+- cargo test -p emulation-gba-machine static_prepared_payload_entry_import_shards
+- cargo test -p runtime-gba-session runtime_gba_effect_graph_startup_analysis::tests::startup_analysis_imports_static_prepared_direct_memory_entries
+- cargo test --workspace
+
+Result:
+- Linked startup publication no longer allocates a per-prepared-entry-batch shard vector before filling worker groups.

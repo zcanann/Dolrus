@@ -330,14 +330,17 @@ fn static_prepared_payload_entry_import_shard_groups_from_entry_batches<'a>(
     let mut payload_build_shard_count = 0usize;
 
     for (register_entry_imports, block_memory_entry_imports) in entry_import_batches.iter().copied() {
-        for payload_entry_import_shard in payload_source.static_prepared_payload_entry_import_shards(register_entry_imports, block_memory_entry_imports) {
+        payload_source.for_each_static_prepared_payload_entry_import_shard(register_entry_imports, block_memory_entry_imports, |payload_entry_import_shard| {
             current_payload_entry_import_shard_group.push(payload_entry_import_shard);
             payload_build_shard_count = payload_build_shard_count.saturating_add(1);
             if current_payload_entry_import_shard_group.len() == STATIC_PREPARED_PAYLOAD_IMPORT_GROUP_TARGET_SHARD_COUNT {
-                payload_entry_import_shard_groups.push(current_payload_entry_import_shard_group.into_boxed_slice());
-                current_payload_entry_import_shard_group = Vec::with_capacity(STATIC_PREPARED_PAYLOAD_IMPORT_GROUP_TARGET_SHARD_COUNT);
+                let completed_payload_entry_import_shard_group = std::mem::replace(
+                    &mut current_payload_entry_import_shard_group,
+                    Vec::with_capacity(STATIC_PREPARED_PAYLOAD_IMPORT_GROUP_TARGET_SHARD_COUNT),
+                );
+                payload_entry_import_shard_groups.push(completed_payload_entry_import_shard_group.into_boxed_slice());
             }
-        }
+        });
     }
 
     if !current_payload_entry_import_shard_group.is_empty() {
