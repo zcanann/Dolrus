@@ -1,0 +1,17 @@
+Session: collapse prepared raw-output count passes
+
+Context:
+- Continued removing serial coordinator fat in the startup prepared-entry import boundary.
+- `RuntimeGbaEffectGraphPreparedEntryImportBatches::from_raw_outputs` still made separate raw-output walks for register and block-memory counts before reserving merge scratch.
+
+Changes:
+- Combined the register and block-memory raw-output count collection into one pass over non-empty worker outputs.
+- Updated the prepared-execution plan with the completed coordinator-pass reduction.
+
+Why:
+- This boundary is one of the serial drains after parallel prepared-import collection.
+- The change removes an avoidable scan while preserving the existing scratch reservation, merge, and shard filtering behavior.
+
+Verification:
+- `cargo test -p runtime-gba-session prepared_entry_import_batches`
+- `cargo test --workspace`

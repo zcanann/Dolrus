@@ -62,16 +62,12 @@ impl RuntimeGbaEffectGraphPreparedEntryImportBatches {
         expected_block_memory_count: usize,
         scratch: &mut RuntimeGbaEffectGraphPreparedImportScratch,
     ) -> Self {
-        let actual_register_count = raw_outputs
-            .iter()
-            .filter(|output| !output.is_empty())
-            .map(RuntimeGbaEffectGraphPreparedImportOutput::register_entry_import_count)
-            .sum();
-        let actual_block_memory_count = raw_outputs
-            .iter()
-            .filter(|output| !output.is_empty())
-            .map(RuntimeGbaEffectGraphPreparedImportOutput::block_memory_entry_import_count)
-            .sum();
+        let mut actual_register_count = 0usize;
+        let mut actual_block_memory_count = 0usize;
+        for output in raw_outputs.iter().filter(|output| !output.is_empty()) {
+            actual_register_count = actual_register_count.saturating_add(output.register_entry_import_count());
+            actual_block_memory_count = actual_block_memory_count.saturating_add(output.block_memory_entry_import_count());
+        }
         scratch.reset(
             expected_register_count.max(actual_register_count),
             expected_block_memory_count.max(actual_block_memory_count),
