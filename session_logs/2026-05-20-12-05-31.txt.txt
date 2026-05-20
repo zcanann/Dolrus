@@ -1,0 +1,19 @@
+Session: drop empty payload chunk groups
+
+Context:
+- Continued static payload publication cleanup after lazy chunk allocation.
+- Fully filtered parallel payload-build chunks still produced empty batch-group objects for the coordinator to skip.
+
+Changes:
+- Parallel static payload chunk workers now return no batch-group when every shard is filtered out.
+- Coordinator flattens only accepted worker groups and merges summaries for real groups.
+- Updated the prepared execution plan.
+
+Why:
+- Reduces no-op handoff objects at the payload-build coordinator boundary while preserving shard-count diagnostics for accepted groups.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-session-orchestrator gba_linked_session::execution_diagnostic_configuration`
+- `cargo test --workspace`
+- `git diff --check`

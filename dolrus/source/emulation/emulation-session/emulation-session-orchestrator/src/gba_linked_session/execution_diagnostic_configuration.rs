@@ -572,10 +572,7 @@ fn static_prepared_payload_import_batch_groups_from_entry_import_shards_parallel
     let mut payload_import_batch_groups = Vec::with_capacity(payload_import_batch_group_outputs.len());
     let mut summary = GbaMachineArm7tdmiPreparedPayloadImportSummary::default();
 
-    for payload_import_batch_group in payload_import_batch_group_outputs {
-        if payload_import_batch_group.summary().is_empty() {
-            continue;
-        }
+    for payload_import_batch_group in payload_import_batch_group_outputs.into_iter().flatten() {
         summary.merge(payload_import_batch_group.summary());
         payload_import_batch_groups.push(payload_import_batch_group);
     }
@@ -590,7 +587,7 @@ fn static_prepared_payload_import_batch_groups_from_entry_import_shards_parallel
 fn static_prepared_payload_import_batch_group_from_entry_import_shard_chunk(
     payload_source: GbaMachineArm7tdmiStaticPreparedPayloadSource<'_>,
     payload_entry_import_shards: &[GbaMachineArm7tdmiStaticPreparedPayloadEntryImportShard<'_>],
-) -> GbaMachineArm7tdmiPreparedPayloadImportBatchGroup {
+) -> Option<GbaMachineArm7tdmiPreparedPayloadImportBatchGroup> {
     let mut payload_import_batches = None;
     let mut summary = GbaMachineArm7tdmiPreparedPayloadImportSummary::default();
 
@@ -603,7 +600,9 @@ fn static_prepared_payload_import_batch_group_from_entry_import_shard_chunk(
         }
     }
 
-    GbaMachineArm7tdmiPreparedPayloadImportBatchGroup::new_with_summary(payload_import_batches.unwrap_or_default(), payload_entry_import_shards.len(), summary)
+    payload_import_batches.map(|payload_import_batches| {
+        GbaMachineArm7tdmiPreparedPayloadImportBatchGroup::new_with_summary(payload_import_batches, payload_entry_import_shards.len(), summary)
+    })
 }
 
 fn static_prepared_payload_import_batch_groups_from_entry_batches_serial(

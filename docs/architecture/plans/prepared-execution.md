@@ -176,6 +176,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Static payload-build shard discovery now enumerates prepared-entry batches in parallel while preserving deterministic batch order before the per-shard payload-build stage.
 - Static payload-build workers now consume shard chunks and emit bounded import groups directly, removing the temporary `Vec<Option<payload imports>>` output queue and separate regroup pass before image construction.
 - Parallel static payload-build chunks now allocate their payload-batch vectors only after the first accepted shard, so fully filtered chunks do not reserve worker-local batch storage before being dropped.
+- Empty parallel static payload-build chunks now return no batch-group object at all, leaving the coordinator to flatten only accepted worker groups.
 - Startup prepared-entry filtering now drops raw worker selections that contain no globally selected imports before the serial first-emission pass.
 
 ## Hot-Path Rules
