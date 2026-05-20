@@ -1,0 +1,16 @@
+Continued startup publication container cleanup after freezing prepared-entry raw output lists.
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-19-17-32-22.txt.txt
+- session_logs/2026-05-19-17-29-08.txt.txt
+
+Changes:
+- Changed bulk-memory plan import finalization to accept a boxed outer worker-output list before building the shared Arc shard handoff.
+- Kept per-worker bulk-memory plan vectors mutable until finalization, where each non-empty shard is boxed as before.
+- Updated docs/architecture/plans/prepared-execution.md to record the capacity-free outer bulk-plan handoff.
+
+Verification:
+- cargo test -p runtime-gba-session startup_analysis
+- cargo test --workspace

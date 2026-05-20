@@ -16,7 +16,7 @@ pub(crate) struct RuntimeGbaEffectGraphBulkMemoryPlanImportBatches {
 }
 
 impl RuntimeGbaEffectGraphBulkMemoryPlanImportBatches {
-    fn from_batches(batches: Vec<Vec<GbaMachineArm7tdmiBulkMemoryPlanImport>>) -> Self {
+    fn from_batches(batches: Box<[Vec<GbaMachineArm7tdmiBulkMemoryPlanImport>]>) -> Self {
         Self {
             batches: batches
                 .into_iter()
@@ -38,7 +38,7 @@ pub(crate) fn effect_graph_bulk_memory_plan_imports(analysis: &RuntimeGbaEffectG
         || collect_effect_graph_bulk_memory_plan_import_batches(analysis.thumb_linear_prepared_bundle()),
     );
     arm_batches.append(&mut thumb_batches);
-    RuntimeGbaEffectGraphBulkMemoryPlanImportBatches::from_batches(arm_batches)
+    RuntimeGbaEffectGraphBulkMemoryPlanImportBatches::from_batches(arm_batches.into_boxed_slice())
 }
 
 fn collect_effect_graph_bulk_memory_plan_import_batches(
@@ -132,7 +132,7 @@ mod tests {
     fn effect_graph_bulk_memory_plan_import_batches_drop_empty_batches() {
         let plan_import = GbaMachineArm7tdmiBulkMemoryPlanImport::new(0x0800_1000, ArmExecutionMode::Arm, EffectGraphBulkMemoryPlan::default());
 
-        let imports = RuntimeGbaEffectGraphBulkMemoryPlanImportBatches::from_batches(vec![Vec::new(), vec![plan_import], Vec::new()]);
+        let imports = RuntimeGbaEffectGraphBulkMemoryPlanImportBatches::from_batches(vec![Vec::new(), vec![plan_import], Vec::new()].into_boxed_slice());
 
         assert_eq!(imports.batches().len(), 1);
         assert_eq!(imports.batches()[0].as_ref(), &[plan_import]);
@@ -141,7 +141,7 @@ mod tests {
     #[test]
     fn cloned_bulk_memory_plan_import_batches_share_batch_storage() {
         let plan_import = GbaMachineArm7tdmiBulkMemoryPlanImport::new(0x0800_1000, ArmExecutionMode::Arm, EffectGraphBulkMemoryPlan::default());
-        let imports = RuntimeGbaEffectGraphBulkMemoryPlanImportBatches::from_batches(vec![vec![plan_import]]);
+        let imports = RuntimeGbaEffectGraphBulkMemoryPlanImportBatches::from_batches(vec![vec![plan_import]].into_boxed_slice());
 
         let cloned_imports = imports.clone();
 

@@ -85,6 +85,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Parallel startup instruction-fact workers now freeze each worker fact vector into a boxed slice before coordinator merge, so the range-output handoff no longer carries spare vector capacity.
 - Parallel startup instruction-fact output batches now also freeze the outer worker-output list into a boxed slice before coordinator merge, making the full fact-output handoff capacity-free.
 - Startup prepared-entry raw worker-output lists now freeze into boxed slices before merge/filter, so the prepared-import selection boundary no longer carries spare outer vector capacity.
+- Startup bulk-memory plan import finalization now also freezes the outer worker-output list before building the shared `Arc<[Shard]>` batch handoff.
 - Shared-ROM conservative block commits now have regression coverage proving they can decode/cache metadata after a shared static prepared image is installed without materializing the image into local clone-on-write storage.
 - Published shared static prepared images now freeze their top-level run key, execution-block handle, and run-page lists into boxed slices, so immutable `Arc` images do not carry staging vector spare capacity.
 - Static prepared image publication now shrinks execution-block and payload arenas/key lists to live length before wrapping the shared image, and the common arena reserve helper now actually guarantees requested minimum capacity.
