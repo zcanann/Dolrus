@@ -368,6 +368,14 @@ impl GbaMachineArm7tdmiPreparedPayloadImports {
         self.payload_count() == 0
     }
 
+    fn has_page_groups(&self) -> bool {
+        !self.page_groups.is_empty()
+    }
+
+    fn has_unpaged_payload_imports(&self) -> bool {
+        self.register_unpaged_start < self.register_payload_imports.len() || self.block_memory_unpaged_start < self.block_memory_payload_imports.len()
+    }
+
     #[cfg(test)]
     pub(super) fn page_group_count(&self) -> usize {
         self.page_groups.len()
@@ -3130,7 +3138,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         for payload_imports in payload_import_batch_group
             .payload_import_batches()
             .iter()
-            .filter(|payload_imports| !payload_imports.is_empty())
+            .filter(|payload_imports| payload_imports.has_page_groups())
         {
             self.import_static_prepared_payload_page_groups(payload_imports, &resolve_bulk_memory_plan_handle);
         }
@@ -3138,7 +3146,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         for payload_imports in payload_import_batch_group
             .payload_import_batches()
             .iter()
-            .filter(|payload_imports| !payload_imports.is_empty())
+            .filter(|payload_imports| payload_imports.has_unpaged_payload_imports())
         {
             self.import_unpaged_static_prepared_payload_imports(payload_imports, &resolve_bulk_memory_plan_handle);
         }

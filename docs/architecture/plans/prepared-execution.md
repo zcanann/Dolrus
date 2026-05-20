@@ -132,6 +132,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Linked-session static payload publication now schedules smaller payload-build shard groups, exposing more Rayon work for medium startup batches while preserving bounded image-builder imports.
 - Linked-session static payload batch groups now reuse the summaries accumulated while building each group instead of rescanning payload batches at construction.
 - Installed shared static prepared images no longer have a clone-on-write materialization path; accidental mutable access is now a debug assertion and normal mutation must use a fresh local table.
+- Final static prepared image import now skips page-only payload batches during the unpaged-tail pass, keeping page/mode shard finalization from paying an empty second import step.
 
 ## Hot-Path Rules
 
