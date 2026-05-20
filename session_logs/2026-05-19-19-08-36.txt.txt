@@ -1,0 +1,21 @@
+Session focus:
+- Continued the prepared-execution startup performance plan after the shared-image/register-snapshot work.
+- Picked the next structural target from the latest profile shape: static prepared payload construction, especially duplicate array copy/read work in the payload builder.
+
+Changes:
+- Added `GbaMachineArm7tdmiPreparedRegisterEffectPayload::from_initialized_ops_with_exit_contract`, which consumes an already-filled fixed op array instead of building a second fixed array through the slice constructor.
+- Switched static ARM/Thumb register payload construction to use that initialized-array constructor.
+- Switched direct-memory fallback register-op payload construction to use the initialized-array constructor.
+- Folded direct-memory payload opcode classification so a ROM opcode read is reused when a non-memory op must be classified as a fallback register op, instead of loading the same address a second time.
+- Marked the older slice constructors as test-only because production now uses the lower-copy constructor.
+- Updated `docs/architecture/plans/prepared-execution.md` with the completed startup-builder copy/read reduction.
+
+Validation:
+- `cargo test -p emulation-gba-machine static_prepared`
+- `cargo test -p emulation-gba-machine prepared_direct_memory`
+- `cargo test -p emulation-gba-machine prepared_register`
+- `cargo test --workspace`
+
+Notes:
+- This is another no-reprofile pass on an obviously hot startup builder lane. It reduces duplicate fixed-array work and duplicate ROM reads while preserving shard/import structure.
+- Next useful work remains in the same plan: keep collapsing serial startup publication/import boundaries, separate immutable static image storage from machine-local overlays more strictly, and consider packed static prepared storage where it removes arena-slot clone/drop pressure.

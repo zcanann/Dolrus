@@ -105,6 +105,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Prepared register-payload execution now delays cloning the machine register file until the first op has passed timing and cycle-budget checks, so first-op rejects and malformed declines do not copy speculative state.
 - Prepared composed/opcode direct-memory execution now also delays speculative register-file clones until after opcode-shape and first-op budget guards, avoiding register snapshots for early direct-memory rejects.
 - Prepared Thumb copy-pair block-memory execution now delays its speculative register-file clone until the first pair is ready to commit register/PC updates, so proof and cycle-budget rejects avoid another foreground snapshot.
+- Static prepared payload construction now consumes already-filled fixed register-op arrays and reuses direct-memory ROM opcode reads for fallback register-op classification, reducing duplicate copy/read work in the startup payload builder.
 
 ## Hot-Path Rules
 

@@ -1078,10 +1078,12 @@ pub(super) enum GbaMachineArm7tdmiPreparedRegisterEffectOp {
 }
 
 impl GbaMachineArm7tdmiPreparedRegisterEffectPayload {
+    #[cfg(test)]
     pub(super) fn from_ops(ops: &[GbaMachineArm7tdmiPreparedRegisterEffectOp]) -> Self {
         Self::from_ops_with_exit_contract(ops, EffectGraphPreparedExitContract::none())
     }
 
+    #[cfg(test)]
     pub(super) fn from_ops_with_exit_contract(
         ops: &[GbaMachineArm7tdmiPreparedRegisterEffectOp],
         exit_contract: EffectGraphPreparedExitContract,
@@ -1101,6 +1103,22 @@ impl GbaMachineArm7tdmiPreparedRegisterEffectPayload {
             ops: payload_ops,
             exit_contract,
         }
+    }
+
+    pub(super) fn from_initialized_ops_with_exit_contract(
+        ops: [GbaMachineArm7tdmiPreparedRegisterEffectOp; GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT],
+        op_count: u16,
+        exit_contract: EffectGraphPreparedExitContract,
+    ) -> Self {
+        if op_count == 0 || usize::from(op_count) > GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT {
+            return Self::default();
+        }
+        for op in ops.iter().take(usize::from(op_count)).copied() {
+            if matches!(op, GbaMachineArm7tdmiPreparedRegisterEffectOp::None) {
+                return Self::default();
+            }
+        }
+        Self { op_count, ops, exit_contract }
     }
 
     pub(super) const fn op_count(self) -> u16 {
