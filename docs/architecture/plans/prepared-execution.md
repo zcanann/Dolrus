@@ -117,6 +117,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Linked-session all-machine startup configuration now walks the machine vector directly instead of performing repeated indexed lookups for diagnostics, counters, and shared ROM cache installation.
 - Static prepared register and direct-memory payload builders now use a trusted fixed-op-array constructor after locally proving every opcode, avoiding a second validation scan for each startup payload.
 - Static prepared payload-entry shard planning now streams register/block-memory shard ranges through cursors instead of allocating two temporary range vectors before merging them.
+- Linked-session static payload publication now groups payload-entry shards as publication work units while they are produced, instead of flattening every shard into one global vector and then chunking it.
 
 ## Hot-Path Rules
 

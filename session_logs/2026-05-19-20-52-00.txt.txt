@@ -1,0 +1,21 @@
+Focus:
+- Keep linked-session static payload publication grouped instead of globally flattened.
+
+Context:
+- Startup publication collected every payload-entry shard into one flat vector and then chunked that vector into worker groups.
+- The next phase naturally consumes grouped shard slices, so the flat vector was an avoidable intermediate handoff.
+
+Changes:
+- Added grouped payload-entry shard construction at the linked-session publication boundary.
+- Built boxed shard groups while shards are produced from prepared-entry batches.
+- Scheduled publication workers over shard groups directly.
+- Preserved payload-build shard counts for diagnostics.
+- Updated the prepared-execution plan completed-work section.
+
+Validation:
+- cargo test -p runtime-gba-session runtime_gba_effect_graph_startup_analysis::tests::startup_analysis_imports_static_prepared_direct_memory_entries
+- cargo test -p runtime-gba-session runtime_gba_rom_load_plan_cache
+- cargo test --workspace
+
+Result:
+- Static payload publication now keeps its worker-sized shard groups as first-class data instead of flattening all shards and rechunking them immediately afterward.
