@@ -188,6 +188,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Startup bulk-memory plan publication batches now filter empty outer batches in place instead of allocating a replacement vector at the final handoff.
 - Startup bulk-memory plan batch filtering now builds the non-empty batch list and import reserve summary in one coordinator pass before linked-session or machine publication.
 - Repeated-ROM linked startup now feeds machine-slot loading from one shared load request over a Rayon range, avoiding the exact request-vector build plus constructor clone/pad pass.
+- Linked-session machine-slot construction now splits parallel load results directly into machine/report vectors instead of allocating an intermediate loaded-slot vector after Rayon joins.
 
 ## Hot-Path Rules
 

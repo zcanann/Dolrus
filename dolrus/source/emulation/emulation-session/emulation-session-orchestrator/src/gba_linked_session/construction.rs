@@ -228,14 +228,11 @@ fn collect_loaded_machine_slot_results(
     ),
     DolrusError,
 > {
-    let mut loaded_slots = super::super::GbaLinkedSessionMachineVec::with_capacity(loaded_slot_results.len());
+    let loaded_slot_count = loaded_slot_results.len();
+    let mut machines = super::super::GbaLinkedSessionMachineVec::with_capacity(loaded_slot_count);
+    let mut machine_load_reports = super::super::GbaLinkedSessionMachineVec::with_capacity(loaded_slot_count);
     for loaded_slot_result in loaded_slot_results {
-        loaded_slots.push(loaded_slot_result?);
-    }
-
-    let mut machines = super::super::GbaLinkedSessionMachineVec::with_capacity(loaded_slots.len());
-    let mut machine_load_reports = super::super::GbaLinkedSessionMachineVec::with_capacity(loaded_slots.len());
-    for loaded_slot in loaded_slots {
+        let loaded_slot = loaded_slot_result?;
         machines.push(loaded_slot.machine);
         machine_load_reports.push(loaded_slot.load_report);
     }
