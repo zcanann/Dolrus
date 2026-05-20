@@ -113,6 +113,12 @@ struct RuntimeGbaEffectGraphInstructionFactOutput {
     facts: Box<[EffectGraphInstructionFacts]>,
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+struct RuntimeGbaEffectGraphInstructionFactCapacity {
+    arm_fact_capacity: usize,
+    thumb_fact_capacity: usize,
+}
+
 impl RuntimeGbaEffectGraphInstructionFactOutput {
     fn new(
         instruction_set: EffectInstructionSet,
@@ -135,13 +141,12 @@ struct RuntimeGbaEffectGraphInstructionFactOutputBatches {
 impl RuntimeGbaEffectGraphInstructionFactOutputBatches {
     fn from_batches_with_capacity(
         batches: Vec<RuntimeGbaEffectGraphInstructionFactOutput>,
-        arm_fact_capacity: usize,
-        thumb_fact_capacity: usize,
+        capacity: RuntimeGbaEffectGraphInstructionFactCapacity,
     ) -> Self {
         Self {
             batches: batches.into_boxed_slice(),
-            arm_fact_capacity,
-            thumb_fact_capacity,
+            arm_fact_capacity: capacity.arm_fact_capacity,
+            thumb_fact_capacity: capacity.thumb_fact_capacity,
         }
     }
 }
@@ -158,10 +163,11 @@ impl RuntimeGbaEffectGraphInstructionFactScratch {
         work_ranges: &[RuntimeGbaEffectGraphInstructionFactWorkRange],
         seeded: bool,
     ) {
-        let arm_capacity = estimated_instruction_fact_count(work_ranges, EffectInstructionSet::ARM7TDMI_ARM, seeded);
-        let thumb_capacity = estimated_instruction_fact_count(work_ranges, EffectInstructionSet::ARM7TDMI_THUMB, seeded);
-        self.arm_facts.reset_with_min_capacity(arm_capacity);
-        self.thumb_facts.reset_with_min_capacity(thumb_capacity);
+        let capacity = estimated_instruction_fact_capacity(work_ranges, seeded);
+        self.arm_facts
+            .reset_with_min_capacity(capacity.arm_fact_capacity);
+        self.thumb_facts
+            .reset_with_min_capacity(capacity.thumb_fact_capacity);
     }
 
     fn reset_for_fact_capacity(
@@ -288,14 +294,13 @@ fn collect_parallel_instruction_fact_output_batches(
     work_ranges: &[RuntimeGbaEffectGraphInstructionFactWorkRange],
     seeded: bool,
 ) -> RuntimeGbaEffectGraphInstructionFactOutputBatches {
-    let arm_fact_capacity = estimated_instruction_fact_count(work_ranges, EffectInstructionSet::ARM7TDMI_ARM, seeded);
-    let thumb_fact_capacity = estimated_instruction_fact_count(work_ranges, EffectInstructionSet::ARM7TDMI_THUMB, seeded);
+    let capacity = estimated_instruction_fact_capacity(work_ranges, seeded);
     let batches: Vec<RuntimeGbaEffectGraphInstructionFactOutput> = work_ranges
         .par_iter()
         .map(|work_range| collect_instruction_fact_output_from_work_range(base_address, rom_bytes, *work_range, seeded))
         .collect();
 
-    RuntimeGbaEffectGraphInstructionFactOutputBatches::from_batches_with_capacity(batches, arm_fact_capacity, thumb_fact_capacity)
+    RuntimeGbaEffectGraphInstructionFactOutputBatches::from_batches_with_capacity(batches, capacity)
 }
 
 fn collect_instruction_fact_output_from_work_range(
@@ -464,26 +469,32 @@ fn collect_seeded_instruction_facts_from_range_into_scratch(
     }
 }
 
-fn estimated_instruction_fact_count(
+fn estimated_instruction_fact_capacity(
     work_ranges: &[RuntimeGbaEffectGraphInstructionFactWorkRange],
-    instruction_set: EffectInstructionSet,
     seeded: bool,
-) -> usize {
-    work_ranges
-        .iter()
-        .filter(|work_range| work_range.instruction_set == instruction_set)
-        .map(|work_range| {
-            if seeded {
-                GBA_EFFECT_GRAPH_REFINEMENT_MAX_INSTRUCTIONS_PER_SEED
-            } else {
-                work_range
-                    .range
-                    .end_byte_offset()
-                    .saturating_sub(work_range.range.start_byte_offset())
-                    / work_range.instruction_byte_len
+) -> RuntimeGbaEffectGraphInstructionFactCapacity {
+    let mut capacity = RuntimeGbaEffectGraphInstructionFactCapacity::default();
+    for work_range in work_ranges {
+        let fact_capacity = if seeded {
+            GBA_EFFECT_GRAPH_REFINEMENT_MAX_INSTRUCTIONS_PER_SEED
+        } else {
+            work_range
+                .range
+                .end_byte_offset()
+                .saturating_sub(work_range.range.start_byte_offset())
+                / work_range.instruction_byte_len
+        };
+        match work_range.instruction_set {
+            EffectInstructionSet::ARM7TDMI_ARM => {
+                capacity.arm_fact_capacity = capacity.arm_fact_capacity.saturating_add(fact_capacity);
             }
-        })
-        .sum()
+            EffectInstructionSet::ARM7TDMI_THUMB => {
+                capacity.thumb_fact_capacity = capacity.thumb_fact_capacity.saturating_add(fact_capacity);
+            }
+            _ => {}
+        }
+    }
+    capacity
 }
 
 pub(super) fn local_offset_for_seed(

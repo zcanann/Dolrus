@@ -1,0 +1,18 @@
+Session: compute instruction-fact capacity in one pass
+
+Context:
+- Continued the startup instruction-fact merge cleanup after moving parallel merge reservation to scheduled range capacity.
+- Both serial and parallel instruction-fact paths still queried ARM and Thumb capacities as separate scans over the same scheduled work-range list.
+
+Changes:
+- Added a compact instruction-fact capacity handoff for ARM and Thumb reserve targets.
+- Replaced separate ARM/Thumb capacity scans with one work-range pass shared by serial and parallel collection.
+- Updated the prepared-execution plan with the completed scheduled-range capacity cleanup.
+
+Why:
+- The scheduled range list is the natural metadata source for this phase. Computing both reserves together keeps startup range metadata attached to the handoff and avoids more coordinator-side repeated scans.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p runtime-gba-session startup`
+- `cargo test --workspace`
