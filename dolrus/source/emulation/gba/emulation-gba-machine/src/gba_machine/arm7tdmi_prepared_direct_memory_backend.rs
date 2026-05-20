@@ -560,18 +560,37 @@ impl GbaMachine {
         memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
         memory_payload: GbaMachineArm7tdmiPreparedMemoryEffectPayload,
     ) -> Option<u32> {
-        let instruction_address = prepared_static_source.instruction_address();
-        let execution_mode = prepared_static_source.execution_mode();
         let execution_block_handle = prepared_static_source.execution_block_handle();
         if memory_entry_kind != GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory || memory_payload.kind() != memory_entry_kind {
             return None;
         }
         let layout = memory_payload.memory_effect_layout();
+        let execution_block = self.execution_block_for_execution_block_handle(execution_block_handle);
+        self.prepared_static_direct_memory_first_op_cycle_floor_for_span_member(
+            prepared_static_source,
+            memory_entry_kind,
+            layout,
+            execution_block.prepared_direct_memory_payload_handle(),
+        )
+    }
+
+    pub(super) fn prepared_static_direct_memory_first_op_cycle_floor_for_span_member(
+        &self,
+        prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
+        memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
+        memory_effect_layout: emulation_common_effect_graph_representations::EffectGraphMemoryEffectLayout,
+        prepared_direct_memory_payload_handle: common_types::ArenaHandle,
+    ) -> Option<u32> {
+        let instruction_address = prepared_static_source.instruction_address();
+        let execution_mode = prepared_static_source.execution_mode();
+        if memory_entry_kind != GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory {
+            return None;
+        }
+        let layout = memory_effect_layout;
         if !layout.is_known() || layout.is_block_effect() {
             return None;
         }
-        let execution_block = self.execution_block_for_execution_block_handle(execution_block_handle);
-        let direct_memory_payload = self.prepared_direct_memory_effect_payload_for_payload_handle(execution_block.prepared_direct_memory_payload_handle());
+        let direct_memory_payload = self.prepared_direct_memory_effect_payload_for_payload_handle(prepared_direct_memory_payload_handle);
         if direct_memory_payload.op_count() == 0 || direct_memory_payload.memory_op_count() != 1 {
             return None;
         }

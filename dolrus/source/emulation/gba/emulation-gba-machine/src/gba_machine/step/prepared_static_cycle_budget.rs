@@ -52,15 +52,19 @@ pub(super) fn prepared_static_min_cycle_budget_for_span_member(
         return u32::from(remaining_op_count).max(runtime_min_cycle_count);
     }
 
-    let payload = machine.prepared_memory_effect_payload_for_payload_handle(span_member.prepared_memory_payload_handle());
-    let layout = payload.memory_effect_layout();
-    let memory_cycle_floor = if payload.kind() == memory_entry_kind && layout.is_known() {
+    let layout = span_member.memory_effect_layout();
+    let memory_cycle_floor = if layout.is_known() {
         prepared_static_memory_layout_cycle_floor(layout)
     } else {
         0
     };
     let direct_memory_first_op_cycle_floor = machine
-        .prepared_static_direct_memory_first_op_cycle_floor_for_source(prepared_static_source, memory_entry_kind, payload)
+        .prepared_static_direct_memory_first_op_cycle_floor_for_span_member(
+            prepared_static_source,
+            memory_entry_kind,
+            layout,
+            span_member.prepared_direct_memory_payload_handle(),
+        )
         .unwrap_or(0);
     u32::from(remaining_op_count)
         .saturating_add(memory_cycle_floor)

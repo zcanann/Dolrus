@@ -90,6 +90,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Shared-ROM conservative block commits now have regression coverage proving they can decode/cache metadata after a shared static prepared image is installed without materializing the image into local clone-on-write storage.
 - Published shared static prepared images now freeze their top-level run key, execution-block handle, and run-page lists into boxed slices, so immutable `Arc` images do not carry staging vector spare capacity.
 - Static prepared image publication now shrinks execution-block and payload arenas/key lists to live length before wrapping the shared image, and the common arena reserve helper now actually guarantees requested minimum capacity.
+- Prepared span-member budget gates now use the published span descriptor layout and direct-memory payload handle instead of reloading memory payload descriptors for each fallthrough member.
 
 ## Hot-Path Rules
 

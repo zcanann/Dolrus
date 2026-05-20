@@ -1,0 +1,16 @@
+Continued prepared-dispatch cleanup after freezing startup handoff containers.
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-19-17-38-42.txt.txt
+- session_logs/2026-05-19-17-35-46.txt.txt
+
+Changes:
+- Changed span-member prepared static cycle-budget checks to use the published span member memory layout instead of reloading the memory payload descriptor from table storage.
+- Added a direct-memory first-op cycle-floor helper that accepts the span member's direct-memory payload handle, avoiding an execution-block lookup on fallthrough span members while preserving dynamic register/fetch timing checks.
+- Updated docs/architecture/plans/prepared-execution.md with the dispatch-shape improvement.
+
+Verification:
+- cargo test -p emulation-gba-machine prepared_static_span
+- cargo test --workspace
