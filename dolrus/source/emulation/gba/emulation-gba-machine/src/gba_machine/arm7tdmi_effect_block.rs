@@ -619,6 +619,10 @@ impl GbaMachineArm7tdmiPreparedPayloadImportBatchGroup {
         &self.payload_import_batches
     }
 
+    fn into_payload_import_batches(self) -> Box<[GbaMachineArm7tdmiPreparedPayloadImports]> {
+        self.payload_import_batches
+    }
+
     pub const fn payload_build_shard_count(&self) -> usize {
         self.payload_build_shard_count
     }
@@ -3142,26 +3146,24 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
 
     pub(super) fn import_static_prepared_payload_batch_group_after_capacity_reserve(
         &mut self,
-        payload_import_batch_group: &GbaMachineArm7tdmiPreparedPayloadImportBatchGroup,
+        payload_import_batch_group: GbaMachineArm7tdmiPreparedPayloadImportBatchGroup,
     ) {
         if self.has_shared_static_prepared_image() || payload_import_batch_group.summary().is_empty() {
             return;
         }
 
-        for payload_imports in payload_import_batch_group
-            .payload_import_batches()
+        let payload_import_batches = payload_import_batch_group.into_payload_import_batches();
+        for payload_imports in payload_import_batches
             .iter()
             .filter(|payload_imports| payload_imports.has_page_groups())
         {
             self.import_static_prepared_payload_page_groups(payload_imports);
         }
 
-        for payload_imports in payload_import_batch_group
-            .payload_import_batches()
-            .iter()
-            .filter(|payload_imports| payload_imports.has_unpaged_payload_imports())
-        {
-            self.import_unpaged_static_prepared_payload_imports(payload_imports);
+        for payload_imports in payload_import_batches {
+            if payload_imports.has_unpaged_payload_imports() {
+                self.import_unpaged_static_prepared_payload_imports(&payload_imports);
+            }
         }
     }
 
@@ -6189,7 +6191,7 @@ mod tests {
         assert!(table.thumb_static_run_pages[register_page_index].is_none());
         assert!(table.thumb_static_run_pages[block_memory_page_index].is_none());
 
-        table.import_static_prepared_payload_batch_group_after_capacity_reserve(&payload_import_batch_group);
+        table.import_static_prepared_payload_batch_group_after_capacity_reserve(payload_import_batch_group);
 
         assert!(table.thumb_static_run_pages[register_page_index].is_some());
         assert!(table.thumb_static_run_pages[block_memory_page_index].is_some());
@@ -6533,7 +6535,7 @@ mod tests {
 
         assert_eq!(payload_import_batch_group.page_group_count(), 1);
         table.reserve_static_prepared_payload_import_summary_capacity(payload_import_batch_group.summary());
-        table.import_static_prepared_payload_batch_group_after_capacity_reserve(&payload_import_batch_group);
+        table.import_static_prepared_payload_batch_group_after_capacity_reserve(payload_import_batch_group);
 
         assert_eq!(
             table

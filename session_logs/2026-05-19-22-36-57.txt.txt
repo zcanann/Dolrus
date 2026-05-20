@@ -1,0 +1,21 @@
+Session: consume payload batch groups inside table import
+
+Context:
+- Followed up on the owned payload-group handoff into shared static image construction.
+- The table import still borrowed a batch group internally even though the image builder now owned it.
+
+Changes:
+- Changed `import_static_prepared_payload_batch_group_after_capacity_reserve` to consume an owned payload batch group.
+- Added a private batch-group drain helper for the owned payload-import batch list.
+- Kept the final import ordering intact: page-backed payloads are imported across the group first, then unpaged tails are drained batch-by-batch.
+- Updated the prepared-execution plan with the completed ownership cleanup.
+
+Why:
+- This keeps the final image-builder boundary ownership-shaped all the way into table import.
+- It also lets temporary batch payloads drop as the unpaged tail pass drains owned batches instead of keeping the whole group borrowed through the table import API.
+
+Verification:
+- `cargo test -p emulation-gba-machine static_prepared_payload_batch_group_import_reserves_storage_and_materializes_pages_at_staging`
+- `cargo test -p emulation-gba-machine static_prepared_payload_batch_group_import_keeps_unpaged_tails_after_all_pages`
+- `cargo test -p emulation-session-orchestrator prepared_payload_import_batch_groups_keep_bounded_shard_counts`
+- `cargo test --workspace`

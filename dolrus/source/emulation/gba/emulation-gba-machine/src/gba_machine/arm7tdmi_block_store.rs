@@ -3749,7 +3749,7 @@ impl GbaMachine {
                 if payload_import_batch_group.summary().is_empty() {
                     continue;
                 }
-                executable_effect_blocks.import_static_prepared_payload_batch_group_after_capacity_reserve(&payload_import_batch_group);
+                executable_effect_blocks.import_static_prepared_payload_batch_group_after_capacity_reserve(payload_import_batch_group);
             }
         }
         executable_effect_blocks.into_imported_static_prepared_image(self.static_arm7tdmi_prepared_image_identity())

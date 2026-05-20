@@ -143,6 +143,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Static prepared payload import APIs no longer accept stale bulk-plan resolver callbacks; the shared-image importer now consumes carried payload metadata directly.
 - Dense block-memory payload construction now resolves the static bulk-plan handle once and reuses the plan for layout refinement, noop filtering, and the carried import handle.
 - Shared static image construction now consumes owned payload batch groups, so the final serial image builder can release each temporary shard group immediately after replaying it into the immutable table.
+- Static image table import now consumes each owned payload batch group internally while preserving the page-backed-before-unpaged ordering required by the final table layout.
 
 ## Hot-Path Rules
 
