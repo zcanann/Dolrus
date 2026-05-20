@@ -157,6 +157,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Parallel startup instruction-fact merge now reserves scratch storage from the scheduled work-range capacity instead of scanning every completed worker output only to count facts before appending them.
 - Startup instruction-fact range capacity now computes ARM and Thumb reserve targets in one scheduled-range pass shared by serial and parallel collection paths.
 - Parallel static payload-build publication now schedules one prepared-entry shard per Rayon job, while serial fallback still keeps bounded two-shard import groups.
+- Startup bulk-memory plan import workers now freeze each non-empty range output into boxed slices at the producer boundary instead of carrying spare inner vector capacity to final publication wrapping.
 
 ## Hot-Path Rules
 

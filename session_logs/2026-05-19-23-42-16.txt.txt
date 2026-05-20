@@ -1,0 +1,19 @@
+Session: freeze bulk-plan worker outputs at producer boundary
+
+Context:
+- Continued the boot parallel data-shape pass after widening static payload-build work scheduling.
+- Bulk-memory plan import collection still returned mutable `Vec` range outputs and only boxed them when wrapping the final shared publication batch list.
+
+Changes:
+- Changed bulk-memory plan range collectors to return boxed non-empty import slices.
+- Updated the ARM/Thumb combine path and publication wrapper to carry boxed range outputs directly.
+- Updated bulk-plan import tests for the capacity-free handoff shape.
+- Updated the prepared-execution plan with the completed producer-boundary freeze.
+
+Why:
+- Startup analysis should hand off immutable shard data as soon as each worker finishes. This removes another temporary mutable capacity tail from the bulk-plan publication lane without changing ordering or import semantics.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p runtime-gba-session bulk_memory_plan_import`
+- `cargo test --workspace`

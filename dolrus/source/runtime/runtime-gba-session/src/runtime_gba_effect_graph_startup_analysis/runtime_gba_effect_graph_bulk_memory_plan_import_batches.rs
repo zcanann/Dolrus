@@ -17,12 +17,11 @@ pub(crate) struct RuntimeGbaEffectGraphBulkMemoryPlanImportBatches {
 }
 
 impl RuntimeGbaEffectGraphBulkMemoryPlanImportBatches {
-    fn from_batches(batches: Vec<Vec<GbaMachineArm7tdmiBulkMemoryPlanImport>>) -> Self {
+    fn from_batches(batches: Vec<Box<[GbaMachineArm7tdmiBulkMemoryPlanImport]>>) -> Self {
         Self {
             batches: batches
                 .into_iter()
                 .filter(|batch| !batch.is_empty())
-                .map(Vec::into_boxed_slice)
                 .collect::<Vec<_>>()
                 .into(),
         }
@@ -50,9 +49,9 @@ pub(super) fn effect_graph_bulk_memory_plan_imports_from_prepared_bundles(
 }
 
 fn combine_bulk_memory_plan_import_batches(
-    arm_batches: Vec<Vec<GbaMachineArm7tdmiBulkMemoryPlanImport>>,
-    thumb_batches: Vec<Vec<GbaMachineArm7tdmiBulkMemoryPlanImport>>,
-) -> Vec<Vec<GbaMachineArm7tdmiBulkMemoryPlanImport>> {
+    arm_batches: Vec<Box<[GbaMachineArm7tdmiBulkMemoryPlanImport]>>,
+    thumb_batches: Vec<Box<[GbaMachineArm7tdmiBulkMemoryPlanImport]>>,
+) -> Vec<Box<[GbaMachineArm7tdmiBulkMemoryPlanImport]>> {
     let mut batches = Vec::with_capacity(arm_batches.len().saturating_add(thumb_batches.len()));
     batches.extend(arm_batches);
     batches.extend(thumb_batches);
@@ -61,7 +60,7 @@ fn combine_bulk_memory_plan_import_batches(
 
 fn collect_effect_graph_bulk_memory_plan_import_batches(
     prepared_bundle: &EffectGraphPreparedSummaryBundle
-) -> Vec<Vec<GbaMachineArm7tdmiBulkMemoryPlanImport>> {
+) -> Vec<Box<[GbaMachineArm7tdmiBulkMemoryPlanImport]>> {
     let bundle = prepared_bundle.summary_bundle();
     let effect_blocks = bundle.executable_effect_blocks();
     if effect_blocks.len() >= EFFECT_GRAPH_BULK_PLAN_IMPORT_RANGE_TARGET_BLOCKS.saturating_mul(EFFECT_GRAPH_BULK_PLAN_IMPORT_PARALLEL_MIN_RANGES) {
@@ -84,7 +83,7 @@ fn collect_effect_graph_bulk_memory_plan_imports_from_blocks(
     prepared_bundle: &EffectGraphPreparedSummaryBundle,
     first_effect_block_index: usize,
     effect_blocks: &[EffectGraphExecutableEffectBlockRecord],
-) -> Option<Vec<GbaMachineArm7tdmiBulkMemoryPlanImport>> {
+) -> Option<Box<[GbaMachineArm7tdmiBulkMemoryPlanImport]>> {
     let mut imports = None;
     for (local_effect_block_index, effect_block) in effect_blocks.iter().copied().enumerate() {
         let Some(plan_import) = (|| {
@@ -108,7 +107,7 @@ fn collect_effect_graph_bulk_memory_plan_imports_from_blocks(
             .get_or_insert_with(|| Vec::with_capacity(effect_blocks.len()))
             .push(plan_import);
     }
-    imports
+    imports.map(Vec::into_boxed_slice)
 }
 
 fn effect_instruction_set_execution_mode(instruction_set: EffectInstructionSet) -> Option<ArmExecutionMode> {
@@ -152,7 +151,11 @@ mod tests {
     fn effect_graph_bulk_memory_plan_import_batches_drop_empty_batches() {
         let plan_import = GbaMachineArm7tdmiBulkMemoryPlanImport::new(0x0800_1000, ArmExecutionMode::Arm, EffectGraphBulkMemoryPlan::default());
 
-        let imports = RuntimeGbaEffectGraphBulkMemoryPlanImportBatches::from_batches(vec![Vec::new(), vec![plan_import], Vec::new()]);
+        let imports = RuntimeGbaEffectGraphBulkMemoryPlanImportBatches::from_batches(vec![
+            Vec::<GbaMachineArm7tdmiBulkMemoryPlanImport>::new().into_boxed_slice(),
+            vec![plan_import].into_boxed_slice(),
+            Vec::<GbaMachineArm7tdmiBulkMemoryPlanImport>::new().into_boxed_slice(),
+        ]);
 
         assert_eq!(imports.batches().len(), 1);
         assert_eq!(imports.batches()[0].as_ref(), &[plan_import]);
@@ -161,7 +164,7 @@ mod tests {
     #[test]
     fn cloned_bulk_memory_plan_import_batches_share_batch_storage() {
         let plan_import = GbaMachineArm7tdmiBulkMemoryPlanImport::new(0x0800_1000, ArmExecutionMode::Arm, EffectGraphBulkMemoryPlan::default());
-        let imports = RuntimeGbaEffectGraphBulkMemoryPlanImportBatches::from_batches(vec![vec![plan_import]]);
+        let imports = RuntimeGbaEffectGraphBulkMemoryPlanImportBatches::from_batches(vec![vec![plan_import].into_boxed_slice()]);
 
         let cloned_imports = imports.clone();
 
