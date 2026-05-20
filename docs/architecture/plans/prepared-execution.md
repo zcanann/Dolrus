@@ -98,6 +98,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Widened prepared execution spans and span run contracts are no longer `Copy`, making future full-span copies explicit instead of silent by-value dispatch regressions.
 - Prepared execution spans now cache their descriptor as members are accepted, so span run contract construction no longer rescans the widened inline member list.
 - Startup prepared-entry import merge now moves the deduped scratch storage directly into boxed flat import slices, avoiding a duplicate post-merge vector copy/drop boundary before publication filtering.
+- Prepared span-member field accessors now borrow the widened member, keeping repeated dispatch reads from copying the rich per-member payload descriptor.
 
 ## Hot-Path Rules
 

@@ -1,0 +1,19 @@
+Continued prepared-dispatch type-shape cleanup by borrowing span-member field access.
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-19-18-23-22.txt.txt
+- session_logs/2026-05-19-18-18-17.txt.txt
+
+Changes:
+- Changed `GbaMachineArm7tdmiPreparedExecutionBlockSpanMember` read-only accessors to take `&self`.
+- Updated docs/architecture/plans/prepared-execution.md to record that repeated span-member dispatch reads no longer take the rich member by value.
+
+Capability advanced:
+- GBA prepared execution dispatch performance and maintainability: widened span members carry payload handles, layout, exit contracts, and descriptor metadata; reading those fields now borrows the member instead of inviting repeated by-value copies in span execution and descriptor checks.
+
+Verification:
+- cargo test -p emulation-gba-machine prepared_static_span
+- cargo test -p emulation-gba-machine prepared_block_span
+- cargo test --workspace

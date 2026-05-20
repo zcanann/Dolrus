@@ -1670,67 +1670,67 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
         )
     }
 
-    pub(super) const fn is_dummy(self) -> bool {
+    pub(super) const fn is_dummy(&self) -> bool {
         self.execution_block_handle.is_dummy() || self.op_count == 0 || self.descriptor_instruction_count == 0
     }
 
-    pub(super) const fn execution_block_handle(self) -> ArenaHandle {
+    pub(super) const fn execution_block_handle(&self) -> ArenaHandle {
         self.execution_block_handle
     }
 
-    pub(super) const fn prepared_register_payload_handle(self) -> ArenaHandle {
+    pub(super) const fn prepared_register_payload_handle(&self) -> ArenaHandle {
         self.prepared_register_payload_handle
     }
 
-    pub(super) const fn prepared_direct_memory_payload_handle(self) -> ArenaHandle {
+    pub(super) const fn prepared_direct_memory_payload_handle(&self) -> ArenaHandle {
         self.prepared_direct_memory_payload_handle
     }
 
-    pub(super) const fn prepared_memory_payload_handle(self) -> ArenaHandle {
+    pub(super) const fn prepared_memory_payload_handle(&self) -> ArenaHandle {
         self.prepared_memory_payload_handle
     }
 
-    pub(super) const fn prepared_bulk_memory_plan_handle(self) -> ArenaHandle {
+    pub(super) const fn prepared_bulk_memory_plan_handle(&self) -> ArenaHandle {
         self.prepared_bulk_memory_plan_handle
     }
 
-    pub(super) const fn backend_kind(self) -> GbaMachineArm7tdmiPreparedExecutionBackendKind {
+    pub(super) const fn backend_kind(&self) -> GbaMachineArm7tdmiPreparedExecutionBackendKind {
         self.backend_kind
     }
 
-    pub(super) const fn memory_entry_kind(self) -> GbaMachineArm7tdmiPreparedMemoryEntryKind {
+    pub(super) const fn memory_entry_kind(&self) -> GbaMachineArm7tdmiPreparedMemoryEntryKind {
         self.memory_entry_kind
     }
 
-    pub(super) const fn memory_effect_layout(self) -> EffectGraphMemoryEffectLayout {
+    pub(super) const fn memory_effect_layout(&self) -> EffectGraphMemoryEffectLayout {
         self.memory_effect_layout
     }
 
-    pub(super) const fn exit_contract(self) -> EffectGraphPreparedExitContract {
+    pub(super) const fn exit_contract(&self) -> EffectGraphPreparedExitContract {
         self.exit_contract
     }
 
-    pub(super) const fn block_op_offset(self) -> u16 {
+    pub(super) const fn block_op_offset(&self) -> u16 {
         self.block_op_offset
     }
 
-    pub(super) const fn instruction_address(self) -> u32 {
+    pub(super) const fn instruction_address(&self) -> u32 {
         self.instruction_address
     }
 
-    pub(super) const fn execution_mode(self) -> ArmExecutionMode {
+    pub(super) const fn execution_mode(&self) -> ArmExecutionMode {
         self.execution_mode
     }
 
-    pub(super) const fn op_count(self) -> u16 {
+    pub(super) const fn op_count(&self) -> u16 {
         self.op_count
     }
 
-    pub(super) const fn descriptor_instruction_count(self) -> u16 {
+    pub(super) const fn descriptor_instruction_count(&self) -> u16 {
         self.descriptor_instruction_count
     }
 
-    pub(super) const fn static_exit_program_counter(self) -> u32 {
+    pub(super) const fn static_exit_program_counter(&self) -> u32 {
         self.static_exit_program_counter
     }
 }
