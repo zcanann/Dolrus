@@ -145,6 +145,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Shared static image construction now consumes owned payload batch groups, so the final serial image builder can release each temporary shard group immediately after replaying it into the immutable table.
 - Static image table import now consumes each owned payload batch group internally while preserving the page-backed-before-unpaged ordering required by the final table layout.
 - Startup prepared-entry raw output merge now computes register and block-memory counts in one coordinator pass before reserving merge scratch storage.
+- Startup prepared-entry shard filtering now searches selected import slices from a per-raw-shard moving cursor, while resetting on local order regressions to preserve correctness.
 
 ## Hot-Path Rules
 

@@ -144,8 +144,15 @@ fn filtered_batches_from_raw_outputs(
         } = output;
         let raw_register_entry_import_capacity = raw_register_entry_imports.len();
         let mut static_prepared_register_entry_imports = None;
+        let mut selected_register_search_start = 0usize;
+        let mut previous_register_entry_import_key = None;
         for entry_import in raw_register_entry_imports {
-            if let Some(selected_index) = selected_register_entry_import_index(selected_register_imports, entry_import) {
+            if let Some(selected_index) = selected_register_entry_import_index_from_cursor(
+                selected_register_imports,
+                entry_import,
+                &mut selected_register_search_start,
+                &mut previous_register_entry_import_key,
+            ) {
                 if emitted_register_imports[selected_index] || selected_register_imports[selected_index] != entry_import {
                     continue;
                 }
@@ -158,8 +165,15 @@ fn filtered_batches_from_raw_outputs(
 
         let raw_block_memory_entry_import_capacity = raw_block_memory_entry_imports.len();
         let mut static_prepared_block_memory_entry_imports = None;
+        let mut selected_block_memory_search_start = 0usize;
+        let mut previous_block_memory_entry_import_key = None;
         for entry_import in raw_block_memory_entry_imports {
-            if let Some(selected_index) = selected_block_memory_entry_import_index(selected_block_memory_imports, entry_import) {
+            if let Some(selected_index) = selected_block_memory_entry_import_index_from_cursor(
+                selected_block_memory_imports,
+                entry_import,
+                &mut selected_block_memory_search_start,
+                &mut previous_block_memory_entry_import_key,
+            ) {
                 if emitted_block_memory_imports[selected_index] || selected_block_memory_imports[selected_index] != entry_import {
                     continue;
                 }
@@ -186,28 +200,50 @@ fn filtered_batches_from_raw_outputs(
     batches
 }
 
-fn selected_register_entry_import_index(
+fn selected_register_entry_import_index_from_cursor(
     selected_register_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
     entry_import: GbaMachineArm7tdmiPreparedRegisterEntryImport,
+    search_start: &mut usize,
+    previous_entry_import_key: &mut Option<PreparedRegisterEntryImportKey>,
 ) -> Option<usize> {
     let entry_import_key = prepared_register_entry_import_key(entry_import);
-    selected_register_imports
+    if previous_entry_import_key.is_some_and(|previous_entry_import_key| entry_import_key < previous_entry_import_key) {
+        *search_start = 0;
+    }
+    *previous_entry_import_key = Some(entry_import_key);
+
+    let selected_index = selected_register_imports
+        .get(*search_start..)?
         .binary_search_by_key(&entry_import_key, |selected_entry_import| {
             prepared_register_entry_import_key(*selected_entry_import)
         })
         .ok()
+        .map(|selected_index| selected_index.saturating_add(*search_start))?;
+    *search_start = selected_index;
+    Some(selected_index)
 }
 
-fn selected_block_memory_entry_import_index(
+fn selected_block_memory_entry_import_index_from_cursor(
     selected_block_memory_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
     entry_import: GbaMachineArm7tdmiPreparedBlockMemoryEntryImport,
+    search_start: &mut usize,
+    previous_entry_import_key: &mut Option<PreparedBlockMemoryEntryImportKey>,
 ) -> Option<usize> {
     let entry_import_key = prepared_block_memory_entry_import_key(entry_import);
-    selected_block_memory_imports
+    if previous_entry_import_key.is_some_and(|previous_entry_import_key| entry_import_key < previous_entry_import_key) {
+        *search_start = 0;
+    }
+    *previous_entry_import_key = Some(entry_import_key);
+
+    let selected_index = selected_block_memory_imports
+        .get(*search_start..)?
         .binary_search_by_key(&entry_import_key, |selected_entry_import| {
             prepared_block_memory_entry_import_key(*selected_entry_import)
         })
         .ok()
+        .map(|selected_index| selected_index.saturating_add(*search_start))?;
+    *search_start = selected_index;
+    Some(selected_index)
 }
 
 fn prepared_register_entry_import_key(entry_import: GbaMachineArm7tdmiPreparedRegisterEntryImport) -> PreparedRegisterEntryImportKey {
@@ -565,6 +601,40 @@ mod tests {
         assert!(batches.batches().is_empty());
         assert!(batches.static_prepared_register_entry_imports().is_empty());
         assert!(batches.static_prepared_block_memory_entry_imports().is_empty());
+    }
+
+    #[test]
+    fn prepared_entry_import_batches_handle_raw_order_regressions() {
+        let low_register_import = GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_0010, ArmExecutionMode::Thumb, 1);
+        let high_register_import = GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_0100, ArmExecutionMode::Thumb, 1);
+        let low_block_memory_import = GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new(0x0800_1010, ArmExecutionMode::Thumb, 1);
+        let high_block_memory_import = GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new(0x0800_1100, ArmExecutionMode::Thumb, 1);
+
+        let mut scratch = RuntimeGbaEffectGraphPreparedImportScratch::default();
+        let batches = RuntimeGbaEffectGraphPreparedEntryImportBatches::from_raw_outputs(
+            vec![RuntimeGbaEffectGraphPreparedImportOutput::from_import_vectors(
+                vec![high_register_import, low_register_import],
+                vec![high_block_memory_import, low_block_memory_import],
+            )]
+            .into_boxed_slice(),
+            2,
+            2,
+            &mut scratch,
+        );
+
+        assert_eq!(batches.static_prepared_register_entry_imports(), &[low_register_import, high_register_import]);
+        assert_eq!(
+            batches.static_prepared_block_memory_entry_imports(),
+            &[low_block_memory_import, high_block_memory_import]
+        );
+        assert_eq!(
+            batches.batches()[0].static_prepared_register_entry_imports(),
+            &[high_register_import, low_register_import]
+        );
+        assert_eq!(
+            batches.batches()[0].static_prepared_block_memory_entry_imports(),
+            &[high_block_memory_import, low_block_memory_import]
+        );
     }
 
     #[test]

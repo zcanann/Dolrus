@@ -1,0 +1,19 @@
+Session: cursor selected prepared import filtering
+
+Context:
+- Continued trimming the serial prepared-entry import sieve after parallel worker collection.
+- The profile had shown `selected_register_entry_import_index` near startup CPU, and the filter still binary-searched the full globally selected import list for every raw import.
+
+Changes:
+- Replaced full-slice selected import lookups with per-raw-shard moving cursors for register and block-memory imports.
+- The cursor resets to the beginning if a raw shard's local key order regresses, preserving correctness for non-monotonic producer output.
+- Added regression coverage for out-of-order raw register and block-memory imports.
+- Updated the prepared-execution plan with the completed cursor filtering work.
+
+Why:
+- Normal worker shard output is mostly ordered, so the serial filter can search progressively smaller selected slices.
+- The fallback reset keeps the optimization local and conservative instead of assuming every producer is perfectly ordered forever.
+
+Verification:
+- `cargo test -p runtime-gba-session prepared_entry_import_batches`
+- `cargo test --workspace`
