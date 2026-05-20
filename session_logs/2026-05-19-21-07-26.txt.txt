@@ -1,0 +1,19 @@
+Focus:
+- Drop empty linked-session static payload worker groups before image-builder handoff.
+
+Context:
+- Prepared-entry and Thumb-special collectors now avoid carrying empty worker outputs.
+- The linked-session parallel payload group builder still collected Option placeholders from worker groups and filtered them later.
+
+Changes:
+- Parallel payload group construction now uses filter_map so empty worker groups never enter the group-output list.
+- Serial grouped construction uses the same non-empty stream shape.
+- Test-only grouped-output helper now drops empty groups before passing data to the shared finalizer.
+- Updated the prepared-execution plan completed-work list.
+
+Validation:
+- cargo test -p emulation-session-orchestrator
+- cargo test --workspace
+
+Result:
+- The static payload publication path keeps the coordinator handoff as real batch groups, while build-shard counts remain tracked separately for diagnostics.
