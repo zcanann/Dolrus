@@ -111,6 +111,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - The raw prepared payload import/build helpers on `GbaMachine` are now test-only, keeping production static publication on the shared-image builder/install path instead of exposing direct mutable table imports.
 - Linked-session bulk-memory plan publication now computes the non-empty plan batch list and import count once, then passes that shard/count metadata to each machine instead of making every machine recollect and recount identical plan batches.
 - Bulk-memory plan publication now carries a compact import summary with page-reserve metadata, so linked sessions compute static bulk-plan page materialization once and each machine consumes that summary before recording plans.
+- Repeated-ROM linked startup now overlaps cached startup analysis with threaded machine construction, so the global analysis/load-plan path no longer serially blocks per-machine ROM load setup.
 
 ## Hot-Path Rules
 

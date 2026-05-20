@@ -1,0 +1,20 @@
+Focus:
+- Continue reducing linked startup serial points without another profile loop.
+
+Context:
+- Recent profile still showed startup work split between linked-session worker startup analysis/import and per-machine setup.
+- Machine construction/loading was already internally threaded, but repeated-ROM startup waited for cached startup analysis before starting machine construction.
+
+Changes:
+- Overlapped cached startup effect-graph analysis loading/building with linked machine construction in `RuntimeGbaLinkedSession::load_repeated_rom_path_with_step_collection_and_audio_callback`.
+- Kept ROM load-plan identity reuse intact; the analysis worker and machine-load workers share the cached ROM load plan boundary instead of recomputing per machine.
+- Updated the prepared-execution plan completed-work section with the new startup overlap.
+
+Validation:
+- `cargo test -p runtime-gba-session load_repeated_rom_path`
+- `cargo test -p emulation-session-orchestrator load_report_construction`
+- `cargo test --workspace`
+
+Result:
+- Repeated-ROM startup no longer serially blocks machine construction behind startup analysis cache lookup/build.
+- This is a structural wall-time overlap rather than a micro-optimization; it should help cold startup most and remain cheap on cache hits.

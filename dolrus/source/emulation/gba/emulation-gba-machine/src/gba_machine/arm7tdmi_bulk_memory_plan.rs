@@ -86,9 +86,7 @@ pub struct GbaMachineArm7tdmiBulkMemoryPlanImportSummary {
 }
 
 impl GbaMachineArm7tdmiBulkMemoryPlanImportSummary {
-    pub fn from_plan_import_batches<'a>(
-        plan_import_batches: impl IntoIterator<Item = &'a [GbaMachineArm7tdmiBulkMemoryPlanImport]>,
-    ) -> Self {
+    pub fn from_plan_import_batches<'a>(plan_import_batches: impl IntoIterator<Item = &'a [GbaMachineArm7tdmiBulkMemoryPlanImport]>) -> Self {
         let mut plan_import_count = 0usize;
         let mut page_reserve = GbaMachineArm7tdmiPreparedPageVectorReserve::default();
         let mut page_slots = Vec::new();
