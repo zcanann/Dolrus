@@ -1,0 +1,20 @@
+Focus:
+- Avoid eager startup prepared-entry import output allocations.
+
+Context:
+- Prepared-entry import workers allocated register and block-memory vectors from candidate counts before knowing which families would produce imports.
+- The post-merge shard filtering pass also allocated both output families for each raw shard before global selection filtering.
+
+Changes:
+- Made `RuntimeGbaEffectGraphPreparedImportOutputBuilder` allocate register/block-memory vectors lazily on first accepted import.
+- Made `filtered_batches_from_raw_outputs` allocate each filtered batch family lazily after a globally selected import is found.
+- Preserved existing capacity hints once a vector is actually needed.
+- Updated the prepared-execution plan completed-work list.
+
+Validation:
+- cargo test -p runtime-gba-session runtime_gba_effect_graph_startup_analysis::runtime_gba_effect_graph_prepared_import_batches::batch_collection
+- cargo test -p runtime-gba-session runtime_gba_effect_graph_startup_analysis::tests::startup_analysis_imports_static_prepared_direct_memory_entries
+- cargo test --workspace
+
+Result:
+- Empty and one-sided startup analysis shards no longer reserve both register and block-memory import buffers before filtering.

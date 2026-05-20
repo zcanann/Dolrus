@@ -146,31 +146,41 @@ fn filtered_batches_from_raw_outputs(
             static_prepared_register_entry_imports: raw_register_entry_imports,
             static_prepared_block_memory_entry_imports: raw_block_memory_entry_imports,
         } = output;
-        let mut static_prepared_register_entry_imports = Vec::with_capacity(raw_register_entry_imports.len());
+        let raw_register_entry_import_capacity = raw_register_entry_imports.len();
+        let mut static_prepared_register_entry_imports = None;
         for entry_import in raw_register_entry_imports {
             if let Some(selected_index) = selected_register_entry_import_index(selected_register_imports, entry_import) {
                 if emitted_register_imports[selected_index] || selected_register_imports[selected_index] != entry_import {
                     continue;
                 }
                 emitted_register_imports[selected_index] = true;
-                static_prepared_register_entry_imports.push(entry_import);
+                static_prepared_register_entry_imports
+                    .get_or_insert_with(|| Vec::with_capacity(raw_register_entry_import_capacity))
+                    .push(entry_import);
             }
         }
 
-        let mut static_prepared_block_memory_entry_imports = Vec::with_capacity(raw_block_memory_entry_imports.len());
+        let raw_block_memory_entry_import_capacity = raw_block_memory_entry_imports.len();
+        let mut static_prepared_block_memory_entry_imports = None;
         for entry_import in raw_block_memory_entry_imports {
             if let Some(selected_index) = selected_block_memory_entry_import_index(selected_block_memory_imports, entry_import) {
                 if emitted_block_memory_imports[selected_index] || selected_block_memory_imports[selected_index] != entry_import {
                     continue;
                 }
                 emitted_block_memory_imports[selected_index] = true;
-                static_prepared_block_memory_entry_imports.push(entry_import);
+                static_prepared_block_memory_entry_imports
+                    .get_or_insert_with(|| Vec::with_capacity(raw_block_memory_entry_import_capacity))
+                    .push(entry_import);
             }
         }
 
         let batch = RuntimeGbaEffectGraphPreparedEntryImportBatch {
-            static_prepared_register_entry_imports: static_prepared_register_entry_imports.into_boxed_slice(),
-            static_prepared_block_memory_entry_imports: static_prepared_block_memory_entry_imports.into_boxed_slice(),
+            static_prepared_register_entry_imports: static_prepared_register_entry_imports
+                .unwrap_or_default()
+                .into_boxed_slice(),
+            static_prepared_block_memory_entry_imports: static_prepared_block_memory_entry_imports
+                .unwrap_or_default()
+                .into_boxed_slice(),
         };
         if !batch.is_empty() {
             batches.push(batch);
@@ -273,8 +283,10 @@ impl RuntimeGbaEffectGraphPreparedImportOutput {
 
 #[derive(Debug, Default)]
 struct RuntimeGbaEffectGraphPreparedImportOutputBuilder {
-    static_prepared_register_entry_imports: Vec<GbaMachineArm7tdmiPreparedRegisterEntryImport>,
-    static_prepared_block_memory_entry_imports: Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport>,
+    static_prepared_register_entry_imports: Option<Vec<GbaMachineArm7tdmiPreparedRegisterEntryImport>>,
+    register_entry_import_capacity_hint: usize,
+    static_prepared_block_memory_entry_imports: Option<Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport>>,
+    block_memory_entry_import_capacity_hint: usize,
 }
 
 impl RuntimeGbaEffectGraphPreparedImportOutputBuilder {
@@ -283,8 +295,10 @@ impl RuntimeGbaEffectGraphPreparedImportOutputBuilder {
         block_memory_entry_import_capacity: usize,
     ) -> Self {
         Self {
-            static_prepared_register_entry_imports: Vec::with_capacity(register_entry_import_capacity),
-            static_prepared_block_memory_entry_imports: Vec::with_capacity(block_memory_entry_import_capacity),
+            static_prepared_register_entry_imports: None,
+            register_entry_import_capacity_hint: register_entry_import_capacity,
+            static_prepared_block_memory_entry_imports: None,
+            block_memory_entry_import_capacity_hint: block_memory_entry_import_capacity,
         }
     }
 
@@ -292,7 +306,9 @@ impl RuntimeGbaEffectGraphPreparedImportOutputBuilder {
         &mut self,
         entry_import: GbaMachineArm7tdmiPreparedRegisterEntryImport,
     ) {
-        self.static_prepared_register_entry_imports.push(entry_import);
+        self.static_prepared_register_entry_imports
+            .get_or_insert_with(|| Vec::with_capacity(self.register_entry_import_capacity_hint))
+            .push(entry_import);
     }
 
     pub(super) fn push_block_memory_entry_import(
@@ -300,13 +316,15 @@ impl RuntimeGbaEffectGraphPreparedImportOutputBuilder {
         entry_import: GbaMachineArm7tdmiPreparedBlockMemoryEntryImport,
     ) {
         self.static_prepared_block_memory_entry_imports
+            .get_or_insert_with(|| Vec::with_capacity(self.block_memory_entry_import_capacity_hint))
             .push(entry_import);
     }
 
     fn finish(self) -> RuntimeGbaEffectGraphPreparedImportOutput {
         RuntimeGbaEffectGraphPreparedImportOutput::from_import_vectors(
-            self.static_prepared_register_entry_imports,
-            self.static_prepared_block_memory_entry_imports,
+            self.static_prepared_register_entry_imports.unwrap_or_default(),
+            self.static_prepared_block_memory_entry_imports
+                .unwrap_or_default(),
         )
     }
 }
