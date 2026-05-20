@@ -547,13 +547,12 @@ fn static_prepared_payload_import_batch_groups_from_payload_source(
     }
 
     let payload_entry_import_shards = static_prepared_payload_entry_import_shards_from_entry_batches(payload_source, entry_import_batches);
-    let payload_build_shard_count = payload_entry_import_shards.len();
     if payload_entry_import_shards.len() >= PARALLEL_STATIC_PREPARED_PAYLOAD_BUILD_MIN_BATCH_COUNT {
-        let payload_import_batch_group_outputs: Vec<_> = payload_entry_import_shards
+        let payload_import_shard_outputs: Vec<_> = payload_entry_import_shards
             .par_iter()
-            .map(|payload_entry_import_shard| static_prepared_payload_import_batch_group_from_entry_shard(payload_source, *payload_entry_import_shard))
+            .map(|payload_entry_import_shard| payload_source.build_non_empty_static_arm7tdmi_prepared_payload_import_shard(*payload_entry_import_shard))
             .collect();
-        return static_prepared_payload_import_batch_groups_from_group_outputs(payload_import_batch_group_outputs, payload_build_shard_count);
+        return static_prepared_payload_import_batch_groups_from_shard_outputs(payload_import_shard_outputs);
     }
 
     static_prepared_payload_import_batch_groups_from_entry_batches_serial(payload_source, entry_import_batches)
@@ -634,14 +633,6 @@ fn static_prepared_payload_entry_import_shards_from_entry_batches<'a>(
     payload_entry_import_shards
 }
 
-fn static_prepared_payload_import_batch_group_from_entry_shard(
-    payload_source: GbaMachineArm7tdmiStaticPreparedPayloadSource<'_>,
-    payload_entry_import_shard: GbaMachineArm7tdmiStaticPreparedPayloadEntryImportShard<'_>,
-) -> Option<GbaMachineArm7tdmiPreparedPayloadImportBatchGroup> {
-    let payload_imports = payload_source.build_non_empty_static_arm7tdmi_prepared_payload_import_shard(payload_entry_import_shard)?;
-    Some(GbaMachineArm7tdmiPreparedPayloadImportBatchGroup::new_single(payload_imports, 1))
-}
-
 fn push_static_prepared_payload_import_batch_group(
     payload_import_batch_groups: &mut Vec<GbaMachineArm7tdmiPreparedPayloadImportBatchGroup>,
     summary: &mut GbaMachineArm7tdmiPreparedPayloadImportSummary,
@@ -678,7 +669,6 @@ fn static_prepared_payload_import_batch_groups_from_group_outputs(
     }
 }
 
-#[cfg(test)]
 fn static_prepared_payload_import_batch_groups_from_shard_outputs(
     shard_outputs: Vec<Option<GbaMachineArm7tdmiPreparedPayloadImports>>
 ) -> GbaLinkedSessionStaticPreparedPayloadImportBatchGroups {
@@ -720,7 +710,6 @@ fn static_prepared_payload_import_batch_groups_from_shard_outputs(
     static_prepared_payload_import_batch_groups_from_group_outputs(payload_import_batch_group_outputs, payload_build_shard_count)
 }
 
-#[cfg(test)]
 fn non_empty_static_prepared_payload_import_batch_group(
     payload_import_batches: Vec<GbaMachineArm7tdmiPreparedPayloadImports>,
     payload_build_shard_count: usize,
@@ -798,6 +787,34 @@ mod tests {
         );
 
         assert_eq!(payload_entry_import_shards.len(), 2);
+    }
+
+    #[test]
+    fn parallel_payload_build_keeps_bounded_import_groups() {
+        let linked_session = GbaLinkedSession::new(SessionId(1), 1).expect("linked session");
+        let block_memory_entry_imports = [
+            GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new(0x0800_0000, ArmExecutionMode::Thumb, 1),
+            GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new(0x0800_1000, ArmExecutionMode::Thumb, 1),
+            GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new(0x0800_2000, ArmExecutionMode::Thumb, 1),
+        ];
+        let entry_import_batch_collection = GbaLinkedSessionStaticPreparedEntryImportBatchCollection::from_entry_import_batches(std::iter::once((
+            &[][..],
+            block_memory_entry_imports.as_slice(),
+        )));
+        let source_machine = linked_session.machines.first().expect("source machine");
+
+        let payload_import_batch_groups =
+            static_prepared_payload_import_batch_groups_from_entry_batches(source_machine, &entry_import_batch_collection.batches, true);
+
+        assert_eq!(payload_import_batch_groups.payload_build_shard_count, 3);
+        assert_eq!(payload_import_batch_groups.payload_import_batch_groups.len(), 2);
+        assert!(
+            payload_import_batch_groups
+                .payload_import_batch_groups
+                .iter()
+                .all(|payload_import_batch_group| payload_import_batch_group.payload_build_shard_count()
+                    <= STATIC_PREPARED_PAYLOAD_IMPORT_GROUP_TARGET_SHARD_COUNT)
+        );
     }
 
     #[test]

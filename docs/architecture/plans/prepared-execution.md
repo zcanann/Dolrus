@@ -168,6 +168,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Linked-session machine slot loading now uses ordered Rayon collection instead of spawning one scoped OS thread per GBA during startup construction.
 - Shared static prepared image construction now uses exact publication-summary reservations, including unpaged lookup counts, so the serial image-build boundary does less allocator growth and trim work.
 - Exact-reserved shared static prepared image construction now owns the production freeze path and the old final shrink/export pass has been removed.
+- Parallel static payload-build jobs now regroup completed shard outputs into bounded import groups before shared-image construction, preserving shard-level work scheduling while reducing final image-builder handoff units.
 
 ## Hot-Path Rules
 

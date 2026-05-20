@@ -1,0 +1,22 @@
+Session: regroup parallel payload shards before image build
+
+Context:
+- Continued the boot/startup CPU utilization work after exact-reserving shared static prepared images and removing the final shrink pass.
+- The remaining architecture target is the serial valley between parallel static payload construction and shared static image construction/install.
+
+Changes:
+- Changed the parallel static payload-build path to keep scheduling one payload-entry shard per Rayon job, but regroup completed shard outputs into bounded import groups before shared-image construction.
+- Removed the now-unused one-shard payload batch-group constructor.
+- Added regression coverage that the parallel payload-build queue still exposes every shard while the image-builder handoff stays bounded.
+- Updated the prepared-execution plan with the completed handoff cleanup.
+
+Why:
+- The previous parallel path preserved shard-level work scheduling, but it handed every non-empty shard to the image builder as its own final import group. That created more serial image-builder replay units than the serial bounded-group path. Regrouping after parallel construction keeps CPU exposure in the payload-build island while reducing the next serial handoff.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-session-orchestrator payload_build`
+- `cargo test -p emulation-session-orchestrator prepared_payload`
+- `cargo test -p emulation-gba-machine static_prepared`
+- `cargo test --workspace`
+- `git diff --check`
