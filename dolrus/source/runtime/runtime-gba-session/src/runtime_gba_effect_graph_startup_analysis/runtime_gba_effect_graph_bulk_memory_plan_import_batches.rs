@@ -17,14 +17,9 @@ pub(crate) struct RuntimeGbaEffectGraphBulkMemoryPlanImportBatches {
 }
 
 impl RuntimeGbaEffectGraphBulkMemoryPlanImportBatches {
-    fn from_batches(batches: Vec<Box<[GbaMachineArm7tdmiBulkMemoryPlanImport]>>) -> Self {
-        Self {
-            batches: batches
-                .into_iter()
-                .filter(|batch| !batch.is_empty())
-                .collect::<Vec<_>>()
-                .into(),
-        }
+    fn from_batches(mut batches: Vec<Box<[GbaMachineArm7tdmiBulkMemoryPlanImport]>>) -> Self {
+        batches.retain(|batch| !batch.is_empty());
+        Self { batches: batches.into() }
     }
 
     pub(crate) fn batches(&self) -> &[Box<[GbaMachineArm7tdmiBulkMemoryPlanImport]>] {
