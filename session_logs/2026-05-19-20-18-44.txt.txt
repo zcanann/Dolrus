@@ -1,0 +1,20 @@
+Focus:
+- Keep static payload publication shard-shaped in serial fallback paths.
+
+Context:
+- Parallel static payload publication still needs owned shard groups as Rayon scheduling units.
+- Machine-local fallback publication is serial and did not need to allocate boxed shard-group handoff containers before building payload batch groups.
+
+Changes:
+- Added a serial static payload publication path that streams payload-entry shards directly into bounded payload batch groups.
+- Reused compact summaries while each non-empty group is finalized.
+- Kept the existing parallel path unchanged for normal source-image construction.
+- Updated the prepared-execution plan completed-work list.
+
+Validation:
+- cargo test -p runtime-gba-session runtime_gba_rom_load_plan_cache
+- cargo test -p runtime-gba-session runtime_gba_effect_graph_startup_analysis::tests::startup_analysis_imports_static_prepared_direct_memory_entries
+- cargo test --workspace
+
+Result:
+- Identity-mismatch and other machine-local fallback publication can now construct payload groups without first boxing serial shard-group containers.
