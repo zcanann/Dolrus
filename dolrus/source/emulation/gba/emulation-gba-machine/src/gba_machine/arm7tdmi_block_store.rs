@@ -3767,7 +3767,7 @@ impl GbaMachine {
                 executable_effect_blocks.import_static_prepared_payload_batch_group_after_capacity_reserve(payload_import_batch_group);
             }
         }
-        executable_effect_blocks.into_imported_static_prepared_image(identity)
+        executable_effect_blocks.into_exact_reserved_imported_static_prepared_image(identity)
     }
 
     pub fn static_arm7tdmi_prepared_image_identity(&self) -> Option<GbaMachineArm7tdmiStaticPreparedImageIdentity> {

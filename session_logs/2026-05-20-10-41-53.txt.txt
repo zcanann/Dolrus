@@ -1,0 +1,21 @@
+Session: remove static image final shrink pass
+
+Context:
+- Continued immediately after exact-reserving shared static prepared image storage from publication summaries.
+- With exact reserves in place, the old imported-image freezer still ran a shrink pass at the serial image-build boundary.
+
+Changes:
+- Routed production shared static prepared image construction through the exact-reserved freezer.
+- Removed the old shrink/export freezer and its static-prepared trim helper after they became unused.
+- Updated the prepared-execution plan with the completed finalization cleanup.
+
+Why:
+- The shared image builder now reserves from known final counts, including unpaged lookup counts, so the serial finalization path should not spend extra time trimming the table it just built.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine imported_static_prepared_image`
+- `cargo test -p emulation-gba-machine static_prepared`
+- `cargo test -p common-types arena`
+- `cargo test --workspace`
+- `git diff --check`
