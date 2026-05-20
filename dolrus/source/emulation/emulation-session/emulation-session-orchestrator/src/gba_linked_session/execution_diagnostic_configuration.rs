@@ -313,6 +313,27 @@ impl GbaLinkedSession {
     ) -> Result<GbaLinkedSessionStaticPreparedPayloadPublicationStats, DolrusError> {
         let (plan_import_batches, plan_import_summary) =
             GbaMachineArm7tdmiBulkMemoryPlanImportSummary::from_non_empty_plan_import_batches_with_summary(plan_import_batches);
+        self.publish_static_arm7tdmi_prepared_payload_and_bulk_memory_plan_batch_slices_with_summary_for_all_machines_with_stats(
+            &plan_import_batches,
+            &plan_import_summary,
+            entry_import_batches,
+        )
+    }
+
+    pub fn publish_static_arm7tdmi_prepared_payload_and_bulk_memory_plan_batch_slices_with_summary_for_all_machines_with_stats<'a, B>(
+        &mut self,
+        plan_import_batches: &[B],
+        plan_import_summary: &GbaMachineArm7tdmiBulkMemoryPlanImportSummary,
+        entry_import_batches: impl IntoIterator<
+            Item = (
+                &'a [GbaMachineArm7tdmiPreparedRegisterEntryImport],
+                &'a [GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
+            ),
+        >,
+    ) -> Result<GbaLinkedSessionStaticPreparedPayloadPublicationStats, DolrusError>
+    where
+        B: AsRef<[GbaMachineArm7tdmiBulkMemoryPlanImport]> + Sync,
+    {
         let entry_import_batch_collection = GbaLinkedSessionStaticPreparedEntryImportBatchCollection::from_entry_import_batches(entry_import_batches);
         let mut stats = GbaLinkedSessionStaticPreparedPayloadPublicationStats {
             prepared_entry_batch_count: entry_import_batch_collection.batches.len(),
@@ -327,8 +348,8 @@ impl GbaLinkedSession {
         if entry_import_batch_collection.batches.is_empty() {
             import_static_arm7tdmi_bulk_memory_plan_batch_slices_for_machines(
                 &mut self.machines,
-                &plan_import_batches,
-                &plan_import_summary,
+                plan_import_batches,
+                plan_import_summary,
                 run_all_machine_imports_in_parallel,
             );
             return Ok(stats);
@@ -338,7 +359,7 @@ impl GbaLinkedSession {
             return Ok(stats);
         };
 
-        source_machine.import_static_arm7tdmi_bulk_memory_plan_batch_slices_with_summary(&plan_import_batches, &plan_import_summary);
+        source_machine.import_static_arm7tdmi_bulk_memory_plan_batch_slices_with_summary(plan_import_batches, plan_import_summary);
         let run_target_imports_in_parallel = target_machines.len().saturating_add(1) >= PARALLEL_STATIC_IMPORT_MIN_MACHINE_COUNT;
         let payload_import_started_at = Instant::now();
         let payload_source = source_machine.static_arm7tdmi_prepared_payload_source();
@@ -348,8 +369,8 @@ impl GbaLinkedSession {
             || {
                 import_static_arm7tdmi_bulk_memory_plan_batch_slices_for_machines(
                     target_machines,
-                    &plan_import_batches,
-                    &plan_import_summary,
+                    plan_import_batches,
+                    plan_import_summary,
                     run_target_imports_in_parallel,
                 );
             },
@@ -519,12 +540,14 @@ fn build_static_prepared_image_from_entry_batches(
     }
 }
 
-fn import_static_arm7tdmi_bulk_memory_plan_batch_slices_for_machines(
+fn import_static_arm7tdmi_bulk_memory_plan_batch_slices_for_machines<B>(
     machines: &mut [GbaMachine],
-    plan_import_batches: &[&[GbaMachineArm7tdmiBulkMemoryPlanImport]],
+    plan_import_batches: &[B],
     plan_import_summary: &GbaMachineArm7tdmiBulkMemoryPlanImportSummary,
     allow_parallel_import: bool,
-) {
+) where
+    B: AsRef<[GbaMachineArm7tdmiBulkMemoryPlanImport]> + Sync,
+{
     if machines.is_empty() || plan_import_batches.is_empty() || plan_import_summary.is_empty() {
         return;
     }

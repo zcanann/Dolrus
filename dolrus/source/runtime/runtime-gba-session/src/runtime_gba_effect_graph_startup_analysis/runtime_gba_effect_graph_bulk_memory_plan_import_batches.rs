@@ -4,7 +4,7 @@ use emulation_arm_core::ArmExecutionMode;
 use emulation_common_effect_graph_representations::{
     EffectGraphExecutableEffectBlockHandle, EffectGraphExecutableEffectBlockRecord, EffectGraphPreparedSummaryBundle, EffectInstructionSet,
 };
-use emulation_gba_machine::GbaMachineArm7tdmiBulkMemoryPlanImport;
+use emulation_gba_machine::{GbaMachineArm7tdmiBulkMemoryPlanImport, GbaMachineArm7tdmiBulkMemoryPlanImportSummary};
 use rayon::prelude::*;
 use std::sync::Arc;
 
@@ -14,16 +14,25 @@ const EFFECT_GRAPH_BULK_PLAN_IMPORT_PARALLEL_MIN_RANGES: usize = 2;
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct RuntimeGbaEffectGraphBulkMemoryPlanImportBatches {
     batches: Arc<[Box<[GbaMachineArm7tdmiBulkMemoryPlanImport]>]>,
+    summary: Arc<GbaMachineArm7tdmiBulkMemoryPlanImportSummary>,
 }
 
 impl RuntimeGbaEffectGraphBulkMemoryPlanImportBatches {
     fn from_batches(mut batches: Vec<Box<[GbaMachineArm7tdmiBulkMemoryPlanImport]>>) -> Self {
         batches.retain(|batch| !batch.is_empty());
-        Self { batches: batches.into() }
+        let summary = GbaMachineArm7tdmiBulkMemoryPlanImportSummary::from_plan_import_batches(batches.iter().map(Box::as_ref));
+        Self {
+            batches: batches.into(),
+            summary: Arc::new(summary),
+        }
     }
 
     pub(crate) fn batches(&self) -> &[Box<[GbaMachineArm7tdmiBulkMemoryPlanImport]>] {
         &self.batches
+    }
+
+    pub(crate) fn summary(&self) -> &GbaMachineArm7tdmiBulkMemoryPlanImportSummary {
+        &self.summary
     }
 }
 
@@ -173,6 +182,20 @@ mod tests {
         let cloned_imports = imports.clone();
 
         assert!(Arc::ptr_eq(&imports.batches, &cloned_imports.batches));
+        assert!(Arc::ptr_eq(&imports.summary, &cloned_imports.summary));
         assert_eq!(cloned_imports.batches()[0].as_ref(), &[plan_import]);
+    }
+
+    #[test]
+    fn bulk_memory_plan_import_batches_cache_summary() {
+        let mut rom_bytes = vec![0u8; 16];
+        rom_bytes[0..4].copy_from_slice(&0xE581_2000u32.to_le_bytes());
+        rom_bytes[4..8].copy_from_slice(&0xE581_2004u32.to_le_bytes());
+        rom_bytes[8..12].copy_from_slice(&0xE581_2008u32.to_le_bytes());
+        rom_bytes[12..16].copy_from_slice(&0xE581_200Cu32.to_le_bytes());
+        let analysis = build_runtime_gba_effect_graph_startup_analysis(&rom_bytes, Some(rom_bytes.len()));
+        let imports = effect_graph_bulk_memory_plan_imports(&analysis);
+
+        assert_eq!(imports.summary().plan_import_count(), 1);
     }
 }

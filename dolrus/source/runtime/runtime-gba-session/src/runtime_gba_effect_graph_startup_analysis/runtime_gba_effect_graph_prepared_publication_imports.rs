@@ -2,7 +2,8 @@ use super::RuntimeGbaEffectGraphStartupAnalysis;
 use super::runtime_gba_effect_graph_bulk_memory_plan_import_batches::RuntimeGbaEffectGraphBulkMemoryPlanImportBatches;
 use super::runtime_gba_effect_graph_prepared_import_batches::{RuntimeGbaEffectGraphPreparedEntryImportBatch, RuntimeGbaEffectGraphPreparedEntryImportBatches};
 use emulation_gba_machine::{
-    GbaMachineArm7tdmiBulkMemoryPlanImport, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedRegisterEntryImport,
+    GbaMachineArm7tdmiBulkMemoryPlanImport, GbaMachineArm7tdmiBulkMemoryPlanImportSummary, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport,
+    GbaMachineArm7tdmiPreparedRegisterEntryImport,
 };
 use std::sync::Arc;
 
@@ -80,8 +81,12 @@ impl<'a> RuntimeGbaEffectGraphPreparedPublicationImportView<'a> {
         }
     }
 
-    pub(crate) fn bulk_memory_plan_import_batches(self) -> impl Iterator<Item = &'a [GbaMachineArm7tdmiBulkMemoryPlanImport]> {
-        self.bulk_memory_plan_imports.batches().iter().map(Box::as_ref)
+    pub(crate) fn bulk_memory_plan_import_batch_slices(self) -> &'a [Box<[GbaMachineArm7tdmiBulkMemoryPlanImport]>] {
+        self.bulk_memory_plan_imports.batches()
+    }
+
+    pub(crate) fn bulk_memory_plan_import_summary(self) -> &'a GbaMachineArm7tdmiBulkMemoryPlanImportSummary {
+        self.bulk_memory_plan_imports.summary()
     }
 
     pub(crate) fn prepared_payload_entry_import_batches(

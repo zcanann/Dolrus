@@ -3644,11 +3644,13 @@ impl GbaMachine {
         self.import_static_arm7tdmi_bulk_memory_plan_batch_slices_with_summary(&plan_import_batches, &summary);
     }
 
-    pub fn import_static_arm7tdmi_bulk_memory_plan_batch_slices_with_summary(
+    pub fn import_static_arm7tdmi_bulk_memory_plan_batch_slices_with_summary<B>(
         &mut self,
-        plan_import_batches: &[&[GbaMachineArm7tdmiBulkMemoryPlanImport]],
+        plan_import_batches: &[B],
         summary: &GbaMachineArm7tdmiBulkMemoryPlanImportSummary,
-    ) {
+    ) where
+        B: AsRef<[GbaMachineArm7tdmiBulkMemoryPlanImport]>,
+    {
         if summary.is_empty() || plan_import_batches.is_empty() {
             return;
         }
@@ -3657,7 +3659,7 @@ impl GbaMachine {
         self.arm7tdmi_block_store
             .reserve_static_bulk_memory_plan_import_summary_capacity(summary);
         for plan_imports in plan_import_batches {
-            for plan_import in plan_imports.iter().copied() {
+            for plan_import in plan_imports.as_ref().iter().copied() {
                 self.arm7tdmi_block_store
                     .record_static_bulk_memory_plan(plan_import.instruction_address(), plan_import.execution_mode(), plan_import.plan());
             }

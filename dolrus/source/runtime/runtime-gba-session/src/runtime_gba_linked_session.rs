@@ -661,8 +661,9 @@ fn record_effect_graph_static_imports(
     import_context: &str,
 ) -> Result<emulation_session_orchestrator::GbaLinkedSessionStaticPreparedPayloadPublicationStats, String> {
     let stats = linked_session
-        .publish_static_arm7tdmi_prepared_payload_and_bulk_memory_plan_batches_for_all_machines_with_stats(
-            publication_imports.bulk_memory_plan_import_batches(),
+        .publish_static_arm7tdmi_prepared_payload_and_bulk_memory_plan_batch_slices_with_summary_for_all_machines_with_stats(
+            publication_imports.bulk_memory_plan_import_batch_slices(),
+            publication_imports.bulk_memory_plan_import_summary(),
             publication_imports.prepared_payload_entry_import_batches(),
         )
         .map_err(|error| {

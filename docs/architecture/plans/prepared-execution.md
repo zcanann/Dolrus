@@ -160,6 +160,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Live linked-session worker startup now defers machine-stepper worker construction until after startup static imports publish, so boot analysis/publication no longer runs alongside idle stepping infrastructure.
 - Static prepared image import now uses the payload group summary to skip the unpaged-tail scan entirely for page-only groups.
 - Static prepared image import now uses the payload group summary to skip the page-group scan entirely for unpaged-only groups.
+- Startup bulk-memory plan import batches now carry their cached import summary into publication, so boot static publication does not rebuild and sort the same bulk-plan page summary at the session boundary.
 - Startup bulk-memory plan import workers now freeze each non-empty range output into boxed slices at the producer boundary instead of carrying spare inner vector capacity to final publication wrapping.
 - Startup prepared-entry raw output builders now reject empty shard outputs at ingestion, so merge/filter stages consume non-empty worker shards without repeated defensive empty checks.
 - Parallel static payload-build scheduling now uses one flat prepared-entry shard queue instead of wrapping each single Rayon work item in a boxed shard slice.
