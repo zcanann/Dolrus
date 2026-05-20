@@ -1,0 +1,20 @@
+Session focus:
+- Continued boot-stage structural cleanup after optional-output flattening.
+- Targeted idle worker infrastructure that was present during startup static publication.
+
+Changes:
+- Deferred `RuntimeGbaLinkedMachineStepper` construction until after startup static imports publish in the live linked-session worker.
+- Updated the prepared-execution plan with the completed boot-worker startup isolation.
+
+Why:
+- The boot profile showed stepper worker frames interleaved with startup publication. Those workers cannot perform useful stepping until static analysis/import publication finishes, so constructing them before publication crowds the boot stage with idle infrastructure.
+- Deferring construction keeps startup analysis/publication focused on the work that can actually run during that phase and makes the boot profile cleaner without hiding real import work.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p runtime-gba-session runtime_gba_linked_session`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next:
+- Keep pushing on the post-payload-build valley: the final static image builder still serially replays prepared payload groups into table layout, so the next larger structural target is page/group-native finalization at the immutable image boundary.

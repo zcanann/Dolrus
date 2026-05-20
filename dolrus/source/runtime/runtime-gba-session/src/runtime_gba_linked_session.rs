@@ -393,8 +393,6 @@ fn run_linked_session_worker(
     audio_callback: Option<&RuntimeGbaLinkedSessionAudioCallback>,
 ) -> Result<(), String> {
     let console_count = linked_session.topology_summary().console_handles().len();
-    let mut machine_stepper =
-        RuntimeGbaLinkedMachineStepper::new(console_count).map_err(|error| format!("Failed to create live linked GBA machine stepper: {}", error.message()))?;
     let step_window_policy = RuntimeGbaLinkedSessionStepWindowPolicy::live_desktop(console_count);
     let mut accumulated_cycles = f64::from(GBA_VISIBLE_FRAME_CYCLE_COUNT);
     let mut diagnostics_accumulator = RuntimeGbaLinkedSessionDiagnosticsAccumulator::new(startup_effect_graph_publication.clone());
@@ -409,6 +407,8 @@ fn run_linked_session_worker(
     let mut last_effect_graph_refinement_seed_addresses = None;
     let startup_static_import_stats = record_effect_graph_startup_static_imports(linked_session, startup_effect_graph_publication.current_analysis())?;
     diagnostics_accumulator.record_effect_graph_startup_static_import_publication(startup_static_import_stats);
+    let mut machine_stepper =
+        RuntimeGbaLinkedMachineStepper::new(console_count).map_err(|error| format!("Failed to create live linked GBA machine stepper: {}", error.message()))?;
 
     while !stop_requested.load(Ordering::Relaxed) {
         let next_pressed_keys_mask = pressed_keys_mask.load(Ordering::Relaxed);
