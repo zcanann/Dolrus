@@ -96,6 +96,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Prepared execution block span accessors and span-member cursors now borrow the widened inline span, avoiding extra full-span copies during descriptor construction and prepared span dispatch.
 - Foreground prepared span execution now borrows the span run contract through the after-entry-guard executor instead of copying the widened contract into the dispatch function.
 - Widened prepared execution spans and span run contracts are no longer `Copy`, making future full-span copies explicit instead of silent by-value dispatch regressions.
+- Prepared execution spans now cache their descriptor as members are accepted, so span run contract construction no longer rescans the widened inline member list.
 
 ## Hot-Path Rules
 

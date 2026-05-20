@@ -1739,6 +1739,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
 pub(super) struct GbaMachineArm7tdmiPreparedExecutionBlockSpan {
     first_handle: ArenaHandle,
     count: u16,
+    descriptor: GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor,
     inline_members: [GbaMachineArm7tdmiPreparedExecutionBlockSpanMember; GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_INLINE_MEMBER_COUNT],
 }
 
@@ -1838,6 +1839,93 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor {
             memory_transfer_byte_count,
             static_exit_program_counter,
         }
+    }
+
+    fn with_appended_member(
+        self,
+        member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
+    ) -> Option<Self> {
+        if member.is_dummy() {
+            return None;
+        }
+
+        if self.is_empty() {
+            if member.block_op_offset() != 0 {
+                return None;
+            }
+            let memory_entry_kind_mask = if member.memory_entry_kind().is_noop() {
+                0
+            } else {
+                prepared_execution_block_span_memory_entry_kind_bit(member.memory_entry_kind())
+            };
+            let memory_effect_kind_mask = if member.memory_entry_kind().is_noop() {
+                0
+            } else {
+                member.memory_effect_layout().memory_effect_mask()
+            };
+            let known_memory_layout_count = if !member.memory_entry_kind().is_noop() && member.memory_effect_layout().is_known() {
+                1
+            } else {
+                0
+            };
+            let memory_transfer_byte_count = if !member.memory_entry_kind().is_noop() {
+                member.memory_effect_layout().transfer_byte_count()
+            } else {
+                0
+            };
+            return Some(Self::new(
+                member.execution_block_handle(),
+                member.instruction_address(),
+                member.execution_mode(),
+                1,
+                member.op_count(),
+                member.descriptor_instruction_count(),
+                prepared_execution_block_span_backend_kind_bit(member.backend_kind()),
+                memory_entry_kind_mask,
+                memory_effect_kind_mask,
+                known_memory_layout_count,
+                memory_transfer_byte_count,
+                member.static_exit_program_counter(),
+            ));
+        }
+
+        if member.block_op_offset() != self.op_count {
+            return None;
+        }
+
+        let member_descriptor_instruction_end = member
+            .block_op_offset()
+            .checked_add(member.descriptor_instruction_count())?;
+        let block_count = self.block_count.checked_add(1)?;
+        let op_count = self.op_count.checked_add(member.op_count())?;
+        let mut memory_entry_kind_mask = self.memory_entry_kind_mask;
+        let mut memory_effect_kind_mask = self.memory_effect_kind_mask;
+        let mut known_memory_layout_count = self.known_memory_layout_count;
+        let mut memory_transfer_byte_count = self.memory_transfer_byte_count;
+        if !member.memory_entry_kind().is_noop() {
+            memory_entry_kind_mask |= prepared_execution_block_span_memory_entry_kind_bit(member.memory_entry_kind());
+            memory_effect_kind_mask |= member.memory_effect_layout().memory_effect_mask();
+            if member.memory_effect_layout().is_known() {
+                known_memory_layout_count = known_memory_layout_count.saturating_add(1);
+                memory_transfer_byte_count = memory_transfer_byte_count.saturating_add(member.memory_effect_layout().transfer_byte_count());
+            }
+        }
+
+        Some(Self::new(
+            self.first_handle,
+            self.entry_instruction_address,
+            self.execution_mode,
+            block_count,
+            op_count,
+            self.descriptor_instruction_count
+                .max(member_descriptor_instruction_end),
+            self.backend_kind_mask | prepared_execution_block_span_backend_kind_bit(member.backend_kind()),
+            memory_entry_kind_mask,
+            memory_effect_kind_mask,
+            known_memory_layout_count,
+            memory_transfer_byte_count,
+            member.static_exit_program_counter(),
+        ))
     }
 
     pub(super) const fn is_empty(self) -> bool {
@@ -1964,11 +2052,15 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpan {
         if handle.is_dummy() {
             return false;
         }
+        let Some(descriptor) = self.descriptor.with_appended_member(member) else {
+            return false;
+        };
         if self.count == 0 {
             self.first_handle = handle;
         }
         *inline_member = member;
         self.count = self.count.saturating_add(1);
+        self.descriptor = descriptor;
         true
     }
 
@@ -1984,74 +2076,8 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpan {
         self.first_handle.is_dummy() || self.count == 0
     }
 
-    pub(super) fn descriptor(&self) -> GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor {
-        if self.is_empty() {
-            return GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor::default();
-        }
-
-        let entry_member = self.member_at_offset(0);
-        if entry_member.is_dummy() || entry_member.block_op_offset() != 0 {
-            return GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor::default();
-        }
-
-        let mut block_count = 0_u16;
-        let mut op_count = 0_u16;
-        let mut descriptor_instruction_count = 0_u16;
-        let mut backend_kind_mask = 0_u8;
-        let mut memory_entry_kind_mask = 0_u8;
-        let mut memory_effect_kind_mask = 0_u8;
-        let mut known_memory_layout_count = 0_u16;
-        let mut memory_transfer_byte_count = 0_u64;
-        let mut static_exit_program_counter = 0_u32;
-        while block_count < self.count {
-            let member = self.member_at_offset(block_count);
-            if member.is_dummy() || member.block_op_offset() != op_count {
-                break;
-            }
-
-            let Some(member_descriptor_instruction_end) = member
-                .block_op_offset()
-                .checked_add(member.descriptor_instruction_count())
-            else {
-                break;
-            };
-            let Some(next_op_count) = op_count.checked_add(member.op_count()) else {
-                break;
-            };
-
-            descriptor_instruction_count = descriptor_instruction_count.max(member_descriptor_instruction_end);
-            backend_kind_mask |= prepared_execution_block_span_backend_kind_bit(member.backend_kind());
-            if !member.memory_entry_kind.is_noop() {
-                memory_entry_kind_mask |= prepared_execution_block_span_memory_entry_kind_bit(member.memory_entry_kind);
-                memory_effect_kind_mask |= member.memory_effect_layout.memory_effect_mask();
-                if member.memory_effect_layout.is_known() {
-                    known_memory_layout_count = known_memory_layout_count.saturating_add(1);
-                    memory_transfer_byte_count = memory_transfer_byte_count.saturating_add(member.memory_effect_layout.transfer_byte_count());
-                }
-            }
-            static_exit_program_counter = member.static_exit_program_counter();
-            op_count = next_op_count;
-            block_count = block_count.saturating_add(1);
-        }
-
-        if block_count == 0 {
-            return GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor::default();
-        }
-
-        GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor::new(
-            self.first_handle,
-            entry_member.instruction_address(),
-            entry_member.execution_mode(),
-            block_count,
-            op_count,
-            descriptor_instruction_count,
-            backend_kind_mask,
-            memory_entry_kind_mask,
-            memory_effect_kind_mask,
-            known_memory_layout_count,
-            memory_transfer_byte_count,
-            static_exit_program_counter,
-        )
+    pub(super) const fn descriptor(&self) -> GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor {
+        self.descriptor
     }
 
     #[cfg(test)]

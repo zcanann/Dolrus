@@ -1,0 +1,22 @@
+Continued prepared-dispatch cleanup by caching span descriptors during span construction.
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-19-18-09-46.txt.txt
+- session_logs/2026-05-19-18-07-22.txt.txt
+
+Changes:
+- Added a cached prepared execution block span descriptor to the widened span container.
+- Built the cached descriptor incrementally as span members are accepted.
+- Replaced the old descriptor accessor's full inline-member scan with a cheap cached descriptor read.
+- Updated docs/architecture/plans/prepared-execution.md to record that span run contract construction no longer rescans widened spans.
+
+Capability advanced:
+- GBA prepared execution dispatch performance: span construction already walks accepted members, and the span run contract now reuses that descriptor instead of doing a second per-member descriptor pass.
+
+Verification:
+- cargo test -p emulation-gba-machine prepared_block_span
+- cargo test -p emulation-gba-machine static_rom_prepared_execution_block_span_descriptor
+- cargo test -p emulation-gba-machine prepared_static_span
+- cargo test --workspace
