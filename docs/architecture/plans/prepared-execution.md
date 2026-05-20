@@ -154,6 +154,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Startup bulk-memory plan import collection now drops empty range outputs at the producer boundary instead of emitting placeholder vectors for the publication wrapper to filter later.
 - Linked-session static payload publication now filters prepared-entry import batches and accumulates publication stats in one coordinator pass before payload-build scheduling.
 - Startup prepared-entry raw outputs now carry register/block-memory import counts with the worker-output handoff, so the merge boundary no longer performs a separate count-only scan before appending and filtering.
+- Parallel startup instruction-fact merge now reserves scratch storage from the scheduled work-range capacity instead of scanning every completed worker output only to count facts before appending them.
 
 ## Hot-Path Rules
 

@@ -1,0 +1,19 @@
+Session: reserve parallel instruction-fact merge from scheduled ranges
+
+Context:
+- Continued the startup parallel data-shape cleanup after carrying prepared-import raw-output counts.
+- Parallel instruction-fact collection still scanned all completed worker outputs to count ARM/Thumb facts before appending them into scratch storage.
+
+Changes:
+- Changed parallel instruction-fact output batches to carry scratch capacity metadata instead of exact post-collection fact counts.
+- Derived that capacity from the scheduled work ranges before collecting worker outputs.
+- Updated the prepared-execution plan with the completed instruction-fact coordinator-scan cleanup.
+
+Why:
+- Boot's linear instruction-fact capacity is already known from the partitioned range schedule, so there is no need to drain the completed worker list for a count-only pass.
+- Seeded refinement may reserve conservatively, but that keeps the handoff shape simple while removing another serial startup merge step.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p runtime-gba-session startup`
+- `cargo test --workspace`
