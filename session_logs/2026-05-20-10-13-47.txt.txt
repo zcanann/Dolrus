@@ -1,0 +1,20 @@
+Session: make static image build consume identity data
+
+Context:
+- Continued the boot-stage pipeline pass after overlapping sibling bulk-plan import with shared static image construction.
+- Shared static image construction still borrowed `GbaMachine` only to label the produced image with static prepared image identity.
+
+Changes:
+- Added an identity-taking static prepared image builder on `GbaMachine`.
+- Kept the existing `&self` builder as a wrapper for compatibility.
+- Updated linked-session static publication to pass static prepared image identity as data when constructing shared or fallback images.
+- Updated the prepared-execution plan with the completed image-builder handoff cleanup.
+
+Why:
+- The image-builder stage should consume payload groups, summaries, and immutable identity metadata, not drag a whole non-`Sync` machine through the boundary. This narrows the dependency surface for future pipeline work and keeps boot publication closer to a shard/data handoff shape.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-session-orchestrator static_prepared`
+- `cargo test -p emulation-gba-machine static_rom`
+- `cargo test --workspace`

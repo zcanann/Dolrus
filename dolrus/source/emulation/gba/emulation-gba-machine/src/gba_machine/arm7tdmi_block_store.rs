@@ -3742,6 +3742,21 @@ impl GbaMachine {
     where
         I: IntoIterator<Item = GbaMachineArm7tdmiPreparedPayloadImportBatchGroup>,
     {
+        Self::build_static_arm7tdmi_imported_prepared_image_from_payload_batch_groups_with_identity(
+            payload_import_batch_groups,
+            summary,
+            self.static_arm7tdmi_prepared_image_identity(),
+        )
+    }
+
+    pub fn build_static_arm7tdmi_imported_prepared_image_from_payload_batch_groups_with_identity<I>(
+        payload_import_batch_groups: I,
+        summary: GbaMachineArm7tdmiPreparedPayloadImportSummary,
+        identity: Option<GbaMachineArm7tdmiStaticPreparedImageIdentity>,
+    ) -> Arc<GbaMachineArm7tdmiImportedStaticPreparedImage>
+    where
+        I: IntoIterator<Item = GbaMachineArm7tdmiPreparedPayloadImportBatchGroup>,
+    {
         let mut executable_effect_blocks = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
         if !summary.is_empty() {
             executable_effect_blocks.reserve_static_prepared_payload_import_summary_capacity(summary);
@@ -3752,7 +3767,7 @@ impl GbaMachine {
                 executable_effect_blocks.import_static_prepared_payload_batch_group_after_capacity_reserve(payload_import_batch_group);
             }
         }
-        executable_effect_blocks.into_imported_static_prepared_image(self.static_arm7tdmi_prepared_image_identity())
+        executable_effect_blocks.into_imported_static_prepared_image(identity)
     }
 
     pub fn static_arm7tdmi_prepared_image_identity(&self) -> Option<GbaMachineArm7tdmiStaticPreparedImageIdentity> {

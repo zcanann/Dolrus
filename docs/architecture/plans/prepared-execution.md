@@ -161,6 +161,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Startup prepared-entry raw output builders now reject empty shard outputs at ingestion, so merge/filter stages consume non-empty worker shards without repeated defensive empty checks.
 - Parallel static payload-build scheduling now uses one flat prepared-entry shard queue instead of wrapping each single Rayon work item in a boxed shard slice.
 - Runtime startup static publication now imports bulk-memory plans into the source machine first, then overlaps sibling bulk-plan imports with shared static image construction before installing the prepared image.
+- Shared static image construction now accepts prepared image identity as data, so the image-builder stage no longer borrows a full `GbaMachine` just to label the immutable image.
 
 ## Hot-Path Rules
 
