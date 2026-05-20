@@ -112,7 +112,7 @@ impl RuntimeGbaEffectGraphSummaryHit {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct RuntimeGbaEffectGraphStartupAnalysis {
     audited_byte_count: usize,
     build_range_stats: RuntimeGbaEffectGraphBuildRangeStats,

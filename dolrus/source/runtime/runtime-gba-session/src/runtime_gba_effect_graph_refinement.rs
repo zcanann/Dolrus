@@ -121,7 +121,7 @@ fn startup_summary_shape_sample_is_refinement_seed_candidate(sample: RuntimeGbaE
         && summary_record.instruction_count() <= HOT_SHORT_SUMMARY_SHAPE_SEED_MAX_INSTRUCTION_COUNT
 }
 
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct RuntimeGbaEffectGraphRefinedStartupAnalysis {
     seed_addresses: RuntimeGbaEffectGraphSeedAddresses,
     startup_analysis: RuntimeGbaEffectGraphStartupAnalysis,

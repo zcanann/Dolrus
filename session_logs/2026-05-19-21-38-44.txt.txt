@@ -1,0 +1,19 @@
+Focus:
+- Remove whole-analysis clone affordances from startup/refinement analysis.
+
+Context:
+- Prepared startup analyses now flow through cache/publication by move or `Arc`.
+- Keeping `Clone` on the full analysis type made deep prepared-graph clones possible even though no live path needed them.
+
+Changes:
+- Removed `Clone` from `RuntimeGbaEffectGraphStartupAnalysis`.
+- Removed `Clone` from `RuntimeGbaEffectGraphRefinedStartupAnalysis`.
+- Updated the prepared-execution plan completed-work list.
+
+Validation:
+- cargo fmt --all
+- cargo test -p runtime-gba-session
+- cargo test --workspace
+
+Result:
+- The compiler now enforces that startup/refined analysis handoff stays move/`Arc` based instead of whole-graph clone based.

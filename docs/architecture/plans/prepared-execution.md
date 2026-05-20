@@ -136,6 +136,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Static payload-build worker groups now target four shard windows instead of eight, exposing parallel payload construction earlier for medium-sized startup batches.
 - Startup analysis now carries bulk-memory plan publication batches next to prepared-entry import batches, and builds both publication inputs together during the import phase instead of recomputing bulk-plan imports during worker startup publication.
 - Static payload-build worker groups now target two shard windows, further widening the Rayon work queue for medium startup batches while keeping each group bounded.
+- Startup and refined startup analyses are no longer `Clone`; publication and cache paths must move or `Arc` the analysis instead of accidentally deep-cloning the prepared graph.
 
 ## Hot-Path Rules
 
