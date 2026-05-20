@@ -1,0 +1,20 @@
+Session: remove stale static payload resolver boundary
+
+Context:
+- Followed up on the payload-import bulk-plan handle carry change.
+- The production static prepared image importer no longer needs to resolve bulk-memory plan handles during import.
+
+Changes:
+- Removed unused bulk-plan resolver callbacks from static prepared payload import APIs.
+- Updated production shared-image construction to call the resolver-free import boundary.
+- Updated tests to use the resolver-free import methods where they are exercising the import path.
+- Left the resolver in the test-only staging helper, where it is still part of staging coverage.
+- Updated the prepared-execution plan with the completed API cleanup.
+
+Why:
+- The import boundary should consume shard payload metadata directly.
+- Keeping the stale callback made the code look like serial image construction could still perform per-payload plan lookup.
+
+Verification:
+- `cargo test -p emulation-gba-machine static_prepared_payload_import_uses_carried_bulk_plan_handle`
+- `cargo test --workspace`

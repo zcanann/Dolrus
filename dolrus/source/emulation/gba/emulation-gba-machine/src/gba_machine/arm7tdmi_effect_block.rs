@@ -3133,7 +3133,6 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
     pub(super) fn import_static_prepared_payloads_after_capacity_reserve(
         &mut self,
         payload_imports: &GbaMachineArm7tdmiPreparedPayloadImports,
-        _resolve_bulk_memory_plan_handle: impl Fn(u32, ArmExecutionMode) -> ArenaHandle,
     ) {
         if self.has_shared_static_prepared_image() {
             return;
@@ -3144,7 +3143,6 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
     pub(super) fn import_static_prepared_payload_batch_group_after_capacity_reserve(
         &mut self,
         payload_import_batch_group: &GbaMachineArm7tdmiPreparedPayloadImportBatchGroup,
-        _resolve_bulk_memory_plan_handle: impl Fn(u32, ArmExecutionMode) -> ArenaHandle,
     ) {
         if self.has_shared_static_prepared_image() || payload_import_batch_group.summary().is_empty() {
             return;
@@ -6033,7 +6031,7 @@ mod tests {
         );
 
         source_table.reserve_static_prepared_payload_import_capacity(&payload_imports);
-        source_table.import_static_prepared_payloads_after_capacity_reserve(&payload_imports, |_, _| ArenaHandle::dummy());
+        source_table.import_static_prepared_payloads_after_capacity_reserve(&payload_imports);
         let imported_image = source_table.imported_static_prepared_image(None);
         assert!(target_table.install_imported_static_prepared_image(Arc::clone(&imported_image), None));
 
@@ -6078,14 +6076,14 @@ mod tests {
         );
 
         source_table.reserve_static_prepared_payload_import_capacity(&payload_imports);
-        source_table.import_static_prepared_payloads_after_capacity_reserve(&payload_imports, |_, _| ArenaHandle::dummy());
+        source_table.import_static_prepared_payloads_after_capacity_reserve(&payload_imports);
         let imported_image = source_table.imported_static_prepared_image(None);
         assert!(target_table.install_imported_static_prepared_image(Arc::clone(&imported_image), None));
         let shared_image_strong_count = Arc::strong_count(&imported_image);
 
         target_table.reserve_static_run_capacity(4);
         target_table.reserve_static_prepared_payload_import_capacity(&payload_imports);
-        target_table.import_static_prepared_payloads_after_capacity_reserve(&payload_imports, |_, _| ArenaHandle::dummy());
+        target_table.import_static_prepared_payloads_after_capacity_reserve(&payload_imports);
         target_table.record_local_static_run(
             0x0800_0002,
             ArmExecutionMode::Thumb,
@@ -6133,7 +6131,7 @@ mod tests {
         );
 
         source_table.reserve_static_prepared_payload_import_capacity(&payload_imports);
-        source_table.import_static_prepared_payloads_after_capacity_reserve(&payload_imports, |_, _| ArenaHandle::dummy());
+        source_table.import_static_prepared_payloads_after_capacity_reserve(&payload_imports);
         let imported_image = source_table.imported_static_prepared_image(Some(source_identity));
 
         assert!(!target_table.install_imported_static_prepared_image(Arc::clone(&imported_image), Some(target_identity)));
@@ -6191,7 +6189,7 @@ mod tests {
         assert!(table.thumb_static_run_pages[register_page_index].is_none());
         assert!(table.thumb_static_run_pages[block_memory_page_index].is_none());
 
-        table.import_static_prepared_payload_batch_group_after_capacity_reserve(&payload_import_batch_group, |_, _| ArenaHandle::dummy());
+        table.import_static_prepared_payload_batch_group_after_capacity_reserve(&payload_import_batch_group);
 
         assert!(table.thumb_static_run_pages[register_page_index].is_some());
         assert!(table.thumb_static_run_pages[block_memory_page_index].is_some());
@@ -6496,11 +6494,11 @@ mod tests {
         let payload_imports = GbaMachineArm7tdmiPreparedPayloadImports::new(vec![register_payload_import], vec![block_memory_payload_import]);
 
         table.reserve_static_prepared_payload_import_capacity(&payload_imports);
-        table.import_static_prepared_payloads_after_capacity_reserve(&payload_imports, |_, _| ArenaHandle::dummy());
+        table.import_static_prepared_payloads_after_capacity_reserve(&payload_imports);
         let register_payload_arena_len = table.static_prepared.prepared_register_payload_arena.len();
         let memory_payload_arena_len = table.static_prepared.prepared_memory_payload_arena.len();
 
-        table.import_static_prepared_payloads_after_capacity_reserve(&payload_imports, |_, _| ArenaHandle::dummy());
+        table.import_static_prepared_payloads_after_capacity_reserve(&payload_imports);
 
         assert_eq!(table.static_prepared.prepared_register_payload_arena.len(), register_payload_arena_len);
         assert_eq!(table.static_prepared.prepared_memory_payload_arena.len(), memory_payload_arena_len);
@@ -6535,7 +6533,7 @@ mod tests {
 
         assert_eq!(payload_import_batch_group.page_group_count(), 1);
         table.reserve_static_prepared_payload_import_summary_capacity(payload_import_batch_group.summary());
-        table.import_static_prepared_payload_batch_group_after_capacity_reserve(&payload_import_batch_group, |_, _| ArenaHandle::dummy());
+        table.import_static_prepared_payload_batch_group_after_capacity_reserve(&payload_import_batch_group);
 
         assert_eq!(
             table
@@ -6700,7 +6698,7 @@ mod tests {
         let payload_imports = GbaMachineArm7tdmiPreparedPayloadImports::new(Vec::new(), vec![dense_payload_import]);
 
         table.reserve_static_prepared_payload_import_capacity(&payload_imports);
-        table.import_static_prepared_payloads_after_capacity_reserve(&payload_imports, |_, _| ArenaHandle::dummy());
+        table.import_static_prepared_payloads_after_capacity_reserve(&payload_imports);
 
         let execution_block_handle = table.static_run_handle(instruction_address, ArmExecutionMode::Thumb);
         let execution_block = table.execution_block(execution_block_handle);

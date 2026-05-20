@@ -3735,11 +3735,8 @@ impl GbaMachine {
         payload_imports: &GbaMachineArm7tdmiPreparedPayloadImports,
     ) {
         let block_store = &mut self.arm7tdmi_block_store;
-        let bulk_memory_plans = &block_store.bulk_memory_plans;
         let executable_effect_blocks = &mut block_store.executable_effect_blocks;
-        executable_effect_blocks.import_static_prepared_payloads_after_capacity_reserve(payload_imports, |instruction_address, execution_mode| {
-            bulk_memory_plans.static_plan_handle(instruction_address, execution_mode)
-        });
+        executable_effect_blocks.import_static_prepared_payloads_after_capacity_reserve(payload_imports);
     }
 
     pub fn build_static_arm7tdmi_imported_prepared_image_from_payload_batch_groups<'a, I>(
@@ -3753,15 +3750,11 @@ impl GbaMachine {
         let mut executable_effect_blocks = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
         if !summary.is_empty() {
             executable_effect_blocks.reserve_static_prepared_payload_import_summary_capacity(summary);
-            let bulk_memory_plans = &self.arm7tdmi_block_store.bulk_memory_plans;
             for payload_import_batch_group in payload_import_batch_groups {
                 if payload_import_batch_group.summary().is_empty() {
                     continue;
                 }
-                executable_effect_blocks
-                    .import_static_prepared_payload_batch_group_after_capacity_reserve(payload_import_batch_group, |instruction_address, execution_mode| {
-                        bulk_memory_plans.static_plan_handle(instruction_address, execution_mode)
-                    });
+                executable_effect_blocks.import_static_prepared_payload_batch_group_after_capacity_reserve(payload_import_batch_group);
             }
         }
         executable_effect_blocks.into_imported_static_prepared_image(self.static_arm7tdmi_prepared_image_identity())

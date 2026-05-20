@@ -140,6 +140,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Parallel static payload-build group collection now uses indexed per-group `Option` outputs and a simple serial flatten, avoiding Rayon `filter_map` list-collector scaffolding in the startup payload-build island.
 - Startup static-import diagnostics now split payload import timing into shared image build and shared image install time, making the serial valley after payload-build visible without another full profiler pass.
 - Static block-memory payload imports now carry their bulk-memory plan handle from parallel payload construction into shared-image construction, removing per-payload bulk-plan lookups from the serial image builder.
+- Static prepared payload import APIs no longer accept stale bulk-plan resolver callbacks; the shared-image importer now consumes carried payload metadata directly.
 
 ## Hot-Path Rules
 
