@@ -173,6 +173,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Startup prepared-entry filtering now resolves selected raw worker imports per raw output in parallel, leaving only the ordered first-emission pass serial so shard publication remains deterministic.
 - Startup prepared-entry global merge now parallel-sorts large register and block-memory import scratch sets before the deterministic dedup pass, using more CPU at the unavoidable selected-import ABI boundary.
 - Bulk-plan-only static publication now imports plan batches across all linked machines through the parallel machine importer instead of serially importing the source before fanning out targets.
+- Static payload-build shard discovery now enumerates prepared-entry batches in parallel while preserving deterministic batch order before the per-shard payload-build stage.
 
 ## Hot-Path Rules
 

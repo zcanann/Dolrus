@@ -1,0 +1,20 @@
+Session: parallelize static payload shard discovery
+
+Context:
+- Continued boot-stage CPU utilization work after bulk-plan-only publication was moved to all-machine parallel import.
+- Static payload publication still had a coordinator-thread prelude that enumerated every payload-entry shard before the Rayon payload-build stage could start.
+
+Changes:
+- Static payload-build shard discovery now enumerates prepared-entry batches in parallel when enough entry batches are present.
+- Per-batch shard vectors are collected in deterministic batch order before the existing per-shard payload-build queue is scheduled.
+- Added regression coverage proving parallel shard discovery preserves entry-batch order.
+- Updated the prepared execution plan with the completed item.
+
+Why:
+- Removes another serial setup island before payload-build work can fan out, while keeping the existing ordered publication behavior.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-session-orchestrator gba_linked_session::execution_diagnostic_configuration`
+- `cargo test --workspace`
+- `git diff --check`
