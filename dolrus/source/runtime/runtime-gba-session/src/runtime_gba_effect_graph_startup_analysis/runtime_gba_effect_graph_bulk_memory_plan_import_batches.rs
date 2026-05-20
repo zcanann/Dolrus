@@ -16,7 +16,7 @@ pub(crate) struct RuntimeGbaEffectGraphBulkMemoryPlanImportBatches {
 }
 
 impl RuntimeGbaEffectGraphBulkMemoryPlanImportBatches {
-    fn from_batches(batches: Box<[Vec<GbaMachineArm7tdmiBulkMemoryPlanImport>]>) -> Self {
+    fn from_batches(batches: Vec<Vec<GbaMachineArm7tdmiBulkMemoryPlanImport>>) -> Self {
         Self {
             batches: batches
                 .into_iter()
@@ -33,12 +33,21 @@ impl RuntimeGbaEffectGraphBulkMemoryPlanImportBatches {
 }
 
 pub(crate) fn effect_graph_bulk_memory_plan_imports(analysis: &RuntimeGbaEffectGraphStartupAnalysis) -> RuntimeGbaEffectGraphBulkMemoryPlanImportBatches {
-    let (mut arm_batches, mut thumb_batches) = rayon::join(
+    let (arm_batches, thumb_batches) = rayon::join(
         || collect_effect_graph_bulk_memory_plan_import_batches(analysis.arm_linear_prepared_bundle()),
         || collect_effect_graph_bulk_memory_plan_import_batches(analysis.thumb_linear_prepared_bundle()),
     );
-    arm_batches.append(&mut thumb_batches);
-    RuntimeGbaEffectGraphBulkMemoryPlanImportBatches::from_batches(arm_batches.into_boxed_slice())
+    RuntimeGbaEffectGraphBulkMemoryPlanImportBatches::from_batches(combine_bulk_memory_plan_import_batches(arm_batches, thumb_batches))
+}
+
+fn combine_bulk_memory_plan_import_batches(
+    arm_batches: Vec<Vec<GbaMachineArm7tdmiBulkMemoryPlanImport>>,
+    thumb_batches: Vec<Vec<GbaMachineArm7tdmiBulkMemoryPlanImport>>,
+) -> Vec<Vec<GbaMachineArm7tdmiBulkMemoryPlanImport>> {
+    let mut batches = Vec::with_capacity(arm_batches.len().saturating_add(thumb_batches.len()));
+    batches.extend(arm_batches);
+    batches.extend(thumb_batches);
+    batches
 }
 
 fn collect_effect_graph_bulk_memory_plan_import_batches(
@@ -69,11 +78,9 @@ fn collect_effect_graph_bulk_memory_plan_imports_from_blocks(
     first_effect_block_index: usize,
     effect_blocks: &[EffectGraphExecutableEffectBlockRecord],
 ) -> Vec<GbaMachineArm7tdmiBulkMemoryPlanImport> {
-    effect_blocks
-        .iter()
-        .copied()
-        .enumerate()
-        .filter_map(|(local_effect_block_index, effect_block)| {
+    let mut imports = Vec::with_capacity(effect_blocks.len());
+    for (local_effect_block_index, effect_block) in effect_blocks.iter().copied().enumerate() {
+        let Some(plan_import) = (|| {
             let execution_mode = effect_instruction_set_execution_mode(effect_block.instruction_set())?;
             let instruction_address = u32::try_from(effect_block.entry_address()).ok()?;
             let effect_block_index = u32::try_from(first_effect_block_index.saturating_add(local_effect_block_index)).ok()?;
@@ -87,8 +94,12 @@ fn collect_effect_graph_bulk_memory_plan_imports_from_blocks(
             }
 
             Some(GbaMachineArm7tdmiBulkMemoryPlanImport::new(instruction_address, execution_mode, plan))
-        })
-        .collect()
+        })() else {
+            continue;
+        };
+        imports.push(plan_import);
+    }
+    imports
 }
 
 fn effect_instruction_set_execution_mode(instruction_set: EffectInstructionSet) -> Option<ArmExecutionMode> {
@@ -132,7 +143,7 @@ mod tests {
     fn effect_graph_bulk_memory_plan_import_batches_drop_empty_batches() {
         let plan_import = GbaMachineArm7tdmiBulkMemoryPlanImport::new(0x0800_1000, ArmExecutionMode::Arm, EffectGraphBulkMemoryPlan::default());
 
-        let imports = RuntimeGbaEffectGraphBulkMemoryPlanImportBatches::from_batches(vec![Vec::new(), vec![plan_import], Vec::new()].into_boxed_slice());
+        let imports = RuntimeGbaEffectGraphBulkMemoryPlanImportBatches::from_batches(vec![Vec::new(), vec![plan_import], Vec::new()]);
 
         assert_eq!(imports.batches().len(), 1);
         assert_eq!(imports.batches()[0].as_ref(), &[plan_import]);
@@ -141,7 +152,7 @@ mod tests {
     #[test]
     fn cloned_bulk_memory_plan_import_batches_share_batch_storage() {
         let plan_import = GbaMachineArm7tdmiBulkMemoryPlanImport::new(0x0800_1000, ArmExecutionMode::Arm, EffectGraphBulkMemoryPlan::default());
-        let imports = RuntimeGbaEffectGraphBulkMemoryPlanImportBatches::from_batches(vec![vec![plan_import]].into_boxed_slice());
+        let imports = RuntimeGbaEffectGraphBulkMemoryPlanImportBatches::from_batches(vec![vec![plan_import]]);
 
         let cloned_imports = imports.clone();
 
