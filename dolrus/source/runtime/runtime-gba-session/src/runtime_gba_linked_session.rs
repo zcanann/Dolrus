@@ -672,19 +672,14 @@ fn record_effect_graph_static_imports(
     publication_imports: RuntimeGbaEffectGraphPreparedPublicationImportView<'_>,
     import_context: &str,
 ) -> Result<emulation_session_orchestrator::GbaLinkedSessionStaticPreparedPayloadPublicationStats, String> {
-    linked_session
-        .import_static_arm7tdmi_bulk_memory_plan_batches_for_all_machines(publication_imports.bulk_memory_plan_import_batches())
-        .map_err(|error| {
-            format!(
-                "Live linked GBA session {import_context} effect graph bulk memory plan import failed: {}",
-                error.message()
-            )
-        })?;
     let stats = linked_session
-        .publish_static_arm7tdmi_prepared_payload_batches_for_all_machines_with_stats(publication_imports.prepared_payload_entry_import_batches())
+        .publish_static_arm7tdmi_prepared_payload_and_bulk_memory_plan_batches_for_all_machines_with_stats(
+            publication_imports.bulk_memory_plan_import_batches(),
+            publication_imports.prepared_payload_entry_import_batches(),
+        )
         .map_err(|error| {
             format!(
-                "Live linked GBA session {import_context} effect graph prepared payload publication failed: {}",
+                "Live linked GBA session {import_context} effect graph static publication failed: {}",
                 error.message()
             )
         })?;

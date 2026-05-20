@@ -230,15 +230,13 @@ impl GbaLinkedSession {
             return Ok(());
         }
         let plan_import_summary = GbaMachineArm7tdmiBulkMemoryPlanImportSummary::from_plan_import_batches(plan_import_batches.iter().copied());
-        if self.machines.len() >= PARALLEL_STATIC_IMPORT_MIN_MACHINE_COUNT {
-            self.machines.par_iter_mut().for_each(|machine| {
-                machine.import_static_arm7tdmi_bulk_memory_plan_batch_slices_with_summary(&plan_import_batches, &plan_import_summary);
-            });
-        } else {
-            for machine in &mut self.machines {
-                machine.import_static_arm7tdmi_bulk_memory_plan_batch_slices_with_summary(&plan_import_batches, &plan_import_summary);
-            }
-        }
+        let allow_parallel_import = self.machines.len() >= PARALLEL_STATIC_IMPORT_MIN_MACHINE_COUNT;
+        import_static_arm7tdmi_bulk_memory_plan_batch_slices_for_machines(
+            &mut self.machines,
+            &plan_import_batches,
+            &plan_import_summary,
+            allow_parallel_import,
+        );
 
         Ok(())
     }
@@ -262,6 +260,118 @@ impl GbaLinkedSession {
     ) -> Result<(), DolrusError> {
         self.publish_static_arm7tdmi_prepared_payload_batches_for_all_machines_with_stats(entry_import_batches)
             .map(|_| ())
+    }
+
+    pub fn publish_static_arm7tdmi_prepared_payload_and_bulk_memory_plan_batches_for_all_machines_with_stats<'a, 'b>(
+        &mut self,
+        plan_import_batches: impl IntoIterator<Item = &'b [GbaMachineArm7tdmiBulkMemoryPlanImport]>,
+        entry_import_batches: impl IntoIterator<
+            Item = (
+                &'a [GbaMachineArm7tdmiPreparedRegisterEntryImport],
+                &'a [GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
+            ),
+        >,
+    ) -> Result<GbaLinkedSessionStaticPreparedPayloadPublicationStats, DolrusError> {
+        let plan_import_batches: Vec<_> = plan_import_batches
+            .into_iter()
+            .filter(|plan_imports| !plan_imports.is_empty())
+            .collect();
+        let plan_import_summary = GbaMachineArm7tdmiBulkMemoryPlanImportSummary::from_plan_import_batches(plan_import_batches.iter().copied());
+        let entry_import_batch_collection = GbaLinkedSessionStaticPreparedEntryImportBatchCollection::from_entry_import_batches(entry_import_batches);
+        let mut stats = GbaLinkedSessionStaticPreparedPayloadPublicationStats {
+            prepared_entry_batch_count: entry_import_batch_collection.batches.len(),
+            prepared_register_entry_import_count: entry_import_batch_collection.register_entry_import_count,
+            prepared_block_memory_entry_import_count: entry_import_batch_collection.block_memory_entry_import_count,
+            ..GbaLinkedSessionStaticPreparedPayloadPublicationStats::default()
+        };
+        let Some((source_machine, target_machines)) = self.machines.split_first_mut() else {
+            return Ok(stats);
+        };
+
+        source_machine.import_static_arm7tdmi_bulk_memory_plan_batch_slices_with_summary(&plan_import_batches, &plan_import_summary);
+        let run_target_imports_in_parallel = target_machines.len().saturating_add(1) >= PARALLEL_STATIC_IMPORT_MIN_MACHINE_COUNT;
+        if entry_import_batch_collection.batches.is_empty() {
+            import_static_arm7tdmi_bulk_memory_plan_batch_slices_for_machines(
+                target_machines,
+                &plan_import_batches,
+                &plan_import_summary,
+                run_target_imports_in_parallel,
+            );
+            return Ok(stats);
+        }
+
+        let payload_build_started_at = Instant::now();
+        let payload_import_batch_groups =
+            static_prepared_payload_import_batch_groups_from_entry_batches(source_machine, &entry_import_batch_collection.batches, true);
+        stats.payload_build_elapsed_nanoseconds = saturating_nanoseconds(payload_build_started_at);
+        stats.payload_build_shard_count = payload_import_batch_groups.payload_build_shard_count;
+        let payload_import_summary = payload_import_batch_groups.summary;
+        stats.payload_import_batch_count = payload_import_summary.payload_import_batch_count();
+        stats.payload_import_arm_payload_count = payload_import_summary.arm_payload_count();
+        stats.payload_import_thumb_payload_count = payload_import_summary.thumb_payload_count();
+        stats.payload_import_first_instruction_address = payload_import_summary.first_instruction_address();
+        stats.payload_import_last_instruction_address = payload_import_summary.last_instruction_address();
+        stats.payload_import_first_page_index = payload_import_summary.first_page_index();
+        stats.payload_import_last_page_index = payload_import_summary.last_page_index();
+        if stats.payload_import_batch_count == 0 {
+            import_static_arm7tdmi_bulk_memory_plan_batch_slices_for_machines(
+                target_machines,
+                &plan_import_batches,
+                &plan_import_summary,
+                run_target_imports_in_parallel,
+            );
+            return Ok(stats);
+        }
+
+        let payload_import_started_at = Instant::now();
+        let GbaLinkedSessionStaticPreparedPayloadImportBatchGroups {
+            payload_import_batch_groups,
+            summary,
+            ..
+        } = payload_import_batch_groups;
+        let (prepared_image, payload_image_build_elapsed_nanoseconds) = std::thread::scope(|scope| -> Result<_, DolrusError> {
+            let target_bulk_plan_import_worker = if target_machines.is_empty() || plan_import_batches.is_empty() || plan_import_summary.is_empty() {
+                None
+            } else {
+                Some(scope.spawn(|| {
+                    import_static_arm7tdmi_bulk_memory_plan_batch_slices_for_machines(
+                        target_machines,
+                        &plan_import_batches,
+                        &plan_import_summary,
+                        run_target_imports_in_parallel,
+                    );
+                }))
+            };
+            let payload_image_build_started_at = Instant::now();
+            let prepared_image = source_machine.build_static_arm7tdmi_imported_prepared_image_from_payload_batch_groups(payload_import_batch_groups, summary);
+            let payload_image_build_elapsed_nanoseconds = saturating_nanoseconds(payload_image_build_started_at);
+            if let Some(target_bulk_plan_import_worker) = target_bulk_plan_import_worker {
+                target_bulk_plan_import_worker
+                    .join()
+                    .map_err(|_| DolrusError::new("GBA target bulk-memory plan import worker panicked"))?;
+            }
+            Ok((prepared_image, payload_image_build_elapsed_nanoseconds))
+        })?;
+        stats.payload_image_build_elapsed_nanoseconds = payload_image_build_elapsed_nanoseconds;
+
+        let payload_image_install_started_at = Instant::now();
+        let source_image_installed = source_machine.install_static_arm7tdmi_imported_prepared_image(Arc::clone(&prepared_image));
+        debug_assert!(source_image_installed);
+        if !target_machines.is_empty() {
+            if run_target_imports_in_parallel {
+                target_machines.par_iter_mut().for_each(|machine| {
+                    install_static_prepared_image_or_build_machine_local_image(machine, &prepared_image, &entry_import_batch_collection.batches);
+                });
+            } else {
+                for machine in target_machines {
+                    install_static_prepared_image_or_build_machine_local_image(machine, &prepared_image, &entry_import_batch_collection.batches);
+                }
+            }
+        }
+        stats.payload_image_install_elapsed_nanoseconds = saturating_nanoseconds(payload_image_install_started_at);
+        stats.payload_import_elapsed_nanoseconds = saturating_nanoseconds(payload_import_started_at);
+
+        Ok(stats)
     }
 
     pub fn publish_static_arm7tdmi_prepared_payload_batches_for_all_machines_with_stats<'a>(
@@ -332,6 +442,27 @@ impl GbaLinkedSession {
         stats.payload_import_elapsed_nanoseconds = saturating_nanoseconds(payload_import_started_at);
 
         Ok(stats)
+    }
+}
+
+fn import_static_arm7tdmi_bulk_memory_plan_batch_slices_for_machines(
+    machines: &mut [GbaMachine],
+    plan_import_batches: &[&[GbaMachineArm7tdmiBulkMemoryPlanImport]],
+    plan_import_summary: &GbaMachineArm7tdmiBulkMemoryPlanImportSummary,
+    allow_parallel_import: bool,
+) {
+    if machines.is_empty() || plan_import_batches.is_empty() || plan_import_summary.is_empty() {
+        return;
+    }
+
+    if allow_parallel_import {
+        machines.par_iter_mut().for_each(|machine| {
+            machine.import_static_arm7tdmi_bulk_memory_plan_batch_slices_with_summary(plan_import_batches, plan_import_summary);
+        });
+    } else {
+        for machine in machines {
+            machine.import_static_arm7tdmi_bulk_memory_plan_batch_slices_with_summary(plan_import_batches, plan_import_summary);
+        }
     }
 }
 

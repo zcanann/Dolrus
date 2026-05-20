@@ -1,0 +1,21 @@
+Session: pipeline startup static publication around bulk-plan import
+
+Context:
+- Continued the boot CPU architecture pass after flattening the static payload-build shard queue.
+- Runtime startup publication still drained bulk-memory plan import across every linked machine before starting prepared payload construction, even though payload construction only needs the source machine's plan table.
+
+Changes:
+- Added a combined linked-session static publication path that imports bulk-memory plans into the source machine first.
+- The combined path builds payload batches and the shared static prepared image from the source machine while a scoped worker imports the same bulk-memory plan batches into sibling machines.
+- Runtime startup/refinement publication now calls the combined bulk-plan plus prepared-payload publication path.
+- The existing standalone bulk-plan and payload publication APIs remain available.
+- Updated the prepared-execution plan with the completed pipeline overlap.
+
+Why:
+- This removes one full boot-stage drain for linked sessions: sibling bulk-plan import no longer has to finish before payload build and image construction begin. Source image construction stays on the current thread because `GbaMachine` is not `Sync`, while target machines are handed to the worker as exclusive mutable slice ownership.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-session-orchestrator static_prepared`
+- `cargo test -p runtime-gba-session runtime_gba_linked_session`
+- `cargo test --workspace`
