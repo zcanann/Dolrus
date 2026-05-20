@@ -1,0 +1,20 @@
+Session: parallelize payload output regrouping
+
+Context:
+- Continued boot-stage CPU utilization work after static payload shard discovery was moved off the coordinator thread.
+- The completed payload-build shard outputs still regrouped through a serial coordinator pass before shared static image construction.
+
+Changes:
+- Large payload-build output lists now regroup through Rayon chunk reduction.
+- Each chunk builds at most one bounded import batch group and local summary.
+- The coordinator now preserves ordered group collection and merges the compact chunk summaries.
+- Updated the prepared execution plan with the completed item.
+
+Why:
+- Keeps the payload-build island from collapsing immediately into a fully serial regroup pass, reducing another serial valley before image construction.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-session-orchestrator gba_linked_session::execution_diagnostic_configuration`
+- `cargo test --workspace`
+- `git diff --check`

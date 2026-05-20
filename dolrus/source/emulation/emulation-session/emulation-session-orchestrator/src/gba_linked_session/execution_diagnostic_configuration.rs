@@ -15,6 +15,7 @@ use std::time::Instant;
 const PARALLEL_STATIC_IMPORT_MIN_MACHINE_COUNT: usize = 2;
 const PARALLEL_STATIC_PREPARED_PAYLOAD_BUILD_MIN_BATCH_COUNT: usize = 2;
 const STATIC_PREPARED_PAYLOAD_IMPORT_GROUP_TARGET_SHARD_COUNT: usize = 2;
+const PARALLEL_STATIC_PREPARED_PAYLOAD_REGROUP_MIN_SHARD_COUNT: usize = STATIC_PREPARED_PAYLOAD_IMPORT_GROUP_TARGET_SHARD_COUNT * 2;
 
 #[derive(Clone, Copy, Debug)]
 struct GbaLinkedSessionStaticPreparedEntryImportBatch<'a> {
@@ -33,6 +34,12 @@ struct GbaLinkedSessionStaticPreparedEntryImportBatchCollection<'a> {
 struct GbaLinkedSessionStaticPreparedPayloadImportBatchGroups {
     payload_import_batch_groups: Box<[GbaMachineArm7tdmiPreparedPayloadImportBatchGroup]>,
     payload_build_shard_count: usize,
+    summary: GbaMachineArm7tdmiPreparedPayloadImportSummary,
+}
+
+#[derive(Debug, Default)]
+struct GbaLinkedSessionStaticPreparedPayloadImportBatchGroupOutput {
+    payload_import_batch_group: Option<GbaMachineArm7tdmiPreparedPayloadImportBatchGroup>,
     summary: GbaMachineArm7tdmiPreparedPayloadImportSummary,
 }
 
@@ -679,6 +686,10 @@ fn static_prepared_payload_import_batch_groups_from_shard_outputs(
     shard_outputs: Vec<Option<GbaMachineArm7tdmiPreparedPayloadImports>>
 ) -> GbaLinkedSessionStaticPreparedPayloadImportBatchGroups {
     let payload_build_shard_count = shard_outputs.len();
+    if payload_build_shard_count >= PARALLEL_STATIC_PREPARED_PAYLOAD_REGROUP_MIN_SHARD_COUNT {
+        return static_prepared_payload_import_batch_groups_from_shard_outputs_parallel(shard_outputs, payload_build_shard_count);
+    }
+
     let mut payload_import_batch_groups = Vec::with_capacity(
         shard_outputs
             .len()
@@ -723,6 +734,60 @@ fn static_prepared_payload_import_batch_groups_from_shard_outputs(
     GbaLinkedSessionStaticPreparedPayloadImportBatchGroups {
         payload_import_batch_groups: payload_import_batch_groups.into_boxed_slice(),
         payload_build_shard_count,
+        summary,
+    }
+}
+
+fn static_prepared_payload_import_batch_groups_from_shard_outputs_parallel(
+    shard_outputs: Vec<Option<GbaMachineArm7tdmiPreparedPayloadImports>>,
+    payload_build_shard_count: usize,
+) -> GbaLinkedSessionStaticPreparedPayloadImportBatchGroups {
+    let payload_import_batch_group_outputs: Vec<_> = shard_outputs
+        .into_par_iter()
+        .chunks(STATIC_PREPARED_PAYLOAD_IMPORT_GROUP_TARGET_SHARD_COUNT)
+        .map(static_prepared_payload_import_batch_group_from_shard_output_chunk)
+        .collect();
+    let mut payload_import_batch_groups = Vec::with_capacity(payload_import_batch_group_outputs.len());
+    let mut summary = GbaMachineArm7tdmiPreparedPayloadImportSummary::default();
+
+    for payload_import_batch_group_output in payload_import_batch_group_outputs {
+        summary.merge(payload_import_batch_group_output.summary);
+        if let Some(payload_import_batch_group) = payload_import_batch_group_output.payload_import_batch_group {
+            payload_import_batch_groups.push(payload_import_batch_group);
+        }
+    }
+
+    GbaLinkedSessionStaticPreparedPayloadImportBatchGroups {
+        payload_import_batch_groups: payload_import_batch_groups.into_boxed_slice(),
+        payload_build_shard_count,
+        summary,
+    }
+}
+
+fn static_prepared_payload_import_batch_group_from_shard_output_chunk(
+    shard_outputs: Vec<Option<GbaMachineArm7tdmiPreparedPayloadImports>>
+) -> GbaLinkedSessionStaticPreparedPayloadImportBatchGroupOutput {
+    let payload_build_shard_count = shard_outputs.len();
+    let mut payload_import_batches = Vec::with_capacity(payload_build_shard_count);
+    let mut summary = GbaMachineArm7tdmiPreparedPayloadImportSummary::default();
+
+    for shard_output in shard_outputs {
+        if let Some(payload_imports) = shard_output {
+            summary.merge(payload_imports.summary());
+            payload_import_batches.push(payload_imports);
+        }
+    }
+
+    if payload_import_batches.is_empty() {
+        return GbaLinkedSessionStaticPreparedPayloadImportBatchGroupOutput::default();
+    }
+
+    GbaLinkedSessionStaticPreparedPayloadImportBatchGroupOutput {
+        payload_import_batch_group: Some(GbaMachineArm7tdmiPreparedPayloadImportBatchGroup::new_with_summary(
+            payload_import_batches,
+            payload_build_shard_count,
+            summary,
+        )),
         summary,
     }
 }
