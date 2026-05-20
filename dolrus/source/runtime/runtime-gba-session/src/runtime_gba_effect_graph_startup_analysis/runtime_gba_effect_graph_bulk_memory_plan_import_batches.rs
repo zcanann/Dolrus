@@ -99,9 +99,7 @@ fn collect_effect_graph_bulk_memory_plan_imports_from_blocks(
         })() else {
             continue;
         };
-        imports
-            .get_or_insert_with(|| Vec::with_capacity(effect_blocks.len()))
-            .push(plan_import);
+        imports.get_or_insert_with(Vec::new).push(plan_import);
     }
     imports.map(Vec::into_boxed_slice)
 }

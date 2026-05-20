@@ -190,6 +190,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Repeated-ROM linked startup now feeds machine-slot loading from one shared load request over a Rayon range, avoiding the exact request-vector build plus constructor clone/pad pass.
 - Linked-session machine-slot construction now splits parallel load results directly into machine/report vectors instead of allocating an intermediate loaded-slot vector after Rayon joins.
 - Sparse linked-session machine construction now pads optional load requests through the Rayon index range instead of cloning into a temporary padded request vector before loading.
+- Startup bulk-memory plan import ranges now avoid reserving the whole effect-block range after the first surviving plan import, keeping sparse/no-op-heavy ranges small.
 
 ## Hot-Path Rules
 
