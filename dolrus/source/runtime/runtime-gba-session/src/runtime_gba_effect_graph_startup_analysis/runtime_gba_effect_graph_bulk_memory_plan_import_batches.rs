@@ -68,25 +68,23 @@ fn collect_effect_graph_bulk_memory_plan_import_batches(
         return effect_blocks
             .par_chunks(EFFECT_GRAPH_BULK_PLAN_IMPORT_RANGE_TARGET_BLOCKS)
             .enumerate()
-            .map(|(range_index, effect_block_range)| {
+            .filter_map(|(range_index, effect_block_range)| {
                 let first_effect_block_index = range_index.saturating_mul(EFFECT_GRAPH_BULK_PLAN_IMPORT_RANGE_TARGET_BLOCKS);
                 collect_effect_graph_bulk_memory_plan_imports_from_blocks(prepared_bundle, first_effect_block_index, effect_block_range)
             })
             .collect();
     }
 
-    vec![collect_effect_graph_bulk_memory_plan_imports_from_blocks(
-        prepared_bundle,
-        0,
-        effect_blocks,
-    )]
+    collect_effect_graph_bulk_memory_plan_imports_from_blocks(prepared_bundle, 0, effect_blocks)
+        .into_iter()
+        .collect()
 }
 
 fn collect_effect_graph_bulk_memory_plan_imports_from_blocks(
     prepared_bundle: &EffectGraphPreparedSummaryBundle,
     first_effect_block_index: usize,
     effect_blocks: &[EffectGraphExecutableEffectBlockRecord],
-) -> Vec<GbaMachineArm7tdmiBulkMemoryPlanImport> {
+) -> Option<Vec<GbaMachineArm7tdmiBulkMemoryPlanImport>> {
     let mut imports = None;
     for (local_effect_block_index, effect_block) in effect_blocks.iter().copied().enumerate() {
         let Some(plan_import) = (|| {
@@ -110,7 +108,7 @@ fn collect_effect_graph_bulk_memory_plan_imports_from_blocks(
             .get_or_insert_with(|| Vec::with_capacity(effect_blocks.len()))
             .push(plan_import);
     }
-    imports.unwrap_or_default()
+    imports
 }
 
 fn effect_instruction_set_execution_mode(instruction_set: EffectInstructionSet) -> Option<ArmExecutionMode> {
