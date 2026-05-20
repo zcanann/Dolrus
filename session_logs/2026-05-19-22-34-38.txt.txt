@@ -1,0 +1,17 @@
+Session: consume payload batch groups during image construction
+
+Context:
+- Continued the prepared-execution boot pipeline work after checkpointing the dense bulk-plan lookup cleanup.
+- The plan still calls out serial drains between parallel payload build and final shared-image construction.
+
+Changes:
+- Changed `GbaMachine::build_static_arm7tdmi_imported_prepared_image_from_payload_batch_groups` to consume owned payload batch groups instead of borrowing them.
+- Updated linked-session shared-image construction and machine-local fallback construction to move the boxed batch-group list into the image builder.
+- Updated the prepared-execution plan with the completed ownership handoff.
+
+Why:
+- The image builder is still one mutable table boundary, but it no longer needs the whole temporary payload batch-group graph to stay alive while it serially imports each group.
+- This keeps the final handoff ownership-shaped and lets each shard group drop as soon as its payloads have been replayed into the immutable static prepared image.
+
+Verification:
+- `cargo test -p emulation-session-orchestrator prepared_payload_import_batch_groups_keep_bounded_shard_counts`

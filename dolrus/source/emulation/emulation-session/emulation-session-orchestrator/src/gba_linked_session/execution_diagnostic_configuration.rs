@@ -249,10 +249,12 @@ impl GbaLinkedSession {
         }
         let payload_import_started_at = Instant::now();
         let payload_image_build_started_at = Instant::now();
-        let prepared_image = source_machine.build_static_arm7tdmi_imported_prepared_image_from_payload_batch_groups(
-            payload_import_batch_groups.payload_import_batch_groups.iter(),
-            payload_import_batch_groups.summary,
-        );
+        let GbaLinkedSessionStaticPreparedPayloadImportBatchGroups {
+            payload_import_batch_groups,
+            summary,
+            ..
+        } = payload_import_batch_groups;
+        let prepared_image = source_machine.build_static_arm7tdmi_imported_prepared_image_from_payload_batch_groups(payload_import_batch_groups, summary);
         stats.payload_image_build_elapsed_nanoseconds = saturating_nanoseconds(payload_image_build_started_at);
         let Some((source_machine, target_machines)) = self.machines.split_first_mut() else {
             return Ok(stats);
@@ -295,10 +297,12 @@ fn install_static_prepared_image_or_build_machine_local_image(
     }
 
     let payload_import_batch_groups = static_prepared_payload_import_batch_groups_from_entry_batches(machine, entry_import_batches, false);
-    let machine_local_image = machine.build_static_arm7tdmi_imported_prepared_image_from_payload_batch_groups(
-        payload_import_batch_groups.payload_import_batch_groups.iter(),
-        payload_import_batch_groups.summary,
-    );
+    let GbaLinkedSessionStaticPreparedPayloadImportBatchGroups {
+        payload_import_batch_groups,
+        summary,
+        ..
+    } = payload_import_batch_groups;
+    let machine_local_image = machine.build_static_arm7tdmi_imported_prepared_image_from_payload_batch_groups(payload_import_batch_groups, summary);
     let machine_local_image_installed = machine.install_static_arm7tdmi_imported_prepared_image(machine_local_image);
     debug_assert!(machine_local_image_installed);
 }
