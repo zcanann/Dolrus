@@ -1972,19 +1972,19 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpan {
         true
     }
 
-    pub(super) const fn first_handle(self) -> ArenaHandle {
+    pub(super) const fn first_handle(&self) -> ArenaHandle {
         self.first_handle
     }
 
-    pub(super) const fn count(self) -> u16 {
+    pub(super) const fn count(&self) -> u16 {
         self.count
     }
 
-    pub(super) const fn is_empty(self) -> bool {
+    pub(super) const fn is_empty(&self) -> bool {
         self.first_handle.is_dummy() || self.count == 0
     }
 
-    pub(super) fn descriptor(self) -> GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor {
+    pub(super) fn descriptor(&self) -> GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor {
         if self.is_empty() {
             return GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor::default();
         }
@@ -2056,14 +2056,14 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpan {
 
     #[cfg(test)]
     pub(super) fn handle_at_offset(
-        self,
+        &self,
         handle_offset: u16,
     ) -> ArenaHandle {
         self.member_at_offset(handle_offset).execution_block_handle()
     }
 
     pub(super) fn member_at_offset(
-        self,
+        &self,
         handle_offset: u16,
     ) -> GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
         if self.is_empty() || handle_offset >= self.count {

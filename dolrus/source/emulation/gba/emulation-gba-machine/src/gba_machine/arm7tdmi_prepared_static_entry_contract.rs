@@ -178,8 +178,8 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
         }
     }
 
-    pub(super) const fn span(&self) -> GbaMachineArm7tdmiPreparedExecutionBlockSpan {
-        self.span
+    pub(super) fn span(&self) -> &GbaMachineArm7tdmiPreparedExecutionBlockSpan {
+        &self.span
     }
 
     pub(super) const fn span_descriptor(&self) -> GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor {

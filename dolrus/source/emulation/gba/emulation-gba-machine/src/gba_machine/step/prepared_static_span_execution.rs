@@ -207,8 +207,8 @@ struct GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPendingMember {
     remaining_cycle_budget: u32,
 }
 
-struct GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor {
-    span: GbaMachineArm7tdmiPreparedExecutionBlockSpan,
+struct GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor<'span> {
+    span: &'span GbaMachineArm7tdmiPreparedExecutionBlockSpan,
     block_count: u16,
     runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
     handle_offset: u16,
@@ -322,8 +322,8 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunFacts {
     }
 }
 
-impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor {
-    fn new(span_run_contract: &GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract) -> Self {
+impl<'span> GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor<'span> {
+    fn new(span_run_contract: &'span GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract) -> Self {
         Self {
             span: span_run_contract.span(),
             block_count: span_run_contract.span_descriptor().block_count(),

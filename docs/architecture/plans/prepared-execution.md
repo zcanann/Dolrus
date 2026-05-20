@@ -93,6 +93,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Prepared span-member budget gates now use the published span descriptor layout and direct-memory payload handle instead of reloading memory payload descriptors for each fallthrough member.
 - Prepared static execution spans now own sixteen inline members, letting serial fallthrough runs retire more adjacent prepared handles under one foreground decision.
 - Prepared span-run helper paths now borrow the widened span contract instead of repeatedly copying the inline member descriptor through each per-member helper.
+- Prepared execution block span accessors and span-member cursors now borrow the widened inline span, avoiding extra full-span copies during descriptor construction and prepared span dispatch.
 
 ## Hot-Path Rules
 
