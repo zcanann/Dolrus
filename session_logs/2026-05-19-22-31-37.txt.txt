@@ -1,0 +1,21 @@
+Session: collapse dense bulk-plan lookup during payload construction
+
+Context:
+- Continued startup prepared payload/image pipeline cleanup.
+- Previous checkpoints moved bulk-plan handles from serial image import into payload metadata and removed stale import resolver callbacks.
+
+Changes:
+- Dense block-memory payload construction now resolves the static bulk-memory plan handle once.
+- The plan loaded from that handle is reused for dense layout refinement and noop filtering.
+- The same handle is carried into `GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport` for later shared-image construction.
+- Removed the now-dead private payload-source helper that re-looked up bulk plans by execution address.
+- Updated the prepared-execution plan with the completed duplicate lookup removal.
+
+Why:
+- This keeps payload metadata construction shard-local and avoids repeated static bulk-plan lookups while preparing block-memory payload imports.
+- It also keeps the final shared-image importer thinner by ensuring the carried handle is established in one place.
+
+Verification:
+- `cargo test -p emulation-gba-machine static_prepared_payload_import_uses_carried_bulk_plan_handle`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`

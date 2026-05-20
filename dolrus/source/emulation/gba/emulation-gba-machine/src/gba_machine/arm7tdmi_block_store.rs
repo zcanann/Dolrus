@@ -3181,8 +3181,17 @@ impl<'a> GbaMachineArm7tdmiStaticPreparedPayloadSource<'a> {
         self,
         entry_import: GbaMachineArm7tdmiPreparedBlockMemoryEntryImport,
     ) -> Option<GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport> {
+        let bulk_memory_plan_handle = if entry_import.kind() == GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory {
+            self.bulk_memory_plans
+                .static_plan_handle(entry_import.instruction_address(), entry_import.execution_mode())
+        } else {
+            ArenaHandle::dummy()
+        };
+        let bulk_memory_plan = self
+            .bulk_memory_plans
+            .static_plan_for_handle(bulk_memory_plan_handle);
         let direct_memory_payload = self.static_prepared_direct_memory_effect_payload(entry_import);
-        let memory_effect_layout = self.prepared_block_memory_import_layout(entry_import);
+        let memory_effect_layout = self.prepared_block_memory_import_layout(entry_import, bulk_memory_plan);
         let entry_import = if memory_effect_layout == entry_import.memory_effect_layout() {
             entry_import
         } else {
@@ -3207,15 +3216,10 @@ impl<'a> GbaMachineArm7tdmiStaticPreparedPayloadSource<'a> {
         }
         if entry_import.kind() == GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory
             && !GbaMachine::prepared_dense_memory_layout_entry_can_execute_as_table_init(memory_effect_layout, entry_import.op_count())
-            && self
-                .static_arm7tdmi_bulk_memory_plan_for_execution_address(entry_import.instruction_address(), entry_import.execution_mode())
-                .is_noop()
+            && bulk_memory_plan.is_noop()
         {
             return None;
         }
-        let bulk_memory_plan_handle = self
-            .bulk_memory_plans
-            .static_plan_handle(entry_import.instruction_address(), entry_import.execution_mode());
         Some(GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport::new_with_bulk_memory_plan_handle(
             entry_import,
             direct_memory_payload,
@@ -3226,23 +3230,14 @@ impl<'a> GbaMachineArm7tdmiStaticPreparedPayloadSource<'a> {
     fn prepared_block_memory_import_layout(
         self,
         entry_import: GbaMachineArm7tdmiPreparedBlockMemoryEntryImport,
+        bulk_memory_plan: EffectGraphBulkMemoryPlan,
     ) -> EffectGraphMemoryEffectLayout {
         let memory_effect_layout = entry_import.memory_effect_layout();
         if memory_effect_layout.is_known() || entry_import.kind() != GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory {
             return memory_effect_layout;
         }
 
-        let bulk_plan = self.static_arm7tdmi_bulk_memory_plan_for_execution_address(entry_import.instruction_address(), entry_import.execution_mode());
-        GbaMachine::dense_memory_layout_from_bulk_memory_plan(bulk_plan).unwrap_or(memory_effect_layout)
-    }
-
-    fn static_arm7tdmi_bulk_memory_plan_for_execution_address(
-        self,
-        instruction_address: u32,
-        execution_mode: ArmExecutionMode,
-    ) -> EffectGraphBulkMemoryPlan {
-        self.bulk_memory_plans
-            .static_plan(instruction_address, execution_mode)
+        GbaMachine::dense_memory_layout_from_bulk_memory_plan(bulk_memory_plan).unwrap_or(memory_effect_layout)
     }
 
     fn load_common_visible_rom_opcode_bits(

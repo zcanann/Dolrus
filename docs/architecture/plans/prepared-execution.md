@@ -141,6 +141,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Startup static-import diagnostics now split payload import timing into shared image build and shared image install time, making the serial valley after payload-build visible without another full profiler pass.
 - Static block-memory payload imports now carry their bulk-memory plan handle from parallel payload construction into shared-image construction, removing per-payload bulk-plan lookups from the serial image builder.
 - Static prepared payload import APIs no longer accept stale bulk-plan resolver callbacks; the shared-image importer now consumes carried payload metadata directly.
+- Dense block-memory payload construction now resolves the static bulk-plan handle once and reuses the plan for layout refinement, noop filtering, and the carried import handle.
 
 ## Hot-Path Rules
 
