@@ -404,11 +404,7 @@ fn selected_raw_outputs_from_raw_outputs(
 fn flatten_prepared_import_raw_output_selections(
     output_selections: Vec<Option<RuntimeGbaEffectGraphPreparedImportRawOutputSelection>>
 ) -> Vec<RuntimeGbaEffectGraphPreparedImportRawOutputSelection> {
-    let output_selection_count = output_selections
-        .iter()
-        .filter(|output_selection| output_selection.is_some())
-        .count();
-    let mut flattened_output_selections = Vec::with_capacity(output_selection_count);
+    let mut flattened_output_selections = Vec::new();
     for output_selection in output_selections.into_iter().flatten() {
         flattened_output_selections.push(output_selection);
     }
@@ -826,8 +822,7 @@ fn collect_static_prepared_entry_imports_from_blocks(
 fn flatten_prepared_import_output_batches(
     output_batches: Vec<Option<RuntimeGbaEffectGraphPreparedImportOutput>>
 ) -> Vec<RuntimeGbaEffectGraphPreparedImportOutput> {
-    let output_count = output_batches.iter().filter(|output| output.is_some()).count();
-    let mut outputs = Vec::with_capacity(output_count);
+    let mut outputs = Vec::new();
     for output in output_batches.into_iter().flatten() {
         outputs.push(output);
     }
@@ -837,8 +832,7 @@ fn flatten_prepared_import_output_batches(
 fn flatten_prepared_entry_import_batch_outputs(
     batch_outputs: Vec<Option<RuntimeGbaEffectGraphPreparedEntryImportBatch>>
 ) -> Vec<RuntimeGbaEffectGraphPreparedEntryImportBatch> {
-    let batch_count = batch_outputs.iter().filter(|batch| batch.is_some()).count();
-    let mut batches = Vec::with_capacity(batch_count);
+    let mut batches = Vec::new();
     for batch in batch_outputs.into_iter().flatten() {
         batches.push(batch);
     }

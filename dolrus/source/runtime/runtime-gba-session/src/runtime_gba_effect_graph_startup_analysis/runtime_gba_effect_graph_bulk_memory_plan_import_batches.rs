@@ -107,8 +107,7 @@ fn collect_effect_graph_bulk_memory_plan_imports_from_blocks(
 fn flatten_bulk_memory_plan_import_batch_outputs(
     batch_outputs: Vec<Option<Box<[GbaMachineArm7tdmiBulkMemoryPlanImport]>>>
 ) -> Vec<Box<[GbaMachineArm7tdmiBulkMemoryPlanImport]>> {
-    let batch_count = batch_outputs.iter().filter(|batch| batch.is_some()).count();
-    let mut batches = Vec::with_capacity(batch_count);
+    let mut batches = Vec::new();
     for batch in batch_outputs.into_iter().flatten() {
         batches.push(batch);
     }

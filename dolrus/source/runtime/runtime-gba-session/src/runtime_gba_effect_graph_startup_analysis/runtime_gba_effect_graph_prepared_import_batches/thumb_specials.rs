@@ -122,8 +122,7 @@ fn collect_static_thumb_seeded_special_block_memory_entry_imports_from_seed_addr
 fn flatten_prepared_import_output_batches(
     output_batches: Vec<Option<RuntimeGbaEffectGraphPreparedImportOutput>>
 ) -> Vec<RuntimeGbaEffectGraphPreparedImportOutput> {
-    let output_count = output_batches.iter().filter(|output| output.is_some()).count();
-    let mut outputs = Vec::with_capacity(output_count);
+    let mut outputs = Vec::new();
     for output in output_batches.into_iter().flatten() {
         outputs.push(output);
     }

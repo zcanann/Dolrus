@@ -1,0 +1,23 @@
+Session focus:
+- Continued startup-analysis coordinator cleanup after direct payload-shard discovery.
+- Targeted deterministic optional worker-output flatten helpers.
+
+Changes:
+- Prepared-entry selection flattening now drains optional worker outputs in one pass.
+- Prepared-entry raw-output flattening now drains optional worker outputs in one pass.
+- Thumb-special prepared-import flattening now drains optional worker outputs in one pass.
+- Bulk-memory plan import flattening now drains optional worker outputs in one pass.
+- Updated `docs/architecture/plans/prepared-execution.md` with the completed one-pass flatten cleanup.
+
+Why:
+- These boundaries still need deterministic indexed output order, but they do not need a count-only scan over every worker result before draining the same list.
+- Removing scan-then-drain keeps the coordinator boundary smaller across startup import collection.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p runtime-gba-session runtime_gba_effect_graph_startup_analysis`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next:
+- Continue removing serial coordinator work that exists only to adapt one phase's output shape to the next phase.

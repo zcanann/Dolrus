@@ -194,6 +194,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Startup prepared-entry import worker builders now cap first-allocation capacity for sparse ranges instead of reserving the whole block range on the first accepted import.
 - Machine prepared-payload import builders now use the same bounded first-allocation policy, so sparse or filtered payload shards do not reserve their full input shard size before image construction.
 - Parallel static payload-entry shard discovery now collects directly into the shard queue instead of producing nested per-entry-batch vectors and serially counting/flattening them before payload build.
+- Startup optional worker-output flattening now drains deterministic optional outputs in one pass instead of first scanning to count surviving outputs across prepared-entry, Thumb-special, and bulk-plan import collectors.
 
 ## Hot-Path Rules
 
