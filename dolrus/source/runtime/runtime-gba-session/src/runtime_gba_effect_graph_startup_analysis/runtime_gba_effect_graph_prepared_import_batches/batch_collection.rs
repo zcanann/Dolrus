@@ -356,12 +356,12 @@ impl RuntimeGbaEffectGraphPreparedImportScratch {
         merge_static_prepared_register_entry_imports_in_scratch(&mut self.static_prepared_register_entry_imports);
         merge_static_prepared_block_memory_entry_imports_in_scratch(&mut self.static_prepared_block_memory_entry_imports);
 
-        RuntimeGbaEffectGraphPreparedImportOutput::from_import_vectors(
-            self.static_prepared_register_entry_imports.as_slice().to_vec(),
-            self.static_prepared_block_memory_entry_imports
-                .as_slice()
-                .to_vec(),
-        )
+        RuntimeGbaEffectGraphPreparedImportOutput {
+            static_prepared_register_entry_imports: self.static_prepared_register_entry_imports.take_boxed_slice(),
+            static_prepared_block_memory_entry_imports: self
+                .static_prepared_block_memory_entry_imports
+                .take_boxed_slice(),
+        }
     }
 }
 

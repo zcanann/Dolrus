@@ -56,6 +56,12 @@ impl<T: Default> ScratchVec<T> {
         &self.values
     }
 
+    pub fn take_boxed_slice(&mut self) -> Box<[T]> {
+        self.dummy_value = T::default();
+        self.mutable_dummy_value = T::default();
+        std::mem::take(&mut self.values).into_boxed_slice()
+    }
+
     pub fn as_mut_slice(&mut self) -> &mut [T] {
         &mut self.values
     }
@@ -170,5 +176,18 @@ mod tests {
         values.dedup_by(|left, right| left == right);
 
         assert_eq!(values.as_slice(), &[3, 5]);
+    }
+
+    #[test]
+    fn take_boxed_slice_moves_values_and_resets_scratch() {
+        let mut values = ScratchVec::<u32>::new();
+        values.push(3);
+        values.push(5);
+
+        let boxed_values = values.take_boxed_slice();
+
+        assert_eq!(&*boxed_values, &[3, 5]);
+        assert!(values.is_empty());
+        assert_eq!(values.last(), &0);
     }
 }

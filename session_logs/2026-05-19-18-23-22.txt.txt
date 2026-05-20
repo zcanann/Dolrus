@@ -1,0 +1,20 @@
+Continued prepared-startup data-shape cleanup by removing a duplicate post-merge import copy.
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-19-18-18-17.txt.txt
+- session_logs/2026-05-19-18-09-46.txt.txt
+
+Changes:
+- Added `ScratchVec::take_boxed_slice` so scratch storage can hand off merged values without copying them into another vector first.
+- Changed prepared-entry import merge finalization to move the deduped scratch storage directly into boxed flat import slices.
+- Updated docs/architecture/plans/prepared-execution.md to record the completed startup-copy removal.
+
+Capability advanced:
+- GBA startup prepared-analysis performance: the profile-visible prepared-entry merge/filter boundary now avoids one duplicate flat-vector copy/drop after global merge and before shard-preserving publication filtering.
+
+Verification:
+- cargo test -p common-types scratch_vec
+- cargo test -p runtime-gba-session prepared_entry_import
+- cargo test --workspace
