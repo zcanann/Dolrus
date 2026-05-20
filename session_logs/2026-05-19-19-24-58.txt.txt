@@ -1,0 +1,18 @@
+Session focus:
+- Continued tightening the prepared-execution publication boundary after removing the stale batch-group mutable import API.
+- Targeted the remaining production-visible raw payload build/import helpers that could bypass shared-image construction.
+
+Changes:
+- Made `GbaMachine::build_static_arm7tdmi_prepared_payload_imports` test-only.
+- Made `GbaMachine::build_non_empty_static_arm7tdmi_prepared_payload_imports` test-only.
+- Made `GbaMachine::import_static_arm7tdmi_prepared_payloads` and its after-reserve helper test-only.
+- Made the executable-effect-table single-payload import helper test-only; production image construction still uses the batch-group page/unpaged import path.
+- Updated `docs/architecture/plans/prepared-execution.md` with the narrowed production API surface.
+
+Validation:
+- `cargo test -p emulation-gba-machine static_prepared`
+- `cargo test -p emulation-session-orchestrator prepared_payload`
+- `cargo test --workspace`
+
+Notes:
+- This keeps production static prepared publication structurally pointed at immutable image build/install, while preserving direct raw-import conveniences for unit tests.

@@ -2971,6 +2971,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             );
     }
 
+    #[cfg(test)]
     pub(super) fn reserve_static_prepared_payload_import_capacity(
         &mut self,
         payload_imports: &GbaMachineArm7tdmiPreparedPayloadImports,
@@ -3008,6 +3009,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         self.reserve_static_prepared_block_memory_page_vector_capacity(block_memory_page_reserve);
     }
 
+    #[cfg(test)]
     fn ensure_static_prepared_payload_import_pages(
         &mut self,
         payload_imports: &GbaMachineArm7tdmiPreparedPayloadImports,
@@ -3096,6 +3098,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         GbaMachineArm7tdmiStagedPreparedPayloadImports::new(register_payload_imports, block_memory_payload_imports)
     }
 
+    #[cfg(test)]
     pub(super) fn import_static_prepared_payloads_after_capacity_reserve(
         &mut self,
         payload_imports: &GbaMachineArm7tdmiPreparedPayloadImports,
@@ -3130,6 +3133,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         }
     }
 
+    #[cfg(test)]
     fn import_static_prepared_payload_imports(
         &mut self,
         payload_imports: &GbaMachineArm7tdmiPreparedPayloadImports,

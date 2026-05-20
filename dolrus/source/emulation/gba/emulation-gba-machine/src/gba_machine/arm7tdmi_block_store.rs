@@ -3643,6 +3643,7 @@ impl GbaMachine {
         self.import_static_arm7tdmi_prepared_payloads(&payload_imports);
     }
 
+    #[cfg(test)]
     pub fn build_static_arm7tdmi_prepared_payload_imports(
         &self,
         register_entry_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
@@ -3652,6 +3653,7 @@ impl GbaMachine {
             .build_static_arm7tdmi_prepared_payload_imports(register_entry_imports, block_memory_entry_imports)
     }
 
+    #[cfg(test)]
     pub fn build_non_empty_static_arm7tdmi_prepared_payload_imports(
         &self,
         register_entry_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
@@ -3668,6 +3670,7 @@ impl GbaMachine {
         )
     }
 
+    #[cfg(test)]
     pub fn import_static_arm7tdmi_prepared_payloads(
         &mut self,
         payload_imports: &GbaMachineArm7tdmiPreparedPayloadImports,
@@ -3678,6 +3681,7 @@ impl GbaMachine {
         self.import_static_arm7tdmi_prepared_payloads_after_capacity_reserve(payload_imports);
     }
 
+    #[cfg(test)]
     fn import_static_arm7tdmi_prepared_payloads_after_capacity_reserve(
         &mut self,
         payload_imports: &GbaMachineArm7tdmiPreparedPayloadImports,
