@@ -1,0 +1,20 @@
+Focus:
+- Review the boot-only profile and remove visible Rayon list-collector scaffolding from static payload-build publication.
+
+Context:
+- The latest `Profile.txt` shows startup as alternating serial and parallel islands.
+- The dominant visible parallel island is static prepared payload-build group construction, and its stack includes Rayon `filter_map` collection through `ListVecConsumer`/`LinkedList`.
+
+Changes:
+- Parallel payload-build group construction now uses indexed per-group `Option` outputs.
+- The final batch-group handoff flattens those outputs serially while preserving group order.
+- Updated the prepared-execution plan completed-work list.
+
+Validation:
+- cargo fmt --all
+- cargo test -p emulation-session-orchestrator prepared_payload_import_batch_groups_keep_bounded_shard_counts
+- cargo test -p emulation-session-orchestrator prepared_payload_publication_stats_count_entry_batches_and_build_shards
+- cargo test --workspace
+
+Result:
+- The startup payload-build island should avoid Rayon filter-map list-collector overhead while preserving the existing ordered shard/group handoff.
