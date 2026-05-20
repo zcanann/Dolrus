@@ -1,0 +1,20 @@
+Focus:
+- Keep startup prepared payload shard planning shard-native.
+
+Context:
+- Static prepared payload-entry planning split register imports and block-memory imports into separate temporary range vectors.
+- Those vectors were immediately merged into the actual payload-entry shard list used by publication workers.
+
+Changes:
+- Added a range cursor for prepared payload-entry import shards.
+- Streamed register and block-memory ranges directly into the merged shard output.
+- Removed the two temporary range vectors from shard planning.
+- Updated the prepared-execution plan completed-work section.
+
+Validation:
+- cargo test -p emulation-gba-machine static_prepared_payload_entry_import_shards
+- cargo test -p runtime-gba-session runtime_gba_effect_graph_startup_analysis::tests::startup_analysis_imports_static_prepared_direct_memory_entries
+- cargo test --workspace
+
+Result:
+- Startup payload shard planning now produces only the real scheduling-unit shard list instead of allocating intermediate range collections.
