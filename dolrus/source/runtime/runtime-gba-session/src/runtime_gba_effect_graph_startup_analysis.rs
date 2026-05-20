@@ -310,14 +310,22 @@ pub fn build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses(
     let summary_elapsed_nanoseconds = saturating_nanoseconds(summary_started_at.elapsed());
     let arm_linear_prepared_bundle = EffectGraphPreparedSummaryBundle::new(arm_bundle);
     let thumb_linear_prepared_bundle = EffectGraphPreparedSummaryBundle::new(thumb_bundle);
-    let arm_bundle_stats = bundle_stats(&arm_linear_prepared_bundle, &execution_snapshot);
-    let thumb_bundle_stats = bundle_stats(&thumb_linear_prepared_bundle, &execution_snapshot);
-    let import_started_at = Instant::now();
-    let (prepared_imports, bulk_memory_plan_imports) = rayon::join(
-        || static_prepared_entry_imports_from_reports(rom_region, &arm_report, &thumb_report, &mut build_scratch),
-        || effect_graph_bulk_memory_plan_imports_from_prepared_bundles(&arm_linear_prepared_bundle, &thumb_linear_prepared_bundle),
+    let ((arm_bundle_stats, thumb_bundle_stats), (prepared_imports, bulk_memory_plan_imports, import_elapsed_nanoseconds)) = rayon::join(
+        || {
+            rayon::join(
+                || bundle_stats(&arm_linear_prepared_bundle, &execution_snapshot),
+                || bundle_stats(&thumb_linear_prepared_bundle, &execution_snapshot),
+            )
+        },
+        || {
+            let import_started_at = Instant::now();
+            let (prepared_imports, bulk_memory_plan_imports) = rayon::join(
+                || static_prepared_entry_imports_from_reports(rom_region, &arm_report, &thumb_report, &mut build_scratch),
+                || effect_graph_bulk_memory_plan_imports_from_prepared_bundles(&arm_linear_prepared_bundle, &thumb_linear_prepared_bundle),
+            );
+            (prepared_imports, bulk_memory_plan_imports, saturating_nanoseconds(import_started_at.elapsed()))
+        },
     );
-    let import_elapsed_nanoseconds = saturating_nanoseconds(import_started_at.elapsed());
     let build_phase_stats = RuntimeGbaEffectGraphBuildPhaseStats::new(
         saturating_nanoseconds(build_started_at.elapsed()),
         audit_elapsed_nanoseconds,
@@ -370,14 +378,30 @@ pub(crate) fn build_runtime_gba_effect_graph_seeded_startup_analysis_from_seed_a
     let summary_elapsed_nanoseconds = saturating_nanoseconds(summary_started_at.elapsed());
     let arm_linear_prepared_bundle = EffectGraphPreparedSummaryBundle::new(arm_bundle);
     let thumb_linear_prepared_bundle = EffectGraphPreparedSummaryBundle::new(thumb_bundle);
-    let arm_bundle_stats = bundle_stats(&arm_linear_prepared_bundle, &execution_snapshot);
-    let thumb_bundle_stats = bundle_stats(&thumb_linear_prepared_bundle, &execution_snapshot);
-    let import_started_at = Instant::now();
-    let (prepared_imports, bulk_memory_plan_imports) = rayon::join(
-        || static_seeded_prepared_entry_imports_from_reports(rom_region, &arm_report, &thumb_report, thumb_seed_block_start_addresses, &mut build_scratch),
-        || effect_graph_bulk_memory_plan_imports_from_prepared_bundles(&arm_linear_prepared_bundle, &thumb_linear_prepared_bundle),
+    let ((arm_bundle_stats, thumb_bundle_stats), (prepared_imports, bulk_memory_plan_imports, import_elapsed_nanoseconds)) = rayon::join(
+        || {
+            rayon::join(
+                || bundle_stats(&arm_linear_prepared_bundle, &execution_snapshot),
+                || bundle_stats(&thumb_linear_prepared_bundle, &execution_snapshot),
+            )
+        },
+        || {
+            let import_started_at = Instant::now();
+            let (prepared_imports, bulk_memory_plan_imports) = rayon::join(
+                || {
+                    static_seeded_prepared_entry_imports_from_reports(
+                        rom_region,
+                        &arm_report,
+                        &thumb_report,
+                        thumb_seed_block_start_addresses,
+                        &mut build_scratch,
+                    )
+                },
+                || effect_graph_bulk_memory_plan_imports_from_prepared_bundles(&arm_linear_prepared_bundle, &thumb_linear_prepared_bundle),
+            );
+            (prepared_imports, bulk_memory_plan_imports, saturating_nanoseconds(import_started_at.elapsed()))
+        },
     );
-    let import_elapsed_nanoseconds = saturating_nanoseconds(import_started_at.elapsed());
     let build_phase_stats = RuntimeGbaEffectGraphBuildPhaseStats::new(
         saturating_nanoseconds(build_started_at.elapsed()),
         audit_elapsed_nanoseconds,

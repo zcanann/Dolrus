@@ -1,0 +1,19 @@
+Session: overlap bundle stats with import prep
+
+Context:
+- Continued boot-shape work after parallelizing instruction-fact scratch append.
+- Startup analysis built ARM and Thumb bundle stats serially after summary-bundle construction before entering the import-prep island.
+
+Changes:
+- Normal startup analysis now overlaps ARM/Thumb bundle-stat collection with prepared-entry and bulk-plan import generation.
+- Seeded/refinement startup analysis uses the same overlap shape.
+- Updated the prepared execution plan.
+
+Why:
+- Removes a serial stats spacer between summary-bundle construction and import generation, keeping post-summary startup work shaped like a wider pipeline.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p runtime-gba-session runtime_gba_effect_graph_startup_analysis`
+- `cargo test --workspace`
+- `git diff --check`
