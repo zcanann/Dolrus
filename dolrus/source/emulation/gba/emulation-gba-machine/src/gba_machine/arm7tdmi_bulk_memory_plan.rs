@@ -87,10 +87,21 @@ pub struct GbaMachineArm7tdmiBulkMemoryPlanImportSummary {
 
 impl GbaMachineArm7tdmiBulkMemoryPlanImportSummary {
     pub fn from_plan_import_batches<'a>(plan_import_batches: impl IntoIterator<Item = &'a [GbaMachineArm7tdmiBulkMemoryPlanImport]>) -> Self {
+        Self::from_non_empty_plan_import_batches_with_summary(plan_import_batches).1
+    }
+
+    pub fn from_non_empty_plan_import_batches_with_summary<'a>(
+        plan_import_batches: impl IntoIterator<Item = &'a [GbaMachineArm7tdmiBulkMemoryPlanImport]>
+    ) -> (Vec<&'a [GbaMachineArm7tdmiBulkMemoryPlanImport]>, Self) {
+        let mut non_empty_plan_import_batches = Vec::new();
         let mut plan_import_count = 0usize;
         let mut page_reserve = GbaMachineArm7tdmiPreparedPageVectorReserve::default();
         let mut page_slots = Vec::new();
         for plan_imports in plan_import_batches {
+            if plan_imports.is_empty() {
+                continue;
+            }
+            non_empty_plan_import_batches.push(plan_imports);
             plan_import_count = plan_import_count.saturating_add(plan_imports.len());
             for plan_import in plan_imports.iter().copied() {
                 if plan_import.plan().is_noop() {
@@ -105,11 +116,14 @@ impl GbaMachineArm7tdmiBulkMemoryPlanImportSummary {
         }
         page_slots.sort_unstable_by_key(|(execution_mode, page_index)| (execution_mode_key(*execution_mode), *page_index));
         page_slots.dedup();
-        Self {
-            plan_import_count,
-            page_reserve,
-            page_slots: page_slots.into_boxed_slice(),
-        }
+        (
+            non_empty_plan_import_batches,
+            Self {
+                plan_import_count,
+                page_reserve,
+                page_slots: page_slots.into_boxed_slice(),
+            },
+        )
     }
 
     pub const fn is_empty(&self) -> bool {

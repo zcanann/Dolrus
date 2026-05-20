@@ -3639,11 +3639,8 @@ impl GbaMachine {
         &mut self,
         plan_import_batches: impl IntoIterator<Item = &'a [GbaMachineArm7tdmiBulkMemoryPlanImport]>,
     ) {
-        let plan_import_batches: Vec<_> = plan_import_batches
-            .into_iter()
-            .filter(|plan_imports| !plan_imports.is_empty())
-            .collect();
-        let summary = GbaMachineArm7tdmiBulkMemoryPlanImportSummary::from_plan_import_batches(plan_import_batches.iter().copied());
+        let (plan_import_batches, summary) =
+            GbaMachineArm7tdmiBulkMemoryPlanImportSummary::from_non_empty_plan_import_batches_with_summary(plan_import_batches);
         self.import_static_arm7tdmi_bulk_memory_plan_batch_slices_with_summary(&plan_import_batches, &summary);
     }
 

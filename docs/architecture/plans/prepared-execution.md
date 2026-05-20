@@ -186,6 +186,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Parallel Thumb-special prepared-import collection now uses indexed optional range/seed outputs before the final deterministic flatten.
 - Parallel prepared-entry raw-output selection now keeps indexed optional worker results before deterministic flattening into first-owner emission.
 - Startup bulk-memory plan publication batches now filter empty outer batches in place instead of allocating a replacement vector at the final handoff.
+- Startup bulk-memory plan batch filtering now builds the non-empty batch list and import reserve summary in one coordinator pass before linked-session or machine publication.
 
 ## Hot-Path Rules
 

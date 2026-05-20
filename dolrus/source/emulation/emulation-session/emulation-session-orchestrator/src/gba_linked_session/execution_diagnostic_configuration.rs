@@ -264,14 +264,11 @@ impl GbaLinkedSession {
         &mut self,
         plan_import_batches: impl IntoIterator<Item = &'a [GbaMachineArm7tdmiBulkMemoryPlanImport]>,
     ) -> Result<(), DolrusError> {
-        let plan_import_batches: Vec<_> = plan_import_batches
-            .into_iter()
-            .filter(|plan_imports| !plan_imports.is_empty())
-            .collect();
+        let (plan_import_batches, plan_import_summary) =
+            GbaMachineArm7tdmiBulkMemoryPlanImportSummary::from_non_empty_plan_import_batches_with_summary(plan_import_batches);
         if plan_import_batches.is_empty() {
             return Ok(());
         }
-        let plan_import_summary = GbaMachineArm7tdmiBulkMemoryPlanImportSummary::from_plan_import_batches(plan_import_batches.iter().copied());
         let allow_parallel_import = self.machines.len() >= PARALLEL_STATIC_IMPORT_MIN_MACHINE_COUNT;
         import_static_arm7tdmi_bulk_memory_plan_batch_slices_for_machines(
             &mut self.machines,
@@ -314,11 +311,8 @@ impl GbaLinkedSession {
             ),
         >,
     ) -> Result<GbaLinkedSessionStaticPreparedPayloadPublicationStats, DolrusError> {
-        let plan_import_batches: Vec<_> = plan_import_batches
-            .into_iter()
-            .filter(|plan_imports| !plan_imports.is_empty())
-            .collect();
-        let plan_import_summary = GbaMachineArm7tdmiBulkMemoryPlanImportSummary::from_plan_import_batches(plan_import_batches.iter().copied());
+        let (plan_import_batches, plan_import_summary) =
+            GbaMachineArm7tdmiBulkMemoryPlanImportSummary::from_non_empty_plan_import_batches_with_summary(plan_import_batches);
         let entry_import_batch_collection = GbaLinkedSessionStaticPreparedEntryImportBatchCollection::from_entry_import_batches(entry_import_batches);
         let mut stats = GbaLinkedSessionStaticPreparedPayloadPublicationStats {
             prepared_entry_batch_count: entry_import_batch_collection.batches.len(),
