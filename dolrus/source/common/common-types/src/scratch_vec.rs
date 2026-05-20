@@ -52,6 +52,21 @@ impl<T: Default> ScratchVec<T> {
         self.values.push(value);
     }
 
+    pub fn extend_from_boxed_slice(
+        &mut self,
+        values: Box<[T]>,
+    ) -> ScratchSpan {
+        if values.is_empty() {
+            return ScratchSpan::empty();
+        }
+
+        let start = self.values.len();
+        let len = values.len();
+        self.values.extend(Vec::from(values));
+
+        ScratchSpan { start, len }
+    }
+
     pub fn as_slice(&self) -> &[T] {
         &self.values
     }
@@ -189,5 +204,17 @@ mod tests {
         assert_eq!(&*boxed_values, &[3, 5]);
         assert!(values.is_empty());
         assert_eq!(values.last(), &0);
+    }
+
+    #[test]
+    fn extend_from_boxed_slice_moves_values() {
+        let mut values = ScratchVec::<u32>::new();
+        values.push(3);
+
+        let span = values.extend_from_boxed_slice(Box::new([5, 7]));
+
+        assert_eq!(values.as_slice(), &[3, 5, 7]);
+        assert_eq!(span.start, 1);
+        assert_eq!(span.len, 2);
     }
 }

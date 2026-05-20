@@ -189,14 +189,10 @@ impl RuntimeGbaEffectGraphInstructionFactScratch {
     ) {
         match output.instruction_set {
             EffectInstructionSet::ARM7TDMI_ARM => {
-                for fact in output.facts {
-                    self.arm_facts.push(fact);
-                }
+                self.arm_facts.extend_from_boxed_slice(output.facts);
             }
             EffectInstructionSet::ARM7TDMI_THUMB => {
-                for fact in output.facts {
-                    self.thumb_facts.push(fact);
-                }
+                self.thumb_facts.extend_from_boxed_slice(output.facts);
             }
             _ => {}
         }

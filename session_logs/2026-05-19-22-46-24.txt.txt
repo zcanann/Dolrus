@@ -1,0 +1,21 @@
+Session: append owned instruction fact batches into scratch
+
+Context:
+- Continued startup pipeline/coordinator cleanup after prepared-entry filter cursoring.
+- Parallel instruction-fact workers already return boxed fact slices, but coordinator merge pushed each fact individually into scratch storage.
+
+Changes:
+- Added `ScratchVec::extend_from_boxed_slice` for owned boxed-slice appends without requiring `Clone`.
+- Updated parallel startup instruction-fact merge to move owned ARM/Thumb fact batches into scratch storage through the new helper.
+- Added common-types coverage for the owned boxed-slice append helper.
+- Updated the prepared-execution plan with the completed instruction-fact merge cleanup.
+
+Why:
+- This better matches the pipeline shape: workers produce owned batch slices, and the coordinator moves those batches into stage scratch.
+- It removes explicit per-fact push loops at the parallel instruction-fact merge boundary.
+
+Verification:
+- `cargo test -p common-types extend_from_boxed_slice_moves_values`
+- `cargo test -p runtime-gba-session startup_analysis_partitions_full_rom_into_analysis_ranges`
+- `cargo test -p runtime-gba-session parallel_summary_bundle_build_matches_serial_bundle_build`
+- `cargo test --workspace`

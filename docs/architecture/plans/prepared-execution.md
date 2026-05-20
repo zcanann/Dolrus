@@ -146,6 +146,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Static image table import now consumes each owned payload batch group internally while preserving the page-backed-before-unpaged ordering required by the final table layout.
 - Startup prepared-entry raw output merge now computes register and block-memory counts in one coordinator pass before reserving merge scratch storage.
 - Startup prepared-entry shard filtering now searches selected import slices from a per-raw-shard moving cursor, while resetting on local order regressions to preserve correctness.
+- Parallel startup instruction-fact merge now appends owned boxed worker slices into scratch storage directly instead of replaying each fact through per-item push loops.
 
 ## Hot-Path Rules
 
