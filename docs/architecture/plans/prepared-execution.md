@@ -112,6 +112,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Linked-session bulk-memory plan publication now computes the non-empty plan batch list and import count once, then passes that shard/count metadata to each machine instead of making every machine recollect and recount identical plan batches.
 - Bulk-memory plan publication now carries a compact import summary with page-reserve metadata, so linked sessions compute static bulk-plan page materialization once and each machine consumes that summary before recording plans.
 - Repeated-ROM linked startup now overlaps cached startup analysis with threaded machine construction, so the global analysis/load-plan path no longer serially blocks per-machine ROM load setup.
+- Startup prepared-entry shard filtering now queries the already-sorted merged import slices directly instead of building temporary hash maps for every finalized import-batch collection.
 
 ## Hot-Path Rules
 

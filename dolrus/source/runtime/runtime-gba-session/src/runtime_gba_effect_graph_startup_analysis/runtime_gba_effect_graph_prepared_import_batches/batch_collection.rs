@@ -12,7 +12,6 @@ use common_types::ScratchVec;
 use emulation_common_effect_graph_representations::{EffectGraphBlock, EffectGraphBuildReport, EffectGraphExecutableRegion};
 use emulation_gba_machine::{GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedRegisterEntryImport};
 use rayon::prelude::*;
-use std::collections::HashMap;
 use std::sync::Arc;
 
 type PreparedRegisterEntryImportKey = (u32, u8);
@@ -135,8 +134,6 @@ fn filtered_batches_from_raw_outputs(
 ) -> Vec<RuntimeGbaEffectGraphPreparedEntryImportBatch> {
     let selected_register_imports = merged_output.static_prepared_register_entry_imports();
     let selected_block_memory_imports = merged_output.static_prepared_block_memory_entry_imports();
-    let selected_register_import_indices = selected_register_entry_import_indices(selected_register_imports);
-    let selected_block_memory_import_indices = selected_block_memory_entry_import_indices(selected_block_memory_imports);
     let mut emitted_register_imports = vec![false; selected_register_imports.len()];
     let mut emitted_block_memory_imports = vec![false; selected_block_memory_imports.len()];
     let mut batches = Vec::with_capacity(raw_outputs.len());
@@ -151,10 +148,7 @@ fn filtered_batches_from_raw_outputs(
         } = output;
         let mut static_prepared_register_entry_imports = Vec::with_capacity(raw_register_entry_imports.len());
         for entry_import in raw_register_entry_imports {
-            if let Some(selected_index) = selected_register_import_indices
-                .get(&prepared_register_entry_import_key(entry_import))
-                .copied()
-            {
+            if let Some(selected_index) = selected_register_entry_import_index(selected_register_imports, entry_import) {
                 if emitted_register_imports[selected_index] || selected_register_imports[selected_index] != entry_import {
                     continue;
                 }
@@ -165,10 +159,7 @@ fn filtered_batches_from_raw_outputs(
 
         let mut static_prepared_block_memory_entry_imports = Vec::with_capacity(raw_block_memory_entry_imports.len());
         for entry_import in raw_block_memory_entry_imports {
-            if let Some(selected_index) = selected_block_memory_import_indices
-                .get(&prepared_block_memory_entry_import_key(entry_import))
-                .copied()
-            {
+            if let Some(selected_index) = selected_block_memory_entry_import_index(selected_block_memory_imports, entry_import) {
                 if emitted_block_memory_imports[selected_index] || selected_block_memory_imports[selected_index] != entry_import {
                     continue;
                 }
@@ -189,26 +180,28 @@ fn filtered_batches_from_raw_outputs(
     batches
 }
 
-fn selected_register_entry_import_indices(
-    selected_register_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport]
-) -> HashMap<PreparedRegisterEntryImportKey, usize> {
+fn selected_register_entry_import_index(
+    selected_register_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
+    entry_import: GbaMachineArm7tdmiPreparedRegisterEntryImport,
+) -> Option<usize> {
+    let entry_import_key = prepared_register_entry_import_key(entry_import);
     selected_register_imports
-        .iter()
-        .copied()
-        .enumerate()
-        .map(|(entry_import_index, entry_import)| (prepared_register_entry_import_key(entry_import), entry_import_index))
-        .collect()
+        .binary_search_by_key(&entry_import_key, |selected_entry_import| {
+            prepared_register_entry_import_key(*selected_entry_import)
+        })
+        .ok()
 }
 
-fn selected_block_memory_entry_import_indices(
-    selected_block_memory_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport]
-) -> HashMap<PreparedBlockMemoryEntryImportKey, usize> {
+fn selected_block_memory_entry_import_index(
+    selected_block_memory_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
+    entry_import: GbaMachineArm7tdmiPreparedBlockMemoryEntryImport,
+) -> Option<usize> {
+    let entry_import_key = prepared_block_memory_entry_import_key(entry_import);
     selected_block_memory_imports
-        .iter()
-        .copied()
-        .enumerate()
-        .map(|(entry_import_index, entry_import)| (prepared_block_memory_entry_import_key(entry_import), entry_import_index))
-        .collect()
+        .binary_search_by_key(&entry_import_key, |selected_entry_import| {
+            prepared_block_memory_entry_import_key(*selected_entry_import)
+        })
+        .ok()
 }
 
 fn prepared_register_entry_import_key(entry_import: GbaMachineArm7tdmiPreparedRegisterEntryImport) -> PreparedRegisterEntryImportKey {

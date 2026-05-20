@@ -1,0 +1,20 @@
+Focus:
+- Remove another clone/allocation-heavy startup container in prepared-entry import finalization.
+
+Context:
+- Prepared-entry import finalization already produces globally merged, sorted import slices.
+- The shard-filtering pass was rebuilding temporary hash maps over those selected slices before walking raw shard outputs.
+
+Changes:
+- Replaced temporary selected-import hash maps with binary lookups against the already-sorted merged register and block-memory import slices.
+- Kept emitted-bit vectors so duplicate raw shard candidates still preserve first surviving shard ownership.
+- Updated the prepared-execution plan completed-work section.
+
+Validation:
+- `cargo test -p runtime-gba-session runtime_gba_effect_graph_startup_analysis::tests::startup_analysis_imports_static_prepared_direct_memory_entries`
+- `cargo test -p runtime-gba-session runtime_gba_effect_graph_startup_analysis::tests::startup_analysis_imports_static_prepared_register_prefix_before_terminal_branch`
+- `cargo test -p runtime-gba-session runtime_gba_effect_graph_startup_analysis::tests::parallel_summary_bundle_build_matches_serial_bundle_build`
+- `cargo test --workspace`
+
+Result:
+- Startup prepared-entry shard filtering now avoids per-finalization hash-map allocation/drop and uses the sorted data structure already required by the merge boundary.
