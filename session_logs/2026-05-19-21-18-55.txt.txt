@@ -1,0 +1,19 @@
+Focus:
+- Remove shared static prepared image clone-on-write materialization.
+
+Context:
+- Installed shared static prepared images are intended to be immutable after publication.
+- The prepared image table still had a defensive materialization path that could clone the whole shared image into mutable local storage if a mutable entry point missed its guard.
+
+Changes:
+- Replaced shared-image materialization with a debug assertion that mutable static prepared work must use a fresh local table.
+- Kept normal local table mutation unchanged for image construction and tests.
+- Updated the prepared-execution plan completed-work list.
+
+Validation:
+- cargo test -p emulation-gba-machine installed_shared_static_prepared_image
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+
+Result:
+- Foreground or legacy mutation paths can no longer trigger a large clone-on-write materialization of an installed shared prepared image.

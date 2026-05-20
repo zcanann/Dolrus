@@ -2795,22 +2795,10 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
     }
 
     fn materialize_shared_static_prepared_image_for_mutation(&mut self) {
-        let Some(image) = self.shared_static_prepared_image.take() else {
-            return;
-        };
-        self.keys.clear();
-        self.keys.extend_from_slice(&image.keys);
-        self.execution_block_handles.clear();
-        self.execution_block_handles
-            .extend_from_slice(&image.execution_block_handles);
-        self.execution_block_arena = image.execution_block_arena.clone();
-        self.arm_static_run_pages.clear();
-        self.arm_static_run_pages
-            .extend_from_slice(&image.arm_static_run_pages);
-        self.thumb_static_run_pages.clear();
-        self.thumb_static_run_pages
-            .extend_from_slice(&image.thumb_static_run_pages);
-        self.static_prepared = image.static_prepared.clone();
+        debug_assert!(
+            self.shared_static_prepared_image.is_none(),
+            "shared static prepared images are immutable; mutable static prepared work must use a fresh local table"
+        );
     }
 
     fn execution_block_arena(&self) -> &Arena<GbaMachineArm7tdmiExecutionBlock> {
