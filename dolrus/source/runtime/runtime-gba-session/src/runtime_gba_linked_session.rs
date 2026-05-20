@@ -133,17 +133,11 @@ impl RuntimeGbaLinkedSession {
         let (linked_session_result, startup_effect_graph_analysis_result) = rayon::join(
             || {
                 let session_id = SessionId(NEXT_SESSION_ID.fetch_add(1, Ordering::Relaxed));
-                let machine_load_requests = (0..machine_count)
-                    .map(|_| {
-                        Some(
-                            emulation_gba_loader::GbaProgramLoadRequest::new().with_cartridge_rom_load_plan_and_static_prepared_image_identity(
-                                rom_load_plan.rom_load_plan(),
-                                rom_load_plan.static_prepared_image_identity(),
-                            ),
-                        )
-                    })
-                    .collect::<Vec<_>>();
-                GbaLinkedSession::from_machine_count_and_optional_program_load_requests(session_id, machine_count, &machine_load_requests)
+                let machine_load_request = emulation_gba_loader::GbaProgramLoadRequest::new().with_cartridge_rom_load_plan_and_static_prepared_image_identity(
+                    rom_load_plan.rom_load_plan(),
+                    rom_load_plan.static_prepared_image_identity(),
+                );
+                GbaLinkedSession::from_repeated_program_load_request(session_id, machine_count, machine_load_request)
             },
             || load_cached_rom_startup_effect_graph_analysis_for_load_plan(&startup_rom_load_plan),
         );

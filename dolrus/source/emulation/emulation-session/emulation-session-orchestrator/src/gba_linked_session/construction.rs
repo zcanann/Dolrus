@@ -73,6 +73,19 @@ impl GbaLinkedSession {
         Self::from_machine_parts(session_id, machines, machine_load_reports)
     }
 
+    pub fn from_repeated_program_load_request(
+        session_id: SessionId,
+        machine_count: usize,
+        machine_load_request: GbaProgramLoadRequest<'_>,
+    ) -> Result<Self, DolrusError> {
+        if machine_count == 0 || machine_count > GBA_LINKED_MAX_MACHINE_COUNT {
+            return Err(invalid_machine_count_error(machine_count));
+        }
+
+        let (machines, machine_load_reports) = load_repeated_machine_slots(machine_count, machine_load_request)?;
+        Self::from_machine_parts(session_id, machines, machine_load_reports)
+    }
+
     pub fn from_machine_count_and_optional_program_load_requests(
         session_id: SessionId,
         machine_count: usize,
@@ -180,6 +193,41 @@ fn load_optional_machine_slots(
                 .unwrap_or_else(|_panic_payload| Err(DolrusError::new(format!("GBA linked session machine load worker {machine_index} panicked"))))
         })
         .collect();
+
+    collect_loaded_machine_slot_results(loaded_slot_results)
+}
+
+fn load_repeated_machine_slots(
+    machine_count: usize,
+    machine_load_request: GbaProgramLoadRequest<'_>,
+) -> Result<
+    (
+        super::super::GbaLinkedSessionMachineVec<GbaMachine>,
+        super::super::GbaLinkedSessionMachineVec<Option<GbaProgramLoadReport>>,
+    ),
+    DolrusError,
+> {
+    let loaded_slot_results: super::super::GbaLinkedSessionMachineVec<_> = (0..machine_count)
+        .into_par_iter()
+        .map(|machine_index| {
+            let machine_load_request = machine_load_request.clone();
+            panic::catch_unwind(AssertUnwindSafe(|| load_optional_machine_slot(Some(machine_load_request))))
+                .unwrap_or_else(|_panic_payload| Err(DolrusError::new(format!("GBA linked session machine load worker {machine_index} panicked"))))
+        })
+        .collect();
+
+    collect_loaded_machine_slot_results(loaded_slot_results)
+}
+
+fn collect_loaded_machine_slot_results(
+    loaded_slot_results: super::super::GbaLinkedSessionMachineVec<Result<LoadedMachineSlot, DolrusError>>
+) -> Result<
+    (
+        super::super::GbaLinkedSessionMachineVec<GbaMachine>,
+        super::super::GbaLinkedSessionMachineVec<Option<GbaProgramLoadReport>>,
+    ),
+    DolrusError,
+> {
     let mut loaded_slots = super::super::GbaLinkedSessionMachineVec::with_capacity(loaded_slot_results.len());
     for loaded_slot_result in loaded_slot_results {
         loaded_slots.push(loaded_slot_result?);

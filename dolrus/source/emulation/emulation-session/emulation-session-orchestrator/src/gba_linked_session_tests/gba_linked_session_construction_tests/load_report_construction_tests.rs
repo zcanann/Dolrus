@@ -327,6 +327,58 @@ fn from_machine_count_and_optional_program_load_requests_preserves_sparse_report
 }
 
 #[test]
+fn from_repeated_program_load_request_loads_each_machine_from_the_same_media_request() {
+    std::thread::Builder::new()
+        .name("emulation-session-repeated-program-load-gba-test".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(|| {
+            let session_id = SessionId(96);
+            let cartridge_rom_bytes = build_test_cartridge_rom(0x0002_0000, b"REPEATED\0\0\0\0", b"RPT1", Some((0x0100, b"FLASH1M_V")));
+            let session = GbaLinkedSession::from_repeated_program_load_request(
+                session_id,
+                3,
+                GbaProgramLoadRequest::new().with_cartridge_rom_bytes(&cartridge_rom_bytes),
+            )
+            .unwrap();
+
+            assert_eq!(session.topology_summary().console_handles().len(), 3);
+            for console_index in 0..3 {
+                assert_eq!(
+                    session
+                        .machine(console_index)
+                        .unwrap()
+                        .serial_port_state()
+                        .unwrap()
+                        .connected_device_count(),
+                    2
+                );
+                assert_eq!(
+                    session
+                        .machine_load_report(console_index)
+                        .unwrap()
+                        .unwrap()
+                        .boot_path(),
+                    GbaMachineBootPath::SkipBios
+                );
+                assert_eq!(
+                    session
+                        .machine_load_report(console_index)
+                        .unwrap()
+                        .unwrap()
+                        .cartridge_metadata()
+                        .unwrap()
+                        .header()
+                        .game_code_text(),
+                    "RPT1"
+                );
+            }
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+#[test]
 fn from_machine_count_and_optional_program_load_requests_rejects_more_slots_than_requested_machines() {
     let session_error = GbaLinkedSession::from_machine_count_and_optional_program_load_requests(SessionId(98), 1, &[None, None]).unwrap_err();
 
