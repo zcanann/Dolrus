@@ -246,7 +246,7 @@ impl GbaMachine {
         self.refresh_arm7tdmi_timing_surface_from_register_bank_if_needed()?;
         let timing_surface = self.arm7tdmi_timing_surface;
         let mut game_pak_prefetch_state = self.arm7tdmi_game_pak_prefetch_state;
-        let mut working_register_file = self.arm7tdmi_register_file.clone();
+        let mut working_register_file = None;
         let mut total_cycle_count = 0u32;
         let mut executed_instruction_count = 0u32;
         let mut executed_pair_count = 0u32;
@@ -357,10 +357,11 @@ impl GbaMachine {
                 }
 
                 total_cycle_count = pair_cycle_count_after_store;
+                let working_register_file = working_register_file.get_or_insert_with(|| self.arm7tdmi_register_file.clone());
                 working_register_file.write_register(usize::from(data_register_index), loaded_value)?;
                 source_address = next_source_address;
                 working_register_file.write_register(usize::from(source_base_register_index), source_address)?;
-                advance_program_counter_for_sequential_execution(&mut working_register_file, run_contract.execution_mode())?;
+                advance_program_counter_for_sequential_execution(&mut *working_register_file, run_contract.execution_mode())?;
                 pending_same_entry_terminal_branch_exit = None;
 
                 if let Some(store_surface) = store_surface {
@@ -383,7 +384,7 @@ impl GbaMachine {
                 }
                 destination_address = destination_address.wrapping_add(4);
                 working_register_file.write_register(usize::from(destination_base_register_index), destination_address)?;
-                advance_program_counter_for_sequential_execution(&mut working_register_file, run_contract.execution_mode())?;
+                advance_program_counter_for_sequential_execution(&mut *working_register_file, run_contract.execution_mode())?;
                 game_pak_prefetch_state = store_timing_outcome.game_pak_prefetch_state();
                 last_prepared_body_instruction_address = Some(store_instruction_address);
                 executed_instruction_count = executed_instruction_count.saturating_add(2);
@@ -395,6 +396,9 @@ impl GbaMachine {
             }
 
             if completed_copy_body && loop_control_op_count == 2 {
+                let Some(working_register_file) = working_register_file.as_mut() else {
+                    return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
+                };
                 for op_index in pair_op_count..pair_op_count + 2 {
                     let Some(opcode_bits) = self.static_prepared_thumb_opcode_bits_for_op_index(run_contract, op_index)? else {
                         return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
@@ -426,27 +430,34 @@ impl GbaMachine {
                         completed_copy_body = false;
                         break;
                     }
-                    effect.apply(&mut working_register_file)?;
-                    advance_program_counter_for_sequential_execution(&mut working_register_file, run_contract.execution_mode())?;
+                    effect.apply(&mut *working_register_file)?;
+                    advance_program_counter_for_sequential_execution(&mut *working_register_file, run_contract.execution_mode())?;
                     game_pak_prefetch_state = timing_outcome.game_pak_prefetch_state();
                     last_prepared_body_instruction_address = Some(instruction_address);
                     executed_instruction_count = executed_instruction_count.saturating_add(1);
                 }
             }
 
-            if completed_copy_body && working_register_file.read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)? != run_contract.static_exit_program_counter() {
+            let actual_exit_program_counter = working_register_file
+                .as_ref()
+                .map(|working_register_file| working_register_file.read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX))
+                .transpose()?;
+            if completed_copy_body && actual_exit_program_counter != Some(run_contract.static_exit_program_counter()) {
                 return Err(DolrusError::new(format!(
                     "gba machine prepared Thumb copy-pair exited at {actual_exit_address:08X} instead of static exit {expected_exit_address:08X}",
-                    actual_exit_address = working_register_file.read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)?,
+                    actual_exit_address = actual_exit_program_counter.unwrap_or(0),
                     expected_exit_address = run_contract.static_exit_program_counter()
                 )));
             }
 
             let terminal_branch_exit = if completed_copy_body && loop_control_op_count == 2 && total_cycle_count < run_contract.max_cycle_count() {
+                let Some(working_register_file) = working_register_file.as_mut() else {
+                    return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
+                };
                 Self::try_execute_prepared_thumb_terminal_branch_exit(
                     run_contract,
                     exit_contract,
-                    &mut working_register_file,
+                    working_register_file,
                     game_pak_prefetch_state,
                     timing_surface,
                     total_cycle_count,
@@ -462,6 +473,9 @@ impl GbaMachine {
                 executed_instruction_count = executed_instruction_count.saturating_add(1);
                 let taken_program_counter = u32::try_from(exit_contract.taken_program_counter()).unwrap_or(0);
                 let same_entry_taken_program_counter = run_contract.instruction_address().wrapping_add(4);
+                let Some(working_register_file) = working_register_file.as_ref() else {
+                    return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
+                };
                 if working_register_file.read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)? == taken_program_counter
                     && taken_program_counter == same_entry_taken_program_counter
                     && total_cycle_count < run_contract.max_cycle_count()
@@ -474,6 +488,9 @@ impl GbaMachine {
             break terminal_branch_exit.or(pending_same_entry_terminal_branch_exit);
         };
 
+        let Some(working_register_file) = working_register_file else {
+            return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
+        };
         self.arm7tdmi_register_file = working_register_file;
         self.arm7tdmi_game_pak_prefetch_state = game_pak_prefetch_state;
         self.arm7tdmi_next_instruction_fetch_is_sequential = true;

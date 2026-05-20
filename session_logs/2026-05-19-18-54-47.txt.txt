@@ -1,0 +1,21 @@
+Continued prepared-execution clone/drop cleanup by delaying Thumb copy-pair block-memory register snapshots.
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-19-18-52-14.txt.txt
+- session_logs/2026-05-19-18-47-48.txt.txt
+
+Changes:
+- Changed the prepared Thumb copy-pair block-memory backend to create its speculative working register file only when the first pair is ready to commit register/PC updates.
+- Early load-proof, store-proof, and first-pair cycle-budget rejects now return before cloning the register file.
+- Kept successful copy-pair loop execution and terminal-branch handling on the same commit path once a working register snapshot exists.
+- Updated docs/architecture/plans/prepared-execution.md with the completed copy-pair snapshot-delay work.
+
+Capability advanced:
+- GBA prepared execution foreground efficiency: the remaining obvious prepared-backend register snapshot now avoids clone/drop work on early reject paths.
+
+Verification:
+- cargo test -p emulation-gba-machine prepared_block_memory
+- cargo test -p emulation-gba-machine copy_pair
+- cargo test --workspace

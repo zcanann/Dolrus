@@ -104,6 +104,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Legacy executable-effect run recording now refuses to mutate static prepared storage while a shared static prepared image is installed, closing another foreground/conservative path to shared-image materialization.
 - Prepared register-payload execution now delays cloning the machine register file until the first op has passed timing and cycle-budget checks, so first-op rejects and malformed declines do not copy speculative state.
 - Prepared composed/opcode direct-memory execution now also delays speculative register-file clones until after opcode-shape and first-op budget guards, avoiding register snapshots for early direct-memory rejects.
+- Prepared Thumb copy-pair block-memory execution now delays its speculative register-file clone until the first pair is ready to commit register/PC updates, so proof and cycle-budget rejects avoid another foreground snapshot.
 
 ## Hot-Path Rules
 
