@@ -693,6 +693,18 @@ impl GbaMachineArm7tdmiPreparedPayloadImportBatchGroup {
         }
     }
 
+    pub fn new_single(
+        payload_imports: GbaMachineArm7tdmiPreparedPayloadImports,
+        payload_build_shard_count: usize,
+    ) -> Self {
+        let summary = payload_imports.summary();
+        Self {
+            payload_import_batches: Box::new([payload_imports]),
+            payload_build_shard_count,
+            summary,
+        }
+    }
+
     pub fn payload_import_batches(&self) -> &[GbaMachineArm7tdmiPreparedPayloadImports] {
         &self.payload_import_batches
     }

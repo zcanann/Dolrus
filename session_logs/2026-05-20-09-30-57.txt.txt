@@ -1,0 +1,19 @@
+Session: flatten static payload-build shard queue
+
+Context:
+- Continued the boot CPU shape pass after dropping empty prepared-import raw shards at ingestion.
+- Parallel static payload-build scheduling had been widened to one prepared-entry shard per Rayon job, but the queue still wrapped every single work item in its own boxed shard slice.
+
+Changes:
+- Flattened the parallel static payload-build scheduling queue to a direct `Vec<PreparedPayloadEntryImportShard>`.
+- Kept the small serial fallback on bounded two-shard import groups.
+- Added a direct single-payload batch-group constructor so one-shard Rayon outputs do not route through a temporary `Vec`.
+- Updated the prepared-execution plan with the completed queue-shape cleanup.
+
+Why:
+- Boot startup should expose many independent Rayon work items without adding a heap allocation around each scheduling unit. This keeps the producer side closer to the desired shard-native pipeline shape and removes a little more coordinator-side container churn.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-session-orchestrator payload_build`
+- `cargo test --workspace`
