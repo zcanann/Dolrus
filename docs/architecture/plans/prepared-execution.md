@@ -135,6 +135,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Final static prepared image import now skips page-only payload batches during the unpaged-tail pass, keeping page/mode shard finalization from paying an empty second import step.
 - Static payload-build worker groups now target four shard windows instead of eight, exposing parallel payload construction earlier for medium-sized startup batches.
 - Startup analysis now carries bulk-memory plan publication batches next to prepared-entry import batches, and builds both publication inputs together during the import phase instead of recomputing bulk-plan imports during worker startup publication.
+- Static payload-build worker groups now target two shard windows, further widening the Rayon work queue for medium startup batches while keeping each group bounded.
 
 ## Hot-Path Rules
 

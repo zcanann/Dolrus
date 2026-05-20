@@ -1,0 +1,20 @@
+Focus:
+- Widen static prepared payload-build scheduling.
+
+Context:
+- Startup payload construction is already shard-native, but medium startup batches can still underfill Rayon when each worker owns four payload-entry shards.
+- The profile direction favors exposing more coarse independent jobs without re-profiling every tiny adjustment.
+
+Changes:
+- Reduced linked-session static prepared payload import group target from four payload-entry shards to two.
+- Kept the same bounded group pipeline and summary handoff shape.
+- Updated the prepared-execution plan completed-work list.
+
+Validation:
+- cargo fmt --all
+- cargo test -p emulation-session-orchestrator prepared_payload_import_batch_groups_keep_bounded_shard_counts
+- cargo test -p emulation-session-orchestrator prepared_payload_publication_stats_count_entry_batches_and_build_shards
+- cargo test --workspace
+
+Result:
+- Medium startup payload builds can produce more Rayon worker groups before the final image-builder boundary.
