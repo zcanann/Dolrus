@@ -178,6 +178,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Parallel static payload-build chunks now allocate their payload-batch vectors only after the first accepted shard, so fully filtered chunks do not reserve worker-local batch storage before being dropped.
 - Empty parallel static payload-build chunks now return no batch-group object at all, leaving the coordinator to flatten only accepted worker groups.
 - Startup prepared-entry filtering now drops raw worker selections that contain no globally selected imports before the serial first-emission pass.
+- Startup instruction-fact collection now appends ARM and Thumb worker output batches into scratch in parallel, reducing the serial copy boundary before audit graph construction.
 
 ## Hot-Path Rules
 

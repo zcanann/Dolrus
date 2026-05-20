@@ -179,29 +179,34 @@ impl RuntimeGbaEffectGraphInstructionFactScratch {
         self.thumb_facts.reset_with_min_capacity(thumb_fact_capacity);
     }
 
-    fn append_output(
-        &mut self,
-        output: RuntimeGbaEffectGraphInstructionFactOutput,
-    ) {
-        match output.instruction_set {
-            EffectInstructionSet::ARM7TDMI_ARM => {
-                self.arm_facts.extend_from_boxed_slice(output.facts);
-            }
-            EffectInstructionSet::ARM7TDMI_THUMB => {
-                self.thumb_facts.extend_from_boxed_slice(output.facts);
-            }
-            _ => {}
-        }
-    }
-
     fn append_output_batches(
         &mut self,
         output_batches: RuntimeGbaEffectGraphInstructionFactOutputBatches,
     ) {
         self.reset_for_fact_capacity(output_batches.arm_fact_capacity, output_batches.thumb_fact_capacity);
+        let mut arm_fact_batches = Vec::new();
+        let mut thumb_fact_batches = Vec::new();
         for batch in output_batches.batches {
-            self.append_output(batch);
+            match batch.instruction_set {
+                EffectInstructionSet::ARM7TDMI_ARM => arm_fact_batches.push(batch.facts),
+                EffectInstructionSet::ARM7TDMI_THUMB => thumb_fact_batches.push(batch.facts),
+                _ => {}
+            }
         }
+
+        rayon::join(
+            || append_instruction_fact_batches(&mut self.arm_facts, arm_fact_batches),
+            || append_instruction_fact_batches(&mut self.thumb_facts, thumb_fact_batches),
+        );
+    }
+}
+
+fn append_instruction_fact_batches(
+    facts: &mut ScratchVec<EffectGraphInstructionFacts>,
+    fact_batches: Vec<Box<[EffectGraphInstructionFacts]>>,
+) {
+    for fact_batch in fact_batches {
+        facts.extend_from_boxed_slice(fact_batch);
     }
 }
 

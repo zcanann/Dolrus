@@ -1,0 +1,19 @@
+Session: parallelize instruction fact scratch append
+
+Context:
+- Continued boot-shape work after parallelizing prepared-entry first emission.
+- Instruction fact classification already ran across worker ranges, but appending ARM and Thumb output batches back into audit scratch was still a single serial copy boundary.
+
+Changes:
+- Split parallel instruction-fact output batches into ARM and Thumb fact batches.
+- Append ARM and Thumb fact batches into their disjoint scratch vectors through `rayon::join`.
+- Updated the prepared execution plan.
+
+Why:
+- Keeps the startup analysis path from collapsing immediately after parallel classification and gives the audit stage a wider handoff.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p runtime-gba-session runtime_gba_effect_graph_startup_analysis`
+- `cargo test --workspace`
+- `git diff --check`
