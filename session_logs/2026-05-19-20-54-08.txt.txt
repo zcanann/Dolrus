@@ -1,0 +1,19 @@
+Focus:
+- Prevent installed shared static prepared images from falling back into legacy local mutation paths.
+
+Context:
+- The architecture goal is that shared static prepared images remain immutable after publication.
+- Several table-level reserve/import/record entry points could still materialize an installed shared image if a future foreground or conservative path called them directly.
+
+Changes:
+- Added shared-image guards to legacy local static reserve, payload import, and record entry points.
+- Added regression coverage proving those calls leave the shared image installed, keep local table storage empty, and do not create new local static run entries.
+- Updated the prepared-execution plan completed-work list.
+
+Validation:
+- cargo test -p emulation-gba-machine static_prepared_image
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+
+Result:
+- Shared static prepared image immutability is now enforced at the table boundary for the covered legacy mutator APIs, not only by higher-level caller discipline.

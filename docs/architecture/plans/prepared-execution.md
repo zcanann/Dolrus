@@ -126,6 +126,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Startup prepared-entry import worker builders and post-merge shard filtering now allocate register/block-memory output vectors lazily, avoiding both-family reservations for empty or one-sided analysis shards.
 - Startup bulk-memory plan import ranges now allocate their output vector only after the first non-noop plan import, so no-op-heavy ranges do not reserve full effect-block-count buffers.
 - Parallel Thumb-special prepared-import collection now drops empty range outputs before the global merge/filter boundary, matching the seeded special collectors.
+- Installed shared static prepared images now refuse legacy local reserve/import/record mutation entry points, keeping those paths from materializing clone-on-write table storage after publication.
 
 ## Hot-Path Rules
 
