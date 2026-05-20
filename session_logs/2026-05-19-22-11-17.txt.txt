@@ -1,0 +1,30 @@
+Session: startup boot pipeline diagnostics
+
+Context:
+- Continued the prepared-execution startup parallelism plan.
+- The latest owner profile showed serial/parallel/serial islands during boot. The owner clarified that ASM samples likely leaked in after boot completed, so this session stayed focused on startup static-import phase visibility rather than treating first execution as interleaved with boot.
+
+Changes:
+- Split linked-session static prepared payload publication timing into:
+  - payload build time.
+  - shared static prepared image build time.
+  - shared static prepared image install/fallback time.
+  - total payload import time.
+- Propagated the new image-build and image-install timings through runtime GBA linked-session diagnostics.
+- Printed the new fields in app-headless boot-smoke performance output as `payload_image_build_ns` and `payload_image_install_ns`.
+- Updated `docs/architecture/plans/prepared-execution.md` to keep the current next action items focused on boot pipelining, shard-native static image finalization/import, coordinator barrier reduction, and storage packing, and recorded this diagnostics split as completed.
+
+Why:
+- The boot profile already showed that payload build was parallelizing but quiet valleys remained after payload construction.
+- The old `payload_import_ns` lumped image construction, source install, sibling install, and fallback local rebuild together, making it hard to decide whether the next structural target is table/image construction or linked-machine install/fallback behavior.
+- This gives the next run a sharper startup phase map without starting another profiler loop.
+
+Verification:
+- `cargo test -p runtime-gba-session`
+- `cargo test -p app-headless`
+- `cargo test --workspace`
+
+Follow-up:
+- Use the new phase split to choose the next implementation target:
+  - if `payload_image_build_ns` dominates, make shared static prepared image construction consume page/group chunks directly and parallelize page-local finalization before the immutable image boundary.
+  - if `payload_image_install_ns` dominates, inspect identity rejection and fallback local-image rebuild paths for linked machines.

@@ -138,6 +138,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Static payload-build worker groups now target two shard windows, further widening the Rayon work queue for medium startup batches while keeping each group bounded.
 - Startup and refined startup analyses are no longer `Clone`; publication and cache paths must move or `Arc` the analysis instead of accidentally deep-cloning the prepared graph.
 - Parallel static payload-build group collection now uses indexed per-group `Option` outputs and a simple serial flatten, avoiding Rayon `filter_map` list-collector scaffolding in the startup payload-build island.
+- Startup static-import diagnostics now split payload import timing into shared image build and shared image install time, making the serial valley after payload-build visible without another full profiler pass.
 
 ## Hot-Path Rules
 
@@ -197,34 +198,36 @@ The README should stay a map, not the architecture itself. Durable prepared-exec
 
 Prefer these structural tasks before collecting more profile snapshots. A new profile is useful as a checkpoint after one of these lands, not as a loop driver.
 
-1. Keep prepared-image construction shard-native through finalization.
+1. Pipeline boot instead of running serial/parallel islands.
 
-Prepared-entry shards, page/mode payload shards, payload import groups, and compact summaries should remain the scheduling and ownership units until the final image builder needs a table layout. Avoid flattening into one global vector only to rebuild page or key order.
+The latest boot-only profile still reads as `serial setup -> parallel payload build -> serial collect/finalize/import -> parallel worker run -> serial joins/hand-offs`. Treat app boot as a staged pipeline: ROM load plan, startup analysis, machine construction, prepared publication prep, image finalization, and first execution should overlap where data dependencies allow.
+
+Acceptance:
+- machine setup and startup analysis stay overlapped, and the next publication-prep stage can begin from immutable analysis/publication inputs as soon as they are available.
+- prepared payload publication exposes a producer/consumer boundary instead of waiting for every previous phase to fully drain.
+- startup diagnostics report enough phase timing to show whether CPU has idle valleys between boot stages.
+- phase handoff uses owned shard batches, `Arc<[Shard]>`, or bounded channels/work queues rather than global mutable collectors.
+
+2. Make static prepared image finalization/import shard-native.
+
+Prepared-entry shards, page/mode payload shards, payload import groups, and compact summaries should remain the scheduling and ownership units until the final image builder needs table layout. The post-payload-build valley is now a primary target: page-local chunks should finalize/import in parallel and merge once at the immutable image boundary.
 
 Acceptance:
 - workers produce owned page/mode or unpaged chunks with local metadata.
 - finalization merges page-local chunks once at the table/image boundary.
 - shard handoff moves ownership where possible instead of cloning nested vectors.
 - global sort/dedup phases are limited to boundaries that truly require global order.
+- image construction consumes page/group chunks directly rather than serially replaying one process-wide batch list.
 
-2. Make immutable static image and runtime overlays separate by construction.
+3. Reduce coordinator barriers and global drains.
 
-Static ROM prepared images should be immutable after publication. Runtime-discovered decoded blocks, feedback pages, suppression/refinement state, writable-region artifacts, and any conservative fallback metadata belong in machine-local overlays.
-
-Acceptance:
-- foreground execution has no API path that can materialize, mutate, or clone the installed shared static prepared image.
-- runtime feedback and suppression state remain machine-local.
-- conservative decoded block cache commits cannot write legacy prepared-run metadata into shared static image storage.
-- tests cover install-then-execute paths without forcing COW, including the shared-ROM conservative metadata path.
-
-3. Reduce clone/drop-heavy startup containers.
-
-Prepared-publication handoff should prefer move-only builders, boxed slices, or `Arc<[Shard]>` for immutable shared shard lists. Avoid cloning large `Vec` families, arena-slot vectors, page vectors, or nested import-batch containers unless the clone is the actual published sharing boundary.
+Avoid creating a wide Rayon island only to immediately collapse it through a serial summary merge, flat vector collection, join, or install barrier. Each coordinator boundary should either schedule the next shard-native phase or merge a final ABI product.
 
 Acceptance:
-- normal linked startup does not clone large prepared payload/import batch vectors per machine.
-- image construction consumes builder-owned vectors and finalizes them into immutable storage.
-- temporary import containers have clear ownership and drop at one boundary.
+- Rayon workers return local summaries that can be reduced with the data they describe.
+- collection paths avoid linked-list/list-collector scaffolding for indexed shard lists.
+- flattening is limited to real table/image ABI edges.
+- startup phase timing shows fewer quiet gaps between payload build, image build, import/install, and first execution.
 
 4. Pack static prepared storage by access pattern.
 

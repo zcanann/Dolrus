@@ -232,6 +232,8 @@ pub struct RuntimeGbaLinkedSessionDiagnosticsSnapshot {
     effect_graph_startup_static_import_payload_import_first_page_index: Option<usize>,
     effect_graph_startup_static_import_payload_import_last_page_index: Option<usize>,
     effect_graph_startup_static_import_payload_build_elapsed_nanoseconds: u64,
+    effect_graph_startup_static_import_payload_image_build_elapsed_nanoseconds: u64,
+    effect_graph_startup_static_import_payload_image_install_elapsed_nanoseconds: u64,
     effect_graph_startup_static_import_payload_import_elapsed_nanoseconds: u64,
     effect_graph_refinement_publication_spawn_count: u64,
     effect_graph_refinement_publication_complete_count: u64,
@@ -672,6 +674,14 @@ impl RuntimeGbaLinkedSessionDiagnosticsSnapshot {
 
     pub const fn effect_graph_startup_static_import_payload_build_elapsed_nanoseconds(&self) -> u64 {
         self.effect_graph_startup_static_import_payload_build_elapsed_nanoseconds
+    }
+
+    pub const fn effect_graph_startup_static_import_payload_image_build_elapsed_nanoseconds(&self) -> u64 {
+        self.effect_graph_startup_static_import_payload_image_build_elapsed_nanoseconds
+    }
+
+    pub const fn effect_graph_startup_static_import_payload_image_install_elapsed_nanoseconds(&self) -> u64 {
+        self.effect_graph_startup_static_import_payload_image_install_elapsed_nanoseconds
     }
 
     pub const fn effect_graph_startup_static_import_payload_import_elapsed_nanoseconds(&self) -> u64 {
@@ -1386,6 +1396,10 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
             .effect_graph_startup_static_import_payload_import_last_page_index = stats.payload_import_last_page_index();
         self.snapshot
             .effect_graph_startup_static_import_payload_build_elapsed_nanoseconds = stats.payload_build_elapsed_nanoseconds();
+        self.snapshot
+            .effect_graph_startup_static_import_payload_image_build_elapsed_nanoseconds = stats.payload_image_build_elapsed_nanoseconds();
+        self.snapshot
+            .effect_graph_startup_static_import_payload_image_install_elapsed_nanoseconds = stats.payload_image_install_elapsed_nanoseconds();
         self.snapshot
             .effect_graph_startup_static_import_payload_import_elapsed_nanoseconds = stats.payload_import_elapsed_nanoseconds();
     }

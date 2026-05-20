@@ -548,6 +548,8 @@ pub struct BootSmokeRuntimeDiagnostics {
     effect_graph_startup_static_import_payload_import_first_page_index: Option<usize>,
     effect_graph_startup_static_import_payload_import_last_page_index: Option<usize>,
     effect_graph_startup_static_import_payload_build_elapsed_nanoseconds: u64,
+    effect_graph_startup_static_import_payload_image_build_elapsed_nanoseconds: u64,
+    effect_graph_startup_static_import_payload_image_install_elapsed_nanoseconds: u64,
     effect_graph_startup_static_import_payload_import_elapsed_nanoseconds: u64,
     effect_graph_refinement_publication_spawn_count: u64,
     effect_graph_refinement_publication_complete_count: u64,
@@ -1389,6 +1391,10 @@ impl BootSmokeRuntimeDiagnostics {
             effect_graph_startup_static_import_payload_import_last_page_index: snapshot.effect_graph_startup_static_import_payload_import_last_page_index(),
             effect_graph_startup_static_import_payload_build_elapsed_nanoseconds: snapshot
                 .effect_graph_startup_static_import_payload_build_elapsed_nanoseconds(),
+            effect_graph_startup_static_import_payload_image_build_elapsed_nanoseconds: snapshot
+                .effect_graph_startup_static_import_payload_image_build_elapsed_nanoseconds(),
+            effect_graph_startup_static_import_payload_image_install_elapsed_nanoseconds: snapshot
+                .effect_graph_startup_static_import_payload_image_install_elapsed_nanoseconds(),
             effect_graph_startup_static_import_payload_import_elapsed_nanoseconds: snapshot
                 .effect_graph_startup_static_import_payload_import_elapsed_nanoseconds(),
             effect_graph_refinement_publication_spawn_count: snapshot.effect_graph_refinement_publication_spawn_count(),
@@ -2662,7 +2668,7 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             );
         }
         println!(
-            "  perf: effect_graph startup_static_imports entry_batches={} register_entries={} block_memory_entries={} payload_build_shards={} payload_import_batches={} payload_arm={} payload_thumb={} payload_addr_range={}-{} payload_page_range={}-{} payload_build_ns={} payload_import_ns={}",
+            "  perf: effect_graph startup_static_imports entry_batches={} register_entries={} block_memory_entries={} payload_build_shards={} payload_import_batches={} payload_arm={} payload_thumb={} payload_addr_range={}-{} payload_page_range={}-{} payload_build_ns={} payload_image_build_ns={} payload_image_install_ns={} payload_import_ns={}",
             runtime_diagnostics.effect_graph_startup_static_import_prepared_entry_batch_count,
             runtime_diagnostics.effect_graph_startup_static_import_prepared_register_entry_import_count,
             runtime_diagnostics.effect_graph_startup_static_import_prepared_block_memory_entry_import_count,
@@ -2675,6 +2681,8 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             format_optional_usize(runtime_diagnostics.effect_graph_startup_static_import_payload_import_first_page_index),
             format_optional_usize(runtime_diagnostics.effect_graph_startup_static_import_payload_import_last_page_index),
             runtime_diagnostics.effect_graph_startup_static_import_payload_build_elapsed_nanoseconds,
+            runtime_diagnostics.effect_graph_startup_static_import_payload_image_build_elapsed_nanoseconds,
+            runtime_diagnostics.effect_graph_startup_static_import_payload_image_install_elapsed_nanoseconds,
             runtime_diagnostics.effect_graph_startup_static_import_payload_import_elapsed_nanoseconds,
         );
         println!(

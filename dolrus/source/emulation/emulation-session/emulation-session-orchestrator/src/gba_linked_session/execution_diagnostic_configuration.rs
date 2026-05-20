@@ -36,6 +36,8 @@ pub struct GbaLinkedSessionStaticPreparedPayloadPublicationStats {
     payload_import_first_page_index: Option<usize>,
     payload_import_last_page_index: Option<usize>,
     payload_build_elapsed_nanoseconds: u64,
+    payload_image_build_elapsed_nanoseconds: u64,
+    payload_image_install_elapsed_nanoseconds: u64,
     payload_import_elapsed_nanoseconds: u64,
 }
 
@@ -86,6 +88,14 @@ impl GbaLinkedSessionStaticPreparedPayloadPublicationStats {
 
     pub const fn payload_build_elapsed_nanoseconds(self) -> u64 {
         self.payload_build_elapsed_nanoseconds
+    }
+
+    pub const fn payload_image_build_elapsed_nanoseconds(self) -> u64 {
+        self.payload_image_build_elapsed_nanoseconds
+    }
+
+    pub const fn payload_image_install_elapsed_nanoseconds(self) -> u64 {
+        self.payload_image_install_elapsed_nanoseconds
     }
 
     pub const fn payload_import_elapsed_nanoseconds(self) -> u64 {
@@ -238,13 +248,16 @@ impl GbaLinkedSession {
             return Ok(stats);
         }
         let payload_import_started_at = Instant::now();
+        let payload_image_build_started_at = Instant::now();
         let prepared_image = source_machine.build_static_arm7tdmi_imported_prepared_image_from_payload_batch_groups(
             payload_import_batch_groups.payload_import_batch_groups.iter(),
             payload_import_batch_groups.summary,
         );
+        stats.payload_image_build_elapsed_nanoseconds = saturating_nanoseconds(payload_image_build_started_at);
         let Some((source_machine, target_machines)) = self.machines.split_first_mut() else {
             return Ok(stats);
         };
+        let payload_image_install_started_at = Instant::now();
         let source_image_installed = source_machine.install_static_arm7tdmi_imported_prepared_image(Arc::clone(&prepared_image));
         debug_assert!(source_image_installed);
         if !target_machines.is_empty() {
@@ -258,6 +271,7 @@ impl GbaLinkedSession {
                 }
             }
         }
+        stats.payload_image_install_elapsed_nanoseconds = saturating_nanoseconds(payload_image_install_started_at);
         stats.payload_import_elapsed_nanoseconds = saturating_nanoseconds(payload_import_started_at);
 
         Ok(stats)
