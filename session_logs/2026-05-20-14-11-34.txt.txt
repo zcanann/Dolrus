@@ -1,0 +1,19 @@
+Session: index prepared raw-output selection
+
+Context:
+- Continued startup import-boundary cleanup after indexing Thumb-special import collection.
+- Prepared-entry raw-output selection still used a Rayon `filter_map` collector before first-owner emission.
+
+Changes:
+- Parallel prepared-entry raw-output selection now emits indexed optional worker results.
+- The selected raw-output list is flattened deterministically after the Rayon stage.
+- Updated the prepared execution plan.
+
+Why:
+- Keeps the startup prepared-entry merge/filter path consistent with the indexed worker-output shape used by the surrounding import collectors.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p runtime-gba-session runtime_gba_effect_graph_startup_analysis::runtime_gba_effect_graph_prepared_import_batches::batch_collection`
+- `cargo test --workspace`
+- `git diff --check`

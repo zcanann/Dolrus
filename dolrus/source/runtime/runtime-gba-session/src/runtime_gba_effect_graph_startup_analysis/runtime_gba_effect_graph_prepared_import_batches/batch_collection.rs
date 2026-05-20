@@ -380,14 +380,15 @@ fn selected_raw_outputs_from_raw_outputs(
     selected_block_memory_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
 ) -> Vec<RuntimeGbaEffectGraphPreparedImportRawOutputSelection> {
     if raw_outputs.len() >= PARALLEL_PREPARED_ENTRY_IMPORT_FILTER_MIN_RAW_OUTPUT_COUNT {
-        return raw_outputs
+        let output_selections: Vec<_> = raw_outputs
             .par_iter()
             .enumerate()
-            .filter_map(|(raw_output_index, output)| {
+            .map(|(raw_output_index, output)| {
                 let output_selection = selected_raw_output_from_raw_output(raw_output_index, output, selected_register_imports, selected_block_memory_imports);
                 (!output_selection.is_empty()).then_some(output_selection)
             })
             .collect();
+        return flatten_prepared_import_raw_output_selections(output_selections);
     }
 
     raw_outputs
@@ -398,6 +399,20 @@ fn selected_raw_outputs_from_raw_outputs(
             (!output_selection.is_empty()).then_some(output_selection)
         })
         .collect()
+}
+
+fn flatten_prepared_import_raw_output_selections(
+    output_selections: Vec<Option<RuntimeGbaEffectGraphPreparedImportRawOutputSelection>>
+) -> Vec<RuntimeGbaEffectGraphPreparedImportRawOutputSelection> {
+    let output_selection_count = output_selections
+        .iter()
+        .filter(|output_selection| output_selection.is_some())
+        .count();
+    let mut flattened_output_selections = Vec::with_capacity(output_selection_count);
+    for output_selection in output_selections.into_iter().flatten() {
+        flattened_output_selections.push(output_selection);
+    }
+    flattened_output_selections
 }
 
 fn selected_raw_output_from_raw_output(
