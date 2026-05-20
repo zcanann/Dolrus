@@ -878,6 +878,8 @@ impl GbaMachineArm7tdmiStagedPreparedPayloadImports {
 }
 
 impl GbaMachineArm7tdmiPreparedPayloadImportBuilder {
+    const INITIAL_CAPACITY_LIMIT: usize = 16;
+
     pub(super) fn with_capacity(
         register_payload_count: usize,
         block_memory_payload_count: usize,
@@ -895,7 +897,7 @@ impl GbaMachineArm7tdmiPreparedPayloadImportBuilder {
         payload_import: GbaMachineArm7tdmiPreparedRegisterPayloadImport,
     ) {
         self.register_payload_imports
-            .get_or_insert_with(|| Vec::with_capacity(self.register_payload_capacity_hint))
+            .get_or_insert_with(|| Vec::with_capacity(Self::initial_capacity(self.register_payload_capacity_hint)))
             .push(payload_import);
     }
 
@@ -907,8 +909,16 @@ impl GbaMachineArm7tdmiPreparedPayloadImportBuilder {
             return;
         }
         self.block_memory_payload_imports
-            .get_or_insert_with(|| Vec::with_capacity(self.block_memory_payload_capacity_hint))
+            .get_or_insert_with(|| Vec::with_capacity(Self::initial_capacity(self.block_memory_payload_capacity_hint)))
             .push(payload_import);
+    }
+
+    const fn initial_capacity(capacity_hint: usize) -> usize {
+        if capacity_hint < Self::INITIAL_CAPACITY_LIMIT {
+            capacity_hint
+        } else {
+            Self::INITIAL_CAPACITY_LIMIT
+        }
     }
 
     pub(super) fn is_empty(&self) -> bool {

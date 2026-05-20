@@ -1,0 +1,21 @@
+Session focus:
+- Continued startup prepared-publication allocation cleanup after the prepared-entry first-reserve checkpoint.
+- Targeted the machine-side prepared-payload import builder used by payload shard construction.
+
+Changes:
+- Added a bounded first-allocation policy to `GbaMachineArm7tdmiPreparedPayloadImportBuilder`.
+- Register and block-memory payload import vectors now start small for sparse or heavily filtered shards instead of reserving the full shard input length on first accepted payload.
+- Updated `docs/architecture/plans/prepared-execution.md` to mark this machine-side allocation cleanup as completed.
+
+Why:
+- Boot startup publication still has serial/parallel handoff pressure around payload-build shards and image construction.
+- Sparse shard builders should not turn broad input ranges into broad heap reservations before the final image builder knows what survived filtering.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next:
+- Keep pushing on startup handoff shape: flatten only at real image/table boundaries, avoid full-size temporary reserves, and inspect remaining serial coordinator passes around payload group construction.
