@@ -649,78 +649,55 @@ fn push_static_prepared_payload_import_batch_group(
     payload_import_batch_groups.push(payload_import_batch_group);
 }
 
-fn static_prepared_payload_import_batch_groups_from_group_outputs(
-    group_outputs: impl IntoIterator<Item = Option<GbaMachineArm7tdmiPreparedPayloadImportBatchGroup>>,
-    payload_build_shard_count: usize,
+fn static_prepared_payload_import_batch_groups_from_shard_outputs(
+    shard_outputs: Vec<Option<GbaMachineArm7tdmiPreparedPayloadImports>>
 ) -> GbaLinkedSessionStaticPreparedPayloadImportBatchGroups {
-    let group_outputs = group_outputs.into_iter();
-    let mut payload_import_batch_groups = Vec::with_capacity(group_outputs.size_hint().0);
+    let payload_build_shard_count = shard_outputs.len();
+    let mut payload_import_batch_groups = Vec::with_capacity(
+        shard_outputs
+            .len()
+            .div_ceil(STATIC_PREPARED_PAYLOAD_IMPORT_GROUP_TARGET_SHARD_COUNT),
+    );
     let mut summary = GbaMachineArm7tdmiPreparedPayloadImportSummary::default();
+    let mut group_summary = GbaMachineArm7tdmiPreparedPayloadImportSummary::default();
+    let mut payload_import_batches = None;
+    let mut group_payload_build_shard_count = 0;
 
-    for payload_import_batch_group in group_outputs.flatten() {
-        summary.merge(payload_import_batch_group.summary());
-        payload_import_batch_groups.push(payload_import_batch_group);
+    for shard_output in shard_outputs {
+        group_payload_build_shard_count += 1;
+        if let Some(payload_imports) = shard_output {
+            group_summary.merge(payload_imports.summary());
+            payload_import_batches
+                .get_or_insert_with(|| Vec::with_capacity(STATIC_PREPARED_PAYLOAD_IMPORT_GROUP_TARGET_SHARD_COUNT))
+                .push(payload_imports);
+        }
+        if group_payload_build_shard_count == STATIC_PREPARED_PAYLOAD_IMPORT_GROUP_TARGET_SHARD_COUNT {
+            push_static_prepared_payload_import_batch_group(
+                &mut payload_import_batch_groups,
+                &mut summary,
+                payload_import_batches.take(),
+                group_payload_build_shard_count,
+                group_summary,
+            );
+            group_payload_build_shard_count = 0;
+            group_summary = GbaMachineArm7tdmiPreparedPayloadImportSummary::default();
+        }
+    }
+
+    if group_payload_build_shard_count != 0 {
+        push_static_prepared_payload_import_batch_group(
+            &mut payload_import_batch_groups,
+            &mut summary,
+            payload_import_batches,
+            group_payload_build_shard_count,
+            group_summary,
+        );
     }
 
     GbaLinkedSessionStaticPreparedPayloadImportBatchGroups {
         payload_import_batch_groups: payload_import_batch_groups.into_boxed_slice(),
         payload_build_shard_count,
         summary,
-    }
-}
-
-fn static_prepared_payload_import_batch_groups_from_shard_outputs(
-    shard_outputs: Vec<Option<GbaMachineArm7tdmiPreparedPayloadImports>>
-) -> GbaLinkedSessionStaticPreparedPayloadImportBatchGroups {
-    let payload_build_shard_count = shard_outputs.len();
-    let mut payload_import_batch_group_outputs = Vec::with_capacity(
-        shard_outputs
-            .len()
-            .div_ceil(STATIC_PREPARED_PAYLOAD_IMPORT_GROUP_TARGET_SHARD_COUNT),
-    );
-    let mut payload_import_batches = Vec::with_capacity(STATIC_PREPARED_PAYLOAD_IMPORT_GROUP_TARGET_SHARD_COUNT);
-    let mut group_payload_build_shard_count = 0;
-
-    for shard_output in shard_outputs {
-        group_payload_build_shard_count += 1;
-        if let Some(payload_imports) = shard_output {
-            payload_import_batches.push(payload_imports);
-        }
-        if group_payload_build_shard_count == STATIC_PREPARED_PAYLOAD_IMPORT_GROUP_TARGET_SHARD_COUNT {
-            if let Some(payload_import_batch_group) = non_empty_static_prepared_payload_import_batch_group(
-                std::mem::replace(
-                    &mut payload_import_batches,
-                    Vec::with_capacity(STATIC_PREPARED_PAYLOAD_IMPORT_GROUP_TARGET_SHARD_COUNT),
-                ),
-                group_payload_build_shard_count,
-            ) {
-                payload_import_batch_group_outputs.push(Some(payload_import_batch_group));
-            }
-            group_payload_build_shard_count = 0;
-        }
-    }
-
-    if group_payload_build_shard_count != 0 {
-        if let Some(payload_import_batch_group) = non_empty_static_prepared_payload_import_batch_group(payload_import_batches, group_payload_build_shard_count)
-        {
-            payload_import_batch_group_outputs.push(Some(payload_import_batch_group));
-        }
-    }
-
-    static_prepared_payload_import_batch_groups_from_group_outputs(payload_import_batch_group_outputs, payload_build_shard_count)
-}
-
-fn non_empty_static_prepared_payload_import_batch_group(
-    payload_import_batches: Vec<GbaMachineArm7tdmiPreparedPayloadImports>,
-    payload_build_shard_count: usize,
-) -> Option<GbaMachineArm7tdmiPreparedPayloadImportBatchGroup> {
-    if payload_import_batches.is_empty() {
-        None
-    } else {
-        Some(GbaMachineArm7tdmiPreparedPayloadImportBatchGroup::new(
-            payload_import_batches,
-            payload_build_shard_count,
-        ))
     }
 }
 

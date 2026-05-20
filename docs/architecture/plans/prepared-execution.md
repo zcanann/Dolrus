@@ -169,6 +169,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Shared static prepared image construction now uses exact publication-summary reservations, including unpaged lookup counts, so the serial image-build boundary does less allocator growth and trim work.
 - Exact-reserved shared static prepared image construction now owns the production freeze path and the old final shrink/export pass has been removed.
 - Parallel static payload-build jobs now regroup completed shard outputs into bounded import groups before shared-image construction, preserving shard-level work scheduling while reducing final image-builder handoff units.
+- Parallel static payload shard regrouping now builds final import groups and merged summaries in one coordinator pass, removing the temporary optional-group collection and second flatten/summary walk.
 
 ## Hot-Path Rules
 

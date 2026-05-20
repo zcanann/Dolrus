@@ -1,0 +1,21 @@
+Session: collapse payload shard regrouping coordinator pass
+
+Context:
+- Continued immediately after regrouping parallel payload-build shard outputs into bounded image-builder import groups.
+- The regrouping path still built an intermediate optional-group vector and then walked it again to flatten and merge summaries.
+
+Changes:
+- Reworked parallel payload shard regrouping to build final import groups and accumulate the merged publication summary in one pass.
+- Removed the now-unused optional group-output flatten helper.
+- Updated the prepared-execution plan with the completed coordinator cleanup.
+
+Why:
+- The boot/startup plan is to avoid wide Rayon islands that immediately drain through extra serial collectors. This keeps the one-shard-per-job payload construction shape, but removes an unnecessary build-then-reduce coordinator step before shared image construction.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-session-orchestrator payload_build`
+- `cargo test -p emulation-session-orchestrator prepared_payload`
+- `cargo test -p emulation-session-orchestrator gba_linked_session::execution_diagnostic_configuration`
+- `cargo test --workspace`
+- `git diff --check`
