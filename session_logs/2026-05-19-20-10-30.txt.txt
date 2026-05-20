@@ -1,0 +1,21 @@
+Focus:
+- Keep reducing repeated-ROM startup serial/cache work without another profile loop.
+
+Context:
+- Repeated-ROM startup already loads a cached ROM load plan before spawning the startup-analysis worker and machine construction work.
+- Startup analysis still used a path-based cache entrypoint, which recomputed file metadata/cache keys and could observe a path state different from the immutable load plan the session was using.
+
+Changes:
+- Added the ROM load-plan cache key to `RuntimeGbaCachedRomLoadPlan`.
+- Changed startup analysis cache loading to build from the already-loaded `RuntimeGbaCachedRomLoadPlan`.
+- Updated repeated-ROM linked startup to pass the cached load-plan entry into the startup-analysis worker.
+- Removed the now-stale path-based startup-analysis wrapper.
+- Updated the prepared-execution plan completed-work section.
+
+Validation:
+- `cargo test -p runtime-gba-session runtime_gba_rom_load_plan_cache`
+- `cargo test -p runtime-gba-session runtime_gba_linked_session::tests::effect_graph_refinement_seed_addresses_match_last_publication_only_for_same_window`
+- `cargo test --workspace`
+
+Result:
+- Repeated-ROM startup avoids redundant path metadata/cache-key work for startup analysis and guarantees analysis is tied to the same immutable cached load plan used by machine construction.

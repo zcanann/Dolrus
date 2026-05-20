@@ -113,6 +113,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Bulk-memory plan publication now carries a compact import summary with page-reserve metadata, so linked sessions compute static bulk-plan page materialization once and each machine consumes that summary before recording plans.
 - Repeated-ROM linked startup now overlaps cached startup analysis with threaded machine construction, so the global analysis/load-plan path no longer serially blocks per-machine ROM load setup.
 - Startup prepared-entry shard filtering now queries the already-sorted merged import slices directly instead of building temporary hash maps for every finalized import-batch collection.
+- Cached startup analysis can now build from the already-loaded ROM plan cache entry, avoiding repeated path metadata/cache-key work and ensuring repeated-ROM startup analysis matches the exact immutable load plan used by machines.
 
 ## Hot-Path Rules
 

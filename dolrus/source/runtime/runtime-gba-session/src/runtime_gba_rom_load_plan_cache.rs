@@ -18,6 +18,7 @@ struct RuntimeGbaRomLoadPlanCacheKey {
 
 #[derive(Debug)]
 pub(crate) struct RuntimeGbaCachedRomLoadPlan {
+    cache_key: RuntimeGbaRomLoadPlanCacheKey,
     rom_load_plan: Arc<GbaCartridgeRomLoadPlan>,
     static_prepared_image_identity: GbaMachineArm7tdmiStaticPreparedImageIdentity,
 }
@@ -40,7 +41,7 @@ pub(crate) fn load_cached_rom_load_plan_from_path(rom_path: &Path) -> Result<Arc
 
     let rom_bytes = std::fs::read(rom_path).map_err(|error| DolrusError::new(format!("Failed to read ROM bytes from {}: {}", rom_path.display(), error)))?;
     let built_rom_load_plan = Arc::new(GbaCartridgeRomLoadPlan::from_rom_byte_vec(rom_bytes)?);
-    let built_load_plan = Arc::new(RuntimeGbaCachedRomLoadPlan::new(built_rom_load_plan));
+    let built_load_plan = Arc::new(RuntimeGbaCachedRomLoadPlan::new(cache_key.clone(), built_rom_load_plan));
     let mut cache_guard = cache
         .write()
         .map_err(|_| DolrusError::new("runtime GBA ROM load-plan cache write lock was poisoned"))?;
@@ -51,36 +52,45 @@ pub(crate) fn load_cached_rom_load_plan_from_path(rom_path: &Path) -> Result<Arc
     ))
 }
 
-pub(crate) fn load_cached_rom_startup_effect_graph_analysis_from_path(rom_path: &Path) -> Result<Arc<RuntimeGbaEffectGraphStartupAnalysis>, DolrusError> {
-    let cache_key = RuntimeGbaRomLoadPlanCacheKey::from_path(rom_path)?;
+pub(crate) fn load_cached_rom_startup_effect_graph_analysis_for_load_plan(
+    rom_load_plan: &RuntimeGbaCachedRomLoadPlan
+) -> Result<Arc<RuntimeGbaEffectGraphStartupAnalysis>, DolrusError> {
+    let cache_key = rom_load_plan.cache_key();
     let cache = ROM_STARTUP_EFFECT_GRAPH_ANALYSIS_CACHE.get_or_init(|| RwLock::new(HashMap::new()));
 
     if let Some(cached_startup_analysis) = cache
         .read()
         .map_err(|_| DolrusError::new("runtime GBA ROM startup effect-graph analysis cache read lock was poisoned"))?
-        .get(&cache_key)
+        .get(cache_key)
     {
         return Ok(Arc::clone(cached_startup_analysis));
     }
 
-    let rom_load_plan = load_cached_rom_load_plan_from_path(rom_path)?;
     let built_startup_analysis = Arc::new(build_runtime_gba_effect_graph_startup_analysis(rom_load_plan.visible_rom_bytes(), None));
     let mut cache_guard = cache
         .write()
         .map_err(|_| DolrusError::new("runtime GBA ROM startup effect-graph analysis cache write lock was poisoned"))?;
     Ok(Arc::clone(
         cache_guard
-            .entry(cache_key)
+            .entry(cache_key.clone())
             .or_insert_with(|| Arc::clone(&built_startup_analysis)),
     ))
 }
 
 impl RuntimeGbaCachedRomLoadPlan {
-    fn new(rom_load_plan: Arc<GbaCartridgeRomLoadPlan>) -> Self {
+    fn new(
+        cache_key: RuntimeGbaRomLoadPlanCacheKey,
+        rom_load_plan: Arc<GbaCartridgeRomLoadPlan>,
+    ) -> Self {
         Self {
+            cache_key,
             static_prepared_image_identity: GbaMachineArm7tdmiStaticPreparedImageIdentity::from_visible_rom_bytes(rom_load_plan.visible_rom_bytes()),
             rom_load_plan,
         }
+    }
+
+    fn cache_key(&self) -> &RuntimeGbaRomLoadPlanCacheKey {
+        &self.cache_key
     }
 
     pub(crate) fn rom_load_plan(&self) -> &GbaCartridgeRomLoadPlan {
@@ -114,7 +124,7 @@ impl RuntimeGbaRomLoadPlanCacheKey {
 
 #[cfg(test)]
 mod tests {
-    use super::{load_cached_rom_load_plan_from_path, load_cached_rom_startup_effect_graph_analysis_from_path};
+    use super::{load_cached_rom_load_plan_from_path, load_cached_rom_startup_effect_graph_analysis_for_load_plan};
     use emulation_gba_machine::GbaMachineArm7tdmiStaticPreparedImageIdentity;
     use std::{
         fs,
@@ -171,8 +181,9 @@ mod tests {
         let rom_path = temporary_rom_path("same-cached-startup-analysis");
         fs::write(&rom_path, test_rom_bytes(0x0000_0200)).expect("write test ROM");
 
-        let first_startup_analysis = load_cached_rom_startup_effect_graph_analysis_from_path(&rom_path).expect("first startup analysis");
-        let second_startup_analysis = load_cached_rom_startup_effect_graph_analysis_from_path(&rom_path).expect("second startup analysis");
+        let load_plan = load_cached_rom_load_plan_from_path(&rom_path).expect("load plan");
+        let first_startup_analysis = load_cached_rom_startup_effect_graph_analysis_for_load_plan(&load_plan).expect("first startup analysis");
+        let second_startup_analysis = load_cached_rom_startup_effect_graph_analysis_for_load_plan(&load_plan).expect("second startup analysis");
 
         assert!(Arc::ptr_eq(&first_startup_analysis, &second_startup_analysis));
 

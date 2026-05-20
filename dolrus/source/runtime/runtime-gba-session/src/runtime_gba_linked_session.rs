@@ -5,7 +5,7 @@ use crate::runtime_gba_linked_session_diagnostics::{
 };
 use crate::runtime_gba_linked_session_step_window::{RuntimeGbaLinkedSessionStepBoundaryState, RuntimeGbaLinkedSessionStepWindowPolicy};
 use crate::runtime_gba_rom_load_plan_cache::{
-    RuntimeGbaCachedRomLoadPlan, load_cached_rom_load_plan_from_path, load_cached_rom_startup_effect_graph_analysis_from_path,
+    RuntimeGbaCachedRomLoadPlan, load_cached_rom_load_plan_from_path, load_cached_rom_startup_effect_graph_analysis_for_load_plan,
 };
 use crate::{
     RuntimeGbaEffectGraphRefinementProjection, RuntimeGbaEffectGraphSeedAddresses, RuntimeGbaEffectGraphStartupAnalysis,
@@ -130,9 +130,12 @@ impl RuntimeGbaLinkedSession {
     ) -> Result<Self, DolrusError> {
         let rom_load_plan = load_cached_rom_load_plan_from_path(rom_path)?;
         let (mut linked_session, startup_effect_graph_analysis) = thread::scope(|scope| -> Result<_, DolrusError> {
+            let startup_rom_load_plan = Arc::clone(&rom_load_plan);
             let startup_effect_graph_analysis_handle = thread::Builder::new()
                 .name("gba-startup-effect-analysis-cache".to_string())
-                .spawn_scoped(scope, || load_cached_rom_startup_effect_graph_analysis_from_path(rom_path))
+                .spawn_scoped(scope, move || {
+                    load_cached_rom_startup_effect_graph_analysis_for_load_plan(&startup_rom_load_plan)
+                })
                 .map_err(|error| DolrusError::new(format!("failed to spawn GBA startup effect analysis cache worker: {error}")))?;
 
             let session_id = SessionId(NEXT_SESSION_ID.fetch_add(1, Ordering::Relaxed));
