@@ -96,6 +96,16 @@ impl<T: Default> Arena<T> {
         }
     }
 
+    pub fn ensure_min_capacity_exact(
+        &mut self,
+        min_capacity: usize,
+    ) {
+        if self.slots.capacity() < min_capacity {
+            self.slots
+                .reserve_exact(min_capacity.saturating_sub(self.slots.len()));
+        }
+    }
+
     pub fn shrink_to_fit(&mut self) {
         self.slots.truncate(self.len);
         self.slots.shrink_to_fit();

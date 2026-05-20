@@ -3759,7 +3759,7 @@ impl GbaMachine {
     {
         let mut executable_effect_blocks = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
         if !summary.is_empty() {
-            executable_effect_blocks.reserve_static_prepared_payload_import_summary_capacity(summary);
+            executable_effect_blocks.reserve_exact_static_prepared_payload_import_summary_capacity(summary);
             for payload_import_batch_group in payload_import_batch_groups {
                 if payload_import_batch_group.summary().is_empty() {
                     continue;

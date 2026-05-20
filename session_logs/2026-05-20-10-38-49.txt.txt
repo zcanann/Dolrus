@@ -1,0 +1,22 @@
+Session: exact shared static image publication reserves
+
+Context:
+- Continued the boot/startup parallelism work after moving repeated-ROM load and linked-machine construction onto Rayon.
+- The remaining profile shape still showed a serial valley around shared static prepared image construction/finalization after parallel payload-build work.
+
+Changes:
+- Added an exact arena reserve helper for known-size immutable publication builds.
+- Extended prepared payload import summaries with unpaged run/register/block-memory counts so static image construction can reserve unpaged lookup vectors separately from page-backed payload arenas.
+- Switched shared static prepared image construction to the exact publication-summary reserve path.
+- Kept the older amortized reserve helpers test-only where existing coverage still uses them, so normal mutable growth behavior is unchanged.
+- Updated the prepared-execution plan with the completed exact-reserve publication work.
+
+Why:
+- Startup image construction already has a merged publication summary. Using broad geometric reserves there creates allocator growth and trim work exactly at the serial image-build boundary. Exact reservations reduce that allocator churn while preserving the immutable shared-image layout and page-backed storage model.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p common-types arena`
+- `cargo test -p emulation-gba-machine static_prepared`
+- `cargo test --workspace`
+- `git diff --check`

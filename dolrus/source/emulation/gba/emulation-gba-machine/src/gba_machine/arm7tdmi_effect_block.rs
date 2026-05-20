@@ -191,8 +191,11 @@ pub struct GbaMachineArm7tdmiPreparedPayloadImports {
 pub struct GbaMachineArm7tdmiPreparedPayloadImportSummary {
     payload_import_batch_count: usize,
     run_count: usize,
+    unpaged_run_count: usize,
     register_payload_count: usize,
+    unpaged_register_payload_count: usize,
     block_memory_payload_count: usize,
+    unpaged_block_memory_payload_count: usize,
     arm_payload_count: usize,
     thumb_payload_count: usize,
     first_instruction_address: Option<u32>,
@@ -480,8 +483,14 @@ impl GbaMachineArm7tdmiPreparedPayloadImportSummary {
         Self {
             payload_import_batch_count: 1,
             run_count: payload_imports.payload_count(),
+            unpaged_run_count: payload_imports
+                .unpaged_register_payload_imports()
+                .len()
+                .saturating_add(payload_imports.unpaged_block_memory_payload_imports().len()),
             register_payload_count: payload_imports.register_payload_imports.len(),
+            unpaged_register_payload_count: payload_imports.unpaged_register_payload_imports().len(),
             block_memory_payload_count: payload_imports.block_memory_payload_imports.len(),
+            unpaged_block_memory_payload_count: payload_imports.unpaged_block_memory_payload_imports().len(),
             register_page_reserve: payload_imports.register_page_reserve,
             block_memory_page_reserve: payload_imports.block_memory_page_reserve,
             ..payload_imports.payload_range_summary()
@@ -507,12 +516,23 @@ impl GbaMachineArm7tdmiPreparedPayloadImportSummary {
             ArmExecutionMode::Arm => (run_count, 0),
             ArmExecutionMode::Thumb => (0, run_count),
         };
+        let unpaged_register_payload_count = match layout {
+            GbaMachineArm7tdmiPreparedPayloadImportShardLayout::Unpaged { .. } => payload_imports.register_payload_imports.len(),
+            GbaMachineArm7tdmiPreparedPayloadImportShardLayout::Page { .. } => 0,
+        };
+        let unpaged_block_memory_payload_count = match layout {
+            GbaMachineArm7tdmiPreparedPayloadImportShardLayout::Unpaged { .. } => payload_imports.block_memory_payload_imports.len(),
+            GbaMachineArm7tdmiPreparedPayloadImportShardLayout::Page { .. } => 0,
+        };
 
         Self {
             payload_import_batch_count: 1,
             run_count,
+            unpaged_run_count: unpaged_register_payload_count.saturating_add(unpaged_block_memory_payload_count),
             register_payload_count: payload_imports.register_payload_imports.len(),
+            unpaged_register_payload_count,
             block_memory_payload_count: payload_imports.block_memory_payload_imports.len(),
+            unpaged_block_memory_payload_count,
             arm_payload_count,
             thumb_payload_count,
             first_instruction_address,
@@ -576,12 +596,19 @@ impl GbaMachineArm7tdmiPreparedPayloadImportSummary {
             .payload_import_batch_count
             .saturating_add(other.payload_import_batch_count);
         self.run_count = self.run_count.saturating_add(other.run_count);
+        self.unpaged_run_count = self.unpaged_run_count.saturating_add(other.unpaged_run_count);
         self.register_payload_count = self
             .register_payload_count
             .saturating_add(other.register_payload_count);
+        self.unpaged_register_payload_count = self
+            .unpaged_register_payload_count
+            .saturating_add(other.unpaged_register_payload_count);
         self.block_memory_payload_count = self
             .block_memory_payload_count
             .saturating_add(other.block_memory_payload_count);
+        self.unpaged_block_memory_payload_count = self
+            .unpaged_block_memory_payload_count
+            .saturating_add(other.unpaged_block_memory_payload_count);
         self.arm_payload_count = self.arm_payload_count.saturating_add(other.arm_payload_count);
         self.thumb_payload_count = self
             .thumb_payload_count
@@ -2293,6 +2320,15 @@ impl GbaMachineArm7tdmiPreparedPageVectorReserve {
         reserve_prepared_page_vec_len(arm_pages, self.arm_page_count);
         reserve_prepared_page_vec_len(thumb_pages, self.thumb_page_count);
     }
+
+    pub(super) fn reserve_vecs_exact<T>(
+        self,
+        arm_pages: &mut Vec<Option<T>>,
+        thumb_pages: &mut Vec<Option<T>>,
+    ) {
+        reserve_prepared_page_vec_len_exact(arm_pages, self.arm_page_count);
+        reserve_prepared_page_vec_len_exact(thumb_pages, self.thumb_page_count);
+    }
 }
 
 fn reserve_prepared_page_vec_len<T>(
@@ -2300,6 +2336,16 @@ fn reserve_prepared_page_vec_len<T>(
     page_count: usize,
 ) {
     if pages.len() < page_count {
+        pages.resize_with(page_count, || None);
+    }
+}
+
+fn reserve_prepared_page_vec_len_exact<T>(
+    pages: &mut Vec<Option<T>>,
+    page_count: usize,
+) {
+    if pages.len() < page_count {
+        pages.reserve_exact(page_count.saturating_sub(pages.len()));
         pages.resize_with(page_count, || None);
     }
 }
@@ -3033,6 +3079,28 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         );
     }
 
+    fn reserve_exact_static_run_capacity(
+        &mut self,
+        additional_unpaged_run_count: usize,
+        additional_execution_block_count: usize,
+    ) {
+        if self.has_shared_static_prepared_image() {
+            return;
+        }
+        self.materialize_shared_static_prepared_image_for_mutation();
+        self.keys.reserve_exact(additional_unpaged_run_count);
+        self.execution_block_handles
+            .reserve_exact(additional_unpaged_run_count);
+        self.execution_block_arena.ensure_min_capacity_exact(
+            self.execution_block_handles
+                .len()
+                .saturating_add(1)
+                .max(self.execution_block_arena.len())
+                .saturating_add(additional_execution_block_count),
+        );
+    }
+
+    #[cfg(test)]
     pub(super) fn reserve_static_prepared_payload_capacity(
         &mut self,
         additional_register_payload_count: usize,
@@ -3093,6 +3161,69 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             );
     }
 
+    fn reserve_exact_static_prepared_payload_capacity(
+        &mut self,
+        additional_register_payload_count: usize,
+        additional_unpaged_register_payload_count: usize,
+        additional_direct_memory_payload_count: usize,
+        additional_unpaged_direct_memory_payload_count: usize,
+        additional_memory_payload_count: usize,
+        additional_unpaged_memory_payload_count: usize,
+    ) {
+        if self.has_shared_static_prepared_image() {
+            return;
+        }
+        let static_prepared = self.static_prepared_mut();
+        static_prepared
+            .prepared_register_payload_keys
+            .reserve_exact(additional_unpaged_register_payload_count);
+        static_prepared
+            .prepared_register_payload_handles
+            .reserve_exact(additional_unpaged_register_payload_count);
+        static_prepared
+            .prepared_register_payload_arena
+            .ensure_min_capacity_exact(
+                static_prepared
+                    .prepared_register_payload_handles
+                    .len()
+                    .saturating_add(1)
+                    .max(static_prepared.prepared_register_payload_arena.len())
+                    .saturating_add(additional_register_payload_count),
+            );
+        static_prepared
+            .prepared_direct_memory_payload_keys
+            .reserve_exact(additional_unpaged_direct_memory_payload_count);
+        static_prepared
+            .prepared_direct_memory_payload_handles
+            .reserve_exact(additional_unpaged_direct_memory_payload_count);
+        static_prepared
+            .prepared_direct_memory_payload_arena
+            .ensure_min_capacity_exact(
+                static_prepared
+                    .prepared_direct_memory_payload_handles
+                    .len()
+                    .saturating_add(1)
+                    .max(static_prepared.prepared_direct_memory_payload_arena.len())
+                    .saturating_add(additional_direct_memory_payload_count),
+            );
+        static_prepared
+            .prepared_memory_payload_keys
+            .reserve_exact(additional_unpaged_memory_payload_count);
+        static_prepared
+            .prepared_memory_payload_handles
+            .reserve_exact(additional_unpaged_memory_payload_count);
+        static_prepared
+            .prepared_memory_payload_arena
+            .ensure_min_capacity_exact(
+                static_prepared
+                    .prepared_memory_payload_handles
+                    .len()
+                    .saturating_add(1)
+                    .max(static_prepared.prepared_memory_payload_arena.len())
+                    .saturating_add(additional_memory_payload_count),
+            );
+    }
+
     #[cfg(test)]
     pub(super) fn reserve_static_prepared_payload_import_capacity(
         &mut self,
@@ -3105,6 +3236,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         self.ensure_static_prepared_payload_import_pages(payload_imports);
     }
 
+    #[cfg(test)]
     pub(super) fn reserve_static_prepared_payload_import_summary_capacity(
         &mut self,
         summary: GbaMachineArm7tdmiPreparedPayloadImportSummary,
@@ -3119,6 +3251,25 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         );
     }
 
+    pub(super) fn reserve_exact_static_prepared_payload_import_summary_capacity(
+        &mut self,
+        summary: GbaMachineArm7tdmiPreparedPayloadImportSummary,
+    ) {
+        self.reserve_exact_static_prepared_payload_import_storage_capacity(
+            summary.run_count,
+            summary.unpaged_run_count,
+            summary.register_payload_count,
+            summary.unpaged_register_payload_count,
+            summary.block_memory_payload_count,
+            summary.unpaged_block_memory_payload_count,
+            summary.block_memory_payload_count,
+            summary.unpaged_block_memory_payload_count,
+            summary.register_page_reserve,
+            summary.block_memory_page_reserve,
+        );
+    }
+
+    #[cfg(test)]
     fn reserve_static_prepared_payload_import_storage_capacity(
         &mut self,
         run_count: usize,
@@ -3132,6 +3283,32 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         self.reserve_static_prepared_payload_capacity(register_payload_count, direct_memory_payload_count, memory_payload_count);
         self.reserve_static_prepared_register_page_vector_capacity(register_page_reserve);
         self.reserve_static_prepared_block_memory_page_vector_capacity(block_memory_page_reserve);
+    }
+
+    fn reserve_exact_static_prepared_payload_import_storage_capacity(
+        &mut self,
+        run_count: usize,
+        unpaged_run_count: usize,
+        register_payload_count: usize,
+        unpaged_register_payload_count: usize,
+        direct_memory_payload_count: usize,
+        unpaged_direct_memory_payload_count: usize,
+        memory_payload_count: usize,
+        unpaged_memory_payload_count: usize,
+        register_page_reserve: GbaMachineArm7tdmiPreparedPageVectorReserve,
+        block_memory_page_reserve: GbaMachineArm7tdmiPreparedPageVectorReserve,
+    ) {
+        self.reserve_exact_static_run_capacity(unpaged_run_count, run_count);
+        self.reserve_exact_static_prepared_payload_capacity(
+            register_payload_count,
+            unpaged_register_payload_count,
+            direct_memory_payload_count,
+            unpaged_direct_memory_payload_count,
+            memory_payload_count,
+            unpaged_memory_payload_count,
+        );
+        self.reserve_exact_static_prepared_register_page_vector_capacity(register_page_reserve);
+        self.reserve_exact_static_prepared_block_memory_page_vector_capacity(block_memory_page_reserve);
     }
 
     #[cfg(test)]
@@ -3575,6 +3752,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         (payload_handle, selected_entry, memory_effect_layout, exit_contract)
     }
 
+    #[cfg(test)]
     fn reserve_static_prepared_register_page_vector_capacity(
         &mut self,
         page_reserve: GbaMachineArm7tdmiPreparedPageVectorReserve,
@@ -3586,6 +3764,18 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         page_reserve.reserve_vecs(&mut self.arm_static_run_pages, &mut self.thumb_static_run_pages);
     }
 
+    fn reserve_exact_static_prepared_register_page_vector_capacity(
+        &mut self,
+        page_reserve: GbaMachineArm7tdmiPreparedPageVectorReserve,
+    ) {
+        if self.has_shared_static_prepared_image() {
+            return;
+        }
+        self.materialize_shared_static_prepared_image_for_mutation();
+        page_reserve.reserve_vecs_exact(&mut self.arm_static_run_pages, &mut self.thumb_static_run_pages);
+    }
+
+    #[cfg(test)]
     fn reserve_static_prepared_block_memory_page_vector_capacity(
         &mut self,
         page_reserve: GbaMachineArm7tdmiPreparedPageVectorReserve,
@@ -3595,6 +3785,17 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         }
         self.materialize_shared_static_prepared_image_for_mutation();
         page_reserve.reserve_vecs(&mut self.arm_static_run_pages, &mut self.thumb_static_run_pages);
+    }
+
+    fn reserve_exact_static_prepared_block_memory_page_vector_capacity(
+        &mut self,
+        page_reserve: GbaMachineArm7tdmiPreparedPageVectorReserve,
+    ) {
+        if self.has_shared_static_prepared_image() {
+            return;
+        }
+        self.materialize_shared_static_prepared_image_for_mutation();
+        page_reserve.reserve_vecs_exact(&mut self.arm_static_run_pages, &mut self.thumb_static_run_pages);
     }
 
     #[cfg(test)]
