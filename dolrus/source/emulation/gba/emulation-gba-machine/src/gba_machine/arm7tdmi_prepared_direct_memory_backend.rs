@@ -858,7 +858,7 @@ impl GbaMachine {
             GbaMachineArm7tdmiFetchKind::NonSequential
         };
         let mut game_pak_prefetch_state = self.arm7tdmi_game_pak_prefetch_state;
-        let mut working_register_file = self.arm7tdmi_register_file.clone();
+        let mut working_register_file = None;
         let mut total_cycle_count = 0u32;
         let mut executed_instruction_count = 0u32;
         let mut last_instruction_address = run_contract.instruction_address();
@@ -884,6 +884,7 @@ impl GbaMachine {
                 GbaMachineArm7tdmiFetchKind::Sequential
             };
             if op_index == direct_memory_payload.memory_op_offset() {
+                let working_register_file = working_register_file.get_or_insert_with(|| self.arm7tdmi_register_file.clone());
                 let data_address = if memory_effect_layout.is_read_effect() {
                     let Some(source_base_register_index) = memory_effect_layout.source_base_register_index() else {
                         return Ok(None);
@@ -1017,7 +1018,7 @@ impl GbaMachine {
                     requires_post_instruction_dma_service |= store_execution.requires_post_instruction_dma_service;
                     requires_runtime_flush_after_store |= store_execution.requires_runtime_flush_after_store;
                 }
-                advance_program_counter_for_sequential_execution(&mut working_register_file, run_contract.execution_mode())?;
+                advance_program_counter_for_sequential_execution(&mut *working_register_file, run_contract.execution_mode())?;
                 total_cycle_count = next_total_cycle_count;
                 game_pak_prefetch_state = timing_outcome.game_pak_prefetch_state();
                 last_instruction_address = current_instruction_address;
@@ -1064,10 +1065,11 @@ impl GbaMachine {
                 break;
             }
 
+            let working_register_file = working_register_file.get_or_insert_with(|| self.arm7tdmi_register_file.clone());
             match op {
                 GbaMachineArm7tdmiPreparedRegisterEffectOp::ArmDataProcessingImmediate(effect) => {
                     if matches!(
-                        effect.apply(&mut working_register_file)?,
+                        effect.apply(&mut *working_register_file)?,
                         ArmDataProcessingExecutionOutcome::ProgramCounterWrite { .. }
                     ) {
                         self.record_prepared_direct_memory_runtime_guard(
@@ -1080,7 +1082,7 @@ impl GbaMachine {
                 }
                 GbaMachineArm7tdmiPreparedRegisterEffectOp::ArmDataProcessingRegister(effect) => {
                     if matches!(
-                        effect.apply(&mut working_register_file)?,
+                        effect.apply(&mut *working_register_file)?,
                         ArmDataProcessingExecutionOutcome::ProgramCounterWrite { .. }
                     ) {
                         self.record_prepared_direct_memory_runtime_guard(
@@ -1092,13 +1094,13 @@ impl GbaMachine {
                     }
                 }
                 GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbAddressOperation(effect) => {
-                    effect.apply(&mut working_register_file)?;
+                    effect.apply(&mut *working_register_file)?;
                 }
                 GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbDataProcessing(effect) => {
-                    effect.apply(&mut working_register_file)?;
+                    effect.apply(&mut *working_register_file)?;
                 }
                 GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbRegisterOperation(effect) => {
-                    let outcome = effect.apply(&mut working_register_file)?;
+                    let outcome = effect.apply(&mut *working_register_file)?;
                     if matches!(
                         outcome,
                         ThumbRegisterOperationExecutionOutcome::ProgramCounterWrite { .. } | ThumbRegisterOperationExecutionOutcome::BranchTaken { .. }
@@ -1120,13 +1122,16 @@ impl GbaMachine {
                     return Ok(None);
                 }
             }
-            advance_program_counter_for_sequential_execution(&mut working_register_file, run_contract.execution_mode())?;
+            advance_program_counter_for_sequential_execution(&mut *working_register_file, run_contract.execution_mode())?;
 
             total_cycle_count = next_total_cycle_count;
             game_pak_prefetch_state = timing_outcome.game_pak_prefetch_state();
             last_instruction_address = current_instruction_address;
             executed_instruction_count = executed_instruction_count.saturating_add(1);
         }
+        let Some(mut working_register_file) = working_register_file else {
+            return Ok(None);
+        };
         let actual_exit_address = working_register_file.read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)?;
         if executed_instruction_count == u32::from(direct_memory_payload.op_count()) && actual_exit_address != run_contract.static_exit_program_counter() {
             self.record_prepared_direct_memory_runtime_guard(
@@ -1517,7 +1522,7 @@ impl GbaMachine {
             GbaMachineArm7tdmiFetchKind::NonSequential
         };
         let mut game_pak_prefetch_state = self.arm7tdmi_game_pak_prefetch_state;
-        let mut working_register_file = self.arm7tdmi_register_file.clone();
+        let mut working_register_file = None;
         let mut total_cycle_count = 0u32;
         let mut register_op_offset = 0usize;
         let mut executed_instruction_count = 0u32;
@@ -1648,6 +1653,7 @@ impl GbaMachine {
                             )
                         }
                     };
+                let working_register_file = working_register_file.get_or_insert_with(|| self.arm7tdmi_register_file.clone());
                 let base_address = match address_offset {
                     PreparedDirectMemoryAddressOffset::ThumbLiteral(_) => {
                         working_register_file.read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)? & THUMB_LITERAL_LOAD_BASE_ADDRESS_MASK
@@ -1657,7 +1663,7 @@ impl GbaMachine {
                 let (offset_value, add_offset) = match address_offset {
                     PreparedDirectMemoryAddressOffset::Immediate { value, add } => (value, add),
                     PreparedDirectMemoryAddressOffset::ArmRegister { operand_spec, add } => {
-                        (evaluate_arm_shifted_register_operand(&working_register_file, operand_spec)?.value, add)
+                        (evaluate_arm_shifted_register_operand(&*working_register_file, operand_spec)?.value, add)
                     }
                     PreparedDirectMemoryAddressOffset::Register { register_index, add } => (working_register_file.read_register(register_index)?, add),
                     PreparedDirectMemoryAddressOffset::ThumbLiteral(immediate_offset) => (immediate_offset, true),
@@ -1811,7 +1817,7 @@ impl GbaMachine {
                         working_register_file.write_register(base_register_index, indexed_address)?;
                     }
                 }
-                advance_program_counter_for_sequential_execution(&mut working_register_file, run_contract.execution_mode())?;
+                advance_program_counter_for_sequential_execution(&mut *working_register_file, run_contract.execution_mode())?;
                 total_cycle_count = next_total_cycle_count;
                 game_pak_prefetch_state = timing_outcome.game_pak_prefetch_state();
                 last_instruction_address = current_instruction_address;
@@ -1853,10 +1859,11 @@ impl GbaMachine {
                 break;
             }
 
+            let working_register_file = working_register_file.get_or_insert_with(|| self.arm7tdmi_register_file.clone());
             match op {
                 GbaMachineArm7tdmiPreparedRegisterEffectOp::ArmDataProcessingImmediate(effect) => {
                     if matches!(
-                        effect.apply(&mut working_register_file)?,
+                        effect.apply(&mut *working_register_file)?,
                         ArmDataProcessingExecutionOutcome::ProgramCounterWrite { .. }
                     ) {
                         self.record_prepared_direct_memory_runtime_guard(
@@ -1869,7 +1876,7 @@ impl GbaMachine {
                 }
                 GbaMachineArm7tdmiPreparedRegisterEffectOp::ArmDataProcessingRegister(effect) => {
                     if matches!(
-                        effect.apply(&mut working_register_file)?,
+                        effect.apply(&mut *working_register_file)?,
                         ArmDataProcessingExecutionOutcome::ProgramCounterWrite { .. }
                     ) {
                         self.record_prepared_direct_memory_runtime_guard(
@@ -1881,13 +1888,13 @@ impl GbaMachine {
                     }
                 }
                 GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbAddressOperation(effect) => {
-                    effect.apply(&mut working_register_file)?;
+                    effect.apply(&mut *working_register_file)?;
                 }
                 GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbDataProcessing(effect) => {
-                    effect.apply(&mut working_register_file)?;
+                    effect.apply(&mut *working_register_file)?;
                 }
                 GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbRegisterOperation(effect) => {
-                    let outcome = effect.apply(&mut working_register_file)?;
+                    let outcome = effect.apply(&mut *working_register_file)?;
                     if matches!(
                         outcome,
                         ThumbRegisterOperationExecutionOutcome::ProgramCounterWrite { .. } | ThumbRegisterOperationExecutionOutcome::BranchTaken { .. }
@@ -1909,7 +1916,7 @@ impl GbaMachine {
                     return Ok(None);
                 }
             }
-            advance_program_counter_for_sequential_execution(&mut working_register_file, run_contract.execution_mode())?;
+            advance_program_counter_for_sequential_execution(&mut *working_register_file, run_contract.execution_mode())?;
 
             total_cycle_count = next_total_cycle_count;
             game_pak_prefetch_state = timing_outcome.game_pak_prefetch_state();
@@ -1918,6 +1925,9 @@ impl GbaMachine {
             executed_instruction_count = executed_instruction_count.saturating_add(1);
         }
 
+        let Some(mut working_register_file) = working_register_file else {
+            return Ok(None);
+        };
         let actual_exit_address = working_register_file.read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)?;
         if executed_instruction_count == u32::from(direct_memory_payload.op_count()) && actual_exit_address != run_contract.static_exit_program_counter() {
             self.record_prepared_direct_memory_runtime_guard(

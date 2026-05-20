@@ -1,0 +1,21 @@
+Continued prepared-execution clone/drop cleanup by delaying direct-memory backend register snapshots.
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-19-18-47-48.txt.txt
+- session_logs/2026-05-19-18-42-33.txt.txt
+
+Changes:
+- Changed composed direct-memory prepared execution to create its speculative working register file lazily.
+- Changed opcode-direct prepared execution to decode opcode shape and pass first-op cycle-budget checks before cloning the register file.
+- Kept clone materialization before paths that may mutate register/PC state or commit direct-memory effects.
+- Updated docs/architecture/plans/prepared-execution.md with the completed direct-memory snapshot-delay work.
+
+Capability advanced:
+- GBA prepared execution foreground efficiency: early direct-memory runtime rejects now avoid speculative register-bank copies, reducing clone/drop pressure in the same profile family as the register-payload backend.
+
+Verification:
+- cargo test -p emulation-gba-machine prepared_direct_memory
+- cargo test -p emulation-gba-machine prepared_effect_block_source_executes_and_advances_pc
+- cargo test --workspace
