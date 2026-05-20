@@ -14,7 +14,7 @@ pub(crate) struct RuntimeGbaEffectGraphPreparedPublicationImports {
 
 #[derive(Debug)]
 pub(crate) struct RuntimeGbaEffectGraphStartupPreparedPublicationImports<'a> {
-    bulk_memory_plan_imports: RuntimeGbaEffectGraphBulkMemoryPlanImportBatches,
+    bulk_memory_plan_imports: &'a RuntimeGbaEffectGraphBulkMemoryPlanImportBatches,
     prepared_entry_imports: &'a RuntimeGbaEffectGraphPreparedEntryImportBatches,
 }
 
@@ -47,13 +47,13 @@ impl RuntimeGbaEffectGraphPreparedPublicationImports {
 impl<'a> RuntimeGbaEffectGraphStartupPreparedPublicationImports<'a> {
     pub(crate) fn from_startup_analysis(analysis: &'a RuntimeGbaEffectGraphStartupAnalysis) -> Self {
         Self {
-            bulk_memory_plan_imports: analysis.bulk_memory_plan_imports().clone(),
+            bulk_memory_plan_imports: analysis.bulk_memory_plan_imports(),
             prepared_entry_imports: analysis.static_prepared_entry_imports(),
         }
     }
 
     pub(crate) fn as_view(&self) -> RuntimeGbaEffectGraphPreparedPublicationImportView<'_> {
-        RuntimeGbaEffectGraphPreparedPublicationImportView::new(&self.bulk_memory_plan_imports, self.prepared_entry_imports.batches())
+        RuntimeGbaEffectGraphPreparedPublicationImportView::new(self.bulk_memory_plan_imports, self.prepared_entry_imports.batches())
     }
 }
 

@@ -1,0 +1,19 @@
+Session: borrow startup bulk-plan publication imports
+
+Context:
+- Continued startup publication handoff cleanup after preserving Thumb-special serial shards.
+- Startup publication already borrowed prepared-entry import batches from the startup analysis, but cloned the shared bulk-memory plan import batch container.
+
+Changes:
+- Changed `RuntimeGbaEffectGraphStartupPreparedPublicationImports` to borrow bulk-memory plan import batches from startup analysis.
+- Kept owned publication imports unchanged for refined/asynchronous handoff paths that need independent lifetime.
+- Updated the prepared-execution plan with the completed startup publication borrow cleanup.
+
+Why:
+- Startup publication is an in-scope synchronous handoff and should borrow both shard families directly.
+- This removes an unnecessary owned shared-container clone from the startup path while preserving the owned wrapper for paths that need it.
+
+Verification:
+- `cargo test -p runtime-gba-session prepared_payload_entry_import_batches_preserve_prepared_entry_shards`
+- `cargo test -p runtime-gba-session startup_analysis_partitions_full_rom_into_analysis_ranges`
+- `cargo test --workspace`

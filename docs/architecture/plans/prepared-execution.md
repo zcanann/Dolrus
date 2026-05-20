@@ -150,6 +150,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Ordered page/mode static payload shards now derive compact summaries from their proven shard layout plus first/last entries, avoiding a full per-payload summary scan after payload construction.
 - Startup analysis now moves audit summaries out of completed flow-graph build reports instead of cloning them after the summary/import stages have consumed report references.
 - Serial Thumb-special prepared-import collection now preserves per-range/per-seed-chunk output shards instead of flattening the serial path into one global block-memory import batch.
+- Startup prepared-publication views now borrow bulk-memory plan import batches directly from startup analysis, matching prepared-entry batch borrowing and avoiding an owned shared-handoff clone in the startup publication path.
 
 ## Hot-Path Rules
 
