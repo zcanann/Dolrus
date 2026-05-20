@@ -1,0 +1,20 @@
+Session: move startup publication overlap onto Rayon
+
+Context:
+- Continued the startup parallelism work after the shared-image build was decoupled from borrowing a full source machine.
+- The remaining overlap path still used a scoped OS thread to import target bulk-memory plans while building the shared static prepared image.
+
+Changes:
+- Replaced the scoped thread overlap in linked-session static publication with `rayon::join`.
+- Kept source shared-image construction and target bulk-plan import as independent Rayon work so startup uses the same worker pool instead of briefly creating a dedicated OS thread.
+- Updated the prepared-execution plan with the completed Rayon overlap item.
+
+Why:
+- Boot still shows serial/parallel/serial staging. This removes one structural handoff and keeps startup work inside Rayon, which is closer to the architecture we want for chewing through independent analysis/import work.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-session-orchestrator static_prepared`
+- `cargo test -p emulation-gba-machine static_rom`
+- `cargo test --workspace`
+- `git diff --check`

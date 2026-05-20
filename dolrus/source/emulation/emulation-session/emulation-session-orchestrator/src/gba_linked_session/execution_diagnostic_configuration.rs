@@ -330,33 +330,25 @@ impl GbaLinkedSession {
             ..
         } = payload_import_batch_groups;
         let source_prepared_image_identity = source_machine.static_arm7tdmi_prepared_image_identity();
-        let (prepared_image, payload_image_build_elapsed_nanoseconds) = std::thread::scope(|scope| -> Result<_, DolrusError> {
-            let target_bulk_plan_import_worker = if target_machines.is_empty() || plan_import_batches.is_empty() || plan_import_summary.is_empty() {
-                None
-            } else {
-                Some(scope.spawn(|| {
-                    import_static_arm7tdmi_bulk_memory_plan_batch_slices_for_machines(
-                        target_machines,
-                        &plan_import_batches,
-                        &plan_import_summary,
-                        run_target_imports_in_parallel,
-                    );
-                }))
-            };
-            let payload_image_build_started_at = Instant::now();
-            let prepared_image = GbaMachine::build_static_arm7tdmi_imported_prepared_image_from_payload_batch_groups_with_identity(
-                payload_import_batch_groups,
-                summary,
-                source_prepared_image_identity,
-            );
-            let payload_image_build_elapsed_nanoseconds = saturating_nanoseconds(payload_image_build_started_at);
-            if let Some(target_bulk_plan_import_worker) = target_bulk_plan_import_worker {
-                target_bulk_plan_import_worker
-                    .join()
-                    .map_err(|_| DolrusError::new("GBA target bulk-memory plan import worker panicked"))?;
-            }
-            Ok((prepared_image, payload_image_build_elapsed_nanoseconds))
-        })?;
+        let ((prepared_image, payload_image_build_elapsed_nanoseconds), ()) = rayon::join(
+            || {
+                let payload_image_build_started_at = Instant::now();
+                let prepared_image = GbaMachine::build_static_arm7tdmi_imported_prepared_image_from_payload_batch_groups_with_identity(
+                    payload_import_batch_groups,
+                    summary,
+                    source_prepared_image_identity,
+                );
+                (prepared_image, saturating_nanoseconds(payload_image_build_started_at))
+            },
+            || {
+                import_static_arm7tdmi_bulk_memory_plan_batch_slices_for_machines(
+                    target_machines,
+                    &plan_import_batches,
+                    &plan_import_summary,
+                    run_target_imports_in_parallel,
+                );
+            },
+        );
         stats.payload_image_build_elapsed_nanoseconds = payload_image_build_elapsed_nanoseconds;
 
         let payload_image_install_started_at = Instant::now();

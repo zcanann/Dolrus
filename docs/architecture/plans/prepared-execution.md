@@ -162,6 +162,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Parallel static payload-build scheduling now uses one flat prepared-entry shard queue instead of wrapping each single Rayon work item in a boxed shard slice.
 - Runtime startup static publication now imports bulk-memory plans into the source machine first, then overlaps sibling bulk-plan imports with shared static image construction before installing the prepared image.
 - Shared static image construction now accepts prepared image identity as data, so the image-builder stage no longer borrows a full `GbaMachine` just to label the immutable image.
+- Startup static publication now overlaps target bulk-plan import and shared static image construction through Rayon instead of spawning a dedicated scoped OS thread.
 
 ## Hot-Path Rules
 
