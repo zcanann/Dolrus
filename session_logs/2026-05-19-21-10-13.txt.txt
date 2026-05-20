@@ -1,0 +1,17 @@
+Focus:
+- Expose more parallel payload-build work during linked-session startup.
+
+Context:
+- Startup payload publication already preserves page/mode payload-build shards, but grouped sixteen shards per worker output.
+- Medium startup jobs could therefore collapse into too few Rayon work units even when enough shard-level work existed.
+
+Changes:
+- Reduced the static prepared payload import group target from 16 shards to 8 shards.
+- Updated the prepared-execution plan completed-work list.
+
+Validation:
+- cargo test -p emulation-session-orchestrator gba_linked_session::execution_diagnostic_configuration
+- cargo test --workspace
+
+Result:
+- Linked-session startup exposes more worker groups to Rayon while preserving bounded image-builder import batches and existing shard-count diagnostics.

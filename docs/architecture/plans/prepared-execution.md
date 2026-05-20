@@ -129,6 +129,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Installed shared static prepared images now refuse legacy local reserve/import/record mutation entry points, keeping those paths from materializing clone-on-write table storage after publication.
 - Startup prepared-entry import collectors now drop empty report and Thumb-special worker outputs at the producer boundary instead of carrying placeholder shards into merge/filter.
 - Parallel linked-session static payload group construction now drops empty worker groups before the image-builder handoff instead of collecting `Option` placeholders.
+- Linked-session static payload publication now schedules smaller payload-build shard groups, exposing more Rayon work for medium startup batches while preserving bounded image-builder imports.
 
 ## Hot-Path Rules
 
