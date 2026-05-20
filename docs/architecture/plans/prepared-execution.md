@@ -193,6 +193,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Startup bulk-memory plan import ranges now avoid reserving the whole effect-block range after the first surviving plan import, keeping sparse/no-op-heavy ranges small.
 - Startup prepared-entry import worker builders now cap first-allocation capacity for sparse ranges instead of reserving the whole block range on the first accepted import.
 - Machine prepared-payload import builders now use the same bounded first-allocation policy, so sparse or filtered payload shards do not reserve their full input shard size before image construction.
+- Parallel static payload-entry shard discovery now collects directly into the shard queue instead of producing nested per-entry-batch vectors and serially counting/flattening them before payload build.
 
 ## Hot-Path Rules
 

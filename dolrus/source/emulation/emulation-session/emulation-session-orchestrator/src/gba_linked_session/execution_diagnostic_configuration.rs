@@ -706,14 +706,13 @@ fn static_prepared_payload_entry_import_shards_from_entry_batches<'a>(
     entry_import_batches: &[GbaLinkedSessionStaticPreparedEntryImportBatch<'a>],
 ) -> Vec<GbaMachineArm7tdmiStaticPreparedPayloadEntryImportShard<'a>> {
     if entry_import_batches.len() >= PARALLEL_STATIC_PREPARED_PAYLOAD_BUILD_MIN_BATCH_COUNT {
-        let payload_entry_import_shard_batches: Vec<_> = entry_import_batches
+        return entry_import_batches
             .par_iter()
-            .map(|entry_import_batch| {
+            .flat_map_iter(|entry_import_batch| {
                 payload_source
                     .static_prepared_payload_entry_import_shards(entry_import_batch.register_entry_imports, entry_import_batch.block_memory_entry_imports)
             })
             .collect();
-        return flatten_static_prepared_payload_entry_import_shard_batches(payload_entry_import_shard_batches);
     }
 
     let mut payload_entry_import_shards = Vec::new();
@@ -727,17 +726,6 @@ fn static_prepared_payload_entry_import_shards_from_entry_batches<'a>(
         );
     }
 
-    payload_entry_import_shards
-}
-
-fn flatten_static_prepared_payload_entry_import_shard_batches<'a>(
-    payload_entry_import_shard_batches: Vec<Vec<GbaMachineArm7tdmiStaticPreparedPayloadEntryImportShard<'a>>>
-) -> Vec<GbaMachineArm7tdmiStaticPreparedPayloadEntryImportShard<'a>> {
-    let payload_entry_import_shard_count = payload_entry_import_shard_batches.iter().map(Vec::len).sum();
-    let mut payload_entry_import_shards = Vec::with_capacity(payload_entry_import_shard_count);
-    for payload_entry_import_shard_batch in payload_entry_import_shard_batches {
-        payload_entry_import_shards.extend(payload_entry_import_shard_batch);
-    }
     payload_entry_import_shards
 }
 
