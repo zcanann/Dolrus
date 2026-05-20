@@ -1,0 +1,18 @@
+Focus:
+- Expose static prepared payload construction parallelism earlier.
+
+Context:
+- Startup prepared payload publication groups payload-entry shards into bounded worker groups before Rayon payload construction.
+- The group target was eight shard windows, which meant medium-sized startup batches could still collapse into one worker group and run serially.
+
+Changes:
+- Lowered the static prepared payload import group target from eight shard windows to four.
+- Updated the prepared-execution plan completed-work list.
+
+Validation:
+- cargo fmt --all
+- cargo test -p emulation-session-orchestrator prepared_payload
+- cargo test --workspace
+
+Result:
+- Payload construction now creates multiple Rayon work units for smaller medium-sized shard batches while preserving the same shard/group data contract.
