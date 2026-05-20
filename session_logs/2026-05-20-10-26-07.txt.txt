@@ -1,0 +1,20 @@
+Session: move repeated-ROM startup overlap onto Rayon
+
+Context:
+- Continued the boot parallelism pass after widening static publication overlap.
+- Repeated-ROM startup still overlapped cached startup analysis and linked-machine construction through a short-lived scoped OS thread.
+
+Changes:
+- Replaced the scoped startup-analysis helper thread with `rayon::join`.
+- Kept machine construction and cached startup analysis as separate boot branches while avoiding a dedicated transient OS thread.
+- Updated the prepared-execution plan with the completed Rayon startup-overlap item.
+
+Why:
+- The boot path should look like a wide CPU pipeline using one scheduling substrate. This removes another serial helper-thread handoff and keeps startup analysis/machine construction aligned with the rest of the Rayon-based startup work.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p runtime-gba-session load_repeated_rom_path` (compiled the edited crate; no tests matched the filter)
+- `cargo test -p runtime-gba-session`
+- `cargo test --workspace`
+- `git diff --check`

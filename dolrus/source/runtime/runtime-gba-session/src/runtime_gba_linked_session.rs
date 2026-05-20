@@ -129,34 +129,26 @@ impl RuntimeGbaLinkedSession {
         audio_callback: Option<RuntimeGbaLinkedSessionAudioCallback>,
     ) -> Result<Self, DolrusError> {
         let rom_load_plan = load_cached_rom_load_plan_from_path(rom_path)?;
-        let (mut linked_session, startup_effect_graph_analysis) = thread::scope(|scope| -> Result<_, DolrusError> {
-            let startup_rom_load_plan = Arc::clone(&rom_load_plan);
-            let startup_effect_graph_analysis_handle = thread::Builder::new()
-                .name("gba-startup-effect-analysis-cache".to_string())
-                .spawn_scoped(scope, move || {
-                    load_cached_rom_startup_effect_graph_analysis_for_load_plan(&startup_rom_load_plan)
-                })
-                .map_err(|error| DolrusError::new(format!("failed to spawn GBA startup effect analysis cache worker: {error}")))?;
-
-            let session_id = SessionId(NEXT_SESSION_ID.fetch_add(1, Ordering::Relaxed));
-            let machine_load_requests = (0..machine_count)
-                .map(|_| {
-                    Some(
-                        emulation_gba_loader::GbaProgramLoadRequest::new().with_cartridge_rom_load_plan_and_static_prepared_image_identity(
-                            rom_load_plan.rom_load_plan(),
-                            rom_load_plan.static_prepared_image_identity(),
-                        ),
-                    )
-                })
-                .collect::<Vec<_>>();
-            let linked_session_result =
-                GbaLinkedSession::from_machine_count_and_optional_program_load_requests(session_id, machine_count, &machine_load_requests);
-            let startup_effect_graph_analysis_result = startup_effect_graph_analysis_handle
-                .join()
-                .map_err(|_panic_payload| DolrusError::new("GBA startup effect analysis cache worker panicked"))?;
-
-            Ok((linked_session_result?, startup_effect_graph_analysis_result?))
-        })?;
+        let startup_rom_load_plan = Arc::clone(&rom_load_plan);
+        let (linked_session_result, startup_effect_graph_analysis_result) = rayon::join(
+            || {
+                let session_id = SessionId(NEXT_SESSION_ID.fetch_add(1, Ordering::Relaxed));
+                let machine_load_requests = (0..machine_count)
+                    .map(|_| {
+                        Some(
+                            emulation_gba_loader::GbaProgramLoadRequest::new().with_cartridge_rom_load_plan_and_static_prepared_image_identity(
+                                rom_load_plan.rom_load_plan(),
+                                rom_load_plan.static_prepared_image_identity(),
+                            ),
+                        )
+                    })
+                    .collect::<Vec<_>>();
+                GbaLinkedSession::from_machine_count_and_optional_program_load_requests(session_id, machine_count, &machine_load_requests)
+            },
+            || load_cached_rom_startup_effect_graph_analysis_for_load_plan(&startup_rom_load_plan),
+        );
+        let mut linked_session = linked_session_result?;
+        let startup_effect_graph_analysis = startup_effect_graph_analysis_result?;
         let startup_effect_graph_publication = RuntimeGbaEffectGraphStartupSummaryPublication::new(startup_effect_graph_analysis);
         linked_session.set_shared_arm7tdmi_rom_decode_cache_for_all_machines(Arc::new(GbaMachineArm7tdmiSharedRomDecodeCache::new()))?;
         linked_session.set_shared_arm7tdmi_rom_block_cache_for_all_machines(Arc::new(GbaMachineArm7tdmiSharedRomBlockCache::new()))?;

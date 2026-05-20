@@ -164,6 +164,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Shared static image construction now accepts prepared image identity as data, so the image-builder stage no longer borrows a full `GbaMachine` just to label the immutable image.
 - Startup static publication now overlaps target bulk-plan import and shared static image construction through Rayon instead of spawning a dedicated scoped OS thread.
 - Startup static publication now starts sibling bulk-plan imports while the source payload-build and shared-image branch runs, extending the boot-stage overlap window before image install.
+- Repeated-ROM linked startup now overlaps machine construction and cached startup analysis through Rayon instead of spawning a short-lived scoped OS thread.
 
 ## Hot-Path Rules
 
