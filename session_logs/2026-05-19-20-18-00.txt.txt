@@ -1,0 +1,19 @@
+Focus:
+- Trim repeated linked-startup all-machine configuration work.
+
+Context:
+- Repeated-ROM startup installs diagnostics, performance counters, and shared ROM caches across all machines after construction.
+- These loops owned the machine vector but still used indexed `machine_mut` lookups for each machine.
+
+Changes:
+- Switched all-machine diagnostics, performance counter, and shared ROM cache setup loops to direct mutable iteration.
+- Kept existing public result-returning APIs unchanged.
+- Updated the prepared-execution plan completed-work section.
+
+Validation:
+- cargo test -p emulation-session-orchestrator load_report_construction
+- cargo test -p runtime-gba-session runtime_gba_rom_load_plan_cache
+- cargo test --workspace
+
+Result:
+- Linked startup setup avoids repeated bounds-check/error-path lookups when applying identical configuration to all machines.

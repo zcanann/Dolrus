@@ -100,9 +100,8 @@ impl GbaLinkedSession {
         &mut self,
         enabled: bool,
     ) -> Result<(), DolrusError> {
-        for machine_index in 0..self.machines.len() {
-            self.machine_mut(machine_index)?
-                .set_execution_diagnostics_enabled(enabled);
+        for machine in &mut self.machines {
+            machine.set_execution_diagnostics_enabled(enabled);
         }
 
         Ok(())
@@ -112,9 +111,8 @@ impl GbaLinkedSession {
         &mut self,
         enabled: bool,
     ) -> Result<(), DolrusError> {
-        for machine_index in 0..self.machines.len() {
-            self.machine_mut(machine_index)?
-                .set_arm7tdmi_performance_counters_enabled(enabled);
+        for machine in &mut self.machines {
+            machine.set_arm7tdmi_performance_counters_enabled(enabled);
         }
 
         Ok(())
@@ -124,9 +122,8 @@ impl GbaLinkedSession {
         &mut self,
         shared_rom_decode_cache: Arc<GbaMachineArm7tdmiSharedRomDecodeCache>,
     ) -> Result<(), DolrusError> {
-        for machine_index in 0..self.machines.len() {
-            self.machine_mut(machine_index)?
-                .set_shared_arm7tdmi_rom_decode_cache(Arc::clone(&shared_rom_decode_cache));
+        for machine in &mut self.machines {
+            machine.set_shared_arm7tdmi_rom_decode_cache(Arc::clone(&shared_rom_decode_cache));
         }
 
         Ok(())
@@ -136,9 +133,8 @@ impl GbaLinkedSession {
         &mut self,
         shared_rom_block_cache: Arc<GbaMachineArm7tdmiSharedRomBlockCache>,
     ) -> Result<(), DolrusError> {
-        for machine_index in 0..self.machines.len() {
-            self.machine_mut(machine_index)?
-                .set_shared_arm7tdmi_rom_block_cache(Arc::clone(&shared_rom_block_cache));
+        for machine in &mut self.machines {
+            machine.set_shared_arm7tdmi_rom_block_cache(Arc::clone(&shared_rom_block_cache));
         }
 
         Ok(())
