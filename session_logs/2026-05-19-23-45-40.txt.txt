@@ -1,0 +1,19 @@
+Session: drop empty prepared-import raw shards at ingestion
+
+Context:
+- Continued the producer-boundary cleanup after freezing bulk-plan range outputs.
+- Prepared-entry raw output collection still allowed empty shard outputs into the merge/filter handoff, leaving downstream stages to defensively skip them.
+
+Changes:
+- Made the raw prepared-import output builder ignore empty outputs as they are extended into the handoff.
+- Removed downstream empty-output checks from merge scratch append and filtered batch construction.
+- Updated coverage so an explicit empty raw output is dropped by the builder path.
+- Updated the prepared-execution plan with the completed handoff invariant.
+
+Why:
+- Startup import merge/filter code should consume non-empty shard outputs. Enforcing that at ingestion keeps the data shape honest and removes another small coordinator-side defensive pass.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p runtime-gba-session prepared_entry_import_batches`
+- `cargo test --workspace`

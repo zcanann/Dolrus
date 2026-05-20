@@ -158,6 +158,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Startup instruction-fact range capacity now computes ARM and Thumb reserve targets in one scheduled-range pass shared by serial and parallel collection paths.
 - Parallel static payload-build publication now schedules one prepared-entry shard per Rayon job, while serial fallback still keeps bounded two-shard import groups.
 - Startup bulk-memory plan import workers now freeze each non-empty range output into boxed slices at the producer boundary instead of carrying spare inner vector capacity to final publication wrapping.
+- Startup prepared-entry raw output builders now reject empty shard outputs at ingestion, so merge/filter stages consume non-empty worker shards without repeated defensive empty checks.
 
 ## Hot-Path Rules
 
