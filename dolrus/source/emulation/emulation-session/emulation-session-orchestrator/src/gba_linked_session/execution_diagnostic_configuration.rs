@@ -14,6 +14,7 @@ use std::time::Instant;
 const PARALLEL_STATIC_IMPORT_MIN_MACHINE_COUNT: usize = 2;
 const PARALLEL_STATIC_PREPARED_PAYLOAD_BUILD_MIN_BATCH_COUNT: usize = 2;
 const STATIC_PREPARED_PAYLOAD_IMPORT_GROUP_TARGET_SHARD_COUNT: usize = 2;
+const STATIC_PREPARED_PAYLOAD_PARALLEL_BUILD_GROUP_TARGET_SHARD_COUNT: usize = 1;
 
 #[derive(Clone, Copy, Debug)]
 struct GbaLinkedSessionStaticPreparedEntryImportBatch<'a> {
@@ -447,7 +448,7 @@ fn static_prepared_payload_entry_import_shard_groups_from_entry_batches<'a>(
     entry_import_batches: &[GbaLinkedSessionStaticPreparedEntryImportBatch<'a>],
 ) -> (Vec<Box<[GbaMachineArm7tdmiStaticPreparedPayloadEntryImportShard<'a>]>>, usize) {
     let mut payload_entry_import_shard_groups = Vec::new();
-    let mut current_payload_entry_import_shard_group = Vec::with_capacity(STATIC_PREPARED_PAYLOAD_IMPORT_GROUP_TARGET_SHARD_COUNT);
+    let mut current_payload_entry_import_shard_group = Vec::with_capacity(STATIC_PREPARED_PAYLOAD_PARALLEL_BUILD_GROUP_TARGET_SHARD_COUNT);
     let mut payload_build_shard_count = 0usize;
 
     for entry_import_batch in entry_import_batches.iter().copied() {
@@ -457,10 +458,10 @@ fn static_prepared_payload_entry_import_shard_groups_from_entry_batches<'a>(
             |payload_entry_import_shard| {
                 current_payload_entry_import_shard_group.push(payload_entry_import_shard);
                 payload_build_shard_count = payload_build_shard_count.saturating_add(1);
-                if current_payload_entry_import_shard_group.len() == STATIC_PREPARED_PAYLOAD_IMPORT_GROUP_TARGET_SHARD_COUNT {
+                if current_payload_entry_import_shard_group.len() == STATIC_PREPARED_PAYLOAD_PARALLEL_BUILD_GROUP_TARGET_SHARD_COUNT {
                     let completed_payload_entry_import_shard_group = std::mem::replace(
                         &mut current_payload_entry_import_shard_group,
-                        Vec::with_capacity(STATIC_PREPARED_PAYLOAD_IMPORT_GROUP_TARGET_SHARD_COUNT),
+                        Vec::with_capacity(STATIC_PREPARED_PAYLOAD_PARALLEL_BUILD_GROUP_TARGET_SHARD_COUNT),
                     );
                     payload_entry_import_shard_groups.push(completed_payload_entry_import_shard_group.into_boxed_slice());
                 }
@@ -634,6 +635,32 @@ mod tests {
         );
         assert!(stats.payload_import_first_page_index().is_some());
         assert!(stats.payload_import_last_page_index().is_some());
+    }
+
+    #[test]
+    fn parallel_payload_build_groups_expose_each_payload_shard() {
+        let linked_session = GbaLinkedSession::new(SessionId(1), 1).expect("linked session");
+        let register_entry_imports = [
+            GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_0000, ArmExecutionMode::Thumb, 1),
+            GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_1000, ArmExecutionMode::Thumb, 1),
+        ];
+        let entry_import_batch_collection =
+            GbaLinkedSessionStaticPreparedEntryImportBatchCollection::from_entry_import_batches(std::iter::once((register_entry_imports.as_slice(), &[][..])));
+        let source_machine = linked_session.machines.first().expect("source machine");
+
+        let (payload_entry_import_shard_groups, payload_build_shard_count) = static_prepared_payload_entry_import_shard_groups_from_entry_batches(
+            source_machine.static_arm7tdmi_prepared_payload_source(),
+            &entry_import_batch_collection.batches,
+        );
+
+        assert_eq!(payload_build_shard_count, 2);
+        assert_eq!(payload_entry_import_shard_groups.len(), 2);
+        assert!(
+            payload_entry_import_shard_groups
+                .iter()
+                .all(|payload_entry_import_shard_group| payload_entry_import_shard_group.len()
+                    == STATIC_PREPARED_PAYLOAD_PARALLEL_BUILD_GROUP_TARGET_SHARD_COUNT)
+        );
     }
 
     #[test]

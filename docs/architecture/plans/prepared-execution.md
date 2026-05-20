@@ -156,6 +156,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Startup prepared-entry raw outputs now carry register/block-memory import counts with the worker-output handoff, so the merge boundary no longer performs a separate count-only scan before appending and filtering.
 - Parallel startup instruction-fact merge now reserves scratch storage from the scheduled work-range capacity instead of scanning every completed worker output only to count facts before appending them.
 - Startup instruction-fact range capacity now computes ARM and Thumb reserve targets in one scheduled-range pass shared by serial and parallel collection paths.
+- Parallel static payload-build publication now schedules one prepared-entry shard per Rayon job, while serial fallback still keeps bounded two-shard import groups.
 
 ## Hot-Path Rules
 

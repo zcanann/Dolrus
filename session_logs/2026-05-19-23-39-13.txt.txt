@@ -1,0 +1,20 @@
+Session: widen static payload-build job queue
+
+Context:
+- Continued the prepared-execution startup CPU-shape pass after removing several coordinator-side count-only scans.
+- The remaining publication path still grouped two prepared-entry shards into each parallel payload-build worker item, which limited available Rayon jobs for medium boot batches.
+
+Changes:
+- Split the parallel payload-build shard grouping target from the serial import-batch grouping target.
+- Changed the parallel payload-build queue to schedule one prepared-entry shard per Rayon job.
+- Kept serial fallback and final import grouping bounded at two shards.
+- Added regression coverage proving parallel grouping exposes each payload shard as its own worker item.
+- Updated the prepared-execution plan with the completed queue-shaping step.
+
+Why:
+- This is a constrained structural parallelism win: it exposes more independent boot publication work without changing payload ordering, image construction, or the serial fallback grouping shape.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-session-orchestrator payload_build_groups_expose`
+- `cargo test --workspace`
