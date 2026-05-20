@@ -5,7 +5,8 @@ use emulation_gba_machine::{
     GbaMachine, GbaMachineArm7tdmiBulkMemoryPlanImport, GbaMachineArm7tdmiBulkMemoryPlanImportSummary, GbaMachineArm7tdmiImportedStaticPreparedImage,
     GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedPayloadImportBatchGroup, GbaMachineArm7tdmiPreparedPayloadImportSummary,
     GbaMachineArm7tdmiPreparedPayloadImports, GbaMachineArm7tdmiPreparedRegisterEntryImport, GbaMachineArm7tdmiSharedRomBlockCache,
-    GbaMachineArm7tdmiSharedRomDecodeCache, GbaMachineArm7tdmiStaticPreparedPayloadEntryImportShard, GbaMachineArm7tdmiStaticPreparedPayloadSource,
+    GbaMachineArm7tdmiSharedRomDecodeCache, GbaMachineArm7tdmiStaticPreparedImageIdentity, GbaMachineArm7tdmiStaticPreparedPayloadEntryImportShard,
+    GbaMachineArm7tdmiStaticPreparedPayloadSource,
 };
 use rayon::prelude::*;
 use std::sync::Arc;
@@ -33,6 +34,15 @@ struct GbaLinkedSessionStaticPreparedPayloadImportBatchGroups {
     payload_import_batch_groups: Box<[GbaMachineArm7tdmiPreparedPayloadImportBatchGroup]>,
     payload_build_shard_count: usize,
     summary: GbaMachineArm7tdmiPreparedPayloadImportSummary,
+}
+
+#[derive(Debug, Default)]
+struct GbaLinkedSessionStaticPreparedImageBuildOutput {
+    prepared_image: Option<Arc<GbaMachineArm7tdmiImportedStaticPreparedImage>>,
+    payload_build_shard_count: usize,
+    payload_import_summary: GbaMachineArm7tdmiPreparedPayloadImportSummary,
+    payload_build_elapsed_nanoseconds: u64,
+    payload_image_build_elapsed_nanoseconds: u64,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -300,46 +310,11 @@ impl GbaLinkedSession {
             return Ok(stats);
         }
 
-        let payload_build_started_at = Instant::now();
-        let payload_import_batch_groups =
-            static_prepared_payload_import_batch_groups_from_entry_batches(source_machine, &entry_import_batch_collection.batches, true);
-        stats.payload_build_elapsed_nanoseconds = saturating_nanoseconds(payload_build_started_at);
-        stats.payload_build_shard_count = payload_import_batch_groups.payload_build_shard_count;
-        let payload_import_summary = payload_import_batch_groups.summary;
-        stats.payload_import_batch_count = payload_import_summary.payload_import_batch_count();
-        stats.payload_import_arm_payload_count = payload_import_summary.arm_payload_count();
-        stats.payload_import_thumb_payload_count = payload_import_summary.thumb_payload_count();
-        stats.payload_import_first_instruction_address = payload_import_summary.first_instruction_address();
-        stats.payload_import_last_instruction_address = payload_import_summary.last_instruction_address();
-        stats.payload_import_first_page_index = payload_import_summary.first_page_index();
-        stats.payload_import_last_page_index = payload_import_summary.last_page_index();
-        if stats.payload_import_batch_count == 0 {
-            import_static_arm7tdmi_bulk_memory_plan_batch_slices_for_machines(
-                target_machines,
-                &plan_import_batches,
-                &plan_import_summary,
-                run_target_imports_in_parallel,
-            );
-            return Ok(stats);
-        }
-
         let payload_import_started_at = Instant::now();
-        let GbaLinkedSessionStaticPreparedPayloadImportBatchGroups {
-            payload_import_batch_groups,
-            summary,
-            ..
-        } = payload_import_batch_groups;
+        let payload_source = source_machine.static_arm7tdmi_prepared_payload_source();
         let source_prepared_image_identity = source_machine.static_arm7tdmi_prepared_image_identity();
-        let ((prepared_image, payload_image_build_elapsed_nanoseconds), ()) = rayon::join(
-            || {
-                let payload_image_build_started_at = Instant::now();
-                let prepared_image = GbaMachine::build_static_arm7tdmi_imported_prepared_image_from_payload_batch_groups_with_identity(
-                    payload_import_batch_groups,
-                    summary,
-                    source_prepared_image_identity,
-                );
-                (prepared_image, saturating_nanoseconds(payload_image_build_started_at))
-            },
+        let (image_build_output, ()) = rayon::join(
+            || build_static_prepared_image_from_entry_batches(payload_source, &entry_import_batch_collection.batches, source_prepared_image_identity, true),
             || {
                 import_static_arm7tdmi_bulk_memory_plan_batch_slices_for_machines(
                     target_machines,
@@ -349,7 +324,21 @@ impl GbaLinkedSession {
                 );
             },
         );
-        stats.payload_image_build_elapsed_nanoseconds = payload_image_build_elapsed_nanoseconds;
+
+        stats.payload_build_elapsed_nanoseconds = image_build_output.payload_build_elapsed_nanoseconds;
+        stats.payload_image_build_elapsed_nanoseconds = image_build_output.payload_image_build_elapsed_nanoseconds;
+        stats.payload_build_shard_count = image_build_output.payload_build_shard_count;
+        let payload_import_summary = image_build_output.payload_import_summary;
+        stats.payload_import_batch_count = payload_import_summary.payload_import_batch_count();
+        stats.payload_import_arm_payload_count = payload_import_summary.arm_payload_count();
+        stats.payload_import_thumb_payload_count = payload_import_summary.thumb_payload_count();
+        stats.payload_import_first_instruction_address = payload_import_summary.first_instruction_address();
+        stats.payload_import_last_instruction_address = payload_import_summary.last_instruction_address();
+        stats.payload_import_first_page_index = payload_import_summary.first_page_index();
+        stats.payload_import_last_page_index = payload_import_summary.last_page_index();
+        let Some(prepared_image) = image_build_output.prepared_image else {
+            return Ok(stats);
+        };
 
         let payload_image_install_started_at = Instant::now();
         let source_image_installed = source_machine.install_static_arm7tdmi_imported_prepared_image(Arc::clone(&prepared_image));
@@ -446,6 +435,47 @@ impl GbaLinkedSession {
     }
 }
 
+fn build_static_prepared_image_from_entry_batches(
+    payload_source: GbaMachineArm7tdmiStaticPreparedPayloadSource<'_>,
+    entry_import_batches: &[GbaLinkedSessionStaticPreparedEntryImportBatch<'_>],
+    source_prepared_image_identity: Option<GbaMachineArm7tdmiStaticPreparedImageIdentity>,
+    allow_parallel_build: bool,
+) -> GbaLinkedSessionStaticPreparedImageBuildOutput {
+    let payload_build_started_at = Instant::now();
+    let payload_import_batch_groups =
+        static_prepared_payload_import_batch_groups_from_payload_source(payload_source, entry_import_batches, allow_parallel_build);
+    let payload_build_elapsed_nanoseconds = saturating_nanoseconds(payload_build_started_at);
+    let payload_build_shard_count = payload_import_batch_groups.payload_build_shard_count;
+    let payload_import_summary = payload_import_batch_groups.summary;
+    if payload_import_summary.payload_import_batch_count() == 0 {
+        return GbaLinkedSessionStaticPreparedImageBuildOutput {
+            payload_build_shard_count,
+            payload_import_summary,
+            payload_build_elapsed_nanoseconds,
+            ..GbaLinkedSessionStaticPreparedImageBuildOutput::default()
+        };
+    }
+
+    let GbaLinkedSessionStaticPreparedPayloadImportBatchGroups {
+        payload_import_batch_groups,
+        summary,
+        ..
+    } = payload_import_batch_groups;
+    let payload_image_build_started_at = Instant::now();
+    let prepared_image = GbaMachine::build_static_arm7tdmi_imported_prepared_image_from_payload_batch_groups_with_identity(
+        payload_import_batch_groups,
+        summary,
+        source_prepared_image_identity,
+    );
+    GbaLinkedSessionStaticPreparedImageBuildOutput {
+        prepared_image: Some(prepared_image),
+        payload_build_shard_count,
+        payload_import_summary,
+        payload_build_elapsed_nanoseconds,
+        payload_image_build_elapsed_nanoseconds: saturating_nanoseconds(payload_image_build_started_at),
+    }
+}
+
 fn import_static_arm7tdmi_bulk_memory_plan_batch_slices_for_machines(
     machines: &mut [GbaMachine],
     plan_import_batches: &[&[GbaMachineArm7tdmiBulkMemoryPlanImport]],
@@ -500,7 +530,18 @@ fn static_prepared_payload_import_batch_groups_from_entry_batches(
     entry_import_batches: &[GbaLinkedSessionStaticPreparedEntryImportBatch<'_>],
     allow_parallel_build: bool,
 ) -> GbaLinkedSessionStaticPreparedPayloadImportBatchGroups {
-    let payload_source = machine.static_arm7tdmi_prepared_payload_source();
+    static_prepared_payload_import_batch_groups_from_payload_source(
+        machine.static_arm7tdmi_prepared_payload_source(),
+        entry_import_batches,
+        allow_parallel_build,
+    )
+}
+
+fn static_prepared_payload_import_batch_groups_from_payload_source(
+    payload_source: GbaMachineArm7tdmiStaticPreparedPayloadSource<'_>,
+    entry_import_batches: &[GbaLinkedSessionStaticPreparedEntryImportBatch<'_>],
+    allow_parallel_build: bool,
+) -> GbaLinkedSessionStaticPreparedPayloadImportBatchGroups {
     if !allow_parallel_build {
         return static_prepared_payload_import_batch_groups_from_entry_batches_serial(payload_source, entry_import_batches);
     }

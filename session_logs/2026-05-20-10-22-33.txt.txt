@@ -1,0 +1,20 @@
+Session: overlap target bulk-plan import with source payload/image build
+
+Context:
+- Continued the boot parallelism pass after moving publication overlap onto Rayon.
+- The combined repeated-ROM startup publication still waited for source payload-build completion before starting target-machine bulk-memory plan imports.
+
+Changes:
+- Added a small source payload/image build output object for the combined static publication path.
+- Moved target-machine bulk-memory plan import into a Rayon sibling branch that starts while the source payload-build and shared-image branch runs.
+- Split payload-group construction behind a payload-source helper so the overlap branch captures immutable source data rather than a whole machine.
+- Updated the prepared-execution plan with the completed wider overlap window.
+
+Why:
+- The owner-observed boot profile shows serial/parallel/serial islands. This turns one of those handoff waits into a wider producer/consumer overlap: source payload and image construction can run while sibling machines prepare their bulk-memory plan tables for the eventual shared-image install.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-session-orchestrator static_prepared`
+- `cargo test --workspace`
+- `git diff --check`
