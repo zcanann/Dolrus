@@ -1,0 +1,21 @@
+Session: carry startup prepared-import raw-output counts
+
+Context:
+- Continued the prepared-execution startup CPU work after the last checkpoint removed linked-session publication recounting.
+- The startup prepared-entry merge still scanned raw worker outputs once to count register/block-memory imports for scratch capacity, then scanned again to append before filtering selected imports back into shard batches.
+
+Changes:
+- Added a raw prepared-import output handoff that carries the worker outputs plus accumulated register/block-memory import counts.
+- Updated ARM/Thumb report output combination and Thumb-special combination to accumulate those counts as outputs are combined.
+- Routed prepared-entry batch construction through the counted raw-output handoff so the merge boundary can reserve scratch capacity without a count-only scan.
+- Updated the prepared-execution plan with the completed coordinator-scan cleanup.
+
+Why:
+- This keeps local worker metadata attached to the data it describes and removes another serial coordinator pass between parallel prepared-import collection and the global merge/filter boundary.
+- It advances the boot/startup parallel data-shape work without needing another profile loop.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p runtime-gba-session prepared_entry_import_batches`
+- `cargo test -p runtime-gba-session startup`
+- `cargo test --workspace`
