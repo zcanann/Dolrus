@@ -149,6 +149,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Parallel startup instruction-fact merge now appends owned boxed worker slices into scratch storage directly instead of replaying each fact through per-item push loops.
 - Ordered page/mode static payload shards now derive compact summaries from their proven shard layout plus first/last entries, avoiding a full per-payload summary scan after payload construction.
 - Startup analysis now moves audit summaries out of completed flow-graph build reports instead of cloning them after the summary/import stages have consumed report references.
+- Serial Thumb-special prepared-import collection now preserves per-range/per-seed-chunk output shards instead of flattening the serial path into one global block-memory import batch.
 
 ## Hot-Path Rules
 

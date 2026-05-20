@@ -1,0 +1,20 @@
+Session: preserve serial Thumb-special import shards
+
+Context:
+- Continued reducing coordinator flattening after moving startup audit summaries.
+- Thumb-special prepared-import collection preserved range/chunk outputs on parallel paths, but serial paths flattened all produced block-memory imports into one output batch.
+
+Changes:
+- Updated linear Thumb-special serial collection to return one non-empty output per analysis range.
+- Updated seeded Thumb-special serial collection to return non-empty outputs per seed chunk using the same partition target as the parallel path.
+- Updated the prepared-execution plan with the completed serial shard-preservation cleanup.
+
+Why:
+- Serial fallback should keep the same data shape as parallel execution whenever possible.
+- This avoids a global serial drain at the Thumb-special import boundary and carries natural scheduling units forward.
+
+Verification:
+- `cargo test -p runtime-gba-session seeded_thumb_special_imports_group_parallel_seed_chunks`
+- `cargo test -p runtime-gba-session startup_analysis_imports_tail_thumb_pop_program_counter_block_memory_entries`
+- `cargo test -p runtime-gba-session startup_analysis_imports_long_thumb_single_register_block_copy_pairs`
+- `cargo test --workspace`

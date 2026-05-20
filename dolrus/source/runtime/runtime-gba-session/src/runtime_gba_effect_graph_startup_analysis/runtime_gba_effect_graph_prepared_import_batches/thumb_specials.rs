@@ -27,14 +27,14 @@ pub(super) fn collect_static_thumb_special_block_memory_entry_imports(
             .collect();
     }
 
-    RuntimeGbaEffectGraphPreparedImportOutput::from_block_memory_entry_imports_if_non_empty(
-        ranges
-            .iter()
-            .flat_map(|range| collect_static_thumb_special_block_memory_entry_imports_from_range(rom_region.base_address(), rom_bytes, *range))
-            .collect(),
-    )
-    .into_iter()
-    .collect()
+    ranges
+        .iter()
+        .filter_map(|range| {
+            RuntimeGbaEffectGraphPreparedImportOutput::from_block_memory_entry_imports_if_non_empty(
+                collect_static_thumb_special_block_memory_entry_imports_from_range(rom_region.base_address(), rom_bytes, *range),
+            )
+        })
+        .collect()
 }
 
 fn collect_static_thumb_special_block_memory_entry_imports_from_range(
@@ -83,11 +83,14 @@ pub(super) fn collect_static_thumb_seeded_special_block_memory_entry_imports(
             .collect();
     }
 
-    RuntimeGbaEffectGraphPreparedImportOutput::from_block_memory_entry_imports_if_non_empty(
-        collect_static_thumb_seeded_special_block_memory_entry_imports_from_seed_addresses(rom_region, rom_bytes, aligned_byte_count, seed_addresses),
-    )
-    .into_iter()
-    .collect()
+    seed_addresses
+        .chunks(partitioning.target_items_per_partition())
+        .filter_map(|seed_addresses| {
+            RuntimeGbaEffectGraphPreparedImportOutput::from_block_memory_entry_imports_if_non_empty(
+                collect_static_thumb_seeded_special_block_memory_entry_imports_from_seed_addresses(rom_region, rom_bytes, aligned_byte_count, seed_addresses),
+            )
+        })
+        .collect()
 }
 
 fn collect_static_thumb_seeded_special_block_memory_entry_imports_from_seed_addresses(
