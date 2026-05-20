@@ -5,6 +5,7 @@ mod register_imports;
 mod sorting;
 mod thumb_block_transfers;
 mod thumb_copy_pairs;
+mod thumb_specials;
 
 pub use batch_collection::{RuntimeGbaEffectGraphPreparedEntryImportBatch, RuntimeGbaEffectGraphPreparedEntryImportBatches};
 pub(in crate::runtime_gba_effect_graph_startup_analysis) use batch_collection::{

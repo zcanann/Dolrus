@@ -1,67 +1,26 @@
+#[cfg(test)]
 use super::batch_collection::RuntimeGbaEffectGraphPreparedImportOutput;
 use super::exit_contracts::static_prepared_entry_fallthrough_program_counter;
+#[cfg(test)]
+use crate::runtime_gba_effect_graph_startup_analysis::gba_effect_graph_seed_import_partitioning;
 use crate::runtime_gba_effect_graph_startup_analysis::runtime_gba_arm7tdmi_instruction_classification::classify_thumb_instruction;
-use crate::runtime_gba_effect_graph_startup_analysis::runtime_gba_effect_graph_startup_instruction_facts::{
-    RuntimeGbaEffectGraphAnalysisRange, local_offset_for_seed,
-};
+#[cfg(test)]
+use crate::runtime_gba_effect_graph_startup_analysis::runtime_gba_effect_graph_startup_instruction_facts::local_offset_for_seed;
 use crate::runtime_gba_effect_graph_startup_analysis::{
     THUMB_HIGH_REGISTER_BRANCH_EXCHANGE_BITS, THUMB_HIGH_REGISTER_CLASS_BITS, THUMB_HIGH_REGISTER_CLASS_MASK, THUMB_HIGH_REGISTER_DESTINATION_HIGH_BIT,
-    THUMB_HIGH_REGISTER_OPERATION_MASK, gba_effect_graph_independent_range_partitioning, gba_effect_graph_seed_import_partitioning,
+    THUMB_HIGH_REGISTER_OPERATION_MASK,
 };
 use emulation_arm_core::ArmExecutionMode;
+#[cfg(test)]
+use emulation_common_effect_graph_representations::EffectGraphExecutableRegion;
 use emulation_common_effect_graph_representations::{
-    EffectGraphExecutableRegion, EffectGraphMemoryEffectKind, EffectGraphMemoryEffectLayout, EffectGraphPreparedExitContract,
-    EffectGraphPreparedMemoryEntryKind,
+    EffectGraphMemoryEffectKind, EffectGraphMemoryEffectLayout, EffectGraphPreparedExitContract, EffectGraphPreparedMemoryEntryKind,
 };
 use emulation_gba_machine::GbaMachineArm7tdmiPreparedBlockMemoryEntryImport;
+#[cfg(test)]
 use rayon::prelude::*;
 
-pub(super) fn collect_static_thumb_block_transfer_entry_imports(
-    rom_region: EffectGraphExecutableRegion<'_>,
-    ranges: &[RuntimeGbaEffectGraphAnalysisRange],
-) -> Vec<RuntimeGbaEffectGraphPreparedImportOutput> {
-    let rom_bytes = rom_region.current_values();
-    if gba_effect_graph_independent_range_partitioning().should_run_parallel(ranges.len()) {
-        return ranges
-            .par_iter()
-            .map(|range| {
-                RuntimeGbaEffectGraphPreparedImportOutput::from_block_memory_entry_imports(collect_static_thumb_block_transfer_entry_imports_from_range(
-                    rom_region.base_address(),
-                    rom_bytes,
-                    *range,
-                ))
-            })
-            .collect();
-    }
-
-    vec![
-        RuntimeGbaEffectGraphPreparedImportOutput::from_block_memory_entry_imports(
-            ranges
-                .iter()
-                .flat_map(|range| collect_static_thumb_block_transfer_entry_imports_from_range(rom_region.base_address(), rom_bytes, *range))
-                .collect(),
-        ),
-    ]
-}
-
-fn collect_static_thumb_block_transfer_entry_imports_from_range(
-    base_address: u64,
-    rom_bytes: &[u8],
-    range: RuntimeGbaEffectGraphAnalysisRange,
-) -> Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport> {
-    let mut imports = Vec::new();
-    let mut byte_offset = range.start_byte_offset();
-    while byte_offset.saturating_add(2) <= range.end_byte_offset() {
-        let opcode = u16::from_le_bytes([rom_bytes[byte_offset], rom_bytes[byte_offset + 1]]);
-        let terminal_opcode = thumb_opcode_bits_at_local_offset(rom_bytes, byte_offset.saturating_add(2), range.end_byte_offset());
-        if let Some(entry_import) = static_thumb_block_transfer_entry_import(base_address + byte_offset as u64, opcode, terminal_opcode) {
-            imports.push(entry_import);
-        }
-        byte_offset += 2;
-    }
-    imports
-}
-
+#[cfg(test)]
 pub(super) fn collect_static_thumb_seeded_block_transfer_entry_imports(
     rom_region: EffectGraphExecutableRegion<'_>,
     seed_addresses: &[u64],
@@ -86,6 +45,7 @@ pub(super) fn collect_static_thumb_seeded_block_transfer_entry_imports(
     vec![RuntimeGbaEffectGraphPreparedImportOutput::from_block_memory_entry_imports(static_prepared_block_memory_entry_imports)]
 }
 
+#[cfg(test)]
 fn collect_static_thumb_seeded_block_transfer_entry_imports_from_seed_addresses(
     rom_region: EffectGraphExecutableRegion<'_>,
     rom_bytes: &[u8],
@@ -103,7 +63,7 @@ fn collect_static_thumb_seeded_block_transfer_entry_imports_from_seed_addresses(
         .collect()
 }
 
-fn static_thumb_block_transfer_entry_import(
+pub(super) fn static_thumb_block_transfer_entry_import(
     address: u64,
     opcode: u16,
     terminal_opcode: Option<u16>,
@@ -161,7 +121,7 @@ fn static_thumb_block_transfer_entry_import(
     ))
 }
 
-fn thumb_opcode_bits_at_local_offset(
+pub(super) fn thumb_opcode_bits_at_local_offset(
     rom_bytes: &[u8],
     byte_offset: usize,
     end_byte_offset: usize,

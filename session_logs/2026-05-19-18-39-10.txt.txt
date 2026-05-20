@@ -1,0 +1,21 @@
+Continued prepared-startup parallel data-shape cleanup by combining Thumb-special import scans.
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-19-18-30-15.txt.txt
+- session_logs/2026-05-19-18-26-26.txt.txt
+
+Changes:
+- Added a dedicated Thumb-special prepared-import collector that emits copy-pair and block-transfer block-memory candidates from the same Thumb range pass.
+- Changed seeded Thumb-special import collection to evaluate copy-pair and block-transfer candidates from each seed chunk in one pass.
+- Removed the old non-seeded separate copy-pair and block-transfer collector wrappers from the startup path.
+- Kept the individual seeded copy-pair and block-transfer tests while adding combined Thumb-special coverage for parallel seed chunk grouping.
+- Updated docs/architecture/plans/prepared-execution.md with the completed duplicate Thumb range-walk removal.
+
+Capability advanced:
+- GBA startup prepared-analysis performance and parallel data shape: Thumb-special recognition now keeps one shard walk per range/seed chunk before global merge/dedup instead of running two independent walks over the same Thumb instruction stream.
+
+Verification:
+- cargo test -p runtime-gba-session runtime_gba_effect_graph_prepared_import_batches
+- cargo test --workspace

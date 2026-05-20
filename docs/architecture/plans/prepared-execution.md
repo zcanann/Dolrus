@@ -100,6 +100,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Startup prepared-entry import merge now moves the deduped scratch storage directly into boxed flat import slices, avoiding a duplicate post-merge vector copy/drop boundary before publication filtering.
 - Prepared span-member field accessors now borrow the widened member, keeping repeated dispatch reads from copying the rich per-member payload descriptor.
 - Startup prepared-entry and bulk-memory import shard lists now combine with pre-sized outer vectors, and bulk-memory plan batches avoid an extra outer boxed-slice handoff before final shared publication storage.
+- Thumb-special prepared block-memory imports now collect copy-pair and block-transfer candidates in one shared range/seed pass, removing the duplicated Thumb range walk before global prepared-import merge/dedup.
 
 ## Hot-Path Rules
 

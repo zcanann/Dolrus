@@ -6,13 +6,7 @@ use super::register_imports::{
 };
 use super::sorting::{execution_mode_rank, prepared_memory_entry_kind_rank};
 use super::sorting::{merge_static_prepared_block_memory_entry_imports_in_scratch, merge_static_prepared_register_entry_imports_in_scratch};
-use super::thumb_block_transfers::{collect_static_thumb_block_transfer_entry_imports, collect_static_thumb_seeded_block_transfer_entry_imports};
-use super::thumb_copy_pairs::{
-    collect_static_thumb_seeded_single_register_block_copy_entry_imports, collect_static_thumb_single_register_block_copy_entry_imports,
-};
-use crate::runtime_gba_effect_graph_startup_analysis::runtime_gba_effect_graph_startup_instruction_facts::{
-    RuntimeGbaEffectGraphAnalysisRangeScratch, collect_linear_instruction_ranges_into_scratch,
-};
+use super::thumb_specials::{collect_static_thumb_seeded_special_block_memory_entry_imports, collect_static_thumb_special_block_memory_entry_imports};
 use crate::runtime_gba_effect_graph_startup_analysis::{RuntimeGbaEffectGraphStartupBuildScratch, gba_effect_graph_import_partitioning};
 use common_types::ScratchVec;
 use emulation_common_effect_graph_representations::{EffectGraphBlock, EffectGraphBuildReport, EffectGraphExecutableRegion};
@@ -487,27 +481,6 @@ fn collect_static_prepared_entry_imports_from_blocks(
         }
     }
     imports.finish()
-}
-
-fn collect_static_thumb_special_block_memory_entry_imports(
-    rom_region: EffectGraphExecutableRegion<'_>,
-    range_scratch: &mut RuntimeGbaEffectGraphAnalysisRangeScratch,
-) -> Vec<RuntimeGbaEffectGraphPreparedImportOutput> {
-    collect_linear_instruction_ranges_into_scratch(rom_region, 2, &mut range_scratch.thumb_ranges);
-    combine_prepared_import_outputs(
-        collect_static_thumb_single_register_block_copy_entry_imports(rom_region, range_scratch.thumb_ranges.as_slice()),
-        collect_static_thumb_block_transfer_entry_imports(rom_region, range_scratch.thumb_ranges.as_slice()),
-    )
-}
-
-fn collect_static_thumb_seeded_special_block_memory_entry_imports(
-    rom_region: EffectGraphExecutableRegion<'_>,
-    seed_addresses: &[u64],
-) -> Vec<RuntimeGbaEffectGraphPreparedImportOutput> {
-    combine_prepared_import_outputs(
-        collect_static_thumb_seeded_single_register_block_copy_entry_imports(rom_region, seed_addresses),
-        collect_static_thumb_seeded_block_transfer_entry_imports(rom_region, seed_addresses),
-    )
 }
 
 #[cfg(test)]

@@ -1,63 +1,24 @@
+#[cfg(test)]
 use super::batch_collection::RuntimeGbaEffectGraphPreparedImportOutput;
 use super::exit_contracts::static_prepared_entry_fallthrough_program_counter;
+#[cfg(test)]
+use crate::runtime_gba_effect_graph_startup_analysis::gba_effect_graph_seed_import_partitioning;
 use crate::runtime_gba_effect_graph_startup_analysis::runtime_gba_arm7tdmi_instruction_classification::thumb_conditional_branch_target;
-use crate::runtime_gba_effect_graph_startup_analysis::runtime_gba_effect_graph_startup_instruction_facts::{
-    RuntimeGbaEffectGraphAnalysisRange, local_offset_for_seed,
-};
+#[cfg(test)]
+use crate::runtime_gba_effect_graph_startup_analysis::runtime_gba_effect_graph_startup_instruction_facts::local_offset_for_seed;
 use crate::runtime_gba_effect_graph_startup_analysis::{
     GBA_EFFECT_GRAPH_THUMB_COPY_PAIR_MAX_PAIR_COUNT, GBA_EFFECT_GRAPH_THUMB_COPY_PAIR_MIN_PAIR_COUNT, THUMB_BLOCK_TRANSFER_OPCODE_MASK,
-    THUMB_LOAD_MULTIPLE_OPCODE_BITS, THUMB_STORE_MULTIPLE_OPCODE_BITS, gba_effect_graph_independent_range_partitioning,
-    gba_effect_graph_seed_import_partitioning,
+    THUMB_LOAD_MULTIPLE_OPCODE_BITS, THUMB_STORE_MULTIPLE_OPCODE_BITS,
 };
 use emulation_arm_core::ArmExecutionMode;
-use emulation_common_effect_graph_representations::{
-    EffectGraphExecutableRegion, EffectGraphMemoryEffectLayout, EffectGraphPreparedExitContract, EffectGraphPreparedMemoryEntryKind,
-};
+#[cfg(test)]
+use emulation_common_effect_graph_representations::EffectGraphExecutableRegion;
+use emulation_common_effect_graph_representations::{EffectGraphMemoryEffectLayout, EffectGraphPreparedExitContract, EffectGraphPreparedMemoryEntryKind};
 use emulation_gba_machine::GbaMachineArm7tdmiPreparedBlockMemoryEntryImport;
+#[cfg(test)]
 use rayon::prelude::*;
 
-pub(super) fn collect_static_thumb_single_register_block_copy_entry_imports(
-    rom_region: EffectGraphExecutableRegion<'_>,
-    ranges: &[RuntimeGbaEffectGraphAnalysisRange],
-) -> Vec<RuntimeGbaEffectGraphPreparedImportOutput> {
-    let rom_bytes = rom_region.current_values();
-    if gba_effect_graph_independent_range_partitioning().should_run_parallel(ranges.len()) {
-        return ranges
-            .par_iter()
-            .map(|range| {
-                RuntimeGbaEffectGraphPreparedImportOutput::from_block_memory_entry_imports(
-                    collect_static_thumb_single_register_block_copy_entry_imports_from_range(rom_region.base_address(), rom_bytes, *range),
-                )
-            })
-            .collect();
-    }
-
-    vec![
-        RuntimeGbaEffectGraphPreparedImportOutput::from_block_memory_entry_imports(
-            ranges
-                .iter()
-                .flat_map(|range| collect_static_thumb_single_register_block_copy_entry_imports_from_range(rom_region.base_address(), rom_bytes, *range))
-                .collect(),
-        ),
-    ]
-}
-
-fn collect_static_thumb_single_register_block_copy_entry_imports_from_range(
-    base_address: u64,
-    rom_bytes: &[u8],
-    range: RuntimeGbaEffectGraphAnalysisRange,
-) -> Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport> {
-    let mut imports = Vec::new();
-    let mut byte_offset = range.start_byte_offset();
-    while byte_offset.saturating_add(4) <= range.end_byte_offset() {
-        if let Some(entry_import) = static_thumb_single_register_block_copy_entry_import(base_address, rom_bytes, byte_offset, range.end_byte_offset()) {
-            imports.push(entry_import);
-        }
-        byte_offset += 2;
-    }
-    imports
-}
-
+#[cfg(test)]
 pub(super) fn collect_static_thumb_seeded_single_register_block_copy_entry_imports(
     rom_region: EffectGraphExecutableRegion<'_>,
     seed_addresses: &[u64],
@@ -87,6 +48,7 @@ pub(super) fn collect_static_thumb_seeded_single_register_block_copy_entry_impor
     vec![RuntimeGbaEffectGraphPreparedImportOutput::from_block_memory_entry_imports(static_prepared_block_memory_entry_imports)]
 }
 
+#[cfg(test)]
 fn collect_static_thumb_seeded_single_register_block_copy_entry_imports_from_seed_addresses(
     rom_region: EffectGraphExecutableRegion<'_>,
     rom_bytes: &[u8],
@@ -108,7 +70,7 @@ struct ThumbSingleRegisterBlockTransferShape {
     data_register_index: u8,
 }
 
-fn static_thumb_single_register_block_copy_entry_import(
+pub(super) fn static_thumb_single_register_block_copy_entry_import(
     base_address: u64,
     rom_bytes: &[u8],
     byte_offset: usize,
