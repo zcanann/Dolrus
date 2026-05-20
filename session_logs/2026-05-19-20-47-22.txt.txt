@@ -1,0 +1,18 @@
+Focus:
+- Drop empty Thumb-special parallel range outputs before merge/filter.
+
+Context:
+- Seeded Thumb-special collectors already filter empty worker outputs.
+- The linear parallel Thumb-special collector still passed empty range outputs into the raw prepared-import merge/filter boundary.
+
+Changes:
+- Added an empty-output filter to the parallel `collect_static_thumb_special_block_memory_entry_imports` path.
+- Updated the prepared-execution plan completed-work list.
+
+Validation:
+- cargo test -p runtime-gba-session runtime_gba_effect_graph_startup_analysis::tests::startup_analysis_imports_thumb_single_register_block_copy_pairs
+- cargo test -p runtime-gba-session runtime_gba_effect_graph_startup_analysis::runtime_gba_effect_graph_prepared_import_batches::thumb_specials
+- cargo test --workspace
+
+Result:
+- Empty parallel Thumb-special range outputs no longer travel into the global prepared-import merge/filter boundary.

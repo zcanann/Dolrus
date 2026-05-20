@@ -26,6 +26,7 @@ pub(super) fn collect_static_thumb_special_block_memory_entry_imports(
                     *range,
                 ))
             })
+            .filter(RuntimeGbaEffectGraphPreparedImportOutput::has_block_memory_entry_imports)
             .collect();
     }
 
