@@ -1,0 +1,21 @@
+Session: fuse linked runtime configuration
+
+Context:
+- Continued boot-shape work after overlapping startup bundle stats with import prep.
+- Repeated-ROM linked startup still configured shared ROM decode cache, shared ROM block cache, diagnostics, and performance counters through four all-machine sweeps.
+
+Changes:
+- Added a combined linked-session ARM7TDMI runtime configuration pass.
+- The combined pass uses the existing linked-session parallel threshold for multi-machine startup.
+- Runtime GBA linked-session load now installs shared caches and execution flags through that one pass.
+- Updated the prepared execution plan with the completed boot configuration sweep reduction.
+
+Why:
+- Removes repeated all-machine startup setup passes and keeps linked-session boot closer to one handoff per stage.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-session-orchestrator execution_diagnostic_configuration`
+- `cargo test -p runtime-gba-session runtime_gba_linked_session`
+- `cargo test --workspace`
+- `git diff --check`

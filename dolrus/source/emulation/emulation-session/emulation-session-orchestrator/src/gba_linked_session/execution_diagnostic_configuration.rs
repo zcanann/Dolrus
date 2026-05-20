@@ -177,6 +177,38 @@ impl GbaLinkedSessionStaticPreparedPayloadPublicationStats {
 }
 
 impl GbaLinkedSession {
+    pub fn configure_arm7tdmi_runtime_for_all_machines(
+        &mut self,
+        shared_rom_decode_cache: Arc<GbaMachineArm7tdmiSharedRomDecodeCache>,
+        shared_rom_block_cache: Arc<GbaMachineArm7tdmiSharedRomBlockCache>,
+        execution_diagnostics_enabled: bool,
+        arm7tdmi_performance_counters_enabled: bool,
+    ) -> Result<(), DolrusError> {
+        if self.machines.len() >= PARALLEL_STATIC_IMPORT_MIN_MACHINE_COUNT {
+            self.machines.par_iter_mut().for_each(|machine| {
+                configure_arm7tdmi_runtime_for_machine(
+                    machine,
+                    &shared_rom_decode_cache,
+                    &shared_rom_block_cache,
+                    execution_diagnostics_enabled,
+                    arm7tdmi_performance_counters_enabled,
+                );
+            });
+        } else {
+            for machine in &mut self.machines {
+                configure_arm7tdmi_runtime_for_machine(
+                    machine,
+                    &shared_rom_decode_cache,
+                    &shared_rom_block_cache,
+                    execution_diagnostics_enabled,
+                    arm7tdmi_performance_counters_enabled,
+                );
+            }
+        }
+
+        Ok(())
+    }
+
     pub fn set_execution_diagnostics_enabled_for_all_machines(
         &mut self,
         enabled: bool,
@@ -437,6 +469,19 @@ impl GbaLinkedSession {
 
         Ok(stats)
     }
+}
+
+fn configure_arm7tdmi_runtime_for_machine(
+    machine: &mut GbaMachine,
+    shared_rom_decode_cache: &Arc<GbaMachineArm7tdmiSharedRomDecodeCache>,
+    shared_rom_block_cache: &Arc<GbaMachineArm7tdmiSharedRomBlockCache>,
+    execution_diagnostics_enabled: bool,
+    arm7tdmi_performance_counters_enabled: bool,
+) {
+    machine.set_shared_arm7tdmi_rom_decode_cache(Arc::clone(shared_rom_decode_cache));
+    machine.set_shared_arm7tdmi_rom_block_cache(Arc::clone(shared_rom_block_cache));
+    machine.set_execution_diagnostics_enabled(execution_diagnostics_enabled);
+    machine.set_arm7tdmi_performance_counters_enabled(arm7tdmi_performance_counters_enabled);
 }
 
 fn build_static_prepared_image_from_entry_batches(

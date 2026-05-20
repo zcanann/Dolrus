@@ -180,6 +180,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Startup prepared-entry filtering now drops raw worker selections that contain no globally selected imports before the serial first-emission pass.
 - Startup instruction-fact collection now appends ARM and Thumb worker output batches into scratch in parallel, reducing the serial copy boundary before audit graph construction.
 - Startup analysis now overlaps ARM/Thumb bundle-stat collection with prepared-entry and bulk-plan import generation, removing a serial stats spacer after summary-bundle construction.
+- Linked-session boot runtime configuration now installs shared ROM caches and execution flags in one all-machine pass instead of four separate startup sweeps.
 
 ## Hot-Path Rules
 

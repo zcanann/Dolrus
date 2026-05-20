@@ -150,10 +150,12 @@ impl RuntimeGbaLinkedSession {
         let mut linked_session = linked_session_result?;
         let startup_effect_graph_analysis = startup_effect_graph_analysis_result?;
         let startup_effect_graph_publication = RuntimeGbaEffectGraphStartupSummaryPublication::new(startup_effect_graph_analysis);
-        linked_session.set_shared_arm7tdmi_rom_decode_cache_for_all_machines(Arc::new(GbaMachineArm7tdmiSharedRomDecodeCache::new()))?;
-        linked_session.set_shared_arm7tdmi_rom_block_cache_for_all_machines(Arc::new(GbaMachineArm7tdmiSharedRomBlockCache::new()))?;
-        linked_session.set_execution_diagnostics_enabled_for_all_machines(execution_diagnostics_requested())?;
-        linked_session.set_arm7tdmi_performance_counters_enabled_for_all_machines(step_collection.collect_arm7tdmi_performance_counters())?;
+        linked_session.configure_arm7tdmi_runtime_for_all_machines(
+            Arc::new(GbaMachineArm7tdmiSharedRomDecodeCache::new()),
+            Arc::new(GbaMachineArm7tdmiSharedRomBlockCache::new()),
+            execution_diagnostics_requested(),
+            step_collection.collect_arm7tdmi_performance_counters(),
+        )?;
 
         let console_count = linked_session.topology_summary().console_handles().len();
         let mut console_frame_slots = Vec::with_capacity(console_count);
