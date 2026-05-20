@@ -1,3 +1,4 @@
+#[cfg(test)]
 use super::RuntimeGbaEffectGraphStartupAnalysis;
 use emulation_arm_core::ArmExecutionMode;
 use emulation_common_effect_graph_representations::{
@@ -32,10 +33,18 @@ impl RuntimeGbaEffectGraphBulkMemoryPlanImportBatches {
     }
 }
 
+#[cfg(test)]
 pub(crate) fn effect_graph_bulk_memory_plan_imports(analysis: &RuntimeGbaEffectGraphStartupAnalysis) -> RuntimeGbaEffectGraphBulkMemoryPlanImportBatches {
+    effect_graph_bulk_memory_plan_imports_from_prepared_bundles(analysis.arm_linear_prepared_bundle(), analysis.thumb_linear_prepared_bundle())
+}
+
+pub(super) fn effect_graph_bulk_memory_plan_imports_from_prepared_bundles(
+    arm_linear_prepared_bundle: &EffectGraphPreparedSummaryBundle,
+    thumb_linear_prepared_bundle: &EffectGraphPreparedSummaryBundle,
+) -> RuntimeGbaEffectGraphBulkMemoryPlanImportBatches {
     let (arm_batches, thumb_batches) = rayon::join(
-        || collect_effect_graph_bulk_memory_plan_import_batches(analysis.arm_linear_prepared_bundle()),
-        || collect_effect_graph_bulk_memory_plan_import_batches(analysis.thumb_linear_prepared_bundle()),
+        || collect_effect_graph_bulk_memory_plan_import_batches(arm_linear_prepared_bundle),
+        || collect_effect_graph_bulk_memory_plan_import_batches(thumb_linear_prepared_bundle),
     );
     RuntimeGbaEffectGraphBulkMemoryPlanImportBatches::from_batches(combine_bulk_memory_plan_import_batches(arm_batches, thumb_batches))
 }

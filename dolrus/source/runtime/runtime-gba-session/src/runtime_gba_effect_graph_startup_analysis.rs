@@ -24,6 +24,9 @@ pub use runtime_gba_effect_graph_analysis_stats::{
     RuntimeGbaEffectGraphBuildPhaseStats, RuntimeGbaEffectGraphBuildRangeStats, RuntimeGbaEffectGraphBundleStats,
 };
 use runtime_gba_effect_graph_analysis_stats::{bundle_stats, linear_build_range_stats, saturating_nanoseconds, seeded_build_range_stats};
+use runtime_gba_effect_graph_bulk_memory_plan_import_batches::{
+    RuntimeGbaEffectGraphBulkMemoryPlanImportBatches, effect_graph_bulk_memory_plan_imports_from_prepared_bundles,
+};
 use runtime_gba_effect_graph_flow_reports::{build_linear_audit_reports, build_seeded_audit_reports};
 pub use runtime_gba_effect_graph_prepared_import_batches::{RuntimeGbaEffectGraphPreparedEntryImportBatch, RuntimeGbaEffectGraphPreparedEntryImportBatches};
 use runtime_gba_effect_graph_prepared_import_batches::{static_prepared_entry_imports_from_reports, static_seeded_prepared_entry_imports_from_reports};
@@ -120,6 +123,7 @@ pub struct RuntimeGbaEffectGraphStartupAnalysis {
     thumb_linear_summary: EffectGraphAuditSummary,
     thumb_linear_prepared_bundle: EffectGraphPreparedSummaryBundle,
     thumb_linear_bundle_stats: RuntimeGbaEffectGraphBundleStats,
+    bulk_memory_plan_imports: RuntimeGbaEffectGraphBulkMemoryPlanImportBatches,
     static_prepared_entry_imports: RuntimeGbaEffectGraphPreparedEntryImportBatches,
 }
 
@@ -166,6 +170,10 @@ impl RuntimeGbaEffectGraphStartupAnalysis {
 
     pub const fn thumb_linear_bundle_stats(&self) -> RuntimeGbaEffectGraphBundleStats {
         self.thumb_linear_bundle_stats
+    }
+
+    pub(crate) const fn bulk_memory_plan_imports(&self) -> &RuntimeGbaEffectGraphBulkMemoryPlanImportBatches {
+        &self.bulk_memory_plan_imports
     }
 
     pub fn static_prepared_register_entry_imports(&self) -> &[GbaMachineArm7tdmiPreparedRegisterEntryImport] {
@@ -305,7 +313,10 @@ pub fn build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses(
     let arm_bundle_stats = bundle_stats(&arm_linear_prepared_bundle, &execution_snapshot);
     let thumb_bundle_stats = bundle_stats(&thumb_linear_prepared_bundle, &execution_snapshot);
     let import_started_at = Instant::now();
-    let prepared_imports = static_prepared_entry_imports_from_reports(rom_region, &arm_report, &thumb_report, &mut build_scratch);
+    let (prepared_imports, bulk_memory_plan_imports) = rayon::join(
+        || static_prepared_entry_imports_from_reports(rom_region, &arm_report, &thumb_report, &mut build_scratch),
+        || effect_graph_bulk_memory_plan_imports_from_prepared_bundles(&arm_linear_prepared_bundle, &thumb_linear_prepared_bundle),
+    );
     let import_elapsed_nanoseconds = saturating_nanoseconds(import_started_at.elapsed());
     let build_phase_stats = RuntimeGbaEffectGraphBuildPhaseStats::new(
         saturating_nanoseconds(build_started_at.elapsed()),
@@ -324,6 +335,7 @@ pub fn build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses(
         thumb_linear_summary: thumb_report.summary().clone(),
         thumb_linear_prepared_bundle,
         thumb_linear_bundle_stats: thumb_bundle_stats,
+        bulk_memory_plan_imports,
         static_prepared_entry_imports: prepared_imports,
     }
 }
@@ -361,8 +373,10 @@ pub(crate) fn build_runtime_gba_effect_graph_seeded_startup_analysis_from_seed_a
     let arm_bundle_stats = bundle_stats(&arm_linear_prepared_bundle, &execution_snapshot);
     let thumb_bundle_stats = bundle_stats(&thumb_linear_prepared_bundle, &execution_snapshot);
     let import_started_at = Instant::now();
-    let prepared_imports =
-        static_seeded_prepared_entry_imports_from_reports(rom_region, &arm_report, &thumb_report, thumb_seed_block_start_addresses, &mut build_scratch);
+    let (prepared_imports, bulk_memory_plan_imports) = rayon::join(
+        || static_seeded_prepared_entry_imports_from_reports(rom_region, &arm_report, &thumb_report, thumb_seed_block_start_addresses, &mut build_scratch),
+        || effect_graph_bulk_memory_plan_imports_from_prepared_bundles(&arm_linear_prepared_bundle, &thumb_linear_prepared_bundle),
+    );
     let import_elapsed_nanoseconds = saturating_nanoseconds(import_started_at.elapsed());
     let build_phase_stats = RuntimeGbaEffectGraphBuildPhaseStats::new(
         saturating_nanoseconds(build_started_at.elapsed()),
@@ -381,6 +395,7 @@ pub(crate) fn build_runtime_gba_effect_graph_seeded_startup_analysis_from_seed_a
         thumb_linear_summary: thumb_report.summary().clone(),
         thumb_linear_prepared_bundle,
         thumb_linear_bundle_stats: thumb_bundle_stats,
+        bulk_memory_plan_imports,
         static_prepared_entry_imports: prepared_imports,
     }
 }
@@ -407,6 +422,7 @@ fn empty_runtime_gba_effect_graph_startup_analysis(audited_byte_count: usize) ->
         thumb_linear_summary: EffectGraphAuditSummary::default(),
         thumb_linear_bundle_stats: RuntimeGbaEffectGraphBundleStats::default(),
         thumb_linear_prepared_bundle,
+        bulk_memory_plan_imports: RuntimeGbaEffectGraphBulkMemoryPlanImportBatches::default(),
         static_prepared_entry_imports: RuntimeGbaEffectGraphPreparedEntryImportBatches::default(),
     }
 }

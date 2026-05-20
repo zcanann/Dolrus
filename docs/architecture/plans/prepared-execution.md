@@ -134,6 +134,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Installed shared static prepared images no longer have a clone-on-write materialization path; accidental mutable access is now a debug assertion and normal mutation must use a fresh local table.
 - Final static prepared image import now skips page-only payload batches during the unpaged-tail pass, keeping page/mode shard finalization from paying an empty second import step.
 - Static payload-build worker groups now target four shard windows instead of eight, exposing parallel payload construction earlier for medium-sized startup batches.
+- Startup analysis now carries bulk-memory plan publication batches next to prepared-entry import batches, and builds both publication inputs together during the import phase instead of recomputing bulk-plan imports during worker startup publication.
 
 ## Hot-Path Rules
 

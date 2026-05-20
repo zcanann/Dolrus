@@ -1,0 +1,21 @@
+Focus:
+- Cache bulk-memory plan publication batches inside startup analysis.
+
+Context:
+- Live linked-session startup publication still rebuilt bulk-memory plan import batches from the already-cached startup analysis just before static prepared payload publication.
+- That work can be part of the cached/overlapped analysis product alongside prepared-entry import batches.
+
+Changes:
+- Startup analysis now stores bulk-memory plan import batches.
+- Linear and seeded startup analysis build prepared-entry imports and bulk-plan imports together during the import phase.
+- Publication handoff now clones the shared bulk-plan batch storage from analysis instead of recomputing it.
+- Updated the prepared-execution plan completed-work list.
+
+Validation:
+- cargo fmt --all
+- cargo test -p runtime-gba-session bulk_memory_plan_imports
+- cargo test -p runtime-gba-session prepared_publication_imports
+- cargo test --workspace
+
+Result:
+- Worker startup publication consumes cached bulk-plan publication batches instead of doing another analysis-to-import pass.

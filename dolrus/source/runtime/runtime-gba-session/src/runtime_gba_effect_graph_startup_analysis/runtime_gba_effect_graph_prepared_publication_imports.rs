@@ -1,7 +1,5 @@
 use super::RuntimeGbaEffectGraphStartupAnalysis;
-use super::runtime_gba_effect_graph_bulk_memory_plan_import_batches::{
-    RuntimeGbaEffectGraphBulkMemoryPlanImportBatches, effect_graph_bulk_memory_plan_imports,
-};
+use super::runtime_gba_effect_graph_bulk_memory_plan_import_batches::RuntimeGbaEffectGraphBulkMemoryPlanImportBatches;
 use super::runtime_gba_effect_graph_prepared_import_batches::{RuntimeGbaEffectGraphPreparedEntryImportBatch, RuntimeGbaEffectGraphPreparedEntryImportBatches};
 use emulation_gba_machine::{
     GbaMachineArm7tdmiBulkMemoryPlanImport, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedRegisterEntryImport,
@@ -34,7 +32,7 @@ pub(crate) struct RuntimeGbaEffectGraphPreparedPublicationImportView<'a> {
 impl RuntimeGbaEffectGraphPreparedPublicationImports {
     pub(crate) fn from_startup_analysis(analysis: &RuntimeGbaEffectGraphStartupAnalysis) -> Self {
         Self {
-            bulk_memory_plan_imports: effect_graph_bulk_memory_plan_imports(analysis),
+            bulk_memory_plan_imports: analysis.bulk_memory_plan_imports().clone(),
             prepared_entry_imports: RuntimeGbaEffectGraphPreparedPublicationEntryImportBatches::from_prepared_entry_imports(
                 analysis.static_prepared_entry_imports(),
             ),
@@ -49,7 +47,7 @@ impl RuntimeGbaEffectGraphPreparedPublicationImports {
 impl<'a> RuntimeGbaEffectGraphStartupPreparedPublicationImports<'a> {
     pub(crate) fn from_startup_analysis(analysis: &'a RuntimeGbaEffectGraphStartupAnalysis) -> Self {
         Self {
-            bulk_memory_plan_imports: effect_graph_bulk_memory_plan_imports(analysis),
+            bulk_memory_plan_imports: analysis.bulk_memory_plan_imports().clone(),
             prepared_entry_imports: analysis.static_prepared_entry_imports(),
         }
     }
