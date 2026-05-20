@@ -602,6 +602,8 @@ struct RuntimeGbaEffectGraphPreparedImportOutputBuilder {
     block_memory_entry_import_capacity_hint: usize,
 }
 
+const PREPARED_IMPORT_INITIAL_CAPACITY_LIMIT: usize = 16;
+
 impl RuntimeGbaEffectGraphPreparedImportOutputBuilder {
     fn with_capacity(
         register_entry_import_capacity: usize,
@@ -620,7 +622,7 @@ impl RuntimeGbaEffectGraphPreparedImportOutputBuilder {
         entry_import: GbaMachineArm7tdmiPreparedRegisterEntryImport,
     ) {
         self.static_prepared_register_entry_imports
-            .get_or_insert_with(|| Vec::with_capacity(self.register_entry_import_capacity_hint))
+            .get_or_insert_with(|| Vec::with_capacity(initial_prepared_import_capacity(self.register_entry_import_capacity_hint)))
             .push(entry_import);
     }
 
@@ -629,7 +631,7 @@ impl RuntimeGbaEffectGraphPreparedImportOutputBuilder {
         entry_import: GbaMachineArm7tdmiPreparedBlockMemoryEntryImport,
     ) {
         self.static_prepared_block_memory_entry_imports
-            .get_or_insert_with(|| Vec::with_capacity(self.block_memory_entry_import_capacity_hint))
+            .get_or_insert_with(|| Vec::with_capacity(initial_prepared_import_capacity(self.block_memory_entry_import_capacity_hint)))
             .push(entry_import);
     }
 
@@ -646,6 +648,14 @@ impl RuntimeGbaEffectGraphPreparedImportOutputBuilder {
             static_prepared_register_entry_imports,
             static_prepared_block_memory_entry_imports,
         ))
+    }
+}
+
+const fn initial_prepared_import_capacity(capacity_hint: usize) -> usize {
+    if capacity_hint < PREPARED_IMPORT_INITIAL_CAPACITY_LIMIT {
+        capacity_hint
+    } else {
+        PREPARED_IMPORT_INITIAL_CAPACITY_LIMIT
     }
 }
 

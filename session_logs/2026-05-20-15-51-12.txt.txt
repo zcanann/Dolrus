@@ -1,0 +1,21 @@
+Session focus:
+- Continued startup boot CPU work from the prepared-execution plan.
+- Targeted sparse allocation pressure in prepared-entry import worker builders.
+
+Changes:
+- Capped first allocation for prepared register and block-memory entry import vectors at a small startup limit instead of reserving the entire work-range hint on first accepted import.
+- Updated `docs/architecture/plans/prepared-execution.md` to mark this allocation win as completed.
+
+Why:
+- The boot profile still showed serial/parallel/serial spikes and allocator/copy noise during startup analysis.
+- Many startup import workers process large ranges but accept sparse prepared entries, so eager full-range reserve creates avoidable allocator pressure without improving parallel structure.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p runtime-gba-session runtime_gba_effect_graph_startup_analysis::runtime_gba_effect_graph_prepared_import_batches`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next:
+- Continue hunting sparse-builder and publication/import serial points that allocate or clone per range.
+- Prefer structural startup improvements that make worker output smaller and merge phases flatter before another profile pass.

@@ -191,6 +191,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Linked-session machine-slot construction now splits parallel load results directly into machine/report vectors instead of allocating an intermediate loaded-slot vector after Rayon joins.
 - Sparse linked-session machine construction now pads optional load requests through the Rayon index range instead of cloning into a temporary padded request vector before loading.
 - Startup bulk-memory plan import ranges now avoid reserving the whole effect-block range after the first surviving plan import, keeping sparse/no-op-heavy ranges small.
+- Startup prepared-entry import worker builders now cap first-allocation capacity for sparse ranges instead of reserving the whole block range on the first accepted import.
 
 ## Hot-Path Rules
 
