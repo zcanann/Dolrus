@@ -175,6 +175,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Bulk-plan-only static publication now imports plan batches across all linked machines through the parallel machine importer instead of serially importing the source before fanning out targets.
 - Static payload-build shard discovery now enumerates prepared-entry batches in parallel while preserving deterministic batch order before the per-shard payload-build stage.
 - Static payload-build workers now consume shard chunks and emit bounded import groups directly, removing the temporary `Vec<Option<payload imports>>` output queue and separate regroup pass before image construction.
+- Parallel static payload-build chunks now allocate their payload-batch vectors only after the first accepted shard, so fully filtered chunks do not reserve worker-local batch storage before being dropped.
 
 ## Hot-Path Rules
 

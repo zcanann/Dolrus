@@ -1,0 +1,18 @@
+Session: lazy parallel payload chunk allocation
+
+Context:
+- Continued static payload publication cleanup after dropping empty parallel worker groups.
+- Empty parallel payload-build chunks still reserved worker-local payload-batch storage before being skipped at collection.
+
+Changes:
+- Parallel static payload-build chunk workers now allocate the payload-batch vector only after the first accepted shard.
+- Updated the prepared execution plan with the completed allocation cleanup.
+
+Why:
+- Keeps fully filtered startup payload-build chunks cheap and reduces pointless allocation inside the widened Rayon island.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-session-orchestrator gba_linked_session::execution_diagnostic_configuration`
+- `cargo test --workspace`
+- `git diff --check`

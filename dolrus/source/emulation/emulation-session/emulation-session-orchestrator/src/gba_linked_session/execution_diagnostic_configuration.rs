@@ -591,17 +591,19 @@ fn static_prepared_payload_import_batch_group_from_entry_import_shard_chunk(
     payload_source: GbaMachineArm7tdmiStaticPreparedPayloadSource<'_>,
     payload_entry_import_shards: &[GbaMachineArm7tdmiStaticPreparedPayloadEntryImportShard<'_>],
 ) -> GbaMachineArm7tdmiPreparedPayloadImportBatchGroup {
-    let mut payload_import_batches = Vec::with_capacity(payload_entry_import_shards.len());
+    let mut payload_import_batches = None;
     let mut summary = GbaMachineArm7tdmiPreparedPayloadImportSummary::default();
 
     for payload_entry_import_shard in payload_entry_import_shards.iter().copied() {
         if let Some(payload_imports) = payload_source.build_non_empty_static_arm7tdmi_prepared_payload_import_shard(payload_entry_import_shard) {
             summary.merge(payload_imports.summary());
-            payload_import_batches.push(payload_imports);
+            payload_import_batches
+                .get_or_insert_with(|| Vec::with_capacity(payload_entry_import_shards.len()))
+                .push(payload_imports);
         }
     }
 
-    GbaMachineArm7tdmiPreparedPayloadImportBatchGroup::new_with_summary(payload_import_batches, payload_entry_import_shards.len(), summary)
+    GbaMachineArm7tdmiPreparedPayloadImportBatchGroup::new_with_summary(payload_import_batches.unwrap_or_default(), payload_entry_import_shards.len(), summary)
 }
 
 fn static_prepared_payload_import_batch_groups_from_entry_batches_serial(
