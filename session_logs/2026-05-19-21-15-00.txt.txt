@@ -1,0 +1,20 @@
+Focus:
+- Remove the serial startup publication optional-output vector.
+
+Context:
+- Linked-session static payload publication has separate parallel and serial build paths.
+- The serial path still materialized `Vec<Option<payload batch group>>` only for the final fold to filter `None` values.
+
+Changes:
+- Kept the parallel path's ordered vector collection intact.
+- Let the serial path stream optional group outputs directly into final batch-group construction.
+- Generalized final group-output folding to accept any iterator.
+- Updated the prepared-execution plan completed-work section.
+
+Validation:
+- cargo test -p runtime-gba-session runtime_gba_effect_graph_startup_analysis::tests::startup_analysis_imports_static_prepared_direct_memory_entries
+- cargo test -p runtime-gba-session runtime_gba_rom_load_plan_cache
+- cargo test --workspace
+
+Result:
+- Serial linked-session static payload publication avoids a temporary `Vec<Option<...>>` handoff at the final grouping boundary.

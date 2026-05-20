@@ -119,6 +119,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Static prepared payload-entry shard planning now streams register/block-memory shard ranges through cursors instead of allocating two temporary range vectors before merging them.
 - Linked-session static payload publication now groups payload-entry shards as publication work units while they are produced, instead of flattening every shard into one global vector and then chunking it.
 - Linked-session payload-entry shard grouping now consumes a streaming shard visitor, so startup publication no longer allocates a per-prepared-entry-batch shard vector before filling worker groups.
+- Serial linked-session static payload publication now streams optional group outputs into final batch groups instead of allocating a temporary `Vec<Option<...>>` and filtering it afterward.
 
 ## Hot-Path Rules
 

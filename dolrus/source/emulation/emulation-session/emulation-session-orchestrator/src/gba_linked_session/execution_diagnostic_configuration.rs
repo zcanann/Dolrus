@@ -302,20 +302,18 @@ fn static_prepared_payload_import_batch_groups_from_entry_batches(
     let payload_source = machine.static_arm7tdmi_prepared_payload_source();
     let (payload_entry_import_shard_groups, payload_build_shard_count) =
         static_prepared_payload_entry_import_shard_groups_from_entry_batches(payload_source, entry_import_batches);
-    let payload_import_batch_group_outputs =
-        if allow_parallel_build && payload_entry_import_shard_groups.len() >= PARALLEL_STATIC_PREPARED_PAYLOAD_BUILD_MIN_BATCH_COUNT {
-            payload_entry_import_shard_groups
-                .par_iter()
-                .map(|payload_entry_import_shards| static_prepared_payload_import_batch_group_from_entry_shards(payload_source, payload_entry_import_shards))
-                .collect()
-        } else {
-            payload_entry_import_shard_groups
-                .iter()
-                .map(|payload_entry_import_shards| static_prepared_payload_import_batch_group_from_entry_shards(payload_source, payload_entry_import_shards))
-                .collect()
-        };
+    if allow_parallel_build && payload_entry_import_shard_groups.len() >= PARALLEL_STATIC_PREPARED_PAYLOAD_BUILD_MIN_BATCH_COUNT {
+        let payload_import_batch_group_outputs: Vec<_> = payload_entry_import_shard_groups
+            .par_iter()
+            .map(|payload_entry_import_shards| static_prepared_payload_import_batch_group_from_entry_shards(payload_source, payload_entry_import_shards))
+            .collect();
+        return static_prepared_payload_import_batch_groups_from_group_outputs(payload_import_batch_group_outputs, payload_build_shard_count);
+    }
 
-    static_prepared_payload_import_batch_groups_from_group_outputs(payload_import_batch_group_outputs, payload_build_shard_count)
+    let serial_payload_import_batch_group_outputs = payload_entry_import_shard_groups
+        .iter()
+        .map(|payload_entry_import_shards| static_prepared_payload_import_batch_group_from_entry_shards(payload_source, payload_entry_import_shards));
+    static_prepared_payload_import_batch_groups_from_group_outputs(serial_payload_import_batch_group_outputs, payload_build_shard_count)
 }
 
 fn static_prepared_payload_entry_import_shard_groups_from_entry_batches<'a>(
@@ -370,10 +368,11 @@ fn static_prepared_payload_import_batch_group_from_entry_shards(
 }
 
 fn static_prepared_payload_import_batch_groups_from_group_outputs(
-    group_outputs: Vec<Option<GbaMachineArm7tdmiPreparedPayloadImportBatchGroup>>,
+    group_outputs: impl IntoIterator<Item = Option<GbaMachineArm7tdmiPreparedPayloadImportBatchGroup>>,
     payload_build_shard_count: usize,
 ) -> GbaLinkedSessionStaticPreparedPayloadImportBatchGroups {
-    let mut payload_import_batch_groups = Vec::with_capacity(group_outputs.len());
+    let group_outputs = group_outputs.into_iter();
+    let mut payload_import_batch_groups = Vec::with_capacity(group_outputs.size_hint().0);
     let mut summary = GbaMachineArm7tdmiPreparedPayloadImportSummary::default();
 
     for group_output in group_outputs {
