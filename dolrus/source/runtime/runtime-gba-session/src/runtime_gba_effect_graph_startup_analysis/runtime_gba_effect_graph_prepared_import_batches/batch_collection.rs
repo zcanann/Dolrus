@@ -247,6 +247,16 @@ impl RuntimeGbaEffectGraphPreparedImportOutput {
         Self::from_import_vectors(Vec::new(), static_prepared_block_memory_entry_imports)
     }
 
+    pub(super) fn from_block_memory_entry_imports_if_non_empty(
+        static_prepared_block_memory_entry_imports: Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport>
+    ) -> Option<Self> {
+        if static_prepared_block_memory_entry_imports.is_empty() {
+            return None;
+        }
+
+        Some(Self::from_block_memory_entry_imports(static_prepared_block_memory_entry_imports))
+    }
+
     fn into_import_slices(
         self
     ) -> (
@@ -272,6 +282,7 @@ impl RuntimeGbaEffectGraphPreparedImportOutput {
         self.static_prepared_block_memory_entry_imports.len()
     }
 
+    #[cfg(test)]
     pub(super) fn has_block_memory_entry_imports(&self) -> bool {
         !self.static_prepared_block_memory_entry_imports.is_empty()
     }
@@ -320,12 +331,19 @@ impl RuntimeGbaEffectGraphPreparedImportOutputBuilder {
             .push(entry_import);
     }
 
-    fn finish(self) -> RuntimeGbaEffectGraphPreparedImportOutput {
-        RuntimeGbaEffectGraphPreparedImportOutput::from_import_vectors(
-            self.static_prepared_register_entry_imports.unwrap_or_default(),
-            self.static_prepared_block_memory_entry_imports
-                .unwrap_or_default(),
-        )
+    fn finish_if_non_empty(self) -> Option<RuntimeGbaEffectGraphPreparedImportOutput> {
+        let static_prepared_register_entry_imports = self.static_prepared_register_entry_imports.unwrap_or_default();
+        let static_prepared_block_memory_entry_imports = self
+            .static_prepared_block_memory_entry_imports
+            .unwrap_or_default();
+        if static_prepared_register_entry_imports.is_empty() && static_prepared_block_memory_entry_imports.is_empty() {
+            return None;
+        }
+
+        Some(RuntimeGbaEffectGraphPreparedImportOutput::from_import_vectors(
+            static_prepared_register_entry_imports,
+            static_prepared_block_memory_entry_imports,
+        ))
     }
 }
 
@@ -456,22 +474,20 @@ fn collect_static_prepared_entry_import_batches_from_report(
     if partitioning.should_run_parallel(blocks.len()) {
         return blocks
             .par_chunks(partitioning.target_items_per_partition())
-            .map(|block_range| collect_static_prepared_entry_imports_from_blocks(rom_region, block_range, execution_mode))
+            .filter_map(|block_range| collect_static_prepared_entry_imports_from_blocks(rom_region, block_range, execution_mode))
             .collect();
     }
 
-    vec![collect_static_prepared_entry_imports_from_blocks(
-        rom_region,
-        blocks,
-        execution_mode,
-    )]
+    collect_static_prepared_entry_imports_from_blocks(rom_region, blocks, execution_mode)
+        .into_iter()
+        .collect()
 }
 
 fn collect_static_prepared_entry_imports_from_blocks(
     rom_region: EffectGraphExecutableRegion<'_>,
     blocks: &[EffectGraphBlock],
     execution_mode: emulation_arm_core::ArmExecutionMode,
-) -> RuntimeGbaEffectGraphPreparedImportOutput {
+) -> Option<RuntimeGbaEffectGraphPreparedImportOutput> {
     let mut imports = RuntimeGbaEffectGraphPreparedImportOutputBuilder::with_capacity(blocks.len(), blocks.len());
     for block in blocks {
         if block.has_memory_effect() {
@@ -491,7 +507,7 @@ fn collect_static_prepared_entry_imports_from_blocks(
             });
         }
     }
-    imports.finish()
+    imports.finish_if_non_empty()
 }
 
 #[cfg(test)]
@@ -542,6 +558,17 @@ mod tests {
             batches.batches()[1].static_prepared_block_memory_entry_imports(),
             &[selected_block_memory_import]
         );
+    }
+
+    #[test]
+    fn prepared_entry_import_batches_drop_empty_raw_outputs() {
+        let mut scratch = RuntimeGbaEffectGraphPreparedImportScratch::default();
+
+        let batches = RuntimeGbaEffectGraphPreparedEntryImportBatches::from_raw_outputs(Vec::new().into_boxed_slice(), 4, 4, &mut scratch);
+
+        assert!(batches.batches().is_empty());
+        assert!(batches.static_prepared_register_entry_imports().is_empty());
+        assert!(batches.static_prepared_block_memory_entry_imports().is_empty());
     }
 
     #[test]

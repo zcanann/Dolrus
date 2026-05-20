@@ -1,0 +1,20 @@
+Focus:
+- Drop empty prepared-entry import worker outputs at producer boundaries.
+
+Context:
+- Earlier work filtered empty Thumb-special parallel outputs.
+- General prepared-entry report collectors and serial Thumb-special paths could still carry placeholder empty outputs into merge/filter.
+
+Changes:
+- Added non-empty output constructors/finalizers for prepared-entry import output.
+- Made report and Thumb-special collectors emit only non-empty worker outputs in parallel and serial paths.
+- Added empty raw-output regression coverage.
+- Updated the prepared-execution plan completed-work list.
+
+Validation:
+- cargo test -p runtime-gba-session runtime_gba_effect_graph_startup_analysis::runtime_gba_effect_graph_prepared_import_batches
+- cargo test -p runtime-gba-session
+- cargo test --workspace
+
+Result:
+- Empty prepared-entry report and Thumb-special worker outputs no longer travel into the global merge/filter boundary.
