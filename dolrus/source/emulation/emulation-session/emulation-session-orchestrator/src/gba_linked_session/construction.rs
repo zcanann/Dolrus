@@ -98,10 +98,8 @@ impl GbaLinkedSession {
             )));
         }
 
-        let mut padded_machine_load_requests = optional_machine_load_requests.to_vec();
-        padded_machine_load_requests.resize(machine_count, None);
-
-        Self::from_optional_program_load_requests(session_id, &padded_machine_load_requests)
+        let (machines, machine_load_reports) = load_padded_optional_machine_slots(machine_count, optional_machine_load_requests)?;
+        Self::from_machine_parts(session_id, machines, machine_load_reports)
     }
 
     pub fn machine(
@@ -184,11 +182,26 @@ fn load_optional_machine_slots(
     ),
     DolrusError,
 > {
-    let loaded_slot_results: super::super::GbaLinkedSessionMachineVec<_> = optional_machine_load_requests
-        .par_iter()
-        .cloned()
-        .enumerate()
-        .map(|(machine_index, machine_load_request)| {
+    load_padded_optional_machine_slots(optional_machine_load_requests.len(), optional_machine_load_requests)
+}
+
+fn load_padded_optional_machine_slots(
+    machine_count: usize,
+    optional_machine_load_requests: &[Option<GbaProgramLoadRequest<'_>>],
+) -> Result<
+    (
+        super::super::GbaLinkedSessionMachineVec<GbaMachine>,
+        super::super::GbaLinkedSessionMachineVec<Option<GbaProgramLoadReport>>,
+    ),
+    DolrusError,
+> {
+    let loaded_slot_results: super::super::GbaLinkedSessionMachineVec<_> = (0..machine_count)
+        .into_par_iter()
+        .map(|machine_index| {
+            let machine_load_request = optional_machine_load_requests
+                .get(machine_index)
+                .cloned()
+                .unwrap_or(None);
             panic::catch_unwind(AssertUnwindSafe(|| load_optional_machine_slot(machine_load_request)))
                 .unwrap_or_else(|_panic_payload| Err(DolrusError::new(format!("GBA linked session machine load worker {machine_index} panicked"))))
         })
