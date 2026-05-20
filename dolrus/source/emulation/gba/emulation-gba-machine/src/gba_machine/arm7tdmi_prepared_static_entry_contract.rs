@@ -178,24 +178,24 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
         }
     }
 
-    pub(super) const fn span(self) -> GbaMachineArm7tdmiPreparedExecutionBlockSpan {
+    pub(super) const fn span(&self) -> GbaMachineArm7tdmiPreparedExecutionBlockSpan {
         self.span
     }
 
-    pub(super) const fn span_descriptor(self) -> GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor {
+    pub(super) const fn span_descriptor(&self) -> GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor {
         self.span_descriptor
     }
 
-    pub(super) const fn backend_choice(self) -> GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice {
+    pub(super) const fn backend_choice(&self) -> GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice {
         self.backend_choice
     }
 
-    pub(super) const fn runtime_window_lease(self) -> GbaMachineArm7tdmiPreparedRuntimeWindowLease {
+    pub(super) const fn runtime_window_lease(&self) -> GbaMachineArm7tdmiPreparedRuntimeWindowLease {
         self.runtime_window_lease
     }
 
     pub(super) fn allows_span_entry(
-        self,
+        &self,
         machine: &GbaMachine,
     ) -> Result<bool, DolrusError> {
         if !self.has_structural_span_entry() {
@@ -206,7 +206,7 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
             .validate_current_execution(machine)
     }
 
-    pub(super) fn has_structural_span_entry(self) -> bool {
+    pub(super) fn has_structural_span_entry(&self) -> bool {
         if !self.runtime_window_lease.has_cycle_budget() {
             return false;
         }
@@ -215,7 +215,7 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
     }
 
     pub(super) fn entry_contract(
-        self,
+        &self,
         span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
         remaining_cycle_budget: u32,
     ) -> GbaMachineArm7tdmiPreparedStaticEntryContract {
@@ -231,7 +231,7 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
 
     #[cfg(test)]
     pub(super) fn span_member_run_contract(
-        self,
+        &self,
         span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
         remaining_cycle_budget: u32,
     ) -> GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract {
@@ -243,7 +243,7 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
     }
 
     pub(super) fn span_member_run_contract_after_span_entry_guard(
-        self,
+        &self,
         span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
         remaining_cycle_budget: u32,
     ) -> GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract {

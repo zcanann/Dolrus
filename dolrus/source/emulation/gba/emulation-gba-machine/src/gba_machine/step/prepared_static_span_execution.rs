@@ -323,7 +323,7 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunFacts {
 }
 
 impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor {
-    fn new(span_run_contract: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract) -> Self {
+    fn new(span_run_contract: &GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract) -> Self {
         Self {
             span: span_run_contract.span(),
             block_count: span_run_contract.span_descriptor().block_count(),
@@ -490,10 +490,10 @@ fn execute_prepared_static_execution_block_span_run_with_entry_guard(
 
     let span_run_facts = match span_run_contract.backend_choice() {
         GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice::Serial => {
-            execute_prepared_static_serial_execution_block_span_run(machine, span_run_contract)?
+            execute_prepared_static_serial_execution_block_span_run(machine, &span_run_contract)?
         }
         GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice::DenseMemorySerial => {
-            execute_prepared_static_dense_memory_serial_execution_block_span_run(machine, span_run_contract)?
+            execute_prepared_static_dense_memory_serial_execution_block_span_run(machine, &span_run_contract)?
         }
     };
     let Some(span_run_facts) = span_run_facts else {
@@ -505,7 +505,7 @@ fn execute_prepared_static_execution_block_span_run_with_entry_guard(
 
 fn execute_prepared_static_dense_memory_serial_execution_block_span_run(
     machine: &mut GbaMachine,
-    span_run_contract: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
+    span_run_contract: &GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunFacts>, DolrusError> {
     let span_descriptor = span_run_contract.span_descriptor();
     if !span_descriptor.is_uniform_dense_memory_candidate() {
@@ -521,14 +521,14 @@ fn execute_prepared_static_dense_memory_serial_execution_block_span_run(
 
 fn execute_prepared_static_serial_execution_block_span_run(
     machine: &mut GbaMachine,
-    span_run_contract: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
+    span_run_contract: &GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunFacts>, DolrusError> {
     execute_prepared_static_execution_block_span_member_runs(machine, span_run_contract)
 }
 
 fn execute_prepared_static_dense_bulk_memory_execution_block_span_member_runs(
     machine: &mut GbaMachine,
-    span_run_contract: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
+    span_run_contract: &GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunFacts>, DolrusError> {
     let mut span_member_cursor = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor::new(span_run_contract);
     let mut fill_run_accumulator = GbaMachineArm7tdmiPreparedStaticDenseBulkMemorySpanFillRunAccumulator::default();
@@ -832,7 +832,7 @@ fn flush_prepared_static_dense_bulk_memory_span_copy_run_accumulator(
 
 fn execute_prepared_static_execution_block_span_member_runs(
     machine: &mut GbaMachine,
-    span_run_contract: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
+    span_run_contract: &GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunFacts>, DolrusError> {
     let mut span_member_cursor = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor::new(span_run_contract);
     while let Some(pending_member) = span_member_cursor.next_member(machine) {
@@ -858,7 +858,7 @@ fn execute_prepared_static_execution_block_span_member_runs(
 
 fn prepare_prepared_static_dense_bulk_memory_execution_block_span_member_run_contract(
     machine: &mut GbaMachine,
-    span_run_contract: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
+    span_run_contract: &GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
     span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
     remaining_cycle_budget: u32,
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticDenseBulkMemorySpanMemberRunContract>, DolrusError> {
@@ -902,7 +902,7 @@ fn execute_prepared_static_dense_bulk_memory_execution_block_span_member_run_con
 
 fn execute_prepared_static_execution_block_span_member_run(
     machine: &mut GbaMachine,
-    span_run_contract: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
+    span_run_contract: &GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
     span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
     remaining_cycle_budget: u32,
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberRun>, DolrusError> {

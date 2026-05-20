@@ -1,0 +1,16 @@
+Continued prepared-dispatch cleanup after growing static execution spans.
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-19-17-55-13.txt.txt
+- session_logs/2026-05-19-17-38-42.txt.txt
+
+Changes:
+- Changed prepared static span run contract accessors and entry-contract builders to borrow `self` instead of copying the widened span descriptor.
+- Changed internal prepared span execution helpers to pass the span run contract by reference through serial, dense-memory, and per-member contract preparation paths.
+- Updated docs/architecture/plans/prepared-execution.md to record the by-reference contract flow.
+
+Verification:
+- cargo test -p emulation-gba-machine prepared_static_span
+- cargo test --workspace
