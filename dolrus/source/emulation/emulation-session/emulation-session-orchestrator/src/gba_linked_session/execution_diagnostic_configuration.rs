@@ -617,7 +617,7 @@ fn static_prepared_payload_import_batch_groups_from_payload_source(
         return static_prepared_payload_import_batch_groups_from_entry_import_shards_parallel(payload_source, &payload_entry_import_shards);
     }
 
-    static_prepared_payload_import_batch_groups_from_entry_batches_serial(payload_source, entry_import_batches)
+    static_prepared_payload_import_batch_groups_from_entry_import_shards_serial(payload_source, &payload_entry_import_shards)
 }
 
 fn static_prepared_payload_import_batch_groups_from_entry_import_shards_parallel(
@@ -665,6 +665,55 @@ fn static_prepared_payload_import_batch_group_from_entry_import_shard_chunk(
     payload_import_batches.map(|payload_import_batches| {
         GbaMachineArm7tdmiPreparedPayloadImportBatchGroup::new_with_summary(payload_import_batches, payload_entry_import_shards.len(), summary)
     })
+}
+
+fn static_prepared_payload_import_batch_groups_from_entry_import_shards_serial(
+    payload_source: GbaMachineArm7tdmiStaticPreparedPayloadSource<'_>,
+    payload_entry_import_shards: &[GbaMachineArm7tdmiStaticPreparedPayloadEntryImportShard<'_>],
+) -> GbaLinkedSessionStaticPreparedPayloadImportBatchGroups {
+    let mut payload_import_batch_groups = Vec::new();
+    let mut summary = GbaMachineArm7tdmiPreparedPayloadImportSummary::default();
+    let mut group_payload_build_shard_count = 0usize;
+    let mut group_summary = GbaMachineArm7tdmiPreparedPayloadImportSummary::default();
+    let mut payload_import_batches = None;
+
+    for payload_entry_import_shard in payload_entry_import_shards.iter().copied() {
+        group_payload_build_shard_count = group_payload_build_shard_count.saturating_add(1);
+        if let Some(payload_imports) = payload_source.build_non_empty_static_arm7tdmi_prepared_payload_import_shard(payload_entry_import_shard) {
+            group_summary.merge(payload_imports.summary());
+            payload_import_batches
+                .get_or_insert_with(|| Vec::with_capacity(STATIC_PREPARED_PAYLOAD_IMPORT_GROUP_TARGET_SHARD_COUNT))
+                .push(payload_imports);
+        }
+
+        if group_payload_build_shard_count == STATIC_PREPARED_PAYLOAD_IMPORT_GROUP_TARGET_SHARD_COUNT {
+            push_static_prepared_payload_import_batch_group(
+                &mut payload_import_batch_groups,
+                &mut summary,
+                payload_import_batches.take(),
+                group_payload_build_shard_count,
+                group_summary,
+            );
+            group_payload_build_shard_count = 0;
+            group_summary = GbaMachineArm7tdmiPreparedPayloadImportSummary::default();
+        }
+    }
+
+    if group_payload_build_shard_count != 0 {
+        push_static_prepared_payload_import_batch_group(
+            &mut payload_import_batch_groups,
+            &mut summary,
+            payload_import_batches,
+            group_payload_build_shard_count,
+            group_summary,
+        );
+    }
+
+    GbaLinkedSessionStaticPreparedPayloadImportBatchGroups {
+        payload_import_batch_groups: payload_import_batch_groups.into_boxed_slice(),
+        payload_build_shard_count: payload_entry_import_shards.len(),
+        summary,
+    }
 }
 
 fn static_prepared_payload_import_batch_groups_from_entry_batches_serial(
