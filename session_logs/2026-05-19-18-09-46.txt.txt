@@ -1,0 +1,20 @@
+Continued prepared-dispatch type-shape cleanup after borrowing widened span contracts.
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-19-18-07-22.txt.txt
+- session_logs/2026-05-19-18-04-45.txt.txt
+
+Changes:
+- Removed `Copy`/`Clone` derivation from the widened prepared execution block span container.
+- Removed `Copy`/`Clone` derivation from the prepared static span run contract that owns the widened span.
+- Updated docs/architecture/plans/prepared-execution.md to record that future full-span copies are now explicit rather than silent.
+
+Capability advanced:
+- GBA prepared execution dispatch performance and maintainability: the type system now resists accidental by-value copies of widened span data on the foreground prepared path.
+
+Verification:
+- cargo test -p emulation-gba-machine prepared_static_span
+- cargo test -p emulation-gba-machine prepared_block_span
+- cargo test --workspace

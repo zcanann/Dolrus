@@ -1735,7 +1735,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Debug, Default, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedExecutionBlockSpan {
     first_handle: ArenaHandle,
     count: u16,
