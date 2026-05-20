@@ -1,0 +1,21 @@
+Session: parallelize prepared-entry first emission
+
+Context:
+- Continued startup CPU-shape work after dropping empty payload chunk groups.
+- Prepared-entry filtering resolved selected raw worker imports in parallel, then still collapsed through a serial first-emission bitmap pass.
+
+Changes:
+- Raw output selections now retain their original raw-output index.
+- Large first-emission finalization computes first owning raw-output indices with parallel atomic minima.
+- Per-output publication batches are emitted in parallel while preserving deterministic first-owner semantics.
+- Added coverage for duplicate selected imports within a single raw output.
+- Updated the prepared execution plan.
+
+Why:
+- Moves another startup coordinator boundary from serial replay toward shard-owned parallel finalization without changing the prepared-entry publication ABI.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p runtime-gba-session runtime_gba_effect_graph_startup_analysis::runtime_gba_effect_graph_prepared_import_batches::batch_collection`
+- `cargo test --workspace`
+- `git diff --check`
