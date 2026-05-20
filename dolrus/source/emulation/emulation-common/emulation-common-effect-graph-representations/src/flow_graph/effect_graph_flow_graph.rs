@@ -141,6 +141,10 @@ impl EffectGraphBuildReport {
         &self.summary
     }
 
+    pub fn into_summary(self) -> EffectGraphAuditSummary {
+        self.summary
+    }
+
     pub fn blocks(&self) -> &[EffectGraphBlock] {
         &self.blocks
     }

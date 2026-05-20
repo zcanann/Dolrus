@@ -1,0 +1,18 @@
+Session: move startup audit summaries out of reports
+
+Context:
+- Continued reducing startup coordinator copies after ordered payload shard summaries.
+- Startup analysis used flow-graph reports by reference through summary/import stages, then cloned each audit summary into the final startup analysis object.
+
+Changes:
+- Added `EffectGraphBuildReport::into_summary`.
+- Updated normal and seeded GBA startup analysis builders to move ARM/Thumb audit summaries out of reports after all report consumers have finished.
+- Updated the prepared-execution plan with the completed audit-summary handoff cleanup.
+
+Why:
+- This keeps the report lifecycle owned: build wide reports, consume them by reference for dependent stages, then move the surviving summary metadata into the published analysis.
+- It removes another clone at a serial startup handoff.
+
+Verification:
+- `cargo test -p runtime-gba-session startup_analysis_partitions_full_rom_into_analysis_ranges`
+- `cargo test --workspace`
