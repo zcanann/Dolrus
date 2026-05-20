@@ -1,0 +1,20 @@
+Session: index prepared import collectors
+
+Context:
+- Continued boot-stage parallelism work after fusing linked-session runtime configuration.
+- Prepared-entry import generation still used Rayon `filter_map` collectors at raw block-range import collection and first-owner prepared-entry batch emission.
+
+Changes:
+- Parallel per-block prepared-import collection now returns indexed optional worker outputs and flattens them deterministically after the Rayon island.
+- Parallel first-owner prepared-entry batch emission now uses the same indexed optional output shape instead of a Rayon `filter_map` collector.
+- Updated the prepared execution plan with the completed import-collector cleanup.
+
+Why:
+- Keeps worker output ordering explicit while avoiding Rayon list-collector scaffolding at two startup import boundaries.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p runtime-gba-session runtime_gba_effect_graph_startup_analysis::runtime_gba_effect_graph_prepared_import_batches::batch_collection`
+- `cargo test -p runtime-gba-session runtime_gba_effect_graph_startup_analysis`
+- `cargo test --workspace`
+- `git diff --check`

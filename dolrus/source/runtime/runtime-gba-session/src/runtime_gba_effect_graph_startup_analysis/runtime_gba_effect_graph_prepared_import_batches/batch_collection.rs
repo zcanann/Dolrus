@@ -308,16 +308,17 @@ fn filtered_batches_from_raw_output_selections_parallel(
         }
     });
 
-    raw_output_selections
+    let batch_outputs: Vec<_> = raw_output_selections
         .par_iter()
-        .filter_map(|output_selection| {
+        .map(|output_selection| {
             prepared_entry_import_batch_from_first_raw_output_selection(
                 output_selection,
                 &first_register_raw_output_indices,
                 &first_block_memory_raw_output_indices,
             )
         })
-        .collect()
+        .collect();
+    flatten_prepared_entry_import_batch_outputs(batch_outputs)
 }
 
 fn prepared_entry_import_batch_from_first_raw_output_selection(
@@ -758,10 +759,11 @@ fn collect_static_prepared_entry_import_batches_from_report(
     let blocks = report.blocks();
     let partitioning = gba_effect_graph_import_partitioning();
     if partitioning.should_run_parallel(blocks.len()) {
-        return blocks
+        let output_batches: Vec<_> = blocks
             .par_chunks(partitioning.target_items_per_partition())
-            .filter_map(|block_range| collect_static_prepared_entry_imports_from_blocks(rom_region, block_range, execution_mode))
+            .map(|block_range| collect_static_prepared_entry_imports_from_blocks(rom_region, block_range, execution_mode))
             .collect();
+        return flatten_prepared_import_output_batches(output_batches);
     }
 
     collect_static_prepared_entry_imports_from_blocks(rom_region, blocks, execution_mode)
@@ -794,6 +796,28 @@ fn collect_static_prepared_entry_imports_from_blocks(
         }
     }
     imports.finish_if_non_empty()
+}
+
+fn flatten_prepared_import_output_batches(
+    output_batches: Vec<Option<RuntimeGbaEffectGraphPreparedImportOutput>>
+) -> Vec<RuntimeGbaEffectGraphPreparedImportOutput> {
+    let output_count = output_batches.iter().filter(|output| output.is_some()).count();
+    let mut outputs = Vec::with_capacity(output_count);
+    for output in output_batches.into_iter().flatten() {
+        outputs.push(output);
+    }
+    outputs
+}
+
+fn flatten_prepared_entry_import_batch_outputs(
+    batch_outputs: Vec<Option<RuntimeGbaEffectGraphPreparedEntryImportBatch>>
+) -> Vec<RuntimeGbaEffectGraphPreparedEntryImportBatch> {
+    let batch_count = batch_outputs.iter().filter(|batch| batch.is_some()).count();
+    let mut batches = Vec::with_capacity(batch_count);
+    for batch in batch_outputs.into_iter().flatten() {
+        batches.push(batch);
+    }
+    batches
 }
 
 #[cfg(test)]

@@ -181,6 +181,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Startup instruction-fact collection now appends ARM and Thumb worker output batches into scratch in parallel, reducing the serial copy boundary before audit graph construction.
 - Startup analysis now overlaps ARM/Thumb bundle-stat collection with prepared-entry and bulk-plan import generation, removing a serial stats spacer after summary-bundle construction.
 - Linked-session boot runtime configuration now installs shared ROM caches and execution flags in one all-machine pass instead of four separate startup sweeps.
+- Parallel prepared-entry import collection now uses indexed optional worker outputs with deterministic serial flattening instead of Rayon `filter_map` collectors at two startup import boundaries.
 
 ## Hot-Path Rules
 
