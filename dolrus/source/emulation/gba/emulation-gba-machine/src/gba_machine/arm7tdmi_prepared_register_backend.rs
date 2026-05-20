@@ -47,7 +47,7 @@ impl GbaMachine {
         let mut total_cycle_count = 0u32;
         let mut executed_instruction_count = 0u32;
         let mut last_instruction_address = run_contract.instruction_address();
-        let mut working_register_file = self.arm7tdmi_register_file.clone();
+        let mut working_register_file = None;
 
         for op_offset in 0..usize::from(payload.op_count()) {
             let op = payload.op(op_offset);
@@ -89,10 +89,11 @@ impl GbaMachine {
                 break;
             }
 
+            let working_register_file = working_register_file.get_or_insert_with(|| self.arm7tdmi_register_file.clone());
             match op {
                 GbaMachineArm7tdmiPreparedRegisterEffectOp::ArmDataProcessingImmediate(effect) => {
                     if matches!(
-                        effect.apply(&mut working_register_file)?,
+                        effect.apply(&mut *working_register_file)?,
                         ArmDataProcessingExecutionOutcome::ProgramCounterWrite { .. }
                     ) {
                         return Ok(GbaMachineArm7tdmiPreparedRegisterRunAttempt::Declined);
@@ -100,20 +101,20 @@ impl GbaMachine {
                 }
                 GbaMachineArm7tdmiPreparedRegisterEffectOp::ArmDataProcessingRegister(effect) => {
                     if matches!(
-                        effect.apply(&mut working_register_file)?,
+                        effect.apply(&mut *working_register_file)?,
                         ArmDataProcessingExecutionOutcome::ProgramCounterWrite { .. }
                     ) {
                         return Ok(GbaMachineArm7tdmiPreparedRegisterRunAttempt::Declined);
                     }
                 }
                 GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbAddressOperation(effect) => {
-                    effect.apply(&mut working_register_file)?;
+                    effect.apply(&mut *working_register_file)?;
                 }
                 GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbDataProcessing(effect) => {
-                    effect.apply(&mut working_register_file)?;
+                    effect.apply(&mut *working_register_file)?;
                 }
                 GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbRegisterOperation(effect) => {
-                    let outcome = effect.apply(&mut working_register_file)?;
+                    let outcome = effect.apply(&mut *working_register_file)?;
                     if matches!(
                         outcome,
                         ThumbRegisterOperationExecutionOutcome::ProgramCounterWrite { .. } | ThumbRegisterOperationExecutionOutcome::BranchTaken { .. }
@@ -123,7 +124,7 @@ impl GbaMachine {
                 }
                 GbaMachineArm7tdmiPreparedRegisterEffectOp::None => return Ok(GbaMachineArm7tdmiPreparedRegisterRunAttempt::Declined),
             }
-            advance_program_counter_for_sequential_execution(&mut working_register_file, run_contract.execution_mode())?;
+            advance_program_counter_for_sequential_execution(&mut *working_register_file, run_contract.execution_mode())?;
 
             total_cycle_count = next_total_cycle_count;
             game_pak_prefetch_state = timing_outcome.game_pak_prefetch_state();
@@ -131,6 +132,9 @@ impl GbaMachine {
             executed_instruction_count = executed_instruction_count.saturating_add(1);
         }
 
+        let Some(mut working_register_file) = working_register_file else {
+            return Ok(GbaMachineArm7tdmiPreparedRegisterRunAttempt::Declined);
+        };
         if executed_instruction_count == u32::from(payload.op_count())
             && working_register_file.read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)? != run_contract.static_exit_program_counter()
         {

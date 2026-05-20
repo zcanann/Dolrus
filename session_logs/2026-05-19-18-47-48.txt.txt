@@ -1,0 +1,20 @@
+Continued prepared-execution clone/drop cleanup by delaying register-file snapshots in the register-payload backend.
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-19-18-42-33.txt.txt
+- session_logs/2026-05-19-18-39-10.txt.txt
+
+Changes:
+- Changed prepared static register-payload execution to create the speculative working register file only after the next op passes timing and cycle-budget checks.
+- First-op cycle-budget rejects and malformed/empty-op declines now exit without cloning the machine register file.
+- Updated docs/architecture/plans/prepared-execution.md with the completed clone-avoidance work.
+
+Capability advanced:
+- GBA prepared execution foreground efficiency: reject and decline paths avoid a large speculative register-bank copy, reducing clone/drop pressure without changing successful commit behavior.
+
+Verification:
+- cargo test -p emulation-gba-machine prepared_register_payload
+- cargo test -p emulation-gba-machine prepared_effect_block_source_executes_and_advances_pc
+- cargo test --workspace

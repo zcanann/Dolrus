@@ -102,6 +102,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Startup prepared-entry and bulk-memory import shard lists now combine with pre-sized outer vectors, and bulk-memory plan batches avoid an extra outer boxed-slice handoff before final shared publication storage.
 - Thumb-special prepared block-memory imports now collect copy-pair and block-transfer candidates in one shared range/seed pass, removing the duplicated Thumb range walk before global prepared-import merge/dedup.
 - Legacy executable-effect run recording now refuses to mutate static prepared storage while a shared static prepared image is installed, closing another foreground/conservative path to shared-image materialization.
+- Prepared register-payload execution now delays cloning the machine register file until the first op has passed timing and cycle-budget checks, so first-op rejects and malformed declines do not copy speculative state.
 
 ## Hot-Path Rules
 
