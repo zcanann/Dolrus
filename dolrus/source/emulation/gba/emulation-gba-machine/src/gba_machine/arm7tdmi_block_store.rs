@@ -33,7 +33,9 @@ use super::arm7tdmi_active_block_tail::{
 };
 use super::arm7tdmi_block_execution_region::{Arm7tdmiBlockExecutionRegionProof, Arm7tdmiBlockLaneSelector, Arm7tdmiWorkRamCodeGenerationStamp};
 use super::arm7tdmi_block_lookup_lane::Arm7tdmiBlockLookupLane;
-use super::arm7tdmi_bulk_memory_plan::{GbaMachineArm7tdmiBulkMemoryPlanImport, GbaMachineArm7tdmiBulkMemoryPlanTable};
+use super::arm7tdmi_bulk_memory_plan::{
+    GbaMachineArm7tdmiBulkMemoryPlanImport, GbaMachineArm7tdmiBulkMemoryPlanImportSummary, GbaMachineArm7tdmiBulkMemoryPlanTable,
+};
 use super::arm7tdmi_decode_cache::{
     CachedDecodedInstruction, DecodedArmBlockDataTransferOpcode, DecodedHandlerKind, DecodedInstructionFlags, DecodedMemoryKind,
     DecodedThumbBlockDataTransferOpcode, DecodedTimingKind, GbaMachineArm7tdmiDecodeCache,
@@ -2129,12 +2131,12 @@ impl GbaMachineArm7tdmiBlockStore {
             .reserve_static_plan_capacity(additional_plan_count);
     }
 
-    fn reserve_static_bulk_memory_plan_import_page_vector_capacity(
+    fn reserve_static_bulk_memory_plan_import_summary_capacity(
         &mut self,
-        plan_imports: &[GbaMachineArm7tdmiBulkMemoryPlanImport],
+        summary: &GbaMachineArm7tdmiBulkMemoryPlanImportSummary,
     ) {
         self.bulk_memory_plans
-            .reserve_static_plan_import_page_vector_capacity(plan_imports);
+            .reserve_static_plan_import_summary_capacity(summary);
     }
 
     fn record_static_bulk_memory_plan(
@@ -3606,27 +3608,22 @@ impl GbaMachine {
             .into_iter()
             .filter(|plan_imports| !plan_imports.is_empty())
             .collect();
-        let plan_import_count = plan_import_batches
-            .iter()
-            .map(|plan_imports| plan_imports.len())
-            .sum();
-        self.import_static_arm7tdmi_bulk_memory_plan_batch_slices_with_count(&plan_import_batches, plan_import_count);
+        let summary = GbaMachineArm7tdmiBulkMemoryPlanImportSummary::from_plan_import_batches(plan_import_batches.iter().copied());
+        self.import_static_arm7tdmi_bulk_memory_plan_batch_slices_with_summary(&plan_import_batches, &summary);
     }
 
-    pub fn import_static_arm7tdmi_bulk_memory_plan_batch_slices_with_count(
+    pub fn import_static_arm7tdmi_bulk_memory_plan_batch_slices_with_summary(
         &mut self,
         plan_import_batches: &[&[GbaMachineArm7tdmiBulkMemoryPlanImport]],
-        plan_import_count: usize,
+        summary: &GbaMachineArm7tdmiBulkMemoryPlanImportSummary,
     ) {
-        if plan_import_count == 0 || plan_import_batches.is_empty() {
+        if summary.is_empty() || plan_import_batches.is_empty() {
             return;
         }
         self.arm7tdmi_block_store
-            .reserve_static_bulk_memory_plan_capacity(plan_import_count);
-        for plan_imports in plan_import_batches {
-            self.arm7tdmi_block_store
-                .reserve_static_bulk_memory_plan_import_page_vector_capacity(plan_imports);
-        }
+            .reserve_static_bulk_memory_plan_capacity(summary.plan_import_count());
+        self.arm7tdmi_block_store
+            .reserve_static_bulk_memory_plan_import_summary_capacity(summary);
         for plan_imports in plan_import_batches {
             for plan_import in plan_imports.iter().copied() {
                 self.arm7tdmi_block_store

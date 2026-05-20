@@ -4,7 +4,8 @@ use super::GbaLinkedSession;
 #[cfg(test)]
 use emulation_gba_machine::GbaMachineArm7tdmiPreparedPayloadImports;
 use emulation_gba_machine::{
-    GbaMachine, GbaMachineArm7tdmiBulkMemoryPlanImport, GbaMachineArm7tdmiImportedStaticPreparedImage, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport,
+    GbaMachine, GbaMachineArm7tdmiBulkMemoryPlanImport, GbaMachineArm7tdmiBulkMemoryPlanImportSummary,
+    GbaMachineArm7tdmiImportedStaticPreparedImage, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport,
     GbaMachineArm7tdmiPreparedPayloadImportBatchGroup, GbaMachineArm7tdmiPreparedPayloadImportSummary, GbaMachineArm7tdmiPreparedRegisterEntryImport,
     GbaMachineArm7tdmiSharedRomBlockCache, GbaMachineArm7tdmiSharedRomDecodeCache, GbaMachineArm7tdmiStaticPreparedPayloadEntryImportShard,
     GbaMachineArm7tdmiStaticPreparedPayloadSource,
@@ -162,19 +163,16 @@ impl GbaLinkedSession {
         if plan_import_batches.is_empty() {
             return Ok(());
         }
-        let plan_import_count = plan_import_batches
-            .iter()
-            .map(|plan_imports| plan_imports.len())
-            .sum();
+        let plan_import_summary = GbaMachineArm7tdmiBulkMemoryPlanImportSummary::from_plan_import_batches(plan_import_batches.iter().copied());
         if self.machines.len() >= PARALLEL_STATIC_IMPORT_MIN_MACHINE_COUNT {
             self.machines
                 .par_iter_mut()
                 .for_each(|machine| {
-                    machine.import_static_arm7tdmi_bulk_memory_plan_batch_slices_with_count(&plan_import_batches, plan_import_count);
+                    machine.import_static_arm7tdmi_bulk_memory_plan_batch_slices_with_summary(&plan_import_batches, &plan_import_summary);
                 });
         } else {
             for machine in &mut self.machines {
-                machine.import_static_arm7tdmi_bulk_memory_plan_batch_slices_with_count(&plan_import_batches, plan_import_count);
+                machine.import_static_arm7tdmi_bulk_memory_plan_batch_slices_with_summary(&plan_import_batches, &plan_import_summary);
             }
         }
 

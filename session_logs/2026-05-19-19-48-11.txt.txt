@@ -1,0 +1,18 @@
+Session focus:
+- Continued the linked-startup publication cleanup after reusing bulk-plan batch/count metadata.
+- Targeted the remaining per-machine page-reservation scan for static bulk-memory plan imports.
+
+Changes:
+- Added `GbaMachineArm7tdmiBulkMemoryPlanImportSummary` with total plan count and exact static page slots needed by non-noop plan imports.
+- Updated machine bulk-plan import to reserve from the precomputed summary instead of rescanning plan batches for page reservation on every machine.
+- Updated linked-session bulk-plan publication to compute and pass that summary once for both serial and Rayon paths.
+- Updated `docs/architecture/plans/prepared-execution.md` with the completed summary handoff.
+
+Validation:
+- `cargo test -p emulation-session-orchestrator prepared_payload`
+- `cargo test -p runtime-gba-session startup_analysis_imports_static_prepared_direct_memory_entries`
+- `cargo test -p emulation-gba-machine static_prepared`
+- `cargo test --workspace`
+
+Notes:
+- This keeps startup publication more shard/metadata driven: linked-session orchestration owns the shared import shape, while each machine only consumes the already-computed summary and records the actual plans.

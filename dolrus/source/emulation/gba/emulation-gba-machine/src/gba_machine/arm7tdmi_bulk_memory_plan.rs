@@ -78,6 +78,51 @@ impl GbaMachineArm7tdmiBulkMemoryPlanImport {
     }
 }
 
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct GbaMachineArm7tdmiBulkMemoryPlanImportSummary {
+    plan_import_count: usize,
+    page_reserve: GbaMachineArm7tdmiPreparedPageVectorReserve,
+    page_slots: Box<[(ArmExecutionMode, usize)]>,
+}
+
+impl GbaMachineArm7tdmiBulkMemoryPlanImportSummary {
+    pub fn from_plan_import_batches<'a>(
+        plan_import_batches: impl IntoIterator<Item = &'a [GbaMachineArm7tdmiBulkMemoryPlanImport]>,
+    ) -> Self {
+        let mut plan_import_count = 0usize;
+        let mut page_reserve = GbaMachineArm7tdmiPreparedPageVectorReserve::default();
+        let mut page_slots = Vec::new();
+        for plan_imports in plan_import_batches {
+            plan_import_count = plan_import_count.saturating_add(plan_imports.len());
+            for plan_import in plan_imports.iter().copied() {
+                if plan_import.plan().is_noop() {
+                    continue;
+                }
+                let Some((page_index, _)) = prepared_register_entry_page_slot(plan_import.instruction_address(), plan_import.execution_mode()) else {
+                    continue;
+                };
+                page_reserve.observe_page_slot(plan_import.execution_mode(), Some((page_index, 0)));
+                page_slots.push((plan_import.execution_mode(), page_index));
+            }
+        }
+        page_slots.sort_unstable_by_key(|(execution_mode, page_index)| (execution_mode_key(*execution_mode), *page_index));
+        page_slots.dedup();
+        Self {
+            plan_import_count,
+            page_reserve,
+            page_slots: page_slots.into_boxed_slice(),
+        }
+    }
+
+    pub const fn is_empty(&self) -> bool {
+        self.plan_import_count == 0
+    }
+
+    pub const fn plan_import_count(&self) -> usize {
+        self.plan_import_count
+    }
+}
+
 #[derive(Debug, Default)]
 pub(super) struct GbaMachineArm7tdmiBulkMemoryPlanTable {
     keys: Vec<GbaMachineArm7tdmiBulkMemoryPlanKey>,
@@ -111,22 +156,25 @@ impl GbaMachineArm7tdmiBulkMemoryPlanTable {
         );
     }
 
+    pub(super) fn reserve_static_plan_import_summary_capacity(
+        &mut self,
+        summary: &GbaMachineArm7tdmiBulkMemoryPlanImportSummary,
+    ) {
+        summary
+            .page_reserve
+            .reserve_vecs(&mut self.arm_static_plan_pages, &mut self.thumb_static_plan_pages);
+        for (execution_mode, page_index) in summary.page_slots.iter().copied() {
+            ensure_bulk_memory_plan_page(self.static_plan_pages_mut(execution_mode), page_index);
+        }
+    }
+
+    #[cfg(test)]
     pub(super) fn reserve_static_plan_import_page_vector_capacity(
         &mut self,
         plan_imports: &[GbaMachineArm7tdmiBulkMemoryPlanImport],
     ) {
-        let mut page_reserve = GbaMachineArm7tdmiPreparedPageVectorReserve::default();
-        for plan_import in plan_imports.iter().copied() {
-            if !plan_import.plan().is_noop() {
-                page_reserve.observe_entry(plan_import.instruction_address(), plan_import.execution_mode());
-            }
-        }
-        page_reserve.reserve_vecs(&mut self.arm_static_plan_pages, &mut self.thumb_static_plan_pages);
-        for plan_import in plan_imports.iter().copied() {
-            if !plan_import.plan().is_noop() {
-                self.ensure_static_plan_import_page(plan_import.instruction_address(), plan_import.execution_mode());
-            }
-        }
+        let summary = GbaMachineArm7tdmiBulkMemoryPlanImportSummary::from_plan_import_batches(std::iter::once(plan_imports));
+        self.reserve_static_plan_import_summary_capacity(&summary);
     }
 
     pub(super) fn record_static_plan(
@@ -245,17 +293,6 @@ impl GbaMachineArm7tdmiBulkMemoryPlanTable {
             .as_mut()
             .expect("static bulk memory plan page exists after ensure");
         page[slot_index] = plan_handle;
-    }
-
-    fn ensure_static_plan_import_page(
-        &mut self,
-        instruction_address: u32,
-        execution_mode: ArmExecutionMode,
-    ) {
-        let Some((page_index, _)) = prepared_register_entry_page_slot(instruction_address, execution_mode) else {
-            return;
-        };
-        ensure_bulk_memory_plan_page(self.static_plan_pages_mut(execution_mode), page_index);
     }
 
     fn static_plan_pages(

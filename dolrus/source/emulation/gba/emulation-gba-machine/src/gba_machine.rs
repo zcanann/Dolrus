@@ -115,7 +115,7 @@ use self::arm7tdmi_block_store::GbaMachineArm7tdmiBlockStore;
 pub use self::arm7tdmi_block_store::{
     GbaMachineArm7tdmiSharedRomBlockCache, GbaMachineArm7tdmiStaticPreparedPayloadEntryImportShard, GbaMachineArm7tdmiStaticPreparedPayloadSource,
 };
-pub use self::arm7tdmi_bulk_memory_plan::GbaMachineArm7tdmiBulkMemoryPlanImport;
+pub use self::arm7tdmi_bulk_memory_plan::{GbaMachineArm7tdmiBulkMemoryPlanImport, GbaMachineArm7tdmiBulkMemoryPlanImportSummary};
 use self::arm7tdmi_decode_cache::GbaMachineArm7tdmiDecodeCache;
 pub use self::arm7tdmi_decode_cache::GbaMachineArm7tdmiSharedRomDecodeCache;
 pub use self::arm7tdmi_effect_block::{

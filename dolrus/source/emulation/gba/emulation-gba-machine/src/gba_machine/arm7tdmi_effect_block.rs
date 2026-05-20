@@ -2128,14 +2128,6 @@ pub(super) struct GbaMachineArm7tdmiPreparedPageVectorReserve {
 }
 
 impl GbaMachineArm7tdmiPreparedPageVectorReserve {
-    pub(super) fn observe_entry(
-        &mut self,
-        instruction_address: u32,
-        execution_mode: ArmExecutionMode,
-    ) {
-        self.observe_page_slot(execution_mode, prepared_register_entry_page_slot(instruction_address, execution_mode));
-    }
-
     pub(super) fn observe_page_slot(
         &mut self,
         execution_mode: ArmExecutionMode,
