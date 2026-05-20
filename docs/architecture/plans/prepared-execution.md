@@ -152,6 +152,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Serial Thumb-special prepared-import collection now preserves per-range/per-seed-chunk output shards instead of flattening the serial path into one global block-memory import batch.
 - Startup prepared-publication views now borrow bulk-memory plan import batches directly from startup analysis, matching prepared-entry batch borrowing and avoiding an owned shared-handoff clone in the startup publication path.
 - Startup bulk-memory plan import collection now drops empty range outputs at the producer boundary instead of emitting placeholder vectors for the publication wrapper to filter later.
+- Linked-session static payload publication now filters prepared-entry import batches and accumulates publication stats in one coordinator pass before payload-build scheduling.
 
 ## Hot-Path Rules
 

@@ -1,0 +1,23 @@
+Session: count prepared-entry publication batches during collection
+
+Context:
+- Continued boot/startup structural cleanup after dropping empty bulk-plan import range outputs.
+- Linked-session static payload publication still collected non-empty prepared-entry batches, then rescanned the coordinator vector to compute diagnostic counts before scheduling payload-build work.
+
+Changes:
+- Added an explicit static prepared-entry import batch view for linked-session payload publication.
+- Added a batch collection wrapper that filters empty batches and accumulates register/block-memory import counts in the same pass.
+- Routed source-machine payload build and target-machine fallback image build through the shard-batch view instead of raw tuple slices.
+- Added regression coverage for filtering empty batches while preserving count stats.
+- Updated the prepared-execution plan with the completed coordinator-count cleanup.
+
+Why:
+- This keeps coordinator metadata attached to the handoff shape instead of adding serial rescans before the wide payload-build stage.
+- It is a small step toward the plan's goal of reducing global drains between startup pipeline islands.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-session-orchestrator prepared_payload_publication_stats_count_entry_batches_and_build_shards`
+- `cargo test -p emulation-session-orchestrator prepared_payload_import_batch_groups_keep_bounded_shard_counts`
+- `cargo test -p emulation-session-orchestrator static_prepared_entry_import_batch_collection_counts_while_filtering_empty_batches`
+- `cargo test --workspace`
