@@ -552,6 +552,10 @@ impl GbaMachineArm7tdmiPreparedPayloadImportSummary {
         self.run_count
     }
 
+    const fn has_unpaged_payload_imports(self) -> bool {
+        self.unpaged_run_count != 0
+    }
+
     pub const fn register_payload_count(self) -> usize {
         self.register_payload_count
     }
@@ -3399,7 +3403,8 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         &mut self,
         payload_import_batch_group: GbaMachineArm7tdmiPreparedPayloadImportBatchGroup,
     ) {
-        if self.has_shared_static_prepared_image() || payload_import_batch_group.summary().is_empty() {
+        let payload_import_batch_group_summary = payload_import_batch_group.summary();
+        if self.has_shared_static_prepared_image() || payload_import_batch_group_summary.is_empty() {
             return;
         }
 
@@ -3409,6 +3414,10 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             .filter(|payload_imports| payload_imports.has_page_groups())
         {
             self.import_static_prepared_payload_page_groups(payload_imports);
+        }
+
+        if !payload_import_batch_group_summary.has_unpaged_payload_imports() {
+            return;
         }
 
         for payload_imports in payload_import_batches {
