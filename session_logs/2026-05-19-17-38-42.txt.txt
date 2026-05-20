@@ -1,0 +1,16 @@
+Continued prepared-entry startup handoff cleanup after freezing bulk-plan output lists.
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-19-17-35-46.txt.txt
+- session_logs/2026-05-19-17-32-22.txt.txt
+
+Changes:
+- Split prepared-entry raw import collection into a mutable worker-local builder and an immutable boxed-slice output.
+- Prepared-entry raw worker outputs now freeze their register and block-memory vectors before merge/filter, so the handoff does not carry spare inner vector capacity.
+- Updated docs/architecture/plans/prepared-execution.md to record the builder/local-mutation boundary.
+
+Verification:
+- cargo test -p runtime-gba-session startup_analysis
+- cargo test --workspace
