@@ -1,0 +1,19 @@
+Session: drop empty prepared-entry selections
+
+Context:
+- Continued startup CPU-shape work after lazy allocation in parallel static payload chunks.
+- Startup prepared-entry filtering could produce raw worker selections that had no globally selected imports, then carry them into the serial first-emission pass.
+
+Changes:
+- Raw prepared-entry selection now drops empty selections at the producer boundary in both serial and parallel selection paths.
+- Expanded duplicate-selection coverage with a raw output whose imports are entirely rejected by global selection.
+- Updated the prepared execution plan with the completed filtering cleanup.
+
+Why:
+- Reduces no-op work at the remaining deterministic first-emission coordinator boundary without changing selected import order.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p runtime-gba-session runtime_gba_effect_graph_startup_analysis::runtime_gba_effect_graph_prepared_import_batches::batch_collection`
+- `cargo test --workspace`
+- `git diff --check`

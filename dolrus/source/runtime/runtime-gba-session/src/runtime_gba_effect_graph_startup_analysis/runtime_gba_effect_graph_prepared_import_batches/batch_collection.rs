@@ -201,6 +201,12 @@ struct RuntimeGbaEffectGraphPreparedImportRawOutputSelection {
     selected_block_memory_entry_imports: Vec<RuntimeGbaEffectGraphSelectedBlockMemoryEntryImport>,
 }
 
+impl RuntimeGbaEffectGraphPreparedImportRawOutputSelection {
+    fn is_empty(&self) -> bool {
+        self.selected_register_entry_imports.is_empty() && self.selected_block_memory_entry_imports.is_empty()
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 struct RuntimeGbaEffectGraphSelectedRegisterEntryImport {
     selected_index: usize,
@@ -273,13 +279,19 @@ fn selected_raw_outputs_from_raw_outputs(
     if raw_outputs.len() >= PARALLEL_PREPARED_ENTRY_IMPORT_FILTER_MIN_RAW_OUTPUT_COUNT {
         return raw_outputs
             .par_iter()
-            .map(|output| selected_raw_output_from_raw_output(output, selected_register_imports, selected_block_memory_imports))
+            .filter_map(|output| {
+                let output_selection = selected_raw_output_from_raw_output(output, selected_register_imports, selected_block_memory_imports);
+                (!output_selection.is_empty()).then_some(output_selection)
+            })
             .collect();
     }
 
     raw_outputs
         .iter()
-        .map(|output| selected_raw_output_from_raw_output(output, selected_register_imports, selected_block_memory_imports))
+        .filter_map(|output| {
+            let output_selection = selected_raw_output_from_raw_output(output, selected_register_imports, selected_block_memory_imports);
+            (!output_selection.is_empty()).then_some(output_selection)
+        })
         .collect()
 }
 
@@ -698,6 +710,7 @@ mod tests {
                     vec![rejected_register_import, selected_first_batch_register_import],
                     vec![rejected_block_memory_import],
                 ),
+                RuntimeGbaEffectGraphPreparedImportOutput::from_import_vectors(vec![rejected_register_import], vec![rejected_block_memory_import]),
                 RuntimeGbaEffectGraphPreparedImportOutput::from_import_vectors(vec![selected_register_import], vec![selected_block_memory_import]),
             ]),
             3,
