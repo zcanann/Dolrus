@@ -1,0 +1,21 @@
+Session: derive ordered payload shard summaries
+
+Context:
+- Continued startup data-shape cleanup after moving instruction-fact batch appends.
+- Ordered page/mode payload shards already prove their layout before finishing, but summary construction still rescanned every payload in the shard.
+
+Changes:
+- Added ordered-shard summary construction from the shard layout, payload counts, page index, and first/last payload entry addresses.
+- Kept the generic full scan for non-shard payload import finishing.
+- Expanded ordered-shard coverage to assert counts, ARM/Thumb distribution, instruction address range, and page range.
+- Updated the prepared-execution plan with the completed summary-pass removal.
+
+Why:
+- Static payload workers should hand compact metadata forward with the data they build.
+- This removes another serial per-payload pass from the payload-build handoff for the common page/mode shard path.
+
+Verification:
+- `cargo test -p emulation-gba-machine static_prepared_payload_ordered_shard_finish_preserves_single_page_mode_layout`
+- `cargo test -p emulation-gba-machine static_prepared_payload_import_summary_carries_address_mode_and_page_ranges`
+- `cargo test -p emulation-session-orchestrator static_prepared_payload`
+- `cargo test --workspace`

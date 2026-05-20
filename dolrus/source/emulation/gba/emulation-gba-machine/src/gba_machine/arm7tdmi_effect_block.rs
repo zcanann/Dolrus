@@ -347,7 +347,7 @@ impl GbaMachineArm7tdmiPreparedPayloadImports {
             block_memory_page_reserve,
             summary: GbaMachineArm7tdmiPreparedPayloadImportSummary::default(),
         };
-        payload_imports.summary = GbaMachineArm7tdmiPreparedPayloadImportSummary::from_payload_imports(&payload_imports);
+        payload_imports.summary = GbaMachineArm7tdmiPreparedPayloadImportSummary::from_ordered_shard_payload_imports(&payload_imports, layout);
         payload_imports
     }
 
@@ -425,8 +425,50 @@ impl GbaMachineArm7tdmiPreparedPayloadImports {
         summary
     }
 
+    fn ordered_shard_instruction_address_range(&self) -> (Option<u32>, Option<u32>) {
+        let first_register_address = self
+            .register_payload_imports
+            .first()
+            .map(|payload_import| payload_import.entry_import().instruction_address());
+        let first_block_memory_address = self
+            .block_memory_payload_imports
+            .first()
+            .map(|payload_import| payload_import.entry_import().instruction_address());
+        let first_instruction_address = match (first_register_address, first_block_memory_address) {
+            (Some(register_address), Some(block_memory_address)) => Some(register_address.min(block_memory_address)),
+            (Some(register_address), None) => Some(register_address),
+            (None, Some(block_memory_address)) => Some(block_memory_address),
+            (None, None) => None,
+        };
+
+        let last_register_address = self
+            .register_payload_imports
+            .last()
+            .map(|payload_import| payload_import.entry_import().instruction_address());
+        let last_block_memory_address = self
+            .block_memory_payload_imports
+            .last()
+            .map(|payload_import| payload_import.entry_import().instruction_address());
+        let last_instruction_address = match (last_register_address, last_block_memory_address) {
+            (Some(register_address), Some(block_memory_address)) => Some(register_address.max(block_memory_address)),
+            (Some(register_address), None) => Some(register_address),
+            (None, Some(block_memory_address)) => Some(block_memory_address),
+            (None, None) => None,
+        };
+
+        (first_instruction_address, last_instruction_address)
+    }
+
     pub const fn summary(&self) -> GbaMachineArm7tdmiPreparedPayloadImportSummary {
         self.summary
+    }
+}
+
+impl GbaMachineArm7tdmiPreparedPayloadImportShardLayout {
+    const fn execution_mode(self) -> ArmExecutionMode {
+        match self {
+            Self::Page { execution_mode, .. } | Self::Unpaged { execution_mode } => execution_mode,
+        }
     }
 }
 
@@ -443,6 +485,42 @@ impl GbaMachineArm7tdmiPreparedPayloadImportSummary {
             register_page_reserve: payload_imports.register_page_reserve,
             block_memory_page_reserve: payload_imports.block_memory_page_reserve,
             ..payload_imports.payload_range_summary()
+        }
+    }
+
+    fn from_ordered_shard_payload_imports(
+        payload_imports: &GbaMachineArm7tdmiPreparedPayloadImports,
+        layout: GbaMachineArm7tdmiPreparedPayloadImportShardLayout,
+    ) -> Self {
+        if payload_imports.is_empty() {
+            return Self::default();
+        }
+
+        let execution_mode = layout.execution_mode();
+        let run_count = payload_imports.payload_count();
+        let (first_instruction_address, last_instruction_address) = payload_imports.ordered_shard_instruction_address_range();
+        let page_index = match layout {
+            GbaMachineArm7tdmiPreparedPayloadImportShardLayout::Page { page_index, .. } => Some(page_index),
+            GbaMachineArm7tdmiPreparedPayloadImportShardLayout::Unpaged { .. } => None,
+        };
+        let (arm_payload_count, thumb_payload_count) = match execution_mode {
+            ArmExecutionMode::Arm => (run_count, 0),
+            ArmExecutionMode::Thumb => (0, run_count),
+        };
+
+        Self {
+            payload_import_batch_count: 1,
+            run_count,
+            register_payload_count: payload_imports.register_payload_imports.len(),
+            block_memory_payload_count: payload_imports.block_memory_payload_imports.len(),
+            arm_payload_count,
+            thumb_payload_count,
+            first_instruction_address,
+            last_instruction_address,
+            first_page_index: page_index,
+            last_page_index: page_index,
+            register_page_reserve: payload_imports.register_page_reserve,
+            block_memory_page_reserve: payload_imports.block_memory_page_reserve,
         }
     }
 
@@ -6318,6 +6396,16 @@ mod tests {
         assert_eq!(payload_imports.page_groups[0].register_payload_count, 2);
         assert_eq!(payload_imports.page_groups[0].block_memory_payload_start, 0);
         assert_eq!(payload_imports.page_groups[0].block_memory_payload_count, 1);
+        let summary = payload_imports.summary();
+        assert_eq!(summary.run_count(), 3);
+        assert_eq!(summary.register_payload_count(), 2);
+        assert_eq!(summary.block_memory_payload_count(), 1);
+        assert_eq!(summary.arm_payload_count(), 0);
+        assert_eq!(summary.thumb_payload_count(), 3);
+        assert_eq!(summary.first_instruction_address(), Some(0x0800_9000));
+        assert_eq!(summary.last_instruction_address(), Some(0x0800_9004));
+        assert_eq!(summary.first_page_index(), Some(page_index));
+        assert_eq!(summary.last_page_index(), Some(page_index));
     }
 
     #[test]
