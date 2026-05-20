@@ -1,0 +1,19 @@
+Focus:
+- Avoid eager allocation for empty static payload import groups.
+
+Context:
+- Static payload import group construction preallocated a payload-batch vector for every shard group.
+- Some shard groups can filter down to no concrete payload imports and return `None`.
+
+Changes:
+- Made the payload-batch vector lazy inside `static_prepared_payload_import_batch_group_from_entry_shards`.
+- Preserved the existing capacity reservation once the first non-empty payload import appears.
+- Updated the prepared-execution plan completed-work section.
+
+Validation:
+- cargo test -p runtime-gba-session runtime_gba_effect_graph_startup_analysis::tests::startup_analysis_imports_static_prepared_direct_memory_entries
+- cargo test -p runtime-gba-session runtime_gba_rom_load_plan_cache
+- cargo test --workspace
+
+Result:
+- Fully filtered-out shard groups now return empty without reserving payload-batch storage.
