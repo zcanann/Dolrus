@@ -1,0 +1,18 @@
+Session focus:
+- Continued reducing repeated linked-startup publication work without taking another profile.
+- Targeted the bulk-memory plan publication handoff, which still made every linked machine rebuild the same batch metadata.
+
+Changes:
+- Added `GbaMachine::import_static_arm7tdmi_bulk_memory_plan_batch_slices_with_count`.
+- Updated linked-session bulk-memory plan publication to compute the non-empty batch list and total plan import count once.
+- Passed that batch/count metadata to every machine for both Rayon and serial publication paths.
+- Updated `docs/architecture/plans/prepared-execution.md` with the completed bulk-memory plan handoff tightening.
+
+Validation:
+- `cargo test -p emulation-session-orchestrator prepared_payload`
+- `cargo test -p runtime-gba-session startup_analysis_imports_static_prepared_direct_memory_entries`
+- `cargo test -p emulation-gba-machine static_prepared`
+- `cargo test --workspace`
+
+Notes:
+- This keeps static startup publication more shard-shaped at the session boundary: the orchestrator owns the batch metadata once, while machines consume the already-shaped plan batches.

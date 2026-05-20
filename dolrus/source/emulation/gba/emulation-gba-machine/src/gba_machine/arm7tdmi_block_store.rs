@@ -3610,9 +3610,20 @@ impl GbaMachine {
             .iter()
             .map(|plan_imports| plan_imports.len())
             .sum();
+        self.import_static_arm7tdmi_bulk_memory_plan_batch_slices_with_count(&plan_import_batches, plan_import_count);
+    }
+
+    pub fn import_static_arm7tdmi_bulk_memory_plan_batch_slices_with_count(
+        &mut self,
+        plan_import_batches: &[&[GbaMachineArm7tdmiBulkMemoryPlanImport]],
+        plan_import_count: usize,
+    ) {
+        if plan_import_count == 0 || plan_import_batches.is_empty() {
+            return;
+        }
         self.arm7tdmi_block_store
             .reserve_static_bulk_memory_plan_capacity(plan_import_count);
-        for plan_imports in &plan_import_batches {
+        for plan_imports in plan_import_batches {
             self.arm7tdmi_block_store
                 .reserve_static_bulk_memory_plan_import_page_vector_capacity(plan_imports);
         }

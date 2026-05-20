@@ -109,6 +109,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Linked-session static payload publication now builds import batch groups directly from page/mode payload-build shard chunks, avoiding the production `Vec<Option<payload imports>>` handoff and second grouping scan before image construction.
 - The stale machine API for directly importing static prepared payload batch groups into mutable table storage has been removed; normal publication now goes through imported image construction and `Arc` installation.
 - The raw prepared payload import/build helpers on `GbaMachine` are now test-only, keeping production static publication on the shared-image builder/install path instead of exposing direct mutable table imports.
+- Linked-session bulk-memory plan publication now computes the non-empty plan batch list and import count once, then passes that shard/count metadata to each machine instead of making every machine recollect and recount identical plan batches.
 
 ## Hot-Path Rules
 
