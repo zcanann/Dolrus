@@ -124,6 +124,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Machine-local fallback static payload publication now streams payload-entry shards directly into bounded payload batch groups instead of allocating boxed shard-group handoff containers before serial construction.
 - Static prepared payload import builders now allocate register and block-memory payload vectors only after the first accepted payload in that family, so heavily filtered shards do not reserve both candidate-count buffers.
 - Startup prepared-entry import worker builders and post-merge shard filtering now allocate register/block-memory output vectors lazily, avoiding both-family reservations for empty or one-sided analysis shards.
+- Startup bulk-memory plan import ranges now allocate their output vector only after the first non-noop plan import, so no-op-heavy ranges do not reserve full effect-block-count buffers.
 
 ## Hot-Path Rules
 

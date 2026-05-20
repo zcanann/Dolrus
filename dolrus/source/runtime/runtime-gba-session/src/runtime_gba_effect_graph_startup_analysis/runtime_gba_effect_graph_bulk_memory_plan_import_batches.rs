@@ -78,7 +78,7 @@ fn collect_effect_graph_bulk_memory_plan_imports_from_blocks(
     first_effect_block_index: usize,
     effect_blocks: &[EffectGraphExecutableEffectBlockRecord],
 ) -> Vec<GbaMachineArm7tdmiBulkMemoryPlanImport> {
-    let mut imports = Vec::with_capacity(effect_blocks.len());
+    let mut imports = None;
     for (local_effect_block_index, effect_block) in effect_blocks.iter().copied().enumerate() {
         let Some(plan_import) = (|| {
             let execution_mode = effect_instruction_set_execution_mode(effect_block.instruction_set())?;
@@ -97,9 +97,11 @@ fn collect_effect_graph_bulk_memory_plan_imports_from_blocks(
         })() else {
             continue;
         };
-        imports.push(plan_import);
+        imports
+            .get_or_insert_with(|| Vec::with_capacity(effect_blocks.len()))
+            .push(plan_import);
     }
-    imports
+    imports.unwrap_or_default()
 }
 
 fn effect_instruction_set_execution_mode(instruction_set: EffectInstructionSet) -> Option<ArmExecutionMode> {
