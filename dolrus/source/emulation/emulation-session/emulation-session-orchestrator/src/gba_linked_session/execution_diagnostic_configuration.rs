@@ -573,6 +573,9 @@ fn static_prepared_payload_import_batch_groups_from_entry_import_shards_parallel
     let mut summary = GbaMachineArm7tdmiPreparedPayloadImportSummary::default();
 
     for payload_import_batch_group in payload_import_batch_group_outputs {
+        if payload_import_batch_group.summary().is_empty() {
+            continue;
+        }
         summary.merge(payload_import_batch_group.summary());
         payload_import_batch_groups.push(payload_import_batch_group);
     }
@@ -834,6 +837,30 @@ mod tests {
                 .all(|payload_import_batch_group| payload_import_batch_group.payload_build_shard_count()
                     <= STATIC_PREPARED_PAYLOAD_IMPORT_GROUP_TARGET_SHARD_COUNT)
         );
+    }
+
+    #[test]
+    fn parallel_payload_build_drops_empty_import_groups() {
+        let linked_session = GbaLinkedSession::new(SessionId(1), 1).expect("linked session");
+        let register_entry_imports = [
+            GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_0000, ArmExecutionMode::Thumb, 1),
+            GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_1000, ArmExecutionMode::Thumb, 1),
+            GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_2000, ArmExecutionMode::Thumb, 1),
+        ];
+        let entry_import_batch_collection =
+            GbaLinkedSessionStaticPreparedEntryImportBatchCollection::from_entry_import_batches(std::iter::once((register_entry_imports.as_slice(), &[][..])));
+        let source_machine = linked_session.machines.first().expect("source machine");
+
+        let payload_import_batch_groups =
+            static_prepared_payload_import_batch_groups_from_entry_batches(source_machine, &entry_import_batch_collection.batches, true);
+
+        assert_eq!(payload_import_batch_groups.payload_build_shard_count, 3);
+        assert!(
+            payload_import_batch_groups
+                .payload_import_batch_groups
+                .is_empty()
+        );
+        assert_eq!(payload_import_batch_groups.summary.payload_import_batch_count(), 0);
     }
 
     #[test]

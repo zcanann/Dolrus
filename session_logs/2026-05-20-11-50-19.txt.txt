@@ -1,0 +1,18 @@
+Session: drop empty static payload worker groups
+
+Context:
+- Continued boot-stage startup publication work after fusing static payload build and grouping.
+- Empty payload-build worker groups could still be collected and carried to the image-builder handoff when every shard in the group was filtered out.
+
+Changes:
+- Parallel static payload group collection now skips empty worker groups before final handoff.
+- Added coverage for all-filtered register shard groups so payload-build shard diagnostics remain counted while no empty import group reaches image construction.
+
+Why:
+- Keeps the widened startup payload-build path from collapsing through no-op group containers at the coordinator boundary.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-session-orchestrator gba_linked_session::execution_diagnostic_configuration`
+- `cargo test --workspace`
+- `git diff --check`
