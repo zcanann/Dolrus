@@ -115,6 +115,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Startup prepared-entry shard filtering now queries the already-sorted merged import slices directly instead of building temporary hash maps for every finalized import-batch collection.
 - Cached startup analysis can now build from the already-loaded ROM plan cache entry, avoiding repeated path metadata/cache-key work and ensuring repeated-ROM startup analysis matches the exact immutable load plan used by machines.
 - Linked-session all-machine startup configuration now walks the machine vector directly instead of performing repeated indexed lookups for diagnostics, counters, and shared ROM cache installation.
+- Static prepared register and direct-memory payload builders now use a trusted fixed-op-array constructor after locally proving every opcode, avoiding a second validation scan for each startup payload.
 
 ## Hot-Path Rules
 

@@ -2997,7 +2997,7 @@ impl<'a> GbaMachineArm7tdmiStaticPreparedPayloadSource<'a> {
             };
             ops[op_offset] = op;
         }
-        GbaMachineArm7tdmiPreparedRegisterEffectPayload::from_initialized_ops_with_exit_contract(ops, op_count, exit_contract)
+        GbaMachineArm7tdmiPreparedRegisterEffectPayload::from_trusted_initialized_ops_with_exit_contract(ops, op_count, exit_contract)
     }
 
     fn static_prepared_thumb_register_effect_payload_for_range(
@@ -3021,7 +3021,7 @@ impl<'a> GbaMachineArm7tdmiStaticPreparedPayloadSource<'a> {
             };
             ops[op_offset] = op;
         }
-        GbaMachineArm7tdmiPreparedRegisterEffectPayload::from_initialized_ops_with_exit_contract(ops, op_count, exit_contract)
+        GbaMachineArm7tdmiPreparedRegisterEffectPayload::from_trusted_initialized_ops_with_exit_contract(ops, op_count, exit_contract)
     }
 
     fn static_prepared_direct_memory_effect_payload(
@@ -3131,7 +3131,7 @@ impl<'a> GbaMachineArm7tdmiStaticPreparedPayloadSource<'a> {
         let Ok(register_op_count) = u16::try_from(register_op_count) else {
             return GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default();
         };
-        let register_ops = GbaMachineArm7tdmiPreparedRegisterEffectPayload::from_initialized_ops_with_exit_contract(
+        let register_ops = GbaMachineArm7tdmiPreparedRegisterEffectPayload::from_trusted_initialized_ops_with_exit_contract(
             register_ops,
             register_op_count,
             EffectGraphPreparedExitContract::none(),

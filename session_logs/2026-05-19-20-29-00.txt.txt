@@ -1,0 +1,20 @@
+Focus:
+- Reduce repeated validation work in startup prepared payload construction.
+
+Context:
+- Static prepared register and direct-memory payload builders already reject invalid decoded opcodes while filling fixed op arrays.
+- The fixed-array payload constructor then rescanned those same accepted ops before creating the payload.
+
+Changes:
+- Added a trusted fixed-op-array constructor for `GbaMachineArm7tdmiPreparedRegisterEffectPayload`.
+- Switched static ARM, Thumb, and direct-memory startup payload builders to use the trusted constructor after local opcode proof.
+- Removed the now-unused checked fixed-array constructor and left slice-based test constructors intact.
+- Updated the prepared-execution plan completed-work section.
+
+Validation:
+- cargo test -p runtime-gba-session startup_analysis_imports_static_prepared_direct_memory_entries
+- cargo test -p emulation-gba-machine imported_static_prepared_image_installs_payloads_without_runtime_feedback
+- cargo test --workspace
+
+Result:
+- Startup payload construction avoids a duplicate per-payload validation scan while preserving checked entry points for less-direct test setup.
