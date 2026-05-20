@@ -1,0 +1,19 @@
+Session focus:
+- Continued the prepared-execution startup publication plan immediately after the payload-builder checkpoint.
+- Targeted a remaining serial/container boundary in linked-session static payload publication.
+
+Changes:
+- Changed linked-session static prepared payload publication to process page/mode payload-entry shards in fixed-size chunks.
+- Each chunk now builds its `GbaMachineArm7tdmiPreparedPayloadImportBatchGroup` directly, both for Rayon `par_chunks` and serial fallback.
+- Removed the production `Vec<Option<GbaMachineArm7tdmiPreparedPayloadImports>>` handoff and second grouping scan before image construction.
+- Kept the old shard-output grouping helper only for the existing bounded-count regression test.
+- Updated `docs/architecture/plans/prepared-execution.md` with the completed direct chunk-to-group publication work.
+
+Validation:
+- `cargo test -p emulation-session-orchestrator prepared_payload`
+- `cargo test -p runtime-gba-session startup_analysis_imports_static_prepared_direct_memory_entries`
+- `cargo test --workspace`
+
+Notes:
+- This keeps publication more shard-native: payload-build chunks now become import groups directly, preserving order while avoiding an extra temporary outer output vector in the normal startup path.
+- Next likely structural targets: final image/table layout packing, stricter removal of shared-image mutation APIs, or more direct build-to-image paths that avoid owned payload import containers where possible.
