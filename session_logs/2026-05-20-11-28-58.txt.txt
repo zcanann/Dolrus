@@ -1,0 +1,22 @@
+Session: parallelize prepared-entry merge sort
+
+Context:
+- Continued boot-stage CPU utilization work after parallelizing prepared-entry selected-output lookup.
+- The selected prepared-entry import merge still had an unavoidable global sort/dedup boundary, but large import sets were sorted on one thread.
+
+Changes:
+- Added a large-input Rayon sort path for merged prepared register-entry imports.
+- Added the same large-input Rayon sort path for merged prepared block-memory-entry imports.
+- Kept the deterministic dedup pass and existing merge keys unchanged.
+- Updated the prepared execution plan with the completed merge-sort work.
+
+Why:
+- The selected-import merge is a real publication ABI boundary, so this pass uses more CPU at the boundary instead of pretending the boundary can disappear immediately.
+- Small import sets keep the serial sort path to avoid Rayon scheduling overhead.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p runtime-gba-session prepared_entry_import_batches`
+- `cargo test -p runtime-gba-session startup_analysis_imports_static_prepared`
+- `cargo test --workspace`
+- `git diff --check`
