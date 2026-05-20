@@ -64,25 +64,26 @@ impl RuntimeGbaEffectGraphPreparedEntryImportBatch {
 
 impl RuntimeGbaEffectGraphPreparedEntryImportBatches {
     fn from_raw_outputs(
-        mut raw_outputs: Vec<RuntimeGbaEffectGraphPreparedImportOutput>,
+        raw_outputs: Box<[RuntimeGbaEffectGraphPreparedImportOutput]>,
         expected_register_count: usize,
         expected_block_memory_count: usize,
         scratch: &mut RuntimeGbaEffectGraphPreparedImportScratch,
     ) -> Self {
-        raw_outputs.retain(|output| !output.is_empty());
         let actual_register_count = raw_outputs
             .iter()
+            .filter(|output| !output.is_empty())
             .map(RuntimeGbaEffectGraphPreparedImportOutput::register_entry_import_count)
             .sum();
         let actual_block_memory_count = raw_outputs
             .iter()
+            .filter(|output| !output.is_empty())
             .map(RuntimeGbaEffectGraphPreparedImportOutput::block_memory_entry_import_count)
             .sum();
         scratch.reset(
             expected_register_count.max(actual_register_count),
             expected_block_memory_count.max(actual_block_memory_count),
         );
-        for output in &raw_outputs {
+        for output in raw_outputs.iter().filter(|output| !output.is_empty()) {
             scratch.append_copy(output);
         }
         let merged_output = scratch.freeze_merged();
@@ -135,7 +136,7 @@ impl RuntimeGbaEffectGraphPreparedEntryImportBatches {
 }
 
 fn filtered_batches_from_raw_outputs(
-    raw_outputs: Vec<RuntimeGbaEffectGraphPreparedImportOutput>,
+    raw_outputs: Box<[RuntimeGbaEffectGraphPreparedImportOutput]>,
     merged_output: &RuntimeGbaEffectGraphPreparedImportOutput,
 ) -> Vec<RuntimeGbaEffectGraphPreparedEntryImportBatch> {
     let selected_register_imports = merged_output.static_prepared_register_entry_imports();
@@ -147,6 +148,9 @@ fn filtered_batches_from_raw_outputs(
     let mut batches = Vec::with_capacity(raw_outputs.len());
 
     for output in raw_outputs {
+        if output.is_empty() {
+            continue;
+        }
         let RuntimeGbaEffectGraphPreparedImportOutput {
             static_prepared_register_entry_imports: raw_register_entry_imports,
             static_prepared_block_memory_entry_imports: raw_block_memory_entry_imports,
@@ -366,7 +370,7 @@ pub(in crate::runtime_gba_effect_graph_startup_analysis) fn static_prepared_entr
         &mut build_scratch.ranges,
     ));
     RuntimeGbaEffectGraphPreparedEntryImportBatches::from_raw_outputs(
-        raw_outputs,
+        raw_outputs.into_boxed_slice(),
         expected_register_count,
         expected_block_memory_count,
         &mut build_scratch.imports,
@@ -395,7 +399,7 @@ pub(in crate::runtime_gba_effect_graph_startup_analysis) fn static_seeded_prepar
         thumb_seed_block_start_addresses,
     ));
     RuntimeGbaEffectGraphPreparedEntryImportBatches::from_raw_outputs(
-        raw_outputs,
+        raw_outputs.into_boxed_slice(),
         expected_register_count,
         expected_block_memory_count,
         &mut build_scratch.imports,
@@ -506,7 +510,8 @@ mod tests {
                     vec![rejected_block_memory_import],
                 ),
                 RuntimeGbaEffectGraphPreparedImportOutput::from_import_vectors(vec![selected_register_import], vec![selected_block_memory_import]),
-            ],
+            ]
+            .into_boxed_slice(),
             3,
             2,
             &mut scratch,

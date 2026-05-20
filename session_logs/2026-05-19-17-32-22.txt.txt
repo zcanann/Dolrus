@@ -1,0 +1,16 @@
+Continued prepared-execution startup container cleanup after freezing instruction-fact output batches.
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-19-17-29-08.txt.txt
+- session_logs/2026-05-18-22-54-01.txt.txt
+
+Changes:
+- Changed prepared-entry raw worker-output merge/filter to accept a boxed slice boundary instead of a spare-capacity Vec.
+- Kept worker-local import builders mutable, and skipped empty outputs during merge/filter iteration instead of mutating the handoff container.
+- Updated docs/architecture/plans/prepared-execution.md to record the prepared-import raw-output boundary cleanup.
+
+Verification:
+- cargo test -p runtime-gba-session startup_analysis
+- cargo test --workspace
