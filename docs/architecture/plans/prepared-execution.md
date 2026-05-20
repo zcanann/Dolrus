@@ -139,6 +139,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Startup and refined startup analyses are no longer `Clone`; publication and cache paths must move or `Arc` the analysis instead of accidentally deep-cloning the prepared graph.
 - Parallel static payload-build group collection now uses indexed per-group `Option` outputs and a simple serial flatten, avoiding Rayon `filter_map` list-collector scaffolding in the startup payload-build island.
 - Startup static-import diagnostics now split payload import timing into shared image build and shared image install time, making the serial valley after payload-build visible without another full profiler pass.
+- Static block-memory payload imports now carry their bulk-memory plan handle from parallel payload construction into shared-image construction, removing per-payload bulk-plan lookups from the serial image builder.
 
 ## Hot-Path Rules
 

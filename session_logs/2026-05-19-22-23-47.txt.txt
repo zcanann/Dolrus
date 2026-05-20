@@ -1,0 +1,25 @@
+Session: carry bulk-plan handles into static image import
+
+Context:
+- Continued the prepared-execution startup parallelism plan after the startup static-import timing split.
+- Focused on reducing serial shared-image construction work without another profiling loop.
+
+Changes:
+- `GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport` now carries the prepared bulk-memory plan handle produced from the source machine's bulk-plan table.
+- Parallel/static payload construction records that handle while it already has the payload source and plan table.
+- Shared-image static payload import now consumes the carried handle directly instead of resolving the bulk-plan handle again for every page-backed block-memory payload during image construction.
+- Kept the old simple constructor test-only and added regression coverage that import uses the carried handle even when the legacy resolver returns a dummy handle.
+- Updated `docs/architecture/plans/prepared-execution.md` to record the completed serial image-builder lookup removal.
+
+Why:
+- The plan is trying to move work and metadata into shard-native payload construction and keep serial image finalization thin.
+- Bulk-plan handle lookup belongs with payload construction metadata, not with the final table/image importer.
+
+Verification:
+- `cargo test -p emulation-gba-machine static_prepared_payload_import_uses_carried_bulk_plan_handle`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+
+Follow-up:
+- Continue trimming image-build serial work by finding other import-time lookups or selections that can be carried in payload/import shard metadata.
+- The larger structural target remains page/group-native image construction with one final immutable table boundary.

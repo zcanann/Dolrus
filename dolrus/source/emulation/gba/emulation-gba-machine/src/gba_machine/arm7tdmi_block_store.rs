@@ -3213,7 +3213,14 @@ impl<'a> GbaMachineArm7tdmiStaticPreparedPayloadSource<'a> {
         {
             return None;
         }
-        Some(GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport::new(entry_import, direct_memory_payload))
+        let bulk_memory_plan_handle = self
+            .bulk_memory_plans
+            .static_plan_handle(entry_import.instruction_address(), entry_import.execution_mode());
+        Some(GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport::new_with_bulk_memory_plan_handle(
+            entry_import,
+            direct_memory_payload,
+            bulk_memory_plan_handle,
+        ))
     }
 
     fn prepared_block_memory_import_layout(
