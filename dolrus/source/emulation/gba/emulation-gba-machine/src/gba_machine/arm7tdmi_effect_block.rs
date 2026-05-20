@@ -1742,7 +1742,7 @@ pub(super) struct GbaMachineArm7tdmiPreparedExecutionBlockSpan {
     inline_members: [GbaMachineArm7tdmiPreparedExecutionBlockSpanMember; GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_INLINE_MEMBER_COUNT],
 }
 
-pub(super) const GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_INLINE_MEMBER_COUNT: usize = 8;
+pub(super) const GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_INLINE_MEMBER_COUNT: usize = 16;
 const GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_REGISTER_ONLY_BACKEND_BIT: u8 = 1 << 0;
 const GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_BLOCK_MEMORY_BACKEND_BIT: u8 = 1 << 1;
 const GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_BLOCK_MEMORY_ENTRY_BIT: u8 = 1 << 0;
@@ -4912,7 +4912,12 @@ mod tests {
         assert_eq!(span.count(), GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_INLINE_MEMBER_COUNT as u16);
         assert_eq!(
             span.handle_at_offset(GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_INLINE_MEMBER_COUNT as u16 - 1),
-            ArenaHandle::new(11, 11)
+            ArenaHandle::new(
+                first_handle.generation(),
+                first_handle
+                    .index()
+                    .saturating_add(GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_INLINE_MEMBER_COUNT - 1)
+            )
         );
         assert_eq!(
             span.handle_at_offset(GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_INLINE_MEMBER_COUNT as u16),

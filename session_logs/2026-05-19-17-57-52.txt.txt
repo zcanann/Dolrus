@@ -1,0 +1,18 @@
+Continued prepared-dispatch work after trusting published span-member budget data.
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-19-17-55-13.txt.txt
+- session_logs/2026-05-19-17-38-42.txt.txt
+
+Changes:
+- Increased the owned inline prepared execution span member count from 8 to 16.
+- Kept the prepared span runner's existing per-member budget, runtime flush, DMA, descriptor, and fallthrough checks intact while letting longer serial fallthrough ranges retire under one foreground decision.
+- Updated the inline-cap unit test to derive its expected last handle from the span constant instead of hardcoding the previous capacity.
+- Updated docs/architecture/plans/prepared-execution.md to record the larger serial span descriptor.
+
+Verification:
+- cargo test -p emulation-gba-machine prepared_block_span_count_is_capped_to_owned_inline_handles
+- cargo test -p emulation-gba-machine prepared_static_span
+- cargo test --workspace
