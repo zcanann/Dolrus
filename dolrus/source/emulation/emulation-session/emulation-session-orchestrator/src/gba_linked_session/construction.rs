@@ -2,11 +2,10 @@ use common_errors::DolrusError;
 use emulation_gba_loader::{GbaProgramLoadReport, GbaProgramLoadRequest, GbaProgramLoader};
 use emulation_gba_machine::GbaMachine;
 use emulation_session_types::{ConsoleHandle, ConsoleKind, SessionId, SessionTopologySummary};
-use std::thread;
+use rayon::prelude::*;
+use std::panic::{self, AssertUnwindSafe};
 
 use super::{GBA_LINKED_MAX_MACHINE_COUNT, GbaLinkedSession};
-
-const GBA_LINKED_MACHINE_LOAD_THREAD_STACK_SIZE: usize = 8 * 1024 * 1024;
 
 struct LoadedMachineSlot {
     machine: GbaMachine,
@@ -172,41 +171,19 @@ fn load_optional_machine_slots(
     ),
     DolrusError,
 > {
-    let loaded_slots = thread::scope(|scope| -> Result<super::super::GbaLinkedSessionMachineVec<LoadedMachineSlot>, DolrusError> {
-        let mut handles = super::super::GbaLinkedSessionMachineVec::with_capacity(optional_machine_load_requests.len());
-        for (machine_index, machine_load_request) in optional_machine_load_requests.iter().cloned().enumerate() {
-            let handle = thread::Builder::new()
-                .name(format!("gba-linked-session-load-{machine_index}"))
-                .stack_size(GBA_LINKED_MACHINE_LOAD_THREAD_STACK_SIZE)
-                .spawn_scoped(scope, move || load_optional_machine_slot(machine_load_request))
-                .map_err(|error| DolrusError::new(format!("failed to spawn GBA linked session machine load worker {machine_index}: {error}")))?;
-            handles.push(handle);
-        }
-
-        let mut loaded_slots = super::super::GbaLinkedSessionMachineVec::with_capacity(handles.len());
-        let mut first_error = None;
-        for (machine_index, handle) in handles.into_iter().enumerate() {
-            match handle.join() {
-                Ok(Ok(loaded_slot)) => loaded_slots.push(loaded_slot),
-                Ok(Err(error)) => {
-                    if first_error.is_none() {
-                        first_error = Some(error);
-                    }
-                }
-                Err(_panic_payload) => {
-                    if first_error.is_none() {
-                        first_error = Some(DolrusError::new(format!("GBA linked session machine load worker {machine_index} panicked")));
-                    }
-                }
-            }
-        }
-
-        if let Some(error) = first_error {
-            return Err(error);
-        }
-
-        Ok(loaded_slots)
-    })?;
+    let loaded_slot_results: super::super::GbaLinkedSessionMachineVec<_> = optional_machine_load_requests
+        .par_iter()
+        .cloned()
+        .enumerate()
+        .map(|(machine_index, machine_load_request)| {
+            panic::catch_unwind(AssertUnwindSafe(|| load_optional_machine_slot(machine_load_request)))
+                .unwrap_or_else(|_panic_payload| Err(DolrusError::new(format!("GBA linked session machine load worker {machine_index} panicked"))))
+        })
+        .collect();
+    let mut loaded_slots = super::super::GbaLinkedSessionMachineVec::with_capacity(loaded_slot_results.len());
+    for loaded_slot_result in loaded_slot_results {
+        loaded_slots.push(loaded_slot_result?);
+    }
 
     let mut machines = super::super::GbaLinkedSessionMachineVec::with_capacity(loaded_slots.len());
     let mut machine_load_reports = super::super::GbaLinkedSessionMachineVec::with_capacity(loaded_slots.len());

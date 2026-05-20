@@ -1,0 +1,19 @@
+Session: load linked GBA machine slots through Rayon
+
+Context:
+- Continued the boot parallelism pass after moving repeated-ROM startup overlap onto Rayon.
+- Linked-session construction still spawned one scoped OS thread per machine load slot, then joined those handles serially.
+
+Changes:
+- Replaced per-slot scoped thread spawning with an ordered Rayon parallel collection.
+- Preserved ordered machine/report assembly and converted worker panics into `DolrusError`, matching the old public error behavior.
+- Updated the prepared-execution plan with the completed linked-machine construction cleanup.
+
+Why:
+- Startup construction should use the same worker-pool substrate as analysis and publication instead of briefly creating per-machine OS threads. This keeps the boot path closer to a wide staged pipeline and removes another short-lived thread handoff.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-session-orchestrator from_machine_count`
+- `cargo test --workspace`
+- `git diff --check`

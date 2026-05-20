@@ -165,6 +165,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Startup static publication now overlaps target bulk-plan import and shared static image construction through Rayon instead of spawning a dedicated scoped OS thread.
 - Startup static publication now starts sibling bulk-plan imports while the source payload-build and shared-image branch runs, extending the boot-stage overlap window before image install.
 - Repeated-ROM linked startup now overlaps machine construction and cached startup analysis through Rayon instead of spawning a short-lived scoped OS thread.
+- Linked-session machine slot loading now uses ordered Rayon collection instead of spawning one scoped OS thread per GBA during startup construction.
 
 ## Hot-Path Rules
 
