@@ -1,0 +1,22 @@
+Session: parallelize prepared-entry selection lookup
+
+Context:
+- Continued startup CPU utilization work after the payload regrouping cleanup.
+- The remaining prepared-entry filtering coordinator still resolved selected imports and first-emission ordering in one serial pass.
+
+Changes:
+- Split prepared-entry filtering into per-raw-output selected import lookup plus an ordered first-emission pass.
+- Parallelized selected import lookup across raw worker outputs.
+- Preserved deterministic first selected import emission and shard batch ordering.
+- Updated the prepared execution plan with the completed filtering step.
+
+Why:
+- Startup publication still needs a small serial pass where global first-emission semantics are real.
+- The independent binary-search/cursor lookup work no longer needs to live inside that serial coordinator drain.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p runtime-gba-session prepared_entry_import_batches`
+- `cargo test -p runtime-gba-session startup_analysis_imports_static_prepared`
+- `cargo test --workspace`
+- `git diff --check`

@@ -170,6 +170,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Exact-reserved shared static prepared image construction now owns the production freeze path and the old final shrink/export pass has been removed.
 - Parallel static payload-build jobs now regroup completed shard outputs into bounded import groups before shared-image construction, preserving shard-level work scheduling while reducing final image-builder handoff units.
 - Parallel static payload shard regrouping now builds final import groups and merged summaries in one coordinator pass, removing the temporary optional-group collection and second flatten/summary walk.
+- Startup prepared-entry filtering now resolves selected raw worker imports per raw output in parallel, leaving only the ordered first-emission pass serial so shard publication remains deterministic.
 
 ## Hot-Path Rules
 
