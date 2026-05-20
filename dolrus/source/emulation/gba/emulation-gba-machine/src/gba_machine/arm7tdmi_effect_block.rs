@@ -257,8 +257,10 @@ struct GbaMachineArm7tdmiStaticPreparedPayloadImportKey {
 }
 
 pub(super) struct GbaMachineArm7tdmiPreparedPayloadImportBuilder {
-    register_payload_imports: Vec<GbaMachineArm7tdmiPreparedRegisterPayloadImport>,
-    block_memory_payload_imports: Vec<GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport>,
+    register_payload_imports: Option<Vec<GbaMachineArm7tdmiPreparedRegisterPayloadImport>>,
+    register_payload_capacity_hint: usize,
+    block_memory_payload_imports: Option<Vec<GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport>>,
+    block_memory_payload_capacity_hint: usize,
 }
 
 #[derive(Default)]
@@ -755,8 +757,10 @@ impl GbaMachineArm7tdmiPreparedPayloadImportBuilder {
         block_memory_payload_count: usize,
     ) -> Self {
         Self {
-            register_payload_imports: Vec::with_capacity(register_payload_count),
-            block_memory_payload_imports: Vec::with_capacity(block_memory_payload_count),
+            register_payload_imports: None,
+            register_payload_capacity_hint: register_payload_count,
+            block_memory_payload_imports: None,
+            block_memory_payload_capacity_hint: block_memory_payload_count,
         }
     }
 
@@ -764,7 +768,9 @@ impl GbaMachineArm7tdmiPreparedPayloadImportBuilder {
         &mut self,
         payload_import: GbaMachineArm7tdmiPreparedRegisterPayloadImport,
     ) {
-        self.register_payload_imports.push(payload_import);
+        self.register_payload_imports
+            .get_or_insert_with(|| Vec::with_capacity(self.register_payload_capacity_hint))
+            .push(payload_import);
     }
 
     pub(super) fn push_block_memory_payload_import(
@@ -774,11 +780,19 @@ impl GbaMachineArm7tdmiPreparedPayloadImportBuilder {
         if !payload_import.entry_import().has_valid_exit_contract() {
             return;
         }
-        self.block_memory_payload_imports.push(payload_import);
+        self.block_memory_payload_imports
+            .get_or_insert_with(|| Vec::with_capacity(self.block_memory_payload_capacity_hint))
+            .push(payload_import);
     }
 
     pub(super) fn is_empty(&self) -> bool {
-        self.register_payload_imports.is_empty() && self.block_memory_payload_imports.is_empty()
+        self.register_payload_imports
+            .as_ref()
+            .map_or(true, Vec::is_empty)
+            && self
+                .block_memory_payload_imports
+                .as_ref()
+                .map_or(true, Vec::is_empty)
     }
 
     pub(super) fn finish_if_non_empty(self) -> Option<GbaMachineArm7tdmiPreparedPayloadImports> {
@@ -797,16 +811,18 @@ impl GbaMachineArm7tdmiPreparedPayloadImportBuilder {
             return None;
         }
 
-        let payload_imports = GbaMachineArm7tdmiPreparedPayloadImports::from_ordered_shard_payload_import_vectors(
-            self.register_payload_imports,
-            self.block_memory_payload_imports,
-            layout,
-        );
+        let register_payload_imports = self.register_payload_imports.unwrap_or_default();
+        let block_memory_payload_imports = self.block_memory_payload_imports.unwrap_or_default();
+        let payload_imports =
+            GbaMachineArm7tdmiPreparedPayloadImports::from_ordered_shard_payload_import_vectors(register_payload_imports, block_memory_payload_imports, layout);
         (!payload_imports.is_empty()).then_some(payload_imports)
     }
 
     pub(super) fn finish(self) -> GbaMachineArm7tdmiPreparedPayloadImports {
-        GbaMachineArm7tdmiPreparedPayloadImports::from_payload_import_vectors(self.register_payload_imports, self.block_memory_payload_imports)
+        GbaMachineArm7tdmiPreparedPayloadImports::from_payload_import_vectors(
+            self.register_payload_imports.unwrap_or_default(),
+            self.block_memory_payload_imports.unwrap_or_default(),
+        )
     }
 }
 

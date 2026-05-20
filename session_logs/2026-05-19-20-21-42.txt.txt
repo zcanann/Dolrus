@@ -1,0 +1,20 @@
+Focus:
+- Avoid eager payload-builder allocations for heavily filtered startup shards.
+
+Context:
+- Static prepared payload import builders were initialized with raw candidate counts.
+- Candidate lists can filter down to only register payloads, only block-memory payloads, or no accepted payloads.
+
+Changes:
+- Changed `GbaMachineArm7tdmiPreparedPayloadImportBuilder` to carry register/block-memory capacity hints.
+- Allocated each payload vector lazily on the first accepted payload for that family.
+- Preserved existing capacity reservation once a vector is actually needed.
+- Updated the prepared-execution plan completed-work list.
+
+Validation:
+- cargo test -p emulation-gba-machine static_prepared_payload_entry_import_shards
+- cargo test -p runtime-gba-session runtime_gba_effect_graph_startup_analysis::tests::startup_analysis_imports_static_prepared_direct_memory_entries
+- cargo test --workspace
+
+Result:
+- Empty and one-sided payload shards no longer reserve both candidate-count buffers before final filtering.
