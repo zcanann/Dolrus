@@ -17,14 +17,15 @@ pub(super) fn collect_static_thumb_special_block_memory_entry_imports(
     let ranges = range_scratch.thumb_ranges.as_slice();
     let rom_bytes = rom_region.current_values();
     if gba_effect_graph_independent_range_partitioning().should_run_parallel(ranges.len()) {
-        return ranges
+        let output_batches: Vec<_> = ranges
             .par_iter()
-            .filter_map(|range| {
+            .map(|range| {
                 RuntimeGbaEffectGraphPreparedImportOutput::from_block_memory_entry_imports_if_non_empty(
                     collect_static_thumb_special_block_memory_entry_imports_from_range(rom_region.base_address(), rom_bytes, *range),
                 )
             })
             .collect();
+        return flatten_prepared_import_output_batches(output_batches);
     }
 
     ranges
@@ -68,9 +69,9 @@ pub(super) fn collect_static_thumb_seeded_special_block_memory_entry_imports(
     let aligned_byte_count = rom_bytes.len() & !1;
     let partitioning = gba_effect_graph_seed_import_partitioning();
     if partitioning.should_run_parallel(seed_addresses.len()) {
-        return seed_addresses
+        let output_batches: Vec<_> = seed_addresses
             .par_chunks(partitioning.target_items_per_partition())
-            .filter_map(|seed_addresses| {
+            .map(|seed_addresses| {
                 RuntimeGbaEffectGraphPreparedImportOutput::from_block_memory_entry_imports_if_non_empty(
                     collect_static_thumb_seeded_special_block_memory_entry_imports_from_seed_addresses(
                         rom_region,
@@ -81,6 +82,7 @@ pub(super) fn collect_static_thumb_seeded_special_block_memory_entry_imports(
                 )
             })
             .collect();
+        return flatten_prepared_import_output_batches(output_batches);
     }
 
     seed_addresses
@@ -115,6 +117,17 @@ fn collect_static_thumb_seeded_special_block_memory_entry_imports_from_seed_addr
         }
     }
     imports
+}
+
+fn flatten_prepared_import_output_batches(
+    output_batches: Vec<Option<RuntimeGbaEffectGraphPreparedImportOutput>>
+) -> Vec<RuntimeGbaEffectGraphPreparedImportOutput> {
+    let output_count = output_batches.iter().filter(|output| output.is_some()).count();
+    let mut outputs = Vec::with_capacity(output_count);
+    for output in output_batches.into_iter().flatten() {
+        outputs.push(output);
+    }
+    outputs
 }
 
 #[cfg(test)]

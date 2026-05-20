@@ -1,0 +1,19 @@
+Session: index Thumb-special import collection
+
+Context:
+- Continued boot-stage import-boundary cleanup after indexing prepared-entry and bulk-plan collectors.
+- Thumb-special prepared-import collection still used Rayon `filter_map` collectors for independent ranges and seeded chunks.
+
+Changes:
+- Parallel Thumb-special import collection now emits indexed optional outputs and flattens them deterministically after the Rayon stage.
+- Updated the prepared execution plan with the completed Thumb-special collector cleanup.
+
+Why:
+- Keeps startup prepared-import collection consistently shaped around explicit ordered worker outputs instead of parallel list-collector boundaries.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p runtime-gba-session runtime_gba_effect_graph_startup_analysis::runtime_gba_effect_graph_prepared_import_batches::thumb_specials`
+- `cargo test -p runtime-gba-session runtime_gba_effect_graph_startup_analysis`
+- `cargo test --workspace`
+- `git diff --check`

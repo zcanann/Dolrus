@@ -183,6 +183,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Linked-session boot runtime configuration now installs shared ROM caches and execution flags in one all-machine pass instead of four separate startup sweeps.
 - Parallel prepared-entry import collection now uses indexed optional worker outputs with deterministic serial flattening instead of Rayon `filter_map` collectors at two startup import boundaries.
 - Parallel bulk-memory plan import collection now uses the same indexed optional worker-output shape before flattening into publication batches.
+- Parallel Thumb-special prepared-import collection now uses indexed optional range/seed outputs before the final deterministic flatten.
 
 ## Hot-Path Rules
 
