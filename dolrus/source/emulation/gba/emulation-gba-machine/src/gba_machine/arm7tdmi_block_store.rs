@@ -2101,6 +2101,9 @@ impl GbaMachineArm7tdmiBlockStore {
         execution_mode: ArmExecutionMode,
         run: Option<GbaMachineArm7tdmiExecutableEffectBlockRun>,
     ) {
+        if self.executable_effect_blocks.has_shared_static_prepared_image() {
+            return;
+        }
         if let Some(run) = run {
             self.executable_effect_blocks
                 .record_local_static_run(instruction_address, execution_mode, run);

@@ -467,6 +467,47 @@ fn shared_rom_metadata_commit_keeps_installed_static_prepared_image_shared() {
 }
 
 #[test]
+fn executable_effect_block_run_recording_keeps_installed_static_prepared_image_shared() {
+    let rom_bytes = build_test_cartridge_rom_with_entry_word(0x1C49_1C00);
+    let mut source_machine = GbaMachine::new().unwrap();
+    let mut target_machine = GbaMachine::new().unwrap();
+    source_machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    target_machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    source_machine
+        .arm7tdmi_block_store
+        .record_unprepared_static_arm7tdmi_effect_block_run_for_test(
+            0x0800_0100,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(1).unwrap(),
+        );
+    let imported_image = source_machine
+        .arm7tdmi_block_store
+        .executable_effect_blocks
+        .imported_static_prepared_image(source_machine.static_arm7tdmi_prepared_image_identity());
+
+    assert!(target_machine.install_static_arm7tdmi_imported_prepared_image(imported_image));
+    target_machine
+        .arm7tdmi_block_store
+        .record_executable_effect_block_run(
+            0x0800_0200,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(2),
+        );
+
+    assert!(
+        target_machine
+            .arm7tdmi_block_store
+            .executable_effect_blocks
+            .has_shared_static_prepared_image()
+    );
+    assert!(
+        target_machine
+            .execution_block_handle_for_execution_address(0x0800_0200, ArmExecutionMode::Thumb)
+            .is_dummy()
+    );
+}
+
+#[test]
 fn rom_block_warmup_candidate_can_upgrade_existing_shared_rom_block_past_default_compile_limit() {
     let shared_rom_block_cache = Arc::new(GbaMachineArm7tdmiSharedRomBlockCache::new());
     let mut rom_bytes = build_test_cartridge_rom();

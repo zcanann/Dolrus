@@ -1,0 +1,20 @@
+Continued shared-static-image immutability cleanup by guarding legacy executable-run recording.
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-19-18-39-10.txt.txt
+- session_logs/2026-05-19-18-30-15.txt.txt
+
+Changes:
+- Changed the central `record_executable_effect_block_run` path to return without mutating static prepared storage when a shared static prepared image is installed.
+- Added regression coverage proving direct executable-run recording after shared-image installation leaves the image shared and does not create a local execution-block handle.
+- Updated docs/architecture/plans/prepared-execution.md with the completed shared-image mutation guard.
+
+Capability advanced:
+- GBA prepared execution storage stability: conservative/runtime metadata recording now has another central guard against materializing or cloning the installed shared static image.
+
+Verification:
+- cargo test -p emulation-gba-machine executable_effect_block_run_recording
+- cargo test -p emulation-gba-machine shared_rom_metadata_commit_keeps_installed_static_prepared_image_shared
+- cargo test --workspace
