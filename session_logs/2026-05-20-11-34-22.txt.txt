@@ -1,0 +1,20 @@
+Session: parallelize bulk-plan-only publication
+
+Context:
+- Continued boot-stage CPU utilization work after parallel prepared-entry filtering and merge sorting.
+- The bulk-plan-only publication path still split out the source machine and imported it before target-machine fan-out, even though that path has no prepared-payload source dependency.
+
+Changes:
+- Bulk-plan-only static publication now sends every linked machine through the shared bulk-plan importer.
+- The shared importer can run all machines in parallel once the linked session meets the existing parallel import threshold.
+- Kept the non-empty prepared-payload path source-first because payload construction still depends on source bulk-plan handles.
+- Updated the prepared execution plan with this completed item.
+
+Why:
+- Removes a source-machine serial prelude from the no-payload bulk-plan path and keeps publication shaped around machine-level parallelism.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-session-orchestrator gba_linked_session::execution_diagnostic_configuration`
+- `cargo test --workspace`
+- `git diff --check`

@@ -294,22 +294,26 @@ impl GbaLinkedSession {
             prepared_block_memory_entry_import_count: entry_import_batch_collection.block_memory_entry_import_count,
             ..GbaLinkedSessionStaticPreparedPayloadPublicationStats::default()
         };
+        if self.machines.is_empty() {
+            return Ok(stats);
+        }
+        let run_all_machine_imports_in_parallel = self.machines.len() >= PARALLEL_STATIC_IMPORT_MIN_MACHINE_COUNT;
+        if entry_import_batch_collection.batches.is_empty() {
+            import_static_arm7tdmi_bulk_memory_plan_batch_slices_for_machines(
+                &mut self.machines,
+                &plan_import_batches,
+                &plan_import_summary,
+                run_all_machine_imports_in_parallel,
+            );
+            return Ok(stats);
+        }
+
         let Some((source_machine, target_machines)) = self.machines.split_first_mut() else {
             return Ok(stats);
         };
 
         source_machine.import_static_arm7tdmi_bulk_memory_plan_batch_slices_with_summary(&plan_import_batches, &plan_import_summary);
         let run_target_imports_in_parallel = target_machines.len().saturating_add(1) >= PARALLEL_STATIC_IMPORT_MIN_MACHINE_COUNT;
-        if entry_import_batch_collection.batches.is_empty() {
-            import_static_arm7tdmi_bulk_memory_plan_batch_slices_for_machines(
-                target_machines,
-                &plan_import_batches,
-                &plan_import_summary,
-                run_target_imports_in_parallel,
-            );
-            return Ok(stats);
-        }
-
         let payload_import_started_at = Instant::now();
         let payload_source = source_machine.static_arm7tdmi_prepared_payload_source();
         let source_prepared_image_identity = source_machine.static_arm7tdmi_prepared_image_identity();
