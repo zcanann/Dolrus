@@ -1,0 +1,20 @@
+Session: fuse static payload build and grouping
+
+Context:
+- Continued boot-stage CPU utilization work after payload output regrouping was parallelized.
+- The widened path still built a full temporary `Vec<Option<payload imports>>` before bounded import groups were formed.
+
+Changes:
+- Parallel static payload workers now consume shard chunks directly and emit bounded payload import batch groups.
+- Removed the temporary optional payload-output queue and the separate regroup pass from the production path.
+- Removed the stale regroup-only helper and test that existed only for the discarded intermediate shape.
+- Updated the prepared execution plan with the fused worker/grouping shape.
+
+Why:
+- Keeps payload construction shard-native for one more stage and removes a coordinator-visible temporary handoff before shared image construction.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-session-orchestrator gba_linked_session::execution_diagnostic_configuration`
+- `cargo test --workspace`
+- `git diff --check`
