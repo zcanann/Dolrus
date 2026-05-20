@@ -1,0 +1,19 @@
+Session: index bulk plan import collection
+
+Context:
+- Continued boot-stage import-boundary cleanup after indexing prepared-entry import collectors.
+- Bulk-memory plan import collection still used a Rayon `filter_map` collector over effect-block chunks before startup publication.
+
+Changes:
+- Parallel bulk-memory plan import collection now emits indexed optional chunk outputs and deterministically flattens them after the Rayon stage.
+- Updated the prepared execution plan with the completed bulk-plan collector cleanup.
+
+Why:
+- Aligns bulk-plan import prep with the prepared-entry import collector shape and avoids another parallel list-collector boundary during startup analysis.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p runtime-gba-session runtime_gba_effect_graph_startup_analysis::runtime_gba_effect_graph_bulk_memory_plan_import_batches`
+- `cargo test -p runtime-gba-session runtime_gba_effect_graph_startup_analysis`
+- `cargo test --workspace`
+- `git diff --check`

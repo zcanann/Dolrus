@@ -64,14 +64,15 @@ fn collect_effect_graph_bulk_memory_plan_import_batches(
     let bundle = prepared_bundle.summary_bundle();
     let effect_blocks = bundle.executable_effect_blocks();
     if effect_blocks.len() >= EFFECT_GRAPH_BULK_PLAN_IMPORT_RANGE_TARGET_BLOCKS.saturating_mul(EFFECT_GRAPH_BULK_PLAN_IMPORT_PARALLEL_MIN_RANGES) {
-        return effect_blocks
+        let batch_outputs: Vec<_> = effect_blocks
             .par_chunks(EFFECT_GRAPH_BULK_PLAN_IMPORT_RANGE_TARGET_BLOCKS)
             .enumerate()
-            .filter_map(|(range_index, effect_block_range)| {
+            .map(|(range_index, effect_block_range)| {
                 let first_effect_block_index = range_index.saturating_mul(EFFECT_GRAPH_BULK_PLAN_IMPORT_RANGE_TARGET_BLOCKS);
                 collect_effect_graph_bulk_memory_plan_imports_from_blocks(prepared_bundle, first_effect_block_index, effect_block_range)
             })
             .collect();
+        return flatten_bulk_memory_plan_import_batch_outputs(batch_outputs);
     }
 
     collect_effect_graph_bulk_memory_plan_imports_from_blocks(prepared_bundle, 0, effect_blocks)
@@ -108,6 +109,17 @@ fn collect_effect_graph_bulk_memory_plan_imports_from_blocks(
             .push(plan_import);
     }
     imports.map(Vec::into_boxed_slice)
+}
+
+fn flatten_bulk_memory_plan_import_batch_outputs(
+    batch_outputs: Vec<Option<Box<[GbaMachineArm7tdmiBulkMemoryPlanImport]>>>
+) -> Vec<Box<[GbaMachineArm7tdmiBulkMemoryPlanImport]>> {
+    let batch_count = batch_outputs.iter().filter(|batch| batch.is_some()).count();
+    let mut batches = Vec::with_capacity(batch_count);
+    for batch in batch_outputs.into_iter().flatten() {
+        batches.push(batch);
+    }
+    batches
 }
 
 fn effect_instruction_set_execution_mode(instruction_set: EffectInstructionSet) -> Option<ArmExecutionMode> {
