@@ -1,0 +1,16 @@
+Continued prepared-execution startup handoff cleanup after publication arena shrink checkpoint.
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-18-22-54-01.txt.txt
+- session_logs/2026-05-18-22-50-48.txt.txt
+
+Changes:
+- Changed parallel instruction-fact output batches to freeze the outer worker-output list into a boxed slice before coordinator merge.
+- Updated docs/architecture/plans/prepared-execution.md to record the capacity-free full fact-output handoff.
+- Ran cargo fmt; it normalized the prior Arena::ensure_min_capacity reserve expression.
+
+Verification:
+- cargo test -p runtime-gba-session startup_analysis
+- cargo test --workspace

@@ -91,7 +91,8 @@ impl<T: Default> Arena<T> {
         min_capacity: usize,
     ) {
         if self.slots.capacity() < min_capacity {
-            self.slots.reserve(min_capacity.saturating_sub(self.slots.len()));
+            self.slots
+                .reserve(min_capacity.saturating_sub(self.slots.len()));
         }
     }
 

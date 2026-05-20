@@ -127,7 +127,7 @@ impl RuntimeGbaEffectGraphInstructionFactOutput {
 
 #[derive(Debug, Default)]
 struct RuntimeGbaEffectGraphInstructionFactOutputBatches {
-    batches: Vec<RuntimeGbaEffectGraphInstructionFactOutput>,
+    batches: Box<[RuntimeGbaEffectGraphInstructionFactOutput]>,
     arm_fact_count: usize,
     thumb_fact_count: usize,
 }
@@ -149,7 +149,7 @@ impl RuntimeGbaEffectGraphInstructionFactOutputBatches {
         }
 
         Self {
-            batches,
+            batches: batches.into_boxed_slice(),
             arm_fact_count,
             thumb_fact_count,
         }
