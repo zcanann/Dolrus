@@ -94,6 +94,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Prepared static execution spans now own sixteen inline members, letting serial fallthrough runs retire more adjacent prepared handles under one foreground decision.
 - Prepared span-run helper paths now borrow the widened span contract instead of repeatedly copying the inline member descriptor through each per-member helper.
 - Prepared execution block span accessors and span-member cursors now borrow the widened inline span, avoiding extra full-span copies during descriptor construction and prepared span dispatch.
+- Foreground prepared span execution now borrows the span run contract through the after-entry-guard executor instead of copying the widened contract into the dispatch function.
 
 ## Hot-Path Rules
 

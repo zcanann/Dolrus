@@ -452,7 +452,7 @@ pub(super) fn execute_prepared_static_execution_block_span_run(
     machine: &mut GbaMachine,
     span_run_contract: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
 ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
-    execute_prepared_static_execution_block_span_run_with_entry_guard(machine, span_run_contract, true)
+    execute_prepared_static_execution_block_span_run_with_entry_guard(machine, &span_run_contract, true)
 }
 
 #[cfg(test)]
@@ -460,19 +460,19 @@ pub(super) fn execute_prepared_static_execution_block_span_run_with_entry_source
     machine: &mut GbaMachine,
     span_run_contract: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
 ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
-    execute_prepared_static_execution_block_span_run_with_entry_guard(machine, span_run_contract, true)
+    execute_prepared_static_execution_block_span_run_with_entry_guard(machine, &span_run_contract, true)
 }
 
 pub(super) fn execute_prepared_static_execution_block_span_run_after_entry_source_guard(
     machine: &mut GbaMachine,
-    span_run_contract: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
+    span_run_contract: &GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
 ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
     execute_prepared_static_execution_block_span_run_with_entry_guard(machine, span_run_contract, false)
 }
 
 fn execute_prepared_static_execution_block_span_run_with_entry_guard(
     machine: &mut GbaMachine,
-    span_run_contract: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
+    span_run_contract: &GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
     validate_current_source: bool,
 ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
     let span = span_run_contract.span();
@@ -490,10 +490,10 @@ fn execute_prepared_static_execution_block_span_run_with_entry_guard(
 
     let span_run_facts = match span_run_contract.backend_choice() {
         GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice::Serial => {
-            execute_prepared_static_serial_execution_block_span_run(machine, &span_run_contract)?
+            execute_prepared_static_serial_execution_block_span_run(machine, span_run_contract)?
         }
         GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice::DenseMemorySerial => {
-            execute_prepared_static_dense_memory_serial_execution_block_span_run(machine, &span_run_contract)?
+            execute_prepared_static_dense_memory_serial_execution_block_span_run(machine, span_run_contract)?
         }
     };
     let Some(span_run_facts) = span_run_facts else {

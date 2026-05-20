@@ -1,0 +1,21 @@
+Continued prepared-dispatch borrow cleanup after removing widened span cursor copies.
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-19-18-04-45.txt.txt
+- session_logs/2026-05-19-18-00-45.txt.txt
+
+Changes:
+- Changed the production prepared static span after-entry-guard executor to borrow the span run contract.
+- Changed the private prepared static span dispatch helper to borrow the span run contract.
+- Updated the foreground prepared static run path to pass the locally constructed span run contract by reference.
+- Kept the test helper entry points value-based so existing tests continue to model owned contract construction ergonomically.
+- Updated docs/architecture/plans/prepared-execution.md to record the borrowed foreground span-dispatch contract path.
+
+Capability advanced:
+- GBA prepared execution dispatch performance: successful foreground prepared span dispatch no longer copies the widened span run contract into the executor.
+
+Verification:
+- cargo test -p emulation-gba-machine prepared_static_span
+- cargo test --workspace
