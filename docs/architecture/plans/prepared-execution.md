@@ -107,6 +107,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Prepared Thumb copy-pair block-memory execution now delays its speculative register-file clone until the first pair is ready to commit register/PC updates, so proof and cycle-budget rejects avoid another foreground snapshot.
 - Static prepared payload construction now consumes already-filled fixed register-op arrays and reuses direct-memory ROM opcode reads for fallback register-op classification, reducing duplicate copy/read work in the startup payload builder.
 - Linked-session static payload publication now builds import batch groups directly from page/mode payload-build shard chunks, avoiding the production `Vec<Option<payload imports>>` handoff and second grouping scan before image construction.
+- The stale machine API for directly importing static prepared payload batch groups into mutable table storage has been removed; normal publication now goes through imported image construction and `Arc` installation.
 
 ## Hot-Path Rules
 

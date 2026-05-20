@@ -1,0 +1,18 @@
+Session focus:
+- Continued prepared-execution architecture cleanup after the direct chunk-to-group publication change.
+- Looked for stale mutable static-prepared import paths that no longer match the shared immutable image publication model.
+
+Changes:
+- Removed the unused public `GbaMachine::import_static_arm7tdmi_prepared_payload_batch_groups_with_summary` API.
+- Removed the now-unused private `import_static_arm7tdmi_prepared_payload_batch_group_after_capacity_reserve` wrapper.
+- Left normal publication on the image-builder path: build an imported static prepared image from payload batch groups, then install the shared `Arc`.
+- Updated `docs/architecture/plans/prepared-execution.md` with the removed mutable table import API.
+
+Validation:
+- `cargo test -p emulation-gba-machine static_prepared`
+- `cargo test -p emulation-session-orchestrator prepared_payload`
+- `cargo test --workspace`
+
+Notes:
+- This is intentionally small but architecture-aligned: it removes a stale API that could mutate machine static prepared storage directly after shared-image installation.
+- More work remains to fully eliminate clone-on-write helper internals, but this narrows the exposed surface first.
