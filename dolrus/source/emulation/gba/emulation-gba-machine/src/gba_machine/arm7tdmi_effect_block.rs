@@ -591,6 +591,14 @@ impl GbaMachineArm7tdmiPreparedPayloadImportBatchGroup {
         for payload_imports in &payload_import_batches {
             summary.merge(payload_imports.summary());
         }
+        Self::new_with_summary(payload_import_batches, payload_build_shard_count, summary)
+    }
+
+    pub fn new_with_summary(
+        payload_import_batches: Vec<GbaMachineArm7tdmiPreparedPayloadImports>,
+        payload_build_shard_count: usize,
+        summary: GbaMachineArm7tdmiPreparedPayloadImportSummary,
+    ) -> Self {
         Self {
             payload_import_batches: payload_import_batches.into_boxed_slice(),
             payload_build_shard_count,

@@ -130,6 +130,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Startup prepared-entry import collectors now drop empty report and Thumb-special worker outputs at the producer boundary instead of carrying placeholder shards into merge/filter.
 - Parallel linked-session static payload group construction now drops empty worker groups before the image-builder handoff instead of collecting `Option` placeholders.
 - Linked-session static payload publication now schedules smaller payload-build shard groups, exposing more Rayon work for medium startup batches while preserving bounded image-builder imports.
+- Linked-session static payload batch groups now reuse the summaries accumulated while building each group instead of rescanning payload batches at construction.
 
 ## Hot-Path Rules
 

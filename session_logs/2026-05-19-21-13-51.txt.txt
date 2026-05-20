@@ -1,0 +1,18 @@
+Focus:
+- Reuse static payload batch-group summaries instead of rebuilding them.
+
+Context:
+- Linked-session static payload publication already accumulates compact summaries while constructing each worker group.
+- The batch-group constructor still rescanned payload batches to rebuild the same summary before handing groups to the image builder.
+
+Changes:
+- Added a summary-aware static prepared payload batch-group constructor.
+- Threaded accumulated group summaries through serial and parallel linked-session payload group construction.
+- Updated the prepared-execution plan completed-work list.
+
+Validation:
+- cargo test -p emulation-session-orchestrator gba_linked_session::execution_diagnostic_configuration
+- cargo test --workspace
+
+Result:
+- The startup publication handoff keeps compact shard metadata as first-class data and avoids a redundant payload-batch summary walk at group finalization.
