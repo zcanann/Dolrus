@@ -9,7 +9,7 @@ const GBA_FORCED_BLANK_VISIBLE_FRAME_COLOR: GbaPpuColor = GbaPpuColor::new(0x7FF
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GbaMachineVisibleFrame {
-    pixels: [[GbaPpuColor; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT]; GBA_VISIBLE_SCANLINE_COUNT],
+    pixels: Box<[[GbaPpuColor; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT]; GBA_VISIBLE_SCANLINE_COUNT]>,
     scanline_known_solid_colors: [Option<GbaPpuColor>; GBA_VISIBLE_SCANLINE_COUNT],
     bitmap_scanline_runs: Vec<ScratchVec<GbaPpuBitmapColorRun>>,
     captured_scanlines: [bool; GBA_VISIBLE_SCANLINE_COUNT],
@@ -29,7 +29,7 @@ impl GbaMachineVisibleFrame {
 
     pub fn new() -> Self {
         Self {
-            pixels: [[GBA_CLEAR_VISIBLE_FRAME_COLOR; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT]; GBA_VISIBLE_SCANLINE_COUNT],
+            pixels: Self::new_clear_pixels(),
             scanline_known_solid_colors: [Some(GBA_CLEAR_VISIBLE_FRAME_COLOR); GBA_VISIBLE_SCANLINE_COUNT],
             bitmap_scanline_runs: std::iter::repeat_with(ScratchVec::new)
                 .take(GBA_VISIBLE_SCANLINE_COUNT)
@@ -38,6 +38,13 @@ impl GbaMachineVisibleFrame {
             captured_scanlines_use_bitmap_runs: [false; GBA_VISIBLE_SCANLINE_COUNT],
             captured_scanline_count: 0,
         }
+    }
+
+    fn new_clear_pixels() -> Box<[[GbaPpuColor; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT]; GBA_VISIBLE_SCANLINE_COUNT]> {
+        let rows = vec![[GBA_CLEAR_VISIBLE_FRAME_COLOR; GBA_VISIBLE_HORIZONTAL_PIXEL_COUNT]; GBA_VISIBLE_SCANLINE_COUNT];
+        rows.into_boxed_slice()
+            .try_into()
+            .unwrap_or_else(|_| unreachable!("visible frame pixel allocation uses the visible scanline count"))
     }
 
     #[inline(always)]

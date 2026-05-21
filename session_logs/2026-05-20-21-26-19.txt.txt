@@ -1,0 +1,20 @@
+Session summary:
+- Reproduced the native desktop debug-only stack overflow reported on `2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba`.
+- Confirmed release validation was the wrong evidence for this issue: debug `app-desktop` emitted stack overflow text almost immediately, including with `--gba-count 1`.
+- Root cause was large visible-frame pixel storage living inline in `GbaMachineVisibleFrame`, which made published frame/session construction large enough to overflow native debug worker stacks before the data could be treated as heap-owned state.
+- Moved the 240x160 visible pixel matrix behind a boxed allocation while preserving the frame API and avoiding construction of the full matrix as one stack value.
+
+Validation:
+- `cargo test -p emulation-gba-machine visible_frame`
+- `cargo test -p runtime-gba-session`
+- `cargo build -p app-desktop`
+- Debug native repro with the target ROM:
+  - `--desktop-shell-native --boot <target rom> --gba-count 1` stayed alive for 20 seconds with empty stderr.
+  - `--desktop-shell-native --boot <target rom> --gba-count 4` stayed alive for 20 seconds with empty stderr.
+  - Longer `--gba-count 4` debug-native run produced empty stderr and no stack overflow text.
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Repro capture files were deleted before commit.
+- Next work can return to prepared instruction block progress after watching for any other large debug-stack inline data in startup/session paths.
