@@ -203,6 +203,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Parallel static payload-entry shard discovery now collects directly into the shard queue instead of producing nested per-entry-batch vectors and serially counting/flattening them before payload build.
 - Startup optional worker-output survivor collection now drains deterministic optional outputs in one shared startup-analysis utility instead of each prepared-entry, Thumb-special, and bulk-plan import collector owning a local flatten helper.
 - Boot-smoke/runtime startup build diagnostics now split the old audit bucket into range planning, instruction fact collection, and flow graph build timing while preserving the aggregate audit timer.
+- Single-slice and iterator bulk-memory plan import wrappers are now test-only; production static bulk-plan publication stays on the summary-aware batch-slice path.
 
 ## Boot Status
 

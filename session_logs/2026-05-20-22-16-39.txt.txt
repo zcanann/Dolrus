@@ -1,0 +1,21 @@
+Session: 2026-05-20 22:16:39
+
+Focus:
+- Continued the prepared-execution plan cleanup after split boot diagnostics landed.
+- Targeted stale direct machine import wrappers around static bulk-memory plan publication.
+
+Changes:
+- Marked the single-slice and iterator `GbaMachine` static bulk-memory plan import wrappers as `#[cfg(test)]`.
+- Left production linked-session publication on the summary-aware batch-slice importer that already carries compact import metadata.
+- Updated `docs/architecture/plans/prepared-execution.md` to record the API-surface cleanup as completed.
+
+Validation:
+- `cargo test -p emulation-gba-machine active_tail_effect_block_runs_carry_static_bulk_memory_plan_or_noop`
+- `cargo test -p emulation-gba-machine guarded_bulk_plan`
+- `cargo check -p emulation-session-orchestrator`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- `profile.txt` remains untracked owner input and was not modified.
+- This is intentionally small: it removes production access to convenience wrappers without disturbing the real bulk-plan publication path.

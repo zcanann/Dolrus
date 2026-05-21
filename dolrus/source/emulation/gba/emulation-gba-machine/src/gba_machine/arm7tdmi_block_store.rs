@@ -3628,6 +3628,7 @@ impl GbaMachine {
         self.import_static_arm7tdmi_prepared_entries(outcome.prepared_register_entry_imports(), outcome.prepared_block_memory_entry_imports());
     }
 
+    #[cfg(test)]
     pub fn import_static_arm7tdmi_bulk_memory_plans(
         &mut self,
         plan_imports: &[GbaMachineArm7tdmiBulkMemoryPlanImport],
@@ -3635,6 +3636,7 @@ impl GbaMachine {
         self.import_static_arm7tdmi_bulk_memory_plan_batches(std::iter::once(plan_imports));
     }
 
+    #[cfg(test)]
     pub fn import_static_arm7tdmi_bulk_memory_plan_batches<'a>(
         &mut self,
         plan_import_batches: impl IntoIterator<Item = &'a [GbaMachineArm7tdmiBulkMemoryPlanImport]>,
