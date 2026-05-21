@@ -1,0 +1,22 @@
+Session: 2026-05-20 22:20:13
+
+Focus:
+- Continued the prepared-execution cleanup pass after hiding test-only bulk-plan import wrappers.
+- Removed the next stale production-visible whole-vector payload construction path.
+
+Changes:
+- Marked whole-vector static prepared payload source builders as `#[cfg(test)]`.
+- Marked the old whole-vector payload ordering/page-bucketing helpers as `#[cfg(test)]`.
+- Kept production payload publication on shard visitors and ordered-shard builders that preserve prepared-entry boundaries.
+- Updated `docs/architecture/plans/prepared-execution.md` to record the cleanup.
+
+Validation:
+- `cargo check -p emulation-session-orchestrator`
+  - Confirmed normal production builds no longer warn about the old whole-vector helper cluster.
+- `cargo test -p emulation-gba-machine static_prepared`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- `profile.txt` remains untracked owner input and was not modified.
+- This does not change runtime behavior; it fences stale construction helpers out of production builds so future boot work stays shard-first.

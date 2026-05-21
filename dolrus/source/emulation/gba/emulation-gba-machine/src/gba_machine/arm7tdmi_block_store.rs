@@ -2921,6 +2921,7 @@ impl<'a> GbaMachineArm7tdmiStaticPreparedPayloadSource<'a> {
         }
     }
 
+    #[cfg(test)]
     pub fn build_static_arm7tdmi_prepared_payload_imports(
         self,
         register_entry_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
@@ -2930,6 +2931,7 @@ impl<'a> GbaMachineArm7tdmiStaticPreparedPayloadSource<'a> {
             .finish()
     }
 
+    #[cfg(test)]
     pub fn build_non_empty_static_arm7tdmi_prepared_payload_imports(
         self,
         register_entry_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],

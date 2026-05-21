@@ -267,12 +267,14 @@ pub(super) struct GbaMachineArm7tdmiPreparedPayloadImportBuilder {
     block_memory_payload_capacity_hint: usize,
 }
 
+#[cfg(test)]
 #[derive(Default)]
 struct GbaMachineArm7tdmiPreparedPayloadImportPageBuckets<T> {
     arm: GbaMachineArm7tdmiPreparedPayloadImportModeBuckets<T>,
     thumb: GbaMachineArm7tdmiPreparedPayloadImportModeBuckets<T>,
 }
 
+#[cfg(test)]
 #[derive(Default)]
 struct GbaMachineArm7tdmiPreparedPayloadImportModeBuckets<T> {
     slot_buckets: Vec<Vec<T>>,
@@ -285,6 +287,7 @@ pub(super) enum GbaMachineArm7tdmiPreparedPayloadImportShardLayout {
 }
 
 impl GbaMachineArm7tdmiPreparedPayloadImports {
+    #[cfg(test)]
     fn from_payload_import_vectors(
         register_payload_imports: Vec<GbaMachineArm7tdmiPreparedRegisterPayloadImport>,
         mut block_memory_payload_imports: Vec<GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport>,
@@ -415,6 +418,7 @@ impl GbaMachineArm7tdmiPreparedPayloadImports {
         &self.block_memory_payload_imports[self.block_memory_unpaged_start..]
     }
 
+    #[cfg(test)]
     fn payload_range_summary(&self) -> GbaMachineArm7tdmiPreparedPayloadImportSummary {
         let mut summary = GbaMachineArm7tdmiPreparedPayloadImportSummary::default();
         for payload_import in self.register_payload_imports.iter().copied() {
@@ -476,6 +480,7 @@ impl GbaMachineArm7tdmiPreparedPayloadImportShardLayout {
 }
 
 impl GbaMachineArm7tdmiPreparedPayloadImportSummary {
+    #[cfg(test)]
     fn from_payload_imports(payload_imports: &GbaMachineArm7tdmiPreparedPayloadImports) -> Self {
         if payload_imports.is_empty() {
             return Self::default();
@@ -628,6 +633,7 @@ impl GbaMachineArm7tdmiPreparedPayloadImportSummary {
             .merge(other.block_memory_page_reserve);
     }
 
+    #[cfg(test)]
     fn observe_entry(
         &mut self,
         instruction_address: u32,
@@ -767,6 +773,7 @@ impl Default for GbaMachineArm7tdmiPreparedPayloadImportPageGroup {
 }
 
 impl GbaMachineArm7tdmiPreparedPayloadImportPageGroup {
+    #[cfg(test)]
     const fn new(
         execution_mode: ArmExecutionMode,
         page_index: usize,
@@ -781,6 +788,7 @@ impl GbaMachineArm7tdmiPreparedPayloadImportPageGroup {
         }
     }
 
+    #[cfg(test)]
     const fn key(self) -> (usize, u8) {
         (self.page_index, prepared_payload_import_execution_mode_rank(self.execution_mode))
     }
@@ -793,6 +801,7 @@ impl GbaMachineArm7tdmiPreparedPayloadImportPageGroup {
         self.block_memory_payload_count != 0
     }
 
+    #[cfg(test)]
     fn merge(
         &mut self,
         other: Self,
@@ -939,6 +948,7 @@ impl GbaMachineArm7tdmiPreparedPayloadImportBuilder {
                 .map_or(true, Vec::is_empty)
     }
 
+    #[cfg(test)]
     pub(super) fn finish_if_non_empty(self) -> Option<GbaMachineArm7tdmiPreparedPayloadImports> {
         if self.is_empty() {
             return None;
@@ -962,6 +972,7 @@ impl GbaMachineArm7tdmiPreparedPayloadImportBuilder {
         (!payload_imports.is_empty()).then_some(payload_imports)
     }
 
+    #[cfg(test)]
     pub(super) fn finish(self) -> GbaMachineArm7tdmiPreparedPayloadImports {
         GbaMachineArm7tdmiPreparedPayloadImports::from_payload_import_vectors(
             self.register_payload_imports.unwrap_or_default(),
@@ -970,6 +981,7 @@ impl GbaMachineArm7tdmiPreparedPayloadImportBuilder {
     }
 }
 
+#[cfg(test)]
 impl<T> GbaMachineArm7tdmiPreparedPayloadImportPageBuckets<T> {
     fn bucket_mut(
         &mut self,
@@ -990,6 +1002,7 @@ impl<T> GbaMachineArm7tdmiPreparedPayloadImportPageBuckets<T> {
     }
 }
 
+#[cfg(test)]
 impl<T> GbaMachineArm7tdmiPreparedPayloadImportModeBuckets<T> {
     fn push(
         &mut self,
@@ -2395,6 +2408,7 @@ fn static_prepared_block_memory_import_key(
     }
 }
 
+#[cfg(test)]
 fn order_static_prepared_register_payload_imports(
     payload_imports: Vec<GbaMachineArm7tdmiPreparedRegisterPayloadImport>
 ) -> (
@@ -2442,6 +2456,7 @@ fn order_static_prepared_register_payload_imports(
     (ordered_payload_imports, unpaged_start, page_reserve)
 }
 
+#[cfg(test)]
 fn order_static_prepared_block_memory_payload_imports(
     payload_imports: Vec<GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport>
 ) -> (
@@ -2489,6 +2504,7 @@ fn order_static_prepared_block_memory_payload_imports(
     (ordered_payload_imports, unpaged_start, page_reserve)
 }
 
+#[cfg(test)]
 fn sort_unpaged_register_payload_imports_by_instruction_address(payload_imports: &mut [GbaMachineArm7tdmiPreparedRegisterPayloadImport]) {
     if register_payload_imports_are_ordered_by_instruction_address(payload_imports) {
         return;
@@ -2496,12 +2512,14 @@ fn sort_unpaged_register_payload_imports_by_instruction_address(payload_imports:
     payload_imports.sort_by_key(|payload_import| payload_import.entry_import().instruction_address());
 }
 
+#[cfg(test)]
 fn register_payload_imports_are_ordered_by_instruction_address(payload_imports: &[GbaMachineArm7tdmiPreparedRegisterPayloadImport]) -> bool {
     payload_imports
         .windows(2)
         .all(|payload_import_pair| payload_import_pair[0].entry_import().instruction_address() <= payload_import_pair[1].entry_import().instruction_address())
 }
 
+#[cfg(test)]
 fn sort_unpaged_block_memory_payload_imports_by_instruction_address(payload_imports: &mut [GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport]) {
     if block_memory_payload_imports_are_ordered_by_instruction_address(payload_imports) {
         return;
@@ -2509,12 +2527,14 @@ fn sort_unpaged_block_memory_payload_imports_by_instruction_address(payload_impo
     payload_imports.sort_by_key(|payload_import| payload_import.entry_import().instruction_address());
 }
 
+#[cfg(test)]
 fn block_memory_payload_imports_are_ordered_by_instruction_address(payload_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport]) -> bool {
     payload_imports
         .windows(2)
         .all(|payload_import_pair| payload_import_pair[0].entry_import().instruction_address() <= payload_import_pair[1].entry_import().instruction_address())
 }
 
+#[cfg(test)]
 fn collect_static_prepared_payload_import_page_groups(
     register_payload_imports: &[GbaMachineArm7tdmiPreparedRegisterPayloadImport],
     block_memory_payload_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport],
@@ -2526,6 +2546,7 @@ fn collect_static_prepared_payload_import_page_groups(
     merge_ordered_static_prepared_payload_import_page_groups(register_page_groups, block_memory_page_groups)
 }
 
+#[cfg(test)]
 fn merge_ordered_static_prepared_payload_import_page_groups(
     register_page_groups: Vec<GbaMachineArm7tdmiPreparedPayloadImportPageGroup>,
     block_memory_page_groups: Vec<GbaMachineArm7tdmiPreparedPayloadImportPageGroup>,
@@ -2566,6 +2587,7 @@ fn merge_ordered_static_prepared_payload_import_page_groups(
     merged_page_groups
 }
 
+#[cfg(test)]
 fn append_static_prepared_register_payload_import_page_groups(
     register_payload_imports: &[GbaMachineArm7tdmiPreparedRegisterPayloadImport],
     page_groups: &mut Vec<GbaMachineArm7tdmiPreparedPayloadImportPageGroup>,
@@ -2597,6 +2619,7 @@ fn append_static_prepared_register_payload_import_page_groups(
     }
 }
 
+#[cfg(test)]
 fn append_static_prepared_block_memory_payload_import_page_groups(
     block_memory_payload_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport],
     page_groups: &mut Vec<GbaMachineArm7tdmiPreparedPayloadImportPageGroup>,
