@@ -201,7 +201,18 @@ Remove these from future work queues unless a profile proves they regressed:
 - Startup prepared-entry import worker builders now cap first-allocation capacity for sparse ranges instead of reserving the whole block range on the first accepted import.
 - Machine prepared-payload import builders now use the same bounded first-allocation policy, so sparse or filtered payload shards do not reserve their full input shard size before image construction.
 - Parallel static payload-entry shard discovery now collects directly into the shard queue instead of producing nested per-entry-batch vectors and serially counting/flattening them before payload build.
-- Startup optional worker-output flattening now drains deterministic optional outputs in one pass instead of first scanning to count surviving outputs across prepared-entry, Thumb-special, and bulk-plan import collectors.
+- Startup optional worker-output survivor collection now drains deterministic optional outputs in one shared startup-analysis utility instead of each prepared-entry, Thumb-special, and bulk-plan import collector owning a local flatten helper.
+
+## Boot Status
+
+Boot/startup is no longer the primary performance mountain. Real-client four-GBA startup now builds one shared static prepared image for same-ROM machines, overlaps repeated-ROM load/setup with cached startup analysis, shares immutable prepared storage through `Arc`, keeps runtime feedback machine-local, and boots the current hard target ROM quickly even in debug.
+
+Treat remaining boot work as bounded cleanup unless a fresh profile proves a regression. The useful boot residuals are:
+
+- remove repeated ordered optional-output drain helpers and make deterministic optional shard collection one shared startup-analysis utility.
+- keep shard boundaries visible at coordinator handoffs; do not introduce new global vectors simply to make a Rayon island easy to collect.
+- improve phase timing so boot profiles can distinguish ROM/load-plan, instruction facts, flow graph build, prepared import selection, bulk-plan import, payload/image build, install, first frame, and first nonblank.
+- clean or delete stale direct mutable import paths, scratch-only wrappers, or one-off batch scaffolding that no longer matches shared-image publication.
 
 ## Hot-Path Rules
 
@@ -261,26 +272,24 @@ The README should stay a map, not the architecture itself. Durable prepared-exec
 
 Prefer these structural tasks before collecting more profile snapshots. A new profile is useful as a checkpoint after one of these lands, not as a loop driver.
 
-1. Pipeline boot instead of running serial/parallel islands.
+1. Finish boot coordinator cleanup.
 
-The latest boot-only profile still reads as `serial setup -> parallel payload build -> serial collect/finalize/import -> parallel worker run -> serial joins/hand-offs`. Treat app boot as a staged pipeline: ROM load plan, startup analysis, machine construction, prepared publication prep, image finalization, and first execution should overlap where data dependencies allow.
-
-Acceptance:
-- machine setup and startup analysis stay overlapped, and the next publication-prep stage can begin from immutable analysis/publication inputs as soon as they are available.
-- prepared payload publication exposes a producer/consumer boundary instead of waiting for every previous phase to fully drain.
-- startup diagnostics report enough phase timing to show whether CPU has idle valleys between boot stages.
-- phase handoff uses owned shard batches, `Arc<[Shard]>`, or bounded channels/work queues rather than global mutable collectors.
-
-2. Make static prepared image finalization/import shard-native.
-
-Prepared-entry shards, page/mode payload shards, payload import groups, and compact summaries should remain the scheduling and ownership units until the final image builder needs table layout. The post-payload-build valley is now a primary target: page-local chunks should finalize/import in parallel and merge once at the immutable image boundary.
+Boot is fast enough to stop hero-optimizing, but its startup-analysis code still has repeated local helpers that collect `Vec<Option<T>>` and then drain survivors in deterministic order. Keep the deterministic ordering, but make the optional shard-output boundary a shared utility or a shard-native collector so each boot lane does not reimplement the same handoff.
 
 Acceptance:
-- workers produce owned page/mode or unpaged chunks with local metadata.
-- finalization merges page-local chunks once at the table/image boundary.
-- shard handoff moves ownership where possible instead of cloning nested vectors.
-- global sort/dedup phases are limited to boundaries that truly require global order.
-- image construction consumes page/group chunks directly rather than serially replaying one process-wide batch list.
+- prepared-entry import collection, Thumb-special import collection, bulk-memory plan import collection, and prepared-entry raw-output selection use the same ordered optional-output drain shape.
+- the helper name and call sites describe ordered survivor collection, not generic flattening.
+- serial paths preserve per-range/per-seed shards instead of collapsing to one process-wide output.
+- no Rayon `filter_map` list-collector path replaces indexed deterministic output.
+
+2. Improve boot phase diagnostics.
+
+The current hard target boots quickly, but external profiles still show Rayon wait time and coordinator valleys. Diagnostics should expose where boot wall time went without needing a full profiler for every change.
+
+Acceptance:
+- startup diagnostics separately report ROM/load-plan, machine construction, instruction facts, flow graph build, prepared import selection/filtering, bulk-plan import, payload build, shared image build, shared image install, first frame, and first nonblank where those phases are available.
+- boot-smoke and runtime diagnostics use the same phase labels.
+- profiles can distinguish useful worker CPU from coordinator wait/barrier time.
 
 3. Reduce coordinator barriers and global drains.
 

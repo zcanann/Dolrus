@@ -7,7 +7,9 @@ use super::register_imports::{
 use super::sorting::{execution_mode_rank, prepared_memory_entry_kind_rank};
 use super::sorting::{merge_static_prepared_block_memory_entry_imports_in_scratch, merge_static_prepared_register_entry_imports_in_scratch};
 use super::thumb_specials::{collect_static_thumb_seeded_special_block_memory_entry_imports, collect_static_thumb_special_block_memory_entry_imports};
-use crate::runtime_gba_effect_graph_startup_analysis::{RuntimeGbaEffectGraphStartupBuildScratch, gba_effect_graph_import_partitioning};
+use crate::runtime_gba_effect_graph_startup_analysis::{
+    RuntimeGbaEffectGraphStartupBuildScratch, gba_effect_graph_import_partitioning, ordered_present_outputs_from_optional_outputs,
+};
 use common_types::ScratchVec;
 use emulation_common_effect_graph_representations::{EffectGraphBlock, EffectGraphBuildReport, EffectGraphExecutableRegion};
 use emulation_gba_machine::{GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedRegisterEntryImport};
@@ -318,7 +320,7 @@ fn filtered_batches_from_raw_output_selections_parallel(
             )
         })
         .collect();
-    flatten_prepared_entry_import_batch_outputs(batch_outputs)
+    ordered_present_outputs_from_optional_outputs(batch_outputs)
 }
 
 fn prepared_entry_import_batch_from_first_raw_output_selection(
@@ -388,7 +390,7 @@ fn selected_raw_outputs_from_raw_outputs(
                 (!output_selection.is_empty()).then_some(output_selection)
             })
             .collect();
-        return flatten_prepared_import_raw_output_selections(output_selections);
+        return ordered_present_outputs_from_optional_outputs(output_selections);
     }
 
     raw_outputs
@@ -399,16 +401,6 @@ fn selected_raw_outputs_from_raw_outputs(
             (!output_selection.is_empty()).then_some(output_selection)
         })
         .collect()
-}
-
-fn flatten_prepared_import_raw_output_selections(
-    output_selections: Vec<Option<RuntimeGbaEffectGraphPreparedImportRawOutputSelection>>
-) -> Vec<RuntimeGbaEffectGraphPreparedImportRawOutputSelection> {
-    let mut flattened_output_selections = Vec::new();
-    for output_selection in output_selections.into_iter().flatten() {
-        flattened_output_selections.push(output_selection);
-    }
-    flattened_output_selections
 }
 
 fn selected_raw_output_from_raw_output(
@@ -784,7 +776,7 @@ fn collect_static_prepared_entry_import_batches_from_report(
             .par_chunks(partitioning.target_items_per_partition())
             .map(|block_range| collect_static_prepared_entry_imports_from_blocks(rom_region, block_range, execution_mode))
             .collect();
-        return flatten_prepared_import_output_batches(output_batches);
+        return ordered_present_outputs_from_optional_outputs(output_batches);
     }
 
     collect_static_prepared_entry_imports_from_blocks(rom_region, blocks, execution_mode)
@@ -817,26 +809,6 @@ fn collect_static_prepared_entry_imports_from_blocks(
         }
     }
     imports.finish_if_non_empty()
-}
-
-fn flatten_prepared_import_output_batches(
-    output_batches: Vec<Option<RuntimeGbaEffectGraphPreparedImportOutput>>
-) -> Vec<RuntimeGbaEffectGraphPreparedImportOutput> {
-    let mut outputs = Vec::new();
-    for output in output_batches.into_iter().flatten() {
-        outputs.push(output);
-    }
-    outputs
-}
-
-fn flatten_prepared_entry_import_batch_outputs(
-    batch_outputs: Vec<Option<RuntimeGbaEffectGraphPreparedEntryImportBatch>>
-) -> Vec<RuntimeGbaEffectGraphPreparedEntryImportBatch> {
-    let mut batches = Vec::new();
-    for batch in batch_outputs.into_iter().flatten() {
-        batches.push(batch);
-    }
-    batches
 }
 
 #[cfg(test)]

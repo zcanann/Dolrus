@@ -4,7 +4,9 @@ use super::thumb_copy_pairs::static_thumb_single_register_block_copy_entry_impor
 use crate::runtime_gba_effect_graph_startup_analysis::runtime_gba_effect_graph_startup_instruction_facts::{
     RuntimeGbaEffectGraphAnalysisRange, RuntimeGbaEffectGraphAnalysisRangeScratch, collect_linear_instruction_ranges_into_scratch, local_offset_for_seed,
 };
-use crate::runtime_gba_effect_graph_startup_analysis::{gba_effect_graph_independent_range_partitioning, gba_effect_graph_seed_import_partitioning};
+use crate::runtime_gba_effect_graph_startup_analysis::{
+    gba_effect_graph_independent_range_partitioning, gba_effect_graph_seed_import_partitioning, ordered_present_outputs_from_optional_outputs,
+};
 use emulation_common_effect_graph_representations::EffectGraphExecutableRegion;
 use emulation_gba_machine::GbaMachineArm7tdmiPreparedBlockMemoryEntryImport;
 use rayon::prelude::*;
@@ -25,7 +27,7 @@ pub(super) fn collect_static_thumb_special_block_memory_entry_imports(
                 )
             })
             .collect();
-        return flatten_prepared_import_output_batches(output_batches);
+        return ordered_present_outputs_from_optional_outputs(output_batches);
     }
 
     ranges
@@ -82,7 +84,7 @@ pub(super) fn collect_static_thumb_seeded_special_block_memory_entry_imports(
                 )
             })
             .collect();
-        return flatten_prepared_import_output_batches(output_batches);
+        return ordered_present_outputs_from_optional_outputs(output_batches);
     }
 
     seed_addresses
@@ -117,16 +119,6 @@ fn collect_static_thumb_seeded_special_block_memory_entry_imports_from_seed_addr
         }
     }
     imports
-}
-
-fn flatten_prepared_import_output_batches(
-    output_batches: Vec<Option<RuntimeGbaEffectGraphPreparedImportOutput>>
-) -> Vec<RuntimeGbaEffectGraphPreparedImportOutput> {
-    let mut outputs = Vec::new();
-    for output in output_batches.into_iter().flatten() {
-        outputs.push(output);
-    }
-    outputs
 }
 
 #[cfg(test)]

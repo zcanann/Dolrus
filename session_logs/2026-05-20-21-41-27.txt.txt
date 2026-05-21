@@ -1,0 +1,23 @@
+Session summary:
+- Updated `docs/architecture/plans/prepared-execution.md` to mark boot/startup as mostly past the primary performance cliff and move remaining boot work into bounded cleanup.
+- Added boot residual action items for ordered optional-output cleanup, phase diagnostics, coordinator barriers, and stale publication scaffolding.
+- Replaced repeated startup-analysis local `flatten_*output` helpers with one shared deterministic survivor collector:
+  - prepared-entry raw output selection
+  - prepared-entry import batch collection
+  - Thumb-special import collection
+  - bulk-memory plan import collection
+- Left page-table `Vec<Option<...>>` storage alone because those are sparse lookup/cache structures, not optional worker-output drains.
+- Left owner-provided `profile.txt` untracked as a profile artifact.
+
+Validation:
+- `cargo test -p runtime-gba-session runtime_gba_effect_graph_startup_analysis`
+- `cargo test -p runtime-gba-session ordered_present_outputs_preserves_survivor_order`
+- Debug hard-ROM boot smoke:
+  - `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --duration-seconds 2 --gba-count 4 --step-collection live-refinement --scenario idle --stop-after-worker-errors 1 --allow-visual-failures`
+  - Result: `VisibleProgress`, first_frame_ms=48, first_nonblank_ms=48, refinement spawned/completed/published.
+- `cargo test --workspace`
+- `git diff --check`
+
+Next:
+- If boot cleanup continues, phase diagnostics are the next best bounded item.
+- Larger performance work should move back toward prepared execution spans and bulk payload retirement once this boot cleanup pass is done.

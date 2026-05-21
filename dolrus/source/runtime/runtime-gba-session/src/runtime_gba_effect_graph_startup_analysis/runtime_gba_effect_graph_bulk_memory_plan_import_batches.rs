@@ -1,5 +1,6 @@
 #[cfg(test)]
 use super::RuntimeGbaEffectGraphStartupAnalysis;
+use super::ordered_present_outputs_from_optional_outputs;
 use emulation_arm_core::ArmExecutionMode;
 use emulation_common_effect_graph_representations::{
     EffectGraphExecutableEffectBlockHandle, EffectGraphExecutableEffectBlockRecord, EffectGraphPreparedSummaryBundle, EffectInstructionSet,
@@ -76,7 +77,7 @@ fn collect_effect_graph_bulk_memory_plan_import_batches(
                 collect_effect_graph_bulk_memory_plan_imports_from_blocks(prepared_bundle, first_effect_block_index, effect_block_range)
             })
             .collect();
-        return flatten_bulk_memory_plan_import_batch_outputs(batch_outputs);
+        return ordered_present_outputs_from_optional_outputs(batch_outputs);
     }
 
     collect_effect_graph_bulk_memory_plan_imports_from_blocks(prepared_bundle, 0, effect_blocks)
@@ -111,16 +112,6 @@ fn collect_effect_graph_bulk_memory_plan_imports_from_blocks(
         imports.get_or_insert_with(Vec::new).push(plan_import);
     }
     imports.map(Vec::into_boxed_slice)
-}
-
-fn flatten_bulk_memory_plan_import_batch_outputs(
-    batch_outputs: Vec<Option<Box<[GbaMachineArm7tdmiBulkMemoryPlanImport]>>>
-) -> Vec<Box<[GbaMachineArm7tdmiBulkMemoryPlanImport]>> {
-    let mut batches = Vec::new();
-    for batch in batch_outputs.into_iter().flatten() {
-        batches.push(batch);
-    }
-    batches
 }
 
 fn effect_instruction_set_execution_mode(instruction_set: EffectInstructionSet) -> Option<ArmExecutionMode> {
