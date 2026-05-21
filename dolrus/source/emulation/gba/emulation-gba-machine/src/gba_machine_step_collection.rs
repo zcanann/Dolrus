@@ -2,6 +2,8 @@
 pub enum GbaMachineStepCollection {
     /// Collect only outputs required by live playback and host integration.
     RuntimeEssentials,
+    /// Collect live outputs plus low-overhead samples for off-thread prepared refinement.
+    RuntimeRefinement,
     /// Collect live outputs plus low-overhead ARM7TDMI performance counters.
     PerformanceCounters,
     /// Collect live outputs plus public diagnostic summaries.
@@ -12,6 +14,10 @@ pub enum GbaMachineStepCollection {
 impl GbaMachineStepCollection {
     pub const fn live_playback() -> Self {
         Self::RuntimeEssentials
+    }
+
+    pub const fn live_playback_with_refinement() -> Self {
+        Self::RuntimeRefinement
     }
 
     pub const fn diagnostics() -> Self {
@@ -35,7 +41,7 @@ impl GbaMachineStepCollection {
     }
 
     pub const fn collect_effect_graph_refinement_samples(self) -> bool {
-        matches!(self, Self::PerformanceCounters | Self::Full)
+        matches!(self, Self::RuntimeRefinement | Self::PerformanceCounters | Self::Full)
     }
 
     pub const fn collect_arm7tdmi_performance_counters(self) -> bool {
@@ -79,6 +85,20 @@ mod tests {
         assert!(!collection.collect_public_step_diagnostics());
         assert!(collection.collect_effect_graph_refinement_samples());
         assert!(collection.collect_arm7tdmi_performance_counters());
+        assert!(!collection.collect_dma_service_diagnostics());
+        assert!(!collection.collect_runtime_boundary_diagnostics());
+    }
+
+    #[test]
+    fn live_refinement_collection_samples_without_public_diagnostics_or_counters() {
+        let collection = GbaMachineStepCollection::live_playback_with_refinement();
+
+        assert_eq!(collection, GbaMachineStepCollection::RuntimeRefinement);
+        assert!(!collection.collect_public_timer_step_outcome());
+        assert!(!collection.collect_public_ppu_step_outcome());
+        assert!(!collection.collect_public_step_diagnostics());
+        assert!(collection.collect_effect_graph_refinement_samples());
+        assert!(!collection.collect_arm7tdmi_performance_counters());
         assert!(!collection.collect_dma_service_diagnostics());
         assert!(!collection.collect_runtime_boundary_diagnostics());
     }

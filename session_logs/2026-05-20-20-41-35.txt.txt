@@ -1,0 +1,34 @@
+Session checkpoint: live prepared refinement collection for desktop
+
+Context
+- Continued the 2 Games in 1 crash investigation after the previous checkpoints:
+  - 38e0a3dc Guard prepared span execution source
+  - 1fb4a078 Cap oversized startup prepared publication
+- The earlier actual repro was not a stack-allocated game object. It was stale prepared execution context: a prepared span could still run after the machine had left the source/mode window it was prepared for, eventually producing bad Thumb execution near 0xF2000002.
+- The full-ROM startup static prepared image was also too large for live desktop use. The publication budget cap keeps the architecture moving toward prepared blocks while avoiding multi-GB startup payload churn.
+
+Changes
+- Added GbaMachineStepCollection::RuntimeRefinement.
+- RuntimeRefinement collects live outputs plus effect graph refinement samples, but does not enable public diagnostics or ARM7TDMI performance counters.
+- Added GbaMachineStepCollection::live_playback_with_refinement().
+- Switched desktop GBA sessions from RuntimeEssentials to RuntimeRefinement so live play can feed off-thread prepared refinement without using the heavier performance-counter collection path.
+- Added app-headless boot smoke CLI support for --step-collection live-refinement, with aliases runtime-refinement and refinement.
+
+Validation
+- cargo fmt --all
+- cargo test -p emulation-gba-machine live_refinement_collection_samples_without_public_diagnostics_or_counters
+- cargo test -p app-headless parse_boot_smoke_options_accepts_live_refinement_step_collection
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --duration-seconds 5 --gba-count 4 --step-collection live-refinement --scenario idle --stop-after-worker-errors 1 --allow-visual-failures --json-out "..\captures\prepared-memory\2games-live-refinement-5s.json"
+  - Result: VisibleProgress, first_frame_ms=16, first_nonblank_ms=16, frames=237, unique=49, public diagnostics disabled as expected.
+- cargo build --release -p app-desktop
+- app-desktop --desktop-shell-egui --boot target ROM --gba-count 4 for 90 seconds
+  - Result: no new runtime failure, process still alive, max private memory 1004.6 MB.
+- app-desktop --desktop-shell-native --boot target ROM --gba-count 4 for 90 seconds
+  - Result: no new runtime failure, process still alive, max private memory 921.4 MB.
+- cargo test --workspace
+- git diff --check
+  - Only line-ending warnings on touched files.
+
+Next
+- Keep moving prepared execution from static startup seeding toward live, hot-block refinement.
+- The useful next step is likely to inspect the refinement publication loop and confirm live RuntimeRefinement samples are being converted into prepared blocks aggressively enough under desktop playback, now that the desktop no longer needs the giant startup payload.

@@ -466,7 +466,7 @@ impl DesktopAppState {
                     repaint_signal.request_repaint();
                 })
             },
-            GbaMachineStepCollection::live_playback(),
+            GbaMachineStepCollection::live_playback_with_refinement(),
             audio_callback,
         ) {
             Ok(gba_session) => {
