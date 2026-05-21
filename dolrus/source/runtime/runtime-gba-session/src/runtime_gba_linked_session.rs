@@ -611,6 +611,9 @@ fn run_linked_session_worker(
         {
             record_effect_graph_refinement_static_imports(linked_session, outcome)?;
         }
+    }
+
+    if collect_effect_graph_refinement_samples {
         diagnostics_accumulator.refresh_effect_graph_refinement_publication_state(false);
         write_diagnostics_snapshot(frame_state, diagnostics_accumulator.snapshot());
     }

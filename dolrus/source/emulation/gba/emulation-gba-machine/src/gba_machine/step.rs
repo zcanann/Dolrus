@@ -1033,6 +1033,7 @@ fn execute_arm7tdmi_instruction_budget(
                 .is_some_and(|quiet_window| quiet_window.stops_at_only_irq_entry_deadline() && quiet_window.cycle_count() <= consumed_instruction_cycle_count);
             consume_machine_active_cycles(machine, &mut arm7tdmi_step_summary, consumed_instruction_cycle_count)?;
             if prebatchable_instruction
+                && !should_recheck_irq_after_instruction_runtime
                 && instruction_step.cycle_count() <= available_cycles
                 && instruction_runtime_window.can_batch_cycles(instruction_step.cycle_count())?
                 && post_instruction_dma_service_summary.is_none_or(GbaMachineDmaServiceSummary::matches_idle_summary)

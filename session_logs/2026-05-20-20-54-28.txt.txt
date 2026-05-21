@@ -1,0 +1,35 @@
+Session checkpoint: live-refinement crash repro and IRQ prebatch guard
+
+Context
+- Continued from ddcdbdf3 after enabling desktop RuntimeRefinement.
+- Added live-refinement observability, then immediately caught a real target-ROM worker failure:
+  - ROM: game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba
+  - Mode: app-headless gba-boot-smoke, --step-collection live-refinement, --gba-count 4
+  - Failure at about frame 65:
+    Live linked GBA session stepping failed: thumb data-processing opcode execution requires Thumb state [machine=0 elapsed_cycles=4096 before=pc=0x087FFAA8 mode=Thumb ... after=pc=0x00000018 mode=Arm ... if=0x0001]
+- This was not a stack allocation issue. It was stale Thumb execution source reuse across an ARM IRQ entry.
+
+Changes
+- Runtime live-refinement now writes a final lightweight diagnostics snapshot at worker shutdown, even without public diagnostics or ARM7TDMI performance counters.
+- Headless live-refinement output now prints the effect-graph startup/refinement counters before returning from the "public diagnostics disabled" branch.
+- The main ARM7TDMI instruction loop no longer pre-batches an instruction when its proven quiet window stops at an IRQ-entry deadline. That instruction now flows through the existing non-batched runtime service/recheck path, which can synchronize and service the IRQ before the next instruction source is reused.
+
+Validation
+- First live-refinement smoke after adding observability reproduced the worker failure above.
+- After the prebatch guard:
+  - cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --duration-seconds 5 --gba-count 4 --step-collection live-refinement --scenario idle --stop-after-worker-errors 1 --allow-visual-failures --json-out "..\captures\prepared-memory\2games-live-refinement-irqguard-5s.json"
+  - Result: VisibleProgress, first_frame_ms=16, first_nonblank_ms=16, frames=179, no worker failure.
+  - Live refinement proved active without ARM counters: spawned=1 completed=1 published=true generations=1/1, refined_hits=2009.
+- cargo test -p emulation-gba-machine irq_entry_deadline_cycle_consume
+- cargo build --release -p app-desktop
+- app-desktop --desktop-shell-egui --boot target ROM --gba-count 4
+  - Result: no runtime failure, exit_code=0, max private memory 1010.1 MB.
+- app-desktop --desktop-shell-native --boot target ROM --gba-count 4 for 90 seconds
+  - Result: no runtime failure, process still alive, max private memory 925.5 MB.
+- cargo test --workspace
+- git diff --check
+  - Only line-ending warnings on touched files.
+
+Next
+- Prepared execution is now stable enough on this ROM to keep chasing the next actual perf win.
+- Current 5s performance-counter control still reports prepared_payload_bytes=0 even while prepared instruction execution/refined hits are active, so the next useful slice is converting the hot block-memory shapes into real prepared bulk memory payload execution rather than only register/direct prepared instruction spans.

@@ -2450,6 +2450,59 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
     if let Some(runtime_diagnostics) = &case_report.runtime_diagnostics {
         if !runtime_diagnostics.arm7tdmi_performance_counters_enabled {
             println!("  perf: public diagnostics disabled for this step collection");
+            println!(
+                "  perf: effect_graph startup_summary={}/{} misses={} baseline_hits={} refined_hits={} exec_candidates={} refined_exec_candidates={} current_hit={} hit_pcs=[{}] miss_pcs=[{}]",
+                runtime_diagnostics.effect_graph_startup_summary_hit_count,
+                runtime_diagnostics.effect_graph_startup_summary_probe_count,
+                runtime_diagnostics.effect_graph_startup_summary_miss_count,
+                runtime_diagnostics.effect_graph_startup_summary_baseline_hit_count,
+                runtime_diagnostics.effect_graph_startup_summary_refined_hit_count,
+                runtime_diagnostics.effect_graph_startup_summary_executable_candidate_hit_count,
+                runtime_diagnostics.effect_graph_startup_summary_refined_executable_candidate_hit_count,
+                format_optional_bool(runtime_diagnostics.current_effect_graph_startup_summary_hit),
+                top_named_counter_summary(&runtime_diagnostics.effect_graph_startup_summary_hit_samples, 6),
+                top_named_counter_summary(&runtime_diagnostics.effect_graph_startup_summary_miss_samples, 6),
+            );
+            println!(
+                "  perf: effect_graph hot_summary_shapes=[{}]",
+                top_effect_graph_summary_shape_summary(&runtime_diagnostics.effect_graph_startup_summary_hot_shapes, 6),
+            );
+            if let Some(projection) = &case_report.effect_graph_refinement_projection {
+                println!(
+                    "  perf: effect_graph refined_projection seeds={} seeded_samples={} ignored_samples={} projected_hits={}/{} projected_misses={}",
+                    projection.unique_seed_address_count,
+                    projection.seeded_sample_count,
+                    projection.ignored_sample_count,
+                    projection.projected_hit_sample_count,
+                    projection.projected_sample_count,
+                    projection.projected_miss_sample_count,
+                );
+            }
+            println!(
+                "  perf: effect_graph refinement_publication spawned={} completed={} skipped={} no_seed_windows={} insufficient_seed_windows={} pending={} published={} generations={}/{} seeds={} seeded_samples={} ignored_samples={} build_ns={} prewarm={}/{} memory_tail_prewarm={}/{} memory_tail_direct_safe={}/{}/max{} memory_tail_direct_safe_instructions={} prewarm_instructions={}",
+                runtime_diagnostics.effect_graph_refinement_publication_spawn_count,
+                runtime_diagnostics.effect_graph_refinement_publication_complete_count,
+                runtime_diagnostics.effect_graph_refinement_publication_skip_count,
+                runtime_diagnostics.effect_graph_refinement_publication_no_seed_window_count,
+                runtime_diagnostics.effect_graph_refinement_publication_insufficient_seed_window_count,
+                runtime_diagnostics.effect_graph_refinement_publication_pending,
+                runtime_diagnostics.effect_graph_refinement_publication_published,
+                runtime_diagnostics.effect_graph_refinement_publication_generation_count,
+                runtime_diagnostics.effect_graph_refinement_publication_generation_limit,
+                runtime_diagnostics.effect_graph_refinement_publication_seed_address_count,
+                runtime_diagnostics.effect_graph_refinement_publication_seeded_sample_count,
+                runtime_diagnostics.effect_graph_refinement_publication_ignored_sample_count,
+                runtime_diagnostics.effect_graph_refinement_publication_build_elapsed_nanoseconds,
+                runtime_diagnostics.effect_graph_refinement_publication_prewarm_success_count,
+                runtime_diagnostics.effect_graph_refinement_publication_prewarm_candidate_count,
+                runtime_diagnostics.effect_graph_refinement_publication_prewarm_memory_tail_success_count,
+                runtime_diagnostics.effect_graph_refinement_publication_prewarm_memory_tail_candidate_count,
+                runtime_diagnostics.effect_graph_refinement_publication_prewarm_memory_tail_direct_safe_success_count,
+                runtime_diagnostics.effect_graph_refinement_publication_prewarm_memory_tail_success_count,
+                runtime_diagnostics.effect_graph_refinement_publication_prewarm_memory_tail_direct_safe_max_instruction_count,
+                runtime_diagnostics.effect_graph_refinement_publication_prewarm_memory_tail_direct_safe_instruction_count,
+                runtime_diagnostics.effect_graph_refinement_publication_prewarm_candidate_instruction_count,
+            );
             return;
         }
 
