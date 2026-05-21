@@ -218,6 +218,9 @@ pub struct BootSmokeCaseReport {
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize)]
 pub struct BootSmokeEffectGraphBuildPhaseStats {
     total_elapsed_nanoseconds: u64,
+    range_elapsed_nanoseconds: u64,
+    instruction_fact_elapsed_nanoseconds: u64,
+    flow_graph_elapsed_nanoseconds: u64,
     audit_elapsed_nanoseconds: u64,
     summary_elapsed_nanoseconds: u64,
     import_elapsed_nanoseconds: u64,
@@ -227,6 +230,9 @@ impl From<RuntimeGbaEffectGraphBuildPhaseStats> for BootSmokeEffectGraphBuildPha
     fn from(stats: RuntimeGbaEffectGraphBuildPhaseStats) -> Self {
         Self {
             total_elapsed_nanoseconds: stats.total_elapsed_nanoseconds(),
+            range_elapsed_nanoseconds: stats.range_elapsed_nanoseconds(),
+            instruction_fact_elapsed_nanoseconds: stats.instruction_fact_elapsed_nanoseconds(),
+            flow_graph_elapsed_nanoseconds: stats.flow_graph_elapsed_nanoseconds(),
             audit_elapsed_nanoseconds: stats.audit_elapsed_nanoseconds(),
             summary_elapsed_nanoseconds: stats.summary_elapsed_nanoseconds(),
             import_elapsed_nanoseconds: stats.import_elapsed_nanoseconds(),
@@ -2716,8 +2722,11 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
         );
         if let Some(build_stats) = &case_report.effect_graph_startup_build_phase_stats {
             println!(
-                "  perf: effect_graph startup_build_ns=total:{},audit:{},summary:{},imports:{}",
+                "  perf: effect_graph startup_build_ns=total:{},range:{},facts:{},flow:{},audit:{},summary:{},imports:{}",
                 build_stats.total_elapsed_nanoseconds,
+                build_stats.range_elapsed_nanoseconds,
+                build_stats.instruction_fact_elapsed_nanoseconds,
+                build_stats.flow_graph_elapsed_nanoseconds,
                 build_stats.audit_elapsed_nanoseconds,
                 build_stats.summary_elapsed_nanoseconds,
                 build_stats.import_elapsed_nanoseconds,

@@ -202,6 +202,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Machine prepared-payload import builders now use the same bounded first-allocation policy, so sparse or filtered payload shards do not reserve their full input shard size before image construction.
 - Parallel static payload-entry shard discovery now collects directly into the shard queue instead of producing nested per-entry-batch vectors and serially counting/flattening them before payload build.
 - Startup optional worker-output survivor collection now drains deterministic optional outputs in one shared startup-analysis utility instead of each prepared-entry, Thumb-special, and bulk-plan import collector owning a local flatten helper.
+- Boot-smoke/runtime startup build diagnostics now split the old audit bucket into range planning, instruction fact collection, and flow graph build timing while preserving the aggregate audit timer.
 
 ## Boot Status
 
@@ -209,9 +210,8 @@ Boot/startup is no longer the primary performance mountain. Real-client four-GBA
 
 Treat remaining boot work as bounded cleanup unless a fresh profile proves a regression. The useful boot residuals are:
 
-- remove repeated ordered optional-output drain helpers and make deterministic optional shard collection one shared startup-analysis utility.
 - keep shard boundaries visible at coordinator handoffs; do not introduce new global vectors simply to make a Rayon island easy to collect.
-- improve phase timing so boot profiles can distinguish ROM/load-plan, instruction facts, flow graph build, prepared import selection, bulk-plan import, payload/image build, install, first frame, and first nonblank.
+- use the split boot phase timing to target cleanup instead of guessing; extend diagnostics only when a fresh profile leaves a meaningful boot stage opaque.
 - clean or delete stale direct mutable import paths, scratch-only wrappers, or one-off batch scaffolding that no longer matches shared-image publication.
 
 ## Hot-Path Rules

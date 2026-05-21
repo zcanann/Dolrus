@@ -304,9 +304,12 @@ pub fn build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses(
     let mut build_scratch = RuntimeGbaEffectGraphStartupBuildScratch::default();
     let build_range_stats = linear_build_range_stats(rom_region);
     let audit_started_at = Instant::now();
-    let (arm_report, thumb_report) =
-        build_linear_audit_reports(rom_region, arm_seed_block_start_addresses, thumb_seed_block_start_addresses, &mut build_scratch);
+    let audit_output = build_linear_audit_reports(rom_region, arm_seed_block_start_addresses, thumb_seed_block_start_addresses, &mut build_scratch);
     let audit_elapsed_nanoseconds = saturating_nanoseconds(audit_started_at.elapsed());
+    let range_elapsed_nanoseconds = audit_output.range_elapsed_nanoseconds();
+    let instruction_fact_elapsed_nanoseconds = audit_output.instruction_fact_elapsed_nanoseconds();
+    let flow_graph_elapsed_nanoseconds = audit_output.flow_graph_elapsed_nanoseconds();
+    let (arm_report, thumb_report) = audit_output.into_reports();
     let summary_started_at = Instant::now();
     let (arm_bundle, thumb_bundle) = build_summary_bundles(&execution_snapshot, &arm_report, &thumb_report, GBA_EFFECT_GRAPH_STARTUP_BUNDLE_GENERATION);
     let summary_elapsed_nanoseconds = saturating_nanoseconds(summary_started_at.elapsed());
@@ -330,6 +333,9 @@ pub fn build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses(
     );
     let build_phase_stats = RuntimeGbaEffectGraphBuildPhaseStats::new(
         saturating_nanoseconds(build_started_at.elapsed()),
+        range_elapsed_nanoseconds,
+        instruction_fact_elapsed_nanoseconds,
+        flow_graph_elapsed_nanoseconds,
         audit_elapsed_nanoseconds,
         summary_elapsed_nanoseconds,
         import_elapsed_nanoseconds,
@@ -372,9 +378,12 @@ pub(crate) fn build_runtime_gba_effect_graph_seeded_startup_analysis_from_seed_a
     let mut build_scratch = RuntimeGbaEffectGraphStartupBuildScratch::default();
     let build_range_stats = seeded_build_range_stats(rom_region, arm_seed_block_start_addresses, thumb_seed_block_start_addresses);
     let audit_started_at = Instant::now();
-    let (arm_report, thumb_report) =
-        build_seeded_audit_reports(rom_region, arm_seed_block_start_addresses, thumb_seed_block_start_addresses, &mut build_scratch);
+    let audit_output = build_seeded_audit_reports(rom_region, arm_seed_block_start_addresses, thumb_seed_block_start_addresses, &mut build_scratch);
     let audit_elapsed_nanoseconds = saturating_nanoseconds(audit_started_at.elapsed());
+    let range_elapsed_nanoseconds = audit_output.range_elapsed_nanoseconds();
+    let instruction_fact_elapsed_nanoseconds = audit_output.instruction_fact_elapsed_nanoseconds();
+    let flow_graph_elapsed_nanoseconds = audit_output.flow_graph_elapsed_nanoseconds();
+    let (arm_report, thumb_report) = audit_output.into_reports();
     let summary_started_at = Instant::now();
     let (arm_bundle, thumb_bundle) = build_summary_bundles(&execution_snapshot, &arm_report, &thumb_report, GBA_EFFECT_GRAPH_REFINED_BUNDLE_GENERATION);
     let summary_elapsed_nanoseconds = saturating_nanoseconds(summary_started_at.elapsed());
@@ -406,6 +415,9 @@ pub(crate) fn build_runtime_gba_effect_graph_seeded_startup_analysis_from_seed_a
     );
     let build_phase_stats = RuntimeGbaEffectGraphBuildPhaseStats::new(
         saturating_nanoseconds(build_started_at.elapsed()),
+        range_elapsed_nanoseconds,
+        instruction_fact_elapsed_nanoseconds,
+        flow_graph_elapsed_nanoseconds,
         audit_elapsed_nanoseconds,
         summary_elapsed_nanoseconds,
         import_elapsed_nanoseconds,
@@ -718,6 +730,11 @@ mod tests {
         assert_eq!(analysis.build_range_stats().thumb_range_count(), 1);
         assert_eq!(analysis.build_range_stats().arm_seeded_range_count(), 0);
         assert_eq!(analysis.build_range_stats().thumb_seeded_range_count(), 0);
+        let build_phase_stats = analysis.build_phase_stats();
+        assert!(build_phase_stats.total_elapsed_nanoseconds() >= build_phase_stats.audit_elapsed_nanoseconds());
+        assert!(build_phase_stats.audit_elapsed_nanoseconds() >= build_phase_stats.range_elapsed_nanoseconds());
+        assert!(build_phase_stats.audit_elapsed_nanoseconds() >= build_phase_stats.instruction_fact_elapsed_nanoseconds());
+        assert!(build_phase_stats.audit_elapsed_nanoseconds() >= build_phase_stats.flow_graph_elapsed_nanoseconds());
         assert_eq!(analysis.arm_linear_summary().instruction_count(), 4);
         assert_eq!(analysis.thumb_linear_summary().instruction_count(), 8);
         assert_eq!(analysis.arm_linear_bundle_stats().summary_count(), analysis.arm_linear_summary().block_count());

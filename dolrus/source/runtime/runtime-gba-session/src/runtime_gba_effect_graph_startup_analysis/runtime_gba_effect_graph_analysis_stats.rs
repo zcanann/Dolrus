@@ -53,6 +53,9 @@ impl RuntimeGbaEffectGraphBuildRangeStats {
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct RuntimeGbaEffectGraphBuildPhaseStats {
     total_elapsed_nanoseconds: u64,
+    range_elapsed_nanoseconds: u64,
+    instruction_fact_elapsed_nanoseconds: u64,
+    flow_graph_elapsed_nanoseconds: u64,
     audit_elapsed_nanoseconds: u64,
     summary_elapsed_nanoseconds: u64,
     import_elapsed_nanoseconds: u64,
@@ -61,12 +64,18 @@ pub struct RuntimeGbaEffectGraphBuildPhaseStats {
 impl RuntimeGbaEffectGraphBuildPhaseStats {
     pub(super) const fn new(
         total_elapsed_nanoseconds: u64,
+        range_elapsed_nanoseconds: u64,
+        instruction_fact_elapsed_nanoseconds: u64,
+        flow_graph_elapsed_nanoseconds: u64,
         audit_elapsed_nanoseconds: u64,
         summary_elapsed_nanoseconds: u64,
         import_elapsed_nanoseconds: u64,
     ) -> Self {
         Self {
             total_elapsed_nanoseconds,
+            range_elapsed_nanoseconds,
+            instruction_fact_elapsed_nanoseconds,
+            flow_graph_elapsed_nanoseconds,
             audit_elapsed_nanoseconds,
             summary_elapsed_nanoseconds,
             import_elapsed_nanoseconds,
@@ -75,6 +84,18 @@ impl RuntimeGbaEffectGraphBuildPhaseStats {
 
     pub const fn total_elapsed_nanoseconds(self) -> u64 {
         self.total_elapsed_nanoseconds
+    }
+
+    pub const fn range_elapsed_nanoseconds(self) -> u64 {
+        self.range_elapsed_nanoseconds
+    }
+
+    pub const fn instruction_fact_elapsed_nanoseconds(self) -> u64 {
+        self.instruction_fact_elapsed_nanoseconds
+    }
+
+    pub const fn flow_graph_elapsed_nanoseconds(self) -> u64 {
+        self.flow_graph_elapsed_nanoseconds
     }
 
     pub const fn audit_elapsed_nanoseconds(self) -> u64 {
@@ -166,7 +187,7 @@ pub(super) fn bundle_stats(
     }
 }
 
-pub(super) fn saturating_nanoseconds(duration: Duration) -> u64 {
+pub(in crate::runtime_gba_effect_graph_startup_analysis) fn saturating_nanoseconds(duration: Duration) -> u64 {
     duration.as_nanos().min(u128::from(u64::MAX)) as u64
 }
 

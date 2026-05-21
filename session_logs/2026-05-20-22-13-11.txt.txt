@@ -1,0 +1,34 @@
+Session: 2026-05-20 22:13:11
+
+Focus:
+- Continued the prepared-execution boot cleanup plan after the ordered optional-output drain cleanup.
+- Targeted boot phase diagnostics so the current fast boot profile can show where the remaining startup time lives without guessing.
+
+Changes:
+- Split runtime GBA effect-graph startup build diagnostics so the old aggregate audit timer now also reports:
+  - range planning
+  - instruction fact collection
+  - flow graph build
+- Preserved the aggregate audit, summary, import, and total timers for continuity with existing profile output.
+- Carried the new phase timers through headless boot smoke JSON/console output.
+- Added startup-analysis regression coverage that proves total/audit timing contains the split subphase timings.
+- Updated `docs/architecture/plans/prepared-execution.md`:
+  - moved split boot timing into Recently Completed
+  - removed the completed ordered optional-output cleanup residual
+  - narrowed the residual diagnostic item to using split timing for future targeted cleanup.
+
+Validation:
+- `cargo test -p runtime-gba-session runtime_gba_effect_graph_startup_analysis`
+- `cargo test -p app-headless boot_smoke_command`
+- `cargo test -p runtime-gba-session startup_analysis_builds_lookupable_arm_and_thumb_bundles`
+- Debug hard-ROM smoke:
+  - `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --duration-seconds 2 --gba-count 4 --step-collection performance-counters --scenario idle --stop-after-worker-errors 1 --allow-visual-failures --json-out ..\captures\prepared-memory\2games-boot-phase-diagnostics-debug-smoke.json`
+  - Result: `VisibleProgress`, first frame 82 ms, first nonblank 82 ms.
+  - Startup build line included `range`, `facts`, and `flow`: `total:2492814000,range:117000,facts:356708800,flow:1364455300,audit:1721285200,summary:220898900,imports:534807700`.
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Generated smoke JSON was removed after validation.
+- `profile.txt` remains untracked owner input and was not modified.
+- The smoke run still reports no prepared payload execution during the sampled second; the boot-specific target for this pass was visibility into startup build phases, not foreground execution throughput.
