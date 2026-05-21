@@ -1,0 +1,20 @@
+Session: 2026-05-20 22:39:05
+
+Focus:
+- Continued shard-preserving static payload publication cleanup after moving production shard discovery to visitor collection.
+- Deleted the now-stale whole-vector static payload-entry shard helper.
+
+Changes:
+- Removed `static_prepared_payload_entry_import_shards` and the test-only source wrapper that called it.
+- Updated machine shard tests to collect through `for_each_static_prepared_payload_entry_import_shard` directly.
+- Updated `docs/architecture/plans/prepared-execution.md` to record the deletion.
+
+Validation:
+- `cargo check -p emulation-session-orchestrator`
+- `cargo test -p emulation-gba-machine static_prepared_payload_entry_import_shards`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- `profile.txt` remains untracked owner input and was not modified.
+- This removes the last whole-vector shard-list helper from the static prepared payload source path.

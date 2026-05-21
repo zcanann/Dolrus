@@ -14,7 +14,7 @@ use super::{
     GbaMachineArm7tdmiBlockMemoryPlanKind, GbaMachineArm7tdmiBlockStore, GbaMachineArm7tdmiBulkMemoryPlanImport, GbaMachineArm7tdmiExecutableEffectBlockRun,
     GbaMachineArm7tdmiInstructionFetchTimingPlan, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedMemoryEntryKind,
     GbaMachineArm7tdmiPreparedRegisterEntryImport, GbaMachineArm7tdmiRegisterOnlyInternalWaitKind, GbaMachineArm7tdmiSharedRomBlockCache,
-    GbaMachineArm7tdmiStaticPreparedImageIdentity, arm7tdmi_block_lane_selector_for_execution_address, static_prepared_payload_entry_import_shards,
+    GbaMachineArm7tdmiStaticPreparedImageIdentity, arm7tdmi_block_lane_selector_for_execution_address, for_each_static_prepared_payload_entry_import_shard,
 };
 
 fn build_test_cartridge_rom() -> Vec<u8> {
@@ -143,7 +143,10 @@ fn static_prepared_payload_entry_import_shards_preserve_page_local_batches() {
         GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new(0x0800_2000, ArmExecutionMode::Thumb, 1),
     ];
 
-    let shards = static_prepared_payload_entry_import_shards(&register_entry_imports, &block_memory_entry_imports);
+    let mut shards = Vec::new();
+    for_each_static_prepared_payload_entry_import_shard(&register_entry_imports, &block_memory_entry_imports, |payload_entry_import_shard| {
+        shards.push(payload_entry_import_shard);
+    });
 
     assert_eq!(shards.len(), 3);
     assert_eq!(shards[0].register_entry_imports(), &register_entry_imports[0..1]);
@@ -161,7 +164,10 @@ fn static_prepared_payload_entry_import_shards_split_page_local_order_regression
         GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_1000, ArmExecutionMode::Thumb, 1),
     ];
 
-    let shards = static_prepared_payload_entry_import_shards(&register_entry_imports, &[]);
+    let mut shards = Vec::new();
+    for_each_static_prepared_payload_entry_import_shard(&register_entry_imports, &[], |payload_entry_import_shard| {
+        shards.push(payload_entry_import_shard);
+    });
 
     assert_eq!(shards.len(), 2);
     assert_eq!(shards[0].register_entry_imports(), &register_entry_imports[0..1]);

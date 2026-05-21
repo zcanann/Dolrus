@@ -206,6 +206,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Single-slice and iterator bulk-memory plan import wrappers are now test-only; production static bulk-plan publication stays on the summary-aware batch-slice path.
 - Whole-vector static prepared payload source builders and their page-bucketing/order helpers are now test-only; production payload publication uses shard visitors/builders that preserve prepared-entry boundaries.
 - Parallel static payload-entry shard discovery now fills chunk-local shard queues through the visitor API instead of building one whole-vector shard list per prepared-entry batch.
+- The stale whole-vector static payload-entry shard helper has been deleted; tests now exercise the visitor shard path directly.
 
 ## Boot Status
 

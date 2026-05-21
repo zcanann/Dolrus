@@ -2833,18 +2833,6 @@ impl<'a, T: Copy, F: FnMut(T) -> GbaMachineArm7tdmiStaticPreparedPayloadEntryImp
     }
 }
 
-#[cfg(test)]
-fn static_prepared_payload_entry_import_shards<'a>(
-    register_entry_imports: &'a [GbaMachineArm7tdmiPreparedRegisterEntryImport],
-    block_memory_entry_imports: &'a [GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
-) -> Vec<GbaMachineArm7tdmiStaticPreparedPayloadEntryImportShard<'a>> {
-    let mut shards = Vec::new();
-    for_each_static_prepared_payload_entry_import_shard(register_entry_imports, block_memory_entry_imports, |payload_entry_import_shard| {
-        shards.push(payload_entry_import_shard);
-    });
-    shards
-}
-
 fn for_each_static_prepared_payload_entry_import_shard<'a>(
     register_entry_imports: &'a [GbaMachineArm7tdmiPreparedRegisterEntryImport],
     block_memory_entry_imports: &'a [GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
@@ -2940,15 +2928,6 @@ impl<'a> GbaMachineArm7tdmiStaticPreparedPayloadSource<'a> {
     ) -> Option<GbaMachineArm7tdmiPreparedPayloadImports> {
         self.collect_static_arm7tdmi_prepared_payload_imports(register_entry_imports, block_memory_entry_imports)
             .finish_if_non_empty()
-    }
-
-    #[cfg(test)]
-    pub fn static_prepared_payload_entry_import_shards<'b>(
-        self,
-        register_entry_imports: &'b [GbaMachineArm7tdmiPreparedRegisterEntryImport],
-        block_memory_entry_imports: &'b [GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
-    ) -> Vec<GbaMachineArm7tdmiStaticPreparedPayloadEntryImportShard<'b>> {
-        static_prepared_payload_entry_import_shards(register_entry_imports, block_memory_entry_imports)
     }
 
     pub fn for_each_static_prepared_payload_entry_import_shard<'b>(
