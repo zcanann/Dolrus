@@ -43,6 +43,8 @@ const GBA_FRAME_CYCLE_COUNT: f64 = (GBA_PPU_SCANLINE_CYCLE_COUNT * 228) as f64;
 const MAX_SESSION_CATCH_UP: Duration = Duration::from_millis(33);
 const SESSION_IDLE_SLEEP: Duration = Duration::from_millis(1);
 const FRAME_BUFFER_SLOT_COUNT: usize = 3;
+const LINKED_GBA_SESSION_WORKER_THREAD_STACK_SIZE: usize = 32 * 1024 * 1024;
+const EFFECT_GRAPH_REFINEMENT_WORKER_THREAD_STACK_SIZE: usize = 32 * 1024 * 1024;
 const EFFECT_GRAPH_REFINEMENT_MIN_MISS_SAMPLE_COUNT: u64 = 1_024;
 const EFFECT_GRAPH_REFINEMENT_MIN_UNIQUE_MISS_SAMPLE_COUNT: usize = 8;
 const EFFECT_GRAPH_REFINEMENT_MIN_SEEDED_SAMPLE_COUNT: u64 = 64;
@@ -182,7 +184,7 @@ impl RuntimeGbaLinkedSession {
             stop_requested.clone(),
             step_collection,
             audio_callback,
-        ));
+        )?);
 
         Ok(Self {
             primary_rom_path: rom_path.to_path_buf(),
@@ -343,42 +345,46 @@ fn spawn_linked_session_worker(
     stop_requested: Arc<AtomicBool>,
     step_collection: GbaMachineStepCollection,
     audio_callback: Option<RuntimeGbaLinkedSessionAudioCallback>,
-) -> JoinHandle<()> {
-    thread::spawn(move || {
-        let worker_result = panic::catch_unwind(AssertUnwindSafe(|| {
-            run_linked_session_worker(
-                &mut linked_session,
-                &startup_effect_graph_publication,
-                &rom_load_plan,
-                &request_repaint,
-                &frame_state,
-                &pressed_keys_mask,
-                &stop_requested,
-                step_collection,
-                audio_callback.as_ref(),
-            )
-        }));
-
-        match worker_result {
-            Ok(Ok(())) => {}
-            Ok(Err(error)) => {
-                write_worker_error(&frame_state, &request_repaint, error);
-            }
-            Err(panic_payload) => {
-                let panic_message = panic_payload
-                    .downcast_ref::<&str>()
-                    .map(|message| (*message).to_string())
-                    .or_else(|| panic_payload.downcast_ref::<String>().cloned())
-                    .unwrap_or_else(|| "unknown panic payload".to_string());
-                let backtrace = Backtrace::force_capture();
-                write_worker_error(
-                    &frame_state,
+) -> Result<JoinHandle<()>, DolrusError> {
+    thread::Builder::new()
+        .name("gba-linked-session".to_string())
+        .stack_size(LINKED_GBA_SESSION_WORKER_THREAD_STACK_SIZE)
+        .spawn(move || {
+            let worker_result = panic::catch_unwind(AssertUnwindSafe(|| {
+                run_linked_session_worker(
+                    &mut linked_session,
+                    &startup_effect_graph_publication,
+                    &rom_load_plan,
                     &request_repaint,
-                    format!("Live linked GBA session panicked: {panic_message}\nBacktrace:\n{backtrace}"),
-                );
+                    &frame_state,
+                    &pressed_keys_mask,
+                    &stop_requested,
+                    step_collection,
+                    audio_callback.as_ref(),
+                )
+            }));
+
+            match worker_result {
+                Ok(Ok(())) => {}
+                Ok(Err(error)) => {
+                    write_worker_error(&frame_state, &request_repaint, error);
+                }
+                Err(panic_payload) => {
+                    let panic_message = panic_payload
+                        .downcast_ref::<&str>()
+                        .map(|message| (*message).to_string())
+                        .or_else(|| panic_payload.downcast_ref::<String>().cloned())
+                        .unwrap_or_else(|| "unknown panic payload".to_string());
+                    let backtrace = Backtrace::force_capture();
+                    write_worker_error(
+                        &frame_state,
+                        &request_repaint,
+                        format!("Live linked GBA session panicked: {panic_message}\nBacktrace:\n{backtrace}"),
+                    );
+                }
             }
-        }
-    })
+        })
+        .map_err(|error| DolrusError::new(format!("Failed to spawn live linked GBA session worker: {error}")))
 }
 
 fn run_linked_session_worker(
@@ -579,7 +585,7 @@ fn run_linked_session_worker(
                             startup_effect_graph_publication.clone(),
                             rom_load_plan.clone(),
                             seed_addresses,
-                        ));
+                        )?);
                         if miss_seed_window_ready {
                             diagnostics_accumulator.clear_effect_graph_startup_summary_miss_samples();
                         }
@@ -727,34 +733,36 @@ fn spawn_effect_graph_refinement_publication_worker(
     startup_effect_graph_publication: RuntimeGbaEffectGraphStartupSummaryPublication,
     rom_load_plan: Arc<RuntimeGbaCachedRomLoadPlan>,
     seed_addresses: RuntimeGbaEffectGraphSeedAddresses,
-) -> JoinHandle<RuntimeGbaEffectGraphRefinementPublicationWorkerOutcome> {
-    thread::spawn(move || {
-        if !startup_effect_graph_publication.can_publish_refined_analysis() {
-            return RuntimeGbaEffectGraphRefinementPublicationWorkerOutcome {
-                skipped: true,
-                published: startup_effect_graph_publication.refined_analysis_is_published(),
-                ..RuntimeGbaEffectGraphRefinementPublicationWorkerOutcome::default()
-            };
-        }
+) -> Result<JoinHandle<RuntimeGbaEffectGraphRefinementPublicationWorkerOutcome>, String> {
+    thread::Builder::new()
+        .name("gba-effect-refine".to_string())
+        .stack_size(EFFECT_GRAPH_REFINEMENT_WORKER_THREAD_STACK_SIZE)
+        .spawn(move || {
+            if !startup_effect_graph_publication.can_publish_refined_analysis() {
+                return RuntimeGbaEffectGraphRefinementPublicationWorkerOutcome {
+                    skipped: true,
+                    published: startup_effect_graph_publication.refined_analysis_is_published(),
+                    ..RuntimeGbaEffectGraphRefinementPublicationWorkerOutcome::default()
+                };
+            }
 
-        let build_started_at = Instant::now();
-        let refined_analysis =
-            build_runtime_gba_effect_graph_seeded_refined_startup_analysis_from_seed_addresses(rom_load_plan.visible_rom_bytes(), None, seed_addresses);
-        let build_elapsed_nanoseconds = saturating_nanoseconds(build_started_at.elapsed());
-        let seed_addresses = refined_analysis.seed_addresses();
-        let prepared_publication_imports = RuntimeGbaEffectGraphPreparedPublicationImports::from_startup_analysis(refined_analysis.startup_analysis());
-        let outcome = RuntimeGbaEffectGraphRefinementPublicationWorkerOutcome {
-            seed_address_count: seed_addresses.unique_seed_address_count(),
-            seeded_sample_count: seed_addresses.seeded_sample_count(),
-            ignored_sample_count: seed_addresses.ignored_sample_count(),
-            build_elapsed_nanoseconds,
-            prepared_publication_imports,
-            published: startup_effect_graph_publication.publish_refined_analysis(refined_analysis.into_startup_analysis()),
-            skipped: false,
-        };
-
-        outcome
-    })
+            let build_started_at = Instant::now();
+            let refined_analysis =
+                build_runtime_gba_effect_graph_seeded_refined_startup_analysis_from_seed_addresses(rom_load_plan.visible_rom_bytes(), None, seed_addresses);
+            let build_elapsed_nanoseconds = saturating_nanoseconds(build_started_at.elapsed());
+            let seed_addresses = refined_analysis.seed_addresses();
+            let prepared_publication_imports = RuntimeGbaEffectGraphPreparedPublicationImports::from_startup_analysis(refined_analysis.startup_analysis());
+            RuntimeGbaEffectGraphRefinementPublicationWorkerOutcome {
+                seed_address_count: seed_addresses.unique_seed_address_count(),
+                seeded_sample_count: seed_addresses.seeded_sample_count(),
+                ignored_sample_count: seed_addresses.ignored_sample_count(),
+                build_elapsed_nanoseconds,
+                prepared_publication_imports,
+                published: startup_effect_graph_publication.publish_refined_analysis(refined_analysis.into_startup_analysis()),
+                skipped: false,
+            }
+        })
+        .map_err(|error| format!("Failed to spawn GBA effect graph refinement worker: {error}"))
 }
 
 fn saturating_nanoseconds(duration: Duration) -> u64 {

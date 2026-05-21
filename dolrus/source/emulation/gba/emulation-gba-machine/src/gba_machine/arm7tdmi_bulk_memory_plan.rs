@@ -7,10 +7,10 @@ use super::arm7tdmi_effect_block::{
     prepared_register_entry_page_slot,
 };
 
-type GbaMachineArm7tdmiBulkMemoryPlanHandlePage = Box<[ArenaHandle; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]>;
+type GbaMachineArm7tdmiBulkMemoryPlanHandlePage = Box<[ArenaHandle]>;
 
 fn new_bulk_memory_plan_handle_page() -> GbaMachineArm7tdmiBulkMemoryPlanHandlePage {
-    Box::new([ArenaHandle::dummy(); GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT])
+    vec![ArenaHandle::dummy(); GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT].into_boxed_slice()
 }
 
 fn ensure_bulk_memory_plan_page(

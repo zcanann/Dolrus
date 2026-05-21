@@ -8,6 +8,7 @@ use std::{
 };
 
 const SERIAL_STEP_MAX_CYCLE_COUNT: u32 = 256;
+const LINKED_GBA_MACHINE_STEPPER_THREAD_STACK_SIZE: usize = 16 * 1024 * 1024;
 
 enum MachineStepCommand {
     Step {
@@ -44,6 +45,7 @@ impl RuntimeGbaLinkedMachineStepper {
             let (result_sender, result_receiver) = mpsc::channel();
             let join_handle = thread::Builder::new()
                 .name(format!("gba-linked-step-{machine_index}"))
+                .stack_size(LINKED_GBA_MACHINE_STEPPER_THREAD_STACK_SIZE)
                 .spawn(move || run_machine_step_worker(command_receiver, result_sender))
                 .map_err(|error| DolrusError::new(format!("Failed to spawn linked GBA machine worker {machine_index}: {error}")))?;
             worker_threads.push(RuntimeGbaLinkedMachineStepWorker {

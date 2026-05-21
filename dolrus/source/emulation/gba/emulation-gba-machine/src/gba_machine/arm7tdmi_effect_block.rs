@@ -21,10 +21,10 @@ const GBA_ARM7TDMI_PREPARED_STATIC_RUNTIME_REJECT_THRESHOLD: u8 = 8;
 pub(super) const GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT: usize = 64;
 pub const GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT: usize = GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT;
 
-type GbaMachineArm7tdmiExecutionBlockHandlePage = Box<[ArenaHandle; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]>;
-type GbaMachineArm7tdmiPreparedPayloadHandlePage = Box<[ArenaHandle; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]>;
-type GbaMachineArm7tdmiPreparedStaticRuntimeRejectPage = Box<[u8; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]>;
-type GbaMachineArm7tdmiPreparedStaticSuccessMinCyclePage = Box<[u16; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT]>;
+type GbaMachineArm7tdmiExecutionBlockHandlePage = Box<[ArenaHandle]>;
+type GbaMachineArm7tdmiPreparedPayloadHandlePage = Box<[ArenaHandle]>;
+type GbaMachineArm7tdmiPreparedStaticRuntimeRejectPage = Box<[u8]>;
+type GbaMachineArm7tdmiPreparedStaticSuccessMinCyclePage = Box<[u16]>;
 type GbaMachineArm7tdmiPreparedEntryPageSlot = (usize, usize);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -85,15 +85,15 @@ fn static_prepared_image_visible_rom_fingerprint(visible_rom_bytes: &[u8]) -> [u
 }
 
 fn new_prepared_handle_page() -> GbaMachineArm7tdmiPreparedPayloadHandlePage {
-    Box::new([ArenaHandle::dummy(); GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT])
+    vec![ArenaHandle::dummy(); GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT].into_boxed_slice()
 }
 
 fn new_prepared_static_runtime_reject_page() -> GbaMachineArm7tdmiPreparedStaticRuntimeRejectPage {
-    Box::new([0; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT])
+    vec![0; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT].into_boxed_slice()
 }
 
 fn new_prepared_static_success_min_cycle_page() -> GbaMachineArm7tdmiPreparedStaticSuccessMinCyclePage {
-    Box::new([0; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT])
+    vec![0; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT].into_boxed_slice()
 }
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]

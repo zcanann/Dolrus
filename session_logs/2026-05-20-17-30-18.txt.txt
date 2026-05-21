@@ -1,0 +1,34 @@
+Session: 2026-05-20 17:30:18
+
+Focus
+- Investigated owner report that "2 Games in 1 - Brother Bear & The Lion King" ran with very low CPU and then crashed with multiple "<unknown> thread has overflowed its stack" messages.
+- Confirmed this was a different failure mode from the older prepared direct-memory static exit mismatch. Current master did not reproduce the old worker-error crash, but the stack overflow report was plausible for current prepared lookup publication paths.
+
+Diagnosis
+- ROM/game bytes are loaded through heap-owned buffers, not calloced onto the stack.
+- Found stack-hostile prepared lookup page construction using `Box::new([value; 2048])`. In Rust that can build the fixed-size array as a stack temporary before moving it into the box.
+- The affected pages were prepared execution block handles, prepared payload handles, runtime reject counters, runtime success/cycle-floor counters, and bulk-memory plan handle pages.
+- Live linked session/refinement/stepper workers also had default thread stacks in the runtime path. The step workers were named, but the session/refinement workers used plain `thread::spawn`, making future overflow reports harder to identify.
+
+Changes
+- Converted prepared lookup page aliases from `Box<[T; N]>` to `Box<[T]>`.
+- Replaced page constructors with `vec![value; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT].into_boxed_slice()`, avoiding fixed array stack temporaries while preserving ZII dummy handle behavior.
+- Added explicit stack sizes for live GBA runtime threads:
+  - `gba-linked-session`: 32 MiB
+  - `gba-effect-refine`: 32 MiB
+  - `gba-linked-step-{index}`: 16 MiB
+- Switched live linked session and refinement workers to `thread::Builder` with explicit names and spawn error propagation.
+
+Validation
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine static_prepared`
+- `cargo test -p runtime-gba-session`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --duration-seconds 120 --gba-count 4 --step-collection live --scenario idle --stop-after-worker-errors 1 --allow-visual-failures --json-out "..\captures\gba-boot-smoke-2-games-stack-fix-idle.json"`
+  - Result: VisibleProgress, frames=6033, unique=51, nonblank_unique=50, no worker error, no stack overflow.
+  - Removed the generated capture JSON after verification.
+- `cargo test --workspace`
+- `git diff --check`
+
+Next
+- Continue prepared-execution work, but keep scanning for large fixed-size arrays and by-value diagnostic snapshots on live worker stacks.
+- Prefer page/slice or arena-backed storage for prepared lookup structures. Avoid fixed `[T; N]` construction on hot runtime worker stacks unless the array is tiny.
