@@ -205,6 +205,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Boot-smoke/runtime startup build diagnostics now split the old audit bucket into range planning, instruction fact collection, and flow graph build timing while preserving the aggregate audit timer.
 - Single-slice and iterator bulk-memory plan import wrappers are now test-only; production static bulk-plan publication stays on the summary-aware batch-slice path.
 - Whole-vector static prepared payload source builders and their page-bucketing/order helpers are now test-only; production payload publication uses shard visitors/builders that preserve prepared-entry boundaries.
+- Parallel static payload-entry shard discovery now fills chunk-local shard queues through the visitor API instead of building one whole-vector shard list per prepared-entry batch.
 
 ## Boot Status
 

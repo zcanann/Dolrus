@@ -2833,6 +2833,7 @@ impl<'a, T: Copy, F: FnMut(T) -> GbaMachineArm7tdmiStaticPreparedPayloadEntryImp
     }
 }
 
+#[cfg(test)]
 fn static_prepared_payload_entry_import_shards<'a>(
     register_entry_imports: &'a [GbaMachineArm7tdmiPreparedRegisterEntryImport],
     block_memory_entry_imports: &'a [GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
@@ -2941,6 +2942,7 @@ impl<'a> GbaMachineArm7tdmiStaticPreparedPayloadSource<'a> {
             .finish_if_non_empty()
     }
 
+    #[cfg(test)]
     pub fn static_prepared_payload_entry_import_shards<'b>(
         self,
         register_entry_imports: &'b [GbaMachineArm7tdmiPreparedRegisterEntryImport],

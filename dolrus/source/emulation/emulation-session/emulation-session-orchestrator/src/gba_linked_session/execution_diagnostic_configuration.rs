@@ -778,13 +778,28 @@ fn static_prepared_payload_entry_import_shards_from_entry_batches<'a>(
     entry_import_batches: &[GbaLinkedSessionStaticPreparedEntryImportBatch<'a>],
 ) -> Vec<GbaMachineArm7tdmiStaticPreparedPayloadEntryImportShard<'a>> {
     if entry_import_batches.len() >= PARALLEL_STATIC_PREPARED_PAYLOAD_BUILD_MIN_BATCH_COUNT {
-        return entry_import_batches
-            .par_iter()
-            .flat_map_iter(|entry_import_batch| {
-                payload_source
-                    .static_prepared_payload_entry_import_shards(entry_import_batch.register_entry_imports, entry_import_batch.block_memory_entry_imports)
+        let payload_entry_import_shard_chunks: Vec<_> = entry_import_batches
+            .par_chunks(STATIC_PREPARED_PAYLOAD_IMPORT_GROUP_TARGET_SHARD_COUNT)
+            .map(|entry_import_batch_chunk| {
+                let mut payload_entry_import_shards = Vec::new();
+                for entry_import_batch in entry_import_batch_chunk.iter().copied() {
+                    payload_source.for_each_static_prepared_payload_entry_import_shard(
+                        entry_import_batch.register_entry_imports,
+                        entry_import_batch.block_memory_entry_imports,
+                        |payload_entry_import_shard| {
+                            payload_entry_import_shards.push(payload_entry_import_shard);
+                        },
+                    );
+                }
+                payload_entry_import_shards
             })
             .collect();
+        let payload_entry_import_shard_count = payload_entry_import_shard_chunks.iter().map(Vec::len).sum();
+        let mut payload_entry_import_shards = Vec::with_capacity(payload_entry_import_shard_count);
+        for mut payload_entry_import_shard_chunk in payload_entry_import_shard_chunks {
+            payload_entry_import_shards.append(&mut payload_entry_import_shard_chunk);
+        }
+        return payload_entry_import_shards;
     }
 
     let mut payload_entry_import_shards = Vec::new();

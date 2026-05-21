@@ -1,0 +1,22 @@
+Session: 2026-05-20 22:36:12
+
+Focus:
+- Continued the prepared-execution plan cleanup on shard-preserving static payload publication.
+- Removed the production use of the whole-vector payload-entry shard helper.
+
+Changes:
+- Changed parallel static payload-entry shard discovery to collect chunk-local shard queues through `for_each_static_prepared_payload_entry_import_shard`.
+- Preserved deterministic entry-batch order by collecting ordered chunk outputs and appending them once.
+- Marked the old whole-vector `static_prepared_payload_entry_import_shards` source method and free helper as `#[cfg(test)]`.
+- Updated `docs/architecture/plans/prepared-execution.md` to record the cleanup.
+
+Validation:
+- `cargo check -p emulation-session-orchestrator`
+- `cargo test -p emulation-session-orchestrator payload_build_queue`
+- `cargo test -p emulation-gba-machine static_prepared_payload_entry_import_shards`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- `profile.txt` remains untracked owner input and was not modified.
+- This keeps production publication on visitor/shard APIs and removes another stale vector-building path from normal builds.
