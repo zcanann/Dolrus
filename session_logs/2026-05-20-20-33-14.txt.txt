@@ -1,0 +1,37 @@
+Session log: 2026-05-20 20:33:14
+
+Focus:
+- Follow-up on the "2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" desktop repro after the prepared span guard checkpoint.
+- Cut the absurd startup prepared-publication memory footprint that made the desktop path fragile under real four-GBA launch conditions.
+
+Findings:
+- A 5-second performance boot smoke before the cap showed startup static publication trying to prepare the full visible ROM:
+  - prepared entry batches: 2091
+  - register entries: 1,256,557
+  - block-memory entries: 431,506
+  - payload import batches: 12,791
+  - payloads: 18,544 ARM, 1,022,237 Thumb
+  - page range: 0-4095
+- Runtime relevance for that huge publication was poor for this boot path. The diagnostic verdict was `prepared_effect_payload_is_noise`, with almost no payload bytes per frame.
+- Desktop memory before this change was observed in the 5GB-21GB private-memory range depending on shell/audio launch shape.
+
+Change:
+- Added a runtime live-startup publication budget for static prepared entries.
+- If startup analysis produces more than 256K static prepared entries, live startup skips static prepared payload publication for that oversized entry set and still publishes bulk-memory plan batches.
+- This keeps full-ROM analysis available without materializing a giant immutable shared prepared image at boot.
+- Added a unit test for the budget predicate, including saturating overflow behavior.
+
+Validation:
+- Reran the target ROM through headless performance boot smoke:
+  - status: VisibleProgress
+  - first frame/nonblank: 16ms
+  - startup static imports: 0 entry batches, 0 payload batches after cap
+  - performance-counters mode still got hot prepared execution via refinement publication.
+- Reran desktop egui four-GBA boot for 90 seconds:
+  - no worker failure
+  - max private memory about 1.0GB, down from the previous multi-GB range.
+- `cargo test --workspace` passed from `dolrus/`.
+- `git diff --check` passed aside from CRLF normalization warnings.
+
+Next:
+- The live RuntimeEssentials path now avoids the giant startup image but also does not collect refinement samples, so the next architecture task is to add a low-overhead hot-prepared publication lane that does not require full diagnostics/perf counters and does not import from the foreground step.

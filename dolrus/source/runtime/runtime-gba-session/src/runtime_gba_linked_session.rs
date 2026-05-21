@@ -49,6 +49,7 @@ const EFFECT_GRAPH_REFINEMENT_MIN_MISS_SAMPLE_COUNT: u64 = 1_024;
 const EFFECT_GRAPH_REFINEMENT_MIN_UNIQUE_MISS_SAMPLE_COUNT: usize = 8;
 const EFFECT_GRAPH_REFINEMENT_MIN_SEEDED_SAMPLE_COUNT: u64 = 64;
 const EFFECT_GRAPH_REFINEMENT_MIN_HOT_SHAPE_SEEDED_SAMPLE_COUNT: u64 = 256;
+const STARTUP_STATIC_PREPARED_ENTRY_PUBLICATION_BUDGET: usize = 256 * 1024;
 
 pub type RuntimeGbaLinkedSessionAudioCallback = Arc<dyn Fn(&[GbaAudioStereoSample]) + Send + Sync>;
 
@@ -657,8 +658,23 @@ fn record_effect_graph_startup_static_imports(
     linked_session: &mut GbaLinkedSession,
     analysis: &RuntimeGbaEffectGraphStartupAnalysis,
 ) -> Result<emulation_session_orchestrator::GbaLinkedSessionStaticPreparedPayloadPublicationStats, String> {
+    if startup_static_prepared_entry_publication_exceeds_budget(
+        analysis.static_prepared_register_entry_imports().len(),
+        analysis.static_prepared_block_memory_entry_imports().len(),
+    ) {
+        let publication_imports = RuntimeGbaEffectGraphPreparedPublicationImportView::new(analysis.bulk_memory_plan_imports(), &[]);
+        return record_effect_graph_static_imports(linked_session, publication_imports, "startup capped");
+    }
+
     let publication_imports = RuntimeGbaEffectGraphStartupPreparedPublicationImports::from_startup_analysis(analysis);
     record_effect_graph_static_imports(linked_session, publication_imports.as_view(), "startup")
+}
+
+fn startup_static_prepared_entry_publication_exceeds_budget(
+    register_entry_count: usize,
+    block_memory_entry_count: usize,
+) -> bool {
+    register_entry_count.saturating_add(block_memory_entry_count) > STARTUP_STATIC_PREPARED_ENTRY_PUBLICATION_BUDGET
 }
 
 fn record_effect_graph_static_imports(
@@ -921,7 +937,7 @@ fn find_writable_published_frame_slot_index<Frame>(
 mod tests {
     use super::{
         effect_graph_refinement_seed_addresses_are_refined_published, effect_graph_refinement_seed_addresses_match_last_publication,
-        find_writable_published_frame_slot_index,
+        find_writable_published_frame_slot_index, startup_static_prepared_entry_publication_exceeds_budget,
     };
     use crate::{
         RuntimeGbaEffectGraphSeedAddresses, RuntimeGbaEffectGraphStartupSummaryPublication, build_runtime_gba_effect_graph_startup_analysis,
@@ -1022,5 +1038,12 @@ mod tests {
         );
 
         assert!(effect_graph_refinement_seed_addresses_are_refined_published(&publication, &seed_addresses));
+    }
+
+    #[test]
+    fn startup_static_prepared_entry_publication_budget_caps_full_rom_imports() {
+        assert!(!startup_static_prepared_entry_publication_exceeds_budget(128, 64));
+        assert!(startup_static_prepared_entry_publication_exceeds_budget(256 * 1024, 1));
+        assert!(startup_static_prepared_entry_publication_exceeds_budget(usize::MAX, 1));
     }
 }
