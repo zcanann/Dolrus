@@ -12,6 +12,7 @@ const LINKED_GBA_MACHINE_STEPPER_THREAD_STACK_SIZE: usize = 16 * 1024 * 1024;
 
 enum MachineStepCommand {
     Step {
+        machine_index: usize,
         machine_pointer: usize,
         machine_step_outcome_pointer: usize,
         elapsed_cycles: u32,
@@ -165,8 +166,12 @@ impl GbaLinkedSessionMachineStepper for RuntimeGbaLinkedMachineStepper {
                 .diagnostics
                 .serial_machine_step_count
                 .saturating_add(machines.len() as u64);
-            for (machine, machine_step_outcome) in machines.iter_mut().zip(machine_step_outcomes.iter_mut()) {
-                machine.step_into_with_collection(elapsed_cycles, machine_step_outcome, step_collection)?;
+            for (machine_index, (machine, machine_step_outcome)) in machines
+                .iter_mut()
+                .zip(machine_step_outcomes.iter_mut())
+                .enumerate()
+            {
+                step_machine_with_error_context(machine, machine_step_outcome, elapsed_cycles, step_collection, Some(machine_index))?;
             }
             if let Some(serial_step_start) = serial_step_start {
                 self.diagnostics.serial_step_elapsed_nanoseconds = self
@@ -195,14 +200,20 @@ impl GbaLinkedSessionMachineStepper for RuntimeGbaLinkedMachineStepper {
         // zero while helpers are running, and waits for every helper result before accessing the
         // remaining slots again.
         let command_dispatch_start = collect_timing_diagnostics.then(Instant::now);
-        for (worker_thread, (machine, machine_step_outcome)) in self.worker_threads.iter().zip(
-            machines[1..]
-                .iter_mut()
-                .zip(machine_step_outcomes[1..].iter_mut()),
-        ) {
+        for (worker_index, (worker_thread, (machine, machine_step_outcome))) in self
+            .worker_threads
+            .iter()
+            .zip(
+                machines[1..]
+                    .iter_mut()
+                    .zip(machine_step_outcomes[1..].iter_mut()),
+            )
+            .enumerate()
+        {
             worker_thread
                 .command_sender
                 .send(MachineStepCommand::Step {
+                    machine_index: worker_index.saturating_add(1),
                     machine_pointer: machine as *mut GbaMachine as usize,
                     machine_step_outcome_pointer: machine_step_outcome as *mut GbaMachineStepOutcome as usize,
                     elapsed_cycles,
@@ -219,7 +230,8 @@ impl GbaLinkedSessionMachineStepper for RuntimeGbaLinkedMachineStepper {
         }
 
         let coordinator_step_start = collect_timing_diagnostics.then(Instant::now);
-        let main_thread_step_result = machines[0].step_into_with_collection(elapsed_cycles, &mut machine_step_outcomes[0], step_collection);
+        let main_thread_step_result =
+            step_machine_with_error_context(&mut machines[0], &mut machine_step_outcomes[0], elapsed_cycles, step_collection, Some(0));
         if let Some(coordinator_step_start) = coordinator_step_start {
             self.diagnostics.parallel_coordinator_step_elapsed_nanoseconds = self
                 .diagnostics
@@ -285,6 +297,7 @@ fn run_machine_step_worker(
     while let Ok(command) = command_receiver.recv() {
         match command {
             MachineStepCommand::Step {
+                machine_index,
                 machine_pointer,
                 machine_step_outcome_pointer,
                 elapsed_cycles,
@@ -295,7 +308,7 @@ fn run_machine_step_worker(
                 let step_result = unsafe {
                     let machine = &mut *(machine_pointer as *mut GbaMachine);
                     let machine_step_outcome = &mut *(machine_step_outcome_pointer as *mut GbaMachineStepOutcome);
-                    machine.step_into_with_collection(elapsed_cycles, machine_step_outcome, step_collection)
+                    step_machine_with_error_context(machine, machine_step_outcome, elapsed_cycles, step_collection, Some(machine_index))
                 };
                 let machine_step_elapsed_nanoseconds = machine_step_start
                     .map(|machine_step_start| duration_nanoseconds(machine_step_start.elapsed()))
@@ -318,6 +331,53 @@ fn run_machine_step_worker(
 
 fn duration_nanoseconds(duration: Duration) -> u64 {
     duration.as_nanos().min(u128::from(u64::MAX)) as u64
+}
+
+fn step_machine_with_error_context(
+    machine: &mut GbaMachine,
+    machine_step_outcome: &mut GbaMachineStepOutcome,
+    elapsed_cycles: u32,
+    step_collection: GbaMachineStepCollection,
+    machine_index: Option<usize>,
+) -> Result<(), DolrusError> {
+    let before_state = machine.runtime_state().ok();
+    match machine.step_into_with_collection(elapsed_cycles, machine_step_outcome, step_collection) {
+        Ok(()) => Ok(()),
+        Err(error) => {
+            let after_state = machine.runtime_state().ok();
+            let machine_label = machine_index
+                .map(|machine_index| machine_index.to_string())
+                .unwrap_or_else(|| "worker".to_string());
+            Err(DolrusError::new(format!(
+                "{} [machine={} elapsed_cycles={} before={} after={}]",
+                error.message(),
+                machine_label,
+                elapsed_cycles,
+                format_runtime_state(before_state),
+                format_runtime_state(after_state),
+            )))
+        }
+    }
+}
+
+fn format_runtime_state(runtime_state: Option<emulation_gba_machine::GbaMachineRuntimeState>) -> String {
+    let Some(runtime_state) = runtime_state else {
+        return "unavailable".to_string();
+    };
+    let instruction_address = runtime_state
+        .current_instruction_address()
+        .map(|address| format!("0x{address:08X}"))
+        .unwrap_or_else(|| "none".to_string());
+    format!(
+        "pc={} mode={:?} irq_disabled={} low_power={:?} ime=0x{:04X} ie=0x{:04X} if=0x{:04X}",
+        instruction_address,
+        runtime_state.execution_mode(),
+        runtime_state.irq_disabled(),
+        runtime_state.low_power_state(),
+        runtime_state.master_interrupt_enable_raw_value(),
+        runtime_state.interrupt_enable_raw_value(),
+        runtime_state.interrupt_request_raw_value(),
+    )
 }
 
 #[cfg(test)]

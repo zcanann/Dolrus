@@ -388,6 +388,13 @@ impl GbaMachineArm7tdmiPreparedStaticEntryContract {
             return Ok(true);
         }
 
+        self.matches_current_execution_source(machine)
+    }
+
+    pub(super) fn matches_current_execution_source(
+        self,
+        machine: &GbaMachine,
+    ) -> Result<bool, DolrusError> {
         Ok(machine.standard_arm7tdmi_execution_source_for_current_execution()? == self.source)
     }
 

@@ -4,6 +4,7 @@ use crate::runtime_failure_report::write_live_gba_session_failure_report;
 use emulation_gba_machine::GbaMachineStepCollection;
 use runtime_gba_session::{RuntimeGbaLinkedSession, RuntimeGbaLinkedSessionPublishedFrame};
 use serde::{Deserialize, Serialize};
+use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -12,6 +13,7 @@ pub const MIN_LIVE_GBA_SESSION_MACHINE_COUNT: usize = 1;
 pub const MAX_LIVE_GBA_SESSION_MACHINE_COUNT: usize = 4;
 pub const DEFAULT_LIVE_GBA_SESSION_MACHINE_COUNT: usize = MAX_LIVE_GBA_SESSION_MACHINE_COUNT;
 const SUPPORTED_GAME_LIBRARY_FILE_EXTENSIONS: &[&str] = &["gba"];
+const DESKTOP_GBA_AUDIO_ENV_VAR: &str = "DOLRUS_DESKTOP_GBA_AUDIO";
 
 #[derive(Clone, Debug, Default)]
 pub struct DesktopLaunchOptions {
@@ -436,15 +438,22 @@ impl DesktopAppState {
         self.gba_audio_player = None;
         let live_gba_session_machine_count = self.live_gba_session_machine_count();
 
-        let audio_player = match DesktopGbaAudioPlayer::new() {
-            Ok(audio_player) => {
-                self.log("Desktop audio output is enabled for the live GBA session.".to_string());
-                Some(audio_player)
+        let audio_player = if desktop_gba_audio_enabled() {
+            match DesktopGbaAudioPlayer::new() {
+                Ok(audio_player) => {
+                    self.log("Desktop audio output is enabled for the live GBA session.".to_string());
+                    Some(audio_player)
+                }
+                Err(error_message) => {
+                    self.log(format!("Desktop audio output is unavailable: {error_message}"));
+                    None
+                }
             }
-            Err(error_message) => {
-                self.log(format!("Desktop audio output is unavailable: {error_message}"));
-                None
-            }
+        } else {
+            self.log(format!(
+                "Desktop audio output is disabled by {DESKTOP_GBA_AUDIO_ENV_VAR}=0 for the live GBA session."
+            ));
+            None
         };
         let audio_callback = audio_player.as_ref().map(DesktopGbaAudioPlayer::audio_callback);
 
@@ -488,6 +497,10 @@ pub const fn sanitize_live_gba_session_machine_count(live_gba_session_machine_co
     } else {
         live_gba_session_machine_count
     }
+}
+
+fn desktop_gba_audio_enabled() -> bool {
+    !env::var_os(DESKTOP_GBA_AUDIO_ENV_VAR).is_some_and(|value| value == "0")
 }
 
 fn default_settings_file_path() -> PathBuf {

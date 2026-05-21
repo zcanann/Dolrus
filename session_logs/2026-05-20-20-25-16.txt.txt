@@ -1,0 +1,43 @@
+Session log: 2026-05-20 20:25:16
+
+Focus:
+- Reproduced and investigated the reported "2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" live desktop crash.
+- Continued prepared ARM/GBA execution work by tightening static prepared span entry correctness and preserving hot-path diagnostics for future failures.
+
+What happened:
+- Confirmed the crash was not just a stack-built prepared page allocation issue. The previous stack-page fix remained in place, but the desktop path could still die in the live GBA worker.
+- Reproduced a real live desktop worker failure with the target ROM and four linked GBAs:
+  - Initial failure: "thumb register-operation opcode execution requires Thumb state".
+  - After adding machine/PC context, a later repro showed a bad Thumb PC path:
+    - machine=0
+    - elapsed_cycles=4096
+    - before pc=0xF1FFF1D6 mode=Thumb irq_disabled=true low_power=None ime=0x0001 ie=0x2005 if=0x001D
+    - after pc=0xF2000002 mode=Thumb irq_disabled=true low_power=None ime=0x0001 ie=0x2005 if=0x001D
+    - unsupported Thumb opcode 0xB29C at 0xF2000002
+- Headless live idle smoke for the same ROM/count ran for 300 seconds without a worker error, so the failure was specific to the desktop/live launch shape or timing.
+
+Code changes:
+- Added live linked stepper error context in `runtime-gba-session`:
+  - Includes machine index, elapsed step cycles, and before/after runtime state.
+  - Covers serial stepping, coordinator machine stepping, and worker-thread machine stepping.
+- Added a current execution-source check before executing serial prepared static span member runs:
+  - This prevents a prepared span member from running when the actual PC/mode no longer matches its prepared entry contract.
+  - A broader dense-bulk guard was tried first, but it broke dense fused span tests because dense fusion validates a virtual sequence before mutating the live PC. That dense guard was removed.
+- Exposed `GbaMachineArm7tdmiPreparedStaticEntryContract::matches_current_execution_source` for the serial span guard.
+- Added `DOLRUS_DESKTOP_GBA_AUDIO=0` as a desktop audio kill switch to isolate audio/runtime behavior without changing normal playback defaults.
+
+Post-change repro checks:
+- Clean egui launch with audio disabled survived 90 seconds with no worker failure.
+- Clean egui launch with audio enabled survived 90 seconds with no worker failure.
+- Clean native launch with audio enabled survived more than 5 minutes with no worker failure.
+- The old immediate failure class did not reproduce after the serial span guard.
+
+Still concerning:
+- Desktop memory footprint is still extremely high.
+  - Native audio-on hovered around 5.6GB and grew to about 6.4GB over a little more than 5 minutes.
+  - One egui audio-disabled run reached about 21.5GB private memory in 90 seconds.
+- The next concrete task should be cutting the prepared publication/load footprint. The crash looks mitigated, but the memory profile can still trigger owner-visible failures under pressure.
+
+Validation:
+- `cargo test --workspace` passed from `dolrus/`.
+- `git diff --check` passed aside from CRLF normalization warnings.
