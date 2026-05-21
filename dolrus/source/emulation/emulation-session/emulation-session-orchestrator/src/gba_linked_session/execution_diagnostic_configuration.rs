@@ -253,54 +253,6 @@ impl GbaLinkedSession {
         Ok(())
     }
 
-    pub fn import_static_arm7tdmi_bulk_memory_plans_for_all_machines(
-        &mut self,
-        plan_imports: &[GbaMachineArm7tdmiBulkMemoryPlanImport],
-    ) -> Result<(), DolrusError> {
-        self.import_static_arm7tdmi_bulk_memory_plan_batches_for_all_machines(std::iter::once(plan_imports))
-    }
-
-    pub fn import_static_arm7tdmi_bulk_memory_plan_batches_for_all_machines<'a>(
-        &mut self,
-        plan_import_batches: impl IntoIterator<Item = &'a [GbaMachineArm7tdmiBulkMemoryPlanImport]>,
-    ) -> Result<(), DolrusError> {
-        let (plan_import_batches, plan_import_summary) =
-            GbaMachineArm7tdmiBulkMemoryPlanImportSummary::from_non_empty_plan_import_batches_with_summary(plan_import_batches);
-        if plan_import_batches.is_empty() {
-            return Ok(());
-        }
-        let allow_parallel_import = self.machines.len() >= PARALLEL_STATIC_IMPORT_MIN_MACHINE_COUNT;
-        import_static_arm7tdmi_bulk_memory_plan_batch_slices_for_machines(
-            &mut self.machines,
-            &plan_import_batches,
-            &plan_import_summary,
-            allow_parallel_import,
-        );
-
-        Ok(())
-    }
-
-    pub fn publish_static_arm7tdmi_prepared_payloads_for_all_machines(
-        &mut self,
-        register_entry_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
-        block_memory_entry_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
-    ) -> Result<(), DolrusError> {
-        self.publish_static_arm7tdmi_prepared_payload_batches_for_all_machines(std::iter::once((register_entry_imports, block_memory_entry_imports)))
-    }
-
-    pub fn publish_static_arm7tdmi_prepared_payload_batches_for_all_machines<'a>(
-        &mut self,
-        entry_import_batches: impl IntoIterator<
-            Item = (
-                &'a [GbaMachineArm7tdmiPreparedRegisterEntryImport],
-                &'a [GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
-            ),
-        >,
-    ) -> Result<(), DolrusError> {
-        self.publish_static_arm7tdmi_prepared_payload_batches_for_all_machines_with_stats(entry_import_batches)
-            .map(|_| ())
-    }
-
     pub fn publish_static_arm7tdmi_prepared_payload_and_bulk_memory_plan_batches_for_all_machines_with_stats<'a, 'b>(
         &mut self,
         plan_import_batches: impl IntoIterator<Item = &'b [GbaMachineArm7tdmiBulkMemoryPlanImport]>,

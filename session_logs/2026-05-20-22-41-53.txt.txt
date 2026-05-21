@@ -1,0 +1,20 @@
+Session: 2026-05-20 22:41:53
+
+Focus:
+- Continued prepared-execution cleanup after deleting the whole-vector payload shard helper.
+- Trimmed unused linked-session static publication convenience APIs.
+
+Changes:
+- Removed unused `GbaLinkedSession` wrappers for direct static bulk-plan import across all machines.
+- Removed unused no-stats prepared-payload publication wrappers.
+- Kept the combined summary/stats publication route, which carries the metadata required by the shared-image startup path.
+- Updated `docs/architecture/plans/prepared-execution.md` to record the cleanup.
+
+Validation:
+- `cargo check -p emulation-session-orchestrator`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- `profile.txt` remains untracked owner input and was not modified.
+- This reduces public surface area around stale direct import/publication routes without changing the summary-aware static publication path.
