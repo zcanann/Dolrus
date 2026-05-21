@@ -183,6 +183,8 @@ Remove these from future work queues unless a profile proves they regressed:
 - Parallel static payload-build chunks now allocate their payload-batch vectors only after the first accepted shard, so fully filtered chunks do not reserve worker-local batch storage before being dropped.
 - Empty parallel static payload-build chunks now return no batch-group object at all, leaving the coordinator to flatten only accepted worker groups.
 - Startup prepared-entry filtering now drops raw worker selections that contain no globally selected imports before the serial first-emission pass.
+- Common ZII arena storage now keeps generation metadata and arena values in separate packed vectors while preserving dummy-handle no-op behavior.
+- The stale `&GbaMachine` borrowed static prepared-image builder wrapper has been removed; image construction now goes through the identity-data entry point.
 - Startup instruction-fact collection now appends ARM and Thumb worker output batches into scratch in parallel, reducing the serial copy boundary before audit graph construction.
 - Startup analysis now overlaps ARM/Thumb bundle-stat collection with prepared-entry and bulk-plan import generation, removing a serial stats spacer after summary-bundle construction.
 - Linked-session boot runtime configuration now installs shared ROM caches and execution flags in one all-machine pass instead of four separate startup sweeps.

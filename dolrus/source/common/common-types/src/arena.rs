@@ -30,17 +30,12 @@ impl ArenaHandle {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-struct ArenaSlot<T> {
-    generation: u64,
-    value: T,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Arena<T> {
     current_generation: u64,
     len: usize,
     dummy_value: T,
-    slots: Vec<ArenaSlot<T>>,
+    generations: Vec<u64>,
+    values: Vec<T>,
 }
 
 impl<T: Default> Default for Arena<T> {
@@ -55,23 +50,21 @@ impl<T: Default> Arena<T> {
             current_generation: 1,
             len: 1,
             dummy_value: T::default(),
-            slots: vec![ArenaSlot {
-                generation: 0,
-                value: T::default(),
-            }],
+            generations: vec![0],
+            values: vec![T::default()],
         }
     }
 
     pub fn reset(&mut self) {
         self.len = 1;
         self.dummy_value = T::default();
-        self.slots[0].generation = 0;
-        self.slots[0].value = T::default();
+        self.generations[0] = 0;
+        self.values[0] = T::default();
         self.current_generation = match self.current_generation.checked_add(1) {
             Some(next_generation) => next_generation,
             None => {
-                for slot in &mut self.slots {
-                    slot.generation = 0;
+                for generation in &mut self.generations {
+                    *generation = 0;
                 }
                 1
             }
@@ -90,9 +83,13 @@ impl<T: Default> Arena<T> {
         &mut self,
         min_capacity: usize,
     ) {
-        if self.slots.capacity() < min_capacity {
-            self.slots
-                .reserve(min_capacity.saturating_sub(self.slots.len()));
+        if self.generations.capacity() < min_capacity {
+            self.generations
+                .reserve(min_capacity.saturating_sub(self.generations.len()));
+        }
+        if self.values.capacity() < min_capacity {
+            self.values
+                .reserve(min_capacity.saturating_sub(self.values.len()));
         }
     }
 
@@ -100,15 +97,21 @@ impl<T: Default> Arena<T> {
         &mut self,
         min_capacity: usize,
     ) {
-        if self.slots.capacity() < min_capacity {
-            self.slots
-                .reserve_exact(min_capacity.saturating_sub(self.slots.len()));
+        if self.generations.capacity() < min_capacity {
+            self.generations
+                .reserve_exact(min_capacity.saturating_sub(self.generations.len()));
+        }
+        if self.values.capacity() < min_capacity {
+            self.values
+                .reserve_exact(min_capacity.saturating_sub(self.values.len()));
         }
     }
 
     pub fn shrink_to_fit(&mut self) {
-        self.slots.truncate(self.len);
-        self.slots.shrink_to_fit();
+        self.generations.truncate(self.len);
+        self.values.truncate(self.len);
+        self.generations.shrink_to_fit();
+        self.values.shrink_to_fit();
     }
 
     pub fn insert(
@@ -118,14 +121,12 @@ impl<T: Default> Arena<T> {
         let index = self.len;
         self.len += 1;
 
-        if index == self.slots.len() {
-            self.slots.push(ArenaSlot {
-                generation: self.current_generation,
-                value,
-            });
+        if index == self.values.len() {
+            self.generations.push(self.current_generation);
+            self.values.push(value);
         } else {
-            self.slots[index].generation = self.current_generation;
-            self.slots[index].value = value;
+            self.generations[index] = self.current_generation;
+            self.values[index] = value;
         }
 
         ArenaHandle::new(self.current_generation, index)
@@ -139,7 +140,7 @@ impl<T: Default> Arena<T> {
             return false;
         }
 
-        self.slots[handle.index].generation == handle.generation
+        self.generations[handle.index] == handle.generation
     }
 
     pub fn get(
@@ -147,7 +148,7 @@ impl<T: Default> Arena<T> {
         handle: ArenaHandle,
     ) -> &T {
         if self.is_valid_handle(handle) {
-            return &self.slots[handle.index].value;
+            return &self.values[handle.index];
         }
 
         &self.dummy_value
@@ -158,15 +159,15 @@ impl<T: Default> Arena<T> {
         handle: ArenaHandle,
     ) -> &mut T {
         if self.is_valid_handle(handle) {
-            return &mut self.slots[handle.index].value;
+            return &mut self.values[handle.index];
         }
 
-        self.slots[0].value = T::default();
-        &mut self.slots[0].value
+        self.values[0] = T::default();
+        &mut self.values[0]
     }
 
     pub fn capacity(&self) -> usize {
-        self.slots.capacity()
+        self.generations.capacity().min(self.values.capacity())
     }
 
     pub fn len(&self) -> usize {
