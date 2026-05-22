@@ -1,0 +1,23 @@
+Session: 2026-05-21 17:21:57
+
+Focus:
+- Continued prepared-execution boot cleanup by shrinking stale linked-session publication APIs and production summary-rescan surfaces.
+
+Changes:
+- Removed the unused linked-session wrapper that accepted bulk-memory plan batches without a precomputed summary.
+- Removed the unused payload-only linked-session static prepared publication wrapper.
+- Updated the remaining publication stats test to exercise the production summary-aware payload+bulk-plan route with empty bulk-plan batches.
+- Made the old prepared payload batch-group constructor that rescans batch summaries test-only.
+- Removed the unused prepared payload batch-group slice accessor.
+- Updated `docs/architecture/plans/prepared-execution.md` so this cleanup does not stay in the future work queue.
+
+Validation:
+- `cargo check -p emulation-session-orchestrator`
+- `cargo test -p emulation-session-orchestrator prepared_payload_publication_stats_count_entry_batches_and_build_shards`
+- `cargo test -p emulation-gba-machine static_prepared_payload_batch_group_import`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- This keeps production static publication on the summary-aware shared-image build/install path.
+- `profile.txt` remains untracked owner input and was not modified.

@@ -711,6 +711,7 @@ impl GbaMachineArm7tdmiPreparedPayloadImportSummary {
 }
 
 impl GbaMachineArm7tdmiPreparedPayloadImportBatchGroup {
+    #[cfg(test)]
     pub fn new(
         payload_import_batches: Vec<GbaMachineArm7tdmiPreparedPayloadImports>,
         payload_build_shard_count: usize,
@@ -732,10 +733,6 @@ impl GbaMachineArm7tdmiPreparedPayloadImportBatchGroup {
             payload_build_shard_count,
             summary,
         }
-    }
-
-    pub fn payload_import_batches(&self) -> &[GbaMachineArm7tdmiPreparedPayloadImports] {
-        &self.payload_import_batches
     }
 
     fn into_payload_import_batches(self) -> Box<[GbaMachineArm7tdmiPreparedPayloadImports]> {

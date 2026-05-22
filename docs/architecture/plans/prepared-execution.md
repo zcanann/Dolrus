@@ -208,6 +208,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Parallel static payload-entry shard discovery now fills chunk-local shard queues through the visitor API instead of building one whole-vector shard list per prepared-entry batch.
 - The stale whole-vector static payload-entry shard helper has been deleted; tests now exercise the visitor shard path directly.
 - Unused linked-session convenience wrappers for direct static bulk-plan import and no-stats prepared-payload publication have been removed, leaving the summary/stats publication path as the exposed route.
+- The unused linked-session no-summary and payload-only static prepared publication wrappers have been removed, and the old summary-rescanning prepared payload batch-group constructor is test-only.
 
 ## Boot Status
 
