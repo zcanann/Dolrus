@@ -1,0 +1,17 @@
+Focus:
+- Continue prepared-execution plan cleanup from the profile-guided dispatch path work.
+
+Changes:
+- Flattened active-tail prepared-static lookup so it calls the address/mode lookup helper directly from the tail cursor PC and execution mode.
+- Updated `docs/architecture/plans/prepared-execution.md` to checkpoint the wrapper removal as completed dispatch cleanup.
+
+Validation:
+- `cargo fmt --all`
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine prepared_static_span_run_executes_adjacent_single_op_entries_without_pc_relookup`
+- `cargo test -p emulation-gba-machine prepared_static_span_run_executes_adjacent_multi_op_entries_without_pc_relookup`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- `profile.txt` remains untracked and untouched.

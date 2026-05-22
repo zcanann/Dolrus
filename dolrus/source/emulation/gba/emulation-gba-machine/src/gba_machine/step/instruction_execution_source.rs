@@ -97,9 +97,10 @@ pub(super) fn prepared_static_instruction_execution_source_for_active_tail_curso
     active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
     lookup_recording: GbaMachineArm7tdmiPreparedStaticLookupRecording,
 ) -> Option<GbaMachineArm7tdmiInstructionExecutionSource> {
-    prepared_static_instruction_execution_source_for_standard_execution_source(
+    prepared_static_instruction_execution_source_for_address_and_mode(
         machine,
-        GbaMachineArm7tdmiStandardExecutionSource::new(active_block_tail_cursor.instruction_address(), active_block_tail_cursor.execution_mode()),
+        active_block_tail_cursor.instruction_address(),
+        active_block_tail_cursor.execution_mode(),
         lookup_recording,
     )
 }
