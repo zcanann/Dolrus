@@ -5,7 +5,7 @@ use emulation_common_effect_graph_representations::{
     EffectGraphDenseMemoryExecutorKind, EffectGraphExecutableEffectBlockHandle, EffectGraphExecutableSpanLoweringClass, EffectGraphMemoryEffectPattern,
     EffectGraphPreparedSummaryBundle, EffectGraphSummaryBundle,
 };
-use emulation_gba_machine::GbaMachineArm7tdmiPreparedBlockMemoryEntryImport;
+use emulation_gba_machine::{GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedRegisterEntryImport};
 use runtime_gba_session::{
     RuntimeGbaEffectGraphBuildRangeStats, RuntimeGbaEffectGraphBundleStats, build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses,
 };
@@ -34,6 +34,8 @@ struct GbaEffectGraphAuditReport {
     thumb_seed_block_start_address_count: usize,
     build_ranges: SerializableRuntimeGbaEffectGraphBuildRangeStats,
     note: &'static str,
+    seed_containing_summaries: Vec<SerializableSeedContainingSummary>,
+    seed_prepared_register_imports: Vec<SerializablePreparedRegisterImport>,
     seed_prepared_block_memory_imports: Vec<SerializablePreparedBlockMemoryImport>,
     arm_linear: SerializableEffectGraphAuditSummary,
     arm_linear_bundle: SerializableEffectGraphBundleSummary,
@@ -122,6 +124,26 @@ struct SerializableEffectGraphBulkMemoryPlanKindSummary {
 }
 
 #[derive(Clone, Debug, Serialize)]
+struct SerializableSeedContainingSummary {
+    requested_address: String,
+    execution_mode: &'static str,
+    entry_address: String,
+    end_address_exclusive: String,
+    instruction_count: u32,
+    memory_effect_instruction_count: u32,
+    memory_effect_pattern: String,
+    first_memory_effect_address: Option<String>,
+    straight_line_optimizable: bool,
+}
+
+#[derive(Clone, Debug, Serialize)]
+struct SerializablePreparedRegisterImport {
+    address: String,
+    execution_mode: &'static str,
+    op_count: u16,
+}
+
+#[derive(Clone, Debug, Serialize)]
 struct SerializablePreparedBlockMemoryImport {
     address: String,
     execution_mode: &'static str,
@@ -168,6 +190,38 @@ impl SerializableEffectGraphBundleSummary {
     }
 }
 
+impl SerializableSeedContainingSummary {
+    fn from_summary_hit(
+        requested_address: u64,
+        summary_hit: runtime_gba_session::RuntimeGbaEffectGraphSummaryHit,
+    ) -> Self {
+        let summary = summary_hit.summary_record();
+        Self {
+            requested_address: format!("0x{requested_address:08X}"),
+            execution_mode: gba_instruction_set_label(summary.instruction_set()),
+            entry_address: format!("0x{:08X}", summary.entry_address()),
+            end_address_exclusive: format!("0x{:08X}", summary.end_address_exclusive()),
+            instruction_count: summary.instruction_count(),
+            memory_effect_instruction_count: summary.memory_effect_instruction_count(),
+            memory_effect_pattern: format!("{:?}", summary.memory_effect_pattern()),
+            first_memory_effect_address: summary
+                .first_memory_effect_address()
+                .map(|address| format!("0x{address:08X}")),
+            straight_line_optimizable: summary.is_straight_line_optimizable_candidate(),
+        }
+    }
+}
+
+impl SerializablePreparedRegisterImport {
+    fn from_import(entry_import: GbaMachineArm7tdmiPreparedRegisterEntryImport) -> Self {
+        Self {
+            address: format!("0x{:08X}", entry_import.instruction_address()),
+            execution_mode: execution_mode_label(entry_import.execution_mode()),
+            op_count: entry_import.op_count(),
+        }
+    }
+}
+
 impl SerializablePreparedBlockMemoryImport {
     fn from_import(entry_import: GbaMachineArm7tdmiPreparedBlockMemoryEntryImport) -> Self {
         let layout = entry_import.memory_effect_layout();
@@ -195,6 +249,58 @@ fn execution_mode_label(execution_mode: ArmExecutionMode) -> &'static str {
         ArmExecutionMode::Arm => "arm",
         ArmExecutionMode::Thumb => "thumb",
     }
+}
+
+fn gba_instruction_set_label(instruction_set: emulation_common_effect_graph_representations::EffectInstructionSet) -> &'static str {
+    match instruction_set {
+        emulation_common_effect_graph_representations::EffectInstructionSet::ARM7TDMI_ARM => "arm",
+        emulation_common_effect_graph_representations::EffectInstructionSet::ARM7TDMI_THUMB => "thumb",
+        _ => "other",
+    }
+}
+
+fn seed_containing_summaries(
+    startup_analysis: &runtime_gba_session::RuntimeGbaEffectGraphStartupAnalysis,
+    arm_seed_addresses: &[u64],
+    thumb_seed_addresses: &[u64],
+) -> Vec<SerializableSeedContainingSummary> {
+    arm_seed_addresses
+        .iter()
+        .filter_map(|seed_address| {
+            startup_analysis
+                .summary_containing_address(*seed_address, emulation_common_effect_graph_representations::EffectInstructionSet::ARM7TDMI_ARM)
+                .map(|summary_hit| SerializableSeedContainingSummary::from_summary_hit(*seed_address, summary_hit))
+        })
+        .chain(thumb_seed_addresses.iter().filter_map(|seed_address| {
+            startup_analysis
+                .summary_containing_address(
+                    *seed_address,
+                    emulation_common_effect_graph_representations::EffectInstructionSet::ARM7TDMI_THUMB,
+                )
+                .map(|summary_hit| SerializableSeedContainingSummary::from_summary_hit(*seed_address, summary_hit))
+        }))
+        .collect()
+}
+
+fn seed_prepared_register_imports(
+    startup_analysis: &runtime_gba_session::RuntimeGbaEffectGraphStartupAnalysis,
+    arm_seed_addresses: &[u64],
+    thumb_seed_addresses: &[u64],
+) -> Vec<SerializablePreparedRegisterImport> {
+    startup_analysis
+        .static_prepared_register_entry_imports()
+        .iter()
+        .copied()
+        .filter(|entry_import| match entry_import.execution_mode() {
+            ArmExecutionMode::Arm => arm_seed_addresses
+                .iter()
+                .any(|seed_address| u32::try_from(*seed_address) == Ok(entry_import.instruction_address())),
+            ArmExecutionMode::Thumb => thumb_seed_addresses
+                .iter()
+                .any(|seed_address| u32::try_from(*seed_address) == Ok(entry_import.instruction_address())),
+        })
+        .map(SerializablePreparedRegisterImport::from_import)
+        .collect()
 }
 
 fn seed_prepared_block_memory_imports(
@@ -538,6 +644,16 @@ pub fn run_gba_effect_graph_audit_command(arguments: impl IntoIterator<Item = St
         thumb_seed_block_start_address_count: options.thumb_seed_block_start_addresses.len(),
         build_ranges: SerializableRuntimeGbaEffectGraphBuildRangeStats::from(startup_analysis.build_range_stats()),
         note: "Static linear ROM code-shape upper bound. Code/data separation, mode switching, and indirect targets require execution-seeded facts.",
+        seed_containing_summaries: seed_containing_summaries(
+            &startup_analysis,
+            &options.arm_seed_block_start_addresses,
+            &options.thumb_seed_block_start_addresses,
+        ),
+        seed_prepared_register_imports: seed_prepared_register_imports(
+            &startup_analysis,
+            &options.arm_seed_block_start_addresses,
+            &options.thumb_seed_block_start_addresses,
+        ),
         seed_prepared_block_memory_imports: seed_prepared_block_memory_imports(
             &startup_analysis,
             &options.arm_seed_block_start_addresses,
@@ -640,6 +756,18 @@ fn print_gba_effect_graph_audit_report(report: &GbaEffectGraphAuditReport) {
         report.build_ranges.bytes_per_range
     );
     println!("Note: {}", report.note);
+    if !report.seed_containing_summaries.is_empty() {
+        println!(
+            "Seed containing summaries: [{}]",
+            seed_containing_summary_label(&report.seed_containing_summaries)
+        );
+    }
+    if !report.seed_prepared_register_imports.is_empty() {
+        println!(
+            "Seed prepared register imports: [{}]",
+            seed_prepared_register_import_label(&report.seed_prepared_register_imports)
+        );
+    }
     if !report.seed_prepared_block_memory_imports.is_empty() {
         println!(
             "Seed prepared block-memory imports: [{}]",
@@ -737,6 +865,35 @@ fn bulk_memory_plan_kind_summary_label(summaries: &[SerializableEffectGraphBulkM
         .iter()
         .filter(|summary| summary.plan_count != 0)
         .map(|summary| format!("{}={}/{}b", summary.label, summary.plan_count, summary.byte_count))
+        .collect();
+    if labels.is_empty() { String::from("none") } else { labels.join(",") }
+}
+
+fn seed_containing_summary_label(summaries: &[SerializableSeedContainingSummary]) -> String {
+    let labels: Vec<_> = summaries
+        .iter()
+        .map(|summary| {
+            format!(
+                "{}:{} in {}..{} ops={} mem_ops={} pattern={} first_mem={:?} straight={}",
+                summary.execution_mode,
+                summary.requested_address,
+                summary.entry_address,
+                summary.end_address_exclusive,
+                summary.instruction_count,
+                summary.memory_effect_instruction_count,
+                summary.memory_effect_pattern,
+                summary.first_memory_effect_address,
+                summary.straight_line_optimizable,
+            )
+        })
+        .collect();
+    if labels.is_empty() { String::from("none") } else { labels.join(",") }
+}
+
+fn seed_prepared_register_import_label(imports: &[SerializablePreparedRegisterImport]) -> String {
+    let labels: Vec<_> = imports
+        .iter()
+        .map(|entry_import| format!("{}:{} ops={}", entry_import.execution_mode, entry_import.address, entry_import.op_count))
         .collect();
     if labels.is_empty() { String::from("none") } else { labels.join(",") }
 }

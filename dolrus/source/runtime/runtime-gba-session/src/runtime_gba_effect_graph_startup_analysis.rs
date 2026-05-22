@@ -1243,6 +1243,31 @@ mod tests {
     }
 
     #[test]
+    fn startup_analysis_imports_static_prepared_dense_memory_prefix_before_register_suffix() {
+        let mut rom_bytes = vec![0u8; 12];
+        rom_bytes[0..4].copy_from_slice(&0xE492_3004u32.to_le_bytes());
+        rom_bytes[4..8].copy_from_slice(&0xE480_3004u32.to_le_bytes());
+        rom_bytes[8..12].copy_from_slice(&0xE150_0001u32.to_le_bytes());
+
+        let analysis = build_runtime_gba_effect_graph_startup_analysis(&rom_bytes, Some(rom_bytes.len()));
+        let imports = analysis.static_prepared_block_memory_entry_imports();
+
+        assert_eq!(imports.len(), 1);
+        assert_eq!(imports[0].instruction_address(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS as u32);
+        assert_eq!(imports[0].execution_mode(), ArmExecutionMode::Arm);
+        assert_eq!(imports[0].kind(), EffectGraphPreparedMemoryEntryKind::DenseMemory);
+        assert_eq!(imports[0].op_count(), 2);
+        let layout = imports[0].memory_effect_layout();
+        assert_eq!(layout.source_base_register_index(), Some(2));
+        assert_eq!(layout.destination_base_register_index(), Some(0));
+        assert_eq!(layout.data_register_index(), Some(3));
+        assert_eq!(layout.transfer_count(), 1);
+        let exit_contract = imports[0].exit_contract();
+        assert_eq!(exit_contract.kind(), EffectGraphPreparedExitKind::StaticFallthrough);
+        assert_eq!(exit_contract.fallthrough_program_counter(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 16);
+    }
+
+    #[test]
     fn startup_analysis_imports_static_prepared_direct_memory_entries() {
         let mut rom_bytes = vec![0u8; 4];
         rom_bytes[0..2].copy_from_slice(&0x1C00u16.to_le_bytes());

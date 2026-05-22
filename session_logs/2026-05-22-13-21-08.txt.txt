@@ -1,0 +1,45 @@
+Session: 2026-05-22 13:21:08
+
+Context
+- Continued after committing mode-balanced capped prepared publication.
+- Used the new activation-miss PC samples to inspect the hot remaining `execution_block_missing` sites in the 007 boot smoke.
+- Left untracked profile.txt alone.
+
+Changes
+- Extended `gba-effect-graph-audit` seed output so it reports:
+  - summaries containing each requested seed address,
+  - exact prepared register imports for seed addresses,
+  - existing exact prepared memory imports for seed addresses.
+- Allowed static dense-memory candidates to publish their contiguous memory-effect prefix when a straight-line register suffix follows.
+- Added coverage for an ARM load/store copy prefix followed by a compare suffix.
+
+Findings
+- The hot `arm:080000FC` sample is a straight-line ARM copy candidate:
+  - containing summary `0x080000FC..0x08000108`
+  - 3 instructions, 2 memory-effect instructions
+  - `CopyCandidate`, first memory effect at `0x080000FC`
+- Before this change, that shape produced no exact prepared import because dense-memory candidates required the entry-to-end instruction count to equal the memory-effect count.
+- After this change, the audit reports:
+  - `arm:0x080000FC kind=DenseMemory ops=2 bytes=4`
+
+Measured
+- 2s 007 idle performance-counter smoke still ends on the known solid white frame, allowed by the command.
+- Prepared payload moved from the prior 7576-byte profile to:
+  - `prepared_payload=1020/7600/max20`
+  - `copy=3/12`
+  - `block=1014/7564`
+- `arm:080000FC` still appears in activation misses, which means the full-analysis import exists but the capped startup publication selection is not yet choosing that exact low-address ARM candidate.
+
+Validation
+- cargo test -p runtime-gba-session startup_analysis_imports_static_prepared_dense_memory_prefix_before_register_suffix
+- cargo test -p runtime-gba-session startup_analysis_imports_static_prepared_dense_memory_entries
+- cargo test -p app-headless gba_effect_graph_audit
+- cargo run -p app-headless -- gba-effect-graph-audit --rom "..\game_library\gba\1 USA - 0-9\007 - Everything or Nothing (USA, Europe) (En,Fr,De).gba" --arm-seed 0x080000EC --arm-seed 0x080000FC --arm-seed 0x08000108 --thumb-seed 0x08040648
+- cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\1 USA - 0-9\007 - Everything or Nothing (USA, Europe) (En,Fr,De).gba" --scenario idle --duration-seconds 2 --gba-count 1 --step-collection performance-counters --allow-visual-failures
+- cargo test --workspace
+- git diff --check
+  - Only LF-to-CRLF warnings were reported for touched files.
+
+Next
+- Fix capped startup prepared-entry selection so globally early/hot low-address ARM memory candidates like `0x080000FC` can survive the cap without reviving the broad ARM suffix flood.
+- Prefer a bounded low-address/hot-site lane or a compact owned capped selection over a huge per-mode filtered slice list.

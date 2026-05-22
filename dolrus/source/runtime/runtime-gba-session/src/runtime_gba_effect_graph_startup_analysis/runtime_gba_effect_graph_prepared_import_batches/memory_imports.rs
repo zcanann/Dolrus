@@ -24,12 +24,6 @@ pub(super) fn static_prepared_block_memory_entry_import_from_block(
     let instruction_address = static_prepared_memory_effect_entry_address(block)?;
     let instruction_width = execution_mode.instruction_width_bytes() as u64;
     let instruction_count_from_entry = static_prepared_memory_effect_instruction_count_from_entry(block, instruction_address, instruction_width)?;
-    if block.memory_effect_pattern() != EffectGraphMemoryEffectPattern::BlockMemoryCandidate
-        && block.memory_effect_pattern() != EffectGraphMemoryEffectPattern::GenericMemoryEffect
-        && instruction_count_from_entry != block.memory_effect_instruction_count()
-    {
-        return None;
-    }
     let is_block_memory_candidate = block.memory_effect_pattern() == EffectGraphMemoryEffectPattern::BlockMemoryCandidate;
     if is_block_memory_candidate && block.memory_effect_layout().transfer_byte_count() < 16 {
         return None;
@@ -46,10 +40,17 @@ pub(super) fn static_prepared_block_memory_entry_import_from_block(
         None
     };
     let is_direct_memory_candidate = direct_memory_instruction_count_from_entry.is_some();
+    let dense_memory_instruction_count_from_entry = if static_prepared_memory_effect_entry_kind(block) == EffectGraphPreparedMemoryEntryKind::DenseMemory {
+        static_prepared_dense_memory_instruction_count_from_block(block, instruction_count_from_entry)
+    } else {
+        None
+    };
     let op_count = if is_block_memory_candidate {
         1
     } else if is_direct_memory_candidate {
         u16::try_from(direct_memory_instruction_count_from_entry?).ok()?
+    } else if let Some(dense_memory_instruction_count_from_entry) = dense_memory_instruction_count_from_entry {
+        u16::try_from(dense_memory_instruction_count_from_entry).ok()?
     } else {
         u16::try_from(instruction_count_from_entry).ok()?
     };
@@ -117,6 +118,22 @@ fn static_prepared_direct_memory_instruction_count_from_generic_block(
         return None;
     }
     (capped_instruction_count != 0).then_some(capped_instruction_count)
+}
+
+fn static_prepared_dense_memory_instruction_count_from_block(
+    block: &EffectGraphBlock,
+    instruction_count_from_entry: usize,
+) -> Option<usize> {
+    let memory_effect_instruction_count = block.memory_effect_instruction_count();
+    if memory_effect_instruction_count == 0 || instruction_count_from_entry < memory_effect_instruction_count {
+        return None;
+    }
+    if instruction_count_from_entry == memory_effect_instruction_count {
+        return Some(memory_effect_instruction_count);
+    }
+    block
+        .is_straight_line_optimizable_candidate()
+        .then_some(memory_effect_instruction_count)
 }
 
 pub(super) const fn static_prepared_memory_effect_entry_kind(block: &EffectGraphBlock) -> EffectGraphPreparedMemoryEntryKind {
