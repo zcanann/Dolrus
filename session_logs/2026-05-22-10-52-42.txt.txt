@@ -1,0 +1,22 @@
+Session: 2026-05-22 10:52:42
+
+Goal
+- Continue displacing active-tail/direct-safe foreground work with prepared execution, keeping fallback lanes from doing setup when a prepared handoff is immediately available.
+
+Changes
+- `execute_runtime_safe_active_block_tail_loop` now checks for a prepared static entry at the carried active-tail cursor before loading effect-block run metadata.
+- Updated `prepared-execution.md` to mark that immediate prepared-handoff setup avoidance as completed work.
+
+Rationale
+- The latest profile shows active-tail setup and direct-safe execution still dominate foreground time while prepared-static is too small.
+- If a carried active-tail cursor already points at a published prepared entry, the loop should flush the runtime window and return the prepared source before touching fallback effect-run metadata.
+
+Validation
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine active_tail_direct_safe_run_caps_two_ops_before_prepared_entry`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes
+- `profile.txt` remains untracked and untouched.
+- Next useful work remains current-PC prepared coverage for hot block-transfer/direct-memory shapes, especially paths still landing in direct-safe Thumb block-transfer execution.
