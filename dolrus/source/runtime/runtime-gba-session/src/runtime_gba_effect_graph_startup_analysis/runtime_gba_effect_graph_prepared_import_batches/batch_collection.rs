@@ -242,13 +242,49 @@ struct RuntimeGbaEffectGraphSelectedBlockMemoryEntryImport {
     entry_import: GbaMachineArm7tdmiPreparedBlockMemoryEntryImport,
 }
 
+#[derive(Debug, Default)]
+struct RuntimeGbaEffectGraphSelectedImportKeys {
+    register_entry_import_keys: Box<[PreparedRegisterEntryImportKey]>,
+    block_memory_entry_import_keys: Box<[PreparedBlockMemoryEntryImportKey]>,
+}
+
+impl RuntimeGbaEffectGraphSelectedImportKeys {
+    fn from_selected_imports(
+        selected_register_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
+        selected_block_memory_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
+    ) -> Self {
+        Self {
+            register_entry_import_keys: selected_register_imports
+                .iter()
+                .copied()
+                .map(prepared_register_entry_import_key)
+                .collect(),
+            block_memory_entry_import_keys: selected_block_memory_imports
+                .iter()
+                .copied()
+                .map(prepared_block_memory_entry_import_key)
+                .collect(),
+        }
+    }
+
+    fn register_entry_import_keys(&self) -> &[PreparedRegisterEntryImportKey] {
+        &self.register_entry_import_keys
+    }
+
+    fn block_memory_entry_import_keys(&self) -> &[PreparedBlockMemoryEntryImportKey] {
+        &self.block_memory_entry_import_keys
+    }
+}
+
 fn filtered_batches_from_raw_outputs(
     raw_outputs: Box<[RuntimeGbaEffectGraphPreparedImportOutput]>,
     merged_output: &RuntimeGbaEffectGraphPreparedImportOutput,
 ) -> Box<[RuntimeGbaEffectGraphPreparedEntryImportBatch]> {
     let selected_register_imports = merged_output.static_prepared_register_entry_imports();
     let selected_block_memory_imports = merged_output.static_prepared_block_memory_entry_imports();
-    let raw_output_selections = selected_raw_outputs_from_raw_outputs(&raw_outputs, selected_register_imports, selected_block_memory_imports);
+    let selected_import_keys = RuntimeGbaEffectGraphSelectedImportKeys::from_selected_imports(selected_register_imports, selected_block_memory_imports);
+    let raw_output_selections =
+        selected_raw_outputs_from_raw_outputs(&raw_outputs, selected_register_imports, selected_block_memory_imports, &selected_import_keys);
     if raw_output_selections.len() >= PARALLEL_PREPARED_ENTRY_IMPORT_FIRST_EMISSION_MIN_RAW_OUTPUT_COUNT {
         return filtered_batches_from_raw_output_selections_parallel(
             &raw_output_selections,
@@ -397,13 +433,21 @@ fn selected_raw_outputs_from_raw_outputs(
     raw_outputs: &[RuntimeGbaEffectGraphPreparedImportOutput],
     selected_register_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
     selected_block_memory_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
+    selected_import_keys: &RuntimeGbaEffectGraphSelectedImportKeys,
 ) -> Box<[RuntimeGbaEffectGraphPreparedImportRawOutputSelection]> {
     if raw_outputs.len() >= PARALLEL_PREPARED_ENTRY_IMPORT_FILTER_MIN_RAW_OUTPUT_COUNT {
         let output_selections: Vec<_> = raw_outputs
             .par_iter()
             .enumerate()
             .map(|(raw_output_index, output)| {
-                let output_selection = selected_raw_output_from_raw_output(raw_output_index, output, selected_register_imports, selected_block_memory_imports);
+                let output_selection = selected_raw_output_from_raw_output(
+                    raw_output_index,
+                    output,
+                    selected_register_imports,
+                    selected_block_memory_imports,
+                    selected_import_keys.register_entry_import_keys(),
+                    selected_import_keys.block_memory_entry_import_keys(),
+                );
                 (!output_selection.is_empty()).then_some(output_selection)
             })
             .collect();
@@ -414,7 +458,14 @@ fn selected_raw_outputs_from_raw_outputs(
         .iter()
         .enumerate()
         .filter_map(|(raw_output_index, output)| {
-            let output_selection = selected_raw_output_from_raw_output(raw_output_index, output, selected_register_imports, selected_block_memory_imports);
+            let output_selection = selected_raw_output_from_raw_output(
+                raw_output_index,
+                output,
+                selected_register_imports,
+                selected_block_memory_imports,
+                selected_import_keys.register_entry_import_keys(),
+                selected_import_keys.block_memory_entry_import_keys(),
+            );
             (!output_selection.is_empty()).then_some(output_selection)
         })
         .collect::<Vec<_>>()
@@ -426,13 +477,15 @@ fn selected_raw_output_from_raw_output(
     output: &RuntimeGbaEffectGraphPreparedImportOutput,
     selected_register_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
     selected_block_memory_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
+    selected_register_import_keys: &[PreparedRegisterEntryImportKey],
+    selected_block_memory_import_keys: &[PreparedBlockMemoryEntryImportKey],
 ) -> RuntimeGbaEffectGraphPreparedImportRawOutputSelection {
     let mut selected_register_entry_imports = None;
     let mut selected_register_search_start = 0usize;
     let mut previous_register_entry_import_key = None;
     for entry_import in output.static_prepared_register_entry_imports.iter().copied() {
         if let Some(selected_index) = selected_register_entry_import_index_from_cursor(
-            selected_register_imports,
+            selected_register_import_keys,
             entry_import,
             &mut selected_register_search_start,
             &mut previous_register_entry_import_key,
@@ -455,7 +508,7 @@ fn selected_raw_output_from_raw_output(
         .copied()
     {
         if let Some(selected_index) = selected_block_memory_entry_import_index_from_cursor(
-            selected_block_memory_imports,
+            selected_block_memory_import_keys,
             entry_import,
             &mut selected_block_memory_search_start,
             &mut previous_block_memory_entry_import_key,
@@ -477,7 +530,7 @@ fn selected_raw_output_from_raw_output(
 }
 
 fn selected_register_entry_import_index_from_cursor(
-    selected_register_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
+    selected_register_import_keys: &[PreparedRegisterEntryImportKey],
     entry_import: GbaMachineArm7tdmiPreparedRegisterEntryImport,
     search_start: &mut usize,
     previous_entry_import_key: &mut Option<PreparedRegisterEntryImportKey>,
@@ -488,11 +541,9 @@ fn selected_register_entry_import_index_from_cursor(
     }
     *previous_entry_import_key = Some(entry_import_key);
 
-    let selected_index = selected_register_imports
+    let selected_index = selected_register_import_keys
         .get(*search_start..)?
-        .binary_search_by_key(&entry_import_key, |selected_entry_import| {
-            prepared_register_entry_import_key(*selected_entry_import)
-        })
+        .binary_search(&entry_import_key)
         .ok()
         .map(|selected_index| selected_index.saturating_add(*search_start))?;
     *search_start = selected_index;
@@ -500,7 +551,7 @@ fn selected_register_entry_import_index_from_cursor(
 }
 
 fn selected_block_memory_entry_import_index_from_cursor(
-    selected_block_memory_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
+    selected_block_memory_import_keys: &[PreparedBlockMemoryEntryImportKey],
     entry_import: GbaMachineArm7tdmiPreparedBlockMemoryEntryImport,
     search_start: &mut usize,
     previous_entry_import_key: &mut Option<PreparedBlockMemoryEntryImportKey>,
@@ -511,11 +562,9 @@ fn selected_block_memory_entry_import_index_from_cursor(
     }
     *previous_entry_import_key = Some(entry_import_key);
 
-    let selected_index = selected_block_memory_imports
+    let selected_index = selected_block_memory_import_keys
         .get(*search_start..)?
-        .binary_search_by_key(&entry_import_key, |selected_entry_import| {
-            prepared_block_memory_entry_import_key(*selected_entry_import)
-        })
+        .binary_search(&entry_import_key)
         .ok()
         .map(|selected_index| selected_index.saturating_add(*search_start))?;
     *search_start = selected_index;
