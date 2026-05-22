@@ -140,19 +140,19 @@ impl GbaMachine {
         let Some(static_bulk_run_contract) = self.try_prepare_prepared_static_bulk_memory_run_after_span_entry_guard(run_contract, bulk_memory_plan)? else {
             return Ok(None);
         };
-        self.try_execute_prepared_static_bulk_memory_run_contract(static_bulk_run_contract)
+        self.try_execute_prepared_static_bulk_memory_run_contract(&static_bulk_run_contract)
     }
 
     pub(in crate::gba_machine) fn try_execute_prepared_static_bulk_memory_run_contract(
         &mut self,
-        static_bulk_run_contract: GbaMachineArm7tdmiPreparedStaticBulkMemoryRunContract,
+        static_bulk_run_contract: &GbaMachineArm7tdmiPreparedStaticBulkMemoryRunContract,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
         match static_bulk_run_contract {
             GbaMachineArm7tdmiPreparedStaticBulkMemoryRunContract::Fill(static_bulk_fill_run_contract) => {
-                self.try_execute_prepared_static_bulk_fill_execution(static_bulk_fill_run_contract)
+                self.try_execute_prepared_static_bulk_fill_execution(*static_bulk_fill_run_contract)
             }
             GbaMachineArm7tdmiPreparedStaticBulkMemoryRunContract::Copy(static_bulk_copy_run_contract) => {
-                self.try_execute_prepared_static_bulk_copy_execution(static_bulk_copy_run_contract)
+                self.try_execute_prepared_static_bulk_copy_execution(*static_bulk_copy_run_contract)
             }
         }
     }

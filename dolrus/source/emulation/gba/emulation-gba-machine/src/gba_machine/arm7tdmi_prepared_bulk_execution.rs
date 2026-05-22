@@ -242,21 +242,21 @@ pub(super) enum GbaMachineArm7tdmiPreparedStaticBulkMemoryRunContract {
 }
 
 impl GbaMachineArm7tdmiPreparedStaticBulkMemoryRunContract {
-    pub(crate) const fn as_fill(self) -> Option<GbaMachineArm7tdmiPreparedStaticBulkFillRunContract> {
+    pub(crate) const fn as_fill(&self) -> Option<&GbaMachineArm7tdmiPreparedStaticBulkFillRunContract> {
         match self {
             Self::Fill(fill_run_contract) => Some(fill_run_contract),
             Self::Copy(_) => None,
         }
     }
 
-    pub(crate) const fn as_copy(self) -> Option<GbaMachineArm7tdmiPreparedStaticBulkCopyRunContract> {
+    pub(crate) const fn as_copy(&self) -> Option<&GbaMachineArm7tdmiPreparedStaticBulkCopyRunContract> {
         match self {
             Self::Fill(_) => None,
             Self::Copy(copy_run_contract) => Some(copy_run_contract),
         }
     }
 
-    pub(super) const fn executed_instruction_count(self) -> u32 {
+    pub(super) const fn executed_instruction_count(&self) -> u32 {
         match self {
             Self::Fill(fill_run_contract) => fill_run_contract.executed_instruction_count(),
             Self::Copy(copy_run_contract) => copy_run_contract.executed_instruction_count(),
@@ -617,7 +617,7 @@ mod tests {
         let fill = static_fill_run_contract(0x0800_0000, 0x0800_0004, 0x0200_0000, 2, 0xAABB_CCDD);
         let run_contract = GbaMachineArm7tdmiPreparedStaticBulkMemoryRunContract::Fill(fill);
 
-        assert_eq!(run_contract.as_fill(), Some(fill));
+        assert_eq!(run_contract.as_fill(), Some(&fill));
         assert_eq!(run_contract.executed_instruction_count(), 2);
     }
 

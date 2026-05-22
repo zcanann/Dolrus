@@ -66,11 +66,11 @@ struct GbaMachineArm7tdmiPreparedStaticDenseBulkMemorySpanMemberRunContract {
 }
 
 impl GbaMachineArm7tdmiPreparedStaticDenseBulkMemorySpanMemberRunContract {
-    fn fill_run_contract(&self) -> Option<GbaMachineArm7tdmiPreparedStaticBulkFillRunContract> {
+    fn fill_run_contract(&self) -> Option<&GbaMachineArm7tdmiPreparedStaticBulkFillRunContract> {
         self.static_bulk_run_contract.as_fill()
     }
 
-    fn copy_run_contract(&self) -> Option<GbaMachineArm7tdmiPreparedStaticBulkCopyRunContract> {
+    fn copy_run_contract(&self) -> Option<&GbaMachineArm7tdmiPreparedStaticBulkCopyRunContract> {
         self.static_bulk_run_contract.as_copy()
     }
 }
@@ -92,8 +92,8 @@ impl GbaMachineArm7tdmiPreparedStaticDenseBulkMemorySpanFillRunAccumulator {
             return Ok(false);
         };
         let Some(combined_fill_run_contract) = (match self.combined_fill_run_contract {
-            Some(combined_fill_run_contract) => combined_fill_run_contract.try_append_fill(fill_run_contract),
-            None => Some(fill_run_contract),
+            Some(combined_fill_run_contract) => combined_fill_run_contract.try_append_fill(*fill_run_contract),
+            None => Some(*fill_run_contract),
         }) else {
             return Ok(false);
         };
@@ -118,8 +118,8 @@ impl GbaMachineArm7tdmiPreparedStaticDenseBulkMemorySpanFillRunAccumulator {
         self.member_count > 1
     }
 
-    const fn combined_fill_run_contract(&self) -> Option<GbaMachineArm7tdmiPreparedStaticBulkFillRunContract> {
-        self.combined_fill_run_contract
+    const fn combined_fill_run_contract(&self) -> Option<&GbaMachineArm7tdmiPreparedStaticBulkFillRunContract> {
+        self.combined_fill_run_contract.as_ref()
     }
 
     fn member_run_contract(
@@ -155,8 +155,8 @@ impl GbaMachineArm7tdmiPreparedStaticDenseBulkMemorySpanCopyRunAccumulator {
             return Ok(false);
         };
         let Some(combined_copy_run_contract) = (match self.combined_copy_run_contract {
-            Some(combined_copy_run_contract) => combined_copy_run_contract.try_append_copy(copy_run_contract),
-            None => Some(copy_run_contract),
+            Some(combined_copy_run_contract) => combined_copy_run_contract.try_append_copy(*copy_run_contract),
+            None => Some(*copy_run_contract),
         }) else {
             return Ok(false);
         };
@@ -181,8 +181,8 @@ impl GbaMachineArm7tdmiPreparedStaticDenseBulkMemorySpanCopyRunAccumulator {
         self.member_count > 1
     }
 
-    const fn combined_copy_run_contract(&self) -> Option<GbaMachineArm7tdmiPreparedStaticBulkCopyRunContract> {
-        self.combined_copy_run_contract
+    const fn combined_copy_run_contract(&self) -> Option<&GbaMachineArm7tdmiPreparedStaticBulkCopyRunContract> {
+        self.combined_copy_run_contract.as_ref()
     }
 
     fn member_run_contract(
@@ -703,16 +703,15 @@ fn flush_prepared_static_dense_bulk_memory_span_fill_run_accumulator(
                     "gba machine prepared static dense bulk fill accumulator held a non-fill member",
                 ));
             };
-            let Some(timing_run) = machine.try_time_prepared_static_bulk_fill_execution_from_cursor(fill_run_contract, timing_cursor)? else {
+            let Some(timing_run) = machine.try_time_prepared_static_bulk_fill_execution_from_cursor(*fill_run_contract, timing_cursor)? else {
                 fill_run_accumulator.clear();
                 return Ok(None);
             };
             timing_cursor = timing_run.timing_cursor();
             member_run_cycle_counts[member_index] = timing_run.run_cycle_count();
         }
-        let Some(_) = machine
-            .try_execute_prepared_static_bulk_memory_run_contract(GbaMachineArm7tdmiPreparedStaticBulkMemoryRunContract::Fill(combined_fill_run_contract))?
-        else {
+        let combined_static_bulk_run_contract = GbaMachineArm7tdmiPreparedStaticBulkMemoryRunContract::Fill(*combined_fill_run_contract);
+        let Some(_) = machine.try_execute_prepared_static_bulk_memory_run_contract(&combined_static_bulk_run_contract)? else {
             fill_run_accumulator.clear();
             return Ok(None);
         };
@@ -781,16 +780,15 @@ fn flush_prepared_static_dense_bulk_memory_span_copy_run_accumulator(
                     "gba machine prepared static dense bulk copy accumulator held a non-copy member",
                 ));
             };
-            let Some(timing_run) = machine.try_time_prepared_static_bulk_copy_execution_from_cursor(copy_run_contract, timing_cursor)? else {
+            let Some(timing_run) = machine.try_time_prepared_static_bulk_copy_execution_from_cursor(*copy_run_contract, timing_cursor)? else {
                 copy_run_accumulator.clear();
                 return Ok(None);
             };
             timing_cursor = timing_run.timing_cursor();
             member_run_cycle_counts[member_index] = timing_run.run_cycle_count();
         }
-        let Some(_) = machine
-            .try_execute_prepared_static_bulk_memory_run_contract(GbaMachineArm7tdmiPreparedStaticBulkMemoryRunContract::Copy(combined_copy_run_contract))?
-        else {
+        let combined_static_bulk_run_contract = GbaMachineArm7tdmiPreparedStaticBulkMemoryRunContract::Copy(*combined_copy_run_contract);
+        let Some(_) = machine.try_execute_prepared_static_bulk_memory_run_contract(&combined_static_bulk_run_contract)? else {
             copy_run_accumulator.clear();
             return Ok(None);
         };
@@ -886,7 +884,7 @@ fn execute_prepared_static_dense_bulk_memory_execution_block_span_member_run_con
             "gba machine dense prepared static span bulk contract did not cover the descriptor member",
         ));
     }
-    let Some(prepared_run_step) = machine.try_execute_prepared_static_bulk_memory_run_contract(run_contract.static_bulk_run_contract)? else {
+    let Some(prepared_run_step) = machine.try_execute_prepared_static_bulk_memory_run_contract(&run_contract.static_bulk_run_contract)? else {
         return Ok(None);
     };
     if prepared_run_step.executed_instruction_count() != expected_instruction_count {
