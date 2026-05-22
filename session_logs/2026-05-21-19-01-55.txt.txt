@@ -1,0 +1,22 @@
+Session: 2026-05-21 19:01:55
+
+Focus:
+- Used the owner profile signal around startup bulk-plan collection to remove a debug-mode per-block closure layer.
+
+Changes:
+- Flattened `collect_effect_graph_bulk_memory_plan_imports_from_blocks` from a closure-based `?` eligibility path into straight-line `let else` checks.
+- Hoisted the prepared bundle bulk-plan table borrow outside the per-effect-block loop.
+- Preserved the same filtering behavior for unsupported instruction sets, out-of-range addresses, out-of-range effect-block indices, and no-op plans.
+- Updated the prepared-execution plan with the completed collector cleanup.
+
+Validation:
+- `cargo fmt --all`
+- `cargo check -p runtime-gba-session`
+- `cargo test -p runtime-gba-session effect_graph_bulk_memory_plan_imports_include_prepared_dense_plans`
+- `cargo test -p runtime-gba-session startup_analysis_prepares_bulk_memory_plans_from_dense_effect_blocks`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- This is still bounded boot cleanup, but it follows the fresh profile's bulk-plan collection signal instead of polishing blind.
+- `profile.txt` remains untracked owner input and was not modified.

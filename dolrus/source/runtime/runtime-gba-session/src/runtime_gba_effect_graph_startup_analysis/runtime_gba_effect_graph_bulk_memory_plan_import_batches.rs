@@ -98,24 +98,22 @@ fn collect_effect_graph_bulk_memory_plan_imports_from_blocks(
     effect_blocks: &[EffectGraphExecutableEffectBlockRecord],
 ) -> Option<Box<[GbaMachineArm7tdmiBulkMemoryPlanImport]>> {
     let mut imports = None;
+    let bulk_memory_plans = prepared_bundle.bulk_memory_plans();
     for (local_effect_block_index, effect_block) in effect_blocks.iter().copied().enumerate() {
-        let Some(plan_import) = (|| {
-            let execution_mode = effect_instruction_set_execution_mode(effect_block.instruction_set())?;
-            let instruction_address = u32::try_from(effect_block.entry_address()).ok()?;
-            let effect_block_index = u32::try_from(first_effect_block_index.saturating_add(local_effect_block_index)).ok()?;
-            let plan = *prepared_bundle.bulk_memory_plans().plan(
-                prepared_bundle
-                    .bulk_memory_plans()
-                    .plan_handle_for_effect_block(EffectGraphExecutableEffectBlockHandle::new(effect_block_index)),
-            );
-            if plan.is_noop() {
-                return None;
-            }
-
-            Some(GbaMachineArm7tdmiBulkMemoryPlanImport::new(instruction_address, execution_mode, plan))
-        })() else {
+        let Some(execution_mode) = effect_instruction_set_execution_mode(effect_block.instruction_set()) else {
             continue;
         };
+        let Ok(instruction_address) = u32::try_from(effect_block.entry_address()) else {
+            continue;
+        };
+        let Ok(effect_block_index) = u32::try_from(first_effect_block_index.saturating_add(local_effect_block_index)) else {
+            continue;
+        };
+        let plan = *bulk_memory_plans.plan(bulk_memory_plans.plan_handle_for_effect_block(EffectGraphExecutableEffectBlockHandle::new(effect_block_index)));
+        if plan.is_noop() {
+            continue;
+        }
+        let plan_import = GbaMachineArm7tdmiBulkMemoryPlanImport::new(instruction_address, execution_mode, plan);
         imports.get_or_insert_with(Vec::new).push(plan_import);
     }
     imports.map(Vec::into_boxed_slice)
