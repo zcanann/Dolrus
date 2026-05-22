@@ -132,16 +132,6 @@ pub(super) struct RuntimeGbaEffectGraphPreparedImportRawOutputs {
 }
 
 impl RuntimeGbaEffectGraphPreparedImportRawOutputs {
-    fn from_output_vectors(
-        first_outputs: Vec<RuntimeGbaEffectGraphPreparedImportOutput>,
-        second_outputs: Vec<RuntimeGbaEffectGraphPreparedImportOutput>,
-    ) -> Self {
-        let mut raw_outputs = Self::with_capacity(first_outputs.len().saturating_add(second_outputs.len()));
-        raw_outputs.extend(first_outputs);
-        raw_outputs.extend(second_outputs);
-        raw_outputs.finish()
-    }
-
     pub(super) fn from_outputs(outputs: Vec<RuntimeGbaEffectGraphPreparedImportOutput>) -> Self {
         let mut raw_outputs = Self::with_capacity(outputs.len());
         raw_outputs.extend(outputs);
@@ -793,14 +783,14 @@ fn collect_static_prepared_entry_imports_from_reports(
         || collect_static_prepared_entry_import_batches_from_report(rom_region, arm_report, emulation_arm_core::ArmExecutionMode::Arm),
         || collect_static_prepared_entry_import_batches_from_report(rom_region, thumb_report, emulation_arm_core::ArmExecutionMode::Thumb),
     );
-    RuntimeGbaEffectGraphPreparedImportRawOutputs::from_output_vectors(arm_imports, thumb_imports)
+    combine_prepared_import_outputs(arm_imports, thumb_imports)
 }
 
 fn collect_static_prepared_entry_import_batches_from_report(
     rom_region: EffectGraphExecutableRegion<'_>,
     report: &EffectGraphBuildReport,
     execution_mode: emulation_arm_core::ArmExecutionMode,
-) -> Vec<RuntimeGbaEffectGraphPreparedImportOutput> {
+) -> RuntimeGbaEffectGraphPreparedImportRawOutputs {
     let blocks = report.blocks();
     let partitioning = gba_effect_graph_import_partitioning();
     if partitioning.should_run_parallel(blocks.len()) {
@@ -808,12 +798,14 @@ fn collect_static_prepared_entry_import_batches_from_report(
             .par_chunks(partitioning.target_items_per_partition())
             .map(|block_range| collect_static_prepared_entry_imports_from_blocks(rom_region, block_range, execution_mode))
             .collect();
-        return ordered_survivor_outputs_from_optional_outputs(output_batches);
+        return RuntimeGbaEffectGraphPreparedImportRawOutputs::from_optional_outputs(output_batches);
     }
 
-    collect_static_prepared_entry_imports_from_blocks(rom_region, blocks, execution_mode)
-        .into_iter()
-        .collect()
+    RuntimeGbaEffectGraphPreparedImportRawOutputs::from_outputs(
+        collect_static_prepared_entry_imports_from_blocks(rom_region, blocks, execution_mode)
+            .into_iter()
+            .collect(),
+    )
 }
 
 fn collect_static_prepared_entry_imports_from_blocks(

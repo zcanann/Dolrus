@@ -1,0 +1,21 @@
+Session: 2026-05-21 18:08:52
+
+Focus:
+- Continued the prepared-entry import collector cleanup under the coordinator barrier/global drain plan item.
+
+Changes:
+- Changed the ARM and Thumb report prepared-entry collectors to return `RuntimeGbaEffectGraphPreparedImportRawOutputs` directly.
+- Removed the plain-vector wrapping helper that combined ARM/Thumb report vectors after collection.
+- Kept report, Thumb-special, and final prepared-import combine boundaries on the same counted raw-output shape.
+- Updated the prepared-execution plan with the completed report-collector handoff cleanup.
+
+Validation:
+- `cargo check -p runtime-gba-session`
+- `cargo test -p runtime-gba-session prepared_entry_import_batches_keep_only_globally_selected_duplicates`
+- `cargo test -p runtime-gba-session startup_analysis_imports_static_prepared_register_prefix_before_terminal_branch`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- This is a shape cleanup: selected-import merge behavior and publication batches remain unchanged.
+- `profile.txt` remains untracked owner input and was not modified.
