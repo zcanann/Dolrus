@@ -212,6 +212,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Linked-session parallel payload-build group collection now drains optional worker groups through an explicitly named ordered-present helper, while serial grouping keeps optional batch state local to the builder.
 - The bulk-memory plan summary helper that returns non-empty batch slices plus a summary is now crate-visible only; external publication stays on the compact summary API.
 - Startup-analysis optional worker-output collection now uses an ordered-survivor helper name at every prepared-entry, Thumb-special, and bulk-plan call site.
+- Boot-smoke startup timing output now uses explicit prepared-execution phase labels for range planning, instruction facts, flow graph build, summary publication, prepared import selection, shared image build, shared image install, and total payload publication.
 
 ## Boot Status
 

@@ -1,0 +1,25 @@
+Session: 2026-05-21 17:35:41
+
+Focus:
+- Continued prepared-execution diagnostics cleanup from the active plan.
+
+Changes:
+- Replaced shorthand boot-smoke startup build timing labels with explicit prepared-execution phase names:
+  - range planning
+  - instruction facts
+  - flow graph
+  - audit total
+  - summary publication
+  - prepared import selection
+- Replaced static import timing labels for shared image build/install and total payload publication.
+- Added small formatter helpers and a regression test for the startup build phase timing line.
+- Updated `docs/architecture/plans/prepared-execution.md` to record the diagnostics label cleanup.
+
+Validation:
+- `cargo test -p app-headless startup_build_phase_timing_labels_match_diagnostic_plan`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- This does not change collected timing data; it makes boot-smoke output easier to line up with the prepared-execution plan and external profiles.
+- `profile.txt` remains untracked owner input and was not modified.
