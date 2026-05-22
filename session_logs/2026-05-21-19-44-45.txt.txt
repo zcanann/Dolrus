@@ -1,0 +1,19 @@
+Focus:
+- Continue prepared-execution dispatch cleanup from the plan by trimming repeated current-source validation overhead in prepared span guards.
+
+Changes:
+- Prepared static entry current-source validation now compares live execution mode and instruction address directly.
+- Avoided constructing a temporary standard execution source during repeated span member guards while preserving stale-entry rejection behavior.
+- Updated the prepared-execution plan completed-work ledger.
+
+Validation:
+- cargo fmt --all
+- cargo check -p emulation-gba-machine
+- cargo test -p emulation-gba-machine prepared_static_span_run_with_entry_source_guard_rejects_stale_entry_source
+- cargo test -p emulation-gba-machine prepared_static_span_run_executes_adjacent_single_op_entries_without_pc_relookup
+- cargo test -p emulation-gba-machine prepared_static_span_run_executes_adjacent_multi_op_entries_without_pc_relookup
+- cargo test --workspace
+- git diff --check
+
+Notes:
+- profile.txt remains untracked and untouched.

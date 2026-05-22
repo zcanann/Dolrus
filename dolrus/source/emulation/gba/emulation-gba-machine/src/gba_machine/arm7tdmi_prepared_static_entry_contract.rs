@@ -9,7 +9,7 @@ use super::arm7tdmi_effect_block::{
     GbaMachineArm7tdmiPreparedExecutionBlockSpan, GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor, GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
     GbaMachineArm7tdmiPreparedMemoryEntryKind,
 };
-use super::arm7tdmi_instruction_addressing::{static_instruction_address_for_op, static_instruction_fetch_timing_plan};
+use super::arm7tdmi_instruction_addressing::{instruction_address_for_execution, static_instruction_address_for_op, static_instruction_fetch_timing_plan};
 use super::arm7tdmi_prepared_execution_block::{GbaMachineArm7tdmiPreparedExecutionBlockExitKind, GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition};
 use super::arm7tdmi_prepared_execution_image_entry::{GbaMachineArm7tdmiPreparedExecutionBackendKind, GbaMachineArm7tdmiPreparedExecutionImageEntry};
 use super::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
@@ -395,7 +395,14 @@ impl GbaMachineArm7tdmiPreparedStaticEntryContract {
         self,
         machine: &GbaMachine,
     ) -> Result<bool, DolrusError> {
-        Ok(machine.standard_arm7tdmi_execution_source_for_current_execution()? == self.source)
+        let execution_mode = machine
+            .arm7tdmi_register_file
+            .program_status_register()
+            .execution_mode();
+        if execution_mode != self.execution_mode() {
+            return Ok(false);
+        }
+        Ok(instruction_address_for_execution(&machine.arm7tdmi_register_file, execution_mode)? == self.instruction_address())
     }
 
     pub(super) fn source_for_op_index(
