@@ -93,6 +93,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Static prepared image publication now shrinks execution-block and payload arenas/key lists to live length before wrapping the shared image, and the common arena reserve helper now actually guarantees requested minimum capacity.
 - Static bulk-memory plan imports now shrink machine-local plan keys, handles, arena storage, and page vectors after publication so dense-plan prepared storage does not retain staging slack.
 - Linked-session payload-entry shard chunk discovery now carries its shard count with the chunk list, avoiding a separate coordinator recount before parallel payload-build publication.
+- Linked-session payload-entry shard chunk discovery now freezes each shard chunk and the outer chunk list into boxed slices before parallel or serial payload-build consumption.
 - Owned runtime prepared-publication imports now carry the shared prepared-entry shard `Arc` directly, removing the stale wrapper that only forwarded shard batches.
 - Linked-session prepared-entry batch collections now freeze their filtered outer shard list into a boxed slice before shared-image publication, so the handoff keeps counts without carrying `Vec` spare capacity.
 - Prepared span-member budget gates now use the published span descriptor layout and direct-memory payload handle instead of reloading memory payload descriptors for each fallthrough member.
