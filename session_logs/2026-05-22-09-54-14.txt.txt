@@ -1,0 +1,21 @@
+Session: 2026-05-22 09:54:14
+
+Focus:
+- Continue the prepared-execution/runtime hot-path work from the latest profile.
+- Target the direct-safe Thumb block-transfer proof path because `prove_current_executable_direct_safe_thumb_block_transfer_plan_for_cursor` still appeared in the profile and the path repeated cursor validation/decoding for each candidate transfer shape.
+
+Changes:
+- Refactored direct-safe Thumb block-transfer proof so current active-tail proof validates the cursor once, decodes the Thumb block-transfer opcode once, then tries the decoded transfer-shape proof helpers.
+- Routed trusted cursor proof and standard cached-instruction proof through the same decoded-opcode helper.
+- Removed the stale per-shape cursor proof wrappers that each repeated optional current-execution checks and opcode decoding.
+- Added the checkpoint to `docs/architecture/plans/prepared-execution.md` and kept the next critical work pointed at moving hot block-transfer execution onto prepared contracts/backends.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine direct_safe_thumb_block_transfer`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next:
+- Stop polishing direct-safe proof wrappers unless the next profile still calls them out.
+- Move the hot Thumb block-transfer/direct-safe memory sequence into prepared publication and prepared backend contracts so active-tail/direct-safe becomes discovery/fallback rather than the primary hot execution lane.

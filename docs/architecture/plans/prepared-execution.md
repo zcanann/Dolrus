@@ -277,6 +277,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Runtime deadline boundary cache lookups now report explicit `Uncached`, `NoBoundary`, or `Boundary` entries instead of leaking nested `Option<Option<...>>` state into exact-boundary and quiet-window runtime paths.
 - Direct-safe ARM/Thumb block-transfer span execution now borrows proven block-transfer plans through effect/proof/execute helpers instead of copying those richer plan payloads across the hot active-tail dispatch path.
 - Direct-safe ARM/Thumb block-transfer store plans now carry proven per-transfer store surfaces, so execution no longer re-derives the same direct-safe store surface for every stored word after proof.
+- Direct-safe Thumb block-transfer proof now checks current execution and decodes the cursor once before trying decoded transfer shapes, deleting the stale per-shape cursor proof wrappers from the hot active-tail path.
 
 ## Boot Status
 
@@ -359,7 +360,7 @@ Acceptance:
 
 2. Move hot direct-safe block-transfer work onto prepared contracts.
 
-Direct-safe Thumb block transfer is now visible enough to be critical. If the same ROM/static facts already prove the transfer shape, the runtime path should execute it through published prepared contracts or a prepared bulk backend instead of proving and consuming it through active-tail cursor state.
+Direct-safe Thumb block transfer remains critical even after the current/trusted proof paths were reduced to one cursor validation and one decode per attempt. If the same ROM/static facts already prove the transfer shape, the runtime path should execute it through published prepared contracts or a prepared bulk backend instead of proving and consuming it through active-tail cursor state.
 
 Acceptance:
 - prepared publication can represent the hot block-transfer contract needed by the foreground path.
