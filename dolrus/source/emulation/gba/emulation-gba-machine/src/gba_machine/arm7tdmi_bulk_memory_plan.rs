@@ -153,6 +153,14 @@ impl GbaMachineArm7tdmiBulkMemoryPlanTable {
         self.thumb_static_plan_pages.clear();
     }
 
+    pub(super) fn shrink_to_fit(&mut self) {
+        self.keys.shrink_to_fit();
+        self.plan_handles.shrink_to_fit();
+        self.plan_arena.shrink_to_fit();
+        self.arm_static_plan_pages.shrink_to_fit();
+        self.thumb_static_plan_pages.shrink_to_fit();
+    }
+
     pub(super) fn reserve_static_plan_capacity(
         &mut self,
         additional_plan_count: usize,
@@ -419,6 +427,30 @@ mod tests {
         table.reserve_static_plan_capacity(8);
 
         assert!(table.plan_arena.capacity() >= plan_arena_len + 8);
+    }
+
+    #[test]
+    fn static_bulk_memory_plan_table_shrink_preserves_dummy_and_live_plans() {
+        let mut table = GbaMachineArm7tdmiBulkMemoryPlanTable::default();
+        let plan = bulk_fill_plan();
+
+        table.reserve_static_plan_capacity(16);
+        table.record_static_plan(0x0800_1000, ArmExecutionMode::Thumb, plan);
+        table.record_static_plan(0x0200_0000, ArmExecutionMode::Arm, plan);
+
+        assert!(table.plan_arena.capacity() > table.plan_arena.len());
+        let reserved_plan_arena_capacity = table.plan_arena.capacity();
+
+        table.shrink_to_fit();
+
+        assert_eq!(table.static_plan(0x0800_1000, ArmExecutionMode::Thumb), plan);
+        assert_eq!(table.static_plan(0x0200_0000, ArmExecutionMode::Arm), plan);
+        assert!(
+            table
+                .static_plan(0x0800_2000, ArmExecutionMode::Thumb)
+                .is_noop()
+        );
+        assert!(table.plan_arena.capacity() < reserved_plan_arena_capacity);
     }
 
     fn bulk_fill_plan() -> EffectGraphBulkMemoryPlan {

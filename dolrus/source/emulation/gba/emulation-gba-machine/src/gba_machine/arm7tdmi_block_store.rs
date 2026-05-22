@@ -2139,6 +2139,10 @@ impl GbaMachineArm7tdmiBlockStore {
             .reserve_static_plan_import_summary_capacity(summary);
     }
 
+    fn shrink_static_bulk_memory_plan_storage_to_fit(&mut self) {
+        self.bulk_memory_plans.shrink_to_fit();
+    }
+
     fn record_static_bulk_memory_plan(
         &mut self,
         instruction_address: u32,
@@ -3649,6 +3653,8 @@ impl GbaMachine {
                     .record_static_bulk_memory_plan(plan_import.instruction_address(), plan_import.execution_mode(), plan_import.plan());
             }
         }
+        self.arm7tdmi_block_store
+            .shrink_static_bulk_memory_plan_storage_to_fit();
     }
 
     #[cfg(test)]

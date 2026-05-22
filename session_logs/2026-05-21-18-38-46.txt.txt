@@ -1,0 +1,21 @@
+Session: 2026-05-21 18:38:46
+
+Focus:
+- Continued the prepared-execution plan storage-packing cleanup after shared static image staging trim.
+
+Changes:
+- Added `shrink_to_fit` for the GBA static bulk-memory plan table.
+- Finalized static bulk-memory plan imports by shrinking machine-local plan keys, handles, arena storage, and page vectors after publication.
+- Added regression coverage proving shrink preserves both page-backed ROM plan lookup and keyed fallback plan lookup while keeping dummy/no-op behavior.
+- Updated the prepared-execution plan with the completed bulk-plan storage packing work.
+
+Validation:
+- `cargo fmt --all`
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine static_bulk_memory_plan_table_shrink_preserves_dummy_and_live_plans`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- This keeps ZII behavior intact: missing bulk plans still resolve to the default no-op plan after storage is packed.
+- `profile.txt` remains untracked owner input and was not modified.
