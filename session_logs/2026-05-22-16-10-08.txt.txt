@@ -1,0 +1,23 @@
+Context:
+- Continued immediately after trusting prepared Thumb load-multiple layouts and pushing that checkpoint.
+- The current profile still points at active-tail/direct-safe Thumb block-transfer work as a large foreground cost, so this pass kept trimming stale prepared block-memory validation/recovery paths.
+
+Work completed:
+- Removed the recoverable static-exit-mismatch path from prepared Thumb store-multiple execution.
+- Replaced the post-execution runtime guard branch with the shared prepared static exit assertion used by other prepared backends.
+- Removed the obsolete Thumb store-multiple static-exit-mismatch runtime guard reason from counters and labels.
+- Deleted the test that deliberately built a stale prepared store-multiple contract and expected partial execution plus suppression.
+
+Why:
+- A prepared static entry contract owns its static fallthrough exit. Treating an impossible mismatched exit as a recoverable runtime guard kept old defensive behavior in a hot prepared backend and preserved a stale architecture test.
+- If a prepared contract is malformed, that is now a contract failure instead of a foreground recovery mode.
+
+Verification:
+- cargo fmt --all
+- cargo test -p emulation-gba-machine prepared_block_memory
+- cargo test --workspace
+- git diff --check
+
+Notes:
+- profile.txt remains untracked owner-provided profiling context.
+- Next useful work remains shifting more active-tail Thumb block transfers into prepared entries and removing duplicated direct-safe proof machinery where prepared static contracts already cover the path.

@@ -18,7 +18,7 @@ pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT: usize 
 pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_STORE_FENCE_CLASS_COUNT: usize = 13;
 pub const GBA_MACHINE_ARM7TDMI_PERFORMANCE_HANDLER_KIND_COUNT: usize = 18;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ENTRY_CLASS_COUNT: usize = 9;
-pub const GBA_MACHINE_ARM7TDMI_PREPARED_BLOCK_MEMORY_RUNTIME_GUARD_REASON_COUNT: usize = 10;
+pub const GBA_MACHINE_ARM7TDMI_PREPARED_BLOCK_MEMORY_RUNTIME_GUARD_REASON_COUNT: usize = 9;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_DIRECT_MEMORY_RUNTIME_GUARD_REASON_COUNT: usize = 10;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_COUNT: usize = 7;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_REASON_COUNT: usize = 4;
@@ -185,7 +185,6 @@ pub enum GbaMachineArm7tdmiPreparedBlockMemoryRuntimeGuardReason {
     ThumbStoreMultipleStartAddressOverflow,
     ThumbStoreMultipleTransferAddressOverflow,
     ThumbStoreMultipleStoreSurfaceUnavailable,
-    ThumbStoreMultipleStaticExitMismatch,
 }
 
 impl GbaMachineArm7tdmiPreparedBlockMemoryRuntimeGuardReason {
@@ -199,7 +198,6 @@ impl GbaMachineArm7tdmiPreparedBlockMemoryRuntimeGuardReason {
         Self::ThumbStoreMultipleStartAddressOverflow,
         Self::ThumbStoreMultipleTransferAddressOverflow,
         Self::ThumbStoreMultipleStoreSurfaceUnavailable,
-        Self::ThumbStoreMultipleStaticExitMismatch,
     ];
 
     pub(crate) const fn index(self) -> usize {
@@ -213,7 +211,6 @@ impl GbaMachineArm7tdmiPreparedBlockMemoryRuntimeGuardReason {
             Self::ThumbStoreMultipleStartAddressOverflow => 6,
             Self::ThumbStoreMultipleTransferAddressOverflow => 7,
             Self::ThumbStoreMultipleStoreSurfaceUnavailable => 8,
-            Self::ThumbStoreMultipleStaticExitMismatch => 9,
         }
     }
 
@@ -228,7 +225,6 @@ impl GbaMachineArm7tdmiPreparedBlockMemoryRuntimeGuardReason {
             Self::ThumbStoreMultipleStartAddressOverflow => "thumb_store_multiple_start_address_overflow",
             Self::ThumbStoreMultipleTransferAddressOverflow => "thumb_store_multiple_transfer_address_overflow",
             Self::ThumbStoreMultipleStoreSurfaceUnavailable => "thumb_store_multiple_store_surface_unavailable",
-            Self::ThumbStoreMultipleStaticExitMismatch => "thumb_store_multiple_static_exit_mismatch",
         }
     }
 }
@@ -323,7 +319,6 @@ pub const GBA_MACHINE_ARM7TDMI_PREPARED_BLOCK_MEMORY_RUNTIME_GUARD_REASON_LABELS
     GbaMachineArm7tdmiPreparedBlockMemoryRuntimeGuardReason::ThumbStoreMultipleStartAddressOverflow.label(),
     GbaMachineArm7tdmiPreparedBlockMemoryRuntimeGuardReason::ThumbStoreMultipleTransferAddressOverflow.label(),
     GbaMachineArm7tdmiPreparedBlockMemoryRuntimeGuardReason::ThumbStoreMultipleStoreSurfaceUnavailable.label(),
-    GbaMachineArm7tdmiPreparedBlockMemoryRuntimeGuardReason::ThumbStoreMultipleStaticExitMismatch.label(),
 ];
 
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_DIRECT_MEMORY_RUNTIME_GUARD_REASON_LABELS: [&str;
