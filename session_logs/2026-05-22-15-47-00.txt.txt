@@ -1,0 +1,25 @@
+Session: 2026-05-22 15:47:00
+
+Goal context:
+- Continue moving foreground ARM execution toward prepared instruction blocks, with prepared block-memory entries replacing hot Thumb block-transfer fallback paths.
+- Keep diagnostics useful for choosing the next prepared-execution task from profile evidence.
+
+What changed:
+- Replaced the stale prepared-effect fallback `decode_miss` bucket with `prepared_backend_declined`.
+- Block-memory prepared entries that have a prepared memory payload but decline every block-memory backend now report `prepared_backend_declined` instead of `unsupported_instruction`.
+- This keeps the counter footprint unchanged, preserving the `GbaMachine` stack-size guard while making the next performance profile distinguish missing support from imported entries whose backend shape still rejected.
+
+Files touched:
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_arm7tdmi_performance_counters.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_prepared_effect_entry_backend.rs
+
+Validation:
+- cargo test -p emulation-gba-machine prepared_block_memory
+- cargo test -p app-headless top_named_counter_summary_with_prefix
+- cargo test -p emulation-gba-machine gba_machine_keeps_large_frame_buffers_off_the_stack
+- cargo test --workspace
+- git diff --check
+
+Notes:
+- An initial attempt added a new fallback reason slot, but `cargo test --workspace` caught that it pushed `GbaMachine` over the 64 KiB size guard. The final version reuses the stale decode-miss slot instead.
+- profile.txt remains untracked and owner-provided.

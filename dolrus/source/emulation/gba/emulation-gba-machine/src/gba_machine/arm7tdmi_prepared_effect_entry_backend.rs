@@ -43,6 +43,9 @@ fn declined_prepared_memory_entry_fallback_reason(
     {
         return GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::RuntimeGuard;
     }
+    if memory_entry_kind == GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory && prepared_memory_payload.op_count() != 0 {
+        return GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::PreparedBackendDeclined;
+    }
     GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::UnsupportedInstruction
 }
 
