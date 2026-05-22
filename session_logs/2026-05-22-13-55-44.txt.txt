@@ -1,0 +1,26 @@
+Goal:
+- Continue moving GBA execution toward prepared instruction blocks raised from analyzed ARM code.
+- Keep pruning toward long-term prepared execution instead of per-instruction fallback.
+
+Context:
+- Recent dense-prefix and suffix publication work made the 007 startup copy loops mostly prepared.
+- Seeded audit showed the loop at 080000FC could be represented from 08000100 as DirectMemory ops=2, but startup publication only emitted the dense entry from 080000FC and the register suffix at 08000104.
+- Branch-only terminal PCs such as 08000108 are still not representable as standalone prepared work without a distinct control-entry architecture; zero-op payloads should remain dummy/no-op under ZII.
+
+Changes:
+- Dense memory candidate blocks with outgoing terminal edges now publish alternate DirectMemory entries for later memory-effect instructions inside the dense body.
+- These suffix entries intentionally use an unknown layout and reuse the existing block-memory payload builder/exit-contract validation instead of assuming dense layout facts after the shifted entry point.
+- The static prepared import collector now gathers these dense direct-memory suffix entries alongside the primary block-memory import.
+- Added regression coverage for the ARM load/store/CMP/BLT loop shape and loosened the older dense-prefix/register-suffix test so it validates the dense prefix by shape rather than assuming it is the only block-memory import.
+
+Measurement:
+- Focused dense-memory tests pass.
+- Full `cargo test --workspace` passes.
+- `git diff --check` reports only existing CRLF working-tree warnings.
+- 007 2s idle smoke before the final unit-test fix: prepared_instr_share=93.18%, runtime_quiet_queries/frame=2283.00, startup_summary=141/144 misses=3.
+- The hot `execution_block_missing:arm:08000100` dropped out of the top misses; total execution_block_missing improved from 16737 after the previous checkpoint to 14987.
+- Remaining top misses are now branch/control-heavy: 08000108, 08000124, 080000EC, plus runtime suppression around 0800011C.
+
+Next:
+- Design real prepared control entries for branch-only terminal blocks rather than smuggling zero-op register payloads into the current ZII dummy space.
+- Inspect prepared static source selection, image entry kinds, backend kinds, and terminal branch backend before changing this.

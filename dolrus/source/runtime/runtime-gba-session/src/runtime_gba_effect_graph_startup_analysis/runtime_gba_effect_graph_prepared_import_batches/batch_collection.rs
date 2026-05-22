@@ -1,4 +1,4 @@
-use super::memory_imports::static_prepared_block_memory_entry_import_from_block;
+use super::memory_imports::{for_each_static_prepared_direct_memory_suffix_entry_import_from_dense_block, static_prepared_block_memory_entry_import_from_block};
 use super::register_imports::{
     for_each_static_prepared_register_suffix_entry_import_from_memory_block,
     for_each_static_prepared_register_suffix_entry_import_from_non_optimizable_register_block, static_prepared_register_entry_import_from_block,
@@ -913,6 +913,9 @@ fn collect_static_prepared_entry_imports_from_blocks(
             if let Some(entry_import) = static_prepared_block_memory_entry_import_from_block(rom_region, block, execution_mode) {
                 imports.push_block_memory_entry_import(entry_import);
             }
+            for_each_static_prepared_direct_memory_suffix_entry_import_from_dense_block(rom_region, block, execution_mode, |entry_import| {
+                imports.push_block_memory_entry_import(entry_import)
+            });
             if let Some(entry_import) = static_prepared_register_prefix_entry_import_from_memory_block(rom_region, block, execution_mode) {
                 imports.push_register_entry_import(entry_import);
             }

@@ -1,7 +1,10 @@
 use super::exit_contracts::static_prepared_memory_effect_exit_contract;
+use crate::runtime_gba_effect_graph_startup_analysis::runtime_gba_arm7tdmi_instruction_classification::{
+    arm_opcode_bits_at_address, classify_arm_instruction, classify_thumb_instruction, thumb_opcode_bits_at_address,
+};
 use emulation_arm_core::ArmExecutionMode;
 use emulation_common_effect_graph_representations::{
-    EffectGraphBlock, EffectGraphExecutableRegion, EffectGraphMemoryEffectPattern, EffectGraphPreparedMemoryEntryKind,
+    EffectGraphBlock, EffectGraphExecutableRegion, EffectGraphMemoryEffectLayout, EffectGraphMemoryEffectPattern, EffectGraphPreparedMemoryEntryKind,
 };
 use emulation_gba_machine::{GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport};
 
@@ -66,6 +69,60 @@ pub(super) fn static_prepared_block_memory_entry_import_from_block(
         block.memory_effect_layout(),
         exit_contract,
     ))
+}
+
+pub(super) fn for_each_static_prepared_direct_memory_suffix_entry_import_from_dense_block(
+    rom_region: EffectGraphExecutableRegion<'_>,
+    block: &EffectGraphBlock,
+    execution_mode: emulation_arm_core::ArmExecutionMode,
+    mut visit: impl FnMut(GbaMachineArm7tdmiPreparedBlockMemoryEntryImport),
+) {
+    if block.outgoing_edges().is_empty()
+        || !matches!(
+            block.memory_effect_pattern(),
+            EffectGraphMemoryEffectPattern::CopyCandidate
+                | EffectGraphMemoryEffectPattern::FillCandidate
+                | EffectGraphMemoryEffectPattern::TableInitCandidate
+        )
+    {
+        return;
+    }
+    let instruction_width = u64::from(execution_mode.instruction_width_bytes());
+    if instruction_width == 0 {
+        return;
+    }
+    let Some(first_memory_effect_address) = block.first_memory_effect_address() else {
+        return;
+    };
+    let Some(body_end_address) = block.end_address_exclusive().checked_sub(instruction_width) else {
+        return;
+    };
+    let mut suffix_address = first_memory_effect_address.saturating_add(instruction_width);
+    while suffix_address < body_end_address {
+        if instruction_has_memory_effect(rom_region, suffix_address, execution_mode) {
+            let Some(op_count) = u16::try_from(
+                ((body_end_address - suffix_address) / instruction_width).min(GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT as u64),
+            )
+            .ok()
+            .filter(|op_count| *op_count != 0)
+            else {
+                return;
+            };
+            let Some(instruction_address) = u32::try_from(suffix_address).ok() else {
+                return;
+            };
+            let exit_contract = static_prepared_memory_effect_exit_contract(rom_region, block, instruction_address, execution_mode, op_count, instruction_width);
+            visit(GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout_and_exit_contract(
+                instruction_address,
+                execution_mode,
+                EffectGraphPreparedMemoryEntryKind::DirectMemory,
+                op_count,
+                EffectGraphMemoryEffectLayout::none(),
+                exit_contract,
+            ));
+        }
+        suffix_address = suffix_address.saturating_add(instruction_width);
+    }
 }
 
 fn static_prepared_memory_effect_entry_address(block: &EffectGraphBlock) -> Option<u32> {
@@ -144,5 +201,28 @@ pub(super) const fn static_prepared_memory_effect_entry_kind(block: &EffectGraph
         }
         EffectGraphMemoryEffectPattern::GenericMemoryEffect => EffectGraphPreparedMemoryEntryKind::DirectMemory,
         EffectGraphMemoryEffectPattern::None => EffectGraphPreparedMemoryEntryKind::None,
+    }
+}
+
+fn instruction_has_memory_effect(
+    rom_region: EffectGraphExecutableRegion<'_>,
+    instruction_address: u64,
+    execution_mode: emulation_arm_core::ArmExecutionMode,
+) -> bool {
+    match execution_mode {
+        emulation_arm_core::ArmExecutionMode::Arm => arm_opcode_bits_at_address(rom_region, instruction_address)
+            .map(|opcode_bits| {
+                classify_arm_instruction(instruction_address, opcode_bits)
+                    .memory_effect_kind()
+                    .is_memory_effect()
+            })
+            .unwrap_or(false),
+        emulation_arm_core::ArmExecutionMode::Thumb => thumb_opcode_bits_at_address(rom_region, instruction_address)
+            .map(|opcode_bits| {
+                classify_thumb_instruction(instruction_address, opcode_bits)
+                    .memory_effect_kind()
+                    .is_memory_effect()
+            })
+            .unwrap_or(false),
     }
 }
