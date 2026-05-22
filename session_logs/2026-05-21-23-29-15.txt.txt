@@ -1,0 +1,26 @@
+Reset marker scratch with a default-length ScratchVec helper.
+
+Context:
+- Re-read README.md, docs/architecture/dependency-rules.md, and the two newest session logs after pushing the compact block-start collection checkpoint.
+- Worktree had only owner-provided untracked profile.txt before this change.
+- The same flow-graph audit hotspot still had manual per-instruction marker initialization.
+
+Changed:
+- Added ScratchVec::reset_with_default_len for reusable scratch buffers that need a live default-filled slice after reset.
+- Block-start and routine-candidate marker reset now use the helper instead of manually pushing false once per instruction.
+- Added common-types coverage for the new ScratchVec reset helper.
+- Updated the prepared-execution plan with the checkpoint.
+
+Why:
+- Marker setup should be expressed as scratch shape, not as an ad-hoc push loop in the audit builder. This keeps the flow-graph startup path cleaner and lets Vec handle the default-fill operation directly.
+
+Validation:
+- cargo fmt --all
+- cargo test -p common-types reset_with_default_len_fills_requested_length
+- cargo test -p emulation-common-effect-graph-pipeline unsorted_seed_addresses_still_emit_blocks_in_instruction_order
+- cargo check -p runtime-gba-session
+- cargo test --workspace
+- git diff --check (only LF-to-CRLF warnings)
+
+Notes:
+- profile.txt remains untracked.

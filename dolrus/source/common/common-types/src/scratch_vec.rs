@@ -122,6 +122,14 @@ impl<T: Default> ScratchVec<T> {
 }
 
 impl<T: Clone + Default> ScratchVec<T> {
+    pub fn reset_with_default_len(
+        &mut self,
+        len: usize,
+    ) {
+        self.reset();
+        self.values.resize(len, T::default());
+    }
+
     pub fn extend_from_slice(
         &mut self,
         values: &[T],
@@ -216,5 +224,16 @@ mod tests {
         assert_eq!(values.as_slice(), &[3, 5, 7]);
         assert_eq!(span.start, 1);
         assert_eq!(span.len, 2);
+    }
+
+    #[test]
+    fn reset_with_default_len_fills_requested_length() {
+        let mut values = ScratchVec::<u32>::new();
+        values.push(7);
+
+        values.reset_with_default_len(3);
+
+        assert_eq!(values.as_slice(), &[0, 0, 0]);
+        assert_eq!(values.last(), &0);
     }
 }

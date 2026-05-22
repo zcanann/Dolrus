@@ -34,10 +34,7 @@ impl EffectGraphAuditBuildScratch {
         markers: &mut ScratchVec<bool>,
         instruction_count: usize,
     ) {
-        markers.reset_with_min_capacity(instruction_count);
-        for _instruction_slot in 0..instruction_count {
-            markers.push(false);
-        }
+        markers.reset_with_default_len(instruction_count);
     }
 
     fn reset_block_start_markers(
