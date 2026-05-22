@@ -13,6 +13,7 @@ pub struct EffectGraphBlock {
     memory_effect_pattern: EffectGraphMemoryEffectPattern,
     memory_effect_layout: EffectGraphMemoryEffectLayout,
     first_memory_effect_address_plus_one: u64,
+    last_memory_effect_address_plus_one: u64,
     first_block_memory_effect_address_plus_one: u64,
     is_straight_line_optimizable_candidate: bool,
 }
@@ -30,6 +31,7 @@ impl Default for EffectGraphBlock {
             0,
             EffectGraphMemoryEffectPattern::None,
             EffectGraphMemoryEffectLayout::none(),
+            None,
             None,
             None,
             false,
@@ -50,6 +52,7 @@ impl EffectGraphBlock {
         memory_effect_pattern: EffectGraphMemoryEffectPattern,
         memory_effect_layout: EffectGraphMemoryEffectLayout,
         first_memory_effect_address: Option<u64>,
+        last_memory_effect_address: Option<u64>,
         first_block_memory_effect_address: Option<u64>,
         is_straight_line_optimizable_candidate: bool,
     ) -> Self {
@@ -65,6 +68,7 @@ impl EffectGraphBlock {
             memory_effect_pattern,
             memory_effect_layout,
             first_memory_effect_address_plus_one: pack_optional_address(first_memory_effect_address),
+            last_memory_effect_address_plus_one: pack_optional_address(last_memory_effect_address),
             first_block_memory_effect_address_plus_one: pack_optional_address(first_block_memory_effect_address),
             is_straight_line_optimizable_candidate,
         }
@@ -112,6 +116,10 @@ impl EffectGraphBlock {
 
     pub const fn first_memory_effect_address(&self) -> Option<u64> {
         unpack_optional_address(self.first_memory_effect_address_plus_one)
+    }
+
+    pub const fn last_memory_effect_address(&self) -> Option<u64> {
+        unpack_optional_address(self.last_memory_effect_address_plus_one)
     }
 
     pub const fn first_block_memory_effect_address(&self) -> Option<u64> {

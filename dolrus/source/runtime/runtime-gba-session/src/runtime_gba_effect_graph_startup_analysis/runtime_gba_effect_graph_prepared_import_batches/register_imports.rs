@@ -134,7 +134,8 @@ fn visit_static_prepared_register_suffix_entry_imports_from_memory_block(
     let Some(body_end_address) = static_prepared_register_suffix_body_end_address(block, instruction_width) else {
         return;
     };
-    let Some(last_memory_effect_address) = static_prepared_last_memory_effect_address(rom_region, block, execution_mode, body_end_address) else {
+    let Some(last_memory_effect_address) = static_prepared_last_memory_effect_address_before_body_end(rom_region, block, execution_mode, body_end_address)
+    else {
         return;
     };
     let mut suffix_address = last_memory_effect_address.saturating_add(instruction_width);
@@ -169,12 +170,19 @@ fn static_prepared_register_suffix_body_end_address(
     block.end_address_exclusive().checked_sub(instruction_width)
 }
 
-fn static_prepared_last_memory_effect_address(
+fn static_prepared_last_memory_effect_address_before_body_end(
     rom_region: EffectGraphExecutableRegion<'_>,
     block: &EffectGraphBlock,
     execution_mode: emulation_arm_core::ArmExecutionMode,
     body_end_address: u64,
 ) -> Option<u64> {
+    if let Some(last_memory_effect_address) = block
+        .last_memory_effect_address()
+        .filter(|last_memory_effect_address| *last_memory_effect_address < body_end_address)
+    {
+        return Some(last_memory_effect_address);
+    }
+
     let instruction_width = u64::from(execution_mode.instruction_width_bytes());
     let mut address = block.start_address();
     let mut last_memory_effect_address = None;

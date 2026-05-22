@@ -366,6 +366,7 @@ fn build_blocks_into_scratch(
         let mut memory_effect_kind_mask = 0u8;
         let mut memory_effect_register_mask = 0u16;
         let mut first_memory_effect_address = None;
+        let mut last_memory_effect_address = None;
         let mut first_block_memory_effect_address = None;
         let mut is_optimizable_candidate = true;
         let mut block_end_instruction_slot_exclusive = instruction_index;
@@ -385,6 +386,7 @@ fn build_blocks_into_scratch(
                 memory_effect_kind_mask |= instruction.memory_effect_kind().effect_mask();
                 memory_effect_register_mask |= instruction.memory_operand_shape().register_mask();
                 first_memory_effect_address.get_or_insert(instruction.address());
+                last_memory_effect_address = Some(instruction.address());
                 if instruction.class() == EffectGraphInstructionClass::BlockMemory {
                     first_block_memory_effect_address.get_or_insert(instruction.address());
                 }
@@ -452,6 +454,7 @@ fn build_blocks_into_scratch(
             memory_effect_classification.pattern,
             memory_effect_classification.layout,
             first_memory_effect_address,
+            last_memory_effect_address,
             first_block_memory_effect_address,
             instruction_count > 1 && is_optimizable_candidate,
         ));
@@ -901,7 +904,7 @@ mod tests {
     }
 
     #[test]
-    fn straight_line_memory_block_records_first_memory_effect_address() {
+    fn straight_line_memory_block_records_memory_effect_address_bounds() {
         let report = build_effect_graph_audit(vec![
             register_only(0x2400, Some(0x2402), EffectGraphInstructionEdges::empty()),
             instruction(
@@ -910,12 +913,19 @@ mod tests {
                 EffectGraphInstructionClass::MemoryRead,
                 EffectGraphInstructionEdges::empty(),
             ),
-            register_only(0x2404, None, EffectGraphInstructionEdges::one(EffectGraphEdge::return_edge())),
+            instruction(
+                0x2404,
+                Some(0x2406),
+                EffectGraphInstructionClass::MemoryWrite,
+                EffectGraphInstructionEdges::empty(),
+            ),
+            register_only(0x2406, None, EffectGraphInstructionEdges::one(EffectGraphEdge::return_edge())),
         ]);
 
         assert_eq!(report.summary().memory_effect_block_count(), 1);
         assert!(report.blocks()[0].has_memory_effect());
         assert_eq!(report.blocks()[0].first_memory_effect_address(), Some(0x2402));
+        assert_eq!(report.blocks()[0].last_memory_effect_address(), Some(0x2404));
     }
 
     #[test]
