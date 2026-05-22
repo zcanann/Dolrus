@@ -253,6 +253,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Static payload-build scheduling now carries payload-entry shard chunks directly into Rayon workers instead of flattening all discovered shards into one vector and rechunking before payload construction.
 - Startup prepared-entry raw optional-output constructors now consume frozen boxed optional-output slices, keeping the parallel worker-output handoff capacity-free before raw-output counting.
 - Startup instruction-fact output batches now enter the coordinator as a frozen boxed outer slice and carry ARM/Thumb batch counts for bounded split vectors before parallel append.
+- Startup prepared-entry serial raw-output constructors now also consume frozen boxed output slices, so serial and parallel import collection share the same capacity-free counting boundary.
 
 ## Boot Status
 

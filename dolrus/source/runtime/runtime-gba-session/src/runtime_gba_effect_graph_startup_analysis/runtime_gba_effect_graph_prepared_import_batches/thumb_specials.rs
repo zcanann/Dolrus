@@ -36,7 +36,8 @@ pub(super) fn collect_static_thumb_special_block_memory_entry_imports(
                     collect_static_thumb_special_block_memory_entry_imports_from_range(rom_region.base_address(), rom_bytes, *range),
                 )
             })
-            .collect(),
+            .collect::<Vec<_>>()
+            .into_boxed_slice(),
     )
 }
 
@@ -100,7 +101,8 @@ pub(super) fn collect_static_thumb_seeded_special_block_memory_entry_imports(
                     ),
                 )
             })
-            .collect(),
+            .collect::<Vec<_>>()
+            .into_boxed_slice(),
     )
 }
 

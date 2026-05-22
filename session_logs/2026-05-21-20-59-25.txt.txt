@@ -1,0 +1,23 @@
+Prepared execution cleanup checkpoint.
+
+Context:
+- Continued through docs/architecture/plans/prepared-execution.md after freezing instruction-fact output batches.
+- Confirmed the remaining prepared-publication collect hit was test-local, then aligned the production serial raw prepared-import constructor with the boxed parallel boundary.
+
+Changes:
+- Prepared-entry raw-output construction now consumes boxed output slices for serial paths as well as optional parallel paths.
+- Serial static prepared-entry import collection boxes the one-or-zero raw output before raw-output counting.
+- Serial Thumb special and seeded Thumb special import collection box raw output lists before raw-output counting.
+- Updated the prepared-execution completed-work ledger.
+
+Validation:
+- cargo fmt --all
+- cargo check -p runtime-gba-session
+- cargo test -p runtime-gba-session prepared_entry_import_batches_drop_empty_raw_outputs
+- cargo test -p runtime-gba-session seeded_thumb_special_imports_group_parallel_seed_chunks
+- cargo test --workspace
+- git diff --check
+
+Notes:
+- git diff --check only reported CRLF normalization warnings for edited files.
+- profile.txt remains an owner-provided untracked profile artifact and was left untouched.
