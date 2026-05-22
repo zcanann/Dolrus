@@ -1,0 +1,19 @@
+Session: 2026-05-22 10:07:47
+
+Focus:
+- Reduce silent full-span copies in the hot direct-safe executable span path now that direct-safe span payloads can carry richer block-transfer plans.
+
+Changes:
+- Changed direct-safe executable span accessors for skip checks, next address, remaining op count, source, direct-safe item, preproved successor, and preproof eligibility to borrow the span.
+- Changed active-tail executable span candidate skip/count helpers to borrow the optional span rather than copying it out.
+- Changed direct-safe cursor span run setup to borrow the current span and copy only the initial direct-safe item/source needed after consuming first-plan trust.
+- Updated the prepared-execution plan checkpoint list.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine direct_safe_span`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next:
+- Continue reducing direct-safe cursor-span cost by looking for remaining by-value span/item/plan accessors and repeated proof freshness checks that can become explicit trusted contracts.

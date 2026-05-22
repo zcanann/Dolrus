@@ -277,30 +277,30 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpan {
         ))
     }
 
-    const fn should_skip_register_only_probe(self) -> bool {
+    const fn should_skip_register_only_probe(&self) -> bool {
         !matches!(self.memory_plan_kind, GbaMachineArm7tdmiBlockMemoryPlanKind::None) && self.remaining_op_count != 0
     }
 
-    const fn next_instruction_address(self) -> u32 {
+    const fn next_instruction_address(&self) -> u32 {
         self.next_instruction_address
     }
 
     fn can_continue_from(
-        self,
+        &self,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
     ) -> bool {
         self.next_instruction_address == active_block_tail_cursor.instruction_address() && self.memory_plan_kind == active_block_tail_cursor.memory_plan_kind()
     }
 
-    const fn remaining_op_count(self) -> u16 {
+    const fn remaining_op_count(&self) -> u16 {
         self.remaining_op_count
     }
 
-    const fn direct_safe_item(self) -> Option<GbaMachineArm7tdmiDirectSafeExecutableSpanItem> {
+    const fn direct_safe_item(&self) -> Option<GbaMachineArm7tdmiDirectSafeExecutableSpanItem> {
         self.direct_safe_item
     }
 
-    const fn preproved_next_direct_safe_plan(self) -> Option<GbaMachineArm7tdmiPreprovedDirectSafeExecutableSpanSuccessor> {
+    const fn preproved_next_direct_safe_plan(&self) -> Option<GbaMachineArm7tdmiPreprovedDirectSafeExecutableSpanSuccessor> {
         self.preproved_next_direct_safe_plan
     }
 
@@ -310,11 +310,11 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpan {
         first_plan_proof_is_trusted
     }
 
-    const fn source(self) -> GbaMachineArm7tdmiDirectSafeExecutableSpanSource {
+    const fn source(&self) -> GbaMachineArm7tdmiDirectSafeExecutableSpanSource {
         self.source
     }
 
-    const fn should_preprove_next_direct_safe_plan(self) -> bool {
+    const fn should_preprove_next_direct_safe_plan(&self) -> bool {
         matches!(self.source, GbaMachineArm7tdmiDirectSafeExecutableSpanSource::ExecutableEffectBlock) && self.remaining_op_count > 1
     }
 
@@ -869,8 +869,9 @@ pub(super) struct GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
 }
 
 impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
-    pub(super) fn should_skip_register_only_probe(self) -> bool {
+    pub(super) fn should_skip_register_only_probe(&self) -> bool {
         self.direct_safe_span
+            .as_ref()
             .is_some_and(GbaMachineArm7tdmiDirectSafeExecutableSpan::should_skip_register_only_probe)
     }
 
@@ -1007,7 +1008,7 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
         max_cycle_count: u32,
         max_op_count: u16,
     ) -> Result<GbaMachineArm7tdmiDirectSafeExecutableSpanRunResult, DolrusError> {
-        let Some(direct_safe_span) = self.direct_safe_span else {
+        let Some(direct_safe_span) = self.direct_safe_span.as_ref() else {
             let span_run_result = GbaMachineArm7tdmiDirectSafeExecutableSpanRunResult {
                 active_tail_run_step: None,
                 stop_reason: GbaMachineArm7tdmiDirectSafeExecutableRunStopReason::SpanUnavailable,
@@ -1023,6 +1024,8 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
             return Ok(span_run_result);
         }
 
+        let initial_direct_safe_item = direct_safe_span.direct_safe_item();
+        let direct_safe_span_source = direct_safe_span.source();
         let run_budget = GbaMachineArm7tdmiDirectSafeExecutableRunBudget::new(max_cycle_count, max_direct_safe_op_count);
         let mut direct_safe_run = GbaMachineArm7tdmiDirectSafeExecutableRun::new(active_block_tail_cursor, run_budget);
         let first_plan_proof_is_trusted = self
@@ -1030,7 +1033,7 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
             .as_mut()
             .map(GbaMachineArm7tdmiDirectSafeExecutableSpan::consume_first_plan_proof_trust)
             .unwrap_or_default();
-        if let Some(direct_safe_item) = direct_safe_span.direct_safe_item()
+        if let Some(direct_safe_item) = initial_direct_safe_item
             && !first_plan_proof_is_trusted
             && !direct_safe_item.proof_is_current(machine)?
         {
@@ -1061,7 +1064,7 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
 
         let span_run_result = direct_safe_run.into_span_run_result();
         Self::record_direct_safe_span_run_result(machine, &span_run_result);
-        if direct_safe_span.source() == GbaMachineArm7tdmiDirectSafeExecutableSpanSource::ExecutableEffectBlock {
+        if direct_safe_span_source == GbaMachineArm7tdmiDirectSafeExecutableSpanSource::ExecutableEffectBlock {
             machine
                 .arm7tdmi_performance_counters
                 .record_runtime_safe_active_block_tail_preproved_direct_safe_span_run(span_run_result.executed_instruction_count());
@@ -1090,7 +1093,7 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
         machine: &mut GbaMachine,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
     ) -> Result<GbaMachineArm7tdmiDirectSafeExecutableSpanStepAttempt, DolrusError> {
-        let Some(direct_safe_span) = self.direct_safe_span else {
+        let Some(direct_safe_span) = self.direct_safe_span.as_ref() else {
             return Ok(GbaMachineArm7tdmiDirectSafeExecutableSpanStepAttempt::Unavailable);
         };
         if !direct_safe_span.can_continue_from(active_block_tail_cursor) {
@@ -1118,7 +1121,7 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
         machine: &mut GbaMachine,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
     ) -> Result<GbaMachineArm7tdmiDirectSafeExecutableSpanStepAttempt, DolrusError> {
-        let Some(direct_safe_span) = self.direct_safe_span else {
+        let Some(direct_safe_span) = self.direct_safe_span.as_ref() else {
             return Ok(GbaMachineArm7tdmiDirectSafeExecutableSpanStepAttempt::Unavailable);
         };
         if !direct_safe_span.can_continue_from(active_block_tail_cursor) {
@@ -1176,8 +1179,9 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
         }
     }
 
-    fn remaining_direct_safe_op_count(self) -> u16 {
+    fn remaining_direct_safe_op_count(&self) -> u16 {
         self.direct_safe_span
+            .as_ref()
             .map(GbaMachineArm7tdmiDirectSafeExecutableSpan::remaining_op_count)
             .unwrap_or_default()
     }
@@ -1513,6 +1517,7 @@ mod tests {
                 None,
                 GbaMachineArm7tdmiDirectSafeExecutableSpanSource::Cursor,
             )
+            .as_ref()
             .map(GbaMachineArm7tdmiDirectSafeExecutableSpan::remaining_op_count),
             Some(3)
         );

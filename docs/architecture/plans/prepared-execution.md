@@ -281,6 +281,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Prepared ARM and Thumb block-transfer store backends now carry the store surfaces accepted by their runtime guards into execution, so prepared store execution does not ask the memory map to rediscover the same surfaces.
 - Block-transfer fixed proof/surface arrays now live in `arm7tdmi_block_transfer_surface_set`, replacing the stale load-proof-only module name after store surfaces became part of the carried contract.
 - Active-tail prepared bulk-memory execution now uses an explicit helper for fallback, fill, and copy run attempts instead of collapsing nested optional run-contract/execution states with `transpose().flatten()`.
+- Direct-safe executable span run setup now borrows the current span for count/source/accessor reads instead of copying the whole span payload, keeping richer block-transfer plans from being silently copied in the hot cursor-span path.
 
 ## Boot Status
 
