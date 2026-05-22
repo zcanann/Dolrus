@@ -1,9 +1,10 @@
-#![allow(dead_code)]
-
+#[cfg(test)]
 use emulation_arm_core::ArmExecutionMode;
 
+#[cfg(test)]
 use super::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticEntryContract;
 
+#[cfg(test)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct GbaMachineArm7tdmiPreparedExecutionBlock {
     entry_pc: u32,
@@ -18,6 +19,7 @@ pub(crate) struct GbaMachineArm7tdmiPreparedExecutionBlock {
     fallback_condition: GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition,
 }
 
+#[cfg(test)]
 impl Default for GbaMachineArm7tdmiPreparedExecutionBlock {
     fn default() -> Self {
         Self {
@@ -35,6 +37,7 @@ impl Default for GbaMachineArm7tdmiPreparedExecutionBlock {
     }
 }
 
+#[cfg(test)]
 impl GbaMachineArm7tdmiPreparedExecutionBlock {
     pub(crate) const fn new(
         entry_pc: u32,
@@ -154,12 +157,14 @@ impl GbaMachineArm7tdmiPreparedExecutionBlock {
     }
 }
 
+#[cfg(test)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) struct GbaMachineArm7tdmiPreparedExecutionBlockCycleEnvelope {
     min_cycle_count: u32,
     max_cycle_count: u32,
 }
 
+#[cfg(test)]
 impl GbaMachineArm7tdmiPreparedExecutionBlockCycleEnvelope {
     pub(crate) const fn exact(cycle_count: u32) -> Self {
         Self {
@@ -202,11 +207,13 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockCycleEnvelope {
     }
 }
 
+#[cfg(test)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) struct GbaMachineArm7tdmiPreparedExecutionBlockRegisterMask {
     bits: u16,
 }
 
+#[cfg(test)]
 impl GbaMachineArm7tdmiPreparedExecutionBlockRegisterMask {
     pub(crate) const fn new(bits: u16) -> Self {
         Self { bits }
@@ -243,6 +250,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockRegisterMask {
     }
 }
 
+#[cfg(test)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) struct GbaMachineArm7tdmiPreparedExecutionBlockMemoryFootprint {
     read_region_mask: u16,
@@ -251,6 +259,7 @@ pub(crate) struct GbaMachineArm7tdmiPreparedExecutionBlockMemoryFootprint {
     max_address_exclusive: u32,
 }
 
+#[cfg(test)]
 impl GbaMachineArm7tdmiPreparedExecutionBlockMemoryFootprint {
     pub(crate) const fn none() -> Self {
         Self {
@@ -279,36 +288,17 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockMemoryFootprint {
         }
     }
 
-    pub(crate) const fn read_region_mask(self) -> u16 {
-        self.read_region_mask
-    }
-
-    pub(crate) const fn write_region_mask(self) -> u16 {
-        self.write_region_mask
-    }
-
-    pub(crate) const fn min_address(self) -> u32 {
-        self.min_address
-    }
-
-    pub(crate) const fn max_address_exclusive(self) -> u32 {
-        self.max_address_exclusive
-    }
-
     pub(crate) const fn has_memory_effect(self) -> bool {
         self.read_region_mask != 0 || self.write_region_mask != 0
     }
 }
 
+#[cfg(test)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) enum GbaMachineArm7tdmiPreparedExecutionBlockBarrier {
     #[default]
     None,
-    SchedulerDeadline,
-    OrderingBoundary,
-    WritableCode,
     MemoryMappedIo,
-    HardwareObservableEffect,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -317,24 +307,16 @@ pub(crate) enum GbaMachineArm7tdmiPreparedExecutionBlockExitKind {
     Unknown,
     StaticFallthrough,
     StaticBranch,
-    RuntimeComputed,
-    Exception,
+    #[cfg(test)]
     HardwareBoundary,
-    Fallback,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) enum GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition {
     #[default]
     None,
+    #[cfg(test)]
     GuardFailed,
-    SchedulerDeadline,
-    OrderingBarrier,
-    UnsupportedInstruction,
-    WritableCodeChanged,
-    HardwareObservableEffect,
-    RuntimeComputedProgramCounter,
-    InterruptPending,
 }
 
 #[cfg(test)]

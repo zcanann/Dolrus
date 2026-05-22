@@ -113,6 +113,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Prepared static entry sources now carry their looked-up op count, avoiding follow-on execution-block/payload rereads for entry counters after dispatch has already selected a prepared handle.
 - Prepared static entry contracts now store static instruction address and execution mode directly instead of carrying a standard-execution-source wrapper through prepared dispatch metadata.
 - Prepared execution image entries now carry compact descriptor instruction count and exit facts instead of embedding a full prepared-block descriptor in every span member run contract; fallback-condition storage is test-only for descriptor reconstruction.
+- Prepared execution block descriptor structs are now test-only, leaving production prepared dispatch with only the exit/fallback enums it still reads.
 - Startup prepared-entry import merge now moves the deduped scratch storage directly into boxed flat import slices, avoiding a duplicate post-merge vector copy/drop boundary before publication filtering.
 - Prepared span-member field accessors now borrow the widened member, keeping repeated dispatch reads from copying the rich per-member payload descriptor.
 - Startup prepared-entry and bulk-memory import shard lists now combine with pre-sized outer vectors, and bulk-memory plan batches avoid an extra outer boxed-slice handoff before final shared publication storage.

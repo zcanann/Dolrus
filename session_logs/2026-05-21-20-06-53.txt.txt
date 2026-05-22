@@ -1,0 +1,23 @@
+Session: 2026-05-21 20:06:53
+
+Focus:
+- Continue the prepared-execution plan cleanup after compacting prepared image entry descriptor storage.
+
+Changes:
+- Made the full prepared execution block descriptor family test-only. Production prepared dispatch now keeps only the exit/fallback enums still read by static contracts and image entries.
+- Removed the stale file-wide dead-code allowance from the descriptor module.
+- Pruned unused test-only descriptor getters and placeholder enum variants that surfaced once the file-wide allowance was gone.
+- Updated the prepared-execution plan's completed list so future loops do not re-chase this descriptor storage work.
+
+Validation:
+- `cargo fmt --all`
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine execution_block_descriptor_keeps_core_contract_fields_compact`
+- `cargo test -p emulation-gba-machine execution_block_descriptor_can_be_seeded_from_static_entry_contract`
+- `cargo test -p emulation-gba-machine static_fallthrough_descriptor_requires_exit_validation_only_after_complete_body`
+- `cargo test -p emulation-gba-machine static_image_entry_groups_backend_contract_and_descriptor_without_allocations`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- `profile.txt` remains an untracked owner profile artifact and was intentionally left untouched.
