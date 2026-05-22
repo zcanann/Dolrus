@@ -66,11 +66,11 @@ struct GbaMachineArm7tdmiPreparedStaticDenseBulkMemorySpanMemberRunContract {
 }
 
 impl GbaMachineArm7tdmiPreparedStaticDenseBulkMemorySpanMemberRunContract {
-    fn fill_run_contract(self) -> Option<GbaMachineArm7tdmiPreparedStaticBulkFillRunContract> {
+    fn fill_run_contract(&self) -> Option<GbaMachineArm7tdmiPreparedStaticBulkFillRunContract> {
         self.static_bulk_run_contract.as_fill()
     }
 
-    fn copy_run_contract(self) -> Option<GbaMachineArm7tdmiPreparedStaticBulkCopyRunContract> {
+    fn copy_run_contract(&self) -> Option<GbaMachineArm7tdmiPreparedStaticBulkCopyRunContract> {
         self.static_bulk_run_contract.as_copy()
     }
 }
@@ -110,20 +110,20 @@ impl GbaMachineArm7tdmiPreparedStaticDenseBulkMemorySpanFillRunAccumulator {
         Ok(true)
     }
 
-    const fn is_empty(self) -> bool {
+    const fn is_empty(&self) -> bool {
         self.member_count == 0
     }
 
-    const fn should_fuse(self) -> bool {
+    const fn should_fuse(&self) -> bool {
         self.member_count > 1
     }
 
-    const fn combined_fill_run_contract(self) -> Option<GbaMachineArm7tdmiPreparedStaticBulkFillRunContract> {
+    const fn combined_fill_run_contract(&self) -> Option<GbaMachineArm7tdmiPreparedStaticBulkFillRunContract> {
         self.combined_fill_run_contract
     }
 
     fn member_run_contract(
-        self,
+        &self,
         member_index: usize,
     ) -> Option<GbaMachineArm7tdmiPreparedStaticDenseBulkMemorySpanMemberRunContract> {
         self.member_run_contracts
@@ -173,20 +173,20 @@ impl GbaMachineArm7tdmiPreparedStaticDenseBulkMemorySpanCopyRunAccumulator {
         Ok(true)
     }
 
-    const fn is_empty(self) -> bool {
+    const fn is_empty(&self) -> bool {
         self.member_count == 0
     }
 
-    const fn should_fuse(self) -> bool {
+    const fn should_fuse(&self) -> bool {
         self.member_count > 1
     }
 
-    const fn combined_copy_run_contract(self) -> Option<GbaMachineArm7tdmiPreparedStaticBulkCopyRunContract> {
+    const fn combined_copy_run_contract(&self) -> Option<GbaMachineArm7tdmiPreparedStaticBulkCopyRunContract> {
         self.combined_copy_run_contract
     }
 
     fn member_run_contract(
-        self,
+        &self,
         member_index: usize,
     ) -> Option<GbaMachineArm7tdmiPreparedStaticDenseBulkMemorySpanMemberRunContract> {
         self.member_run_contracts

@@ -1,0 +1,21 @@
+Session: 2026-05-21 20:30:46
+
+Focus:
+- Continue prepared span dispatch cleanup around dense bulk accumulators.
+
+Changes:
+- Changed dense bulk span member contract accessors to borrow instead of copying the member contract.
+- Changed dense bulk fill/copy accumulator accessors to borrow instead of copying the full fixed-slot accumulator for simple state and combined-contract reads.
+- Updated the prepared-execution completed-work ledger.
+
+Validation:
+- `cargo fmt --all`
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine dense_memory_span_contracts_choose_dense_memory_serial_backend`
+- `cargo test -p emulation-gba-machine prepared_static_dense`
+- `cargo test -p emulation-gba-machine prepared_static_execution_block_span`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- `profile.txt` remains untracked and untouched.
