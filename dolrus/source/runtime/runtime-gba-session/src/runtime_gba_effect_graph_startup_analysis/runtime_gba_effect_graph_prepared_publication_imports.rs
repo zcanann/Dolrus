@@ -10,18 +10,13 @@ use std::sync::Arc;
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct RuntimeGbaEffectGraphPreparedPublicationImports {
     bulk_memory_plan_imports: RuntimeGbaEffectGraphBulkMemoryPlanImportBatches,
-    prepared_entry_imports: RuntimeGbaEffectGraphPreparedPublicationEntryImportBatches,
+    prepared_entry_imports: Arc<[RuntimeGbaEffectGraphPreparedEntryImportBatch]>,
 }
 
 #[derive(Debug)]
 pub(crate) struct RuntimeGbaEffectGraphStartupPreparedPublicationImports<'a> {
     bulk_memory_plan_imports: &'a RuntimeGbaEffectGraphBulkMemoryPlanImportBatches,
     prepared_entry_imports: &'a RuntimeGbaEffectGraphPreparedEntryImportBatches,
-}
-
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-struct RuntimeGbaEffectGraphPreparedPublicationEntryImportBatches {
-    batches: Arc<[RuntimeGbaEffectGraphPreparedEntryImportBatch]>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -34,14 +29,12 @@ impl RuntimeGbaEffectGraphPreparedPublicationImports {
     pub(crate) fn from_startup_analysis(analysis: &RuntimeGbaEffectGraphStartupAnalysis) -> Self {
         Self {
             bulk_memory_plan_imports: analysis.bulk_memory_plan_imports().clone(),
-            prepared_entry_imports: RuntimeGbaEffectGraphPreparedPublicationEntryImportBatches::from_prepared_entry_imports(
-                analysis.static_prepared_entry_imports(),
-            ),
+            prepared_entry_imports: analysis.static_prepared_entry_imports().clone_shared_batches(),
         }
     }
 
     pub(crate) fn as_view(&self) -> RuntimeGbaEffectGraphPreparedPublicationImportView<'_> {
-        RuntimeGbaEffectGraphPreparedPublicationImportView::new(&self.bulk_memory_plan_imports, self.prepared_entry_imports.batches())
+        RuntimeGbaEffectGraphPreparedPublicationImportView::new(&self.bulk_memory_plan_imports, &self.prepared_entry_imports)
     }
 }
 
@@ -55,18 +48,6 @@ impl<'a> RuntimeGbaEffectGraphStartupPreparedPublicationImports<'a> {
 
     pub(crate) fn as_view(&self) -> RuntimeGbaEffectGraphPreparedPublicationImportView<'_> {
         RuntimeGbaEffectGraphPreparedPublicationImportView::new(self.bulk_memory_plan_imports, self.prepared_entry_imports.batches())
-    }
-}
-
-impl RuntimeGbaEffectGraphPreparedPublicationEntryImportBatches {
-    fn from_prepared_entry_imports(prepared_entry_imports: &RuntimeGbaEffectGraphPreparedEntryImportBatches) -> Self {
-        Self {
-            batches: prepared_entry_imports.clone_shared_batches(),
-        }
-    }
-
-    fn batches(&self) -> &[RuntimeGbaEffectGraphPreparedEntryImportBatch] {
-        &self.batches
     }
 }
 
@@ -108,10 +89,7 @@ impl<'a> RuntimeGbaEffectGraphPreparedPublicationImportView<'a> {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        RuntimeGbaEffectGraphBulkMemoryPlanImportBatches, RuntimeGbaEffectGraphPreparedPublicationEntryImportBatches,
-        RuntimeGbaEffectGraphPreparedPublicationImportView,
-    };
+    use super::{RuntimeGbaEffectGraphBulkMemoryPlanImportBatches, RuntimeGbaEffectGraphPreparedPublicationImportView};
     use crate::{RuntimeGbaEffectGraphPreparedEntryImportBatch, RuntimeGbaEffectGraphPreparedEntryImportBatches};
     use emulation_arm_core::ArmExecutionMode;
     use emulation_gba_machine::{GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedRegisterEntryImport};
@@ -151,12 +129,9 @@ mod tests {
         ]);
 
         let shared_batches = prepared_entry_imports.clone_shared_batches();
-        let publication_entry_imports = RuntimeGbaEffectGraphPreparedPublicationEntryImportBatches::from_prepared_entry_imports(&prepared_entry_imports);
+        let publication_entry_imports = prepared_entry_imports.clone_shared_batches();
 
-        assert!(Arc::ptr_eq(&shared_batches, &publication_entry_imports.batches));
-        assert_eq!(
-            publication_entry_imports.batches()[0].static_prepared_register_entry_imports(),
-            &[register_import]
-        );
+        assert!(Arc::ptr_eq(&shared_batches, &publication_entry_imports));
+        assert_eq!(publication_entry_imports[0].static_prepared_register_entry_imports(), &[register_import]);
     }
 }

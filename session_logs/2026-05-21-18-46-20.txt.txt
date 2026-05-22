@@ -1,0 +1,21 @@
+Session: 2026-05-21 18:46:20
+
+Focus:
+- Continued pruning stale prepared-publication wrappers from the runtime startup/publication lane.
+
+Changes:
+- Removed `RuntimeGbaEffectGraphPreparedPublicationEntryImportBatches`, which only wrapped and forwarded an `Arc<[RuntimeGbaEffectGraphPreparedEntryImportBatch]>`.
+- Changed owned runtime prepared-publication imports to carry the shared prepared-entry shard `Arc` directly.
+- Kept publication view behavior unchanged: callers still see shard-preserving prepared-entry import slices.
+- Updated the prepared-execution plan with the completed wrapper removal.
+
+Validation:
+- `cargo fmt --all`
+- `cargo check -p runtime-gba-session`
+- `cargo test -p runtime-gba-session owned_publication_imports_share_prepared_entry_shard_batches`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- This keeps startup/refinement publication handoff shard-native while deleting a stale abstraction layer.
+- `profile.txt` remains untracked owner input and was not modified.
