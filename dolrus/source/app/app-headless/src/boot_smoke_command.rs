@@ -497,6 +497,10 @@ pub struct BootSmokeRuntimeDiagnostics {
     arm7tdmi_register_only_cached_block_run_count: u64,
     arm7tdmi_register_only_cached_block_run_instruction_count: u64,
     arm7tdmi_direct_safe_memory_plan_instruction_count: u64,
+    arm7tdmi_direct_safe_arm_block_transfer_instruction_count: u64,
+    arm7tdmi_direct_safe_arm_block_transfer_byte_count: u64,
+    arm7tdmi_direct_safe_thumb_block_transfer_instruction_count: u64,
+    arm7tdmi_direct_safe_thumb_block_transfer_byte_count: u64,
     arm7tdmi_standard_direct_safe_preproved_memory_tail_hit_count: u64,
     arm7tdmi_standard_direct_safe_preproved_memory_tail_instruction_count: u64,
     arm7tdmi_standard_direct_safe_preproved_memory_tail_max_instruction_count: u64,
@@ -1196,6 +1200,10 @@ impl BootSmokeRuntimeDiagnostics {
             arm7tdmi_register_only_cached_block_run_count: arm7tdmi_performance_counters.register_only_cached_block_run_count(),
             arm7tdmi_register_only_cached_block_run_instruction_count: arm7tdmi_performance_counters.register_only_cached_block_run_instruction_count(),
             arm7tdmi_direct_safe_memory_plan_instruction_count: arm7tdmi_performance_counters.direct_safe_memory_plan_instruction_count(),
+            arm7tdmi_direct_safe_arm_block_transfer_instruction_count: arm7tdmi_performance_counters.direct_safe_arm_block_transfer_instruction_count(),
+            arm7tdmi_direct_safe_arm_block_transfer_byte_count: arm7tdmi_performance_counters.direct_safe_arm_block_transfer_byte_count(),
+            arm7tdmi_direct_safe_thumb_block_transfer_instruction_count: arm7tdmi_performance_counters.direct_safe_thumb_block_transfer_instruction_count(),
+            arm7tdmi_direct_safe_thumb_block_transfer_byte_count: arm7tdmi_performance_counters.direct_safe_thumb_block_transfer_byte_count(),
             arm7tdmi_standard_direct_safe_preproved_memory_tail_hit_count: arm7tdmi_performance_counters.standard_direct_safe_preproved_memory_tail_hit_count(),
             arm7tdmi_standard_direct_safe_preproved_memory_tail_instruction_count: arm7tdmi_performance_counters
                 .standard_direct_safe_preproved_memory_tail_instruction_count(),
@@ -2757,6 +2765,17 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             ),
         );
         println!(
+            "  perf: direct_safe_block_transfers arm_instr={} arm_bytes={} thumb_instr={} thumb_bytes={} thumb_share_of_direct_safe={}",
+            runtime_diagnostics.arm7tdmi_direct_safe_arm_block_transfer_instruction_count,
+            runtime_diagnostics.arm7tdmi_direct_safe_arm_block_transfer_byte_count,
+            runtime_diagnostics.arm7tdmi_direct_safe_thumb_block_transfer_instruction_count,
+            runtime_diagnostics.arm7tdmi_direct_safe_thumb_block_transfer_byte_count,
+            format_percentage(
+                runtime_diagnostics.arm7tdmi_direct_safe_thumb_block_transfer_instruction_count,
+                runtime_diagnostics.arm7tdmi_direct_safe_memory_plan_instruction_count,
+            ),
+        );
+        println!(
             "  perf: runtime exact={} failed_eventless={} hw_chunks={} eventless={} reasons=[{}] spans=[{}] stepper serial_batches={} parallel_batches={} serial_machines={} parallel_machines={} worker_dispatches={} timing_ns=serial:{},parallel_batch:{},dispatch:{},coordinator:{},wait:{},workers:{}",
             runtime_diagnostics.runtime_boundary_exact_cycle_count,
             runtime_diagnostics.runtime_boundary_failed_eventless_advance_count,
@@ -3229,6 +3248,19 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
                 runtime_diagnostics.arm7tdmi_prepared_static_execution_block_span_block_count,
                 runtime_diagnostics.arm7tdmi_prepared_static_execution_block_span_run_count,
             ),
+        );
+        println!(
+            "  perf: direct_safe_block_transfer_compression_gap arm_instr={} arm_bytes={} thumb_instr={} thumb_bytes={} thumb_share_of_direct_safe={} prepared_block_bytes={} prepared_block_runs={}",
+            runtime_diagnostics.arm7tdmi_direct_safe_arm_block_transfer_instruction_count,
+            runtime_diagnostics.arm7tdmi_direct_safe_arm_block_transfer_byte_count,
+            runtime_diagnostics.arm7tdmi_direct_safe_thumb_block_transfer_instruction_count,
+            runtime_diagnostics.arm7tdmi_direct_safe_thumb_block_transfer_byte_count,
+            format_percentage(
+                runtime_diagnostics.arm7tdmi_direct_safe_thumb_block_transfer_instruction_count,
+                runtime_diagnostics.arm7tdmi_direct_safe_memory_plan_instruction_count,
+            ),
+            runtime_diagnostics.arm7tdmi_prepared_effect_block_payload_block_transfer_byte_count,
+            runtime_diagnostics.arm7tdmi_prepared_effect_block_payload_block_transfer_count,
         );
         println!(
             "  perf: all_machine_cache decode={}/{} rom_decode={}/{} shared_rom_decode_pages=hit:{},publish:{} block={}/{} rom_block={}/{} block_compile={}/{}/{} rom_block_compile={}/{}/{}",

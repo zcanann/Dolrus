@@ -1,0 +1,17 @@
+Session focus:
+- Followed the latest profile away from startup and into foreground active-tail/direct-safe execution.
+- Added committed direct-safe ARM and Thumb block-transfer instruction/byte counters so the next runtime profile can measure the exact block-transfer gap instead of inferring it from symbols.
+
+Changes:
+- `GbaMachineArm7tdmiPerformanceCounters` now tracks direct-safe ARM block-transfer instruction/byte count and direct-safe Thumb block-transfer instruction/byte count.
+- ARM and Thumb direct-safe block-transfer execution record those counters only after the proven transfer path commits to execution.
+- Boot-smoke runtime diagnostics now expose `direct_safe_block_transfers` and a compact `direct_safe_block_transfer_compression_gap` line beside prepared block payload counts.
+- `prepared-execution.md` records this diagnostics work as completed and keeps the next acceptance criteria pointed at committed ARM/Thumb direct-safe block-transfer counts.
+
+Validation:
+- `cargo test -p emulation-gba-machine direct_safe_block_transfer_counters_reset_while_preserving_enabled_flag`
+- `cargo test -p app-headless performance_relevance_kpis_call_out_noise_payload`
+- `cargo test --workspace`
+
+Next:
+- Use the new committed Thumb block-transfer counts beside the profile. If Thumb block transfer dominates direct-safe volume, move those contracts out of active-tail proof/execute and into prepared-static span/backends; if it does not, follow the next largest active-tail/direct-safe counter instead.

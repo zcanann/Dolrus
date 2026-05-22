@@ -1687,6 +1687,10 @@ pub struct GbaMachineArm7tdmiPerformanceCounters {
     register_only_cached_block_run_count: u64,
     register_only_cached_block_run_instruction_count: u64,
     direct_safe_memory_plan_instruction_count: u64,
+    direct_safe_arm_block_transfer_instruction_count: u64,
+    direct_safe_arm_block_transfer_byte_count: u64,
+    direct_safe_thumb_block_transfer_instruction_count: u64,
+    direct_safe_thumb_block_transfer_byte_count: u64,
     standard_direct_safe_preproved_memory_tail_hit_count: u64,
     standard_direct_safe_preproved_memory_tail_instruction_count: u64,
     standard_direct_safe_preproved_memory_tail_max_instruction_count: u64,
@@ -2242,6 +2246,22 @@ impl GbaMachineArm7tdmiPerformanceCounters {
 
     pub const fn direct_safe_memory_plan_instruction_count(self) -> u64 {
         self.direct_safe_memory_plan_instruction_count
+    }
+
+    pub const fn direct_safe_arm_block_transfer_instruction_count(self) -> u64 {
+        self.direct_safe_arm_block_transfer_instruction_count
+    }
+
+    pub const fn direct_safe_arm_block_transfer_byte_count(self) -> u64 {
+        self.direct_safe_arm_block_transfer_byte_count
+    }
+
+    pub const fn direct_safe_thumb_block_transfer_instruction_count(self) -> u64 {
+        self.direct_safe_thumb_block_transfer_instruction_count
+    }
+
+    pub const fn direct_safe_thumb_block_transfer_byte_count(self) -> u64 {
+        self.direct_safe_thumb_block_transfer_byte_count
     }
 
     pub const fn standard_direct_safe_preproved_memory_tail_hit_count(self) -> u64 {
@@ -3437,6 +3457,36 @@ impl GbaMachineArm7tdmiPerformanceCounters {
     pub(crate) fn record_direct_safe_memory_plan_instruction(&mut self) {
         if self.enabled {
             self.direct_safe_memory_plan_instruction_count = self.direct_safe_memory_plan_instruction_count.saturating_add(1);
+        }
+    }
+
+    #[inline]
+    pub(crate) fn record_direct_safe_arm_block_transfer_instruction(
+        &mut self,
+        transfer_word_count: u8,
+    ) {
+        if self.enabled {
+            self.direct_safe_arm_block_transfer_instruction_count = self
+                .direct_safe_arm_block_transfer_instruction_count
+                .saturating_add(1);
+            self.direct_safe_arm_block_transfer_byte_count = self
+                .direct_safe_arm_block_transfer_byte_count
+                .saturating_add(u64::from(transfer_word_count).saturating_mul(4));
+        }
+    }
+
+    #[inline]
+    pub(crate) fn record_direct_safe_thumb_block_transfer_instruction(
+        &mut self,
+        transfer_word_count: u8,
+    ) {
+        if self.enabled {
+            self.direct_safe_thumb_block_transfer_instruction_count = self
+                .direct_safe_thumb_block_transfer_instruction_count
+                .saturating_add(1);
+            self.direct_safe_thumb_block_transfer_byte_count = self
+                .direct_safe_thumb_block_transfer_byte_count
+                .saturating_add(u64::from(transfer_word_count).saturating_mul(4));
         }
     }
 
@@ -4725,6 +4775,32 @@ mod tests {
         assert_eq!(counters.prepared_effect_block_payload_vector_lane_fallback_count(), 0);
         assert_eq!(counters.prepared_effect_block_payload_vector_lane_transfer_byte_count(), 0);
         assert_eq!(counters.prepared_effect_block_payload_vector_lane_max_transfer_byte_count(), 0);
+    }
+
+    #[test]
+    fn direct_safe_block_transfer_counters_reset_while_preserving_enabled_flag() {
+        let mut counters = GbaMachineArm7tdmiPerformanceCounters::default();
+        counters.set_enabled(true);
+
+        counters.record_direct_safe_memory_plan_instruction();
+        counters.record_direct_safe_arm_block_transfer_instruction(3);
+        counters.record_direct_safe_thumb_block_transfer_instruction(5);
+        counters.record_direct_safe_thumb_block_transfer_instruction(2);
+
+        assert_eq!(counters.direct_safe_memory_plan_instruction_count(), 1);
+        assert_eq!(counters.direct_safe_arm_block_transfer_instruction_count(), 1);
+        assert_eq!(counters.direct_safe_arm_block_transfer_byte_count(), 12);
+        assert_eq!(counters.direct_safe_thumb_block_transfer_instruction_count(), 2);
+        assert_eq!(counters.direct_safe_thumb_block_transfer_byte_count(), 28);
+
+        counters.reset_counts();
+
+        assert!(counters.enabled());
+        assert_eq!(counters.direct_safe_memory_plan_instruction_count(), 0);
+        assert_eq!(counters.direct_safe_arm_block_transfer_instruction_count(), 0);
+        assert_eq!(counters.direct_safe_arm_block_transfer_byte_count(), 0);
+        assert_eq!(counters.direct_safe_thumb_block_transfer_instruction_count(), 0);
+        assert_eq!(counters.direct_safe_thumb_block_transfer_byte_count(), 0);
     }
 
     #[test]

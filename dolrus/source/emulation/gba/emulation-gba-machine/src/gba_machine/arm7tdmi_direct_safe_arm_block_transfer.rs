@@ -188,6 +188,8 @@ impl GbaMachine {
         }
         self.arm7tdmi_performance_counters
             .record_direct_safe_memory_plan_instruction();
+        self.arm7tdmi_performance_counters
+            .record_direct_safe_arm_block_transfer_instruction(block_transfer_plan.transfer_word_count);
 
         if !self.arm7tdmi_instruction_runtime_state.is_idle() {
             self.arm7tdmi_instruction_runtime_state.reset();

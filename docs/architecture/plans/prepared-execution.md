@@ -278,6 +278,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Direct-safe ARM/Thumb block-transfer span execution now borrows proven block-transfer plans through effect/proof/execute helpers instead of copying those richer plan payloads across the hot active-tail dispatch path.
 - Direct-safe ARM/Thumb block-transfer store plans now carry proven per-transfer store surfaces, so execution no longer re-derives the same direct-safe store surface for every stored word after proof.
 - Direct-safe Thumb block-transfer proof now checks current execution and decodes the cursor once before trying decoded transfer shapes, deleting the stale per-shape cursor proof wrappers from the hot active-tail path.
+- Runtime/headless diagnostics now split committed direct-safe ARM and Thumb block-transfer instruction and byte counts from generic direct-safe instruction volume, so the next foreground profile can measure the exact block-transfer compression gap against prepared block payloads.
 - Prepared ARM and Thumb block-transfer store backends now carry the store surfaces accepted by their runtime guards into execution, so prepared store execution does not ask the memory map to rediscover the same surfaces.
 - Block-transfer fixed proof/surface arrays now live in `arm7tdmi_block_transfer_surface_set`, replacing the stale load-proof-only module name after store surfaces became part of the carried contract.
 - Active-tail prepared bulk-memory execution now uses an explicit helper for fallback, fill, and copy run attempts instead of collapsing nested optional run-contract/execution states with `transpose().flatten()`.
@@ -362,7 +363,7 @@ Prefer work that makes prepared execution retire more instructions per foregroun
 The current profile is dominated by `execute_runtime_safe_active_block_tail_loop`, active-tail effect-block runs, direct-safe cursor span execution, and direct-safe Thumb block transfer. Treat that as the next problem statement: either these regions should become prepared-static spans/backends, or counters should explain exactly why they cannot.
 
 Acceptance:
-- runtime prepared counters are captured beside the next profile: prepared span run count, average prepared instructions per foreground decision, active-tail/direct-safe instruction counts, reject counts, and direct-safe block-transfer counts.
+- runtime prepared counters are captured beside the next profile: prepared span run count, average prepared instructions per foreground decision, active-tail/direct-safe instruction counts, reject counts, and the committed ARM/Thumb direct-safe block-transfer counts.
 - the next implementation target is chosen from a measured prepared miss/reject/coverage reason, not another startup handoff cleanup.
 - active-tail/direct-safe CPU share falls, or the plan records the specific coverage gap that keeps it high.
 
