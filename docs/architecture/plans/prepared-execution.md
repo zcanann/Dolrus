@@ -119,6 +119,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Prepared static span member run-contract field accessors now borrow the contract instead of copying the whole per-member dispatch contract for repeated backend reads.
 - Prepared dense bulk span member/accumulator accessors now borrow their fixed-slot structures instead of copying the whole dense span accumulator for simple state reads.
 - Prepared dense bulk span accumulators now borrow stored member contracts from their fixed slots during flush instead of copying each full per-member contract out of the accumulator.
+- Static bulk copy execution now uses the shared cursor-based copy timing helper, deleting the duplicate inline timing loop and keeping direct and dense-span bulk copy paths on one timing contract.
 - Startup prepared-entry import merge now moves the deduped scratch storage directly into boxed flat import slices, avoiding a duplicate post-merge vector copy/drop boundary before publication filtering.
 - Prepared span-member field accessors now borrow the widened member, keeping repeated dispatch reads from copying the rich per-member payload descriptor.
 - Startup prepared-entry and bulk-memory import shard lists now combine with pre-sized outer vectors, and bulk-memory plan batches avoid an extra outer boxed-slice handoff before final shared publication storage.

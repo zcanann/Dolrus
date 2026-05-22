@@ -1,0 +1,24 @@
+Prepared execution cleanup checkpoint.
+
+Context:
+- Continued through docs/architecture/plans/prepared-execution.md after the dense span accumulator borrow work.
+- Focused on making prepared bulk dispatch code less duplicated and easier to trust before moving further into dispatch/storage profiling.
+
+Changes:
+- Static bulk copy execution now routes through the shared cursor-based copy timing helper.
+- Deleted the duplicate inline timing loop from direct static bulk copy execution, keeping direct and dense-span bulk copy paths on one timing contract.
+- Updated the prepared-execution completed-work ledger.
+
+Validation:
+- cargo fmt --all
+- cargo check -p emulation-gba-machine
+- cargo test -p emulation-gba-machine prepared_dense_memory_entry_executes_imported_bulk_copy_plan
+- cargo test -p emulation-gba-machine prepared_dense_memory_span_run_executes_adjacent_bulk_copy_members_as_one_payload
+- cargo test -p emulation-gba-machine prepared_arm_dense_memory_entry_executes_imported_bulk_copy_plan
+- cargo test -p emulation-gba-machine dense_memory_span_contracts_choose_dense_memory_serial_backend
+- cargo test --workspace
+- git diff --check
+
+Notes:
+- git diff --check only reported CRLF normalization warnings for edited files.
+- profile.txt remains an owner-provided untracked profile artifact and was left untouched.
