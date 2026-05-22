@@ -1,0 +1,42 @@
+Session log: 2026-05-22 13:27:09
+
+Context:
+- Continued the prepared-execution path after the dense memory prefix checkpoint.
+- Goal for this slice was to get low-address ARM memory candidates through capped startup publication instead of losing them inside shard-local slice order.
+- Still honoring ZII/generational-handle direction: no null-oriented fast path work, and changes keep publication data packed into compact batches.
+
+Changes:
+- Reworked capped prepared entry startup publication in `runtime_gba_linked_session.rs`.
+- The capped selector now reads the globally merged flat register and block-memory import arrays instead of scanning raw shard batches.
+- It builds at most three owned capped batches:
+  - Thumb block-memory entries.
+  - ARM block-memory entries.
+  - Register entries.
+- Preserved the half-budget preference for block-memory entries and the existing Thumb/ARM balancing behavior.
+- Avoided creating long lists of tiny filtered slice ranges from shard-local batches, which were noisy and biased by batch layout.
+
+Measurements:
+- Before this selector change, the 2s 007 smoke after dense prefixes reported `prepared_payload=1020/7600/max20`, `copy=3/12`, and still had `execution_block_missing:arm:080000FC=5990`.
+- After this selector change, the 2s 007 smoke reported:
+  - `prepared_instr_share=91.28%`.
+  - `runtime_quiet_queries/frame=3520.33`.
+  - `prepared_payload=954/7060/max20`.
+  - `table_init=24/3`, `copy=12/3`, `block=7024/948`.
+  - `startup_static_imports entry_batches=3 register_entries=131072 block_memory_entries=131072 payload_arm=8060 payload_thumb=150542 payload_build_shards=27450 payload_import_batches=14111`.
+  - `effect_graph startup_summary=84/90 misses=6`, with hit samples including `arm:080000FC=3`.
+  - Direct-safe block transfer gap improved to `arm_instr=444 arm_bytes=5328 thumb_instr=16 thumb_bytes=108`.
+- Tradeoff: steady runtime counters improved, payload bytes dropped, and prepared share rose, but startup publication/build shard work rose sharply. This needs follow-up once the remaining missing execution block path is understood.
+
+Validation:
+- `cargo test -p runtime-gba-session capped_prepared_entry_import_batches` passed before this checkpoint.
+- 2s 007 boot smoke was run after the selector change and produced the measurements above.
+- `cargo test --workspace` passed from `dolrus/`.
+- `git diff --check` passed, aside from Git's CRLF warning for the edited Rust file.
+
+Next:
+- Investigate why `arm:080000FC` still reports `execution_block_missing` despite exact full-analysis DenseMemory import visibility and improved capped selection.
+- Likely areas:
+  - Machine import/materialization of prepared block-memory entries.
+  - Entry handle lookup by execution address/kind.
+  - DenseMemory payload import handling versus register/direct memory entries.
+- A useful next test would import a DenseMemory prefix and assert that `execution_block_handle_for_execution_address(0x080000FC, Arm)` is non-dummy after startup publication.
