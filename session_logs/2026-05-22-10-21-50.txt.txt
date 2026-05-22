@@ -1,0 +1,16 @@
+Focus:
+- Finished the remaining low-risk by-value span-plan accessor cleanup in the safe-IO side of the direct-safe cursor-span path.
+
+Changes:
+- Safe-IO Thumb block store span eligibility, DMA-service, and effect accessors now borrow their plan payload.
+- Safe-IO Thumb store span eligibility, DMA-service, memory-kind, and effect accessors now borrow their plan payload.
+- Safe-IO ARM halfword store span eligibility, memory-kind, runtime-flush, and effect accessors now borrow their plan payload.
+- Updated the prepared-execution plan's recently completed section with this checkpoint.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine direct_safe_span`
+- `cargo test --workspace`
+
+Next:
+- Shift from borrow cleanups into publishing more hot Thumb block-transfer/direct-safe sequences as prepared contracts.

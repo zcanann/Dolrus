@@ -190,15 +190,15 @@ impl GbaMachineArm7tdmiDirectSafeArmBlockTransferPlan {
 }
 
 impl GbaMachineArm7tdmiSafeIoThumbBlockStorePlan {
-    pub(super) const fn can_execute_in_span(self) -> bool {
+    pub(super) const fn can_execute_in_span(&self) -> bool {
         true
     }
 
-    pub(super) const fn requires_post_instruction_dma_service(self) -> bool {
+    pub(super) const fn requires_post_instruction_dma_service(&self) -> bool {
         self.requires_post_instruction_dma_service
     }
 
-    pub(super) const fn effect(self) -> GbaMachineArm7tdmiDirectSafeBlockMemoryEffect {
+    pub(super) const fn effect(&self) -> GbaMachineArm7tdmiDirectSafeBlockMemoryEffect {
         GbaMachineArm7tdmiDirectSafeBlockMemoryEffect::new(
             GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbBlockDataTransfer,
             GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Store,
@@ -212,19 +212,19 @@ impl GbaMachineArm7tdmiSafeIoThumbBlockStorePlan {
 }
 
 impl GbaMachineArm7tdmiSafeIoThumbStorePlan {
-    pub(super) const fn can_execute_in_span(self) -> bool {
+    pub(super) const fn can_execute_in_span(&self) -> bool {
         true
     }
 
-    pub(super) const fn requires_post_instruction_dma_service(self) -> bool {
+    pub(super) const fn requires_post_instruction_dma_service(&self) -> bool {
         self.requires_post_instruction_dma_service
     }
 
-    pub(super) const fn memory_plan_kind(self) -> GbaMachineArm7tdmiBlockMemoryPlanKind {
+    pub(super) const fn memory_plan_kind(&self) -> GbaMachineArm7tdmiBlockMemoryPlanKind {
         self.memory_plan_kind
     }
 
-    pub(super) const fn effect(self) -> GbaMachineArm7tdmiDirectSafeBlockMemoryEffect {
+    pub(super) const fn effect(&self) -> GbaMachineArm7tdmiDirectSafeBlockMemoryEffect {
         GbaMachineArm7tdmiDirectSafeBlockMemoryEffect::new(
             self.memory_plan_kind(),
             GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Store,
@@ -238,19 +238,19 @@ impl GbaMachineArm7tdmiSafeIoThumbStorePlan {
 }
 
 impl GbaMachineArm7tdmiSafeIoArmHalfwordStorePlan {
-    pub(super) const fn can_execute_in_span(self) -> bool {
+    pub(super) const fn can_execute_in_span(&self) -> bool {
         true
     }
 
-    pub(super) const fn memory_plan_kind(self) -> GbaMachineArm7tdmiBlockMemoryPlanKind {
+    pub(super) const fn memory_plan_kind(&self) -> GbaMachineArm7tdmiBlockMemoryPlanKind {
         self.memory_plan_kind
     }
 
-    pub(super) const fn requires_runtime_flush_after_store(self) -> bool {
+    pub(super) const fn requires_runtime_flush_after_store(&self) -> bool {
         self.requires_runtime_flush_after_store
     }
 
-    pub(super) const fn effect(self) -> GbaMachineArm7tdmiDirectSafeBlockMemoryEffect {
+    pub(super) const fn effect(&self) -> GbaMachineArm7tdmiDirectSafeBlockMemoryEffect {
         let base_writeback_mask = match self.base_writeback {
             Some(base_writeback) => safe_io_arm_register_mask(base_writeback.register_index),
             None => 0,

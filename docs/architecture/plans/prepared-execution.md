@@ -285,6 +285,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Single-memory direct-safe block-memory plan execution now borrows proven plans through active-tail and cached-instruction executors, and block-memory plan accessors now borrow the plan payload instead of copying it through cursor-span execution.
 - Direct-safe cursor span steps now borrow the current executable item while preparing each op and move preproved successor plans out of consumed steps, avoiding extra copies of nested successor payloads in the hot span loop.
 - Direct-safe load/store proof freshness checks now borrow proof payloads, and ARM/Thumb block-transfer plans expose cached load proofs by reference so hot transfer execution/currentness checks stop copying proof facts per word.
+- Safe-IO span plan accessors now borrow their plan payloads for span eligibility, effect, memory-kind, and runtime-service checks instead of copying the plan structs for simple queries.
 
 ## Boot Status
 
