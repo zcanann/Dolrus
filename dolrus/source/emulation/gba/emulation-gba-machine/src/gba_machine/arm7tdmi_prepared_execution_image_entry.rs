@@ -9,6 +9,7 @@ pub(crate) struct GbaMachineArm7tdmiPreparedExecutionImageEntry {
     entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
     descriptor_instruction_count: u16,
     exit_kind: GbaMachineArm7tdmiPreparedExecutionBlockExitKind,
+    #[cfg(test)]
     fallback_condition: GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition,
 }
 
@@ -36,6 +37,8 @@ impl GbaMachineArm7tdmiPreparedExecutionImageEntry {
         exit_kind: GbaMachineArm7tdmiPreparedExecutionBlockExitKind,
         fallback_condition: GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition,
     ) -> Self {
+        #[cfg(not(test))]
+        let _ = fallback_condition;
         let descriptor_instruction_count = if descriptor_instruction_count < entry_contract.op_count() {
             entry_contract.op_count()
         } else {
@@ -46,6 +49,7 @@ impl GbaMachineArm7tdmiPreparedExecutionImageEntry {
             entry_contract,
             descriptor_instruction_count,
             exit_kind,
+            #[cfg(test)]
             fallback_condition,
         }
     }

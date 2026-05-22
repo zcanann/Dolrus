@@ -1,0 +1,20 @@
+Focus:
+- Continue prepared storage cleanup by trimming production-only span image-entry metadata after compacting the descriptor wrapper.
+
+Changes:
+- Made prepared image-entry fallback-condition storage test-only.
+- Kept descriptor reconstruction tests intact while removing that field from production span member run-contract metadata.
+- Updated the prepared-execution plan completed-work ledger.
+
+Validation:
+- cargo fmt --all
+- cargo check -p emulation-gba-machine
+- cargo test -p emulation-gba-machine static_image_entry_groups_backend_contract_and_descriptor_without_allocations
+- cargo test -p emulation-gba-machine static_image_entry_can_allow_terminal_instruction_without_widening_body_contract
+- cargo test -p emulation-gba-machine static_image_entry_leaves_block_memory_exit_validation_to_memory_backends
+- cargo test -p emulation-gba-machine run_contract_validator_allows_prefix_and_branch_exits_without_static_fallthrough_pc
+- cargo test --workspace
+- git diff --check
+
+Notes:
+- profile.txt remains untracked and untouched.
