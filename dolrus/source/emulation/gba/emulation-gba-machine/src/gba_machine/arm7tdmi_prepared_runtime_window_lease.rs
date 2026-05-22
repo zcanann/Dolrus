@@ -1,11 +1,12 @@
-#![allow(dead_code)]
-
+#[cfg(test)]
 use super::arm7tdmi_effect_block::GBA_ARM7TDMI_STATIC_EXECUTABLE_REGION_GENERATION;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct GbaMachineArm7tdmiPreparedRuntimeWindowLease {
     cycle_budget: u32,
+    #[cfg(test)]
     executable_region_generation: u32,
+    #[cfg(test)]
     stop_kind: GbaMachineArm7tdmiPreparedRuntimeWindowLeaseStopKind,
 }
 
@@ -13,13 +14,16 @@ impl Default for GbaMachineArm7tdmiPreparedRuntimeWindowLease {
     fn default() -> Self {
         Self {
             cycle_budget: 0,
+            #[cfg(test)]
             executable_region_generation: GBA_ARM7TDMI_STATIC_EXECUTABLE_REGION_GENERATION,
+            #[cfg(test)]
             stop_kind: GbaMachineArm7tdmiPreparedRuntimeWindowLeaseStopKind::default(),
         }
     }
 }
 
 impl GbaMachineArm7tdmiPreparedRuntimeWindowLease {
+    #[cfg(test)]
     pub(crate) const fn new(
         cycle_budget: u32,
         executable_region_generation: u32,
@@ -27,15 +31,24 @@ impl GbaMachineArm7tdmiPreparedRuntimeWindowLease {
     ) -> Self {
         Self {
             cycle_budget,
+            #[cfg(test)]
             executable_region_generation,
+            #[cfg(test)]
             stop_kind,
         }
     }
 
     pub(crate) const fn for_static_region(cycle_budget: u32) -> Self {
-        Self::for_static_region_with_stop_kind(cycle_budget, GbaMachineArm7tdmiPreparedRuntimeWindowLeaseStopKind::Unknown)
+        Self {
+            cycle_budget,
+            #[cfg(test)]
+            executable_region_generation: GBA_ARM7TDMI_STATIC_EXECUTABLE_REGION_GENERATION,
+            #[cfg(test)]
+            stop_kind: GbaMachineArm7tdmiPreparedRuntimeWindowLeaseStopKind::Unknown,
+        }
     }
 
+    #[cfg(test)]
     pub(crate) const fn for_static_region_with_stop_kind(
         cycle_budget: u32,
         stop_kind: GbaMachineArm7tdmiPreparedRuntimeWindowLeaseStopKind,
@@ -47,10 +60,12 @@ impl GbaMachineArm7tdmiPreparedRuntimeWindowLease {
         self.cycle_budget
     }
 
+    #[cfg(test)]
     pub(crate) const fn executable_region_generation(self) -> u32 {
         self.executable_region_generation
     }
 
+    #[cfg(test)]
     pub(crate) const fn stop_kind(self) -> GbaMachineArm7tdmiPreparedRuntimeWindowLeaseStopKind {
         self.stop_kind
     }
@@ -65,7 +80,9 @@ impl GbaMachineArm7tdmiPreparedRuntimeWindowLease {
     ) -> Self {
         Self {
             cycle_budget,
+            #[cfg(test)]
             executable_region_generation: self.executable_region_generation,
+            #[cfg(test)]
             stop_kind: self.stop_kind,
         }
     }
@@ -78,6 +95,7 @@ impl GbaMachineArm7tdmiPreparedRuntimeWindowLease {
     }
 }
 
+#[cfg(test)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) enum GbaMachineArm7tdmiPreparedRuntimeWindowLeaseStopKind {
     #[default]

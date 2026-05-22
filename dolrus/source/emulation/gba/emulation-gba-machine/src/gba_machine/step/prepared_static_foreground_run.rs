@@ -186,10 +186,13 @@ pub(super) fn try_execute_prepared_static_foreground_run(
         GbaMachineInstructionRuntimeWindow::new(state.batched_prepared_static_runtime_cycle_count, 0, state.prepared_static_runtime_quiet_window);
     prepared_static_runtime_window.open_quiet_window(machine, *state.available_cycles, true)?;
     let prepared_static_cycle_budget = prepared_static_runtime_window.cycle_budget(*state.available_cycles);
+    #[cfg(test)]
     let prepared_static_runtime_window_lease = GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region_with_stop_kind(
         prepared_static_cycle_budget,
         prepared_static_runtime_window_lease_stop_kind(prepared_static_runtime_window.quiet_window()),
     );
+    #[cfg(not(test))]
+    let prepared_static_runtime_window_lease = GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(prepared_static_cycle_budget);
     let prepared_run_step = if prepared_static_cycle_budget < prepared_static_min_cycle_budget {
         None
     } else if let Some(span_run_contract) =

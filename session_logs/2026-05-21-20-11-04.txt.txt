@@ -1,0 +1,25 @@
+Session: 2026-05-21 20:11:04
+
+Focus:
+- Continue prepared-execution cleanup by removing stale runtime-window lease metadata from production dispatch.
+
+Changes:
+- Removed the file-wide dead-code allowance from the prepared runtime-window lease module.
+- Made runtime-window lease generation and stop-kind metadata test-only, leaving production leases as cycle-budget guards.
+- Avoided production stop-kind classification in prepared static foreground dispatch; tests still cover the classifier and diagnostic shape.
+- Marked the prepared static runtime-window helper import/function test-only and updated the prepared-execution plan completed list.
+
+Validation:
+- `cargo fmt --all`
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine static_runtime_window_lease_is_compact_budget_guard`
+- `cargo test -p emulation-gba-machine empty_runtime_window_lease_rejects_nonzero_execution`
+- `cargo test -p emulation-gba-machine static_runtime_window_lease_can_record_stop_kind`
+- `cargo test -p emulation-gba-machine local_quiet_window_reports_request_cap_without_a_near_boundary`
+- `cargo test -p emulation-gba-machine local_quiet_window_eventless_prefix_stops_before_eventful_boundary`
+- `cargo test -p emulation-gba-machine local_quiet_window_eventless_prefix_rejects_scheduler_only_boundary`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- `profile.txt` remains untracked and untouched.

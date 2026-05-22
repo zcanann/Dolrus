@@ -87,6 +87,7 @@ use self::instruction_runtime_proof::*;
 use self::instruction_thumb_load_store_runtime::*;
 use self::prepared_static_cycle_budget::*;
 use self::prepared_static_foreground_run::*;
+#[cfg(test)]
 use self::prepared_static_runtime_window::*;
 use self::prepared_static_span_execution::*;
 use self::runtime_cycle_accounting::*;
