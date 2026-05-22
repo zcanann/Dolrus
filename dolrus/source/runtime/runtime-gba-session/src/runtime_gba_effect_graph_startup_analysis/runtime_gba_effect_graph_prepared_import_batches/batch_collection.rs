@@ -363,7 +363,7 @@ fn filtered_batches_from_raw_output_selections_parallel(
         }
     });
 
-    let batch_outputs: Vec<_> = raw_output_selections
+    let batch_outputs = raw_output_selections
         .par_iter()
         .map(|output_selection| {
             prepared_entry_import_batch_from_first_raw_output_selection(
@@ -372,7 +372,8 @@ fn filtered_batches_from_raw_output_selections_parallel(
                 &first_block_memory_raw_output_indices,
             )
         })
-        .collect();
+        .collect::<Vec<_>>()
+        .into_boxed_slice();
     ordered_survivor_outputs_from_optional_outputs(batch_outputs)
 }
 
@@ -436,7 +437,7 @@ fn selected_raw_outputs_from_raw_outputs(
     selected_import_keys: &RuntimeGbaEffectGraphSelectedImportKeys,
 ) -> Box<[RuntimeGbaEffectGraphPreparedImportRawOutputSelection]> {
     if raw_outputs.len() >= PARALLEL_PREPARED_ENTRY_IMPORT_FILTER_MIN_RAW_OUTPUT_COUNT {
-        let output_selections: Vec<_> = raw_outputs
+        let output_selections = raw_outputs
             .par_iter()
             .enumerate()
             .map(|(raw_output_index, output)| {
@@ -450,7 +451,8 @@ fn selected_raw_outputs_from_raw_outputs(
                 );
                 (!output_selection.is_empty()).then_some(output_selection)
             })
-            .collect();
+            .collect::<Vec<_>>()
+            .into_boxed_slice();
         return ordered_survivor_outputs_from_optional_outputs(output_selections);
     }
 

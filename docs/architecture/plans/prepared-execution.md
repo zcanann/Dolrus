@@ -245,6 +245,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Linked-session parallel payload-build group collection now drains optional worker groups through an explicitly named ordered-present helper, while serial grouping keeps optional batch state local to the builder.
 - The bulk-memory plan summary helper that returns non-empty batch slices plus a summary is now crate-visible only; external publication stays on the compact summary API.
 - Startup-analysis optional worker-output collection now uses an ordered-survivor helper name at every prepared-entry, Thumb-special, and bulk-plan call site.
+- Startup-analysis optional worker-output drains now receive frozen boxed optional-output slices, and the serial bulk-plan path returns its optional single batch directly instead of routing through a temporary vector.
 - Boot-smoke startup timing output now uses explicit prepared-execution phase labels for range planning, instruction facts, flow graph build, summary publication, prepared import selection, shared image build, shared image install, and total payload publication.
 - Linked-session startup now records constructor phase timing for ROM/load-plan cache lookup, machine construction, startup-analysis cache load/build, runtime configuration, frame-slot setup, and worker spawn, and boot-smoke prints those labels beside prepared-execution timing.
 - Startup static-import diagnostics now split bulk-memory plan import timing from payload build, shared image build, shared image install, and total payload publication timing.

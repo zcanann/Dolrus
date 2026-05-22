@@ -75,21 +75,22 @@ fn collect_effect_graph_bulk_memory_plan_import_batches(
     let bundle = prepared_bundle.summary_bundle();
     let effect_blocks = bundle.executable_effect_blocks();
     if effect_blocks.len() >= EFFECT_GRAPH_BULK_PLAN_IMPORT_RANGE_TARGET_BLOCKS.saturating_mul(EFFECT_GRAPH_BULK_PLAN_IMPORT_PARALLEL_MIN_RANGES) {
-        let batch_outputs: Vec<_> = effect_blocks
+        let batch_outputs = effect_blocks
             .par_chunks(EFFECT_GRAPH_BULK_PLAN_IMPORT_RANGE_TARGET_BLOCKS)
             .enumerate()
             .map(|(range_index, effect_block_range)| {
                 let first_effect_block_index = range_index.saturating_mul(EFFECT_GRAPH_BULK_PLAN_IMPORT_RANGE_TARGET_BLOCKS);
                 collect_effect_graph_bulk_memory_plan_imports_from_blocks(prepared_bundle, first_effect_block_index, effect_block_range)
             })
-            .collect();
+            .collect::<Vec<_>>()
+            .into_boxed_slice();
         return ordered_survivor_outputs_from_optional_outputs(batch_outputs);
     }
 
-    collect_effect_graph_bulk_memory_plan_imports_from_blocks(prepared_bundle, 0, effect_blocks)
-        .into_iter()
-        .collect::<Vec<_>>()
-        .into_boxed_slice()
+    match collect_effect_graph_bulk_memory_plan_imports_from_blocks(prepared_bundle, 0, effect_blocks) {
+        Some(batch) => Box::new([batch]),
+        None => Box::default(),
+    }
 }
 
 fn collect_effect_graph_bulk_memory_plan_imports_from_blocks(
