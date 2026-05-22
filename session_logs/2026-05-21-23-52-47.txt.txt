@@ -1,0 +1,27 @@
+Compacted routine-candidate audit collection.
+
+Context:
+- Re-read README.md, docs/architecture/dependency-rules.md, and the two newest session logs.
+- Worktree had only owner-provided untracked profile.txt before this change.
+- profile.txt still showed collect_routine_candidate_instruction_slots_into_scratch and audit-build work after the block-start marker cleanup.
+
+Changed:
+- Routine-candidate collection now pushes candidate slots when first marked, matching the block-start collection shape.
+- The compact routine-candidate slot list is sorted before estimation for deterministic processing.
+- Removed the redundant audit-builder whole-scratch reset that was immediately followed by phase-local resets.
+- Added regression coverage for duplicate call targets sharing one routine-candidate slot.
+- Updated the prepared-execution plan with the checkpoint.
+
+Why:
+- Routine candidate discovery still paid the older marker-array scan pattern. Removing that scan and the now-redundant scratch reset keeps startup flow-graph construction focused on the live candidate set.
+
+Validation:
+- cargo fmt --all
+- cargo test -p emulation-common-effect-graph-pipeline duplicate_call_targets_share_one_routine_candidate_slot
+- cargo test -p emulation-common-effect-graph-pipeline call_target_becomes_routine_candidate
+- cargo check -p runtime-gba-session
+- cargo test --workspace
+- git diff --check (only LF-to-CRLF warnings)
+
+Notes:
+- profile.txt remains untracked.

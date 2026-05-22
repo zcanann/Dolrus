@@ -15,21 +15,6 @@ pub struct EffectGraphAuditBuildScratch {
 }
 
 impl EffectGraphAuditBuildScratch {
-    pub fn reset_for_instruction_count(
-        &mut self,
-        instruction_count: usize,
-    ) {
-        self.block_start_instruction_slot_markers
-            .reset_with_min_capacity(instruction_count);
-        self.block_start_instruction_slots
-            .reset_with_min_capacity(instruction_count);
-        self.routine_candidate_instruction_slot_markers
-            .reset_with_min_capacity(instruction_count);
-        self.routine_candidate_instruction_slots
-            .reset_with_min_capacity(instruction_count);
-        self.blocks.reset_with_min_capacity(instruction_count);
-    }
-
     fn reset_markers(
         markers: &mut ScratchVec<bool>,
         instruction_count: usize,
@@ -109,8 +94,6 @@ fn build_effect_graph_audit_from_sorted_instruction_facts_with_seed_addresses_an
     seed_block_start_addresses: &[u64],
     scratch: &mut EffectGraphAuditBuildScratch,
 ) -> EffectGraphBuildReport {
-    scratch.reset_for_instruction_count(instruction_facts.len());
-
     let mut summary = EffectGraphAuditSummary::default();
     summary.set_instruction_count(instruction_facts.len());
     count_instruction_classes(&instruction_facts, &mut summary);
@@ -795,36 +778,44 @@ fn collect_routine_candidate_instruction_slots_into_scratch(
     if instruction_facts.is_empty() {
         return;
     }
-    scratch
-        .routine_candidate_instruction_slot_markers
-        .as_mut_slice()[0] = true;
+    mark_routine_candidate_instruction_slot(scratch, 0);
 
     for instruction in instruction_facts {
         for edge in instruction.edges() {
             if edge.kind().is_call_like() {
                 if let Some(target_address) = edge.target_address() {
                     if let Some(instruction_index) = address_index.instruction_index_for_address(instruction_facts, target_address) {
-                        scratch
-                            .routine_candidate_instruction_slot_markers
-                            .as_mut_slice()[instruction_index] = true;
+                        mark_routine_candidate_instruction_slot(scratch, instruction_index);
                     }
                 }
             }
         }
     }
 
-    for (instruction_index, is_routine_candidate) in scratch
+    if scratch.routine_candidate_instruction_slots.len() > 1 {
+        scratch
+            .routine_candidate_instruction_slots
+            .as_mut_slice()
+            .sort_unstable();
+    }
+}
+
+fn mark_routine_candidate_instruction_slot(
+    scratch: &mut EffectGraphAuditBuildScratch,
+    instruction_index: usize,
+) {
+    let Some(is_marked) = scratch
         .routine_candidate_instruction_slot_markers
-        .as_slice()
-        .iter()
-        .copied()
-        .enumerate()
-    {
-        if is_routine_candidate {
-            scratch
-                .routine_candidate_instruction_slots
-                .push(instruction_index);
-        }
+        .as_mut_slice()
+        .get_mut(instruction_index)
+    else {
+        return;
+    };
+    if !*is_marked {
+        *is_marked = true;
+        scratch
+            .routine_candidate_instruction_slots
+            .push(instruction_index);
     }
 }
 
@@ -1058,6 +1049,19 @@ mod tests {
 
         assert_eq!(report.summary().routine_candidate_count(), 2);
         assert_eq!(report.summary().call_like_edge_count(), 1);
+    }
+
+    #[test]
+    fn duplicate_call_targets_share_one_routine_candidate_slot() {
+        let report = build_effect_graph_audit(vec![
+            register_only(0x3100, Some(0x3102), EffectGraphInstructionEdges::one(EffectGraphEdge::call(Some(0x3120)))),
+            register_only(0x3102, Some(0x3104), EffectGraphInstructionEdges::one(EffectGraphEdge::call(Some(0x3120)))),
+            register_only(0x3104, None, EffectGraphInstructionEdges::one(EffectGraphEdge::return_edge())),
+            register_only(0x3120, None, EffectGraphInstructionEdges::one(EffectGraphEdge::return_edge())),
+        ]);
+
+        assert_eq!(report.summary().routine_candidate_count(), 2);
+        assert_eq!(report.summary().call_like_edge_count(), 2);
     }
 
     #[test]

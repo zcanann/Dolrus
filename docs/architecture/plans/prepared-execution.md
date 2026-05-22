@@ -267,6 +267,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Startup flow-graph blocks now retain the last memory-effect address collected from instruction facts, so prepared register-suffix import can skip re-decoding most generic-memory blocks just to rediscover the suffix boundary.
 - Startup flow-graph block-start collection now pushes newly marked block starts immediately and sorts the compact slot list, avoiding the old second full marker scan before block construction.
 - Startup flow-graph marker scratch now resets through a reusable default-length `ScratchVec` helper instead of manually pushing one marker per instruction.
+- Startup flow-graph routine-candidate collection now uses the same mark-and-push shape as block-start collection, and the audit builder no longer performs a redundant whole-scratch reset before phase-local resets.
 
 ## Boot Status
 
