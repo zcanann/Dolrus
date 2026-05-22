@@ -1,0 +1,30 @@
+Session log: 2026-05-22 16:00:04
+
+Context:
+- Continued from the seeded Thumb-special import checkpoint.
+- The owner profile still showed active-tail runtime-safe execution and direct-safe Thumb block-transfer work dominating foreground runtime.
+
+Goal:
+- Make newly imported nearby prepared entries usable by active-tail execution.
+- Keep the path moving toward prepared instruction blocks rather than spending more time in repeated per-instruction direct-safe proof/execution.
+
+Work completed:
+- Added a bounded active-tail prepared-static forward lookup cap of eight ops.
+- Taught `active_tail_run_op_count_capped_before_prepared_entry` to derive same-mode sequential addresses inside the run being capped after the cursor's one/two-op continuation cache is exhausted.
+- Updated the active-tail regression so a direct-memory run is capped six ops before a prepared tail entry, proving the runtime can stop before a nearby prepared import beyond the old two-op continuation horizon.
+
+Why:
+- The seeded Thumb-special import path now scans a bounded 16-byte Thumb window, which can publish prepared block-transfer entries several instructions after a sampled seed PC.
+- Without a matching active-tail cap horizon, a longer direct/register run could pass over that nearby prepared entry before the prepared backend had a chance to execute it.
+- The helper uses the already-selected run length as the trust boundary, so it avoids adding larger cursor continuation payloads or hot-path allocations.
+
+Verification:
+- cargo fmt --all
+- cargo test -p emulation-gba-machine active_tail_direct_safe_run_caps_before_nearby_prepared_entry
+- cargo test -p emulation-gba-machine active_tail
+- cargo test --workspace
+- git diff --check
+
+Notes:
+- profile.txt remains untracked owner-provided profiling context.
+- This is intentionally bounded to eight ops to match the seeded Thumb-special block-transfer scan window from the prior checkpoint.

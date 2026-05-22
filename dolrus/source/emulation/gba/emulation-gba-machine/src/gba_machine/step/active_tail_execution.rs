@@ -18,6 +18,8 @@ enum GbaMachineArm7tdmiActiveTailEffectRunDispatch {
     DirectMemoryPlanStoppedBeforeRun,
 }
 
+const ACTIVE_TAIL_PREPARED_STATIC_FORWARD_LOOKUP_OP_COUNT: u16 = 8;
+
 pub(super) fn execute_runtime_safe_active_block_tail_loop(
     machine: &mut GbaMachine,
     machine_step_outcome: &mut GbaMachineStepOutcome,
@@ -810,9 +812,9 @@ pub(super) fn active_tail_run_op_count_capped_before_prepared_entry(
         return (run_op_count, None);
     }
 
-    for op_count_before_prepared_entry in 1..=run_op_count.min(2) {
+    for op_count_before_prepared_entry in 1..=run_op_count.min(ACTIVE_TAIL_PREPARED_STATIC_FORWARD_LOOKUP_OP_COUNT) {
         let Some((instruction_address, execution_mode)) =
-            active_block_tail_cursor.trusted_instruction_address_and_mode_after_op_count(op_count_before_prepared_entry)
+            active_tail_run_instruction_address_and_mode_after_op_count(active_block_tail_cursor, op_count_before_prepared_entry, run_op_count)
         else {
             return (run_op_count, None);
         };
@@ -827,6 +829,30 @@ pub(super) fn active_tail_run_op_count_capped_before_prepared_entry(
     }
 
     (run_op_count, None)
+}
+
+fn active_tail_run_instruction_address_and_mode_after_op_count(
+    active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    op_count: u16,
+    run_op_count: u16,
+) -> Option<(u32, ArmExecutionMode)> {
+    if let Some(instruction_address_and_mode) = active_block_tail_cursor.trusted_instruction_address_and_mode_after_op_count(op_count) {
+        return Some(instruction_address_and_mode);
+    }
+    if op_count > run_op_count {
+        return None;
+    }
+    let byte_offset = u32::from(op_count).checked_mul(
+        active_block_tail_cursor
+            .execution_mode()
+            .instruction_width_bytes(),
+    )?;
+    Some((
+        active_block_tail_cursor
+            .instruction_address()
+            .checked_add(byte_offset)?,
+        active_block_tail_cursor.execution_mode(),
+    ))
 }
 
 fn try_reopen_runtime_safe_tail_window_after_boundary(

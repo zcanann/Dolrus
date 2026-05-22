@@ -7071,20 +7071,29 @@ fn step_carries_eventless_runtime_proof_from_scalar_fallthrough_to_prepared_entr
 }
 
 #[test]
-fn active_tail_direct_safe_run_caps_two_ops_before_prepared_entry() {
+fn active_tail_direct_safe_run_caps_before_nearby_prepared_entry() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
-    const PREPARED_TAIL_ADDRESS: u32 = ENTRY_ADDRESS + 4;
+    const PREPARED_TAIL_ADDRESS: u32 = ENTRY_ADDRESS + 12;
     let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
     rom_bytes[0..2].copy_from_slice(&0x6001u16.to_le_bytes());
     rom_bytes[2..4].copy_from_slice(&0x6041u16.to_le_bytes());
     rom_bytes[4..6].copy_from_slice(&0x6081u16.to_le_bytes());
-    rom_bytes[6..8].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    rom_bytes[6..8].copy_from_slice(&0x60C1u16.to_le_bytes());
+    rom_bytes[8..10].copy_from_slice(&0x6101u16.to_le_bytes());
+    rom_bytes[10..12].copy_from_slice(&0x6141u16.to_le_bytes());
+    rom_bytes[12..14].copy_from_slice(&0x6181u16.to_le_bytes());
+    rom_bytes[14..16].copy_from_slice(&0xE7FEu16.to_le_bytes());
     let mut machine = GbaMachine::new().unwrap();
     machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
     machine.set_execution_diagnostics_enabled(false);
     machine
         .stage_arm7tdmi_rom_block_cache_for_execution_candidate_with_outcome(
-            GbaMachineArm7tdmiRomBlockWarmupCandidate::new(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 2).with_memory_effect_start(),
+            GbaMachineArm7tdmiRomBlockWarmupCandidate::new(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 8).with_memory_effect_start(),
+        )
+        .unwrap();
+    machine
+        .stage_arm7tdmi_rom_block_cache_for_execution_candidate_with_outcome(
+            GbaMachineArm7tdmiRomBlockWarmupCandidate::new(PREPARED_TAIL_ADDRESS, ArmExecutionMode::Thumb, 1).with_memory_effect_start(),
         )
         .unwrap();
     machine.import_static_arm7tdmi_prepared_block_memory_entries(&[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_kind(
@@ -7102,7 +7111,7 @@ fn active_tail_direct_safe_run_caps_two_ops_before_prepared_entry() {
     let (run_op_count, prepared_instruction_source) =
         super::active_tail_execution::active_tail_run_op_count_capped_before_prepared_entry(&mut machine, active_tail_cursor, 8);
 
-    assert_eq!(run_op_count, 2);
+    assert_eq!(run_op_count, 6);
     let prepared_static_source = prepared_instruction_source
         .expect("expected prepared tail source")
         .prepared_static_block_entry_source()
