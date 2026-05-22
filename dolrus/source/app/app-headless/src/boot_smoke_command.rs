@@ -17,7 +17,7 @@ use emulation_gba_machine::{
 use runtime_gba_session::{
     RuntimeGbaEffectGraphBuildPhaseStats, RuntimeGbaEffectGraphRefinementProjection, RuntimeGbaEffectGraphStartupSummarySample,
     RuntimeGbaEffectGraphStartupSummaryShapeSample, RuntimeGbaEffectGraphStartupSummarySource, RuntimeGbaLinkedSession,
-    RuntimeGbaLinkedSessionDiagnosticsSnapshot,
+    RuntimeGbaLinkedSessionDiagnosticsSnapshot, RuntimeGbaLinkedSessionStartupPhaseStats,
 };
 use serde::Serialize;
 use std::{
@@ -207,12 +207,51 @@ pub struct BootSmokeCaseReport {
     step_collection: BootSmokeStepCollection,
     unique_frame_fingerprint_count: usize,
     unique_non_blank_frame_fingerprint_count: usize,
+    startup_phase_stats: Option<BootSmokeStartupPhaseStats>,
     effect_graph_startup_build_phase_stats: Option<BootSmokeEffectGraphBuildPhaseStats>,
     effect_graph_refinement_projection: Option<BootSmokeEffectGraphRefinementProjection>,
     performance_relevance_kpis: Option<BootSmokePerformanceRelevanceKpis>,
     runtime_diagnostics: Option<BootSmokeRuntimeDiagnostics>,
     startup_error_message: Option<String>,
     worker_error_message: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize)]
+pub struct BootSmokeStartupPhaseStats {
+    total_elapsed_nanoseconds: u64,
+    rom_load_plan_elapsed_nanoseconds: u64,
+    machine_construction_elapsed_nanoseconds: u64,
+    startup_analysis_load_elapsed_nanoseconds: u64,
+    runtime_configuration_elapsed_nanoseconds: u64,
+    frame_slot_setup_elapsed_nanoseconds: u64,
+    worker_spawn_elapsed_nanoseconds: u64,
+}
+
+impl From<RuntimeGbaLinkedSessionStartupPhaseStats> for BootSmokeStartupPhaseStats {
+    fn from(stats: RuntimeGbaLinkedSessionStartupPhaseStats) -> Self {
+        Self {
+            total_elapsed_nanoseconds: stats.total_elapsed_nanoseconds(),
+            rom_load_plan_elapsed_nanoseconds: stats.rom_load_plan_elapsed_nanoseconds(),
+            machine_construction_elapsed_nanoseconds: stats.machine_construction_elapsed_nanoseconds(),
+            startup_analysis_load_elapsed_nanoseconds: stats.startup_analysis_load_elapsed_nanoseconds(),
+            runtime_configuration_elapsed_nanoseconds: stats.runtime_configuration_elapsed_nanoseconds(),
+            frame_slot_setup_elapsed_nanoseconds: stats.frame_slot_setup_elapsed_nanoseconds(),
+            worker_spawn_elapsed_nanoseconds: stats.worker_spawn_elapsed_nanoseconds(),
+        }
+    }
+}
+
+fn format_runtime_startup_phase_timing(startup_phase_stats: &BootSmokeStartupPhaseStats) -> String {
+    format!(
+        "  perf: runtime startup_phase_ns=total:{},rom_load_plan:{},machine_construction:{},startup_analysis_load:{},runtime_configuration:{},frame_slots:{},worker_spawn:{}",
+        startup_phase_stats.total_elapsed_nanoseconds,
+        startup_phase_stats.rom_load_plan_elapsed_nanoseconds,
+        startup_phase_stats.machine_construction_elapsed_nanoseconds,
+        startup_phase_stats.startup_analysis_load_elapsed_nanoseconds,
+        startup_phase_stats.runtime_configuration_elapsed_nanoseconds,
+        startup_phase_stats.frame_slot_setup_elapsed_nanoseconds,
+        startup_phase_stats.worker_spawn_elapsed_nanoseconds,
+    )
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize)]
@@ -2201,6 +2240,7 @@ fn run_boot_smoke_case(
         step_collection: options.step_collection,
         unique_frame_fingerprint_count: unique_frame_fingerprints.len(),
         unique_non_blank_frame_fingerprint_count: unique_non_blank_frame_fingerprints.len(),
+        startup_phase_stats: Some(BootSmokeStartupPhaseStats::from(session.startup_phase_stats())),
         effect_graph_startup_build_phase_stats,
         effect_graph_refinement_projection,
         performance_relevance_kpis,
@@ -2234,6 +2274,7 @@ fn startup_error_boot_smoke_case_report(
         step_collection,
         unique_frame_fingerprint_count: 0,
         unique_non_blank_frame_fingerprint_count: 0,
+        startup_phase_stats: None,
         effect_graph_startup_build_phase_stats: None,
         effect_graph_refinement_projection: None,
         performance_relevance_kpis: None,
@@ -2486,6 +2527,10 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
         case_report.max_non_black_pixel_count,
         case_report.quiet_failure_bucket.as_deref().unwrap_or("-"),
     );
+
+    if let Some(startup_phase_stats) = &case_report.startup_phase_stats {
+        println!("{}", format_runtime_startup_phase_timing(startup_phase_stats));
+    }
 
     if let Some(runtime_diagnostics) = &case_report.runtime_diagnostics {
         if !runtime_diagnostics.arm7tdmi_performance_counters_enabled {
@@ -3472,10 +3517,10 @@ mod tests {
 
     use super::{
         BootSmokeEffectGraphBuildPhaseStats, BootSmokeNamedCounter, BootSmokeOptions, BootSmokePerformanceRelevanceKpis, BootSmokeRuntimeDiagnostics,
-        BootSmokeScenario, BootSmokeStatus, BootSmokeStepCollection, DEFAULT_BOOT_SMOKE_GBA_COUNT, DEFAULT_TAP_PRESS_MILLISECONDS,
+        BootSmokeScenario, BootSmokeStartupPhaseStats, BootSmokeStatus, BootSmokeStepCollection, DEFAULT_BOOT_SMOKE_GBA_COUNT, DEFAULT_TAP_PRESS_MILLISECONDS,
         DEFAULT_TAP_RELEASE_MILLISECONDS, GBA_RAW_WHITE_COLOR, apply_boot_smoke_rom_sampling, classify_boot_smoke_quiet_failure_bucket,
-        classify_boot_smoke_status, format_decimal_ratio, format_effect_graph_startup_build_phase_timing, format_percentage, named_counter_count,
-        parse_boot_smoke_options, top_named_counter_summary, top_named_counter_summary_with_prefix,
+        classify_boot_smoke_status, format_decimal_ratio, format_effect_graph_startup_build_phase_timing, format_percentage,
+        format_runtime_startup_phase_timing, named_counter_count, parse_boot_smoke_options, top_named_counter_summary, top_named_counter_summary_with_prefix,
     };
     use emulation_gba_input::GbaKey;
     use std::{path::PathBuf, time::Duration};
@@ -3778,6 +3823,24 @@ mod tests {
         assert_eq!(
             format_effect_graph_startup_build_phase_timing(&build_stats),
             "  perf: effect_graph startup_build_phase_ns=total:1,range_planning:2,instruction_facts:3,flow_graph:4,audit_total:5,summary_publication:6,prepared_import_selection:7"
+        );
+    }
+
+    #[test]
+    fn runtime_startup_phase_timing_labels_match_diagnostic_plan() {
+        let startup_phase_stats = BootSmokeStartupPhaseStats {
+            total_elapsed_nanoseconds: 1,
+            rom_load_plan_elapsed_nanoseconds: 2,
+            machine_construction_elapsed_nanoseconds: 3,
+            startup_analysis_load_elapsed_nanoseconds: 4,
+            runtime_configuration_elapsed_nanoseconds: 5,
+            frame_slot_setup_elapsed_nanoseconds: 6,
+            worker_spawn_elapsed_nanoseconds: 7,
+        };
+
+        assert_eq!(
+            format_runtime_startup_phase_timing(&startup_phase_stats),
+            "  perf: runtime startup_phase_ns=total:1,rom_load_plan:2,machine_construction:3,startup_analysis_load:4,runtime_configuration:5,frame_slots:6,worker_spawn:7"
         );
     }
 

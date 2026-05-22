@@ -1,0 +1,21 @@
+Session: 2026-05-21 17:42:05
+
+Focus:
+- Continued prepared-execution boot diagnostics cleanup from the active plan.
+
+Changes:
+- Added `RuntimeGbaLinkedSessionStartupPhaseStats` to record linked-session constructor phase timing.
+- Timed ROM/load-plan cache lookup, linked machine construction, startup-analysis cache load/build, runtime configuration, frame-slot setup, worker spawn, and total constructor time.
+- Exposed the stats through `RuntimeGbaLinkedSession::startup_phase_stats`.
+- Added boot-smoke JSON/report plumbing and a printed `runtime startup_phase_ns` line using explicit phase labels.
+- Updated `docs/architecture/plans/prepared-execution.md` to record the finished diagnostics item.
+
+Validation:
+- `cargo check -p runtime-gba-session`
+- `cargo test -p app-headless runtime_startup_phase_timing_labels_match_diagnostic_plan`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- This is diagnostics-only and does not alter the prepared execution hot path.
+- `profile.txt` remains untracked owner input and was not modified.

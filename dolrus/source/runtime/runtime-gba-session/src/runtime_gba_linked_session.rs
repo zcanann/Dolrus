@@ -100,10 +100,52 @@ pub struct RuntimeGbaLinkedSession {
     primary_rom_path: PathBuf,
     rom_load_plan: Arc<RuntimeGbaCachedRomLoadPlan>,
     startup_effect_graph_publication: RuntimeGbaEffectGraphStartupSummaryPublication,
+    startup_phase_stats: RuntimeGbaLinkedSessionStartupPhaseStats,
     raw_frame_state: Arc<RwLock<RuntimeGbaLinkedSessionRawFrameState>>,
     pressed_keys_mask: Arc<AtomicU16>,
     stop_requested: Arc<AtomicBool>,
     worker_thread: Option<JoinHandle<()>>,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct RuntimeGbaLinkedSessionStartupPhaseStats {
+    total_elapsed_nanoseconds: u64,
+    rom_load_plan_elapsed_nanoseconds: u64,
+    machine_construction_elapsed_nanoseconds: u64,
+    startup_analysis_load_elapsed_nanoseconds: u64,
+    runtime_configuration_elapsed_nanoseconds: u64,
+    frame_slot_setup_elapsed_nanoseconds: u64,
+    worker_spawn_elapsed_nanoseconds: u64,
+}
+
+impl RuntimeGbaLinkedSessionStartupPhaseStats {
+    pub const fn total_elapsed_nanoseconds(self) -> u64 {
+        self.total_elapsed_nanoseconds
+    }
+
+    pub const fn rom_load_plan_elapsed_nanoseconds(self) -> u64 {
+        self.rom_load_plan_elapsed_nanoseconds
+    }
+
+    pub const fn machine_construction_elapsed_nanoseconds(self) -> u64 {
+        self.machine_construction_elapsed_nanoseconds
+    }
+
+    pub const fn startup_analysis_load_elapsed_nanoseconds(self) -> u64 {
+        self.startup_analysis_load_elapsed_nanoseconds
+    }
+
+    pub const fn runtime_configuration_elapsed_nanoseconds(self) -> u64 {
+        self.runtime_configuration_elapsed_nanoseconds
+    }
+
+    pub const fn frame_slot_setup_elapsed_nanoseconds(self) -> u64 {
+        self.frame_slot_setup_elapsed_nanoseconds
+    }
+
+    pub const fn worker_spawn_elapsed_nanoseconds(self) -> u64 {
+        self.worker_spawn_elapsed_nanoseconds
+    }
 }
 
 impl RuntimeGbaLinkedSession {
@@ -131,29 +173,43 @@ impl RuntimeGbaLinkedSession {
         step_collection: GbaMachineStepCollection,
         audio_callback: Option<RuntimeGbaLinkedSessionAudioCallback>,
     ) -> Result<Self, DolrusError> {
+        let startup_started_at = Instant::now();
+        let rom_load_plan_started_at = Instant::now();
         let rom_load_plan = load_cached_rom_load_plan_from_path(rom_path)?;
+        let rom_load_plan_elapsed_nanoseconds = saturating_nanoseconds(rom_load_plan_started_at.elapsed());
         let startup_rom_load_plan = Arc::clone(&rom_load_plan);
         let (linked_session_result, startup_effect_graph_analysis_result) = rayon::join(
             || {
+                let machine_construction_started_at = Instant::now();
                 let session_id = SessionId(NEXT_SESSION_ID.fetch_add(1, Ordering::Relaxed));
                 let machine_load_request = emulation_gba_loader::GbaProgramLoadRequest::new().with_cartridge_rom_load_plan_and_static_prepared_image_identity(
                     rom_load_plan.rom_load_plan(),
                     rom_load_plan.static_prepared_image_identity(),
                 );
-                GbaLinkedSession::from_repeated_program_load_request(session_id, machine_count, machine_load_request)
+                let linked_session_result = GbaLinkedSession::from_repeated_program_load_request(session_id, machine_count, machine_load_request);
+                (linked_session_result, saturating_nanoseconds(machine_construction_started_at.elapsed()))
             },
-            || load_cached_rom_startup_effect_graph_analysis_for_load_plan(&startup_rom_load_plan),
+            || {
+                let startup_analysis_load_started_at = Instant::now();
+                let startup_analysis_result = load_cached_rom_startup_effect_graph_analysis_for_load_plan(&startup_rom_load_plan);
+                (startup_analysis_result, saturating_nanoseconds(startup_analysis_load_started_at.elapsed()))
+            },
         );
+        let (linked_session_result, machine_construction_elapsed_nanoseconds) = linked_session_result;
+        let (startup_effect_graph_analysis_result, startup_analysis_load_elapsed_nanoseconds) = startup_effect_graph_analysis_result;
         let mut linked_session = linked_session_result?;
         let startup_effect_graph_analysis = startup_effect_graph_analysis_result?;
         let startup_effect_graph_publication = RuntimeGbaEffectGraphStartupSummaryPublication::new(startup_effect_graph_analysis);
+        let runtime_configuration_started_at = Instant::now();
         linked_session.configure_arm7tdmi_runtime_for_all_machines(
             Arc::new(GbaMachineArm7tdmiSharedRomDecodeCache::new()),
             Arc::new(GbaMachineArm7tdmiSharedRomBlockCache::new()),
             execution_diagnostics_requested(),
             step_collection.collect_arm7tdmi_performance_counters(),
         )?;
+        let runtime_configuration_elapsed_nanoseconds = saturating_nanoseconds(runtime_configuration_started_at.elapsed());
 
+        let frame_slot_setup_started_at = Instant::now();
         let console_count = linked_session.topology_summary().console_handles().len();
         let mut console_frame_slots = Vec::with_capacity(console_count);
         let mut published_frames = Vec::with_capacity(console_count);
@@ -175,6 +231,8 @@ impl RuntimeGbaLinkedSession {
         }));
         let pressed_keys_mask = Arc::new(AtomicU16::new(GBA_KEY_MASK_NONE_PRESSED));
         let stop_requested = Arc::new(AtomicBool::new(false));
+        let frame_slot_setup_elapsed_nanoseconds = saturating_nanoseconds(frame_slot_setup_started_at.elapsed());
+        let worker_spawn_started_at = Instant::now();
         let worker_thread = Some(spawn_linked_session_worker(
             linked_session,
             startup_effect_graph_publication.clone(),
@@ -186,11 +244,22 @@ impl RuntimeGbaLinkedSession {
             step_collection,
             audio_callback,
         )?);
+        let worker_spawn_elapsed_nanoseconds = saturating_nanoseconds(worker_spawn_started_at.elapsed());
+        let startup_phase_stats = RuntimeGbaLinkedSessionStartupPhaseStats {
+            total_elapsed_nanoseconds: saturating_nanoseconds(startup_started_at.elapsed()),
+            rom_load_plan_elapsed_nanoseconds,
+            machine_construction_elapsed_nanoseconds,
+            startup_analysis_load_elapsed_nanoseconds,
+            runtime_configuration_elapsed_nanoseconds,
+            frame_slot_setup_elapsed_nanoseconds,
+            worker_spawn_elapsed_nanoseconds,
+        };
 
         Ok(Self {
             primary_rom_path: rom_path.to_path_buf(),
             rom_load_plan,
             startup_effect_graph_publication,
+            startup_phase_stats,
             raw_frame_state,
             pressed_keys_mask,
             stop_requested,
@@ -204,6 +273,10 @@ impl RuntimeGbaLinkedSession {
 
     pub fn startup_effect_graph_analysis(&self) -> &RuntimeGbaEffectGraphStartupAnalysis {
         self.startup_effect_graph_publication.current_analysis()
+    }
+
+    pub const fn startup_phase_stats(&self) -> RuntimeGbaLinkedSessionStartupPhaseStats {
+        self.startup_phase_stats
     }
 
     pub fn startup_effect_graph_refinement_is_published(&self) -> bool {
