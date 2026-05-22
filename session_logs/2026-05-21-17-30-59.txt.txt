@@ -1,0 +1,20 @@
+Session: 2026-05-21 17:30:59
+
+Focus:
+- Continued prepared-execution boot coordinator cleanup by making the shared optional-output drain name match the plan language.
+
+Changes:
+- Renamed the runtime startup-analysis optional-output helper from `ordered_present_outputs_from_optional_outputs` to `ordered_survivor_outputs_from_optional_outputs`.
+- Updated prepared-entry, Thumb-special, and bulk-memory plan import collectors to use the survivor-name helper.
+- Added a capacity hint while draining optional worker outputs.
+- Updated `docs/architecture/plans/prepared-execution.md` to record the call-site cleanup.
+
+Validation:
+- `cargo check -p runtime-gba-session`
+- `cargo test -p runtime-gba-session ordered_survivor_outputs_preserves_survivor_order`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- This preserves deterministic worker-output order and keeps the shared helper aligned with the plan acceptance language.
+- `profile.txt` remains untracked owner input and was not modified.

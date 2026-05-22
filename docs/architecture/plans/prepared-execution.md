@@ -211,6 +211,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - The unused linked-session no-summary and payload-only static prepared publication wrappers have been removed, and the old summary-rescanning prepared payload batch-group constructor is test-only.
 - Linked-session parallel payload-build group collection now drains optional worker groups through an explicitly named ordered-present helper, while serial grouping keeps optional batch state local to the builder.
 - The bulk-memory plan summary helper that returns non-empty batch slices plus a summary is now crate-visible only; external publication stays on the compact summary API.
+- Startup-analysis optional worker-output collection now uses an ordered-survivor helper name at every prepared-entry, Thumb-special, and bulk-plan call site.
 
 ## Boot Status
 

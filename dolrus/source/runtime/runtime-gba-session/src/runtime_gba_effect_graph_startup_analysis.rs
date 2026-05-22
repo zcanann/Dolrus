@@ -36,7 +36,7 @@ pub(crate) use runtime_gba_effect_graph_prepared_publication_imports::{
 };
 use runtime_gba_effect_graph_startup_instruction_facts::{RuntimeGbaEffectGraphAnalysisRangeScratch, RuntimeGbaEffectGraphInstructionFactScratch};
 use runtime_gba_effect_graph_summary_bundles::build_summary_bundles;
-pub(in crate::runtime_gba_effect_graph_startup_analysis) use runtime_gba_ordered_optional_outputs::ordered_present_outputs_from_optional_outputs;
+pub(in crate::runtime_gba_effect_graph_startup_analysis) use runtime_gba_ordered_optional_outputs::ordered_survivor_outputs_from_optional_outputs;
 
 pub const GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS: u64 = 0x0800_0000;
 const GBA_EFFECT_GRAPH_ROM_REGION_GENERATION: u64 = 0;

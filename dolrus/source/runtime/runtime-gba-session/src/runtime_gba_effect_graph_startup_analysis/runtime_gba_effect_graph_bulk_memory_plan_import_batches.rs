@@ -1,6 +1,6 @@
 #[cfg(test)]
 use super::RuntimeGbaEffectGraphStartupAnalysis;
-use super::ordered_present_outputs_from_optional_outputs;
+use super::ordered_survivor_outputs_from_optional_outputs;
 use emulation_arm_core::ArmExecutionMode;
 use emulation_common_effect_graph_representations::{
     EffectGraphExecutableEffectBlockHandle, EffectGraphExecutableEffectBlockRecord, EffectGraphPreparedSummaryBundle, EffectInstructionSet,
@@ -77,7 +77,7 @@ fn collect_effect_graph_bulk_memory_plan_import_batches(
                 collect_effect_graph_bulk_memory_plan_imports_from_blocks(prepared_bundle, first_effect_block_index, effect_block_range)
             })
             .collect();
-        return ordered_present_outputs_from_optional_outputs(batch_outputs);
+        return ordered_survivor_outputs_from_optional_outputs(batch_outputs);
     }
 
     collect_effect_graph_bulk_memory_plan_imports_from_blocks(prepared_bundle, 0, effect_blocks)

@@ -8,7 +8,7 @@ use super::sorting::{execution_mode_rank, prepared_memory_entry_kind_rank};
 use super::sorting::{merge_static_prepared_block_memory_entry_imports_in_scratch, merge_static_prepared_register_entry_imports_in_scratch};
 use super::thumb_specials::{collect_static_thumb_seeded_special_block_memory_entry_imports, collect_static_thumb_special_block_memory_entry_imports};
 use crate::runtime_gba_effect_graph_startup_analysis::{
-    RuntimeGbaEffectGraphStartupBuildScratch, gba_effect_graph_import_partitioning, ordered_present_outputs_from_optional_outputs,
+    RuntimeGbaEffectGraphStartupBuildScratch, gba_effect_graph_import_partitioning, ordered_survivor_outputs_from_optional_outputs,
 };
 use common_types::ScratchVec;
 use emulation_common_effect_graph_representations::{EffectGraphBlock, EffectGraphBuildReport, EffectGraphExecutableRegion};
@@ -320,7 +320,7 @@ fn filtered_batches_from_raw_output_selections_parallel(
             )
         })
         .collect();
-    ordered_present_outputs_from_optional_outputs(batch_outputs)
+    ordered_survivor_outputs_from_optional_outputs(batch_outputs)
 }
 
 fn prepared_entry_import_batch_from_first_raw_output_selection(
@@ -390,7 +390,7 @@ fn selected_raw_outputs_from_raw_outputs(
                 (!output_selection.is_empty()).then_some(output_selection)
             })
             .collect();
-        return ordered_present_outputs_from_optional_outputs(output_selections);
+        return ordered_survivor_outputs_from_optional_outputs(output_selections);
     }
 
     raw_outputs
@@ -776,7 +776,7 @@ fn collect_static_prepared_entry_import_batches_from_report(
             .par_chunks(partitioning.target_items_per_partition())
             .map(|block_range| collect_static_prepared_entry_imports_from_blocks(rom_region, block_range, execution_mode))
             .collect();
-        return ordered_present_outputs_from_optional_outputs(output_batches);
+        return ordered_survivor_outputs_from_optional_outputs(output_batches);
     }
 
     collect_static_prepared_entry_imports_from_blocks(rom_region, blocks, execution_mode)

@@ -5,7 +5,7 @@ use crate::runtime_gba_effect_graph_startup_analysis::runtime_gba_effect_graph_s
     RuntimeGbaEffectGraphAnalysisRange, RuntimeGbaEffectGraphAnalysisRangeScratch, collect_linear_instruction_ranges_into_scratch, local_offset_for_seed,
 };
 use crate::runtime_gba_effect_graph_startup_analysis::{
-    gba_effect_graph_independent_range_partitioning, gba_effect_graph_seed_import_partitioning, ordered_present_outputs_from_optional_outputs,
+    gba_effect_graph_independent_range_partitioning, gba_effect_graph_seed_import_partitioning, ordered_survivor_outputs_from_optional_outputs,
 };
 use emulation_common_effect_graph_representations::EffectGraphExecutableRegion;
 use emulation_gba_machine::GbaMachineArm7tdmiPreparedBlockMemoryEntryImport;
@@ -27,7 +27,7 @@ pub(super) fn collect_static_thumb_special_block_memory_entry_imports(
                 )
             })
             .collect();
-        return ordered_present_outputs_from_optional_outputs(output_batches);
+        return ordered_survivor_outputs_from_optional_outputs(output_batches);
     }
 
     ranges
@@ -84,7 +84,7 @@ pub(super) fn collect_static_thumb_seeded_special_block_memory_entry_imports(
                 )
             })
             .collect();
-        return ordered_present_outputs_from_optional_outputs(output_batches);
+        return ordered_survivor_outputs_from_optional_outputs(output_batches);
     }
 
     seed_addresses
