@@ -1,0 +1,24 @@
+Session: 2026-05-22 15:37:09
+
+Goal context:
+- Continue moving hot foreground ARM/Thumb execution toward prepared execution.
+- Keep the live-refinement path useful for choosing exact prepared coverage/reject work after the latest profile.
+
+Work completed:
+- RuntimeRefinement now writes its diagnostics snapshot while the linked session is running.
+- The snapshot write reuses the refinement accumulator state and stays off the machine hot path; broad ARM7TDMI performance counters remain disabled for RuntimeRefinement.
+- Public diagnostics and performance-counter collection keep their existing snapshot write path, avoiding duplicate writes for those modes.
+
+Why this matters:
+- The previous checkpoints made live refinement collect executed fallback PCs and seed hot hit PCs, but RuntimeRefinement only published a diagnostics snapshot when the worker exited.
+- Desktop live playback uses RuntimeRefinement, so the effect-graph hit/miss/shape/refinement publication state should now be observable during normal running sessions.
+- This makes the next profile easier to interpret: we can see whether hot active-tail/direct-safe PCs are being seeded/refined before deciding whether the remaining issue is missing imports, runtime guard rejection, or insufficient prepared coverage.
+
+Validation:
+- cargo test -p runtime-gba-session
+- cargo test --workspace
+- git diff --check
+
+Follow-up:
+- Re-profile with RuntimeRefinement active and check the live diagnostics snapshot for effect-graph hit/miss/shape seeds and refinement publication progress.
+- If direct-safe Thumb block-transfer remains hot, use the published diagnostics to distinguish missing execution blocks from runtime-suppressed/rejected prepared entries.

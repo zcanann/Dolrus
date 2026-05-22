@@ -692,6 +692,9 @@ fn run_linked_session_worker(
                 }
             }
             diagnostics_accumulator.refresh_effect_graph_refinement_publication_state(effect_graph_refinement_worker.is_some());
+            if !collect_public_step_diagnostics && !collect_arm7tdmi_performance_counters {
+                write_diagnostics_snapshot(frame_state, diagnostics_accumulator.snapshot());
+            }
         }
         if collect_public_step_diagnostics || collect_arm7tdmi_performance_counters {
             let diagnostics_snapshot = diagnostics_accumulator.snapshot();
