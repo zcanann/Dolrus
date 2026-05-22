@@ -274,6 +274,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Startup prepared-entry raw-output selections now store those indices as boxed `usize` slices directly, removing the last one-field wrapper structs from the selection handoff.
 - Active block-cache lookup now returns cached `ArenaHandle` values directly, with dummy handles representing cached misses, removing a nested `Option<Option<ArenaHandle>>` state from the active-tail block lookup lane.
 - Active-tail cursor advancement now reports explicit `Untrusted`, `BlockEnd`, or `Cursor` outcomes instead of returning nested `Option<Option<Cursor>>` states.
+- Runtime deadline boundary cache lookups now report explicit `Uncached`, `NoBoundary`, or `Boundary` entries instead of leaking nested `Option<Option<...>>` state into exact-boundary and quiet-window runtime paths.
 
 ## Boot Status
 

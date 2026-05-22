@@ -35,7 +35,7 @@ use super::audio_mmio_replay::{
     GbaMachinePendingInstructionAudioMmioReplay, restore_audio_mmio_snapshot,
 };
 use super::dma_service::GbaMachineDmaServiceSummary;
-use super::runtime_deadline_cache::GbaMachineRuntimeDeadlineSource;
+use super::runtime_deadline_cache::{GbaMachineRuntimeDeadlineBoundaryCacheEntry, GbaMachineRuntimeDeadlineSource};
 use super::{GbaMachine, arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState};
 use crate::gba_machine_arm7tdmi_instruction_step::GbaMachineArm7tdmiInstructionStep;
 use crate::gba_machine_arm7tdmi_performance_counters::{

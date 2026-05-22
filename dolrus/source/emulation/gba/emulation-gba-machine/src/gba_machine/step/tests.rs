@@ -50,15 +50,15 @@ use super::super::{
 };
 use super::{
     GbaMachineArm7tdmiInstructionExecutionSource, GbaMachineInstructionRuntimeWindow, GbaMachineLocalQuietWindowProof, GbaMachineRuntimeBoundary,
-    GbaMachineRuntimeBoundaryAccumulator, GbaMachineRuntimeBoundaryReason, GbaMachineRuntimeBoundaryReasonSet, GbaMachineRuntimeDeadlineSource,
-    arm7tdmi_instruction_execution_source_for_current_execution, consume_cycles_until_irq_entry_deadline_if_due, consume_machine_active_cycles,
-    exact_eventless_runtime_boundary_is_due, instruction_audio_mmio_replay_is_allowed, instruction_source_can_carry_runtime_quiet_window,
-    instruction_source_can_carry_runtime_quiet_window_with_direct_safe_store, instruction_source_can_carry_runtime_quiet_window_with_safe_io_store,
-    instruction_source_is_dma_quiet, instruction_source_is_runtime_prebatchable, low_power_wake_cycles_until_next_runtime_boundary,
-    machine_local_runtime_quiet_window, next_eventless_runtime_boundary, next_scheduler_runtime_boundary, overrun_runtime_quiet_window_without_audio_replay,
-    record_runtime_boundary_candidate, resolve_eventless_runtime_advance_cycle_count, runtime_boundary_candidate, service_exact_runtime_boundary_cycle,
-    service_instruction_runtime_boundaries, service_overrun_runtime_step_cycles, service_runtime_step_cycles,
-    service_runtime_step_cycles_with_proven_quiet_window, step_runtime_hardware_chunk, try_advance_runtime_eventlessly,
+    GbaMachineRuntimeBoundaryAccumulator, GbaMachineRuntimeBoundaryReason, GbaMachineRuntimeBoundaryReasonSet, GbaMachineRuntimeDeadlineBoundaryCacheEntry,
+    GbaMachineRuntimeDeadlineSource, arm7tdmi_instruction_execution_source_for_current_execution, consume_cycles_until_irq_entry_deadline_if_due,
+    consume_machine_active_cycles, exact_eventless_runtime_boundary_is_due, instruction_audio_mmio_replay_is_allowed,
+    instruction_source_can_carry_runtime_quiet_window, instruction_source_can_carry_runtime_quiet_window_with_direct_safe_store,
+    instruction_source_can_carry_runtime_quiet_window_with_safe_io_store, instruction_source_is_dma_quiet, instruction_source_is_runtime_prebatchable,
+    low_power_wake_cycles_until_next_runtime_boundary, machine_local_runtime_quiet_window, next_eventless_runtime_boundary, next_scheduler_runtime_boundary,
+    overrun_runtime_quiet_window_without_audio_replay, record_runtime_boundary_candidate, resolve_eventless_runtime_advance_cycle_count,
+    runtime_boundary_candidate, service_exact_runtime_boundary_cycle, service_instruction_runtime_boundaries, service_overrun_runtime_step_cycles,
+    service_runtime_step_cycles, service_runtime_step_cycles_with_proven_quiet_window, step_runtime_hardware_chunk, try_advance_runtime_eventlessly,
 };
 use crate::{
     GbaMachineArm7tdmiPerformanceHandlerKind, GbaMachineArm7tdmiRuntimeBoundaryLiveReconcileSource, GbaMachineRuntimeBoundaryDiagnosticReason,
@@ -8490,7 +8490,13 @@ fn eventless_runtime_advance_cycle_count_uses_positive_cached_boundary() {
     machine.set_cached_eventful_runtime_boundary(Some((9, ppu_source_bitmask)));
 
     assert_eq!(resolve_eventless_runtime_advance_cycle_count(&mut machine, 20).unwrap(), Some(8));
-    assert_eq!(machine.cached_eventful_runtime_boundary(), Some(Some((9, ppu_source_bitmask))));
+    assert_eq!(
+        machine.cached_eventful_runtime_boundary(),
+        GbaMachineRuntimeDeadlineBoundaryCacheEntry::Boundary {
+            cycle_count: 9,
+            source_bitmask: ppu_source_bitmask
+        }
+    );
 }
 
 #[test]
@@ -8526,7 +8532,13 @@ fn next_eventless_runtime_boundary_clamps_stale_cached_boundary_to_live_ppu_phas
             .reasons
             .contains(GbaMachineRuntimeBoundaryReason::PpuPhaseEdge)
     );
-    assert_eq!(machine.cached_eventful_runtime_boundary(), Some(Some((6, ppu_source_bitmask))));
+    assert_eq!(
+        machine.cached_eventful_runtime_boundary(),
+        GbaMachineRuntimeDeadlineBoundaryCacheEntry::Boundary {
+            cycle_count: 6,
+            source_bitmask: ppu_source_bitmask
+        }
+    );
 }
 
 #[test]
@@ -8576,8 +8588,20 @@ fn eventless_runtime_advance_cycle_count_publishes_due_cached_boundary() {
     machine.set_cached_eventful_runtime_boundary(Some((0, timer_source_bitmask)));
 
     assert_eq!(resolve_eventless_runtime_advance_cycle_count(&mut machine, 20).unwrap(), None);
-    assert_eq!(machine.cached_eventful_runtime_boundary(), Some(Some((0, timer_source_bitmask))));
-    assert_eq!(machine.cached_non_low_power_scheduler_runtime_boundary(), Some(Some((0, timer_source_bitmask))));
+    assert_eq!(
+        machine.cached_eventful_runtime_boundary(),
+        GbaMachineRuntimeDeadlineBoundaryCacheEntry::Boundary {
+            cycle_count: 0,
+            source_bitmask: timer_source_bitmask
+        }
+    );
+    assert_eq!(
+        machine.cached_non_low_power_scheduler_runtime_boundary(),
+        GbaMachineRuntimeDeadlineBoundaryCacheEntry::Boundary {
+            cycle_count: 0,
+            source_bitmask: timer_source_bitmask
+        }
+    );
 }
 
 #[test]
@@ -8729,16 +8753,37 @@ fn exact_eventless_runtime_boundary_uses_cached_boundary_state() {
 
     machine.set_cached_eventful_runtime_boundary(Some((0, ppu_source_bitmask)));
     assert!(exact_eventless_runtime_boundary_is_due(&mut machine).unwrap());
-    assert_eq!(machine.cached_eventful_runtime_boundary(), Some(Some((0, ppu_source_bitmask))));
-    assert_eq!(machine.cached_non_low_power_scheduler_runtime_boundary(), Some(Some((0, ppu_source_bitmask))));
+    assert_eq!(
+        machine.cached_eventful_runtime_boundary(),
+        GbaMachineRuntimeDeadlineBoundaryCacheEntry::Boundary {
+            cycle_count: 0,
+            source_bitmask: ppu_source_bitmask
+        }
+    );
+    assert_eq!(
+        machine.cached_non_low_power_scheduler_runtime_boundary(),
+        GbaMachineRuntimeDeadlineBoundaryCacheEntry::Boundary {
+            cycle_count: 0,
+            source_bitmask: ppu_source_bitmask
+        }
+    );
 
     machine.set_cached_eventful_runtime_boundary(Some((7, ppu_source_bitmask)));
     assert!(!exact_eventless_runtime_boundary_is_due(&mut machine).unwrap());
-    assert_eq!(machine.cached_eventful_runtime_boundary(), Some(Some((7, ppu_source_bitmask))));
+    assert_eq!(
+        machine.cached_eventful_runtime_boundary(),
+        GbaMachineRuntimeDeadlineBoundaryCacheEntry::Boundary {
+            cycle_count: 7,
+            source_bitmask: ppu_source_bitmask
+        }
+    );
 
     machine.set_cached_eventful_runtime_boundary(None);
     assert!(!exact_eventless_runtime_boundary_is_due(&mut machine).unwrap());
-    assert_eq!(machine.cached_eventful_runtime_boundary(), Some(None));
+    assert_eq!(
+        machine.cached_eventful_runtime_boundary(),
+        GbaMachineRuntimeDeadlineBoundaryCacheEntry::NoBoundary
+    );
 }
 
 #[test]
@@ -8753,8 +8798,20 @@ fn exact_eventless_runtime_boundary_publishes_live_due_ppu_when_cached_boundary_
     machine.set_cached_eventful_runtime_boundary(Some((7, ppu_source_bitmask)));
 
     assert!(exact_eventless_runtime_boundary_is_due(&mut machine).unwrap());
-    assert_eq!(machine.cached_eventful_runtime_boundary(), Some(Some((0, ppu_source_bitmask))));
-    assert_eq!(machine.cached_non_low_power_scheduler_runtime_boundary(), Some(Some((0, ppu_source_bitmask))));
+    assert_eq!(
+        machine.cached_eventful_runtime_boundary(),
+        GbaMachineRuntimeDeadlineBoundaryCacheEntry::Boundary {
+            cycle_count: 0,
+            source_bitmask: ppu_source_bitmask
+        }
+    );
+    assert_eq!(
+        machine.cached_non_low_power_scheduler_runtime_boundary(),
+        GbaMachineRuntimeDeadlineBoundaryCacheEntry::Boundary {
+            cycle_count: 0,
+            source_bitmask: ppu_source_bitmask
+        }
+    );
 }
 
 #[test]
@@ -9579,7 +9636,13 @@ fn local_quiet_window_clamps_stale_cached_scheduler_boundary_to_live_ppu_phase_e
 
     assert_eq!(quiet_window.cycle_count(), 6);
     assert!(stopping_reasons.contains(GbaMachineRuntimeBoundaryReason::PpuPhaseEdge));
-    assert_eq!(machine.cached_non_low_power_scheduler_runtime_boundary(), Some(Some((6, ppu_source_bitmask))));
+    assert_eq!(
+        machine.cached_non_low_power_scheduler_runtime_boundary(),
+        GbaMachineRuntimeDeadlineBoundaryCacheEntry::Boundary {
+            cycle_count: 6,
+            source_bitmask: ppu_source_bitmask
+        }
+    );
 }
 
 #[test]
@@ -9609,11 +9672,17 @@ fn exact_eventless_runtime_guard_publishes_due_boundary_cache() {
     assert!(exact_eventless_runtime_boundary_is_due(&mut machine).unwrap());
     assert_eq!(
         machine.cached_eventful_runtime_boundary(),
-        Some(Some((0, GbaMachineRuntimeDeadlineSource::Ppu.bitmask())))
+        GbaMachineRuntimeDeadlineBoundaryCacheEntry::Boundary {
+            cycle_count: 0,
+            source_bitmask: GbaMachineRuntimeDeadlineSource::Ppu.bitmask()
+        }
     );
     assert_eq!(
         machine.cached_non_low_power_scheduler_runtime_boundary(),
-        Some(Some((0, GbaMachineRuntimeDeadlineSource::Ppu.bitmask())))
+        GbaMachineRuntimeDeadlineBoundaryCacheEntry::Boundary {
+            cycle_count: 0,
+            source_bitmask: GbaMachineRuntimeDeadlineSource::Ppu.bitmask()
+        }
     );
 
     let next_boundary = next_eventless_runtime_boundary(&mut machine).unwrap().unwrap();

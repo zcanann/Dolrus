@@ -1,0 +1,21 @@
+Focus:
+- Continued the prepared-execution cleanup loop after the latest profile showed runtime active-tail/direct-safe paths dominate and startup work is no longer the main mountain.
+- Removed another nested hot-path cache state shape from runtime deadline boundary lookup.
+
+Changes:
+- Added `GbaMachineRuntimeDeadlineBoundaryCacheEntry` with explicit `Uncached`, `NoBoundary`, and `Boundary { cycle_count, source_bitmask }` states.
+- Changed eventful and non-low-power scheduler runtime boundary cache readers to return the named entry instead of `Option<Option<(u32, u8)>>`.
+- Updated exact eventless boundary service, eventless runtime advance resolution, and quiet-window boundary selection to match on explicit cache states.
+- Updated runtime deadline and step tests to assert the named boundary states.
+- Recorded the completed cleanup in `docs/architecture/plans/prepared-execution.md`.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine runtime_deadline_cache`
+- `cargo test -p emulation-gba-machine runtime_boundary`
+- `cargo test --workspace`
+- `git diff --check` passed with only existing LF/CRLF conversion warnings.
+
+Notes:
+- `profile.txt` remains untracked owner-provided profiling data and was intentionally left out of the checkpoint.
+- Next useful direction is to keep draining runtime hot-path ambiguity: favor active-tail/direct-safe-to-prepared migration and named/ZII state surfaces over more startup publication polishing unless a fresh profile contradicts this.

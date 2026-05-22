@@ -13,6 +13,29 @@ pub(super) enum GbaMachineRuntimeDeadlineSource {
     AudioMmioReplay = GbaMachineRuntimeDeadlineCache::AUDIO_MMIO_REPLAY_BIT,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum GbaMachineRuntimeDeadlineBoundaryCacheEntry {
+    Uncached,
+    NoBoundary,
+    Boundary { cycle_count: u32, source_bitmask: u8 },
+}
+
+impl GbaMachineRuntimeDeadlineBoundaryCacheEntry {
+    pub(super) const fn from_boundary(boundary: Option<(u32, u8)>) -> Self {
+        match boundary {
+            Some((cycle_count, source_bitmask)) => Self::Boundary { cycle_count, source_bitmask },
+            None => Self::NoBoundary,
+        }
+    }
+
+    pub(super) const fn boundary(self) -> Option<(u32, u8)> {
+        match self {
+            Self::Uncached | Self::NoBoundary => None,
+            Self::Boundary { cycle_count, source_bitmask } => Some((cycle_count, source_bitmask)),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(super) struct GbaMachineRuntimeDeadlineCache {
     valid_sources_bitmask: u8,
@@ -159,20 +182,22 @@ impl GbaMachineRuntimeDeadlineCache {
         })
     }
 
-    pub(super) fn cached_eventful_boundary(self) -> Option<Option<(u32, u8)>> {
+    pub(super) fn cached_eventful_boundary(self) -> GbaMachineRuntimeDeadlineBoundaryCacheEntry {
         if !self.eventful_boundary_valid {
-            return None;
+            return GbaMachineRuntimeDeadlineBoundaryCacheEntry::Uncached;
         }
 
-        Some((self.eventful_boundary_armed_sources_bitmask != 0).then_some((self.eventful_boundary_cycle_count, self.eventful_boundary_armed_sources_bitmask)))
+        GbaMachineRuntimeDeadlineBoundaryCacheEntry::from_boundary(
+            (self.eventful_boundary_armed_sources_bitmask != 0).then_some((self.eventful_boundary_cycle_count, self.eventful_boundary_armed_sources_bitmask)),
+        )
     }
 
-    pub(super) fn cached_non_low_power_scheduler_boundary(self) -> Option<Option<(u32, u8)>> {
+    pub(super) fn cached_non_low_power_scheduler_boundary(self) -> GbaMachineRuntimeDeadlineBoundaryCacheEntry {
         if !self.non_low_power_scheduler_boundary_valid {
-            return None;
+            return GbaMachineRuntimeDeadlineBoundaryCacheEntry::Uncached;
         }
 
-        Some((self.non_low_power_scheduler_boundary_armed_sources_bitmask != 0).then_some((
+        GbaMachineRuntimeDeadlineBoundaryCacheEntry::from_boundary((self.non_low_power_scheduler_boundary_armed_sources_bitmask != 0).then_some((
             self.non_low_power_scheduler_boundary_cycle_count,
             self.non_low_power_scheduler_boundary_armed_sources_bitmask,
         )))
@@ -458,11 +483,11 @@ impl GbaMachine {
         Ok(cycle_count)
     }
 
-    pub(super) fn cached_eventful_runtime_boundary(&self) -> Option<Option<(u32, u8)>> {
+    pub(super) fn cached_eventful_runtime_boundary(&self) -> GbaMachineRuntimeDeadlineBoundaryCacheEntry {
         self.runtime_deadline_cache.cached_eventful_boundary()
     }
 
-    pub(super) fn cached_non_low_power_scheduler_runtime_boundary(&self) -> Option<Option<(u32, u8)>> {
+    pub(super) fn cached_non_low_power_scheduler_runtime_boundary(&self) -> GbaMachineRuntimeDeadlineBoundaryCacheEntry {
         self.runtime_deadline_cache
             .cached_non_low_power_scheduler_boundary()
     }
@@ -493,7 +518,7 @@ pub(super) fn invalidate_runtime_deadlines_for_mmio_store(
 
 #[cfg(test)]
 mod tests {
-    use super::{GbaMachineRuntimeDeadlineCache, GbaMachineRuntimeDeadlineSource};
+    use super::{GbaMachineRuntimeDeadlineBoundaryCacheEntry, GbaMachineRuntimeDeadlineCache, GbaMachineRuntimeDeadlineSource};
 
     #[test]
     fn cache_preserves_distinct_none_and_zero_cycle_states() {
@@ -534,8 +559,20 @@ mod tests {
 
         cache.consume_eventless_advanceable_cycles(3);
 
-        assert_eq!(cache.cached_eventful_boundary(), Some(Some((1, timer_source_bitmask))));
-        assert_eq!(cache.cached_non_low_power_scheduler_boundary(), Some(Some((1, timer_source_bitmask))));
+        assert_eq!(
+            cache.cached_eventful_boundary(),
+            GbaMachineRuntimeDeadlineBoundaryCacheEntry::Boundary {
+                cycle_count: 1,
+                source_bitmask: timer_source_bitmask
+            }
+        );
+        assert_eq!(
+            cache.cached_non_low_power_scheduler_boundary(),
+            GbaMachineRuntimeDeadlineBoundaryCacheEntry::Boundary {
+                cycle_count: 1,
+                source_bitmask: timer_source_bitmask
+            }
+        );
     }
 
     #[test]
@@ -546,7 +583,7 @@ mod tests {
 
         cache.consume_eventless_advanceable_cycles(3);
 
-        assert_eq!(cache.cached_eventful_boundary(), None);
+        assert_eq!(cache.cached_eventful_boundary(), GbaMachineRuntimeDeadlineBoundaryCacheEntry::Uncached);
     }
 
     #[test]
@@ -562,8 +599,20 @@ mod tests {
 
         assert_eq!(cache.cycle_count(GbaMachineRuntimeDeadlineSource::Ppu), Some(9));
         assert!(!cache.is_valid(GbaMachineRuntimeDeadlineSource::Audio));
-        assert_eq!(cache.cached_eventful_boundary(), Some(Some((9, ppu_source_bitmask))));
-        assert_eq!(cache.cached_non_low_power_scheduler_boundary(), Some(Some((9, ppu_source_bitmask))));
+        assert_eq!(
+            cache.cached_eventful_boundary(),
+            GbaMachineRuntimeDeadlineBoundaryCacheEntry::Boundary {
+                cycle_count: 9,
+                source_bitmask: ppu_source_bitmask
+            }
+        );
+        assert_eq!(
+            cache.cached_non_low_power_scheduler_boundary(),
+            GbaMachineRuntimeDeadlineBoundaryCacheEntry::Boundary {
+                cycle_count: 9,
+                source_bitmask: ppu_source_bitmask
+            }
+        );
     }
 
     #[test]
@@ -573,12 +622,15 @@ mod tests {
 
         assert_eq!(
             cache.cached_eventful_boundary(),
-            Some(Some((8, GbaMachineRuntimeDeadlineSource::Ppu.bitmask())))
+            GbaMachineRuntimeDeadlineBoundaryCacheEntry::Boundary {
+                cycle_count: 8,
+                source_bitmask: GbaMachineRuntimeDeadlineSource::Ppu.bitmask()
+            }
         );
 
         cache.invalidate_source(GbaMachineRuntimeDeadlineSource::Audio);
 
-        assert_eq!(cache.cached_eventful_boundary(), None);
+        assert_eq!(cache.cached_eventful_boundary(), GbaMachineRuntimeDeadlineBoundaryCacheEntry::Uncached);
     }
 
     #[test]
@@ -588,12 +640,18 @@ mod tests {
 
         assert_eq!(
             cache.cached_non_low_power_scheduler_boundary(),
-            Some(Some((8, GbaMachineRuntimeDeadlineSource::IrqDelay.bitmask())))
+            GbaMachineRuntimeDeadlineBoundaryCacheEntry::Boundary {
+                cycle_count: 8,
+                source_bitmask: GbaMachineRuntimeDeadlineSource::IrqDelay.bitmask()
+            }
         );
 
         cache.invalidate_source(GbaMachineRuntimeDeadlineSource::AudioMmioReplay);
 
-        assert_eq!(cache.cached_non_low_power_scheduler_boundary(), None);
+        assert_eq!(
+            cache.cached_non_low_power_scheduler_boundary(),
+            GbaMachineRuntimeDeadlineBoundaryCacheEntry::Uncached
+        );
     }
 
     #[test]
@@ -607,11 +665,17 @@ mod tests {
 
         assert_eq!(
             cache.cached_eventful_boundary(),
-            Some(Some((8, GbaMachineRuntimeDeadlineSource::Ppu.bitmask())))
+            GbaMachineRuntimeDeadlineBoundaryCacheEntry::Boundary {
+                cycle_count: 8,
+                source_bitmask: GbaMachineRuntimeDeadlineSource::Ppu.bitmask()
+            }
         );
         assert_eq!(
             cache.cached_non_low_power_scheduler_boundary(),
-            Some(Some((8, GbaMachineRuntimeDeadlineSource::Ppu.bitmask())))
+            GbaMachineRuntimeDeadlineBoundaryCacheEntry::Boundary {
+                cycle_count: 8,
+                source_bitmask: GbaMachineRuntimeDeadlineSource::Ppu.bitmask()
+            }
         );
     }
 
@@ -631,7 +695,10 @@ mod tests {
         assert!(!cache.is_valid(GbaMachineRuntimeDeadlineSource::Audio));
         assert!(!cache.is_valid(GbaMachineRuntimeDeadlineSource::Timer));
         assert!(!cache.is_valid(GbaMachineRuntimeDeadlineSource::Serial));
-        assert_eq!(cache.cached_eventful_boundary(), None);
-        assert_eq!(cache.cached_non_low_power_scheduler_boundary(), None);
+        assert_eq!(cache.cached_eventful_boundary(), GbaMachineRuntimeDeadlineBoundaryCacheEntry::Uncached);
+        assert_eq!(
+            cache.cached_non_low_power_scheduler_boundary(),
+            GbaMachineRuntimeDeadlineBoundaryCacheEntry::Uncached
+        );
     }
 }

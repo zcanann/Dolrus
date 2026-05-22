@@ -197,21 +197,24 @@ pub(super) fn serviced_eventful_runtime_deadline_sources_for_chunk(chunk: &GbaMa
 }
 
 pub(super) fn exact_eventless_runtime_boundary_is_due(machine: &mut GbaMachine) -> Result<bool, DolrusError> {
-    if let Some(cached_boundary) = machine.cached_eventful_runtime_boundary() {
-        let Some((cycle_count, due_eventful_source_bitmask)) = cached_boundary else {
-            return Ok(false);
-        };
-        if cycle_count != 0 {
-            let live_due_eventful_source_bitmask = live_due_eventful_runtime_deadline_sources(machine);
-            if live_due_eventful_source_bitmask != 0 {
-                publish_due_runtime_boundary_caches(machine, live_due_eventful_source_bitmask)?;
-                return Ok(true);
+    match machine.cached_eventful_runtime_boundary() {
+        GbaMachineRuntimeDeadlineBoundaryCacheEntry::Uncached => {}
+        cached_boundary => {
+            let Some((cycle_count, due_eventful_source_bitmask)) = cached_boundary.boundary() else {
+                return Ok(false);
+            };
+            if cycle_count != 0 {
+                let live_due_eventful_source_bitmask = live_due_eventful_runtime_deadline_sources(machine);
+                if live_due_eventful_source_bitmask != 0 {
+                    publish_due_runtime_boundary_caches(machine, live_due_eventful_source_bitmask)?;
+                    return Ok(true);
+                }
+                return Ok(false);
             }
-            return Ok(false);
-        }
 
-        publish_due_runtime_boundary_caches(machine, due_eventful_source_bitmask)?;
-        return Ok(true);
+            publish_due_runtime_boundary_caches(machine, due_eventful_source_bitmask)?;
+            return Ok(true);
+        }
     }
 
     let mut due_eventful_source_bitmask = 0;
@@ -260,8 +263,11 @@ pub(super) fn resolve_eventless_runtime_advance_cycle_count(
     if active_cycle_count == 0 {
         return Ok(Some(0));
     }
-    if let Some(cached_boundary) = machine.cached_eventful_runtime_boundary() {
-        return resolve_cached_eventless_runtime_advance_cycle_count(machine, active_cycle_count, cached_boundary);
+    match machine.cached_eventful_runtime_boundary() {
+        GbaMachineRuntimeDeadlineBoundaryCacheEntry::Uncached => {}
+        cached_boundary => {
+            return resolve_cached_eventless_runtime_advance_cycle_count(machine, active_cycle_count, cached_boundary.boundary());
+        }
     }
     // Guard exact-now hardware edges even if a cached positive deadline was left behind by a
     // yet-to-be-audited mutation path. This keeps the eventless fast path conservative while

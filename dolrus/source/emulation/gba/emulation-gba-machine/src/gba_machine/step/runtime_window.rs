@@ -678,15 +678,18 @@ pub(super) fn runtime_boundary_from_cached_sources(
 }
 
 pub(super) fn eventful_runtime_boundary_and_sources(machine: &mut GbaMachine) -> Result<Option<(GbaMachineRuntimeBoundary, u8)>, DolrusError> {
-    if let Some(cached_boundary) = machine.cached_eventful_runtime_boundary() {
-        let mut next_boundary_and_sources = cached_runtime_boundary_and_sources(cached_boundary);
-        record_live_eventful_runtime_boundary_source_candidates(machine, &mut next_boundary_and_sources);
-        machine.set_cached_eventful_runtime_boundary(
-            next_boundary_and_sources
-                .as_ref()
-                .map(|(boundary, source_bitmask)| (boundary.cycle_count, *source_bitmask)),
-        );
-        return Ok(next_boundary_and_sources);
+    match machine.cached_eventful_runtime_boundary() {
+        GbaMachineRuntimeDeadlineBoundaryCacheEntry::Uncached => {}
+        cached_boundary => {
+            let mut next_boundary_and_sources = cached_runtime_boundary_and_sources(cached_boundary.boundary());
+            record_live_eventful_runtime_boundary_source_candidates(machine, &mut next_boundary_and_sources);
+            machine.set_cached_eventful_runtime_boundary(
+                next_boundary_and_sources
+                    .as_ref()
+                    .map(|(boundary, source_bitmask)| (boundary.cycle_count, *source_bitmask)),
+            );
+            return Ok(next_boundary_and_sources);
+        }
     }
 
     let mut next_boundary_and_sources = None;
@@ -732,15 +735,18 @@ pub(super) fn cached_or_refreshed_eventful_runtime_boundary(machine: &mut GbaMac
 }
 
 pub(super) fn next_non_low_power_scheduler_runtime_boundary(machine: &mut GbaMachine) -> Result<Option<GbaMachineRuntimeBoundary>, DolrusError> {
-    if let Some(cached_boundary) = machine.cached_non_low_power_scheduler_runtime_boundary() {
-        let mut next_boundary_and_sources = cached_runtime_boundary_and_sources(cached_boundary);
-        record_live_eventful_runtime_boundary_source_candidates(machine, &mut next_boundary_and_sources);
-        machine.set_cached_non_low_power_scheduler_runtime_boundary(
-            next_boundary_and_sources
-                .as_ref()
-                .map(|(boundary, source_bitmask)| (boundary.cycle_count, *source_bitmask)),
-        );
-        return Ok(next_boundary_and_sources.map(|(boundary, _)| boundary));
+    match machine.cached_non_low_power_scheduler_runtime_boundary() {
+        GbaMachineRuntimeDeadlineBoundaryCacheEntry::Uncached => {}
+        cached_boundary => {
+            let mut next_boundary_and_sources = cached_runtime_boundary_and_sources(cached_boundary.boundary());
+            record_live_eventful_runtime_boundary_source_candidates(machine, &mut next_boundary_and_sources);
+            machine.set_cached_non_low_power_scheduler_runtime_boundary(
+                next_boundary_and_sources
+                    .as_ref()
+                    .map(|(boundary, source_bitmask)| (boundary.cycle_count, *source_bitmask)),
+            );
+            return Ok(next_boundary_and_sources.map(|(boundary, _)| boundary));
+        }
     }
 
     let mut next_boundary_and_sources = None;
