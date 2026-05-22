@@ -124,7 +124,7 @@ fn visit_static_prepared_register_suffix_entry_imports_from_memory_block(
     mut visit: impl FnMut(GbaMachineArm7tdmiPreparedRegisterEntryImport),
 ) {
     let can_import_suffix = block.is_straight_line_optimizable_candidate() || !block.outgoing_edges().is_empty();
-    if !can_import_suffix || !block.has_memory_effect() || block.memory_effect_pattern() != EffectGraphMemoryEffectPattern::GenericMemoryEffect {
+    if !can_import_suffix || !block.has_memory_effect() || !memory_effect_pattern_allows_register_suffix(block.memory_effect_pattern()) {
         return;
     }
     let instruction_width = u64::from(execution_mode.instruction_width_bytes());
@@ -158,6 +158,16 @@ fn visit_static_prepared_register_suffix_entry_imports_from_memory_block(
         ));
         suffix_address = suffix_address.saturating_add(instruction_width);
     }
+}
+
+const fn memory_effect_pattern_allows_register_suffix(memory_effect_pattern: EffectGraphMemoryEffectPattern) -> bool {
+    matches!(
+        memory_effect_pattern,
+        EffectGraphMemoryEffectPattern::GenericMemoryEffect
+            | EffectGraphMemoryEffectPattern::CopyCandidate
+            | EffectGraphMemoryEffectPattern::FillCandidate
+            | EffectGraphMemoryEffectPattern::TableInitCandidate
+    )
 }
 
 fn static_prepared_register_suffix_body_end_address(

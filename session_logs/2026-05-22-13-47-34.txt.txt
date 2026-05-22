@@ -1,0 +1,49 @@
+Session log: 2026-05-22 13:47:34
+
+Context:
+- Continued immediately after importing bulk plans for dense prefixes.
+- The previous hot `arm:080000FC` miss was gone, replaced by successor-shaped misses at `arm:08000100`, `arm:08000104`, and `arm:08000108`.
+- Audit showed the real 007 shape at `0x080000FC` was a dense copy prefix followed by `CMP` and a terminal conditional branch.
+
+Diagnosis:
+- Dense memory prefix entries were now materializing and executing.
+- Register suffix import from memory blocks only allowed `GenericMemoryEffect` blocks.
+- Dense candidate blocks such as copy/fill/table-init could publish the dense memory prefix but not the register suffix that follows it.
+- That left the compare at `0x08000104` outside prepared execution even though it can be represented as a prepared register suffix with a conditional-branch exit contract.
+
+Changes:
+- Generalized memory-block register suffix publication to allow suffixes after:
+  - `GenericMemoryEffect`.
+  - `CopyCandidate`.
+  - `FillCandidate`.
+  - `TableInitCandidate`.
+- Added a regression test for the exact ARM load/store/CMP/BLT shape:
+  - Dense memory prefix at the block start.
+  - Register suffix at `base + 8`.
+  - Conditional branch exit at `base + 12`.
+
+Measurements:
+- 2s 007 idle smoke still ended on the known solid white frame, allowed by the smoke command.
+- Prepared share rebounded to `93.37%`.
+- `prepared_payload_bytes=234716 prepared_payload_runs=58113`.
+- `copy=229372/57379`, `block=5320/731`, `table_init=24/3`.
+- `prepared_instr=577323 prepared_runs=213514`.
+- `effect_graph startup_summary=162/162 misses=0`.
+- `hit_pcs` includes `arm:080000FC=25` and `arm:08000100=20`.
+- `execution_block_missing:arm:08000104` dropped out of the top activation misses.
+- Remaining notable misses:
+  - `execution_block_missing:arm:08000108=5359`.
+  - `execution_block_missing:arm:080000EC=1860`.
+  - `execution_block_missing:arm:08000100=1308`.
+- `0x08000108` is the terminal conditional branch itself, so the next architecture gap is likely a control-only prepared entry/exit shape rather than another dense suffix import issue.
+
+Validation:
+- `cargo test -p runtime-gba-session startup_analysis_imports_static_prepared_register_suffix_after_dense_memory_prefix_before_conditional_branch` passed.
+- 2s 007 `gba-boot-smoke` with performance counters passed with the known solid-white-frame allowance.
+- `cargo test --workspace` passed from `dolrus/`.
+- `git diff --check` passed aside from Git's LF-to-CRLF warnings for touched Rust files.
+
+Next:
+- Investigate branch-only prepared control entries for terminal conditional branches like `arm:08000108`.
+- Separately inspect why `arm:08000100` and `arm:080000EC` are still sampled as missing despite nearby dense/direct prepared entries.
+- Keep the direction focused on prepared blocks and avoid adding foreground probe/import work.
