@@ -84,27 +84,27 @@ impl GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload {
         self
     }
 
-    pub(crate) const fn kind(self) -> GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayloadKind {
+    pub(crate) const fn kind(&self) -> GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayloadKind {
         self.kind
     }
 
-    pub(crate) const fn transfer_byte_count(self) -> u32 {
+    pub(crate) const fn transfer_byte_count(&self) -> u32 {
         self.transfer_byte_count
     }
 
-    pub(crate) const fn source_start_address(self) -> u32 {
+    pub(crate) const fn source_start_address(&self) -> u32 {
         self.source_start_address
     }
 
-    pub(crate) const fn destination_start_address(self) -> u32 {
+    pub(crate) const fn destination_start_address(&self) -> u32 {
         self.destination_start_address
     }
 
-    pub(crate) const fn fill_value(self) -> u32 {
+    pub(crate) const fn fill_value(&self) -> u32 {
         self.fill_value
     }
 
-    pub(crate) const fn access_width(self) -> Option<Arm7tdmiMemoryAccessWidth> {
+    pub(crate) const fn access_width(&self) -> Option<Arm7tdmiMemoryAccessWidth> {
         match self.access_byte_width {
             1 => Some(Arm7tdmiMemoryAccessWidth::Byte),
             2 => Some(Arm7tdmiMemoryAccessWidth::Halfword),
@@ -113,11 +113,11 @@ impl GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload {
         }
     }
 
-    pub(crate) const fn transfer_count(self) -> u32 {
+    pub(crate) const fn transfer_count(&self) -> u32 {
         self.transfer_count
     }
 
-    pub(crate) const fn vector_lane_plan(self) -> EffectGraphPreparedVectorLanePlan {
+    pub(crate) const fn vector_lane_plan(&self) -> EffectGraphPreparedVectorLanePlan {
         self.vector_lane_plan
     }
 }

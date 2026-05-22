@@ -24,7 +24,7 @@ impl GbaMachine {
             return Some(GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionRejectReason::UnsupportedAccessWidth);
         }
         if self
-            .commit_surface_for_serial_bulk_member(member_payload)
+            .commit_surface_for_serial_bulk_member(&member_payload)
             .is_none()
         {
             return Some(serial_bulk_member_unavailable_surface_reject_reason(member_payload.kind()));
@@ -38,7 +38,7 @@ impl GbaMachine {
         member_payload: GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload,
     ) -> Result<(), DolrusError> {
         let commit_surface = self
-            .commit_surface_for_serial_bulk_member(member_payload)
+            .commit_surface_for_serial_bulk_member(&member_payload)
             .ok_or_else(|| {
                 DolrusError::new(format!(
                     "gba machine single bulk memory commit rejected execution: {:?}",
@@ -50,11 +50,11 @@ impl GbaMachine {
             .ok_or_else(|| DolrusError::new("gba machine single bulk memory commit had invalid access width"))?;
         match commit_surface {
             GbaMachineArm7tdmiPreparedEffectGroupSerialBulkMemoryCommitSurface::Fill(surface) => {
-                self.execute_serial_bulk_fill_member(member_payload, surface, access_width)?;
+                self.execute_serial_bulk_fill_member(&member_payload, surface, access_width)?;
                 self.invalidate_serial_bulk_destination_range(member_payload.destination_start_address(), access_width, member_payload.transfer_count())?;
             }
             GbaMachineArm7tdmiPreparedEffectGroupSerialBulkMemoryCommitSurface::Copy(surface) => {
-                self.execute_serial_bulk_copy_member(member_payload, surface, access_width)?;
+                self.execute_serial_bulk_copy_member(&member_payload, surface, access_width)?;
                 self.invalidate_serial_bulk_destination_range(member_payload.destination_start_address(), access_width, member_payload.transfer_count())?;
             }
         }
@@ -64,7 +64,7 @@ impl GbaMachine {
 
     fn commit_surface_for_serial_bulk_member(
         &self,
-        member_payload: super::arm7tdmi_prepared_effect_group_payload::GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload,
+        member_payload: &super::arm7tdmi_prepared_effect_group_payload::GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload,
     ) -> Option<GbaMachineArm7tdmiPreparedEffectGroupSerialBulkMemoryCommitSurface> {
         let access_width = member_payload.access_width()?;
         match member_payload.kind() {
@@ -87,7 +87,7 @@ impl GbaMachine {
 
     fn execute_serial_bulk_fill_member(
         &mut self,
-        member_payload: GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload,
+        member_payload: &GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload,
         scalar_surface: GbaMemoryMapDirectSafeBulkFillSurface,
         access_width: Arm7tdmiMemoryAccessWidth,
     ) -> Result<(), DolrusError> {
@@ -117,7 +117,7 @@ impl GbaMachine {
 
     fn execute_serial_bulk_copy_member(
         &mut self,
-        member_payload: GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload,
+        member_payload: &GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload,
         scalar_surface: GbaMemoryMapDirectSafeBulkCopySurface,
         access_width: Arm7tdmiMemoryAccessWidth,
     ) -> Result<(), DolrusError> {
@@ -147,7 +147,7 @@ impl GbaMachine {
 
     fn serial_bulk_fill_lane_chunks_are_direct_safe(
         &self,
-        member_payload: GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload,
+        member_payload: &GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload,
         access_width: Arm7tdmiMemoryAccessWidth,
     ) -> bool {
         for chunk in SerialBulkVectorLaneChunks::new(member_payload.vector_lane_plan()) {
@@ -174,7 +174,7 @@ impl GbaMachine {
 
     fn serial_bulk_copy_lane_chunks_are_direct_safe(
         &self,
-        member_payload: GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload,
+        member_payload: &GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload,
         access_width: Arm7tdmiMemoryAccessWidth,
     ) -> bool {
         for chunk in SerialBulkVectorLaneChunks::new(member_payload.vector_lane_plan()) {
@@ -207,7 +207,7 @@ impl GbaMachine {
 
     fn execute_serial_bulk_fill_lane_chunks(
         &mut self,
-        member_payload: GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload,
+        member_payload: &GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload,
         access_width: Arm7tdmiMemoryAccessWidth,
     ) -> Result<(), DolrusError> {
         for chunk in SerialBulkVectorLaneChunks::new(member_payload.vector_lane_plan()) {
@@ -230,7 +230,7 @@ impl GbaMachine {
 
     fn execute_serial_bulk_copy_lane_chunks(
         &mut self,
-        member_payload: GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload,
+        member_payload: &GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload,
         access_width: Arm7tdmiMemoryAccessWidth,
     ) -> Result<(), DolrusError> {
         for chunk in SerialBulkVectorLaneChunks::new(member_payload.vector_lane_plan()) {
@@ -326,7 +326,7 @@ impl Iterator for SerialBulkVectorLaneChunks {
 }
 
 fn serial_bulk_fill_vector_lane_plan_is_usable(
-    member_payload: GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload,
+    member_payload: &GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload,
     access_width: Arm7tdmiMemoryAccessWidth,
 ) -> bool {
     serial_bulk_vector_lane_plan_is_usable(
@@ -338,7 +338,7 @@ fn serial_bulk_fill_vector_lane_plan_is_usable(
 }
 
 fn serial_bulk_copy_vector_lane_plan_is_usable(
-    member_payload: GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload,
+    member_payload: &GbaMachineArm7tdmiPreparedEffectGroupBulkMemoryPayload,
     access_width: Arm7tdmiMemoryAccessWidth,
 ) -> bool {
     serial_bulk_vector_lane_plan_is_usable(

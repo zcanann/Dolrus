@@ -1,0 +1,33 @@
+Continued prepared-dispatch cleanup through serial bulk-memory commit payload handling.
+
+Context:
+- Read README.md, docs/architecture/dependency-rules.md, and the two newest session logs before choosing work.
+- Worktree had only the owner-provided untracked profile.txt before this change.
+- The previous checkpoint borrowed bulk run-contract readers; the next nearby dispatch seam was lowered effect-group bulk-memory payload handling.
+
+Changed:
+- Prepared effect-group bulk-memory payload readers now borrow `self` instead of consuming copied payloads.
+- Serial bulk-memory commit now borrows the lowered member payload through:
+  - commit-surface selection
+  - unavailable-surface rejection
+  - fill/copy scalar fallback
+  - vector-lane usability checks
+  - direct-safe lane checks
+  - fill/copy lane execution
+- Updated docs/architecture/plans/prepared-execution.md with the completed serial bulk payload borrow checkpoint.
+
+Why:
+- The same lowered payload is inspected repeatedly during serial bulk commit. Borrowing it keeps the commit path aligned with the prepared-dispatch reader cleanup and avoids making small value copies look like the normal helper contract.
+
+Validation:
+- cargo fmt --all
+- cargo check -p emulation-gba-machine
+- cargo test -p emulation-gba-machine single_bulk_memory_commit_executes_fill_payload
+- cargo test -p emulation-gba-machine single_bulk_memory_commit_executes_copy_payload
+- cargo test -p emulation-gba-machine single_bulk_memory_commit_reports_unavailable_fill_surface
+- cargo test -p emulation-gba-machine prepared_dense_memory_span_run_executes_adjacent_bulk_copy_members_as_one_payload
+- cargo test --workspace
+- git diff --check (only existing LF-to-CRLF warnings)
+
+Notes:
+- profile.txt remains untracked.
