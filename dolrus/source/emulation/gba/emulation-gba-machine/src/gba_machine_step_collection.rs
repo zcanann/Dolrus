@@ -44,6 +44,10 @@ impl GbaMachineStepCollection {
         matches!(self, Self::RuntimeRefinement | Self::PerformanceCounters | Self::Full)
     }
 
+    pub const fn collect_step_outcome_effect_graph_refinement_samples(self) -> bool {
+        self.collect_effect_graph_refinement_samples() && !self.collect_public_step_diagnostics()
+    }
+
     pub const fn collect_arm7tdmi_performance_counters(self) -> bool {
         matches!(self, Self::PerformanceCounters | Self::Full)
     }
@@ -70,6 +74,7 @@ mod tests {
         assert!(!collection.collect_public_ppu_step_outcome());
         assert!(!collection.collect_public_step_diagnostics());
         assert!(!collection.collect_effect_graph_refinement_samples());
+        assert!(!collection.collect_step_outcome_effect_graph_refinement_samples());
         assert!(!collection.collect_arm7tdmi_performance_counters());
         assert!(!collection.collect_dma_service_diagnostics());
         assert!(!collection.collect_runtime_boundary_diagnostics());
@@ -84,6 +89,7 @@ mod tests {
         assert!(!collection.collect_public_ppu_step_outcome());
         assert!(!collection.collect_public_step_diagnostics());
         assert!(collection.collect_effect_graph_refinement_samples());
+        assert!(collection.collect_step_outcome_effect_graph_refinement_samples());
         assert!(collection.collect_arm7tdmi_performance_counters());
         assert!(!collection.collect_dma_service_diagnostics());
         assert!(!collection.collect_runtime_boundary_diagnostics());
@@ -98,6 +104,7 @@ mod tests {
         assert!(!collection.collect_public_ppu_step_outcome());
         assert!(!collection.collect_public_step_diagnostics());
         assert!(collection.collect_effect_graph_refinement_samples());
+        assert!(collection.collect_step_outcome_effect_graph_refinement_samples());
         assert!(!collection.collect_arm7tdmi_performance_counters());
         assert!(!collection.collect_dma_service_diagnostics());
         assert!(!collection.collect_runtime_boundary_diagnostics());
@@ -112,6 +119,7 @@ mod tests {
         assert!(collection.collect_public_ppu_step_outcome());
         assert!(collection.collect_public_step_diagnostics());
         assert!(collection.collect_effect_graph_refinement_samples());
+        assert!(!collection.collect_step_outcome_effect_graph_refinement_samples());
         assert!(collection.collect_arm7tdmi_performance_counters());
         assert!(collection.collect_dma_service_diagnostics());
         assert!(collection.collect_runtime_boundary_diagnostics());

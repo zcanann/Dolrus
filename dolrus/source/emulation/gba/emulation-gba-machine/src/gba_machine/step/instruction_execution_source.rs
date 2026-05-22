@@ -38,6 +38,20 @@ impl GbaMachineArm7tdmiInstructionExecutionSource {
             _ => None,
         }
     }
+
+    pub(super) const fn effect_graph_refinement_sample_source(self) -> Option<(u32, ArmExecutionMode)> {
+        match self {
+            Self::Standard => None,
+            Self::StandardWithPosition(standard_execution_source) => {
+                Some((standard_execution_source.instruction_address(), standard_execution_source.execution_mode()))
+            }
+            Self::ActiveBlockTail(cursor) | Self::TrustedActiveBlockTail(cursor) => Some((cursor.instruction_address(), cursor.execution_mode())),
+            Self::PreparedStaticBlockEntry(prepared_static_source) => {
+                Some((prepared_static_source.instruction_address(), prepared_static_source.execution_mode()))
+            }
+            Self::RuntimeSafeActiveBlockTail { cursor, .. } => Some((cursor.instruction_address(), cursor.execution_mode())),
+        }
+    }
 }
 
 pub(super) fn arm7tdmi_instruction_execution_source_for_current_execution(

@@ -1,5 +1,6 @@
 use common_errors::DolrusError;
 use common_types::{FrameIndex, ScratchSpan, ScratchVec};
+use emulation_arm_core::ArmExecutionMode;
 use emulation_gba_audio::{GbaAudioDirectSoundChannelId, GbaAudioDirectSoundStepSummary, GbaAudioStereoSample, GbaAudioTimerStepChunk};
 use emulation_gba_dma::{GbaDmaChannelId, GbaDmaTransferStepOutcome};
 use emulation_gba_ppu::GbaPpuStepOutcome;
@@ -15,6 +16,54 @@ pub const GBA_MACHINE_DMA_ADDRESS_REGION_COUNT: usize = 16;
 pub const GBA_MACHINE_DMA_REMAINING_UNIT_BUCKET_COUNT: usize = 8;
 pub const GBA_MACHINE_RUNTIME_BOUNDARY_DIAGNOSTIC_REASON_COUNT: usize = 7;
 pub const GBA_MACHINE_RUNTIME_BOUNDARY_SPAN_BUCKET_COUNT: usize = 8;
+pub const GBA_MACHINE_EFFECT_GRAPH_REFINEMENT_SAMPLE_COUNT: usize = 32;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct GbaMachineEffectGraphRefinementSample {
+    instruction_address: u32,
+    execution_mode: ArmExecutionMode,
+    count: u32,
+}
+
+impl Default for GbaMachineEffectGraphRefinementSample {
+    fn default() -> Self {
+        Self {
+            instruction_address: 0,
+            execution_mode: ArmExecutionMode::Arm,
+            count: 0,
+        }
+    }
+}
+
+impl GbaMachineEffectGraphRefinementSample {
+    pub const fn new(
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        count: u32,
+    ) -> Self {
+        Self {
+            instruction_address,
+            execution_mode,
+            count,
+        }
+    }
+
+    pub const fn instruction_address(self) -> u32 {
+        self.instruction_address
+    }
+
+    pub const fn execution_mode(self) -> ArmExecutionMode {
+        self.execution_mode
+    }
+
+    pub const fn count(self) -> u32 {
+        self.count
+    }
+
+    pub const fn is_empty(self) -> bool {
+        self.count == 0
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum GbaMachineDmaServiceTrigger {
@@ -331,6 +380,7 @@ pub struct GbaMachineStepOutcome {
     audio_produced_stereo_samples: ScratchVec<GbaAudioStereoSample>,
     completed_frame_handoff_count: u32,
     dma_service_diagnostics: GbaMachineDmaServiceDiagnostics,
+    effect_graph_refinement_samples: [GbaMachineEffectGraphRefinementSample; GBA_MACHINE_EFFECT_GRAPH_REFINEMENT_SAMPLE_COUNT],
     executed_arm7tdmi_instruction_count: u32,
     hblank_dma_activation_count: u32,
     latest_completed_frame_index: Option<FrameIndex>,
@@ -352,6 +402,7 @@ impl GbaMachineStepOutcome {
         self.audio_produced_stereo_samples.reset();
         self.completed_frame_handoff_count = 0;
         self.dma_service_diagnostics = GbaMachineDmaServiceDiagnostics::default();
+        self.effect_graph_refinement_samples = [GbaMachineEffectGraphRefinementSample::default(); GBA_MACHINE_EFFECT_GRAPH_REFINEMENT_SAMPLE_COUNT];
         self.executed_arm7tdmi_instruction_count = 0;
         self.hblank_dma_activation_count = 0;
         self.latest_completed_frame_index = None;
@@ -384,6 +435,10 @@ impl GbaMachineStepOutcome {
 
     pub const fn executed_arm7tdmi_instruction_count(&self) -> u32 {
         self.executed_arm7tdmi_instruction_count
+    }
+
+    pub const fn effect_graph_refinement_samples(&self) -> &[GbaMachineEffectGraphRefinementSample; GBA_MACHINE_EFFECT_GRAPH_REFINEMENT_SAMPLE_COUNT] {
+        &self.effect_graph_refinement_samples
     }
 
     pub const fn hblank_dma_activation_count(&self) -> u32 {
@@ -554,6 +609,47 @@ impl GbaMachineStepOutcome {
         self.executed_arm7tdmi_instruction_count += executed_arm7tdmi_instruction_count;
     }
 
+    pub(crate) fn record_effect_graph_refinement_sample(
+        &mut self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) {
+        self.record_effect_graph_refinement_sample_count(instruction_address, execution_mode, 1);
+    }
+
+    pub(crate) fn record_effect_graph_refinement_sample_count(
+        &mut self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        count: u32,
+    ) {
+        if count == 0 {
+            return;
+        }
+
+        for sample in &mut self.effect_graph_refinement_samples {
+            if !sample.is_empty() && sample.instruction_address == instruction_address && sample.execution_mode == execution_mode {
+                sample.count = sample.count.saturating_add(count);
+                return;
+            }
+        }
+
+        for sample in &mut self.effect_graph_refinement_samples {
+            if sample.is_empty() {
+                *sample = GbaMachineEffectGraphRefinementSample::new(instruction_address, execution_mode, count);
+                return;
+            }
+        }
+
+        if let Some(replacement_sample) = self
+            .effect_graph_refinement_samples
+            .iter_mut()
+            .min_by_key(|sample| sample.count)
+        {
+            *replacement_sample = GbaMachineEffectGraphRefinementSample::new(instruction_address, execution_mode, count);
+        }
+    }
+
     pub(crate) fn record_hblank_dma_activation(&mut self) {
         self.hblank_dma_activation_count += 1;
     }
@@ -643,6 +739,34 @@ impl GbaMachineStepOutcome {
     ) {
         self.serial_step_outcome
             .record_transfer_ready_to_finish(remaining_cycles_after_transfer_ready);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn effect_graph_refinement_samples_accumulate_without_allocation() {
+        let mut outcome = GbaMachineStepOutcome::default();
+
+        outcome.record_effect_graph_refinement_sample(0x0800_0010, ArmExecutionMode::Thumb);
+        outcome.record_effect_graph_refinement_sample_count(0x0800_0010, ArmExecutionMode::Thumb, 4);
+        outcome.record_effect_graph_refinement_sample(0x0800_0020, ArmExecutionMode::Arm);
+
+        let samples = outcome.effect_graph_refinement_samples();
+        assert_eq!(samples[0], GbaMachineEffectGraphRefinementSample::new(0x0800_0010, ArmExecutionMode::Thumb, 5));
+        assert_eq!(samples[1], GbaMachineEffectGraphRefinementSample::new(0x0800_0020, ArmExecutionMode::Arm, 1));
+        assert!(samples[2].is_empty());
+
+        outcome.reset();
+
+        assert!(
+            outcome
+                .effect_graph_refinement_samples()
+                .iter()
+                .all(|sample| sample.is_empty())
+        );
     }
 }
 

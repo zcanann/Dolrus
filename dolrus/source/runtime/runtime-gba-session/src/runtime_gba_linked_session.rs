@@ -554,12 +554,16 @@ fn run_linked_session_worker(
                         .machine(0)
                         .map_err(|error| format!("Live linked GBA session diagnostic machine lookup failed: {}", error.message()))?;
                     diagnostics_accumulator.record_step(machine, machine_step_outcome);
+                    diagnostics_accumulator.record_effect_graph_refinement_samples(machine_step_outcome.effect_graph_refinement_samples());
                 }
             } else if collect_effect_graph_refinement_samples {
                 let machine = linked_session
                     .machine(0)
                     .map_err(|error| format!("Live linked GBA session effect graph sampler machine lookup failed: {}", error.message()))?;
                 diagnostics_accumulator.record_effect_graph_runtime_sample(machine);
+                if let Some(machine_step_outcome) = step_outcome.machine_step_outcome(0) {
+                    diagnostics_accumulator.record_effect_graph_refinement_samples(machine_step_outcome.effect_graph_refinement_samples());
+                }
             }
             if collect_arm7tdmi_performance_counters {
                 diagnostics_accumulator.reset_all_machine_arm7tdmi_performance_counters();

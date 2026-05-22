@@ -1,0 +1,35 @@
+Session: 2026-05-22 15:22:34
+
+Goal context:
+- Continue toward prepared instruction blocks from analyzed ARM code, as described in README.md and docs/architecture/plans/prepared-execution.md.
+- Keep gutting stale paths and favor long-term prepared execution architecture over short-term counter-only changes.
+- Honor ZII and hot-path allocation avoidance.
+
+Starting point:
+- Read README.md, docs/architecture/dependency-rules.md, and the two latest session logs.
+- Reviewed the updated profile.txt without adding it to version control.
+- The latest profile showed foreground execution still dominating, especially execute_runtime_safe_active_block_tail_loop and direct-safe active-tail/Thumb block transfer work. Prepared static foreground execution was present but not yet dominant enough.
+
+Work completed:
+- Added a fixed-size, no-allocation effect-graph refinement sample table to GbaMachineStepOutcome.
+- Sample entries carry instruction address, ARM/Thumb execution mode, and a saturating count. Zero-count entries are dummy entries, preserving the ZII shape.
+- Recorded scalar foreground instruction samples for live refinement/performance-counter step collections.
+- Recorded runtime-safe active-tail run samples, with the run's executed instruction count folded into the fixed table.
+- Kept public diagnostic Full collection from populating the step-outcome refinement sample table so existing public diagnostic outcome equality stays stable.
+- Fed step-outcome refinement samples into RuntimeGbaLinkedSessionDiagnosticsAccumulator.
+- Weighted startup summary hit, miss, and shape samples by the sample count so refinement seed selection sees the hot executed fallback PCs instead of only the PC observed at the step boundary.
+- Left existing boundary runtime-state sampling in place as a complementary low-frequency signal.
+
+Why this matters:
+- The desktop live path already uses RuntimeRefinement, but refinement previously mostly saw the current PC at step-window boundaries. That can miss the hot PCs inside active-tail/direct-safe runs, exactly where the latest profile says time is going.
+- This change gives the prepared-effect-graph refinement path measured foreground PCs without enabling broad performance counters and without allocating on the hot path.
+
+Validation:
+- cargo test -p emulation-gba-machine
+- cargo test -p runtime-gba-session
+- cargo test --workspace
+- git diff --check
+
+Follow-up:
+- Use the next profile/boot-smoke diagnostics to confirm whether refined publication now seeds the hot active-tail/direct-safe Thumb block-transfer PCs.
+- If the same direct-safe Thumb block-transfer sites remain hot after refinement, inspect whether they are absent from startup/refined static prepared imports, rejected by runtime contracts, or capped by startup publication budget.

@@ -688,6 +688,7 @@ fn execute_arm7tdmi_instruction_budget(
     }
     let mut runtime_boundary_accumulator = GbaMachineRuntimeBoundaryAccumulator::default();
     let collect_public_step_diagnostics = step_collection.collect_public_step_diagnostics();
+    let collect_effect_graph_refinement_samples = step_collection.collect_step_outcome_effect_graph_refinement_samples();
 
     synchronize_arm7tdmi_irq_entry_delay(machine)?;
 
@@ -945,6 +946,11 @@ fn execute_arm7tdmi_instruction_budget(
             }
 
             let mut carried_next_tail_cursor = None;
+            if collect_effect_graph_refinement_samples
+                && let Some((instruction_address, execution_mode)) = current_instruction_source.effect_graph_refinement_sample_source()
+            {
+                machine_step_outcome.record_effect_graph_refinement_sample(instruction_address, execution_mode);
+            }
             let instruction_step = match current_instruction_source {
                 GbaMachineArm7tdmiInstructionExecutionSource::Standard => {
                     machine.execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_hint(cached_decoded_instruction_hint)?
