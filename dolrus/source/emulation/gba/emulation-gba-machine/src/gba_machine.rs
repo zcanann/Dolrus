@@ -7,7 +7,7 @@ mod arm7tdmi_block_memory_plan;
 mod arm7tdmi_block_store;
 mod arm7tdmi_block_transfer_address;
 mod arm7tdmi_block_transfer_execution_plan;
-mod arm7tdmi_block_transfer_load_proof_set;
+mod arm7tdmi_block_transfer_surface_set;
 mod arm7tdmi_bulk_memory_plan;
 mod arm7tdmi_bulk_memory_plan_execution;
 mod arm7tdmi_bulk_memory_plan_guard;

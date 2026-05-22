@@ -279,6 +279,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Direct-safe ARM/Thumb block-transfer store plans now carry proven per-transfer store surfaces, so execution no longer re-derives the same direct-safe store surface for every stored word after proof.
 - Direct-safe Thumb block-transfer proof now checks current execution and decodes the cursor once before trying decoded transfer shapes, deleting the stale per-shape cursor proof wrappers from the hot active-tail path.
 - Prepared ARM and Thumb block-transfer store backends now carry the store surfaces accepted by their runtime guards into execution, so prepared store execution does not ask the memory map to rediscover the same surfaces.
+- Block-transfer fixed proof/surface arrays now live in `arm7tdmi_block_transfer_surface_set`, replacing the stale load-proof-only module name after store surfaces became part of the carried contract.
 
 ## Boot Status
 

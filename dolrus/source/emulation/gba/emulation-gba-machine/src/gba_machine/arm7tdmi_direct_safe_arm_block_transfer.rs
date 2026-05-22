@@ -12,7 +12,7 @@ use super::arm7tdmi_block_transfer_address::{
     checked_block_transfer_word_address, direct_safe_arm_block_transfer_start_address, direct_safe_arm_block_transfer_writeback_value,
 };
 use super::arm7tdmi_block_transfer_execution_plan::{GbaMachineArm7tdmiDirectSafeArmBlockTransferOperation, GbaMachineArm7tdmiDirectSafeArmBlockTransferPlan};
-use super::arm7tdmi_block_transfer_load_proof_set::{empty_direct_safe_arm_block_transfer_load_proofs, empty_direct_safe_arm_block_transfer_store_surfaces};
+use super::arm7tdmi_block_transfer_surface_set::{empty_direct_safe_arm_block_transfer_load_proofs, empty_direct_safe_arm_block_transfer_store_surfaces};
 use super::arm7tdmi_decode_cache::{CachedDecodedInstruction, DecodedHandlerKind};
 use super::arm7tdmi_instruction_addressing::advance_program_counter_for_sequential_execution;
 use super::arm7tdmi_performance_handler_kind::performance_handler_kind;

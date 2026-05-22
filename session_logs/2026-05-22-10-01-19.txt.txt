@@ -1,0 +1,18 @@
+Session: 2026-05-22 10:01:19
+
+Focus:
+- Remove stale naming around the block-transfer proof/surface arrays after recent direct-safe and prepared store-surface carrying work.
+
+Changes:
+- Renamed `arm7tdmi_block_transfer_load_proof_set.rs` to `arm7tdmi_block_transfer_surface_set.rs`.
+- Updated direct-safe ARM/Thumb block-transfer, prepared block-memory backend, execution-plan constants, and module wiring to use the surface-set module name.
+- Updated the prepared-execution plan checkpoint list.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine block_transfer`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next:
+- Continue inspecting prepared block-memory/direct-memory foreground execution for repeated proof, opcode, or memory-surface rediscovery now that the block-transfer proof/surface boundary is named correctly.

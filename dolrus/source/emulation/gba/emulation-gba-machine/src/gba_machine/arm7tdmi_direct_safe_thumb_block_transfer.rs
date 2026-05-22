@@ -11,9 +11,7 @@ use super::arm7tdmi_block_transfer_address::checked_thumb_block_transfer_word_ad
 use super::arm7tdmi_block_transfer_execution_plan::{
     GbaMachineArm7tdmiDirectSafeThumbBlockTransferOperation, GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan,
 };
-use super::arm7tdmi_block_transfer_load_proof_set::{
-    empty_direct_safe_thumb_block_transfer_load_proofs, empty_direct_safe_thumb_block_transfer_store_surfaces,
-};
+use super::arm7tdmi_block_transfer_surface_set::{empty_direct_safe_thumb_block_transfer_load_proofs, empty_direct_safe_thumb_block_transfer_store_surfaces};
 use super::arm7tdmi_decode_cache::{CachedDecodedInstruction, DecodedHandlerKind};
 use super::arm7tdmi_instruction_addressing::advance_program_counter_for_sequential_execution;
 use super::arm7tdmi_performance_handler_kind::performance_handler_kind;

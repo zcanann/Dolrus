@@ -12,7 +12,7 @@ use super::arm7tdmi_block_transfer_address::{
     checked_block_transfer_word_address, checked_thumb_block_transfer_word_address, direct_safe_arm_block_transfer_start_address,
     direct_safe_arm_block_transfer_writeback_value,
 };
-use super::arm7tdmi_block_transfer_load_proof_set::{
+use super::arm7tdmi_block_transfer_surface_set::{
     empty_direct_safe_arm_block_transfer_load_proofs, empty_direct_safe_arm_block_transfer_store_surfaces,
     empty_direct_safe_thumb_block_transfer_store_surfaces,
 };

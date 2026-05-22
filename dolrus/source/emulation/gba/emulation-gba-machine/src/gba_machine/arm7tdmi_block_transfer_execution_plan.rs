@@ -10,7 +10,7 @@ use super::arm7tdmi_block_memory_plan::{
     GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies, GbaMachineArm7tdmiDirectSafeBlockMemoryEffect, GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind,
 };
 use super::arm7tdmi_block_store::GbaMachineArm7tdmiBlockMemoryPlanKind;
-use super::arm7tdmi_block_transfer_load_proof_set::{ARM_BLOCK_TRANSFER_MAX_REGISTER_COUNT, THUMB_BLOCK_TRANSFER_MAX_REGISTER_COUNT};
+use super::arm7tdmi_block_transfer_surface_set::{ARM_BLOCK_TRANSFER_MAX_REGISTER_COUNT, THUMB_BLOCK_TRANSFER_MAX_REGISTER_COUNT};
 use super::arm7tdmi_execution_region_facts::GbaMachineDirectSafeLoadProof;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
