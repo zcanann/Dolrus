@@ -1,0 +1,22 @@
+Session: 2026-05-22 11:33:18
+
+Context:
+- Continued the prepared-execution performance recovery loop after reading README.md, dependency-rules.md, the two latest session logs, prepared-execution.md, and the updated profile.txt.
+- The updated profile still showed foreground time dominated by runtime-safe active-tail/direct-safe cursor execution, with block-transfer work remaining hot and prepared static execution still too small.
+
+Completed:
+- Moved another direct-safe-supported ARM block-transfer shape into prepared static ownership.
+- Prepared ARM LDM no-writeback base-in-list layouts now pass the backend gate. Writeback base-in-list loads remain rejected to avoid ARM skip-writeback ambiguity.
+- Added foreground machine coverage proving an imported `LDMIA r0, {r0-r3}` no-writeback entry executes as a prepared block-memory payload with no fallback.
+- Added startup analysis coverage proving the same 16-byte ARM LDM shape is published as a static prepared block-memory import.
+- Updated prepared-execution.md recently-completed work so this item is removed from future queues unless a profile regresses it.
+
+Validation:
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_accepts_arm_load_multiple_base_in_list_without_writeback`
+- `cargo test -p runtime-gba-session startup_analysis_imports_arm_load_multiple_base_in_list_without_writeback`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- `profile.txt` remains untracked and was intentionally not added.
+- Startup ARM block-memory publication still has the existing 16-byte minimum for generic ARM block candidates. Narrower ARM block-transfer publication remains a possible future coverage decision if profiles prove it worthwhile.

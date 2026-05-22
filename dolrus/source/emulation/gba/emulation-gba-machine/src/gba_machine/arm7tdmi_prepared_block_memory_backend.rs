@@ -564,7 +564,10 @@ impl GbaMachine {
         if source_base_register_index != destination_base_register_index || source_base_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX as u8 {
             return Ok(None);
         }
-        if memory_effect_layout.is_read_effect() && memory_effect_layout.data_register_mask() & (1u16 << source_base_register_index) != 0 {
+        if memory_effect_layout.is_read_effect()
+            && memory_effect_layout.block_transfer_writes_back()
+            && memory_effect_layout.data_register_mask() & (1u16 << source_base_register_index) != 0
+        {
             return Ok(None);
         }
 
