@@ -503,7 +503,7 @@ fn static_prepared_payload_import_batch_groups_from_entry_import_shards_parallel
             static_prepared_payload_import_batch_group_from_entry_import_shard_chunk(payload_source, payload_entry_import_shards)
         })
         .collect();
-    let (payload_import_batch_groups, summary) = ordered_present_payload_import_batch_groups_with_summary(payload_import_batch_group_outputs);
+    let (payload_import_batch_groups, summary) = ordered_survivor_payload_import_batch_groups_with_summary(payload_import_batch_group_outputs);
 
     GbaLinkedSessionStaticPreparedPayloadImportBatchGroups {
         payload_import_batch_groups: payload_import_batch_groups.into_boxed_slice(),
@@ -703,7 +703,7 @@ fn push_static_prepared_payload_import_batch_group(
     payload_import_batch_groups.push(payload_import_batch_group);
 }
 
-fn ordered_present_payload_import_batch_groups_with_summary(
+fn ordered_survivor_payload_import_batch_groups_with_summary(
     payload_import_batch_group_outputs: Vec<Option<GbaMachineArm7tdmiPreparedPayloadImportBatchGroup>>
 ) -> (
     Vec<GbaMachineArm7tdmiPreparedPayloadImportBatchGroup>,

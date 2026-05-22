@@ -1,0 +1,17 @@
+Session: 2026-05-21 17:48:02
+
+Focus:
+- Continued coordinator-language cleanup from the prepared-execution plan.
+
+Changes:
+- Renamed the linked-session optional payload batch-group drain from ordered-present to ordered-survivor wording.
+- Updated the prepared-execution plan to record the linked-session publication naming cleanup.
+
+Validation:
+- `cargo test -p emulation-session-orchestrator parallel_payload_build_drops_empty_import_groups`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- This is a naming cleanup only; payload publication behavior is unchanged.
+- `profile.txt` remains untracked owner input and was not modified.
