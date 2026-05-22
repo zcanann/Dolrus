@@ -16,7 +16,12 @@ pub(super) fn prepared_static_min_cycle_budget(
         .prepared_memory_entry();
     let remaining_op_count = prepared_memory_entry.op_count();
     if remaining_op_count == 0 {
-        u32::from(prepared_static_register_op_count_for_execution_block_handle(machine, execution_block_handle)).max(runtime_min_cycle_count)
+        u32::from(
+            machine
+                .execution_block_for_execution_block_handle(execution_block_handle)
+                .prepared_static_entry_op_count(),
+        )
+        .max(runtime_min_cycle_count)
     } else {
         let memory_entry_kind = prepared_memory_entry.kind();
         let payload = prepared_static_memory_payload_for_execution_block(machine, execution_block_handle);

@@ -47,12 +47,12 @@ use super::arm7tdmi_effect_block::{
     GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT, GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT,
     GbaMachineArm7tdmiActiveTailExecutableEffectBlockRuns, GbaMachineArm7tdmiExecutableEffectBlockRun, GbaMachineArm7tdmiExecutableEffectBlockTable,
     GbaMachineArm7tdmiExecutionBlock, GbaMachineArm7tdmiImportedStaticPreparedImage, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport,
-    GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport, GbaMachineArm7tdmiPreparedControlEntryImport, GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload,
-    GbaMachineArm7tdmiPreparedExecutionBlockSpan, GbaMachineArm7tdmiPreparedMemoryEffectPayload, GbaMachineArm7tdmiPreparedMemoryEntryKind,
-    GbaMachineArm7tdmiPreparedPayloadImportBatchGroup, GbaMachineArm7tdmiPreparedPayloadImportBuilder, GbaMachineArm7tdmiPreparedPayloadImportShardLayout,
-    GbaMachineArm7tdmiPreparedPayloadImportSummary, GbaMachineArm7tdmiPreparedPayloadImports, GbaMachineArm7tdmiPreparedRegisterEffectOp,
-    GbaMachineArm7tdmiPreparedRegisterEffectPayload, GbaMachineArm7tdmiPreparedRegisterEntryImport, GbaMachineArm7tdmiPreparedRegisterPayloadImport,
-    GbaMachineArm7tdmiStaticPreparedImageIdentity, prepared_register_entry_page_slot,
+    GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport, GbaMachineArm7tdmiPreparedControlEntryImport, GbaMachineArm7tdmiPreparedControlPayloadImport,
+    GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload, GbaMachineArm7tdmiPreparedExecutionBlockSpan, GbaMachineArm7tdmiPreparedMemoryEffectPayload,
+    GbaMachineArm7tdmiPreparedMemoryEntryKind, GbaMachineArm7tdmiPreparedPayloadImportBatchGroup, GbaMachineArm7tdmiPreparedPayloadImportBuilder,
+    GbaMachineArm7tdmiPreparedPayloadImportShardLayout, GbaMachineArm7tdmiPreparedPayloadImportSummary, GbaMachineArm7tdmiPreparedPayloadImports,
+    GbaMachineArm7tdmiPreparedRegisterEffectOp, GbaMachineArm7tdmiPreparedRegisterEffectPayload, GbaMachineArm7tdmiPreparedRegisterEntryImport,
+    GbaMachineArm7tdmiPreparedRegisterPayloadImport, GbaMachineArm7tdmiStaticPreparedImageIdentity, prepared_register_entry_page_slot,
 };
 use super::arm7tdmi_prepared_static_entry_contract::{GbaMachineArm7tdmiPreparedStaticBlockEntrySource, GbaMachineArm7tdmiPreparedStaticEntryContract};
 #[cfg(test)]
@@ -2983,10 +2983,13 @@ impl<'a> GbaMachineArm7tdmiStaticPreparedPayloadSource<'a> {
         self,
         register_entry_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
         block_memory_entry_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
-        _control_entry_imports: &[GbaMachineArm7tdmiPreparedControlEntryImport],
+        control_entry_imports: &[GbaMachineArm7tdmiPreparedControlEntryImport],
     ) -> GbaMachineArm7tdmiPreparedPayloadImportBuilder {
-        let mut payload_imports_builder =
-            GbaMachineArm7tdmiPreparedPayloadImportBuilder::with_capacity(register_entry_imports.len(), block_memory_entry_imports.len());
+        let mut payload_imports_builder = GbaMachineArm7tdmiPreparedPayloadImportBuilder::with_capacity(
+            register_entry_imports.len(),
+            block_memory_entry_imports.len(),
+            control_entry_imports.len(),
+        );
         for entry_import in register_entry_imports.iter().copied() {
             let register_effect_payload = self.static_prepared_register_effect_payload(entry_import);
             if register_effect_payload.op_count() == 0 {
@@ -2998,6 +3001,12 @@ impl<'a> GbaMachineArm7tdmiStaticPreparedPayloadSource<'a> {
         for entry_import in block_memory_entry_imports.iter().copied() {
             if let Some(payload_import) = self.static_arm7tdmi_prepared_block_memory_payload_import(entry_import) {
                 payload_imports_builder.push_block_memory_payload_import(payload_import);
+            }
+        }
+
+        for entry_import in control_entry_imports.iter().copied() {
+            if !entry_import.is_noop() {
+                payload_imports_builder.push_control_payload_import(GbaMachineArm7tdmiPreparedControlPayloadImport::new(entry_import));
             }
         }
 

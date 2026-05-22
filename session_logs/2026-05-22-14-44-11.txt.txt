@@ -1,0 +1,32 @@
+Prepared control static image import checkpoint.
+
+Context:
+- Previous checkpoint made prepared control imports survive publication and sharding.
+- This session made those control imports build into static prepared image entries instead of becoming empty shard-visible metadata.
+
+Changes:
+- Added a Control prepared execution backend kind.
+- Added a control payload import lane to prepared payload import batches, summaries, page groups, and ordered shard finishing.
+- Recorded control-only imports into execution blocks with their terminal-branch exit contract and instruction count.
+- Made payload construction emit control payload imports for non-noop control entries.
+- Updated min-cycle budgeting so control-only entries have a nonzero prepared-static budget.
+- Added focused coverage proving a control-only shard imports as a static image span member with backend kind Control and preserved exit contract.
+- Control backend dispatch currently records an unsupported fallback; execution semantics are the next slice.
+
+Verification:
+- cargo test -p emulation-gba-machine prepared_control_entry_import_preserves_terminal_branch_contract
+- cargo test -p emulation-gba-machine static_prepared_payload_import_records_control_entries_as_image_entries
+- cargo test -p emulation-gba-machine static_prepared_payload
+- cargo test -p emulation-session-orchestrator prepared_payload_publication_stats_count_entry_batches_and_build_shards
+- cargo test -p runtime-gba-session runtime_gba_effect_graph_prepared_publication_imports
+- cargo test -p app-headless startup_static_import_timing_labels_include_bulk_plan_import
+- cargo fmt
+- cargo test -p emulation-gba-machine
+- cargo test -p emulation-session-orchestrator
+- cargo test -p runtime-gba-session
+- cargo test -p app-headless
+- cargo test --workspace
+- git diff --check
+
+Next:
+- Implement the Control backend execution path using the existing prepared terminal branch helpers so branch-only prepared entries can actually retire.

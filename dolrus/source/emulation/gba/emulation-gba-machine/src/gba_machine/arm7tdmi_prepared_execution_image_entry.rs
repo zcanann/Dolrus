@@ -44,6 +44,7 @@ impl GbaMachineArm7tdmiPreparedExecutionImageEntry {
         match self.backend_kind {
             GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly => executed_instruction_count <= self.descriptor_instruction_count as u32,
             GbaMachineArm7tdmiPreparedExecutionBackendKind::BlockMemory => executed_instruction_count != 0,
+            GbaMachineArm7tdmiPreparedExecutionBackendKind::Control => executed_instruction_count == self.descriptor_instruction_count as u32,
         }
     }
 
@@ -57,6 +58,7 @@ impl GbaMachineArm7tdmiPreparedExecutionImageEntry {
                 _ => false,
             },
             GbaMachineArm7tdmiPreparedExecutionBackendKind::BlockMemory => false,
+            GbaMachineArm7tdmiPreparedExecutionBackendKind::Control => false,
         }
     }
 }
@@ -65,6 +67,7 @@ impl GbaMachineArm7tdmiPreparedExecutionImageEntry {
 pub(crate) enum GbaMachineArm7tdmiPreparedExecutionBackendKind {
     RegisterOnly,
     BlockMemory,
+    Control,
 }
 
 #[cfg(test)]

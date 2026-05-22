@@ -52,7 +52,23 @@ impl GbaMachine {
         match run_contract.backend_kind() {
             GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly => self.execute_prepared_static_register_only_span_member_run(run_contract),
             GbaMachineArm7tdmiPreparedExecutionBackendKind::BlockMemory => self.execute_prepared_static_block_memory_span_member_run(run_contract),
+            GbaMachineArm7tdmiPreparedExecutionBackendKind::Control => self.execute_prepared_static_control_span_member_run(run_contract),
         }
+    }
+
+    fn execute_prepared_static_control_span_member_run(
+        &mut self,
+        run_contract: GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract,
+    ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
+        let entry_contract = run_contract.entry_contract();
+        self.record_prepared_static_entry_runtime_reject_until_suppressed_for_entry_contract(entry_contract);
+        self.arm7tdmi_performance_counters
+            .record_prepared_effect_block_entry_fallback_reason_with_class(
+                GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::UnsupportedInstruction,
+                GbaMachineArm7tdmiPreparedEffectBlockEntryClass::Unknown,
+                entry_contract.instruction_address(),
+            );
+        Ok(None)
     }
 
     fn execute_prepared_static_register_only_span_member_run(
