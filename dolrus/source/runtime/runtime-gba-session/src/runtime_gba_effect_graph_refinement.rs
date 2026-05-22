@@ -29,16 +29,26 @@ impl RuntimeGbaEffectGraphSeedAddresses {
         shape_samples: &[RuntimeGbaEffectGraphStartupSummaryShapeSample],
         audited_byte_count: usize,
     ) -> Self {
+        Self::from_startup_summary_sample_groups_and_shape_samples(&[samples], shape_samples, audited_byte_count)
+    }
+
+    pub fn from_startup_summary_sample_groups_and_shape_samples(
+        sample_groups: &[&[RuntimeGbaEffectGraphStartupSummarySample]],
+        shape_samples: &[RuntimeGbaEffectGraphStartupSummaryShapeSample],
+        audited_byte_count: usize,
+    ) -> Self {
         let audited_end_address = GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS.saturating_add(audited_byte_count as u64);
         let mut seed_addresses = Self::default();
 
-        for sample in samples {
-            seed_addresses.add_seed_sample(
-                u64::from(sample.instruction_address()),
-                sample.instruction_set(),
-                sample.count(),
-                audited_end_address,
-            );
+        for samples in sample_groups {
+            for sample in *samples {
+                seed_addresses.add_seed_sample(
+                    u64::from(sample.instruction_address()),
+                    sample.instruction_set(),
+                    sample.count(),
+                    audited_end_address,
+                );
+            }
         }
 
         for shape_sample in shape_samples {
@@ -365,6 +375,32 @@ mod tests {
         assert_eq!(seed_addresses.arm_seed_block_start_addresses(), &[]);
         assert_eq!(seed_addresses.seeded_sample_count(), 207);
         assert_eq!(seed_addresses.ignored_sample_count(), 500);
+    }
+
+    #[test]
+    fn seed_addresses_combine_miss_and_hot_hit_sample_groups() {
+        let miss_samples = [RuntimeGbaEffectGraphStartupSummarySample::new_for_test(
+            GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS as u32 + 2,
+            EffectInstructionSet::ARM7TDMI_THUMB,
+            7,
+        )];
+        let hit_samples = [
+            RuntimeGbaEffectGraphStartupSummarySample::new_for_test(GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS as u32 + 4, EffectInstructionSet::ARM7TDMI_THUMB, 11),
+            RuntimeGbaEffectGraphStartupSummarySample::new_for_test(GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS as u32 + 2, EffectInstructionSet::ARM7TDMI_THUMB, 13),
+        ];
+
+        let seed_addresses = RuntimeGbaEffectGraphSeedAddresses::from_startup_summary_sample_groups_and_shape_samples(&[&miss_samples, &hit_samples], &[], 16);
+
+        assert_eq!(
+            seed_addresses.thumb_seed_block_start_addresses(),
+            &[
+                GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 2,
+                GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 4
+            ]
+        );
+        assert_eq!(seed_addresses.arm_seed_block_start_addresses(), &[]);
+        assert_eq!(seed_addresses.seeded_sample_count(), 31);
+        assert_eq!(seed_addresses.ignored_sample_count(), 0);
     }
 
     #[test]

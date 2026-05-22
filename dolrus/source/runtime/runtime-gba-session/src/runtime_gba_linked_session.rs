@@ -53,6 +53,7 @@ const EFFECT_GRAPH_REFINEMENT_WORKER_THREAD_STACK_SIZE: usize = 32 * 1024 * 1024
 const EFFECT_GRAPH_REFINEMENT_MIN_MISS_SAMPLE_COUNT: u64 = 1_024;
 const EFFECT_GRAPH_REFINEMENT_MIN_UNIQUE_MISS_SAMPLE_COUNT: usize = 8;
 const EFFECT_GRAPH_REFINEMENT_MIN_SEEDED_SAMPLE_COUNT: u64 = 64;
+const EFFECT_GRAPH_REFINEMENT_MIN_HOT_HIT_SEEDED_SAMPLE_COUNT: u64 = 256;
 const EFFECT_GRAPH_REFINEMENT_MIN_HOT_SHAPE_SEEDED_SAMPLE_COUNT: u64 = 256;
 const STARTUP_STATIC_PREPARED_ENTRY_PUBLICATION_BUDGET: usize = 256 * 1024;
 
@@ -332,8 +333,11 @@ impl RuntimeGbaLinkedSession {
         &self,
         diagnostics_snapshot: &RuntimeGbaLinkedSessionDiagnosticsSnapshot,
     ) -> RuntimeGbaEffectGraphSeedAddresses {
-        RuntimeGbaEffectGraphSeedAddresses::from_startup_summary_samples_and_shape_samples(
-            diagnostics_snapshot.effect_graph_startup_summary_miss_samples(),
+        RuntimeGbaEffectGraphSeedAddresses::from_startup_summary_sample_groups_and_shape_samples(
+            &[
+                diagnostics_snapshot.effect_graph_startup_summary_miss_samples(),
+                diagnostics_snapshot.effect_graph_startup_summary_hit_samples(),
+            ],
             diagnostics_snapshot.effect_graph_startup_summary_shape_samples(),
             self.rom_load_plan.visible_rom_bytes().len(),
         )
@@ -622,9 +626,14 @@ fn run_linked_session_worker(
                 && startup_effect_graph_publication.can_publish_refined_analysis()
             {
                 let miss_samples = diagnostics_snapshot.effect_graph_startup_summary_miss_samples();
+                let hit_samples = diagnostics_snapshot.effect_graph_startup_summary_hit_samples();
                 let shape_samples = diagnostics_snapshot.effect_graph_startup_summary_shape_samples();
                 let miss_seed_window_ready = diagnostics_snapshot.effect_graph_startup_summary_miss_count() >= EFFECT_GRAPH_REFINEMENT_MIN_MISS_SAMPLE_COUNT
                     && miss_samples.len() >= EFFECT_GRAPH_REFINEMENT_MIN_UNIQUE_MISS_SAMPLE_COUNT;
+                let hot_hit_seed_addresses =
+                    RuntimeGbaEffectGraphSeedAddresses::from_startup_summary_samples(hit_samples, rom_load_plan.visible_rom_bytes().len());
+                let hot_hit_seed_window_ready = hot_hit_seed_addresses.seeded_sample_count() >= EFFECT_GRAPH_REFINEMENT_MIN_HOT_HIT_SEEDED_SAMPLE_COUNT
+                    && hot_hit_seed_addresses.unique_seed_address_count() > 0;
                 let hot_shape_seed_addresses = RuntimeGbaEffectGraphSeedAddresses::from_startup_summary_samples_and_shape_samples(
                     &[],
                     shape_samples,
@@ -633,10 +642,17 @@ fn run_linked_session_worker(
                 let hot_shape_seed_window_ready = hot_shape_seed_addresses.seeded_sample_count() >= EFFECT_GRAPH_REFINEMENT_MIN_HOT_SHAPE_SEEDED_SAMPLE_COUNT
                     && hot_shape_seed_addresses.unique_seed_address_count() > 0;
 
-                if miss_seed_window_ready || hot_shape_seed_window_ready {
-                    let seed_addresses = if miss_seed_window_ready {
-                        RuntimeGbaEffectGraphSeedAddresses::from_startup_summary_samples_and_shape_samples(
-                            miss_samples,
+                if miss_seed_window_ready || hot_hit_seed_window_ready || hot_shape_seed_window_ready {
+                    let seed_addresses = if miss_seed_window_ready || hot_hit_seed_window_ready {
+                        let mut sample_groups = Vec::with_capacity(2);
+                        if miss_seed_window_ready {
+                            sample_groups.push(miss_samples);
+                        }
+                        if hot_hit_seed_window_ready {
+                            sample_groups.push(hit_samples);
+                        }
+                        RuntimeGbaEffectGraphSeedAddresses::from_startup_summary_sample_groups_and_shape_samples(
+                            &sample_groups,
                             if hot_shape_seed_window_ready { shape_samples } else { &[] },
                             rom_load_plan.visible_rom_bytes().len(),
                         )

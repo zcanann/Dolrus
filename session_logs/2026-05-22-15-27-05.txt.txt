@@ -1,0 +1,26 @@
+Session: 2026-05-22 15:27:05
+
+Goal context:
+- Continue the prepared-execution loop after publishing executed-PC refinement samples.
+- Keep moving hot foreground fallback work toward prepared static/refined imports.
+
+Work completed:
+- Extended RuntimeGbaEffectGraphSeedAddresses so refinement can combine multiple startup summary sample groups before deduplicating seed addresses.
+- Added hot hit samples as exact-PC refinement seeds, not only miss samples and short baseline shape samples.
+- Kept existing miss and shape sample paths intact, but now refined publication can start from hot PCs that are already covered by a baseline summary.
+- Added a test proving miss and hot-hit sample groups combine, preserve counts, filter through the existing ROM/address rules, and deduplicate seed addresses.
+
+Why this matters:
+- The latest profile points at hot active-tail/direct-safe foreground execution. Those PCs may be baseline summary hits rather than misses.
+- Before this change, hit PCs mostly contributed shape-level seeds, which only help when the baseline summary is short enough. Interior hot PCs in larger summaries could stay invisible to refinement publication.
+- This makes the executed-PC sample table from the previous checkpoint actionable for both misses and hot hits.
+
+Validation:
+- cargo test -p runtime-gba-session runtime_gba_effect_graph_refinement::tests::seed_addresses_combine_miss_and_hot_hit_sample_groups
+- cargo test -p runtime-gba-session
+- cargo test --workspace
+- git diff --check
+
+Follow-up:
+- Re-profile or run boot smoke with live refinement and check whether refined publication seed counts now include hot hit PCs.
+- If direct-safe Thumb block-transfer execution remains hot, inspect whether the exact hot PCs produce refined prepared block-memory imports or are rejected at runtime activation.
