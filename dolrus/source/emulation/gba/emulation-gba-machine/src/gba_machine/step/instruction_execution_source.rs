@@ -140,7 +140,11 @@ pub(super) fn prepared_static_instruction_execution_source_for_address_and_mode(
                 .record_prepared_effect_block_entry_lookup(0);
             machine
                 .arm7tdmi_performance_counters
-                .record_prepared_effect_block_entry_activation_miss(GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason::NonStaticAddress);
+                .record_prepared_effect_block_entry_activation_miss(
+                    GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason::NonStaticAddress,
+                    execution_mode,
+                    instruction_address,
+                );
         }
         return None;
     }
@@ -151,7 +155,11 @@ pub(super) fn prepared_static_instruction_execution_source_for_address_and_mode(
                 .record_prepared_effect_block_entry_lookup(0);
             machine
                 .arm7tdmi_performance_counters
-                .record_prepared_effect_block_entry_activation_miss(GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason::RuntimeSuppressed);
+                .record_prepared_effect_block_entry_activation_miss(
+                    GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason::RuntimeSuppressed,
+                    execution_mode,
+                    instruction_address,
+                );
         }
         return None;
     }
@@ -164,7 +172,11 @@ pub(super) fn prepared_static_instruction_execution_source_for_address_and_mode(
                 .record_prepared_effect_block_entry_lookup(0);
             machine
                 .arm7tdmi_performance_counters
-                .record_prepared_effect_block_entry_activation_miss(GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason::ExecutionBlockMissing);
+                .record_prepared_effect_block_entry_activation_miss(
+                    GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason::ExecutionBlockMissing,
+                    execution_mode,
+                    instruction_address,
+                );
         }
         return None;
     }
@@ -185,7 +197,11 @@ pub(super) fn prepared_static_instruction_execution_source_for_address_and_mode(
             .record_prepared_effect_block_entry_lookup(0);
         machine
             .arm7tdmi_performance_counters
-            .record_prepared_effect_block_entry_activation_miss(GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason::PreparedEntryEmpty);
+            .record_prepared_effect_block_entry_activation_miss(
+                GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason::PreparedEntryEmpty,
+                execution_mode,
+                instruction_address,
+            );
     }
     None
 }

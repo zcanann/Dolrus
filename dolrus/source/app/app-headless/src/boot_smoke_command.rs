@@ -40,6 +40,7 @@ const GBA_RAW_WHITE_COLOR: u16 = 0x7FFF;
 const DEFAULT_BOOT_SMOKE_GBA_COUNT: usize = 1;
 const MIN_BOOT_SMOKE_GBA_COUNT: usize = 1;
 const MAX_BOOT_SMOKE_GBA_COUNT: usize = 4;
+const ARM7TDMI_ACTIVATION_MISS_THUMB_PC_SAMPLE_FLAG: u32 = 0x8000_0000;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -400,6 +401,7 @@ pub struct BootSmokeRuntimeDiagnostics {
     arm7tdmi_prepared_effect_block_entry_hit_count: u64,
     arm7tdmi_prepared_effect_block_entry_activation_miss_count: u64,
     arm7tdmi_prepared_effect_block_entry_activation_miss_reason_counts: Vec<BootSmokeNamedCounter>,
+    arm7tdmi_prepared_effect_block_entry_activation_miss_reason_pc_counts: Vec<BootSmokeNamedCounter>,
     arm7tdmi_prepared_effect_block_entry_execution_count: u64,
     arm7tdmi_prepared_effect_block_entry_execution_instruction_count: u64,
     arm7tdmi_prepared_effect_block_entry_execution_max_instruction_count: u64,
@@ -985,6 +987,11 @@ impl BootSmokeRuntimeDiagnostics {
             arm7tdmi_prepared_effect_block_entry_activation_miss_reason_counts: named_counter_vec(
                 &GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_REASON_LABELS,
                 arm7tdmi_performance_counters.prepared_effect_block_entry_activation_miss_reason_counts(),
+            ),
+            arm7tdmi_prepared_effect_block_entry_activation_miss_reason_pc_counts: labeled_encoded_arm_thumb_pc_sample_counter_vec(
+                &GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_REASON_LABELS,
+                arm7tdmi_performance_counters.prepared_effect_block_entry_activation_miss_reason_pc_addresses(),
+                arm7tdmi_performance_counters.prepared_effect_block_entry_activation_miss_reason_pc_counts(),
             ),
             arm7tdmi_prepared_effect_block_entry_execution_count: arm7tdmi_performance_counters.prepared_effect_block_entry_execution_count(),
             arm7tdmi_prepared_effect_block_entry_execution_instruction_count: arm7tdmi_performance_counters
@@ -1718,6 +1725,45 @@ fn labeled_thumb_pc_sample_counter_vec<const LABEL_COUNT: usize, const SAMPLE_CO
     addresses: &[[u32; SAMPLE_COUNT]; LABEL_COUNT],
     counts: &[[u64; SAMPLE_COUNT]; LABEL_COUNT],
 ) -> Vec<BootSmokeNamedCounter> {
+    labeled_pc_sample_counter_vec_with_mode("thumb", labels, addresses, counts)
+}
+
+fn labeled_encoded_arm_thumb_pc_sample_counter_vec<const LABEL_COUNT: usize, const SAMPLE_COUNT: usize>(
+    labels: &[&str; LABEL_COUNT],
+    addresses: &[[u32; SAMPLE_COUNT]; LABEL_COUNT],
+    counts: &[[u64; SAMPLE_COUNT]; LABEL_COUNT],
+) -> Vec<BootSmokeNamedCounter> {
+    labels
+        .iter()
+        .enumerate()
+        .flat_map(|(label_index, label)| {
+            addresses[label_index]
+                .iter()
+                .copied()
+                .zip(counts[label_index].iter().copied())
+                .filter(|(_, count)| *count != 0)
+                .map(move |(encoded_address, count)| {
+                    let mode_label = if encoded_address & ARM7TDMI_ACTIVATION_MISS_THUMB_PC_SAMPLE_FLAG == 0 {
+                        "arm"
+                    } else {
+                        "thumb"
+                    };
+                    let address = encoded_address & !ARM7TDMI_ACTIVATION_MISS_THUMB_PC_SAMPLE_FLAG;
+                    BootSmokeNamedCounter {
+                        label: format!("{label}:{mode_label}:{address:08X}"),
+                        count,
+                    }
+                })
+        })
+        .collect()
+}
+
+fn labeled_pc_sample_counter_vec_with_mode<const LABEL_COUNT: usize, const SAMPLE_COUNT: usize>(
+    mode_label: &str,
+    labels: &[&str; LABEL_COUNT],
+    addresses: &[[u32; SAMPLE_COUNT]; LABEL_COUNT],
+    counts: &[[u64; SAMPLE_COUNT]; LABEL_COUNT],
+) -> Vec<BootSmokeNamedCounter> {
     labels
         .iter()
         .enumerate()
@@ -1728,7 +1774,7 @@ fn labeled_thumb_pc_sample_counter_vec<const LABEL_COUNT: usize, const SAMPLE_CO
                 .zip(counts[label_index].iter().copied())
                 .filter(|(_, count)| *count != 0)
                 .map(move |(address, count)| BootSmokeNamedCounter {
-                    label: format!("{label}:thumb:{address:08X}"),
+                    label: format!("{label}:{mode_label}:{address:08X}"),
                     count,
                 })
         })
@@ -2892,12 +2938,13 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             runtime_diagnostics.effect_graph_refinement_publication_prewarm_candidate_instruction_count,
         );
         println!(
-            "  perf: arm7tdmi_counters={} prepared_entries=lookups:{},hits:{},activation_misses:{} activation_miss_reasons=[{}] prepared_exec={}/{}/max{} prepared_payload={}/{}/max{} table_init={}/{} fill={}/{} copy={}/{} block={}/{} vector_lanes={}/{}/{} bytes:{}/max{} prepared_fallbacks={} prepared_fallback_reasons=[{}] prepared_fallback_classes=[{}] prepared_fallback_pcs=[{}] generic={} generic_handlers=[{}] thumb_load_store_shapes=[{}] thumb_block_shapes=[{}] active_tail_generic={} runtime_safe_generic={} runtime_safe_stitches={} (register_run={}, instruction={}, direct_safe_instruction={}, generic_instruction={}) direct_safe_run_candidates={}/{}/max{} bulk_plan_probes={}/{} fill:{} copy:{} bytes:{}/max{} guards=pass:{},fail:{} guard_fails=[{}] exec_candidates={}/{}/max{} exec_prepared_fill={} exec_prepared_copy={} exec_fallbacks={} preproved_runtime_safe_cursors={}/{}/max{} preproved_runtime_safe_runs={}/{}/max{} preproved_direct_safe_cursors={}/{}/max{} proof_miss={} preproved_direct_safe_candidates={}/{}/max{} direct_safe_successors=prepared:{},hit:{},miss:{} direct_safe_span_runs={}/{}/max{} preproved_direct_safe_span_runs={}/{}/max{} stops=[{}] register_only={} register_only_runs={}/{} register_only_miss_handlers=[{}] register_only_tls_miss_shapes=[{}] register_only_tbdt_miss_shapes=[{}] direct_safe={} standard_preproved_tail={}/{}/max{} direct_safe_missing_handlers=[{}] direct_safe_tls_missing_shapes=[{}] direct_safe_tls_shape_reasons=[{}] direct_safe_tls_shape_regions=[{}] direct_safe_tls_io=[{}] direct_safe_tbdt_missing_shapes=[{}] direct_safe_tbdt_shape_reasons=[{}] direct_safe_tbdt_shape_regions=[{}] direct_safe_miss_reasons=[{}] direct_safe_miss_regions=[{}] direct_safe_miss_io=[{}] direct_safe_miss_io_offsets=[{}] direct_safe_miss_io_offsets_load=[{}] direct_safe_miss_io_offsets_store=[{}] direct_safe_store_fences=[{}] direct_safe_miss_widths=[{}] quiet_queries={} proven_flushes={}/{} generic_runtime={} generic_sources=no_proof:{},rejected_proof:{},post_dma:{},audio_unsafe:{} post_dma_proof=with:{},without:{} post_dma_dma_effective=[{}] post_dma_dma_aligned=[{}] post_dma_dma_alignment=[{}] post_dma_dma_pending=[{}] post_dma_dma_control=[{}] no_proof_handlers=[{}] no_proof_tls_shapes=[{}] no_proof_tls_shape_regions=[{}] no_proof_tls_io=[{}] no_proof_dma_effective=[{}] no_proof_dma_aligned=[{}] no_proof_dma_alignment=[{}] no_proof_dma_pending=[{}] no_proof_dma_control=[{}] rejected_proof_handlers=[{}] rejected_proof_reasons=[{}] rejected_proof_sources=[{}] exact_runtime={} scheduler_only={} live_reconcile={} live_sources=[{}] decode_cache={}/{} rom_decode_cache={}/{} shared_rom_decode_pages=hit:{},publish:{} block_cache={}/{} rom_block_cache={}/{} block_compile={}/{}/{} rom_block_compile={}/{}/{} tail_cursor={}/{} fallbacks=[{}]",
+            "  perf: arm7tdmi_counters={} prepared_entries=lookups:{},hits:{},activation_misses:{} activation_miss_reasons=[{}] activation_miss_pcs=[{}] prepared_exec={}/{}/max{} prepared_payload={}/{}/max{} table_init={}/{} fill={}/{} copy={}/{} block={}/{} vector_lanes={}/{}/{} bytes:{}/max{} prepared_fallbacks={} prepared_fallback_reasons=[{}] prepared_fallback_classes=[{}] prepared_fallback_pcs=[{}] generic={} generic_handlers=[{}] thumb_load_store_shapes=[{}] thumb_block_shapes=[{}] active_tail_generic={} runtime_safe_generic={} runtime_safe_stitches={} (register_run={}, instruction={}, direct_safe_instruction={}, generic_instruction={}) direct_safe_run_candidates={}/{}/max{} bulk_plan_probes={}/{} fill:{} copy:{} bytes:{}/max{} guards=pass:{},fail:{} guard_fails=[{}] exec_candidates={}/{}/max{} exec_prepared_fill={} exec_prepared_copy={} exec_fallbacks={} preproved_runtime_safe_cursors={}/{}/max{} preproved_runtime_safe_runs={}/{}/max{} preproved_direct_safe_cursors={}/{}/max{} proof_miss={} preproved_direct_safe_candidates={}/{}/max{} direct_safe_successors=prepared:{},hit:{},miss:{} direct_safe_span_runs={}/{}/max{} preproved_direct_safe_span_runs={}/{}/max{} stops=[{}] register_only={} register_only_runs={}/{} register_only_miss_handlers=[{}] register_only_tls_miss_shapes=[{}] register_only_tbdt_miss_shapes=[{}] direct_safe={} standard_preproved_tail={}/{}/max{} direct_safe_missing_handlers=[{}] direct_safe_tls_missing_shapes=[{}] direct_safe_tls_shape_reasons=[{}] direct_safe_tls_shape_regions=[{}] direct_safe_tls_io=[{}] direct_safe_tbdt_missing_shapes=[{}] direct_safe_tbdt_shape_reasons=[{}] direct_safe_tbdt_shape_regions=[{}] direct_safe_miss_reasons=[{}] direct_safe_miss_regions=[{}] direct_safe_miss_io=[{}] direct_safe_miss_io_offsets=[{}] direct_safe_miss_io_offsets_load=[{}] direct_safe_miss_io_offsets_store=[{}] direct_safe_store_fences=[{}] direct_safe_miss_widths=[{}] quiet_queries={} proven_flushes={}/{} generic_runtime={} generic_sources=no_proof:{},rejected_proof:{},post_dma:{},audio_unsafe:{} post_dma_proof=with:{},without:{} post_dma_dma_effective=[{}] post_dma_dma_aligned=[{}] post_dma_dma_alignment=[{}] post_dma_dma_pending=[{}] post_dma_dma_control=[{}] no_proof_handlers=[{}] no_proof_tls_shapes=[{}] no_proof_tls_shape_regions=[{}] no_proof_tls_io=[{}] no_proof_dma_effective=[{}] no_proof_dma_aligned=[{}] no_proof_dma_alignment=[{}] no_proof_dma_pending=[{}] no_proof_dma_control=[{}] rejected_proof_handlers=[{}] rejected_proof_reasons=[{}] rejected_proof_sources=[{}] exact_runtime={} scheduler_only={} live_reconcile={} live_sources=[{}] decode_cache={}/{} rom_decode_cache={}/{} shared_rom_decode_pages=hit:{},publish:{} block_cache={}/{} rom_block_cache={}/{} block_compile={}/{}/{} rom_block_compile={}/{}/{} tail_cursor={}/{} fallbacks=[{}]",
             runtime_diagnostics.arm7tdmi_performance_counters_enabled,
             runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_lookup_count,
             runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_hit_count,
             runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_activation_miss_count,
             top_named_counter_summary(&runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_activation_miss_reason_counts, 4),
+            top_named_counter_summary(&runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_activation_miss_reason_pc_counts, 12),
             runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_execution_count,
             runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_execution_instruction_count,
             runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_execution_max_instruction_count,

@@ -25,9 +25,9 @@ use emulation_gba_serial::{GbaSerialStepOutcome, GbaSerialTransferRequest};
 use emulation_gba_timers::GbaTimerId;
 
 use crate::gba_machine_arm7tdmi_performance_counters::{
-    GbaMachineArm7tdmiPreparedBlockMemoryRuntimeGuardReason, GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason,
-    GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason, GbaMachineArm7tdmiPreparedEffectBlockEntryClass,
-    GbaMachineArm7tdmiPreparedEffectBlockFallbackReason, GbaMachineArm7tdmiRejectedProofRuntimeFlushReason,
+    GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_THUMB_PC_SAMPLE_FLAG, GbaMachineArm7tdmiPreparedBlockMemoryRuntimeGuardReason,
+    GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason, GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason,
+    GbaMachineArm7tdmiPreparedEffectBlockEntryClass, GbaMachineArm7tdmiPreparedEffectBlockFallbackReason, GbaMachineArm7tdmiRejectedProofRuntimeFlushReason,
 };
 
 use super::super::{
@@ -255,6 +255,16 @@ fn prepared_effect_block_source_ignores_unprepared_register_run_at_current_pc() 
             [GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason::PreparedEntryEmpty.index()],
         1
     );
+    assert_eq!(
+        counters.prepared_effect_block_entry_activation_miss_reason_pc_addresses()
+            [GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason::PreparedEntryEmpty.index()][0],
+        ENTRY_ADDRESS | GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_THUMB_PC_SAMPLE_FLAG
+    );
+    assert_eq!(
+        counters.prepared_effect_block_entry_activation_miss_reason_pc_counts()
+            [GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason::PreparedEntryEmpty.index()][0],
+        1
+    );
 }
 
 #[test]
@@ -278,6 +288,16 @@ fn prepared_effect_block_source_records_non_static_activation_miss() {
     assert_eq!(
         counters.prepared_effect_block_entry_activation_miss_reason_counts()
             [GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason::NonStaticAddress.index()],
+        1
+    );
+    assert_eq!(
+        counters.prepared_effect_block_entry_activation_miss_reason_pc_addresses()
+            [GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason::NonStaticAddress.index()][0],
+        0x0200_0000 | GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_THUMB_PC_SAMPLE_FLAG
+    );
+    assert_eq!(
+        counters.prepared_effect_block_entry_activation_miss_reason_pc_counts()
+            [GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason::NonStaticAddress.index()][0],
         1
     );
 }
@@ -342,6 +362,16 @@ fn prepared_effect_block_source_records_static_lookup_miss_outside_rom_window() 
     assert_eq!(
         counters.prepared_effect_block_entry_activation_miss_reason_counts()
             [GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason::NonStaticAddress.index()],
+        1
+    );
+    assert_eq!(
+        counters.prepared_effect_block_entry_activation_miss_reason_pc_addresses()
+            [GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason::NonStaticAddress.index()][0],
+        0x0000_01A0
+    );
+    assert_eq!(
+        counters.prepared_effect_block_entry_activation_miss_reason_pc_counts()
+            [GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason::NonStaticAddress.index()][0],
         1
     );
 }

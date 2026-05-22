@@ -2,7 +2,7 @@ use emulation_arm_arm7tdmi::{
     Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbBlockDataTransferOpcode, Arm7tdmiThumbLoadStoreOpcode, Arm7tdmiThumbLoadStoreOperation,
     decode_arm7tdmi_thumb_block_data_transfer_opcode, decode_arm7tdmi_thumb_load_store_opcode,
 };
-use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX};
+use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode};
 use emulation_common_effect_graph_representations::{EffectGraphBulkMemoryPlan, EffectGraphBulkMemoryPlanKind};
 use emulation_gba_dma::{GbaDmaChannelId, GbaDmaControl, GbaDmaTransferTiming};
 
@@ -22,6 +22,8 @@ pub const GBA_MACHINE_ARM7TDMI_PREPARED_BLOCK_MEMORY_RUNTIME_GUARD_REASON_COUNT:
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_DIRECT_MEMORY_RUNTIME_GUARD_REASON_COUNT: usize = 10;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_COUNT: usize = 7;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_REASON_COUNT: usize = 4;
+pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_PC_SAMPLE_COUNT: usize = 4;
+pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_THUMB_PC_SAMPLE_FLAG: u32 = 0x8000_0000;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_CLASS_COUNT: usize =
     GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_COUNT * GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ENTRY_CLASS_COUNT;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_PC_SAMPLE_COUNT: usize = 7;
@@ -1620,6 +1622,10 @@ pub struct GbaMachineArm7tdmiPerformanceCounters {
     prepared_effect_block_entry_hit_count: u64,
     prepared_effect_block_entry_activation_miss_count: u64,
     prepared_effect_block_entry_activation_miss_reason_counts: [u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_REASON_COUNT],
+    prepared_effect_block_entry_activation_miss_reason_pc_addresses: [[u32; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_PC_SAMPLE_COUNT];
+        GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_REASON_COUNT],
+    prepared_effect_block_entry_activation_miss_reason_pc_counts: [[u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_PC_SAMPLE_COUNT];
+        GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_REASON_COUNT],
     prepared_effect_block_entry_execution_count: u64,
     prepared_effect_block_entry_execution_instruction_count: u64,
     prepared_effect_block_entry_execution_max_instruction_count: u64,
@@ -1880,6 +1886,20 @@ impl GbaMachineArm7tdmiPerformanceCounters {
         &self
     ) -> &[u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_REASON_COUNT] {
         &self.prepared_effect_block_entry_activation_miss_reason_counts
+    }
+
+    pub const fn prepared_effect_block_entry_activation_miss_reason_pc_addresses(
+        &self
+    ) -> &[[u32; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_PC_SAMPLE_COUNT];
+         GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_REASON_COUNT] {
+        &self.prepared_effect_block_entry_activation_miss_reason_pc_addresses
+    }
+
+    pub const fn prepared_effect_block_entry_activation_miss_reason_pc_counts(
+        &self
+    ) -> &[[u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_PC_SAMPLE_COUNT];
+         GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_REASON_COUNT] {
+        &self.prepared_effect_block_entry_activation_miss_reason_pc_counts
     }
 
     pub const fn prepared_effect_block_entry_execution_count(self) -> u64 {
@@ -2938,6 +2958,8 @@ impl GbaMachineArm7tdmiPerformanceCounters {
     pub(crate) fn record_prepared_effect_block_entry_activation_miss(
         &mut self,
         reason: GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason,
+        execution_mode: ArmExecutionMode,
+        instruction_address: u32,
     ) {
         if self.enabled {
             self.prepared_effect_block_entry_activation_miss_count = self
@@ -2946,6 +2968,12 @@ impl GbaMachineArm7tdmiPerformanceCounters {
             let reason = reason.index();
             self.prepared_effect_block_entry_activation_miss_reason_counts[reason] =
                 self.prepared_effect_block_entry_activation_miss_reason_counts[reason].saturating_add(1);
+            let instruction_address = activation_miss_pc_sample_address(instruction_address, execution_mode);
+            record_address_sample(
+                &mut self.prepared_effect_block_entry_activation_miss_reason_pc_addresses[reason],
+                &mut self.prepared_effect_block_entry_activation_miss_reason_pc_counts[reason],
+                instruction_address,
+            );
         }
     }
 
@@ -4196,6 +4224,16 @@ fn record_address_sample<const SAMPLE_COUNT: usize>(
     }
     addresses[smallest_sample_index] = instruction_address;
     counts[smallest_sample_index] = 1;
+}
+
+const fn activation_miss_pc_sample_address(
+    instruction_address: u32,
+    execution_mode: ArmExecutionMode,
+) -> u32 {
+    match execution_mode {
+        ArmExecutionMode::Arm => instruction_address,
+        ArmExecutionMode::Thumb => instruction_address | GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_THUMB_PC_SAMPLE_FLAG,
+    }
 }
 
 const fn direct_safe_miss_address_region_index(address: Option<u32>) -> usize {

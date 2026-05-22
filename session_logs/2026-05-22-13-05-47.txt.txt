@@ -1,0 +1,52 @@
+Session: 2026-05-22 13:05:47
+
+Context:
+- Continued from the prepared block-memory publication checkpoint in commit cc84177e.
+- Read README.md, docs/architecture/dependency-rules.md, docs/architecture/plans/prepared-execution.md, and the two latest session logs.
+- Current prepared execution profile was healthy again after capped balanced publication, but activation misses still only exposed coarse reason buckets.
+- `profile.txt` remains an untracked local artifact and was intentionally left out.
+
+Completed:
+- Added sampled activation-miss PCs for prepared static effect-block lookup misses.
+- The samples are keyed by activation miss reason and encode ARM/Thumb mode in the sampled address word, keeping the resident `GbaMachine` footprint below the existing 64 KiB guard.
+- Updated prepared static lookup recording to pass the current instruction address and execution mode for:
+  - non-static address
+  - runtime suppressed
+  - missing execution block
+  - empty prepared entry
+- Printed the sampled PCs in the headless boot-smoke `arm7tdmi_counters` line as `activation_miss_pcs=[...]`.
+- Tightened step tests to assert activation miss PC sampling for prepared-entry-empty and non-static ARM/Thumb misses.
+
+Measured:
+- 2s 007 idle performance-counter smoke still ends on the known solid white frame, allowed by the command.
+- Prepared coverage stayed in the same healthy range after the diagnostic:
+  - `prepared_instr_share=90.32%`
+  - `prepared_payload=1016/7576/max20`
+  - `block=1013/7564`
+  - `direct_safe_block_transfer_compression_gap ... thumb_instr=25 thumb_bytes=144 ... prepared_block_bytes=7564 prepared_block_runs=1013`
+- New activation-miss PC samples show the remaining static `execution_block_missing` concentration around:
+  - `arm:080000FC`
+  - `arm:08000108`
+  - `arm:080000EC`
+  - low-count Thumb residue such as `thumb:08040648`
+- `runtime_suppressed` still samples `arm:080000E8`.
+
+Rejected experiment:
+- Tried broad direct-memory suffix imports for generic memory blocks after seeing interior static PCs such as `thumb:08040642/08040648`.
+- The smoke immediately showed this was the wrong shape without better selection discipline: broad suffix publication flooded the capped block-memory budget with ARM direct-memory suffixes, starved Thumb block-memory payloads (`payload_thumb=0`), and dropped prepared coverage to about `prepared_instr_share=7.74%`.
+- Reverted that experiment before checkpointing. The next coverage change should first make capped prepared-entry selection mode/family/hotness aware, or introduce a more targeted suffix/containing-block lookup strategy that cannot crowd out existing prepared block-memory wins.
+
+Validation:
+- `cargo test -p emulation-gba-machine gba_machine_keeps_large_frame_buffers_off_the_stack`
+- `cargo test -p emulation-gba-machine prepared_effect_block_source`
+- `cargo test -p app-headless top_named_counter_summary`
+- `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\1 USA - 0-9\007 - Everything or Nothing (USA, Europe) (En,Fr,De).gba" --scenario idle --duration-seconds 2 --gba-count 1 --step-collection performance-counters --allow-visual-failures`
+- `cargo test --workspace`
+- `git diff --check` reported only the repository's existing LF-to-CRLF warnings for touched Rust files.
+
+Next:
+- Use the new activation-miss PC samples to target `execution_block_missing` without broad suffix flooding.
+- Best next candidates:
+  - Capped prepared-entry selection that preserves ARM/Thumb and memory-family balance when candidate count grows.
+  - A targeted dense-memory/copy candidate path for `arm:080000FC` / `arm:08000118` style misses.
+  - A containing-block or suffix-entry design that remains bounded and does not allocate/import on the foreground path.
