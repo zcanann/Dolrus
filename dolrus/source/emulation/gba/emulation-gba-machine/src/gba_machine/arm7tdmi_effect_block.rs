@@ -4,8 +4,9 @@ use emulation_arm_interpreter::{
     ArmDataProcessingImmediateEffect, ArmDataProcessingRegisterEffect, ThumbAddressOperationEffect, ThumbDataProcessingEffect, ThumbRegisterOperationEffect,
 };
 use emulation_common_effect_graph_representations::{
-    EffectGraphBulkMemoryPlan, EffectGraphMemoryEffectLayout, EffectGraphPreparedEntryKey, EffectGraphPreparedExitContract,
-    EffectGraphPreparedMemoryEntryContract, EffectGraphPreparedMemoryEntryKind, EffectGraphPreparedRegisterEntryContract, EffectInstructionSet,
+    EffectGraphBulkMemoryPlan, EffectGraphMemoryEffectLayout, EffectGraphPreparedControlEntryContract, EffectGraphPreparedControlEntryKind,
+    EffectGraphPreparedEntryKey, EffectGraphPreparedExitContract, EffectGraphPreparedMemoryEntryContract, EffectGraphPreparedMemoryEntryKind,
+    EffectGraphPreparedRegisterEntryContract, EffectInstructionSet,
 };
 use std::sync::Arc;
 
@@ -142,11 +143,26 @@ pub struct GbaMachineArm7tdmiPreparedBlockMemoryEntryImport {
     contract: EffectGraphPreparedMemoryEntryContract,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct GbaMachineArm7tdmiPreparedControlEntryImport {
+    execution_mode: ArmExecutionMode,
+    contract: EffectGraphPreparedControlEntryContract,
+}
+
 impl Default for GbaMachineArm7tdmiPreparedRegisterEntryImport {
     fn default() -> Self {
         Self {
             execution_mode: ArmExecutionMode::Arm,
             contract: EffectGraphPreparedRegisterEntryContract::default(),
+        }
+    }
+}
+
+impl Default for GbaMachineArm7tdmiPreparedControlEntryImport {
+    fn default() -> Self {
+        Self {
+            execution_mode: ArmExecutionMode::Arm,
+            contract: EffectGraphPreparedControlEntryContract::default(),
         }
     }
 }
@@ -1531,6 +1547,49 @@ impl GbaMachineArm7tdmiPreparedRegisterEntryImport {
 
     pub const fn exit_contract(self) -> EffectGraphPreparedExitContract {
         self.contract.exit_contract()
+    }
+}
+
+impl GbaMachineArm7tdmiPreparedControlEntryImport {
+    pub const fn new_terminal_branch(
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        instruction_count: u16,
+        exit_contract: EffectGraphPreparedExitContract,
+    ) -> Self {
+        let entry_key = EffectGraphPreparedEntryKey::new(
+            instruction_address as u64,
+            effect_instruction_set_for_execution_mode(execution_mode),
+            GBA_ARM7TDMI_STATIC_EXECUTABLE_REGION_GENERATION as u64,
+        );
+        Self {
+            execution_mode,
+            contract: EffectGraphPreparedControlEntryContract::terminal_branch(entry_key, instruction_count, exit_contract),
+        }
+    }
+
+    pub const fn instruction_address(self) -> u32 {
+        self.contract.entry_key().entry_address() as u32
+    }
+
+    pub const fn execution_mode(self) -> ArmExecutionMode {
+        self.execution_mode
+    }
+
+    pub const fn kind(self) -> EffectGraphPreparedControlEntryKind {
+        self.contract.kind()
+    }
+
+    pub const fn instruction_count(self) -> u16 {
+        self.contract.instruction_count()
+    }
+
+    pub const fn exit_contract(self) -> EffectGraphPreparedExitContract {
+        self.contract.exit_contract()
+    }
+
+    pub const fn is_noop(self) -> bool {
+        self.contract.is_noop()
     }
 }
 
@@ -5280,6 +5339,33 @@ mod tests {
         assert_eq!(payload.memory_op_count(), 64);
         assert!(payload.is_memory_op_offset(63));
         assert!(!payload.is_memory_op_offset(64));
+    }
+
+    #[test]
+    fn prepared_control_entry_import_preserves_terminal_branch_contract() {
+        let exit_contract = EffectGraphPreparedExitContract::conditional_branch(0x0800_0100, 0xBAFF_FFFE, 0x0800_0108, 0x0800_0100);
+
+        let entry_import = GbaMachineArm7tdmiPreparedControlEntryImport::new_terminal_branch(0x0800_0100, ArmExecutionMode::Arm, 1, exit_contract);
+
+        assert_eq!(entry_import.instruction_address(), 0x0800_0100);
+        assert_eq!(entry_import.execution_mode(), ArmExecutionMode::Arm);
+        assert_eq!(entry_import.kind(), EffectGraphPreparedControlEntryKind::TerminalBranch);
+        assert_eq!(entry_import.instruction_count(), 1);
+        assert_eq!(entry_import.exit_contract(), exit_contract);
+        assert!(!entry_import.is_noop());
+    }
+
+    #[test]
+    fn prepared_control_entry_import_keeps_zero_instruction_count_as_noop() {
+        let exit_contract = EffectGraphPreparedExitContract::unconditional_branch(0x0800_0100, 0xEAFF_FFFE, 0x0800_0100);
+
+        let entry_import = GbaMachineArm7tdmiPreparedControlEntryImport::new_terminal_branch(0x0800_0100, ArmExecutionMode::Arm, 0, exit_contract);
+
+        assert_eq!(entry_import.instruction_address(), 0x0800_0100);
+        assert_eq!(entry_import.execution_mode(), ArmExecutionMode::Arm);
+        assert_eq!(entry_import.kind(), EffectGraphPreparedControlEntryKind::None);
+        assert_eq!(entry_import.instruction_count(), 0);
+        assert!(entry_import.is_noop());
     }
 
     #[test]

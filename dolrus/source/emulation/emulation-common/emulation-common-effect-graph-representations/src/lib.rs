@@ -44,8 +44,8 @@ pub use published_plan_set::effect_graph_executable_span::{
     EffectGraphExecutableEffectBlockRecord, EffectGraphExecutableSpanEntryKind, EffectGraphExecutableSpanLoweringClass, EffectGraphExecutableSpanRecord,
 };
 pub use published_plan_set::effect_graph_prepared_entry::{
-    EffectGraphPreparedEntryKey, EffectGraphPreparedExitContract, EffectGraphPreparedExitKind, EffectGraphPreparedMemoryEntryContract,
-    EffectGraphPreparedMemoryEntryKind, EffectGraphPreparedRegisterEntryContract,
+    EffectGraphPreparedControlEntryContract, EffectGraphPreparedControlEntryKind, EffectGraphPreparedEntryKey, EffectGraphPreparedExitContract,
+    EffectGraphPreparedExitKind, EffectGraphPreparedMemoryEntryContract, EffectGraphPreparedMemoryEntryKind, EffectGraphPreparedRegisterEntryContract,
 };
 pub use published_plan_set::effect_graph_prepared_summary_bundle::EffectGraphPreparedSummaryBundle;
 pub use published_plan_set::effect_graph_summary_bundle::EffectGraphSummaryBundle;

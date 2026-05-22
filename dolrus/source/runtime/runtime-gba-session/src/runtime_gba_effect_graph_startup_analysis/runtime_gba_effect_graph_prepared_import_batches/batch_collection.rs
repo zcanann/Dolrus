@@ -1,4 +1,6 @@
-use super::memory_imports::{for_each_static_prepared_direct_memory_suffix_entry_import_from_dense_block, static_prepared_block_memory_entry_import_from_block};
+use super::memory_imports::{
+    for_each_static_prepared_direct_memory_suffix_entry_import_from_dense_block, static_prepared_block_memory_entry_import_from_block,
+};
 use super::register_imports::{
     for_each_static_prepared_register_suffix_entry_import_from_memory_block,
     for_each_static_prepared_register_suffix_entry_import_from_non_optimizable_register_block, static_prepared_register_entry_import_from_block,

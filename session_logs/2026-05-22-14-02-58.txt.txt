@@ -1,0 +1,26 @@
+Goal:
+- Continue toward prepared instruction blocks raised from analyzed ARM code.
+- Follow the branch-only activation miss thread without abusing zero-op payloads.
+
+Context:
+- The previous checkpoint removed the hot 08000100 dense-loop interior miss by publishing direct-memory suffix entries.
+- Remaining hot misses are branch/control-heavy PCs such as 08000108, 08000124, and 080000EC.
+- Existing prepared terminal branch execution is an exit attached to a nonzero register or memory body. Branch-only entries need a real control artifact instead of pretending a zero-op register payload is live.
+
+Changes:
+- Added `EffectGraphPreparedControlEntryKind` and `EffectGraphPreparedControlEntryContract` in the shared prepared-entry representation layer.
+- The control contract is ZII-friendly: zero instruction count or a non-dynamic exit collapses to a no-op contract while preserving the entry key for diagnostics/ordering.
+- Added `GbaMachineArm7tdmiPreparedControlEntryImport` as the GBA machine-side import wrapper for future startup-analysis publication.
+- Added focused tests for shared control contracts and GBA control imports.
+- Ran formatter; it also normalized two import lines from the previous dense suffix checkpoint.
+
+Validation:
+- `cargo test -p emulation-common-effect-graph-representations prepared_control`
+- `cargo test -p emulation-gba-machine prepared_control_entry_import`
+- `cargo test --workspace`
+- `git diff --check` reported only CRLF working-tree warnings.
+
+Next:
+- Thread control imports through startup-analysis prepared-entry batches.
+- Teach branch-only ARM/Thumb blocks to publish `GbaMachineArm7tdmiPreparedControlEntryImport` for terminal branch PCs.
+- Add a control backend/image-entry kind that executes the one control instruction and records it as a prepared hit, preserving zero handles as dummy/no-op.

@@ -229,6 +229,84 @@ impl EffectGraphPreparedRegisterEntryContract {
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum EffectGraphPreparedControlEntryKind {
+    #[default]
+    None,
+    TerminalBranch,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct EffectGraphPreparedControlEntryContract {
+    entry_key: EffectGraphPreparedEntryKey,
+    kind: EffectGraphPreparedControlEntryKind,
+    instruction_count: u16,
+    exit_contract: EffectGraphPreparedExitContract,
+}
+
+impl EffectGraphPreparedControlEntryContract {
+    pub const fn terminal_branch(
+        entry_key: EffectGraphPreparedEntryKey,
+        instruction_count: u16,
+        exit_contract: EffectGraphPreparedExitContract,
+    ) -> Self {
+        if instruction_count == 0 || !exit_contract.has_dynamic_exit() {
+            return Self {
+                entry_key,
+                kind: EffectGraphPreparedControlEntryKind::None,
+                instruction_count: 0,
+                exit_contract: EffectGraphPreparedExitContract::none(),
+            };
+        }
+        Self {
+            entry_key,
+            kind: EffectGraphPreparedControlEntryKind::TerminalBranch,
+            instruction_count,
+            exit_contract,
+        }
+    }
+
+    pub const fn entry_key(self) -> EffectGraphPreparedEntryKey {
+        self.entry_key
+    }
+
+    pub const fn kind(self) -> EffectGraphPreparedControlEntryKind {
+        self.kind
+    }
+
+    pub const fn instruction_count(self) -> u16 {
+        self.instruction_count
+    }
+
+    pub const fn exit_contract(self) -> EffectGraphPreparedExitContract {
+        self.exit_contract
+    }
+
+    pub const fn is_noop(self) -> bool {
+        matches!(self.kind, EffectGraphPreparedControlEntryKind::None) || self.instruction_count == 0
+    }
+}
+
+impl EffectGraphPreparedControlEntryKind {
+    pub const fn from_packed_key(key: u16) -> Self {
+        match key {
+            1 => Self::TerminalBranch,
+            _ => Self::None,
+        }
+    }
+
+    pub const fn packed_key(self) -> u16 {
+        match self {
+            Self::None => 0,
+            Self::TerminalBranch => 1,
+        }
+    }
+
+    pub const fn is_noop(self) -> bool {
+        matches!(self, Self::None)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum EffectGraphPreparedMemoryEntryKind {
     #[default]
     None,
@@ -332,7 +410,10 @@ impl EffectGraphPreparedMemoryEntryKind {
 
 #[cfg(test)]
 mod tests {
-    use super::{EffectGraphPreparedEntryKey, EffectGraphPreparedExitContract, EffectGraphPreparedExitKind, EffectGraphPreparedMemoryEntryKind};
+    use super::{
+        EffectGraphPreparedControlEntryKind, EffectGraphPreparedEntryKey, EffectGraphPreparedExitContract, EffectGraphPreparedExitKind,
+        EffectGraphPreparedMemoryEntryKind,
+    };
     use crate::{EffectGraphMemoryEffectLayout, EffectInstructionSet};
 
     #[test]
@@ -363,6 +444,35 @@ mod tests {
         assert_eq!(noop_contract.op_count(), 0);
         assert!(!live_contract.is_noop());
         assert_eq!(live_contract.op_count(), 3);
+    }
+
+    #[test]
+    fn prepared_control_entry_contract_uses_zero_instruction_count_as_noop() {
+        let entry_key = EffectGraphPreparedEntryKey::new(0x0800_0004, EffectInstructionSet::ARM7TDMI_ARM, 1);
+        let exit_contract = EffectGraphPreparedExitContract::conditional_branch(0x0800_0004, 0xBAFF_FFFD, 0x0800_0010, 0x0800_0000);
+        let noop_contract = super::EffectGraphPreparedControlEntryContract::terminal_branch(entry_key, 0, exit_contract);
+        let live_contract = super::EffectGraphPreparedControlEntryContract::terminal_branch(entry_key, 1, exit_contract);
+
+        assert!(noop_contract.is_noop());
+        assert_eq!(noop_contract.entry_key(), entry_key);
+        assert_eq!(noop_contract.instruction_count(), 0);
+        assert!(!live_contract.is_noop());
+        assert_eq!(live_contract.kind(), EffectGraphPreparedControlEntryKind::TerminalBranch);
+        assert_eq!(live_contract.instruction_count(), 1);
+        assert_eq!(live_contract.exit_contract(), exit_contract);
+    }
+
+    #[test]
+    fn prepared_control_entry_contract_rejects_non_dynamic_exits() {
+        let entry_key = EffectGraphPreparedEntryKey::new(0x0800_0004, EffectInstructionSet::ARM7TDMI_ARM, 1);
+        let static_exit = EffectGraphPreparedExitContract::static_fallthrough(0x0800_0010);
+
+        let contract = super::EffectGraphPreparedControlEntryContract::terminal_branch(entry_key, 1, static_exit);
+
+        assert!(contract.is_noop());
+        assert_eq!(contract.entry_key(), entry_key);
+        assert_eq!(contract.kind(), EffectGraphPreparedControlEntryKind::None);
+        assert_eq!(contract.exit_contract(), EffectGraphPreparedExitContract::none());
     }
 
     #[test]
@@ -440,6 +550,16 @@ mod tests {
     }
 
     #[test]
+    fn zero_prepared_control_entry_kind_is_noop() {
+        assert_eq!(EffectGraphPreparedControlEntryKind::default(), EffectGraphPreparedControlEntryKind::None);
+        assert_eq!(
+            EffectGraphPreparedControlEntryKind::from_packed_key(0),
+            EffectGraphPreparedControlEntryKind::None
+        );
+        assert!(EffectGraphPreparedControlEntryKind::None.is_noop());
+    }
+
+    #[test]
     fn prepared_memory_entry_kind_round_trips_packed_keys() {
         for entry_kind in [
             EffectGraphPreparedMemoryEntryKind::BlockMemory,
@@ -448,5 +568,13 @@ mod tests {
         ] {
             assert_eq!(EffectGraphPreparedMemoryEntryKind::from_packed_key(entry_kind.packed_key()), entry_kind);
         }
+    }
+
+    #[test]
+    fn prepared_control_entry_kind_round_trips_packed_keys() {
+        assert_eq!(
+            EffectGraphPreparedControlEntryKind::from_packed_key(EffectGraphPreparedControlEntryKind::TerminalBranch.packed_key()),
+            EffectGraphPreparedControlEntryKind::TerminalBranch
+        );
     }
 }

@@ -80,9 +80,7 @@ pub(super) fn for_each_static_prepared_direct_memory_suffix_entry_import_from_de
     if block.outgoing_edges().is_empty()
         || !matches!(
             block.memory_effect_pattern(),
-            EffectGraphMemoryEffectPattern::CopyCandidate
-                | EffectGraphMemoryEffectPattern::FillCandidate
-                | EffectGraphMemoryEffectPattern::TableInitCandidate
+            EffectGraphMemoryEffectPattern::CopyCandidate | EffectGraphMemoryEffectPattern::FillCandidate | EffectGraphMemoryEffectPattern::TableInitCandidate
         )
     {
         return;
@@ -100,18 +98,18 @@ pub(super) fn for_each_static_prepared_direct_memory_suffix_entry_import_from_de
     let mut suffix_address = first_memory_effect_address.saturating_add(instruction_width);
     while suffix_address < body_end_address {
         if instruction_has_memory_effect(rom_region, suffix_address, execution_mode) {
-            let Some(op_count) = u16::try_from(
-                ((body_end_address - suffix_address) / instruction_width).min(GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT as u64),
-            )
-            .ok()
-            .filter(|op_count| *op_count != 0)
+            let Some(op_count) =
+                u16::try_from(((body_end_address - suffix_address) / instruction_width).min(GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT as u64))
+                    .ok()
+                    .filter(|op_count| *op_count != 0)
             else {
                 return;
             };
             let Some(instruction_address) = u32::try_from(suffix_address).ok() else {
                 return;
             };
-            let exit_contract = static_prepared_memory_effect_exit_contract(rom_region, block, instruction_address, execution_mode, op_count, instruction_width);
+            let exit_contract =
+                static_prepared_memory_effect_exit_contract(rom_region, block, instruction_address, execution_mode, op_count, instruction_width);
             visit(GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout_and_exit_contract(
                 instruction_address,
                 execution_mode,
