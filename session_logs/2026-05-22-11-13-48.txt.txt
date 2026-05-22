@@ -1,0 +1,24 @@
+Goal
+- Continue the prepared-execution plan after the lightweight prepared-entry cap checkpoint, using the updated profile to remove more old active-tail/direct-safe overhead while prepared coverage keeps expanding.
+
+Context
+- The latest profile still showed substantial time in trusted active-tail cursor consumption and active block tail cursor continuation work.
+- Direct-safe Thumb block-transfer execution remains a hot fallback lane even though static prepared block-memory import exists for the same class of ROM shapes.
+
+Changes
+- Added active-tail cursor helpers for common-visible-ROM detection, carried successor availability, direct active cursor access, and producing a consumed cursor from a trusted carried successor.
+- Added a trusted common-visible-ROM consume fast path that advances the machine active cursor from the carried one-op continuation instead of revalidating through the block-store slab/header path on every trusted ROM fallback instruction.
+- Kept the old block-store consume path as a debug mirror for the fast path, and only use the fast path when the cursor actually carries the successor. Cursors without a carried successor still use the old validated path.
+- Exposed the block-store consume helper to the parent module for the debug mirror.
+- Updated docs/architecture/plans/prepared-execution.md to mark this profile-led fallback overhead cut as completed.
+
+Validation
+- cargo fmt --all
+- cargo test -p emulation-gba-machine active_tail_direct_safe_run_caps_two_ops_before_prepared_entry
+- cargo test -p emulation-gba-machine direct_safe_thumb_block -- --nocapture
+- cargo test -p emulation-gba-machine loaded_program_entry_uses_skip_bios_state_when_only_a_cartridge_is_loaded
+- cargo test --workspace
+- git diff --check
+
+Next
+- Continue shifting hot ROM fallback lanes into prepared static ownership. Thumb block-transfer/direct-memory current-PC coverage is still the next target because the updated profile shows the fallback proof and execution path remains expensive relative to prepared static execution.

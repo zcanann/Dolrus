@@ -2355,7 +2355,7 @@ impl GbaMachineArm7tdmiBlockStore {
         Some(block_op)
     }
 
-    fn consume_active_block_tail_cursor_with_next(
+    pub(super) fn consume_active_block_tail_cursor_with_next(
         &self,
         active_block_cursor: &mut GbaMachineArm7tdmiActiveBlockCursor,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,

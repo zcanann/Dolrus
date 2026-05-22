@@ -338,6 +338,10 @@ impl GbaMachineArm7tdmiActiveBlockTailCursorContinuation {
 }
 
 impl GbaMachineArm7tdmiActiveBlockTailCursor {
+    pub(super) const fn active_block_cursor(self) -> GbaMachineArm7tdmiActiveBlockCursor {
+        self.active_block_cursor
+    }
+
     pub(super) const fn decoded_instruction(self) -> CachedDecodedInstruction {
         self.decoded_instruction
     }
@@ -348,6 +352,10 @@ impl GbaMachineArm7tdmiActiveBlockTailCursor {
 
     pub(super) const fn instruction_address(self) -> u32 {
         self.instruction_address
+    }
+
+    pub(super) const fn instruction_address_is_common_visible_rom(self) -> bool {
+        matches!(self.instruction_address >> 24, 0x08 | 0x09)
     }
 
     pub(super) const fn memory_plan_kind(self) -> GbaMachineArm7tdmiBlockMemoryPlanKind {
@@ -407,6 +415,20 @@ impl GbaMachineArm7tdmiActiveBlockTailCursor {
                 None,
             )
         })
+    }
+
+    pub(super) const fn has_trusted_next_tail_cursor_after_one_op(self) -> bool {
+        self.next_tail_cursor_after_one_op.is_some()
+    }
+
+    pub(super) fn trusted_consumed_with_next(self) -> GbaMachineArm7tdmiConsumedActiveBlockTailCursor {
+        GbaMachineArm7tdmiConsumedActiveBlockTailCursor {
+            decoded_instruction: self.decoded_instruction,
+            instruction_fetch_timing_plan: self.instruction_fetch_timing_plan,
+            execution_mode: self.execution_mode,
+            instruction_address: self.instruction_address,
+            next_tail_cursor: self.trusted_next_tail_cursor_after_one_op(),
+        }
     }
 
     #[cfg(test)]

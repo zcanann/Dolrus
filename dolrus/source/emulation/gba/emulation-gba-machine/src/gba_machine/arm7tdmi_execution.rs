@@ -972,7 +972,42 @@ impl GbaMachine {
             }
         }
 
+        if active_block_tail_cursor.instruction_address_is_common_visible_rom() && active_block_tail_cursor.has_trusted_next_tail_cursor_after_one_op() {
+            return Ok(self.consume_trusted_common_visible_rom_active_arm7tdmi_block_tail_cursor_with_next(active_block_tail_cursor));
+        }
+
         Ok(self.consume_active_arm7tdmi_block_tail_cursor_with_next(active_block_tail_cursor))
+    }
+
+    fn consume_trusted_common_visible_rom_active_arm7tdmi_block_tail_cursor_with_next(
+        &mut self,
+        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    ) -> Option<GbaMachineArm7tdmiConsumedActiveBlockTailCursor> {
+        if self.arm7tdmi_active_block_cursor != active_block_tail_cursor.active_block_cursor() || !self.arm7tdmi_active_block_cursor.is_active() {
+            return None;
+        }
+
+        #[cfg(debug_assertions)]
+        let (checked_consumed_tail_cursor, checked_active_block_cursor) = {
+            let mut checked_active_block_cursor = self.arm7tdmi_active_block_cursor;
+            let checked_consumed_tail_cursor = self
+                .arm7tdmi_block_store
+                .consume_active_block_tail_cursor_with_next(&mut checked_active_block_cursor, active_block_tail_cursor);
+            (checked_consumed_tail_cursor, checked_active_block_cursor)
+        };
+
+        let consumed_tail_cursor = active_block_tail_cursor.trusted_consumed_with_next();
+        self.arm7tdmi_active_block_cursor = consumed_tail_cursor
+            .next_tail_cursor()
+            .map_or(Default::default(), GbaMachineArm7tdmiActiveBlockTailCursor::active_block_cursor);
+
+        #[cfg(debug_assertions)]
+        {
+            debug_assert_eq!(checked_consumed_tail_cursor, Some(consumed_tail_cursor));
+            debug_assert_eq!(checked_active_block_cursor, self.arm7tdmi_active_block_cursor);
+        }
+
+        Some(consumed_tail_cursor)
     }
 
     #[cfg(test)]
