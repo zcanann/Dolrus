@@ -1,0 +1,34 @@
+Session log: 2026-05-22 15:53:14
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/plans/prepared-execution.md
+- session_logs/2026-05-22-15-47-00.txt.txt
+- session_logs/2026-05-22-15-41-30.txt.txt
+- profile.txt
+
+Goal:
+- Continue moving toward prepared instruction blocks raised from analyzed ARM/Thumb code.
+- Keep the long-term prepared-execution path ahead of per-instruction execution.
+- Honor ZII/generational-handle direction and avoid hot-path allocation or stale fallback architecture.
+
+Work completed:
+- Expanded seeded Thumb-special block-memory import publication so a sampled hot seed PC scans a small forward Thumb window for nearby block transfers.
+- Kept single-register block-copy pair import anchored to the exact seed PC, avoiding broad copy-pair publication from sparse samples.
+- Added a bounded 16-byte scan helper for seeded Thumb block-transfer imports.
+- Updated tests to cover the wider seeded import count and a seed-before-nearby-block-transfer case.
+
+Why:
+- Recent profiling still shows active-tail/direct-safe execution dominating runtime, while prepared block execution remains a small fraction of the foreground work.
+- Previous refinement work records exact small-tail PCs, but sparse hot samples can land just before useful Thumb block-memory instructions. A bounded forward scan lets those samples publish prepared block-transfer entries earlier without reopening full-ROM import costs on the foreground path.
+
+Verification:
+- cargo fmt --all
+- cargo test -p runtime-gba-session seeded_thumb_special
+- cargo test --workspace
+- git diff --check
+
+Notes:
+- profile.txt remains untracked owner-provided profiling context.
+- The scan is intentionally small and only applies to seeded Thumb block-transfer import publication. Existing prepared import batching/deduplication remains responsible for absorbing overlapping seed windows.
