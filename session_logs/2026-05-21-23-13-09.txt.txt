@@ -1,0 +1,27 @@
+Removed the test-only prepared image-entry constructor wrapper.
+
+Context:
+- Re-read README.md, docs/architecture/dependency-rules.md, and the two newest session logs after pushing the descriptor scaffold deletion.
+- Worktree had only owner-provided untracked profile.txt before this change.
+- The prepared by-value reader scan came back empty, so I looked for stale wrappers left by the descriptor cleanup.
+
+Changed:
+- Deleted the test-only from_static_entry_contract image-entry constructor wrapper.
+- Updated image-entry tests to call the descriptor-count constructor used by production publication.
+- Renamed the stale descriptor-worded image-entry test.
+- Updated older prepared-execution plan bullets so they no longer claim fallback-condition or descriptor scaffolding remains.
+
+Why:
+- The wrapper hid descriptor instruction-count selection and existed only for tests. With the descriptor scaffold gone, keeping tests on the same constructor shape as production makes the remaining contract surface clearer.
+
+Validation:
+- cargo fmt --all
+- cargo check -p emulation-gba-machine
+- cargo test -p emulation-gba-machine static_image_entry_groups_backend_contract_and_exit_validation_without_allocations
+- cargo test -p emulation-gba-machine static_image_entry_can_allow_terminal_instruction_without_widening_body_contract
+- cargo test -p emulation-gba-machine static_image_entry_leaves_block_memory_exit_validation_to_memory_backends
+- cargo test --workspace
+- git diff --check (only existing LF-to-CRLF warnings)
+
+Notes:
+- profile.txt remains untracked.

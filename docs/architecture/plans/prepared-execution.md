@@ -112,8 +112,8 @@ Remove these from future work queues unless a profile proves they regressed:
 - Prepared static entry current-source validation now compares live PC/mode directly, avoiding temporary standard-source construction during repeated span member guards.
 - Prepared static entry sources now carry their looked-up op count, avoiding follow-on execution-block/payload rereads for entry counters after dispatch has already selected a prepared handle.
 - Prepared static entry contracts now store static instruction address and execution mode directly instead of carrying a standard-execution-source wrapper through prepared dispatch metadata.
-- Prepared execution image entries now carry compact descriptor instruction count and exit facts instead of embedding a full prepared-block descriptor in every span member run contract; fallback-condition storage is test-only for descriptor reconstruction.
-- Prepared execution block descriptor structs are now test-only, leaving production prepared dispatch with only the exit/fallback enums it still reads.
+- Prepared execution image entries now carry compact descriptor instruction count and exit facts instead of embedding a full prepared-block descriptor in every span member run contract.
+- Prepared execution block descriptor structs have been removed, leaving production prepared dispatch with only the exit kind it still reads.
 - Prepared runtime-window leases now carry only cycle budget in production; diagnostic stop-kind/generation metadata and the stop-kind classifier are test-only.
 - Removed the stale decode-cache dead-code allowance; the cache type now checks cleanly without suppressing unused prepared/standard decode fields.
 - Prepared static span member run-contract field accessors now borrow the contract instead of copying the whole per-member dispatch contract for repeated backend reads.
@@ -262,6 +262,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Prepared runtime-window leases now expose borrowed readers through lease checks and span run contracts, with owned copies left explicit only where cursor/run state stores the active lease.
 - Prepared bulk instruction timing and static bulk timing-run readers now borrow timing records while returning the copied timing facts needed for active-tail and dense-span bulk loops.
 - Removed the stale test-only prepared execution-block descriptor scaffold and fallback-condition plumbing; prepared image entries now expose only the production exit-validation facts they still need.
+- Removed the test-only prepared image-entry constructor wrapper that hid descriptor instruction-count selection; tests now call the same constructor shape used by production publication.
 
 ## Boot Status
 

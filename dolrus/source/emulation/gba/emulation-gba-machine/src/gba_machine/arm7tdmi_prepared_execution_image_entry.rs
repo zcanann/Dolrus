@@ -10,15 +10,6 @@ pub(crate) struct GbaMachineArm7tdmiPreparedExecutionImageEntry {
 }
 
 impl GbaMachineArm7tdmiPreparedExecutionImageEntry {
-    #[cfg(test)]
-    pub(super) const fn from_static_entry_contract(
-        backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
-        entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
-        exit_kind: GbaMachineArm7tdmiPreparedExecutionExitKind,
-    ) -> Self {
-        Self::from_static_entry_contract_with_descriptor_instruction_count(backend_kind, entry_contract, entry_contract.op_count(), exit_kind)
-    }
-
     pub(super) const fn from_static_entry_contract_with_descriptor_instruction_count(
         backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
         entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
@@ -85,12 +76,13 @@ mod tests {
     use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticEntryContract;
 
     #[test]
-    fn static_image_entry_groups_backend_contract_and_descriptor_without_allocations() {
+    fn static_image_entry_groups_backend_contract_and_exit_validation_without_allocations() {
         let entry_contract = GbaMachineArm7tdmiPreparedStaticEntryContract::new(0x0800_0120, ArmExecutionMode::Thumb, 13, 5, 0x0800_012A);
 
-        let image_entry = GbaMachineArm7tdmiPreparedExecutionImageEntry::from_static_entry_contract(
+        let image_entry = GbaMachineArm7tdmiPreparedExecutionImageEntry::from_static_entry_contract_with_descriptor_instruction_count(
             GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly,
             entry_contract,
+            entry_contract.op_count(),
             GbaMachineArm7tdmiPreparedExecutionExitKind::StaticFallthrough,
         );
 
@@ -124,9 +116,10 @@ mod tests {
     fn static_image_entry_leaves_block_memory_exit_validation_to_memory_backends() {
         let entry_contract = GbaMachineArm7tdmiPreparedStaticEntryContract::new(0x0800_0300, ArmExecutionMode::Thumb, 13, 1, 0x0800_0306);
 
-        let image_entry = GbaMachineArm7tdmiPreparedExecutionImageEntry::from_static_entry_contract(
+        let image_entry = GbaMachineArm7tdmiPreparedExecutionImageEntry::from_static_entry_contract_with_descriptor_instruction_count(
             GbaMachineArm7tdmiPreparedExecutionBackendKind::BlockMemory,
             entry_contract,
+            entry_contract.op_count(),
             GbaMachineArm7tdmiPreparedExecutionExitKind::StaticFallthrough,
         );
 
