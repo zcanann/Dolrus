@@ -3060,10 +3060,14 @@ impl GbaMachineArm7tdmiPreparedStaticRuntimeFeedbackTable {
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
     ) -> bool {
+        let reject_pages = self.reject_pages(execution_mode);
+        if reject_pages.is_empty() {
+            return false;
+        }
         let Some((page_index, slot_index)) = prepared_register_entry_page_slot(instruction_address, execution_mode) else {
             return false;
         };
-        self.reject_pages(execution_mode)
+        reject_pages
             .get(page_index)
             .and_then(Option::as_ref)
             .map(|page| page[slot_index] >= GBA_ARM7TDMI_PREPARED_STATIC_RUNTIME_REJECT_THRESHOLD)

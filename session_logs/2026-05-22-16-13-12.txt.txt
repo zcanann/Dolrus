@@ -1,0 +1,20 @@
+Context:
+- Continued after removing the stale prepared Thumb store-multiple static-exit recovery path.
+- The profile shows prepared lookup now visible in foreground cost, including runtime suppression checks.
+
+Work completed:
+- Added an empty-table fast path to prepared static runtime suppression lookup.
+
+Why:
+- The common path has no reject pages for a mode, but every prepared static lookup still computed the ROM page/slot before discovering there was nothing to suppress.
+- The suppression table now returns immediately when the relevant reject-page vector is empty, keeping the no-feedback case cheap and preserving ZII-style lazy page materialization.
+
+Verification:
+- cargo fmt --all
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+- git diff --check
+
+Notes:
+- profile.txt remains untracked owner-provided profiling context.
+- Next useful work is still to reduce active-tail direct-safe Thumb block-transfer work by improving prepared coverage/entry handoff and removing foreground proof duplication.
