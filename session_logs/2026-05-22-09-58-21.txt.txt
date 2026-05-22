@@ -1,0 +1,19 @@
+Session: 2026-05-22 09:58:21
+
+Focus:
+- Continue reducing active-tail/direct-safe block-transfer overhead while moving the hot path toward prepared contracts that carry proof results into execution.
+
+Changes:
+- Prepared ARM block-transfer stores now keep the direct-safe store surfaces discovered during the runtime guard in a fixed surface array and consume those surfaces during execution.
+- Prepared Thumb store-multiple/push stores now keep direct-safe store surfaces from the guard loop and reuse them during execution, while leaving safe-IO transfers on the existing execution-context store path.
+- Updated the prepared-execution plan checkpoint list.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine prepared_block_memory`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next:
+- Continue pushing hot block-transfer work out of repeated direct-safe proof/lookup and into prepared contracts/backends.
+- Look for remaining prepared block-memory paths that rediscover facts already accepted by their guard, especially load-proof or opcode-shape rereads in the foreground path.

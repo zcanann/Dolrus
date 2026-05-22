@@ -278,6 +278,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Direct-safe ARM/Thumb block-transfer span execution now borrows proven block-transfer plans through effect/proof/execute helpers instead of copying those richer plan payloads across the hot active-tail dispatch path.
 - Direct-safe ARM/Thumb block-transfer store plans now carry proven per-transfer store surfaces, so execution no longer re-derives the same direct-safe store surface for every stored word after proof.
 - Direct-safe Thumb block-transfer proof now checks current execution and decodes the cursor once before trying decoded transfer shapes, deleting the stale per-shape cursor proof wrappers from the hot active-tail path.
+- Prepared ARM and Thumb block-transfer store backends now carry the store surfaces accepted by their runtime guards into execution, so prepared store execution does not ask the memory map to rediscover the same surfaces.
 
 ## Boot Status
 
