@@ -108,6 +108,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Prepared execution spans now cache their descriptor as members are accepted, so span run contract construction no longer rescans the widened inline member list.
 - Prepared-static dispatch lookup now treats a dummy execution-block handle as an immediate miss, avoiding extra dummy block/payload reads before recording the same miss outcome.
 - Active-tail prepared-static lookup now calls the address/mode lookup directly instead of constructing and unpacking a temporary standard execution source.
+- Current-execution prepared-static lookup now also calls the address/mode lookup directly, deleting the stale standard-source unpacking wrapper from the dispatch path.
 - Startup prepared-entry import merge now moves the deduped scratch storage directly into boxed flat import slices, avoiding a duplicate post-merge vector copy/drop boundary before publication filtering.
 - Prepared span-member field accessors now borrow the widened member, keeping repeated dispatch reads from copying the rich per-member payload descriptor.
 - Startup prepared-entry and bulk-memory import shard lists now combine with pre-sized outer vectors, and bulk-memory plan batches avoid an extra outer boxed-slice handoff before final shared publication storage.

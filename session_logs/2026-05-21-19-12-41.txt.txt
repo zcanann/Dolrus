@@ -1,0 +1,19 @@
+Focus:
+- Continue prepared-execution dispatch cleanup after flattening active-tail lookup.
+
+Changes:
+- Routed current-execution prepared-static lookup helpers directly through the address/mode lookup.
+- Removed the stale standard-source unpacking helper from the prepared-static dispatch path.
+- Updated `docs/architecture/plans/prepared-execution.md` with the completed wrapper deletion.
+
+Validation:
+- `cargo fmt --all`
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine prepared_effect_block_source_is_selected_by_current_pc`
+- `cargo test -p emulation-gba-machine prepared_effect_block_source_ignores_unprepared_register_run_at_current_pc`
+- `cargo test -p emulation-gba-machine prepared_static_span_run_executes_adjacent_single_op_entries_without_pc_relookup`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- `profile.txt` remains untracked and untouched.

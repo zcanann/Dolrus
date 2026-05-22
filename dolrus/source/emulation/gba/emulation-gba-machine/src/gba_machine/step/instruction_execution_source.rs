@@ -42,9 +42,10 @@ pub(super) fn arm7tdmi_instruction_execution_source_for_current_execution(
     machine: &mut GbaMachine
 ) -> Result<GbaMachineArm7tdmiInstructionExecutionSource, DolrusError> {
     let standard_execution_source = machine.standard_arm7tdmi_execution_source_for_current_execution()?;
-    if let Some(prepared_source) = prepared_static_instruction_execution_source_for_standard_execution_source(
+    if let Some(prepared_source) = prepared_static_instruction_execution_source_for_address_and_mode(
         machine,
-        standard_execution_source,
+        standard_execution_source.instruction_address(),
+        standard_execution_source.execution_mode(),
         GbaMachineArm7tdmiPreparedStaticLookupRecording::RecordHitAndMiss,
     ) {
         return Ok(prepared_source);
@@ -62,9 +63,10 @@ pub(super) fn prepared_static_instruction_execution_source_for_current_execution
     machine: &mut GbaMachine
 ) -> Result<Option<GbaMachineArm7tdmiInstructionExecutionSource>, DolrusError> {
     let standard_execution_source = machine.standard_arm7tdmi_execution_source_for_current_execution()?;
-    Ok(prepared_static_instruction_execution_source_for_standard_execution_source(
+    Ok(prepared_static_instruction_execution_source_for_address_and_mode(
         machine,
-        standard_execution_source,
+        standard_execution_source.instruction_address(),
+        standard_execution_source.execution_mode(),
         GbaMachineArm7tdmiPreparedStaticLookupRecording::RecordHitAndMiss,
     ))
 }
@@ -73,9 +75,10 @@ pub(super) fn prepared_static_or_standard_instruction_execution_source_for_curre
     machine: &mut GbaMachine
 ) -> Result<GbaMachineArm7tdmiInstructionExecutionSource, DolrusError> {
     let standard_execution_source = machine.standard_arm7tdmi_execution_source_for_current_execution()?;
-    Ok(prepared_static_instruction_execution_source_for_standard_execution_source(
+    Ok(prepared_static_instruction_execution_source_for_address_and_mode(
         machine,
-        standard_execution_source,
+        standard_execution_source.instruction_address(),
+        standard_execution_source.execution_mode(),
         GbaMachineArm7tdmiPreparedStaticLookupRecording::RecordHitAndMiss,
     )
     .unwrap_or(GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(standard_execution_source)))
@@ -85,9 +88,10 @@ pub(super) fn prepared_static_instruction_execution_source_for_current_execution
     machine: &mut GbaMachine
 ) -> Result<Option<GbaMachineArm7tdmiInstructionExecutionSource>, DolrusError> {
     let standard_execution_source = machine.standard_arm7tdmi_execution_source_for_current_execution()?;
-    Ok(prepared_static_instruction_execution_source_for_standard_execution_source(
+    Ok(prepared_static_instruction_execution_source_for_address_and_mode(
         machine,
-        standard_execution_source,
+        standard_execution_source.instruction_address(),
+        standard_execution_source.execution_mode(),
         GbaMachineArm7tdmiPreparedStaticLookupRecording::Silent,
     ))
 }
@@ -119,19 +123,6 @@ pub(super) fn record_prepared_static_instruction_execution_source_lookup(
     machine
         .arm7tdmi_performance_counters
         .record_prepared_effect_block_entry_lookup(op_count);
-}
-
-fn prepared_static_instruction_execution_source_for_standard_execution_source(
-    machine: &mut GbaMachine,
-    standard_execution_source: GbaMachineArm7tdmiStandardExecutionSource,
-    lookup_recording: GbaMachineArm7tdmiPreparedStaticLookupRecording,
-) -> Option<GbaMachineArm7tdmiInstructionExecutionSource> {
-    prepared_static_instruction_execution_source_for_address_and_mode(
-        machine,
-        standard_execution_source.instruction_address(),
-        standard_execution_source.execution_mode(),
-        lookup_recording,
-    )
 }
 
 fn prepared_static_instruction_execution_source_for_address_and_mode(
