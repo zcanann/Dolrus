@@ -4,6 +4,7 @@ use emulation_arm_arm7tdmi::{
     Arm7tdmiThumbBlockDataTransferBaseWriteback, Arm7tdmiThumbBlockDataTransferRegisterWalkPlan,
 };
 use emulation_arm_core::ARM_PROGRAM_COUNTER_REGISTER_INDEX;
+use emulation_gba_memory::GbaMemoryMapDirectSafeStoreSurface;
 
 use super::arm7tdmi_block_memory_plan::{
     GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies, GbaMachineArm7tdmiDirectSafeBlockMemoryEffect, GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind,
@@ -20,6 +21,7 @@ pub(super) struct GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan {
     pub(super) register_list: u16,
     pub(super) register_walk_plan: Arm7tdmiThumbBlockDataTransferRegisterWalkPlan,
     pub(super) start_address: u32,
+    pub(super) store_surfaces: [Option<GbaMemoryMapDirectSafeStoreSurface>; THUMB_BLOCK_TRANSFER_MAX_REGISTER_COUNT],
     pub(super) transfer_word_count: u8,
 }
 
@@ -49,6 +51,7 @@ pub(super) struct GbaMachineArm7tdmiDirectSafeArmBlockTransferPlan {
     pub(super) register_list: u16,
     pub(super) register_walk_plan: Arm7tdmiArmBlockDataTransferRegisterWalkPlan,
     pub(super) start_address: u32,
+    pub(super) store_surfaces: [Option<GbaMemoryMapDirectSafeStoreSurface>; ARM_BLOCK_TRANSFER_MAX_REGISTER_COUNT],
     pub(super) transfer_word_count: u8,
 }
 
@@ -123,6 +126,17 @@ impl GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan {
             .flatten()
             .ok_or_else(|| DolrusError::new("gba machine direct-safe Thumb block-transfer load plan was missing a cached load proof"))
     }
+
+    pub(super) fn store_surface_for_transfer(
+        &self,
+        transfer_index: u8,
+    ) -> Result<GbaMemoryMapDirectSafeStoreSurface, DolrusError> {
+        self.store_surfaces
+            .get(usize::from(transfer_index))
+            .copied()
+            .flatten()
+            .ok_or_else(|| DolrusError::new("gba machine direct-safe Thumb block-transfer store plan was missing a cached store surface"))
+    }
 }
 
 impl GbaMachineArm7tdmiDirectSafeArmBlockTransferPlan {
@@ -163,6 +177,17 @@ impl GbaMachineArm7tdmiDirectSafeArmBlockTransferPlan {
             .copied()
             .flatten()
             .ok_or_else(|| DolrusError::new("gba machine direct-safe ARM block-transfer load plan was missing a cached load proof"))
+    }
+
+    pub(super) fn store_surface_for_transfer(
+        &self,
+        transfer_index: u8,
+    ) -> Result<GbaMemoryMapDirectSafeStoreSurface, DolrusError> {
+        self.store_surfaces
+            .get(usize::from(transfer_index))
+            .copied()
+            .flatten()
+            .ok_or_else(|| DolrusError::new("gba machine direct-safe ARM block-transfer store plan was missing a cached store surface"))
     }
 }
 

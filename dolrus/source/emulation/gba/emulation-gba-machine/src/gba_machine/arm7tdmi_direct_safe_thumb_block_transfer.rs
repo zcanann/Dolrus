@@ -11,7 +11,9 @@ use super::arm7tdmi_block_transfer_address::checked_thumb_block_transfer_word_ad
 use super::arm7tdmi_block_transfer_execution_plan::{
     GbaMachineArm7tdmiDirectSafeThumbBlockTransferOperation, GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan,
 };
-use super::arm7tdmi_block_transfer_load_proof_set::empty_direct_safe_thumb_block_transfer_load_proofs;
+use super::arm7tdmi_block_transfer_load_proof_set::{
+    empty_direct_safe_thumb_block_transfer_load_proofs, empty_direct_safe_thumb_block_transfer_store_surfaces,
+};
 use super::arm7tdmi_decode_cache::{CachedDecodedInstruction, DecodedHandlerKind};
 use super::arm7tdmi_instruction_addressing::advance_program_counter_for_sequential_execution;
 use super::arm7tdmi_performance_handler_kind::performance_handler_kind;
@@ -264,10 +266,7 @@ impl GbaMachine {
                 for transfer_index in 0..block_transfer_plan.register_walk_plan.register_count() {
                     let transfer_address = checked_thumb_block_transfer_word_address(block_transfer_plan.start_address, transfer_index)
                         .ok_or_else(|| DolrusError::new("gba machine direct-safe Thumb block-transfer address overflowed after proof"))?;
-                    let store_surface = self
-                        .memory_map
-                        .direct_safe_store_surface(transfer_address, Arm7tdmiMemoryAccessWidth::Word)
-                        .ok_or_else(|| DolrusError::new("gba machine direct-safe Thumb block-transfer store surface was no longer available"))?;
+                    let store_surface = block_transfer_plan.store_surface_for_transfer(transfer_index)?;
                     let register_index = block_transfer_plan
                         .register_walk_plan
                         .register_index_at(transfer_index);
@@ -386,6 +385,7 @@ impl GbaMachine {
             register_list,
             register_walk_plan,
             start_address: base_address,
+            store_surfaces: empty_direct_safe_thumb_block_transfer_store_surfaces(),
             transfer_word_count: register_walk_plan.register_count(),
         }))
     }
@@ -435,17 +435,15 @@ impl GbaMachine {
 
         let start_address = base_address.wrapping_sub(decoded_block_data_transfer_opcode.transferred_bytes());
         let register_walk_plan = decoded_block_data_transfer_opcode.register_walk_plan();
+        let mut store_surfaces = empty_direct_safe_thumb_block_transfer_store_surfaces();
         for transfer_index in 0..register_walk_plan.register_count() {
             let Some(transfer_address) = checked_thumb_block_transfer_word_address(start_address, transfer_index) else {
                 return Ok(None);
             };
-            if self
-                .memory_map
-                .direct_safe_word_store_surface(transfer_address)
-                .is_none()
-            {
+            let Some(store_surface) = self.memory_map.direct_safe_word_store_surface(transfer_address) else {
                 return Ok(None);
-            }
+            };
+            store_surfaces[usize::from(transfer_index)] = Some(store_surface);
         }
 
         Ok(Some(GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan {
@@ -458,6 +456,7 @@ impl GbaMachine {
             register_list,
             register_walk_plan,
             start_address,
+            store_surfaces,
             transfer_word_count: register_walk_plan.register_count(),
         }))
     }
@@ -525,6 +524,7 @@ impl GbaMachine {
             register_list,
             register_walk_plan,
             start_address: base_address,
+            store_surfaces: empty_direct_safe_thumb_block_transfer_store_surfaces(),
             transfer_word_count: register_walk_plan.register_count(),
         }))
     }
@@ -571,17 +571,15 @@ impl GbaMachine {
         }
 
         let register_walk_plan = decoded_block_data_transfer_opcode.register_walk_plan();
+        let mut store_surfaces = empty_direct_safe_thumb_block_transfer_store_surfaces();
         for transfer_index in 0..register_walk_plan.register_count() {
             let Some(transfer_address) = checked_thumb_block_transfer_word_address(base_address, transfer_index) else {
                 return Ok(None);
             };
-            if self
-                .memory_map
-                .direct_safe_word_store_surface(transfer_address)
-                .is_none()
-            {
+            let Some(store_surface) = self.memory_map.direct_safe_word_store_surface(transfer_address) else {
                 return Ok(None);
-            }
+            };
+            store_surfaces[usize::from(transfer_index)] = Some(store_surface);
         }
 
         Ok(Some(GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan {
@@ -594,6 +592,7 @@ impl GbaMachine {
             register_list,
             register_walk_plan,
             start_address: base_address,
+            store_surfaces,
             transfer_word_count: register_walk_plan.register_count(),
         }))
     }

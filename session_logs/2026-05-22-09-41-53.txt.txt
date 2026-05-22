@@ -1,0 +1,21 @@
+Focus:
+- Continued the direct-safe block-transfer cleanup loop after borrowing rich block-transfer plans through active-tail dispatch.
+- Removed repeated per-transfer store-surface rediscovery from direct-safe ARM/Thumb block-transfer execution.
+
+Changes:
+- Added per-transfer store-surface slots to direct-safe ARM and Thumb block-transfer plans.
+- Added empty ARM/Thumb store-surface arrays alongside the existing load-proof arrays.
+- Stored direct-safe word store surfaces during block-transfer proof for push/store-multiple plans.
+- Changed ARM/Thumb block-transfer execution to consume the cached store surface from the proven plan instead of recomputing it from the memory map for each stored word.
+- Recorded the completed cleanup in `docs/architecture/plans/prepared-execution.md`.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine direct_safe_thumb_block_transfer`
+- `cargo test -p emulation-gba-machine direct_safe_arm_block_transfer`
+- `cargo test --workspace`
+- `git diff --check` passed with only existing LF/CRLF conversion warnings.
+
+Notes:
+- This is still an intermediate step toward prepared block-transfer contracts. It makes the current direct-safe plan more contract-like by carrying the store surface proved up front.
+- `profile.txt` remains untracked owner-provided profiling data.

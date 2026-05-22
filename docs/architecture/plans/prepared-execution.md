@@ -276,6 +276,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Active-tail cursor advancement now reports explicit `Untrusted`, `BlockEnd`, or `Cursor` outcomes instead of returning nested `Option<Option<Cursor>>` states.
 - Runtime deadline boundary cache lookups now report explicit `Uncached`, `NoBoundary`, or `Boundary` entries instead of leaking nested `Option<Option<...>>` state into exact-boundary and quiet-window runtime paths.
 - Direct-safe ARM/Thumb block-transfer span execution now borrows proven block-transfer plans through effect/proof/execute helpers instead of copying those richer plan payloads across the hot active-tail dispatch path.
+- Direct-safe ARM/Thumb block-transfer store plans now carry proven per-transfer store surfaces, so execution no longer re-derives the same direct-safe store surface for every stored word after proof.
 
 ## Boot Status
 
