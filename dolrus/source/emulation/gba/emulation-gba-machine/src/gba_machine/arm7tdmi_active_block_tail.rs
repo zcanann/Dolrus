@@ -409,6 +409,7 @@ impl GbaMachineArm7tdmiActiveBlockTailCursor {
         })
     }
 
+    #[cfg(test)]
     pub(super) fn trusted_next_tail_cursor_after_op_count(
         self,
         op_count: u16,
@@ -432,6 +433,24 @@ impl GbaMachineArm7tdmiActiveBlockTailCursor {
                 }))
             }
             _ => GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Untrusted,
+        }
+    }
+
+    pub(super) const fn trusted_instruction_address_and_mode_after_op_count(
+        self,
+        op_count: u16,
+    ) -> Option<(u32, ArmExecutionMode)> {
+        match op_count {
+            0 => Some((self.instruction_address, self.execution_mode)),
+            1 => match self.next_tail_cursor_after_one_op {
+                Some(continuation) => Some((continuation.instruction_address, continuation.execution_mode)),
+                None => None,
+            },
+            2 => match self.next_tail_cursor_after_two_ops {
+                Some(continuation) => Some((continuation.instruction_address, continuation.execution_mode)),
+                None => None,
+            },
+            _ => None,
         }
     }
 

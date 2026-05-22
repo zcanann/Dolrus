@@ -60,6 +60,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Removed the test-only flat prepared-payload batch reserve helper and updated coverage to assert summary reservation plus lazy page materialization during batch-group staging.
 - Active-tail runtime-safe execution now carries the prepared entry found while capping a run before the next prepared PC, avoiding an immediate duplicate prepared-entry lookup when the loop advances or returns a carried cursor.
 - Active-tail direct-safe/register run capping now scans the trusted two-op cursor horizon for prepared entries, so fallback spans do not run across a prepared PC that is already visible from carried cursor state.
+- Active-tail prepared-entry run capping now probes the trusted successor instruction address/mode directly instead of materializing successor tail cursors just to ask the prepared table for a hit.
 - Runtime-safe active-tail execution now checks for a prepared entry at the carried cursor before loading effect-run metadata, so an immediate prepared handoff avoids fallback-lane setup.
 - Scalar-to-prepared foreground handoff now records the prepared entry found before flushing batched scalar cycles instead of re-running the same prepared-entry lookup after the flush.
 - Prepared static runtime feedback pages are now lazy. Static import materializes run/payload pages, while reject/success/cycle-floor feedback pages stay machine-local and allocate only when runtime feedback is recorded.

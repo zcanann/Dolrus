@@ -125,7 +125,7 @@ pub(super) fn record_prepared_static_instruction_execution_source_lookup(
         .record_prepared_effect_block_entry_lookup(op_count);
 }
 
-fn prepared_static_instruction_execution_source_for_address_and_mode(
+pub(super) fn prepared_static_instruction_execution_source_for_address_and_mode(
     machine: &mut GbaMachine,
     instruction_address: u32,
     execution_mode: ArmExecutionMode,

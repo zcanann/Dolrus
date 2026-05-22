@@ -1,0 +1,23 @@
+Goal
+- Continue the prepared-execution plan using the updated profile.txt, while keeping the long-term direction centered on prepared instruction blocks raised from analyzed ARM code.
+
+Context
+- Refreshed profile still has the active-tail/direct-safe path dominating instruction execution.
+- The previous prepared-entry run cap is now visible in profile: it prevents fallback spans from running across a known prepared PC, but the cap path was still materializing successor active-tail cursors just to ask the prepared table whether a hit exists.
+- profile.txt remains local/untracked and was not committed.
+
+Changes
+- Added a lightweight trusted successor address/mode probe on GbaMachineArm7tdmiActiveBlockTailCursor for the existing zero/one/two-op horizon.
+- Updated active-tail prepared-entry run capping to probe prepared static entries by successor instruction address/mode instead of building a full successor tail cursor for lookup-only work.
+- Made the address/mode prepared-entry lookup visible inside the step module so the capping path can avoid unnecessary cursor construction.
+- Restored the full trusted successor tail cursor helper to test-only use after the production capping path stopped needing it.
+- Updated docs/architecture/plans/prepared-execution.md to remove this completed work from the future queue.
+
+Validation
+- cargo fmt --all
+- cargo test -p emulation-gba-machine active_tail_direct_safe_run_caps_two_ops_before_prepared_entry
+- cargo test --workspace
+- git diff --check
+
+Next
+- The latest profile says prepared static execution is still only a small slice. The critical next work is expanding current-PC prepared coverage for hot Thumb/direct-memory and block-transfer shapes, then retiring the active-tail/direct-safe fallback lanes where prepared contracts can own the same behavior.

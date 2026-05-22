@@ -804,15 +804,15 @@ pub(super) fn active_tail_run_op_count_capped_before_prepared_entry(
     }
 
     for op_count_before_prepared_entry in 1..=run_op_count.min(2) {
-        let Some(next_tail_cursor) = active_block_tail_cursor
-            .trusted_next_tail_cursor_after_op_count(op_count_before_prepared_entry)
-            .cursor()
+        let Some((instruction_address, execution_mode)) =
+            active_block_tail_cursor.trusted_instruction_address_and_mode_after_op_count(op_count_before_prepared_entry)
         else {
             return (run_op_count, None);
         };
-        if let Some(prepared_instruction_source) = prepared_static_instruction_execution_source_for_active_tail_cursor(
+        if let Some(prepared_instruction_source) = prepared_static_instruction_execution_source_for_address_and_mode(
             machine,
-            next_tail_cursor,
+            instruction_address,
+            execution_mode,
             GbaMachineArm7tdmiPreparedStaticLookupRecording::Silent,
         ) {
             return (op_count_before_prepared_entry, Some(prepared_instruction_source));
