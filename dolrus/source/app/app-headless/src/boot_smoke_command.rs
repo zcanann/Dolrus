@@ -295,10 +295,11 @@ fn format_effect_graph_startup_build_phase_timing(build_stats: &BootSmokeEffectG
 
 fn format_effect_graph_startup_static_import_timing(runtime_diagnostics: &BootSmokeRuntimeDiagnostics) -> String {
     format!(
-        "  perf: effect_graph startup_static_imports entry_batches={} register_entries={} block_memory_entries={} payload_build_shards={} payload_import_batches={} payload_arm={} payload_thumb={} payload_addr_range={}-{} payload_page_range={}-{} bulk_plan_import_ns={} payload_build_ns={} shared_image_build_ns={} shared_image_install_ns={} payload_publication_total_ns={}",
+        "  perf: effect_graph startup_static_imports entry_batches={} register_entries={} block_memory_entries={} control_entries={} payload_build_shards={} payload_import_batches={} payload_arm={} payload_thumb={} payload_addr_range={}-{} payload_page_range={}-{} bulk_plan_import_ns={} payload_build_ns={} shared_image_build_ns={} shared_image_install_ns={} payload_publication_total_ns={}",
         runtime_diagnostics.effect_graph_startup_static_import_prepared_entry_batch_count,
         runtime_diagnostics.effect_graph_startup_static_import_prepared_register_entry_import_count,
         runtime_diagnostics.effect_graph_startup_static_import_prepared_block_memory_entry_import_count,
+        runtime_diagnostics.effect_graph_startup_static_import_prepared_control_entry_import_count,
         runtime_diagnostics.effect_graph_startup_static_import_payload_build_shard_count,
         runtime_diagnostics.effect_graph_startup_static_import_payload_import_batch_count,
         runtime_diagnostics.effect_graph_startup_static_import_payload_import_arm_payload_count,
@@ -631,6 +632,7 @@ pub struct BootSmokeRuntimeDiagnostics {
     effect_graph_startup_static_import_prepared_entry_batch_count: usize,
     effect_graph_startup_static_import_prepared_register_entry_import_count: usize,
     effect_graph_startup_static_import_prepared_block_memory_entry_import_count: usize,
+    effect_graph_startup_static_import_prepared_control_entry_import_count: usize,
     effect_graph_startup_static_import_payload_build_shard_count: usize,
     effect_graph_startup_static_import_payload_import_batch_count: usize,
     effect_graph_startup_static_import_payload_import_arm_payload_count: usize,
@@ -1494,6 +1496,8 @@ impl BootSmokeRuntimeDiagnostics {
                 .effect_graph_startup_static_import_prepared_register_entry_import_count(),
             effect_graph_startup_static_import_prepared_block_memory_entry_import_count: snapshot
                 .effect_graph_startup_static_import_prepared_block_memory_entry_import_count(),
+            effect_graph_startup_static_import_prepared_control_entry_import_count: snapshot
+                .effect_graph_startup_static_import_prepared_control_entry_import_count(),
             effect_graph_startup_static_import_payload_build_shard_count: snapshot.effect_graph_startup_static_import_payload_build_shard_count(),
             effect_graph_startup_static_import_payload_import_batch_count: snapshot.effect_graph_startup_static_import_payload_import_batch_count(),
             effect_graph_startup_static_import_payload_import_arm_payload_count: snapshot.effect_graph_startup_static_import_payload_import_arm_payload_count(),
@@ -3962,25 +3966,26 @@ mod tests {
             effect_graph_startup_static_import_prepared_entry_batch_count: 1,
             effect_graph_startup_static_import_prepared_register_entry_import_count: 2,
             effect_graph_startup_static_import_prepared_block_memory_entry_import_count: 3,
-            effect_graph_startup_static_import_payload_build_shard_count: 4,
-            effect_graph_startup_static_import_payload_import_batch_count: 5,
-            effect_graph_startup_static_import_payload_import_arm_payload_count: 6,
-            effect_graph_startup_static_import_payload_import_thumb_payload_count: 7,
+            effect_graph_startup_static_import_prepared_control_entry_import_count: 4,
+            effect_graph_startup_static_import_payload_build_shard_count: 5,
+            effect_graph_startup_static_import_payload_import_batch_count: 6,
+            effect_graph_startup_static_import_payload_import_arm_payload_count: 7,
+            effect_graph_startup_static_import_payload_import_thumb_payload_count: 8,
             effect_graph_startup_static_import_payload_import_first_instruction_address: Some(0x0800_0000),
             effect_graph_startup_static_import_payload_import_last_instruction_address: Some(0x0800_0004),
-            effect_graph_startup_static_import_payload_import_first_page_index: Some(8),
-            effect_graph_startup_static_import_payload_import_last_page_index: Some(9),
-            effect_graph_startup_static_import_bulk_memory_plan_import_elapsed_nanoseconds: 10,
-            effect_graph_startup_static_import_payload_build_elapsed_nanoseconds: 11,
-            effect_graph_startup_static_import_payload_image_build_elapsed_nanoseconds: 12,
-            effect_graph_startup_static_import_payload_image_install_elapsed_nanoseconds: 13,
-            effect_graph_startup_static_import_payload_import_elapsed_nanoseconds: 14,
+            effect_graph_startup_static_import_payload_import_first_page_index: Some(9),
+            effect_graph_startup_static_import_payload_import_last_page_index: Some(10),
+            effect_graph_startup_static_import_bulk_memory_plan_import_elapsed_nanoseconds: 11,
+            effect_graph_startup_static_import_payload_build_elapsed_nanoseconds: 12,
+            effect_graph_startup_static_import_payload_image_build_elapsed_nanoseconds: 13,
+            effect_graph_startup_static_import_payload_image_install_elapsed_nanoseconds: 14,
+            effect_graph_startup_static_import_payload_import_elapsed_nanoseconds: 15,
             ..BootSmokeRuntimeDiagnostics::default()
         };
 
         assert_eq!(
             format_effect_graph_startup_static_import_timing(&runtime_diagnostics),
-            "  perf: effect_graph startup_static_imports entry_batches=1 register_entries=2 block_memory_entries=3 payload_build_shards=4 payload_import_batches=5 payload_arm=6 payload_thumb=7 payload_addr_range=0x08000000-0x08000004 payload_page_range=8-9 bulk_plan_import_ns=10 payload_build_ns=11 shared_image_build_ns=12 shared_image_install_ns=13 payload_publication_total_ns=14"
+            "  perf: effect_graph startup_static_imports entry_batches=1 register_entries=2 block_memory_entries=3 control_entries=4 payload_build_shards=5 payload_import_batches=6 payload_arm=7 payload_thumb=8 payload_addr_range=0x08000000-0x08000004 payload_page_range=9-10 bulk_plan_import_ns=11 payload_build_ns=12 shared_image_build_ns=13 shared_image_install_ns=14 payload_publication_total_ns=15"
         );
     }
 

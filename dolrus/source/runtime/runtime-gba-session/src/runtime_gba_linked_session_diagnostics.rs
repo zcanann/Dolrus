@@ -223,6 +223,7 @@ pub struct RuntimeGbaLinkedSessionDiagnosticsSnapshot {
     effect_graph_startup_static_import_prepared_entry_batch_count: usize,
     effect_graph_startup_static_import_prepared_register_entry_import_count: usize,
     effect_graph_startup_static_import_prepared_block_memory_entry_import_count: usize,
+    effect_graph_startup_static_import_prepared_control_entry_import_count: usize,
     effect_graph_startup_static_import_payload_build_shard_count: usize,
     effect_graph_startup_static_import_payload_import_batch_count: usize,
     effect_graph_startup_static_import_payload_import_arm_payload_count: usize,
@@ -639,6 +640,10 @@ impl RuntimeGbaLinkedSessionDiagnosticsSnapshot {
 
     pub const fn effect_graph_startup_static_import_prepared_block_memory_entry_import_count(&self) -> usize {
         self.effect_graph_startup_static_import_prepared_block_memory_entry_import_count
+    }
+
+    pub const fn effect_graph_startup_static_import_prepared_control_entry_import_count(&self) -> usize {
+        self.effect_graph_startup_static_import_prepared_control_entry_import_count
     }
 
     pub const fn effect_graph_startup_static_import_payload_build_shard_count(&self) -> usize {
@@ -1383,6 +1388,8 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
             .effect_graph_startup_static_import_prepared_register_entry_import_count = stats.prepared_register_entry_import_count();
         self.snapshot
             .effect_graph_startup_static_import_prepared_block_memory_entry_import_count = stats.prepared_block_memory_entry_import_count();
+        self.snapshot
+            .effect_graph_startup_static_import_prepared_control_entry_import_count = stats.prepared_control_entry_import_count();
         self.snapshot
             .effect_graph_startup_static_import_payload_build_shard_count = stats.payload_build_shard_count();
         self.snapshot

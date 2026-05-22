@@ -1,0 +1,31 @@
+Prepared execution control import publication checkpoint.
+
+Context:
+- Continued the prepared-execution path from the previous startup-analysis checkpoint.
+- The analyzer already collects prepared control entry imports for branch-only ARM blocks.
+- This session made those imports survive publication instead of being dropped after startup analysis.
+
+Changes:
+- Threaded prepared control entry imports through runtime prepared publication batches.
+- Included control imports in linked-session startup publication budgeting.
+- Included control imports in capped prepared entry import batches.
+- Added control import counts to linked-session diagnostics and headless boot-smoke output.
+- Added control import slices to static prepared payload import shards.
+- Updated the GBA static prepared payload source shard visitor to merge register, block-memory, and control import ranges by page/mode key.
+- Left the static prepared payload builder intentionally ignoring control imports until a real prepared control backend/execution image lane lands.
+
+Verification:
+- cargo fmt
+- cargo test -p emulation-gba-machine static_prepared_payload_entry_import_shards
+- cargo test -p emulation-session-orchestrator prepared_payload_publication_stats_count_entry_batches_and_build_shards
+- cargo test -p runtime-gba-session runtime_gba_effect_graph_prepared_publication_imports
+- cargo test -p app-headless startup_static_import_timing_labels_include_bulk_plan_import
+- cargo test -p emulation-gba-machine
+- cargo test -p emulation-session-orchestrator
+- cargo test -p runtime-gba-session
+- cargo test -p app-headless
+- cargo test --workspace
+- git diff --check
+
+Next:
+- Build the prepared control backend/image support for terminal branches so control imports become executable prepared artifacts instead of shard-visible metadata only.

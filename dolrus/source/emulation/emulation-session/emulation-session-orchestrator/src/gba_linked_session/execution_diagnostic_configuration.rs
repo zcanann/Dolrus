@@ -3,10 +3,10 @@ use common_errors::DolrusError;
 use super::GbaLinkedSession;
 use emulation_gba_machine::{
     GbaMachine, GbaMachineArm7tdmiBulkMemoryPlanImport, GbaMachineArm7tdmiBulkMemoryPlanImportSummary, GbaMachineArm7tdmiImportedStaticPreparedImage,
-    GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedPayloadImportBatchGroup, GbaMachineArm7tdmiPreparedPayloadImportSummary,
-    GbaMachineArm7tdmiPreparedPayloadImports, GbaMachineArm7tdmiPreparedRegisterEntryImport, GbaMachineArm7tdmiSharedRomBlockCache,
-    GbaMachineArm7tdmiSharedRomDecodeCache, GbaMachineArm7tdmiStaticPreparedImageIdentity, GbaMachineArm7tdmiStaticPreparedPayloadEntryImportShard,
-    GbaMachineArm7tdmiStaticPreparedPayloadSource,
+    GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedControlEntryImport, GbaMachineArm7tdmiPreparedPayloadImportBatchGroup,
+    GbaMachineArm7tdmiPreparedPayloadImportSummary, GbaMachineArm7tdmiPreparedPayloadImports, GbaMachineArm7tdmiPreparedRegisterEntryImport,
+    GbaMachineArm7tdmiSharedRomBlockCache, GbaMachineArm7tdmiSharedRomDecodeCache, GbaMachineArm7tdmiStaticPreparedImageIdentity,
+    GbaMachineArm7tdmiStaticPreparedPayloadEntryImportShard, GbaMachineArm7tdmiStaticPreparedPayloadSource,
 };
 use rayon::prelude::*;
 use std::sync::Arc;
@@ -20,6 +20,7 @@ const STATIC_PREPARED_PAYLOAD_IMPORT_GROUP_TARGET_SHARD_COUNT: usize = 2;
 struct GbaLinkedSessionStaticPreparedEntryImportBatch<'a> {
     register_entry_imports: &'a [GbaMachineArm7tdmiPreparedRegisterEntryImport],
     block_memory_entry_imports: &'a [GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
+    control_entry_imports: &'a [GbaMachineArm7tdmiPreparedControlEntryImport],
 }
 
 #[derive(Debug, Default)]
@@ -27,6 +28,7 @@ struct GbaLinkedSessionStaticPreparedEntryImportBatchCollection<'a> {
     batches: Box<[GbaLinkedSessionStaticPreparedEntryImportBatch<'a>]>,
     register_entry_import_count: usize,
     block_memory_entry_import_count: usize,
+    control_entry_import_count: usize,
 }
 
 #[derive(Debug, Default)]
@@ -56,6 +58,7 @@ pub struct GbaLinkedSessionStaticPreparedPayloadPublicationStats {
     prepared_entry_batch_count: usize,
     prepared_register_entry_import_count: usize,
     prepared_block_memory_entry_import_count: usize,
+    prepared_control_entry_import_count: usize,
     payload_build_shard_count: usize,
     payload_import_batch_count: usize,
     payload_import_arm_payload_count: usize,
@@ -75,13 +78,15 @@ impl<'a> GbaLinkedSessionStaticPreparedEntryImportBatch<'a> {
     fn non_empty(
         register_entry_imports: &'a [GbaMachineArm7tdmiPreparedRegisterEntryImport],
         block_memory_entry_imports: &'a [GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
+        control_entry_imports: &'a [GbaMachineArm7tdmiPreparedControlEntryImport],
     ) -> Option<Self> {
-        if register_entry_imports.is_empty() && block_memory_entry_imports.is_empty() {
+        if register_entry_imports.is_empty() && block_memory_entry_imports.is_empty() && control_entry_imports.is_empty() {
             None
         } else {
             Some(Self {
                 register_entry_imports,
                 block_memory_entry_imports,
+                control_entry_imports,
             })
         }
     }
@@ -93,6 +98,10 @@ impl<'a> GbaLinkedSessionStaticPreparedEntryImportBatch<'a> {
     const fn block_memory_entry_import_count(self) -> usize {
         self.block_memory_entry_imports.len()
     }
+
+    const fn control_entry_import_count(self) -> usize {
+        self.control_entry_imports.len()
+    }
 }
 
 impl<'a> GbaLinkedSessionStaticPreparedEntryImportBatchCollection<'a> {
@@ -101,24 +110,30 @@ impl<'a> GbaLinkedSessionStaticPreparedEntryImportBatchCollection<'a> {
             Item = (
                 &'a [GbaMachineArm7tdmiPreparedRegisterEntryImport],
                 &'a [GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
+                &'a [GbaMachineArm7tdmiPreparedControlEntryImport],
             ),
         >
     ) -> Self {
         let mut batches = Vec::new();
         let mut register_entry_import_count = 0usize;
         let mut block_memory_entry_import_count = 0usize;
-        for (register_entry_imports, block_memory_entry_imports) in entry_import_batches {
-            let Some(batch) = GbaLinkedSessionStaticPreparedEntryImportBatch::non_empty(register_entry_imports, block_memory_entry_imports) else {
+        let mut control_entry_import_count = 0usize;
+        for (register_entry_imports, block_memory_entry_imports, control_entry_imports) in entry_import_batches {
+            let Some(batch) =
+                GbaLinkedSessionStaticPreparedEntryImportBatch::non_empty(register_entry_imports, block_memory_entry_imports, control_entry_imports)
+            else {
                 continue;
             };
             register_entry_import_count = register_entry_import_count.saturating_add(batch.register_entry_import_count());
             block_memory_entry_import_count = block_memory_entry_import_count.saturating_add(batch.block_memory_entry_import_count());
+            control_entry_import_count = control_entry_import_count.saturating_add(batch.control_entry_import_count());
             batches.push(batch);
         }
         Self {
             batches: batches.into_boxed_slice(),
             register_entry_import_count,
             block_memory_entry_import_count,
+            control_entry_import_count,
         }
     }
 }
@@ -134,6 +149,10 @@ impl GbaLinkedSessionStaticPreparedPayloadPublicationStats {
 
     pub const fn prepared_block_memory_entry_import_count(self) -> usize {
         self.prepared_block_memory_entry_import_count
+    }
+
+    pub const fn prepared_control_entry_import_count(self) -> usize {
+        self.prepared_control_entry_import_count
     }
 
     pub const fn payload_build_shard_count(self) -> usize {
@@ -274,6 +293,7 @@ impl GbaLinkedSession {
             Item = (
                 &'a [GbaMachineArm7tdmiPreparedRegisterEntryImport],
                 &'a [GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
+                &'a [GbaMachineArm7tdmiPreparedControlEntryImport],
             ),
         >,
     ) -> Result<GbaLinkedSessionStaticPreparedPayloadPublicationStats, DolrusError>
@@ -285,6 +305,7 @@ impl GbaLinkedSession {
             prepared_entry_batch_count: entry_import_batch_collection.batches.len(),
             prepared_register_entry_import_count: entry_import_batch_collection.register_entry_import_count,
             prepared_block_memory_entry_import_count: entry_import_batch_collection.block_memory_entry_import_count,
+            prepared_control_entry_import_count: entry_import_batch_collection.control_entry_import_count,
             ..GbaLinkedSessionStaticPreparedPayloadPublicationStats::default()
         };
         if self.machines.is_empty() {
@@ -587,6 +608,7 @@ fn static_prepared_payload_import_batch_groups_from_entry_batches_serial(
         payload_source.for_each_static_prepared_payload_entry_import_shard(
             entry_import_batch.register_entry_imports,
             entry_import_batch.block_memory_entry_imports,
+            entry_import_batch.control_entry_imports,
             |payload_entry_import_shard| {
                 payload_build_shard_count = payload_build_shard_count.saturating_add(1);
                 group_payload_build_shard_count = group_payload_build_shard_count.saturating_add(1);
@@ -645,6 +667,7 @@ fn static_prepared_payload_entry_import_shard_chunks_from_entry_batches<'a>(
         payload_source.for_each_static_prepared_payload_entry_import_shard(
             entry_import_batch.register_entry_imports,
             entry_import_batch.block_memory_entry_imports,
+            entry_import_batch.control_entry_imports,
             |payload_entry_import_shard| {
                 payload_build_shard_count = payload_build_shard_count.saturating_add(1);
                 current_payload_entry_import_shard_chunk.push(payload_entry_import_shard);
@@ -719,6 +742,7 @@ mod tests {
             ArmExecutionMode::Thumb,
             1,
         )];
+        let control_entry_imports = [GbaMachineArm7tdmiPreparedControlEntryImport::default()];
 
         let empty_plan_import_batches: [&[GbaMachineArm7tdmiBulkMemoryPlanImport]; 0] = [];
         let empty_plan_import_summary = GbaMachineArm7tdmiBulkMemoryPlanImportSummary::default();
@@ -726,14 +750,19 @@ mod tests {
             .publish_static_arm7tdmi_prepared_payload_and_bulk_memory_plan_batch_slices_with_summary_for_all_machines_with_stats(
                 &empty_plan_import_batches,
                 &empty_plan_import_summary,
-                std::iter::once((register_entry_imports.as_slice(), block_memory_entry_imports.as_slice())),
+                std::iter::once((
+                    register_entry_imports.as_slice(),
+                    block_memory_entry_imports.as_slice(),
+                    control_entry_imports.as_slice(),
+                )),
             )
             .expect("publication stats");
 
         assert_eq!(stats.prepared_entry_batch_count(), 1);
         assert_eq!(stats.prepared_register_entry_import_count(), 2);
         assert_eq!(stats.prepared_block_memory_entry_import_count(), 1);
-        assert_eq!(stats.payload_build_shard_count(), 2);
+        assert_eq!(stats.prepared_control_entry_import_count(), 1);
+        assert_eq!(stats.payload_build_shard_count(), 3);
         assert_eq!(stats.payload_import_batch_count(), 1);
         assert_eq!(stats.payload_import_arm_payload_count(), 0);
         assert!(stats.payload_import_thumb_payload_count() > 0);
@@ -758,8 +787,11 @@ mod tests {
             GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_1000, ArmExecutionMode::Thumb, 1),
             GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_2000, ArmExecutionMode::Thumb, 1),
         ];
-        let entry_import_batch_collection =
-            GbaLinkedSessionStaticPreparedEntryImportBatchCollection::from_entry_import_batches(std::iter::once((register_entry_imports.as_slice(), &[][..])));
+        let entry_import_batch_collection = GbaLinkedSessionStaticPreparedEntryImportBatchCollection::from_entry_import_batches(std::iter::once((
+            register_entry_imports.as_slice(),
+            &[][..],
+            &[][..],
+        )));
         let source_machine = linked_session.machines.first().expect("source machine");
 
         let payload_entry_import_shard_chunks = static_prepared_payload_entry_import_shard_chunks_from_entry_batches(
@@ -790,8 +822,8 @@ mod tests {
             1,
         )];
         let entry_import_batch_collection = GbaLinkedSessionStaticPreparedEntryImportBatchCollection::from_entry_import_batches([
-            (first_batch_register_entry_imports.as_slice(), &[][..]),
-            (second_batch_register_entry_imports.as_slice(), &[][..]),
+            (first_batch_register_entry_imports.as_slice(), &[][..], &[][..]),
+            (second_batch_register_entry_imports.as_slice(), &[][..], &[][..]),
         ]);
         let source_machine = linked_session.machines.first().expect("source machine");
 
@@ -823,6 +855,7 @@ mod tests {
         let entry_import_batch_collection = GbaLinkedSessionStaticPreparedEntryImportBatchCollection::from_entry_import_batches(std::iter::once((
             &[][..],
             block_memory_entry_imports.as_slice(),
+            &[][..],
         )));
         let source_machine = linked_session.machines.first().expect("source machine");
 
@@ -848,8 +881,11 @@ mod tests {
             GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_1000, ArmExecutionMode::Thumb, 1),
             GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_2000, ArmExecutionMode::Thumb, 1),
         ];
-        let entry_import_batch_collection =
-            GbaLinkedSessionStaticPreparedEntryImportBatchCollection::from_entry_import_batches(std::iter::once((register_entry_imports.as_slice(), &[][..])));
+        let entry_import_batch_collection = GbaLinkedSessionStaticPreparedEntryImportBatchCollection::from_entry_import_batches(std::iter::once((
+            register_entry_imports.as_slice(),
+            &[][..],
+            &[][..],
+        )));
         let source_machine = linked_session.machines.first().expect("source machine");
 
         let payload_import_batch_groups =
@@ -877,13 +913,14 @@ mod tests {
         )];
 
         let collection = GbaLinkedSessionStaticPreparedEntryImportBatchCollection::from_entry_import_batches([
-            (&[][..], &[][..]),
-            (register_entry_imports.as_slice(), &[][..]),
-            (&[][..], block_memory_entry_imports.as_slice()),
+            (&[][..], &[][..], &[][..]),
+            (register_entry_imports.as_slice(), &[][..], &[][..]),
+            (&[][..], block_memory_entry_imports.as_slice(), &[][..]),
         ]);
 
         assert_eq!(collection.batches.len(), 2);
         assert_eq!(collection.register_entry_import_count, 2);
         assert_eq!(collection.block_memory_entry_import_count, 1);
+        assert_eq!(collection.control_entry_import_count, 0);
     }
 }

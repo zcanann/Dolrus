@@ -144,7 +144,7 @@ fn static_prepared_payload_entry_import_shards_preserve_page_local_batches() {
     ];
 
     let mut shards = Vec::new();
-    for_each_static_prepared_payload_entry_import_shard(&register_entry_imports, &block_memory_entry_imports, |payload_entry_import_shard| {
+    for_each_static_prepared_payload_entry_import_shard(&register_entry_imports, &block_memory_entry_imports, &[], |payload_entry_import_shard| {
         shards.push(payload_entry_import_shard);
     });
 
@@ -165,7 +165,7 @@ fn static_prepared_payload_entry_import_shards_split_page_local_order_regression
     ];
 
     let mut shards = Vec::new();
-    for_each_static_prepared_payload_entry_import_shard(&register_entry_imports, &[], |payload_entry_import_shard| {
+    for_each_static_prepared_payload_entry_import_shard(&register_entry_imports, &[], &[], |payload_entry_import_shard| {
         shards.push(payload_entry_import_shard);
     });
 
@@ -310,6 +310,7 @@ fn non_empty_static_prepared_payload_import_builder_drops_empty_payload_batches(
             ArmExecutionMode::Thumb,
             1,
         )],
+        &[],
         &[],
     );
 
