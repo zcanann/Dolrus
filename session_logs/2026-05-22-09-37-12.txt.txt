@@ -1,0 +1,22 @@
+Focus:
+- Continued the runtime-hot-path cleanup loop after checkpointing explicit deadline cache states.
+- Targeted the direct-safe ARM/Thumb block-transfer path called out by the latest profile, especially copy-heavy active-tail span dispatch.
+
+Changes:
+- Changed direct-safe ARM/Thumb block-transfer plan `effect` helpers to borrow plans instead of consuming/copying them.
+- Changed direct-safe ARM/Thumb block-transfer active-tail executors and cached-instruction executor cores to borrow proven block-transfer plans.
+- Changed direct-safe executable span plan/item proof, effect, boundary, and execution helpers to borrow the active plan/item where possible.
+- Kept plain direct-safe single-memory plans by value for now; the measured hot rich payload is the block-transfer plan with proof arrays.
+- Recorded the completed cleanup in `docs/architecture/plans/prepared-execution.md`.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine direct_safe_thumb_block_transfer`
+- `cargo test -p emulation-gba-machine direct_safe_span`
+- `cargo test -p emulation-gba-machine direct_safe_arm_block_transfer`
+- `cargo test --workspace`
+- `git diff --check` passed with only existing LF/CRLF conversion warnings.
+
+Notes:
+- This does not replace direct-safe block-transfer execution with a prepared backend yet. It reduces copies along the current hot path while preserving the larger plan item: move the repeated Thumb block-transfer work onto published prepared contracts/backends.
+- `profile.txt` remains untracked owner-provided profiling data.

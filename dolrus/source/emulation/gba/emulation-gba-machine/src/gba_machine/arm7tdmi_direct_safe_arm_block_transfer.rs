@@ -33,7 +33,7 @@ impl GbaMachine {
             return Ok(None);
         };
 
-        self.execute_proven_direct_safe_arm_block_transfer_from_active_block_tail_cursor(active_block_tail_cursor, block_transfer_plan)
+        self.execute_proven_direct_safe_arm_block_transfer_from_active_block_tail_cursor(active_block_tail_cursor, &block_transfer_plan)
     }
 
     pub(super) fn prove_current_executable_direct_safe_arm_block_transfer_plan_for_cursor(
@@ -114,7 +114,7 @@ impl GbaMachine {
     pub(super) fn execute_proven_direct_safe_arm_block_transfer_from_active_block_tail_cursor(
         &mut self,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
-        block_transfer_plan: GbaMachineArm7tdmiDirectSafeArmBlockTransferPlan,
+        block_transfer_plan: &GbaMachineArm7tdmiDirectSafeArmBlockTransferPlan,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailInstructionStep>, DolrusError> {
         let Some(consumed_tail_cursor) = self.consume_trusted_active_arm7tdmi_block_tail_cursor_with_next(active_block_tail_cursor)? else {
             self.arm7tdmi_performance_counters
@@ -154,7 +154,7 @@ impl GbaMachine {
                 instruction_fetch_timing_plan,
                 execution_mode,
                 None,
-                block_transfer_plan,
+                &block_transfer_plan,
             )?
             .into_parts();
         Ok(Some(instruction_step))
@@ -167,7 +167,7 @@ impl GbaMachine {
         instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
         execution_mode: ArmExecutionMode,
         next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
-        block_transfer_plan: GbaMachineArm7tdmiDirectSafeArmBlockTransferPlan,
+        block_transfer_plan: &GbaMachineArm7tdmiDirectSafeArmBlockTransferPlan,
     ) -> Result<GbaMachineArm7tdmiActiveBlockTailInstructionStep, DolrusError> {
         let instruction_access_width = instruction_fetch_timing_plan.access_width();
         if execution_mode != ArmExecutionMode::Arm {

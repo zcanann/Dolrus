@@ -275,6 +275,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Active block-cache lookup now returns cached `ArenaHandle` values directly, with dummy handles representing cached misses, removing a nested `Option<Option<ArenaHandle>>` state from the active-tail block lookup lane.
 - Active-tail cursor advancement now reports explicit `Untrusted`, `BlockEnd`, or `Cursor` outcomes instead of returning nested `Option<Option<Cursor>>` states.
 - Runtime deadline boundary cache lookups now report explicit `Uncached`, `NoBoundary`, or `Boundary` entries instead of leaking nested `Option<Option<...>>` state into exact-boundary and quiet-window runtime paths.
+- Direct-safe ARM/Thumb block-transfer span execution now borrows proven block-transfer plans through effect/proof/execute helpers instead of copying those richer plan payloads across the hot active-tail dispatch path.
 
 ## Boot Status
 

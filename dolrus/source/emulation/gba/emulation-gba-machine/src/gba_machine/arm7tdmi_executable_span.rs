@@ -52,7 +52,7 @@ struct GbaMachineArm7tdmiDirectSafeExecutableSpanItem {
 }
 
 impl GbaMachineArm7tdmiDirectSafeExecutableSpanPlan {
-    const fn memory_plan_kind(self) -> GbaMachineArm7tdmiBlockMemoryPlanKind {
+    const fn memory_plan_kind(&self) -> GbaMachineArm7tdmiBlockMemoryPlanKind {
         match self {
             Self::ArmBlockTransfer(_) => GbaMachineArm7tdmiBlockMemoryPlanKind::ArmBlockDataTransfer,
             Self::BlockMemory(plan) => plan.memory_plan_kind(),
@@ -63,7 +63,7 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpanPlan {
         }
     }
 
-    const fn effect(self) -> GbaMachineArm7tdmiDirectSafeBlockMemoryEffect {
+    const fn effect(&self) -> GbaMachineArm7tdmiDirectSafeBlockMemoryEffect {
         match self {
             Self::ArmBlockTransfer(plan) => plan.effect(),
             Self::BlockMemory(plan) => plan.effect(),
@@ -75,26 +75,26 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpanPlan {
     }
 
     fn proof_is_current(
-        self,
+        &self,
         machine: &GbaMachine,
     ) -> Result<bool, DolrusError> {
         match self {
-            Self::ArmBlockTransfer(plan) => machine.direct_safe_arm_block_transfer_plan_is_current(&plan),
+            Self::ArmBlockTransfer(plan) => machine.direct_safe_arm_block_transfer_plan_is_current(plan),
             Self::BlockMemory(plan) => plan.proof_is_current(machine),
             Self::SafeIoArmHalfwordStore(_) => Ok(true),
             Self::SafeIoThumbBlockStore(_) | Self::SafeIoThumbStore(_) => Ok(true),
-            Self::ThumbBlockTransfer(plan) => machine.direct_safe_thumb_block_transfer_plan_is_current(&plan),
+            Self::ThumbBlockTransfer(plan) => machine.direct_safe_thumb_block_transfer_plan_is_current(plan),
         }
     }
 
     fn execute_from_active_block_tail_cursor(
-        self,
+        &self,
         machine: &mut GbaMachine,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailInstructionStep>, DolrusError> {
         match self {
             Self::ArmBlockTransfer(plan) => machine.execute_proven_direct_safe_arm_block_transfer_from_active_block_tail_cursor(active_block_tail_cursor, plan),
-            Self::BlockMemory(plan) => machine.execute_proven_direct_safe_arm7tdmi_memory_plan_from_active_block_tail_cursor(active_block_tail_cursor, plan),
+            Self::BlockMemory(plan) => machine.execute_proven_direct_safe_arm7tdmi_memory_plan_from_active_block_tail_cursor(active_block_tail_cursor, *plan),
             Self::SafeIoArmHalfwordStore(_) => machine.execute_safe_io_arm_halfword_store_from_active_block_tail_cursor(active_block_tail_cursor),
             Self::SafeIoThumbBlockStore(_) => machine.execute_safe_io_thumb_block_store_from_active_block_tail_cursor(active_block_tail_cursor),
             Self::SafeIoThumbStore(_) => machine.execute_safe_io_thumb_store_from_active_block_tail_cursor(active_block_tail_cursor),
@@ -104,7 +104,7 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpanPlan {
         }
     }
 
-    const fn requires_post_instruction_dma_service(self) -> bool {
+    const fn requires_post_instruction_dma_service(&self) -> bool {
         match self {
             Self::SafeIoThumbBlockStore(plan) => plan.requires_post_instruction_dma_service(),
             Self::SafeIoThumbStore(plan) => plan.requires_post_instruction_dma_service(),
@@ -112,7 +112,7 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpanPlan {
         }
     }
 
-    const fn requires_runtime_flush_after_read(self) -> bool {
+    const fn requires_runtime_flush_after_read(&self) -> bool {
         match self {
             Self::BlockMemory(plan) => plan.requires_runtime_flush_after_read(),
             Self::SafeIoArmHalfwordStore(plan) => plan.requires_runtime_flush_after_store(),
@@ -120,7 +120,7 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpanPlan {
         }
     }
 
-    fn needs_instruction_boundary_step(self) -> bool {
+    fn needs_instruction_boundary_step(&self) -> bool {
         match self {
             Self::SafeIoArmHalfwordStore(plan) => crate::gba_machine::arm7tdmi_safe_io_store::audio_halfword_store_can_execute_in_active_tail(plan.address),
             Self::SafeIoThumbStore(plan) => match plan.access_width {
@@ -138,7 +138,7 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpanPlan {
         }
     }
 
-    const fn is_dynamic_safe_io_plan(self) -> bool {
+    const fn is_dynamic_safe_io_plan(&self) -> bool {
         matches!(
             self,
             Self::SafeIoArmHalfwordStore(_) | Self::SafeIoThumbBlockStore(_) | Self::SafeIoThumbStore(_)
@@ -158,34 +158,34 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpanItem {
         Self { plan, effect }
     }
 
-    const fn plan(self) -> GbaMachineArm7tdmiDirectSafeExecutableSpanPlan {
-        self.plan
+    const fn plan(&self) -> &GbaMachineArm7tdmiDirectSafeExecutableSpanPlan {
+        &self.plan
     }
 
     const fn effect(self) -> GbaMachineArm7tdmiDirectSafeBlockMemoryEffect {
         self.effect
     }
 
-    const fn memory_plan_kind(self) -> GbaMachineArm7tdmiBlockMemoryPlanKind {
+    const fn memory_plan_kind(&self) -> GbaMachineArm7tdmiBlockMemoryPlanKind {
         self.plan.memory_plan_kind()
     }
 
     fn proof_is_current(
-        self,
+        &self,
         machine: &GbaMachine,
     ) -> Result<bool, DolrusError> {
         self.plan.proof_is_current(machine)
     }
 
-    const fn requires_post_instruction_dma_service(self) -> bool {
+    const fn requires_post_instruction_dma_service(&self) -> bool {
         self.plan.requires_post_instruction_dma_service()
     }
 
-    const fn requires_runtime_flush_after_read(self) -> bool {
+    const fn requires_runtime_flush_after_read(&self) -> bool {
         self.plan.requires_runtime_flush_after_read()
     }
 
-    const fn is_dynamic_safe_io_plan(self) -> bool {
+    const fn is_dynamic_safe_io_plan(&self) -> bool {
         self.plan.is_dynamic_safe_io_plan()
     }
 }
@@ -512,7 +512,7 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpanOp {
     }
 
     fn execute_from_active_block_tail_cursor(
-        self,
+        &self,
         machine: &mut GbaMachine,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
     ) -> Result<Option<GbaMachineArm7tdmiDirectSafeExecutableSpanStep>, DolrusError> {
@@ -523,7 +523,7 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpanOp {
     }
 
     fn execute_from_trusted_active_block_tail_cursor(
-        self,
+        &self,
         machine: &mut GbaMachine,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
     ) -> Result<Option<GbaMachineArm7tdmiDirectSafeExecutableSpanStep>, DolrusError> {
@@ -1182,9 +1182,10 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
             .unwrap_or_default()
     }
 
-    pub(super) fn current_plan_needs_instruction_boundary_step(self) -> bool {
+    pub(super) fn current_plan_needs_instruction_boundary_step(&self) -> bool {
         self.direct_safe_span
-            .and_then(GbaMachineArm7tdmiDirectSafeExecutableSpan::direct_safe_item)
+            .as_ref()
+            .and_then(|direct_safe_span| direct_safe_span.direct_safe_item.as_ref())
             .is_some_and(|direct_safe_item| direct_safe_item.plan().needs_instruction_boundary_step())
     }
 }

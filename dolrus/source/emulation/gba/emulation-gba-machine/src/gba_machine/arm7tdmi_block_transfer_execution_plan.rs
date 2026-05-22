@@ -88,7 +88,7 @@ pub(super) struct GbaMachineArm7tdmiSafeIoThumbStorePlan {
 }
 
 impl GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan {
-    pub(super) const fn effect(self) -> GbaMachineArm7tdmiDirectSafeBlockMemoryEffect {
+    pub(super) const fn effect(&self) -> GbaMachineArm7tdmiDirectSafeBlockMemoryEffect {
         let effect_kind = match self.operation {
             GbaMachineArm7tdmiDirectSafeThumbBlockTransferOperation::Load => GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Load,
             GbaMachineArm7tdmiDirectSafeThumbBlockTransferOperation::Store => GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Store,
@@ -104,7 +104,7 @@ impl GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan {
         )
     }
 
-    const fn written_register_mask(self) -> u16 {
+    const fn written_register_mask(&self) -> u16 {
         let base_and_pc_mask = direct_safe_thumb_block_transfer_register_mask(self.base_writeback.register_index)
             | direct_safe_thumb_block_transfer_register_mask(ARM_PROGRAM_COUNTER_REGISTER_INDEX);
         match self.operation {
@@ -126,7 +126,7 @@ impl GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan {
 }
 
 impl GbaMachineArm7tdmiDirectSafeArmBlockTransferPlan {
-    pub(super) const fn effect(self) -> GbaMachineArm7tdmiDirectSafeBlockMemoryEffect {
+    pub(super) const fn effect(&self) -> GbaMachineArm7tdmiDirectSafeBlockMemoryEffect {
         let effect_kind = match self.operation {
             GbaMachineArm7tdmiDirectSafeArmBlockTransferOperation::Load => GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Load,
             GbaMachineArm7tdmiDirectSafeArmBlockTransferOperation::Store => GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Store,
@@ -142,7 +142,7 @@ impl GbaMachineArm7tdmiDirectSafeArmBlockTransferPlan {
         )
     }
 
-    const fn written_register_mask(self) -> u16 {
+    const fn written_register_mask(&self) -> u16 {
         let pc_mask = direct_safe_block_transfer_register_mask(ARM_PROGRAM_COUNTER_REGISTER_INDEX);
         let base_writeback_mask = match self.base_writeback {
             Some(base_writeback) => direct_safe_block_transfer_register_mask(base_writeback.register_index),
