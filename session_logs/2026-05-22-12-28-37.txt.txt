@@ -1,0 +1,38 @@
+Session: 2026-05-22 12:28:37
+
+Context:
+- Followed the execution runbook: read README.md, docs/architecture/dependency-rules.md, prepared-execution.md, and the two most recent session logs.
+- Recent work had added prepared-static activation miss reasons and ARM/Thumb block-transfer preparation coverage, but the current profile still showed foreground execution dominated by the active-tail/direct-safe path.
+- `profile.txt` remains an untracked local profile artifact and was intentionally not added.
+
+Problem:
+- A one-ROM performance counter smoke for 007 - Everything or Nothing showed zero startup static prepared-entry publications:
+  - `startup_static_imports entry_batches=0 register_entries=0 block_memory_entries=0`
+  - `prepared_entries=lookups:188368,hits:0,activation_misses:188368 activation_miss_reasons=[execution_block_missing=185963,non_static_address=2405]`
+  - `prepared_instr_share=0.00%`
+- The startup analysis was finding prepared entries, but the full-ROM entry count exceeded `STARTUP_STATIC_PREPARED_ENTRY_PUBLICATION_BUDGET`. The capped startup path was all-or-nothing for prepared entries and only kept bulk plans, leaving the runtime lookup table empty.
+
+Completed:
+- Changed capped startup static import publication to publish a bounded prefix of prepared-entry batch slices instead of dropping all entries when the full import exceeds the budget.
+- Added `capped_prepared_entry_import_batch_slices`, preserving original batch order and allowing the budget boundary to fall inside a batch by taking register entries first, then block-memory entries.
+- Refactored static import recording through a slice-based helper so the full and capped paths share the same publication machinery.
+- Broadened test helper visibility for prepared-entry import batches to allow linked-session unit coverage without adding production surface.
+- Added focused tests for budgeted batch-prefix publication and zero-budget behavior.
+
+Validation:
+- `cargo test -p runtime-gba-session startup_static_prepared_entry_publication_budget_caps_full_rom_imports`
+- `cargo test -p runtime-gba-session capped_prepared_entry_import_batch_slices`
+- `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\1 USA - 0-9\007 - Everything or Nothing (USA, Europe) (En,Fr,De).gba" --scenario idle --duration-seconds 1 --gba-count 1 --step-collection performance-counters --allow-visual-failures`
+  - After the change:
+  - `startup_static_imports entry_batches=218 register_entries=225089 block_memory_entries=37055 payload_build_shards=2433 payload_import_batches=1981 payload_arm=9238 payload_thumb=31565 payload_addr_range=0x08000000-0x087AEF1C payload_page_range=0-1966`
+  - `prepared_entries=lookups:109635,hits:82165,activation_misses:27470 activation_miss_reasons=[execution_block_missing=22084,non_static_address=3511,runtime_suppressed=1875]`
+  - `prepared_instr_share=88.45%`
+  - Old path dropped from roughly 41811 instr/frame before the change to roughly 6958 instr/frame after the change.
+  - The smoke still ended on a solid white frame, allowed by the command and not new for this pass.
+- `cargo test --workspace`
+- `git diff --check` reported only LF-to-CRLF warnings for the touched Rust files.
+
+Next:
+- Use the fresh counters to target the remaining prepared activation misses, especially `execution_block_missing` and `runtime_suppressed`.
+- Direct-safe block-transfer paths are still visible in the post-change counters; inspect whether the remaining direct-safe block transfers are unsupported prepared block-memory shapes, budget ordering fallout, or runtime suppression.
+- Keep gutting stale execution paths only where counters and architecture show they are no longer serving prepared-block execution.

@@ -38,7 +38,7 @@ pub struct RuntimeGbaEffectGraphPreparedEntryImportBatches {
 
 impl RuntimeGbaEffectGraphPreparedEntryImportBatch {
     #[cfg(test)]
-    pub(in crate::runtime_gba_effect_graph_startup_analysis) fn from_test_import_vectors(
+    pub(crate) fn from_test_import_vectors(
         static_prepared_register_entry_imports: Vec<GbaMachineArm7tdmiPreparedRegisterEntryImport>,
         static_prepared_block_memory_entry_imports: Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport>,
     ) -> Self {
@@ -87,7 +87,7 @@ impl RuntimeGbaEffectGraphPreparedEntryImportBatches {
     }
 
     #[cfg(test)]
-    pub(in crate::runtime_gba_effect_graph_startup_analysis) fn from_test_batches(mut batches: Vec<RuntimeGbaEffectGraphPreparedEntryImportBatch>) -> Self {
+    pub(crate) fn from_test_batches(mut batches: Vec<RuntimeGbaEffectGraphPreparedEntryImportBatch>) -> Self {
         batches.retain(|batch| !batch.is_empty());
         let static_prepared_register_entry_imports: Vec<GbaMachineArm7tdmiPreparedRegisterEntryImport> = batches
             .iter()
