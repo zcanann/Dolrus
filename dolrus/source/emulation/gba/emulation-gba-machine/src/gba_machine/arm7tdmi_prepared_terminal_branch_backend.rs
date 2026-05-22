@@ -41,12 +41,34 @@ impl GbaMachine {
         timing_surface: GbaMachineArm7tdmiTimingSurface,
         prefix_cycle_count: u32,
     ) -> Result<Option<GbaMachinePreparedTerminalBranchExit>, DolrusError> {
+        Self::try_execute_prepared_arm_terminal_branch_exit_at_op_index(
+            run_contract,
+            exit_contract,
+            run_contract.op_count(),
+            GbaMachineArm7tdmiFetchKind::Sequential,
+            working_register_file,
+            game_pak_prefetch_state,
+            timing_surface,
+            prefix_cycle_count,
+        )
+    }
+
+    pub(super) fn try_execute_prepared_arm_terminal_branch_exit_at_op_index(
+        run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
+        exit_contract: EffectGraphPreparedExitContract,
+        terminal_op_index: u16,
+        terminal_fetch_kind: GbaMachineArm7tdmiFetchKind,
+        working_register_file: &mut ArmRegisterFile,
+        game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
+        timing_surface: GbaMachineArm7tdmiTimingSurface,
+        prefix_cycle_count: u32,
+    ) -> Result<Option<GbaMachinePreparedTerminalBranchExit>, DolrusError> {
         if run_contract.execution_mode() != ArmExecutionMode::Arm || !exit_contract.has_dynamic_exit() {
             return Ok(None);
         }
         let terminal_instruction_address = u32::try_from(exit_contract.terminal_instruction_address())
             .map_err(|_| DolrusError::new("gba machine prepared ARM terminal branch address exceeded u32"))?;
-        let expected_terminal_instruction_address = run_contract.instruction_address_for_op_index(run_contract.op_count())?;
+        let expected_terminal_instruction_address = run_contract.instruction_address_for_op_index(terminal_op_index)?;
         if terminal_instruction_address != expected_terminal_instruction_address
             || !prepared_terminal_arm_branch_opcode_is_supported(exit_contract.terminal_opcode_bits())
         {
@@ -73,7 +95,7 @@ impl GbaMachine {
                     return Ok(None);
                 }
                 let timing_outcome = register_only_materialized_instruction_timing_outcome(
-                    GbaMachineArm7tdmiFetchKind::Sequential,
+                    terminal_fetch_kind,
                     terminal_instruction_address,
                     instruction_fetch_timing_plan,
                     game_pak_prefetch_state,
@@ -100,7 +122,7 @@ impl GbaMachine {
                     return Ok(None);
                 }
                 let mut cycle_counter = GbaMachineArm7tdmiInstructionCycleCounter::new_with_timing_surface(
-                    GbaMachineArm7tdmiFetchKind::Sequential,
+                    terminal_fetch_kind,
                     terminal_instruction_address,
                     ArmExecutionMode::Arm,
                     instruction_fetch_timing_plan.access_width(),
@@ -135,12 +157,34 @@ impl GbaMachine {
         timing_surface: GbaMachineArm7tdmiTimingSurface,
         prefix_cycle_count: u32,
     ) -> Result<Option<GbaMachinePreparedTerminalBranchExit>, DolrusError> {
+        Self::try_execute_prepared_thumb_terminal_branch_exit_at_op_index(
+            run_contract,
+            exit_contract,
+            run_contract.op_count(),
+            GbaMachineArm7tdmiFetchKind::Sequential,
+            working_register_file,
+            game_pak_prefetch_state,
+            timing_surface,
+            prefix_cycle_count,
+        )
+    }
+
+    pub(super) fn try_execute_prepared_thumb_terminal_branch_exit_at_op_index(
+        run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
+        exit_contract: EffectGraphPreparedExitContract,
+        terminal_op_index: u16,
+        terminal_fetch_kind: GbaMachineArm7tdmiFetchKind,
+        working_register_file: &mut ArmRegisterFile,
+        game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
+        timing_surface: GbaMachineArm7tdmiTimingSurface,
+        prefix_cycle_count: u32,
+    ) -> Result<Option<GbaMachinePreparedTerminalBranchExit>, DolrusError> {
         if run_contract.execution_mode() != ArmExecutionMode::Thumb || !exit_contract.has_dynamic_exit() {
             return Ok(None);
         }
         let terminal_instruction_address = u32::try_from(exit_contract.terminal_instruction_address())
             .map_err(|_| DolrusError::new("gba machine prepared terminal branch address exceeded u32"))?;
-        let expected_terminal_instruction_address = run_contract.instruction_address_for_op_index(run_contract.op_count())?;
+        let expected_terminal_instruction_address = run_contract.instruction_address_for_op_index(terminal_op_index)?;
         if terminal_instruction_address != expected_terminal_instruction_address || exit_contract.terminal_opcode_bits() > u32::from(u16::MAX) {
             return Ok(None);
         }
@@ -160,7 +204,7 @@ impl GbaMachine {
                 return Ok(None);
             };
             let mut cycle_counter = GbaMachineArm7tdmiInstructionCycleCounter::new_with_timing_surface(
-                GbaMachineArm7tdmiFetchKind::Sequential,
+                terminal_fetch_kind,
                 terminal_instruction_address,
                 ArmExecutionMode::Thumb,
                 instruction_fetch_timing_plan.access_width(),
@@ -199,7 +243,7 @@ impl GbaMachine {
                     return Ok(None);
                 }
                 let timing_outcome = register_only_materialized_instruction_timing_outcome(
-                    GbaMachineArm7tdmiFetchKind::Sequential,
+                    terminal_fetch_kind,
                     terminal_instruction_address,
                     instruction_fetch_timing_plan,
                     game_pak_prefetch_state,
@@ -226,7 +270,7 @@ impl GbaMachine {
                     return Ok(None);
                 }
                 let mut cycle_counter = GbaMachineArm7tdmiInstructionCycleCounter::new_with_timing_surface(
-                    GbaMachineArm7tdmiFetchKind::Sequential,
+                    terminal_fetch_kind,
                     terminal_instruction_address,
                     ArmExecutionMode::Thumb,
                     instruction_fetch_timing_plan.access_width(),

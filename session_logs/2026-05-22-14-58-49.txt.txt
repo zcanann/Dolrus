@@ -1,0 +1,33 @@
+Prepared control backend execution checkpoint.
+
+Context:
+- Previous checkpoint imported prepared control entries into the static image with a Control backend tag, but execution still rejected them as unsupported.
+- This session wired branch-only control entries through the existing prepared terminal branch machinery so they can retire as prepared static entries.
+
+Changes:
+- Added terminal branch helper variants that can execute the terminal instruction at an explicit op index with the caller's fetch kind.
+- Kept existing register and memory suffix branch behavior on sequential terminal fetches.
+- Implemented the Control prepared backend for single-instruction dynamic terminal branches.
+- Control execution now validates the current execution source, honors diagnostics suppression, updates register/prefetch/fetch-queue state, applies terminal branch queue actions, and returns a one-instruction prepared run step.
+- Made control-only prepared entries visible to activation by using execution-block prepared op counts for static source lookup.
+- Kept control descriptor instruction counts equal to their own instruction count instead of adding a suffix-branch descriptor slot.
+- Added focused coverage for control image descriptors and a Thumb branch-only prepared control entry that executes through the prepared static span path.
+- Avoided adding a new performance-counter class because it pushes GbaMachine over the existing size guard; control executions currently use the existing unknown class while remaining first-class in backend/image metadata.
+
+Verification:
+- cargo test -p emulation-gba-machine static_image_entry_requires_control_runs_to_retire_the_descriptor
+- cargo test -p emulation-gba-machine static_prepared_payload_import_records_control_entries_as_image_entries
+- cargo test -p emulation-gba-machine prepared_control_payload_executes_thumb_terminal_branch_entry
+- cargo test -p emulation-gba-machine prepared_register_payload_executes_terminal_thumb_conditional_branch_exit
+- cargo test -p emulation-gba-machine prepared_static_span_run_allows_terminal_branch_descriptor_instruction
+- cargo test -p emulation-gba-machine prepared_static_span_run_includes_terminal_branch_as_last_member
+- cargo test -p emulation-gba-machine prepared_control_entry_import_preserves_terminal_branch_contract
+- cargo test -p emulation-gba-machine gba_machine_keeps_large_frame_buffers_off_the_stack
+- cargo fmt
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+- git diff --check
+
+Next:
+- Let startup/imported control-only entries naturally participate in owner-visible boot runs and inspect whether ARM branch-only entries need the same direct execution coverage.
+- Consider a compact control-specific counter surface that does not widen GbaMachine's fixed counter arrays.

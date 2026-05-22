@@ -1,5 +1,6 @@
 use common_errors::DolrusError;
 use common_types::ArenaHandle;
+use emulation_arm_core::ArmExecutionMode;
 
 use super::GbaMachine;
 use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
@@ -12,6 +13,7 @@ use super::arm7tdmi_prepared_dense_memory_backend::GbaMachineArm7tdmiPreparedTab
 use super::arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedExecutionBackendKind;
 use super::arm7tdmi_prepared_register_backend::GbaMachineArm7tdmiPreparedRegisterRunAttempt;
 use super::arm7tdmi_prepared_static_entry_contract::{GbaMachineArm7tdmiPreparedStaticEntryContract, GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract};
+use super::arm7tdmi_timing::GbaMachineArm7tdmiFetchKind;
 use crate::gba_machine_arm7tdmi_performance_counters::{GbaMachineArm7tdmiPreparedEffectBlockEntryClass, GbaMachineArm7tdmiPreparedEffectBlockFallbackReason};
 
 const fn prepared_memory_entry_class(memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind) -> GbaMachineArm7tdmiPreparedEffectBlockEntryClass {
@@ -60,15 +62,102 @@ impl GbaMachine {
         &mut self,
         run_contract: GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
-        let entry_contract = run_contract.entry_contract();
-        self.record_prepared_static_entry_runtime_reject_until_suppressed_for_entry_contract(entry_contract);
+        let entry_contract = *run_contract.entry_contract();
+        let instruction_address = entry_contract.instruction_address();
+        let exit_contract = run_contract.exit_contract();
+        if entry_contract.max_cycle_count() == 0 || entry_contract.op_count() == 0 {
+            self.record_prepared_static_entry_runtime_reject_until_suppressed_for_entry_contract(&entry_contract);
+            self.arm7tdmi_performance_counters
+                .record_prepared_effect_block_entry_fallback_reason_with_class(
+                    GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::EmptyRun,
+                    GbaMachineArm7tdmiPreparedEffectBlockEntryClass::Unknown,
+                    instruction_address,
+                );
+            return Ok(None);
+        }
+        if entry_contract.op_count() != 1 || !exit_contract.has_dynamic_exit() {
+            self.record_prepared_static_entry_runtime_reject_until_suppressed_for_entry_contract(&entry_contract);
+            self.arm7tdmi_performance_counters
+                .record_prepared_effect_block_entry_fallback_reason_with_class(
+                    GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::UnsupportedInstruction,
+                    GbaMachineArm7tdmiPreparedEffectBlockEntryClass::Unknown,
+                    instruction_address,
+                );
+            return Ok(None);
+        }
+        if self.execution_diagnostics_enabled() {
+            self.record_prepared_static_entry_runtime_reject_until_suppressed_for_entry_contract(&entry_contract);
+            self.arm7tdmi_performance_counters
+                .record_prepared_effect_block_entry_fallback_reason_with_class(
+                    GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::UnsupportedInstruction,
+                    GbaMachineArm7tdmiPreparedEffectBlockEntryClass::Unknown,
+                    instruction_address,
+                );
+            return Ok(None);
+        }
+        if !entry_contract.validate_current_execution(self)? {
+            self.record_prepared_static_entry_runtime_reject_until_suppressed_for_entry_contract(&entry_contract);
+            self.arm7tdmi_performance_counters
+                .record_prepared_effect_block_entry_fallback_reason_with_class(
+                    GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::RuntimeGuard,
+                    GbaMachineArm7tdmiPreparedEffectBlockEntryClass::Unknown,
+                    instruction_address,
+                );
+            return Ok(None);
+        }
+
+        self.refresh_arm7tdmi_timing_surface_from_register_bank_if_needed()?;
+        let timing_surface = self.arm7tdmi_timing_surface;
+        let terminal_fetch_kind = if self.arm7tdmi_next_instruction_fetch_is_sequential {
+            GbaMachineArm7tdmiFetchKind::Sequential
+        } else {
+            GbaMachineArm7tdmiFetchKind::NonSequential
+        };
+        let mut working_register_file = self.arm7tdmi_register_file.clone();
+        let terminal_branch_exit = match entry_contract.execution_mode() {
+            ArmExecutionMode::Arm => Self::try_execute_prepared_arm_terminal_branch_exit_at_op_index(
+                entry_contract,
+                exit_contract,
+                0,
+                terminal_fetch_kind,
+                &mut working_register_file,
+                self.arm7tdmi_game_pak_prefetch_state,
+                timing_surface,
+                0,
+            )?,
+            ArmExecutionMode::Thumb => Self::try_execute_prepared_thumb_terminal_branch_exit_at_op_index(
+                entry_contract,
+                exit_contract,
+                0,
+                terminal_fetch_kind,
+                &mut working_register_file,
+                self.arm7tdmi_game_pak_prefetch_state,
+                timing_surface,
+                0,
+            )?,
+        };
+        let Some(terminal_branch_exit) = terminal_branch_exit else {
+            self.record_prepared_static_entry_runtime_reject_until_suppressed_for_entry_contract(&entry_contract);
+            self.arm7tdmi_performance_counters
+                .record_prepared_effect_block_entry_fallback_reason_with_class(
+                    GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::UnsupportedInstruction,
+                    GbaMachineArm7tdmiPreparedEffectBlockEntryClass::Unknown,
+                    instruction_address,
+                );
+            return Ok(None);
+        };
+
+        self.arm7tdmi_register_file = working_register_file;
+        if !self.arm7tdmi_instruction_runtime_state.is_idle() {
+            self.arm7tdmi_instruction_runtime_state.reset();
+        }
+        self.arm7tdmi_game_pak_prefetch_state = terminal_branch_exit.game_pak_prefetch_state;
+        self.arm7tdmi_next_instruction_fetch_is_sequential = true;
+        self.apply_prepared_terminal_branch_queue_action(terminal_branch_exit.queue_action)?;
         self.arm7tdmi_performance_counters
-            .record_prepared_effect_block_entry_fallback_reason_with_class(
-                GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::UnsupportedInstruction,
-                GbaMachineArm7tdmiPreparedEffectBlockEntryClass::Unknown,
-                entry_contract.instruction_address(),
-            );
-        Ok(None)
+            .record_prepared_effect_block_entry_execution_with_class(1, GbaMachineArm7tdmiPreparedEffectBlockEntryClass::Unknown);
+
+        validate_prepared_static_span_member_run_contract(self, run_contract, Some(entry_contract.run_step(terminal_branch_exit.cycle_count, 1)))
     }
 
     fn execute_prepared_static_register_only_span_member_run(

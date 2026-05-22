@@ -82,32 +82,9 @@ pub(super) fn prepared_static_entry_op_count_for_execution_block_handle(
     machine: &GbaMachine,
     execution_block_handle: ArenaHandle,
 ) -> u16 {
-    let memory_op_count = prepared_static_memory_op_count_for_execution_block_handle(machine, execution_block_handle);
-    if memory_op_count != 0 {
-        memory_op_count
-    } else {
-        prepared_static_register_op_count_for_execution_block_handle(machine, execution_block_handle)
-    }
-}
-
-fn prepared_static_register_op_count_for_execution_block_handle(
-    machine: &GbaMachine,
-    execution_block_handle: ArenaHandle,
-) -> u16 {
-    let execution_block = machine.execution_block_for_execution_block_handle(execution_block_handle);
-    machine
-        .prepared_register_effect_payload_for_payload_handle(execution_block.prepared_register_payload_handle())
-        .op_count()
-}
-
-fn prepared_static_memory_op_count_for_execution_block_handle(
-    machine: &GbaMachine,
-    execution_block_handle: ArenaHandle,
-) -> u16 {
     machine
         .execution_block_for_execution_block_handle(execution_block_handle)
-        .prepared_memory_entry()
-        .op_count()
+        .prepared_static_entry_op_count()
 }
 
 fn prepared_static_memory_payload_for_execution_block(

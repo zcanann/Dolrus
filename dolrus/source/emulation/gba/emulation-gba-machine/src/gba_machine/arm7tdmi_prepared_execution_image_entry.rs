@@ -131,4 +131,21 @@ mod tests {
         assert!(!image_entry.allows_executed_instruction_count(0));
         assert!(!image_entry.requires_static_fallthrough_exit_validation(1));
     }
+
+    #[test]
+    fn static_image_entry_requires_control_runs_to_retire_the_descriptor() {
+        let entry_contract = GbaMachineArm7tdmiPreparedStaticEntryContract::new(0x0800_0400, ArmExecutionMode::Thumb, 13, 1, 0x0800_0406);
+
+        let image_entry = GbaMachineArm7tdmiPreparedExecutionImageEntry::from_static_entry_contract_with_descriptor_instruction_count(
+            GbaMachineArm7tdmiPreparedExecutionBackendKind::Control,
+            entry_contract,
+            1,
+            GbaMachineArm7tdmiPreparedExecutionExitKind::StaticBranch,
+        );
+
+        assert!(image_entry.allows_executed_instruction_count(1));
+        assert!(!image_entry.allows_executed_instruction_count(0));
+        assert!(!image_entry.allows_executed_instruction_count(2));
+        assert!(!image_entry.requires_static_fallthrough_exit_validation(1));
+    }
 }

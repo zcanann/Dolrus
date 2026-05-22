@@ -4464,7 +4464,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         let memory_entry_kind = execution_block.prepared_memory_entry().kind();
         let memory_effect_layout = execution_block.prepared_static_entry_memory_effect_layout();
         let exit_contract = execution_block.prepared_static_entry_exit_contract();
-        let descriptor_instruction_count = Self::prepared_static_entry_descriptor_instruction_count_for_exit_contract(exit_contract, op_count);
+        let descriptor_instruction_count = Self::prepared_static_entry_descriptor_instruction_count_for_exit_contract(backend_kind, exit_contract, op_count);
         let static_exit_program_counter =
             Self::prepared_static_entry_static_exit_program_counter_for_exit_contract(exit_contract, instruction_address, execution_mode, op_count);
         let member = GbaMachineArm7tdmiPreparedExecutionBlockSpanMember::new(
@@ -4497,11 +4497,15 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
     }
 
     const fn prepared_static_entry_descriptor_instruction_count_for_exit_contract(
+        backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
         exit_contract: EffectGraphPreparedExitContract,
         op_count: u16,
     ) -> u16 {
         if op_count == 0 {
             return 0;
+        }
+        if matches!(backend_kind, GbaMachineArm7tdmiPreparedExecutionBackendKind::Control) {
+            return op_count;
         }
         if exit_contract.has_dynamic_exit() {
             op_count.saturating_add(1)
@@ -7268,6 +7272,7 @@ mod tests {
         let member = span.member_at_offset(0);
         assert_eq!(member.backend_kind(), GbaMachineArm7tdmiPreparedExecutionBackendKind::Control);
         assert_eq!(member.op_count(), 1);
+        assert_eq!(member.descriptor_instruction_count(), 1);
         assert_eq!(member.exit_contract(), exit_contract);
     }
 
