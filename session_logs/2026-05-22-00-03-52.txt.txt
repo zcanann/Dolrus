@@ -1,0 +1,24 @@
+Session focus:
+- Continued the prepared-execution plan loop after sparse combine cleanup.
+- Targeted the profiled `selected_raw_output_from_raw_output` / prepared-entry first-emission path, which still dominated the owner-provided boot profile.
+
+Changes:
+- Removed full prepared import structs from `RuntimeGbaEffectGraphSelectedRegisterEntryImport` and `RuntimeGbaEffectGraphSelectedBlockMemoryEntryImport`.
+- Raw-output selection now carries only selected import indices.
+- Serial and parallel first-emission filtering now read the canonical merged register/block-memory imports by selected index when constructing final shard batches.
+- Recorded the selection-handoff cleanup in `docs/architecture/plans/prepared-execution.md`.
+
+Why:
+- The selection handoff does not need to duplicate full import structs. The merged selected-import slices are already the canonical data source.
+- Carrying only indices reduces coordinator handoff size and avoids copying import records through an intermediate structure on the profiled startup path.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p runtime-gba-session prepared_entry_import_batches_keep_only_globally_selected_duplicates`
+- `cargo test -p runtime-gba-session parallel_prepared_entry_first_emission_deduplicates_within_raw_output`
+- `cargo test -p runtime-gba-session prepared_entry_import_batches_handle_raw_order_regressions`
+- `cargo test --workspace`
+- `git diff --check` reported only the repository's LF-to-CRLF working-tree warnings.
+
+Notes:
+- `profile.txt` remains untracked owner-provided profiling data and was intentionally left untouched.

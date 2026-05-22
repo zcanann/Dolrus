@@ -237,13 +237,11 @@ impl RuntimeGbaEffectGraphPreparedImportRawOutputSelection {
 #[derive(Clone, Copy, Debug)]
 struct RuntimeGbaEffectGraphSelectedRegisterEntryImport {
     selected_index: usize,
-    entry_import: GbaMachineArm7tdmiPreparedRegisterEntryImport,
 }
 
 #[derive(Clone, Copy, Debug)]
 struct RuntimeGbaEffectGraphSelectedBlockMemoryEntryImport {
     selected_index: usize,
-    entry_import: GbaMachineArm7tdmiPreparedBlockMemoryEntryImport,
 }
 
 #[derive(Debug, Default)]
@@ -290,23 +288,19 @@ fn filtered_batches_from_raw_outputs(
     let raw_output_selections =
         selected_raw_outputs_from_raw_outputs(&raw_outputs, selected_register_imports, selected_block_memory_imports, &selected_import_keys);
     if raw_output_selections.len() >= PARALLEL_PREPARED_ENTRY_IMPORT_FIRST_EMISSION_MIN_RAW_OUTPUT_COUNT {
-        return filtered_batches_from_raw_output_selections_parallel(
-            &raw_output_selections,
-            selected_register_imports.len(),
-            selected_block_memory_imports.len(),
-        );
+        return filtered_batches_from_raw_output_selections_parallel(&raw_output_selections, selected_register_imports, selected_block_memory_imports);
     }
 
-    filtered_batches_from_raw_output_selections_serial(raw_output_selections, selected_register_imports.len(), selected_block_memory_imports.len())
+    filtered_batches_from_raw_output_selections_serial(raw_output_selections, selected_register_imports, selected_block_memory_imports)
 }
 
 fn filtered_batches_from_raw_output_selections_serial(
     raw_output_selections: Box<[RuntimeGbaEffectGraphPreparedImportRawOutputSelection]>,
-    selected_register_import_count: usize,
-    selected_block_memory_import_count: usize,
+    selected_register_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
+    selected_block_memory_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
 ) -> Box<[RuntimeGbaEffectGraphPreparedEntryImportBatch]> {
-    let mut emitted_register_imports = vec![false; selected_register_import_count];
-    let mut emitted_block_memory_imports = vec![false; selected_block_memory_import_count];
+    let mut emitted_register_imports = vec![false; selected_register_imports.len()];
+    let mut emitted_block_memory_imports = vec![false; selected_block_memory_imports.len()];
     let mut batches = Vec::with_capacity(raw_output_selections.len());
 
     for output_selection in raw_output_selections {
@@ -319,7 +313,7 @@ fn filtered_batches_from_raw_output_selections_serial(
             emitted_register_imports[selected_entry_import.selected_index] = true;
             static_prepared_register_entry_imports
                 .get_or_insert_with(|| Vec::with_capacity(initial_prepared_import_capacity(raw_register_entry_import_capacity)))
-                .push(selected_entry_import.entry_import);
+                .push(selected_register_imports[selected_entry_import.selected_index]);
         }
 
         let mut static_prepared_block_memory_entry_imports = None;
@@ -331,7 +325,7 @@ fn filtered_batches_from_raw_output_selections_serial(
             emitted_block_memory_imports[selected_entry_import.selected_index] = true;
             static_prepared_block_memory_entry_imports
                 .get_or_insert_with(|| Vec::with_capacity(initial_prepared_import_capacity(raw_block_memory_entry_import_capacity)))
-                .push(selected_entry_import.entry_import);
+                .push(selected_block_memory_imports[selected_entry_import.selected_index]);
         }
 
         let batch = RuntimeGbaEffectGraphPreparedEntryImportBatch {
@@ -352,11 +346,11 @@ fn filtered_batches_from_raw_output_selections_serial(
 
 fn filtered_batches_from_raw_output_selections_parallel(
     raw_output_selections: &[RuntimeGbaEffectGraphPreparedImportRawOutputSelection],
-    selected_register_import_count: usize,
-    selected_block_memory_import_count: usize,
+    selected_register_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
+    selected_block_memory_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
 ) -> Box<[RuntimeGbaEffectGraphPreparedEntryImportBatch]> {
-    let first_register_raw_output_indices = atomic_usize_vec(selected_register_import_count, UNSEEN_PREPARED_ENTRY_IMPORT_RAW_OUTPUT_INDEX);
-    let first_block_memory_raw_output_indices = atomic_usize_vec(selected_block_memory_import_count, UNSEEN_PREPARED_ENTRY_IMPORT_RAW_OUTPUT_INDEX);
+    let first_register_raw_output_indices = atomic_usize_vec(selected_register_imports.len(), UNSEEN_PREPARED_ENTRY_IMPORT_RAW_OUTPUT_INDEX);
+    let first_block_memory_raw_output_indices = atomic_usize_vec(selected_block_memory_imports.len(), UNSEEN_PREPARED_ENTRY_IMPORT_RAW_OUTPUT_INDEX);
 
     raw_output_selections.par_iter().for_each(|output_selection| {
         for selected_entry_import in &output_selection.selected_register_entry_imports {
@@ -372,6 +366,8 @@ fn filtered_batches_from_raw_output_selections_parallel(
         .map(|output_selection| {
             prepared_entry_import_batch_from_first_raw_output_selection(
                 output_selection,
+                selected_register_imports,
+                selected_block_memory_imports,
                 &first_register_raw_output_indices,
                 &first_block_memory_raw_output_indices,
             )
@@ -383,6 +379,8 @@ fn filtered_batches_from_raw_output_selections_parallel(
 
 fn prepared_entry_import_batch_from_first_raw_output_selection(
     output_selection: &RuntimeGbaEffectGraphPreparedImportRawOutputSelection,
+    selected_register_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
+    selected_block_memory_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
     first_register_raw_output_indices: &[AtomicUsize],
     first_block_memory_raw_output_indices: &[AtomicUsize],
 ) -> Option<RuntimeGbaEffectGraphPreparedEntryImportBatch> {
@@ -398,7 +396,7 @@ fn prepared_entry_import_batch_from_first_raw_output_selection(
         previous_emitted_register_index = Some(selected_entry_import.selected_index);
         static_prepared_register_entry_imports
             .get_or_insert_with(|| Vec::with_capacity(initial_prepared_import_capacity(output_selection.selected_register_entry_imports.len())))
-            .push(selected_entry_import.entry_import);
+            .push(selected_register_imports[selected_entry_import.selected_index]);
     }
 
     let mut static_prepared_block_memory_entry_imports = None;
@@ -413,7 +411,7 @@ fn prepared_entry_import_batch_from_first_raw_output_selection(
         previous_emitted_block_memory_index = Some(selected_entry_import.selected_index);
         static_prepared_block_memory_entry_imports
             .get_or_insert_with(|| Vec::with_capacity(initial_prepared_import_capacity(output_selection.selected_block_memory_entry_imports.len())))
-            .push(selected_entry_import.entry_import);
+            .push(selected_block_memory_imports[selected_entry_import.selected_index]);
     }
 
     let batch = RuntimeGbaEffectGraphPreparedEntryImportBatch {
@@ -501,7 +499,7 @@ fn selected_raw_output_from_raw_output(
             }
             selected_register_entry_imports
                 .get_or_insert_with(|| Vec::with_capacity(initial_prepared_import_capacity(output.static_prepared_register_entry_imports.len())))
-                .push(RuntimeGbaEffectGraphSelectedRegisterEntryImport { selected_index, entry_import });
+                .push(RuntimeGbaEffectGraphSelectedRegisterEntryImport { selected_index });
         }
     }
 
@@ -524,7 +522,7 @@ fn selected_raw_output_from_raw_output(
             }
             selected_block_memory_entry_imports
                 .get_or_insert_with(|| Vec::with_capacity(initial_prepared_import_capacity(output.static_prepared_block_memory_entry_imports.len())))
-                .push(RuntimeGbaEffectGraphSelectedBlockMemoryEntryImport { selected_index, entry_import });
+                .push(RuntimeGbaEffectGraphSelectedBlockMemoryEntryImport { selected_index });
         }
     }
 
