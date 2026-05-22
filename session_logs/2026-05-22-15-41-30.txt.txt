@@ -1,0 +1,23 @@
+Session: 2026-05-22 15:41:30
+
+Goal context:
+- Continue moving ARM execution toward prepared instruction blocks raised from analyzed ARM code per README.md and docs/architecture/plans/prepared-execution.md.
+- Keep pruning toward the prepared-execution architecture, preserve zero-is-initialization patterns, and avoid hot-path allocation.
+
+What changed:
+- Active-tail effect-graph refinement sampling now records exact sequential PCs for small runtime-safe tail runs instead of collapsing the whole run onto the first cursor PC.
+- Longer runs still fall back to the previous aggregate sample so the fixed 32-slot sample array does not churn through every instruction in a large span.
+- This helps seeded refinement see interior Thumb block-transfer PCs that execute inside a direct-safe cursor span, which is needed for publishing exact prepared block-memory entries instead of repeatedly falling back to direct-safe per-instruction execution.
+
+Files touched:
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine_step_outcome.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step/active_tail_execution.rs
+
+Validation:
+- cargo test -p emulation-gba-machine effect_graph_refinement_sequential_samples
+- cargo test --workspace
+- git diff --check
+
+Notes:
+- profile.txt remains untracked and was used only as owner-provided profiling context.
+- Next useful work is to inspect whether prepared block-memory entry declines are visible enough in diagnostics, so the next profile can distinguish missing refined imports from imported entries that still fall back at execution time.

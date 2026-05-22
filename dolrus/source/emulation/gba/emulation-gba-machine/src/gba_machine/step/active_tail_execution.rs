@@ -136,7 +136,7 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
                 pending_prepared_instruction_source = None;
             }
             if step_collection.collect_step_outcome_effect_graph_refinement_samples() {
-                machine_step_outcome.record_effect_graph_refinement_sample_count(
+                machine_step_outcome.record_effect_graph_refinement_sequential_samples(
                     active_block_tail_cursor.instruction_address(),
                     active_block_tail_cursor.execution_mode(),
                     runtime_safe_tail_run_step.executed_instruction_count(),

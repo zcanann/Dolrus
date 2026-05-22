@@ -650,6 +650,28 @@ impl GbaMachineStepOutcome {
         }
     }
 
+    pub(crate) fn record_effect_graph_refinement_sequential_samples(
+        &mut self,
+        first_instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        count: u32,
+    ) {
+        if count == 0 {
+            return;
+        }
+        if count as usize > GBA_MACHINE_EFFECT_GRAPH_REFINEMENT_SAMPLE_COUNT {
+            self.record_effect_graph_refinement_sample_count(first_instruction_address, execution_mode, count);
+            return;
+        }
+
+        let instruction_width_bytes = execution_mode.instruction_width_bytes();
+        let mut instruction_address = first_instruction_address;
+        for _ in 0..count {
+            self.record_effect_graph_refinement_sample(instruction_address, execution_mode);
+            instruction_address = instruction_address.wrapping_add(instruction_width_bytes);
+        }
+    }
+
     pub(crate) fn record_hblank_dma_activation(&mut self) {
         self.hblank_dma_activation_count += 1;
     }
@@ -767,6 +789,45 @@ mod tests {
                 .iter()
                 .all(|sample| sample.is_empty())
         );
+    }
+
+    #[test]
+    fn effect_graph_refinement_sequential_samples_record_exact_small_run_pcs() {
+        let mut outcome = GbaMachineStepOutcome::default();
+
+        outcome.record_effect_graph_refinement_sequential_samples(0x0800_0010, ArmExecutionMode::Thumb, 3);
+        outcome.record_effect_graph_refinement_sequential_samples(0x0800_0100, ArmExecutionMode::Arm, 2);
+        outcome.record_effect_graph_refinement_sequential_samples(0x0800_0012, ArmExecutionMode::Thumb, 2);
+
+        let samples = outcome.effect_graph_refinement_samples();
+        assert_eq!(samples[0], GbaMachineEffectGraphRefinementSample::new(0x0800_0010, ArmExecutionMode::Thumb, 1));
+        assert_eq!(samples[1], GbaMachineEffectGraphRefinementSample::new(0x0800_0012, ArmExecutionMode::Thumb, 2));
+        assert_eq!(samples[2], GbaMachineEffectGraphRefinementSample::new(0x0800_0014, ArmExecutionMode::Thumb, 2));
+        assert_eq!(samples[3], GbaMachineEffectGraphRefinementSample::new(0x0800_0100, ArmExecutionMode::Arm, 1));
+        assert_eq!(samples[4], GbaMachineEffectGraphRefinementSample::new(0x0800_0104, ArmExecutionMode::Arm, 1));
+        assert!(samples[5].is_empty());
+    }
+
+    #[test]
+    fn effect_graph_refinement_sequential_samples_keep_long_runs_aggregate() {
+        let mut outcome = GbaMachineStepOutcome::default();
+
+        outcome.record_effect_graph_refinement_sequential_samples(
+            0x0800_0010,
+            ArmExecutionMode::Thumb,
+            (GBA_MACHINE_EFFECT_GRAPH_REFINEMENT_SAMPLE_COUNT + 1) as u32,
+        );
+
+        let samples = outcome.effect_graph_refinement_samples();
+        assert_eq!(
+            samples[0],
+            GbaMachineEffectGraphRefinementSample::new(
+                0x0800_0010,
+                ArmExecutionMode::Thumb,
+                (GBA_MACHINE_EFFECT_GRAPH_REFINEMENT_SAMPLE_COUNT + 1) as u32,
+            )
+        );
+        assert!(samples[1].is_empty());
     }
 }
 
