@@ -269,6 +269,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Startup flow-graph marker scratch now resets through a reusable default-length `ScratchVec` helper instead of manually pushing one marker per instruction.
 - Startup flow-graph routine-candidate collection now uses the same mark-and-push shape as block-start collection, and the audit builder no longer performs a redundant whole-scratch reset before phase-local resets.
 - Startup prepared-entry raw-output selection now freezes selected register and block-memory lists into boxed slices before the first-emission pass, so the coordinator handoff no longer carries per-output `Vec` spare capacity.
+- Startup prepared-entry and bulk-plan ARM/Thumb combine helpers now pass through the non-empty boxed output side directly, avoiding a fresh join vector for sparse one-sided startup shard collections.
 
 ## Boot Status
 

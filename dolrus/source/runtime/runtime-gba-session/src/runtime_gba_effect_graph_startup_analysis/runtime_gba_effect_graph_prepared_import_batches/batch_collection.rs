@@ -153,6 +153,10 @@ impl RuntimeGbaEffectGraphPreparedImportRawOutputs {
         &self.outputs
     }
 
+    fn is_empty(&self) -> bool {
+        self.outputs.is_empty()
+    }
+
     fn with_capacity(output_count: usize) -> RuntimeGbaEffectGraphPreparedImportRawOutputBuilder {
         RuntimeGbaEffectGraphPreparedImportRawOutputBuilder {
             outputs: Vec::with_capacity(output_count),
@@ -815,6 +819,13 @@ fn combine_prepared_import_outputs(
     first_outputs: RuntimeGbaEffectGraphPreparedImportRawOutputs,
     second_outputs: RuntimeGbaEffectGraphPreparedImportRawOutputs,
 ) -> RuntimeGbaEffectGraphPreparedImportRawOutputs {
+    if first_outputs.is_empty() {
+        return second_outputs;
+    }
+    if second_outputs.is_empty() {
+        return first_outputs;
+    }
+
     let mut raw_outputs = RuntimeGbaEffectGraphPreparedImportRawOutputs::with_capacity(
         first_outputs
             .outputs
@@ -1022,6 +1033,27 @@ mod tests {
         assert!(batches.batches().is_empty());
         assert!(batches.static_prepared_register_entry_imports().is_empty());
         assert!(batches.static_prepared_block_memory_entry_imports().is_empty());
+    }
+
+    #[test]
+    fn combine_prepared_import_outputs_passes_through_non_empty_side() {
+        let register_import = GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_0000, ArmExecutionMode::Thumb, 1);
+        let first_outputs = RuntimeGbaEffectGraphPreparedImportRawOutputs::default();
+        let second_outputs = RuntimeGbaEffectGraphPreparedImportRawOutputs::from_outputs(
+            vec![RuntimeGbaEffectGraphPreparedImportOutput::from_import_vectors(
+                vec![register_import],
+                Vec::new(),
+            )]
+            .into_boxed_slice(),
+        );
+        let second_output_pointer = second_outputs.outputs.as_ptr();
+
+        let combined_outputs = combine_prepared_import_outputs(first_outputs, second_outputs);
+
+        assert_eq!(combined_outputs.outputs.as_ptr(), second_output_pointer);
+        assert_eq!(combined_outputs.outputs().len(), 1);
+        assert_eq!(combined_outputs.register_entry_import_count, 1);
+        assert_eq!(combined_outputs.block_memory_entry_import_count, 0);
     }
 
     #[test]

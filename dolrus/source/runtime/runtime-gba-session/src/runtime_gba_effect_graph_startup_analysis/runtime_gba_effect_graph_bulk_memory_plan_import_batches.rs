@@ -63,6 +63,13 @@ fn combine_bulk_memory_plan_import_batches(
     arm_batches: Box<[Box<[GbaMachineArm7tdmiBulkMemoryPlanImport]>]>,
     thumb_batches: Box<[Box<[GbaMachineArm7tdmiBulkMemoryPlanImport]>]>,
 ) -> Box<[Box<[GbaMachineArm7tdmiBulkMemoryPlanImport]>]> {
+    if arm_batches.is_empty() {
+        return thumb_batches;
+    }
+    if thumb_batches.is_empty() {
+        return arm_batches;
+    }
+
     let mut batches = Vec::with_capacity(arm_batches.len().saturating_add(thumb_batches.len()));
     batches.extend(arm_batches.into_vec());
     batches.extend(thumb_batches.into_vec());
@@ -130,7 +137,7 @@ fn effect_instruction_set_execution_mode(instruction_set: EffectInstructionSet) 
 
 #[cfg(test)]
 mod tests {
-    use super::{RuntimeGbaEffectGraphBulkMemoryPlanImportBatches, effect_graph_bulk_memory_plan_imports};
+    use super::{RuntimeGbaEffectGraphBulkMemoryPlanImportBatches, combine_bulk_memory_plan_import_batches, effect_graph_bulk_memory_plan_imports};
     use crate::build_runtime_gba_effect_graph_startup_analysis;
     use emulation_arm_core::ArmExecutionMode;
     use emulation_common_effect_graph_representations::{EffectGraphBulkMemoryPlan, EffectGraphBulkMemoryPlanKind, EffectGraphPreparedVectorLaneKind};
@@ -169,6 +176,19 @@ mod tests {
 
         assert_eq!(imports.batches().len(), 1);
         assert_eq!(imports.batches()[0].as_ref(), &[plan_import]);
+    }
+
+    #[test]
+    fn combine_bulk_memory_plan_import_batches_passes_through_non_empty_side() {
+        let plan_import = GbaMachineArm7tdmiBulkMemoryPlanImport::new(0x0800_1000, ArmExecutionMode::Arm, EffectGraphBulkMemoryPlan::default());
+        let thumb_batches = vec![vec![plan_import].into_boxed_slice()].into_boxed_slice();
+        let thumb_batch_pointer = thumb_batches.as_ptr();
+
+        let combined_batches = combine_bulk_memory_plan_import_batches(Box::default(), thumb_batches);
+
+        assert_eq!(combined_batches.as_ptr(), thumb_batch_pointer);
+        assert_eq!(combined_batches.len(), 1);
+        assert_eq!(combined_batches[0].as_ref(), &[plan_import]);
     }
 
     #[test]
