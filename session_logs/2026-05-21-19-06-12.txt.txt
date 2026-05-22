@@ -1,0 +1,23 @@
+Session: 2026-05-21 19:06:12
+
+Focus:
+- Shifted from bounded boot cleanup toward the prepared dispatch lookup path identified in the owner profile.
+
+Changes:
+- Added an immediate dummy-handle miss check in prepared-static instruction source lookup.
+- Preserved existing miss counter behavior while avoiding dummy execution-block and payload reads when no prepared entry exists for a ROM PC/mode.
+- Updated the prepared-execution plan with the dispatch miss-path cleanup.
+
+Validation:
+- `cargo fmt --all`
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine prepared_effect_block_source_ignores_unprepared_register_run_at_current_pc`
+- `cargo test -p emulation-gba-machine prepared_effect_block_source_skips_static_lookup_outside_rom_window`
+- `cargo test -p emulation-gba-machine prepared_effect_block_source_prefers_memory_entry_over_register_entry_at_same_pc`
+- `cargo test -p emulation-gba-machine prepared_static_span_run_executes_adjacent_single_op_entries_without_pc_relookup`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- This follows the plan's "make prepared dispatch cheap" priority without changing the ZII dummy handle contract.
+- `profile.txt` remains untracked owner input and was not modified.

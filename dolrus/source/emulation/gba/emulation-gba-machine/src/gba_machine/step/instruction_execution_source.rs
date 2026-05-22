@@ -152,6 +152,14 @@ fn prepared_static_instruction_execution_source_for_address_and_mode(
     }
 
     let execution_block_handle = machine.execution_block_handle_for_execution_address(instruction_address, execution_mode);
+    if execution_block_handle.is_dummy() {
+        if lookup_recording.records_miss() {
+            machine
+                .arm7tdmi_performance_counters
+                .record_prepared_effect_block_entry_lookup(0);
+        }
+        return None;
+    }
     let prepared_static_source = GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new(instruction_address, execution_mode, execution_block_handle);
     let prepared_entry_op_count = prepared_static_entry_op_count_for_source(machine, prepared_static_source);
     if prepared_entry_op_count != 0 {
