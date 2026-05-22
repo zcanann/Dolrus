@@ -1,0 +1,20 @@
+Focus:
+- Continue prepared-dispatch cleanup by removing another stale standard-source wrapper from prepared entry metadata.
+
+Changes:
+- Prepared static entry contracts now store static instruction address and execution mode directly.
+- Kept standard execution source construction only at the explicit decode-cache source conversion point.
+- Updated the prepared-execution plan completed-work ledger.
+
+Validation:
+- cargo fmt --all
+- cargo check -p emulation-gba-machine
+- cargo test -p emulation-gba-machine span_member_contracts_validate_entry_until_span_entry_guard_has_run
+- cargo test -p emulation-gba-machine prepared_static_span_run_with_entry_source_guard_rejects_stale_entry_source
+- cargo test -p emulation-gba-machine prepared_static_span_run_executes_adjacent_single_op_entries_without_pc_relookup
+- cargo test -p emulation-gba-machine prepared_static_span_run_executes_adjacent_multi_op_entries_without_pc_relookup
+- cargo test --workspace
+- git diff --check
+
+Notes:
+- profile.txt remains untracked and untouched.

@@ -69,7 +69,8 @@ impl GbaMachineArm7tdmiPreparedStaticBlockEntrySource {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedStaticEntryContract {
-    source: GbaMachineArm7tdmiStandardExecutionSource,
+    instruction_address: u32,
+    execution_mode: ArmExecutionMode,
     max_cycle_count: u32,
     op_count: u16,
     static_exit_program_counter: u32,
@@ -312,7 +313,8 @@ impl GbaMachineArm7tdmiPreparedStaticEntryContract {
         static_exit_program_counter: u32,
     ) -> Self {
         Self {
-            source: GbaMachineArm7tdmiStandardExecutionSource::new(instruction_address, execution_mode),
+            instruction_address,
+            execution_mode,
             max_cycle_count,
             op_count,
             static_exit_program_counter,
@@ -325,7 +327,8 @@ impl GbaMachineArm7tdmiPreparedStaticEntryContract {
         entry_source_validation: GbaMachineArm7tdmiPreparedStaticEntrySourceValidation,
     ) -> Self {
         Self {
-            source: self.source,
+            instruction_address: self.instruction_address,
+            execution_mode: self.execution_mode,
             max_cycle_count: self.max_cycle_count,
             op_count: self.op_count,
             static_exit_program_counter: self.static_exit_program_counter,
@@ -339,7 +342,8 @@ impl GbaMachineArm7tdmiPreparedStaticEntryContract {
         static_exit_program_counter: u32,
     ) -> Self {
         Self {
-            source: self.source,
+            instruction_address: self.instruction_address,
+            execution_mode: self.execution_mode,
             max_cycle_count: self.max_cycle_count,
             op_count,
             static_exit_program_counter,
@@ -348,11 +352,11 @@ impl GbaMachineArm7tdmiPreparedStaticEntryContract {
     }
 
     pub(super) const fn instruction_address(self) -> u32 {
-        self.source.instruction_address()
+        self.instruction_address
     }
 
     pub(super) const fn execution_mode(self) -> ArmExecutionMode {
-        self.source.execution_mode()
+        self.execution_mode
     }
 
     pub(super) const fn max_cycle_count(self) -> u32 {
