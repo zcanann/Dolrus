@@ -1,4 +1,5 @@
 use crate::gba_machine_arm7tdmi_performance_counters::GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason;
+use common_types::ArenaHandle;
 
 use super::*;
 
@@ -117,10 +118,11 @@ pub(super) fn prepared_static_instruction_execution_source_for_active_tail_curso
     active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
     lookup_recording: GbaMachineArm7tdmiPreparedStaticLookupRecording,
 ) -> Option<GbaMachineArm7tdmiInstructionExecutionSource> {
-    prepared_static_instruction_execution_source_for_address_and_mode(
+    prepared_static_instruction_execution_source_for_address_mode_and_known_execution_block_handle(
         machine,
         active_block_tail_cursor.instruction_address(),
         active_block_tail_cursor.execution_mode(),
+        active_block_tail_cursor.execution_block_handle(),
         lookup_recording,
     )
 }
@@ -179,6 +181,69 @@ pub(super) fn prepared_static_instruction_execution_source_for_address_and_mode(
     }
 
     let execution_block_handle = machine.execution_block_handle_for_execution_address(instruction_address, execution_mode);
+    prepared_static_instruction_execution_source_for_static_address_and_execution_block_handle(
+        machine,
+        instruction_address,
+        execution_mode,
+        execution_block_handle,
+        lookup_recording,
+    )
+}
+
+fn prepared_static_instruction_execution_source_for_address_mode_and_known_execution_block_handle(
+    machine: &mut GbaMachine,
+    instruction_address: u32,
+    execution_mode: ArmExecutionMode,
+    execution_block_handle: ArenaHandle,
+    lookup_recording: GbaMachineArm7tdmiPreparedStaticLookupRecording,
+) -> Option<GbaMachineArm7tdmiInstructionExecutionSource> {
+    if !instruction_address_can_have_static_prepared_entry(instruction_address) {
+        if lookup_recording.records_miss() {
+            machine
+                .arm7tdmi_performance_counters
+                .record_prepared_effect_block_entry_lookup(0);
+            machine
+                .arm7tdmi_performance_counters
+                .record_prepared_effect_block_entry_activation_miss(
+                    GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason::NonStaticAddress,
+                    execution_mode,
+                    instruction_address,
+                );
+        }
+        return None;
+    }
+    if machine.prepared_static_entry_is_runtime_suppressed_for_execution_address(instruction_address, execution_mode) {
+        if lookup_recording.records_miss() {
+            machine
+                .arm7tdmi_performance_counters
+                .record_prepared_effect_block_entry_lookup(0);
+            machine
+                .arm7tdmi_performance_counters
+                .record_prepared_effect_block_entry_activation_miss(
+                    GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason::RuntimeSuppressed,
+                    execution_mode,
+                    instruction_address,
+                );
+        }
+        return None;
+    }
+
+    prepared_static_instruction_execution_source_for_static_address_and_execution_block_handle(
+        machine,
+        instruction_address,
+        execution_mode,
+        execution_block_handle,
+        lookup_recording,
+    )
+}
+
+fn prepared_static_instruction_execution_source_for_static_address_and_execution_block_handle(
+    machine: &mut GbaMachine,
+    instruction_address: u32,
+    execution_mode: ArmExecutionMode,
+    execution_block_handle: ArenaHandle,
+    lookup_recording: GbaMachineArm7tdmiPreparedStaticLookupRecording,
+) -> Option<GbaMachineArm7tdmiInstructionExecutionSource> {
     if execution_block_handle.is_dummy() {
         if lookup_recording.records_miss() {
             machine

@@ -342,6 +342,10 @@ impl GbaMachineArm7tdmiActiveBlockTailCursor {
         self.active_block_cursor
     }
 
+    pub(super) const fn execution_block_handle(self) -> ArenaHandle {
+        self.active_block_cursor.header_handle
+    }
+
     pub(super) const fn decoded_instruction(self) -> CachedDecodedInstruction {
         self.decoded_instruction
     }

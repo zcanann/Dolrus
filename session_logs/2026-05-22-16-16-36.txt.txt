@@ -1,0 +1,23 @@
+Context:
+- Continued after the prepared suppression empty-table fast path.
+- Active-tail prepared source lookup was still resolving prepared entries by address, even though active-tail cursors already carry the durable execution-block handle.
+
+Work completed:
+- Added an execution-block handle accessor to active-tail cursors.
+- Routed prepared static lookup from active-tail cursors through the cursor-carried execution-block handle.
+- Kept standard/current-PC prepared lookup on the address-to-handle path.
+
+Why:
+- Prepared execution should use already-analyzed block metadata when it is carried by the foreground cursor instead of redoing page lookup work.
+- This trims the active-tail-to-prepared handoff path without weakening suppression checks or prepared-entry miss accounting.
+
+Verification:
+- cargo fmt --all
+- cargo test -p emulation-gba-machine prepared_static
+- cargo test -p emulation-gba-machine prepared_tail
+- cargo test --workspace
+- git diff --check
+
+Notes:
+- profile.txt remains untracked owner-provided profiling context.
+- Next useful work is to keep shifting Thumb block-transfer foreground execution from direct-safe spans into prepared block-memory entries, especially around hot active-tail loops.
