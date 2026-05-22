@@ -125,10 +125,10 @@ impl GbaMachineArm7tdmiPreparedStaticDenseBulkMemorySpanFillRunAccumulator {
     fn member_run_contract(
         &self,
         member_index: usize,
-    ) -> Option<GbaMachineArm7tdmiPreparedStaticDenseBulkMemorySpanMemberRunContract> {
+    ) -> Option<&GbaMachineArm7tdmiPreparedStaticDenseBulkMemorySpanMemberRunContract> {
         self.member_run_contracts
             .get(member_index)
-            .and_then(|member_run_contract| *member_run_contract)
+            .and_then(Option::as_ref)
     }
 
     fn clear(&mut self) {
@@ -188,10 +188,10 @@ impl GbaMachineArm7tdmiPreparedStaticDenseBulkMemorySpanCopyRunAccumulator {
     fn member_run_contract(
         &self,
         member_index: usize,
-    ) -> Option<GbaMachineArm7tdmiPreparedStaticDenseBulkMemorySpanMemberRunContract> {
+    ) -> Option<&GbaMachineArm7tdmiPreparedStaticDenseBulkMemorySpanMemberRunContract> {
         self.member_run_contracts
             .get(member_index)
-            .and_then(|member_run_contract| *member_run_contract)
+            .and_then(Option::as_ref)
     }
 
     fn clear(&mut self) {
@@ -650,7 +650,7 @@ fn execute_prepared_static_dense_bulk_memory_execution_block_span_member_runs(
                 break;
             }
         }
-        let Some(member_run) = execute_prepared_static_dense_bulk_memory_execution_block_span_member_run_contract(machine, run_contract)? else {
+        let Some(member_run) = execute_prepared_static_dense_bulk_memory_execution_block_span_member_run_contract(machine, &run_contract)? else {
             if !span_member_cursor.has_executed() {
                 return Ok(None);
             }
@@ -876,7 +876,7 @@ fn prepare_prepared_static_dense_bulk_memory_execution_block_span_member_run_con
 
 fn execute_prepared_static_dense_bulk_memory_execution_block_span_member_run_contract(
     machine: &mut GbaMachine,
-    run_contract: GbaMachineArm7tdmiPreparedStaticDenseBulkMemorySpanMemberRunContract,
+    run_contract: &GbaMachineArm7tdmiPreparedStaticDenseBulkMemorySpanMemberRunContract,
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberRun>, DolrusError> {
     let expected_instruction_count = run_contract
         .static_bulk_run_contract

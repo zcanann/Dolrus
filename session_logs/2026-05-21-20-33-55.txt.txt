@@ -1,0 +1,21 @@
+Prepared execution cleanup checkpoint.
+
+Context:
+- Continued through docs/architecture/plans/prepared-execution.md after the dense span accessor borrowing cleanup.
+- Kept the boot-focused long-term direction: reduce avoidable foreground copies in prepared execution without changing execution semantics.
+
+Changes:
+- Dense bulk memory span fill/copy accumulators now return borrowed stored member run contracts from fixed slots during accumulator flush.
+- Dense bulk span member execution now accepts a borrowed member run contract, so fused dense runs do not copy the whole per-member contract out of accumulator storage just to execute it.
+- Updated the prepared-execution plan with this completed cleanup.
+
+Validation:
+- cargo test -p emulation-gba-machine dense_memory_span_contracts_choose_dense_memory_serial_backend
+- cargo test -p emulation-gba-machine prepared_static_execution_block_span
+- cargo test -p emulation-gba-machine run_contract_validator_allows_prefix_and_branch_exits_without_static_fallthrough_pc
+- cargo test --workspace
+- git diff --check
+
+Notes:
+- git diff --check only reported CRLF normalization warnings for edited files.
+- profile.txt remains an owner-provided untracked profile artifact and was left untouched.
