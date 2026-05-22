@@ -1,0 +1,26 @@
+Session: 2026-05-22 10:49:19
+
+Goal
+- Continue moving foreground ARM7TDMI execution toward prepared instruction blocks per `docs/architecture/plans/prepared-execution.md`, while pruning stale active-tail/direct-safe ownership.
+
+Context
+- Latest `profile.txt` shows startup is no longer primary. Foreground runtime is dominated by `execute_arm7tdmi_instruction_budget`, `execute_runtime_safe_active_block_tail_loop`, active-tail effect-block runs, direct-safe span execution, and direct-safe Thumb block transfer. Prepared-static foreground is still too small.
+- Previous checkpoint added committed direct-safe block-transfer counters and trimmed nested direct-safe successor preproof depth.
+
+Changes
+- Active-tail run capping now scans the trusted two-op cursor horizon before allowing a direct-safe/register fallback run to continue.
+- `GbaMachineArm7tdmiActiveBlockTailCursor::trusted_next_tail_cursor_after_op_count` is now production-visible within the machine module instead of test-only, so the runtime handoff can reuse the existing trusted cursor advance shape.
+- Added regression coverage proving a direct-safe active-tail run caps at two instructions when a prepared entry is visible at the second successor cursor.
+- Updated `prepared-execution.md`:
+  - removed this two-op capping item from the implied future queue by marking it recently completed.
+  - recorded the fresh critical gap: prepared-static needs current-PC coverage for hot direct-memory/block-transfer shapes, not just post-fallback handoff rescue.
+
+Validation
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine active_tail_direct_safe_run_caps_two_ops_before_prepared_entry`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes
+- `profile.txt` remains untracked and was not modified.
+- Next useful work: inspect prepared import/dispatch coverage for the hot direct-safe Thumb block-transfer/direct-memory shapes so prepared lookup wins before active-tail starts proving cursor spans.

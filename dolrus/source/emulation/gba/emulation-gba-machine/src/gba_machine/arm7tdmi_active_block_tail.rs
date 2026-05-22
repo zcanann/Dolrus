@@ -409,7 +409,6 @@ impl GbaMachineArm7tdmiActiveBlockTailCursor {
         })
     }
 
-    #[cfg(test)]
     pub(super) fn trusted_next_tail_cursor_after_op_count(
         self,
         op_count: u16,

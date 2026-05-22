@@ -6799,6 +6799,47 @@ fn step_carries_eventless_runtime_proof_from_scalar_fallthrough_to_prepared_entr
 }
 
 #[test]
+fn active_tail_direct_safe_run_caps_two_ops_before_prepared_entry() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const PREPARED_TAIL_ADDRESS: u32 = ENTRY_ADDRESS + 4;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0x6001u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0x6041u16.to_le_bytes());
+    rom_bytes[4..6].copy_from_slice(&0x6081u16.to_le_bytes());
+    rom_bytes[6..8].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    machine
+        .stage_arm7tdmi_rom_block_cache_for_execution_candidate_with_outcome(
+            GbaMachineArm7tdmiRomBlockWarmupCandidate::new(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 2).with_memory_effect_start(),
+        )
+        .unwrap();
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_kind(
+        PREPARED_TAIL_ADDRESS,
+        ArmExecutionMode::Thumb,
+        GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+        1,
+    )]);
+    machine.clear_active_arm7tdmi_block_cursor();
+    let active_tail_cursor = machine
+        .activate_arm7tdmi_block_tail_cursor_for_execution(ArmExecutionMode::Thumb, ENTRY_ADDRESS)
+        .unwrap()
+        .expect("expected active tail cursor");
+
+    let (run_op_count, prepared_instruction_source) =
+        super::active_tail_execution::active_tail_run_op_count_capped_before_prepared_entry(&mut machine, active_tail_cursor, 8);
+
+    assert_eq!(run_op_count, 2);
+    let prepared_static_source = prepared_instruction_source
+        .expect("expected prepared tail source")
+        .prepared_static_block_entry_source()
+        .expect("expected prepared static source");
+    assert_eq!(prepared_static_source.instruction_address(), PREPARED_TAIL_ADDRESS);
+    assert_eq!(prepared_static_source.execution_mode(), ArmExecutionMode::Thumb);
+}
+
+#[test]
 fn step_uses_prepared_direct_memory_imported_from_direct_safe_warmup() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     const STORE_ADDRESS: u32 = 0x0200_2000;

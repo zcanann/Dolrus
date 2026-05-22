@@ -59,6 +59,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Removed the stale non-summary prepared-payload batch-group import wrapper; grouped machine import now requires cached summary metadata at the call boundary.
 - Removed the test-only flat prepared-payload batch reserve helper and updated coverage to assert summary reservation plus lazy page materialization during batch-group staging.
 - Active-tail runtime-safe execution now carries the prepared entry found while capping a run before the next prepared PC, avoiding an immediate duplicate prepared-entry lookup when the loop advances or returns a carried cursor.
+- Active-tail direct-safe/register run capping now scans the trusted two-op cursor horizon for prepared entries, so fallback spans do not run across a prepared PC that is already visible from carried cursor state.
 - Scalar-to-prepared foreground handoff now records the prepared entry found before flushing batched scalar cycles instead of re-running the same prepared-entry lookup after the flush.
 - Prepared static runtime feedback pages are now lazy. Static import materializes run/payload pages, while reject/success/cycle-floor feedback pages stay machine-local and allocate only when runtime feedback is recorded.
 - Linked-session prepared payload publication now imports the static prepared image into the first machine, then installs that imported image into sibling machines instead of repeating full staging/import for every linked GBA.
@@ -362,6 +363,8 @@ Prefer work that makes prepared execution retire more instructions per foregroun
 1. Explain and reduce active-tail/direct-safe dominance.
 
 The current profile is dominated by `execute_runtime_safe_active_block_tail_loop`, active-tail effect-block runs, direct-safe cursor span execution, and direct-safe Thumb block transfer. Treat that as the next problem statement: either these regions should become prepared-static spans/backends, or counters should explain exactly why they cannot.
+
+The latest profile also proves that prepared-static foreground execution is still too small relative to active-tail/direct-safe work. New capping work prevents a fallback run from crossing a prepared entry within the currently trusted two-op cursor horizon; the remaining critical work is to make the prepared image cover the hot block-transfer/direct-memory shapes so the handoff is available at the current PC rather than only after fallback has already started.
 
 Acceptance:
 - runtime prepared counters are captured beside the next profile: prepared span run count, average prepared instructions per foreground decision, active-tail/direct-safe instruction counts, reject counts, and the committed ARM/Thumb direct-safe block-transfer counts.

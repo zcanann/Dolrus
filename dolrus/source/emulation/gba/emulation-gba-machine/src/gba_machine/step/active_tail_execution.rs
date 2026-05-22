@@ -776,7 +776,7 @@ fn prepared_static_instruction_execution_source_for_active_tail_cursor_or_pendin
     )
 }
 
-fn active_tail_run_op_count_capped_before_prepared_entry(
+pub(super) fn active_tail_run_op_count_capped_before_prepared_entry(
     machine: &mut GbaMachine,
     active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
     run_op_count: u16,
@@ -785,13 +785,20 @@ fn active_tail_run_op_count_capped_before_prepared_entry(
         return (run_op_count, None);
     }
 
-    let Some(next_tail_cursor) = active_block_tail_cursor.trusted_next_tail_cursor_after_one_op() else {
-        return (run_op_count, None);
-    };
-    if let Some(prepared_instruction_source) =
-        prepared_static_instruction_execution_source_for_active_tail_cursor(machine, next_tail_cursor, GbaMachineArm7tdmiPreparedStaticLookupRecording::Silent)
-    {
-        return (1, Some(prepared_instruction_source));
+    for op_count_before_prepared_entry in 1..=run_op_count.min(2) {
+        let Some(next_tail_cursor) = active_block_tail_cursor
+            .trusted_next_tail_cursor_after_op_count(op_count_before_prepared_entry)
+            .cursor()
+        else {
+            return (run_op_count, None);
+        };
+        if let Some(prepared_instruction_source) = prepared_static_instruction_execution_source_for_active_tail_cursor(
+            machine,
+            next_tail_cursor,
+            GbaMachineArm7tdmiPreparedStaticLookupRecording::Silent,
+        ) {
+            return (op_count_before_prepared_entry, Some(prepared_instruction_source));
+        }
     }
 
     (run_op_count, None)
