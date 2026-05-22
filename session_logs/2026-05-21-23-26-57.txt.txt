@@ -1,0 +1,26 @@
+Removed the second full block-start marker scan.
+
+Context:
+- Re-read README.md, docs/architecture/dependency-rules.md, and the two newest session logs after pushing the last-memory-effect checkpoint.
+- Worktree had only owner-provided untracked profile.txt before this change.
+- profile.txt showed flow-graph audit construction and collect_block_start_instruction_slots_into_scratch as remaining boot-visible work.
+
+Changed:
+- Block-start collection now pushes a slot when it first marks that slot instead of waiting for a second full marker-array scan.
+- The compact block-start slot list is sorted before block construction so unsorted seeds and backward/forward edge discovery remain deterministic.
+- Added coverage for unsorted seed addresses producing blocks in instruction order.
+- Updated the prepared-execution plan with the checkpoint.
+
+Why:
+- The old path walked all instructions to discover starts, then walked the full marker array again to collect them. Keeping the existing dedupe markers but collecting starts immediately removes that extra instruction-count pass.
+
+Validation:
+- cargo fmt --all
+- cargo check -p runtime-gba-session
+- cargo test -p emulation-common-effect-graph-pipeline unsorted_seed_addresses_still_emit_blocks_in_instruction_order
+- cargo test -p emulation-common-effect-graph-pipeline seed_address_splits_a_static_straight_line_block
+- cargo test --workspace
+- git diff --check (only LF-to-CRLF warnings)
+
+Notes:
+- profile.txt remains untracked.

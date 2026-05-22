@@ -265,6 +265,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Removed the test-only prepared image-entry constructor wrapper that hid descriptor instruction-count selection; tests now call the same constructor shape used by production publication.
 - Startup prepared-entry raw-output selection now advances selected-import cursors on misses as well as hits, avoiding repeated suffix searches for rejected imports while preserving deterministic shard filtering.
 - Startup flow-graph blocks now retain the last memory-effect address collected from instruction facts, so prepared register-suffix import can skip re-decoding most generic-memory blocks just to rediscover the suffix boundary.
+- Startup flow-graph block-start collection now pushes newly marked block starts immediately and sorts the compact slot list, avoiding the old second full marker scan before block construction.
 
 ## Boot Status
 

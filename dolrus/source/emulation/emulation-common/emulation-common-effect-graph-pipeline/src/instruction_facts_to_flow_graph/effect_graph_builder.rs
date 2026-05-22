@@ -285,11 +285,11 @@ fn collect_block_start_instruction_slots_into_scratch(
     if instruction_facts.is_empty() {
         return;
     }
-    scratch.block_start_instruction_slot_markers.as_mut_slice()[0] = true;
+    mark_block_start_instruction_slot(scratch, 0);
 
     for seed_address in seed_block_start_addresses {
         if let Some(instruction_index) = address_index.instruction_index_for_address(instruction_facts, *seed_address) {
-            scratch.block_start_instruction_slot_markers.as_mut_slice()[instruction_index] = true;
+            mark_block_start_instruction_slot(scratch, instruction_index);
         }
     }
 
@@ -297,7 +297,7 @@ fn collect_block_start_instruction_slots_into_scratch(
         if starts_new_block_after_instruction(instruction) {
             if let Some(fallthrough_address) = instruction.fallthrough_address() {
                 if let Some(instruction_index) = address_index.instruction_index_for_address(instruction_facts, fallthrough_address) {
-                    scratch.block_start_instruction_slot_markers.as_mut_slice()[instruction_index] = true;
+                    mark_block_start_instruction_slot(scratch, instruction_index);
                 }
             }
         }
@@ -305,22 +305,34 @@ fn collect_block_start_instruction_slots_into_scratch(
         for edge in instruction.edges() {
             if let Some(target_address) = edge.target_address() {
                 if let Some(instruction_index) = address_index.instruction_index_for_address(instruction_facts, target_address) {
-                    scratch.block_start_instruction_slot_markers.as_mut_slice()[instruction_index] = true;
+                    mark_block_start_instruction_slot(scratch, instruction_index);
                 }
             }
         }
     }
 
-    for (instruction_index, is_block_start) in scratch
+    if scratch.block_start_instruction_slots.len() > 1 {
+        scratch
+            .block_start_instruction_slots
+            .as_mut_slice()
+            .sort_unstable();
+    }
+}
+
+fn mark_block_start_instruction_slot(
+    scratch: &mut EffectGraphAuditBuildScratch,
+    instruction_index: usize,
+) {
+    let Some(is_marked) = scratch
         .block_start_instruction_slot_markers
-        .as_slice()
-        .iter()
-        .copied()
-        .enumerate()
-    {
-        if is_block_start {
-            scratch.block_start_instruction_slots.push(instruction_index);
-        }
+        .as_mut_slice()
+        .get_mut(instruction_index)
+    else {
+        return;
+    };
+    if !*is_marked {
+        *is_marked = true;
+        scratch.block_start_instruction_slots.push(instruction_index);
     }
 }
 
@@ -1066,6 +1078,24 @@ mod tests {
         assert_eq!(report.blocks()[0].start_address(), 0x4000);
         assert_eq!(report.blocks()[0].end_address_exclusive(), 0x4002);
         assert_eq!(report.blocks()[1].start_address(), 0x4002);
+    }
+
+    #[test]
+    fn unsorted_seed_addresses_still_emit_blocks_in_instruction_order() {
+        let report = build_effect_graph_audit_with_seed_addresses(
+            vec![
+                register_only(0x4200, Some(0x4202), EffectGraphInstructionEdges::empty()),
+                register_only(0x4202, Some(0x4204), EffectGraphInstructionEdges::empty()),
+                register_only(0x4204, Some(0x4206), EffectGraphInstructionEdges::empty()),
+                register_only(0x4206, None, EffectGraphInstructionEdges::one(EffectGraphEdge::return_edge())),
+            ],
+            &[0x4204, 0x4202],
+        );
+
+        assert_eq!(report.summary().block_count(), 3);
+        assert_eq!(report.blocks()[0].start_address(), 0x4200);
+        assert_eq!(report.blocks()[1].start_address(), 0x4202);
+        assert_eq!(report.blocks()[2].start_address(), 0x4204);
     }
 
     #[test]
