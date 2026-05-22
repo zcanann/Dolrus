@@ -1,13 +1,15 @@
-use super::arm7tdmi_prepared_execution_block::{
-    GbaMachineArm7tdmiPreparedExecutionBlock, GbaMachineArm7tdmiPreparedExecutionBlockExitKind, GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition,
-};
+#[cfg(test)]
+use super::arm7tdmi_prepared_execution_block::GbaMachineArm7tdmiPreparedExecutionBlock;
+use super::arm7tdmi_prepared_execution_block::{GbaMachineArm7tdmiPreparedExecutionBlockExitKind, GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition};
 use super::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticEntryContract;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct GbaMachineArm7tdmiPreparedExecutionImageEntry {
     backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
     entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
-    execution_block_descriptor: GbaMachineArm7tdmiPreparedExecutionBlock,
+    descriptor_instruction_count: u16,
+    exit_kind: GbaMachineArm7tdmiPreparedExecutionBlockExitKind,
+    fallback_condition: GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition,
 }
 
 impl GbaMachineArm7tdmiPreparedExecutionImageEntry {
@@ -34,15 +36,17 @@ impl GbaMachineArm7tdmiPreparedExecutionImageEntry {
         exit_kind: GbaMachineArm7tdmiPreparedExecutionBlockExitKind,
         fallback_condition: GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition,
     ) -> Self {
+        let descriptor_instruction_count = if descriptor_instruction_count < entry_contract.op_count() {
+            entry_contract.op_count()
+        } else {
+            descriptor_instruction_count
+        };
         Self {
             backend_kind,
             entry_contract,
-            execution_block_descriptor: GbaMachineArm7tdmiPreparedExecutionBlock::from_static_entry_contract_with_instruction_count(
-                entry_contract,
-                descriptor_instruction_count,
-                exit_kind,
-                fallback_condition,
-            ),
+            descriptor_instruction_count,
+            exit_kind,
+            fallback_condition,
         }
     }
 
@@ -56,7 +60,12 @@ impl GbaMachineArm7tdmiPreparedExecutionImageEntry {
 
     #[cfg(test)]
     pub(crate) const fn execution_block_descriptor(self) -> GbaMachineArm7tdmiPreparedExecutionBlock {
-        self.execution_block_descriptor
+        GbaMachineArm7tdmiPreparedExecutionBlock::from_static_entry_contract_with_instruction_count(
+            self.entry_contract,
+            self.descriptor_instruction_count,
+            self.exit_kind,
+            self.fallback_condition,
+        )
     }
 
     pub(crate) const fn allows_executed_instruction_count(
@@ -64,9 +73,7 @@ impl GbaMachineArm7tdmiPreparedExecutionImageEntry {
         executed_instruction_count: u32,
     ) -> bool {
         match self.backend_kind {
-            GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly => self
-                .execution_block_descriptor
-                .allows_executed_instruction_count(executed_instruction_count),
+            GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly => executed_instruction_count <= self.descriptor_instruction_count as u32,
             GbaMachineArm7tdmiPreparedExecutionBackendKind::BlockMemory => executed_instruction_count != 0,
         }
     }
@@ -76,9 +83,10 @@ impl GbaMachineArm7tdmiPreparedExecutionImageEntry {
         executed_instruction_count: u32,
     ) -> bool {
         match self.backend_kind {
-            GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly => self
-                .execution_block_descriptor
-                .requires_static_fallthrough_exit_validation(executed_instruction_count, self.entry_contract.op_count()),
+            GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly => match self.exit_kind {
+                GbaMachineArm7tdmiPreparedExecutionBlockExitKind::StaticFallthrough => executed_instruction_count == self.entry_contract.op_count() as u32,
+                _ => false,
+            },
             GbaMachineArm7tdmiPreparedExecutionBackendKind::BlockMemory => false,
         }
     }

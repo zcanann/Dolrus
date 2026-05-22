@@ -1,0 +1,21 @@
+Focus:
+- Continue prepared-dispatch/storage cleanup by compacting prepared image-entry metadata carried through span member run contracts.
+
+Changes:
+- Prepared execution image entries now store descriptor instruction count, exit kind, and fallback condition directly.
+- Removed the embedded full prepared-block descriptor from the production image-entry wrapper.
+- Kept test-only full descriptor reconstruction so descriptor coverage remains intact.
+- Updated the prepared-execution plan completed-work ledger.
+
+Validation:
+- cargo fmt --all
+- cargo check -p emulation-gba-machine
+- cargo test -p emulation-gba-machine static_image_entry_groups_backend_contract_and_descriptor_without_allocations
+- cargo test -p emulation-gba-machine static_image_entry_can_allow_terminal_instruction_without_widening_body_contract
+- cargo test -p emulation-gba-machine static_image_entry_leaves_block_memory_exit_validation_to_memory_backends
+- cargo test -p emulation-gba-machine run_contract_validator_requires_static_exit_for_completed_fallthrough_body
+- cargo test --workspace
+- git diff --check
+
+Notes:
+- profile.txt remains untracked and untouched.
