@@ -294,7 +294,7 @@ fn format_effect_graph_startup_build_phase_timing(build_stats: &BootSmokeEffectG
 
 fn format_effect_graph_startup_static_import_timing(runtime_diagnostics: &BootSmokeRuntimeDiagnostics) -> String {
     format!(
-        "  perf: effect_graph startup_static_imports entry_batches={} register_entries={} block_memory_entries={} payload_build_shards={} payload_import_batches={} payload_arm={} payload_thumb={} payload_addr_range={}-{} payload_page_range={}-{} payload_build_ns={} shared_image_build_ns={} shared_image_install_ns={} payload_publication_total_ns={}",
+        "  perf: effect_graph startup_static_imports entry_batches={} register_entries={} block_memory_entries={} payload_build_shards={} payload_import_batches={} payload_arm={} payload_thumb={} payload_addr_range={}-{} payload_page_range={}-{} bulk_plan_import_ns={} payload_build_ns={} shared_image_build_ns={} shared_image_install_ns={} payload_publication_total_ns={}",
         runtime_diagnostics.effect_graph_startup_static_import_prepared_entry_batch_count,
         runtime_diagnostics.effect_graph_startup_static_import_prepared_register_entry_import_count,
         runtime_diagnostics.effect_graph_startup_static_import_prepared_block_memory_entry_import_count,
@@ -306,6 +306,7 @@ fn format_effect_graph_startup_static_import_timing(runtime_diagnostics: &BootSm
         format_optional_u32_hex(runtime_diagnostics.effect_graph_startup_static_import_payload_import_last_instruction_address),
         format_optional_usize(runtime_diagnostics.effect_graph_startup_static_import_payload_import_first_page_index),
         format_optional_usize(runtime_diagnostics.effect_graph_startup_static_import_payload_import_last_page_index),
+        runtime_diagnostics.effect_graph_startup_static_import_bulk_memory_plan_import_elapsed_nanoseconds,
         runtime_diagnostics.effect_graph_startup_static_import_payload_build_elapsed_nanoseconds,
         runtime_diagnostics.effect_graph_startup_static_import_payload_image_build_elapsed_nanoseconds,
         runtime_diagnostics.effect_graph_startup_static_import_payload_image_install_elapsed_nanoseconds,
@@ -629,6 +630,7 @@ pub struct BootSmokeRuntimeDiagnostics {
     effect_graph_startup_static_import_payload_import_last_instruction_address: Option<u32>,
     effect_graph_startup_static_import_payload_import_first_page_index: Option<usize>,
     effect_graph_startup_static_import_payload_import_last_page_index: Option<usize>,
+    effect_graph_startup_static_import_bulk_memory_plan_import_elapsed_nanoseconds: u64,
     effect_graph_startup_static_import_payload_build_elapsed_nanoseconds: u64,
     effect_graph_startup_static_import_payload_image_build_elapsed_nanoseconds: u64,
     effect_graph_startup_static_import_payload_image_install_elapsed_nanoseconds: u64,
@@ -1471,6 +1473,8 @@ impl BootSmokeRuntimeDiagnostics {
                 .effect_graph_startup_static_import_payload_import_last_instruction_address(),
             effect_graph_startup_static_import_payload_import_first_page_index: snapshot.effect_graph_startup_static_import_payload_import_first_page_index(),
             effect_graph_startup_static_import_payload_import_last_page_index: snapshot.effect_graph_startup_static_import_payload_import_last_page_index(),
+            effect_graph_startup_static_import_bulk_memory_plan_import_elapsed_nanoseconds: snapshot
+                .effect_graph_startup_static_import_bulk_memory_plan_import_elapsed_nanoseconds(),
             effect_graph_startup_static_import_payload_build_elapsed_nanoseconds: snapshot
                 .effect_graph_startup_static_import_payload_build_elapsed_nanoseconds(),
             effect_graph_startup_static_import_payload_image_build_elapsed_nanoseconds: snapshot
@@ -3519,8 +3523,9 @@ mod tests {
         BootSmokeEffectGraphBuildPhaseStats, BootSmokeNamedCounter, BootSmokeOptions, BootSmokePerformanceRelevanceKpis, BootSmokeRuntimeDiagnostics,
         BootSmokeScenario, BootSmokeStartupPhaseStats, BootSmokeStatus, BootSmokeStepCollection, DEFAULT_BOOT_SMOKE_GBA_COUNT, DEFAULT_TAP_PRESS_MILLISECONDS,
         DEFAULT_TAP_RELEASE_MILLISECONDS, GBA_RAW_WHITE_COLOR, apply_boot_smoke_rom_sampling, classify_boot_smoke_quiet_failure_bucket,
-        classify_boot_smoke_status, format_decimal_ratio, format_effect_graph_startup_build_phase_timing, format_percentage,
-        format_runtime_startup_phase_timing, named_counter_count, parse_boot_smoke_options, top_named_counter_summary, top_named_counter_summary_with_prefix,
+        classify_boot_smoke_status, format_decimal_ratio, format_effect_graph_startup_build_phase_timing, format_effect_graph_startup_static_import_timing,
+        format_percentage, format_runtime_startup_phase_timing, named_counter_count, parse_boot_smoke_options, top_named_counter_summary,
+        top_named_counter_summary_with_prefix,
     };
     use emulation_gba_input::GbaKey;
     use std::{path::PathBuf, time::Duration};
@@ -3841,6 +3846,34 @@ mod tests {
         assert_eq!(
             format_runtime_startup_phase_timing(&startup_phase_stats),
             "  perf: runtime startup_phase_ns=total:1,rom_load_plan:2,machine_construction:3,startup_analysis_load:4,runtime_configuration:5,frame_slots:6,worker_spawn:7"
+        );
+    }
+
+    #[test]
+    fn startup_static_import_timing_labels_include_bulk_plan_import() {
+        let runtime_diagnostics = BootSmokeRuntimeDiagnostics {
+            effect_graph_startup_static_import_prepared_entry_batch_count: 1,
+            effect_graph_startup_static_import_prepared_register_entry_import_count: 2,
+            effect_graph_startup_static_import_prepared_block_memory_entry_import_count: 3,
+            effect_graph_startup_static_import_payload_build_shard_count: 4,
+            effect_graph_startup_static_import_payload_import_batch_count: 5,
+            effect_graph_startup_static_import_payload_import_arm_payload_count: 6,
+            effect_graph_startup_static_import_payload_import_thumb_payload_count: 7,
+            effect_graph_startup_static_import_payload_import_first_instruction_address: Some(0x0800_0000),
+            effect_graph_startup_static_import_payload_import_last_instruction_address: Some(0x0800_0004),
+            effect_graph_startup_static_import_payload_import_first_page_index: Some(8),
+            effect_graph_startup_static_import_payload_import_last_page_index: Some(9),
+            effect_graph_startup_static_import_bulk_memory_plan_import_elapsed_nanoseconds: 10,
+            effect_graph_startup_static_import_payload_build_elapsed_nanoseconds: 11,
+            effect_graph_startup_static_import_payload_image_build_elapsed_nanoseconds: 12,
+            effect_graph_startup_static_import_payload_image_install_elapsed_nanoseconds: 13,
+            effect_graph_startup_static_import_payload_import_elapsed_nanoseconds: 14,
+            ..BootSmokeRuntimeDiagnostics::default()
+        };
+
+        assert_eq!(
+            format_effect_graph_startup_static_import_timing(&runtime_diagnostics),
+            "  perf: effect_graph startup_static_imports entry_batches=1 register_entries=2 block_memory_entries=3 payload_build_shards=4 payload_import_batches=5 payload_arm=6 payload_thumb=7 payload_addr_range=0x08000000-0x08000004 payload_page_range=8-9 bulk_plan_import_ns=10 payload_build_ns=11 shared_image_build_ns=12 shared_image_install_ns=13 payload_publication_total_ns=14"
         );
     }
 

@@ -1,0 +1,21 @@
+Session: 2026-05-21 17:45:23
+
+Focus:
+- Continued boot diagnostics cleanup from the prepared-execution plan.
+
+Changes:
+- Added bulk-memory plan import elapsed time to linked-session static prepared publication stats.
+- Timed bulk-plan-only publication and the source/target bulk-plan import branch used when prepared payloads are also published.
+- Flowed the timing through runtime linked-session diagnostics and boot-smoke runtime diagnostics.
+- Added `bulk_plan_import_ns` to boot-smoke static-import timing output and regression coverage for the printed labels.
+- Updated `docs/architecture/plans/prepared-execution.md` to record the diagnostics split.
+
+Validation:
+- `cargo check -p emulation-session-orchestrator`
+- `cargo test -p app-headless startup_static_import_timing_labels_include_bulk_plan_import`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- This is diagnostics-only; static publication order and hot-path execution are unchanged.
+- `profile.txt` remains untracked owner input and was not modified.

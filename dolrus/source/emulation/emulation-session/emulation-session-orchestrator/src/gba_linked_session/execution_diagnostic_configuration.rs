@@ -58,6 +58,7 @@ pub struct GbaLinkedSessionStaticPreparedPayloadPublicationStats {
     payload_import_last_instruction_address: Option<u32>,
     payload_import_first_page_index: Option<usize>,
     payload_import_last_page_index: Option<usize>,
+    bulk_memory_plan_import_elapsed_nanoseconds: u64,
     payload_build_elapsed_nanoseconds: u64,
     payload_image_build_elapsed_nanoseconds: u64,
     payload_image_install_elapsed_nanoseconds: u64,
@@ -157,6 +158,10 @@ impl GbaLinkedSessionStaticPreparedPayloadPublicationStats {
 
     pub const fn payload_import_last_page_index(self) -> Option<usize> {
         self.payload_import_last_page_index
+    }
+
+    pub const fn bulk_memory_plan_import_elapsed_nanoseconds(self) -> u64 {
+        self.bulk_memory_plan_import_elapsed_nanoseconds
     }
 
     pub const fn payload_build_elapsed_nanoseconds(self) -> u64 {
@@ -279,12 +284,14 @@ impl GbaLinkedSession {
         }
         let run_all_machine_imports_in_parallel = self.machines.len() >= PARALLEL_STATIC_IMPORT_MIN_MACHINE_COUNT;
         if entry_import_batch_collection.batches.is_empty() {
+            let bulk_memory_plan_import_started_at = Instant::now();
             import_static_arm7tdmi_bulk_memory_plan_batch_slices_for_machines(
                 &mut self.machines,
                 plan_import_batches,
                 plan_import_summary,
                 run_all_machine_imports_in_parallel,
             );
+            stats.bulk_memory_plan_import_elapsed_nanoseconds = saturating_nanoseconds(bulk_memory_plan_import_started_at);
             return Ok(stats);
         }
 
@@ -292,23 +299,29 @@ impl GbaLinkedSession {
             return Ok(stats);
         };
 
+        let source_bulk_memory_plan_import_started_at = Instant::now();
         source_machine.import_static_arm7tdmi_bulk_memory_plan_batch_slices_with_summary(plan_import_batches, plan_import_summary);
+        let source_bulk_memory_plan_import_elapsed_nanoseconds = saturating_nanoseconds(source_bulk_memory_plan_import_started_at);
         let run_target_imports_in_parallel = target_machines.len().saturating_add(1) >= PARALLEL_STATIC_IMPORT_MIN_MACHINE_COUNT;
         let payload_import_started_at = Instant::now();
         let payload_source = source_machine.static_arm7tdmi_prepared_payload_source();
         let source_prepared_image_identity = source_machine.static_arm7tdmi_prepared_image_identity();
-        let (image_build_output, ()) = rayon::join(
+        let (image_build_output, target_bulk_memory_plan_import_elapsed_nanoseconds) = rayon::join(
             || build_static_prepared_image_from_entry_batches(payload_source, &entry_import_batch_collection.batches, source_prepared_image_identity, true),
             || {
+                let target_bulk_memory_plan_import_started_at = Instant::now();
                 import_static_arm7tdmi_bulk_memory_plan_batch_slices_for_machines(
                     target_machines,
                     plan_import_batches,
                     plan_import_summary,
                     run_target_imports_in_parallel,
                 );
+                saturating_nanoseconds(target_bulk_memory_plan_import_started_at)
             },
         );
 
+        stats.bulk_memory_plan_import_elapsed_nanoseconds =
+            source_bulk_memory_plan_import_elapsed_nanoseconds.saturating_add(target_bulk_memory_plan_import_elapsed_nanoseconds);
         stats.payload_build_elapsed_nanoseconds = image_build_output.payload_build_elapsed_nanoseconds;
         stats.payload_image_build_elapsed_nanoseconds = image_build_output.payload_image_build_elapsed_nanoseconds;
         stats.payload_build_shard_count = image_build_output.payload_build_shard_count;
