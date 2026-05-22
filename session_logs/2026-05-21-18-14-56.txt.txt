@@ -1,0 +1,20 @@
+Session: 2026-05-21 18:14:56
+
+Focus:
+- Moved from small coordinator wrapper cleanup into the prepared storage packing action item.
+
+Changes:
+- Added a `shrink_to_fit` pass for the static prepared payload lookup table.
+- Trimmed execution-block and static payload arena spare capacity when freezing a local staging table into a shared imported static prepared image.
+- Added regression coverage proving imported static prepared image freeze drops staging spare capacity from execution-block and payload arenas.
+- Updated the prepared-execution plan with the completed shared-image freeze packing work.
+
+Validation:
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine imported_static_prepared_image_freeze_trims_staging_spare_capacity`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- This keeps ZII dummy handles intact because arena shrink preserves live handles and the dummy slot.
+- `profile.txt` remains untracked owner input and was not modified.
