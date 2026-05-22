@@ -1,0 +1,23 @@
+Prepared control metadata follow-up.
+
+Context:
+- The previous checkpoint made single-instruction prepared control branches executable.
+- This follow-up removed the last import-checkpoint compromise where pure control spans reported their backend mix as register-only.
+
+Changes:
+- Added a Control span backend mix for pure control prepared spans.
+- Updated dense-memory span classification so pure control spans are explicit non-dense candidates.
+- Extended static image import coverage to assert control-only spans report Control backend mix.
+- Added ARM branch-only prepared control execution coverage beside the Thumb branch-only path.
+
+Verification:
+- cargo test -p emulation-gba-machine prepared_control_payload_executes_arm_terminal_branch_entry
+- cargo test -p emulation-gba-machine static_prepared_payload_import_records_control_entries_as_image_entries
+- cargo fmt
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+- git diff --check
+
+Next:
+- Run owner-visible boot smoke with prepared control enabled and inspect whether startup branch-only imports now retire in real ROM paths.
+- Consider compact diagnostics for prepared control executions without widening fixed performance counter arrays.

@@ -2212,6 +2212,7 @@ pub(super) enum GbaMachineArm7tdmiPreparedExecutionBlockSpanBackendMix {
     Empty,
     RegisterOnly,
     BlockMemory,
+    Control,
     Mixed,
 }
 
@@ -2396,7 +2397,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor {
             0 => GbaMachineArm7tdmiPreparedExecutionBlockSpanBackendMix::Empty,
             GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_REGISTER_ONLY_BACKEND_BIT => GbaMachineArm7tdmiPreparedExecutionBlockSpanBackendMix::RegisterOnly,
             GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_BLOCK_MEMORY_BACKEND_BIT => GbaMachineArm7tdmiPreparedExecutionBlockSpanBackendMix::BlockMemory,
-            GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_CONTROL_BACKEND_BIT => GbaMachineArm7tdmiPreparedExecutionBlockSpanBackendMix::RegisterOnly,
+            GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_CONTROL_BACKEND_BIT => GbaMachineArm7tdmiPreparedExecutionBlockSpanBackendMix::Control,
             _ => GbaMachineArm7tdmiPreparedExecutionBlockSpanBackendMix::Mixed,
         }
     }
@@ -2409,6 +2410,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor {
                     && self.memory_transfer_byte_count != 0
             }
             GbaMachineArm7tdmiPreparedExecutionBlockSpanBackendMix::Empty
+            | GbaMachineArm7tdmiPreparedExecutionBlockSpanBackendMix::Control
             | GbaMachineArm7tdmiPreparedExecutionBlockSpanBackendMix::RegisterOnly
             | GbaMachineArm7tdmiPreparedExecutionBlockSpanBackendMix::Mixed => false,
         }
@@ -7274,6 +7276,7 @@ mod tests {
         assert_eq!(member.op_count(), 1);
         assert_eq!(member.descriptor_instruction_count(), 1);
         assert_eq!(member.exit_contract(), exit_contract);
+        assert_eq!(span.descriptor().backend_mix(), GbaMachineArm7tdmiPreparedExecutionBlockSpanBackendMix::Control);
     }
 
     #[test]

@@ -1116,6 +1116,52 @@ fn prepared_control_payload_executes_thumb_terminal_branch_entry() {
 }
 
 #[test]
+fn prepared_control_payload_executes_arm_terminal_branch_entry() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const TARGET_INSTRUCTION_ADDRESS: u32 = 0x0800_0010;
+    const TARGET_PROGRAM_COUNTER: u32 = TARGET_INSTRUCTION_ADDRESS + 8;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..4].copy_from_slice(&0xEA00_0002u32.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    let payload_imports = machine.build_static_arm7tdmi_prepared_payload_imports(
+        &[],
+        &[],
+        &[
+            GbaMachineArm7tdmiPreparedControlEntryImport::new_terminal_branch(
+                ENTRY_ADDRESS,
+                ArmExecutionMode::Arm,
+                1,
+                EffectGraphPreparedExitContract::unconditional_branch(u64::from(ENTRY_ADDRESS), 0xEA00_0002, u64::from(TARGET_PROGRAM_COUNTER)),
+            ),
+        ],
+    );
+    machine.import_static_arm7tdmi_prepared_payloads(&payload_imports);
+    initialize_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let prepared_static_source = prepared_static_block_entry_source_for_current_execution(&mut machine);
+    let prepared_run_step = execute_prepared_static_span_run_for_source(&mut machine, prepared_static_source, 64)
+        .unwrap()
+        .expect("expected prepared ARM control branch run to execute");
+
+    assert_eq!(prepared_run_step.executed_instruction_count(), 1);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        TARGET_PROGRAM_COUNTER
+    );
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_entry_execution_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
+}
+
+#[test]
 fn prepared_register_payload_commits_prefix_when_terminal_thumb_branch_exceeds_budget() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
 
