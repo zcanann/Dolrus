@@ -1,0 +1,17 @@
+Session: 2026-05-21 20:25:17
+
+Focus:
+- Continue prepared-execution cleanup by removing stale suppression around the shared decode/cache path.
+
+Changes:
+- Removed the dead-code allowance from `GbaMachineArm7tdmiDecodeCache`.
+- Updated the prepared-execution completed-work ledger so the cleanup is not revisited as an open stale-scaffolding item.
+
+Validation:
+- `cargo fmt --all`
+- `cargo check -p emulation-gba-machine`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- `profile.txt` remains untracked and untouched.

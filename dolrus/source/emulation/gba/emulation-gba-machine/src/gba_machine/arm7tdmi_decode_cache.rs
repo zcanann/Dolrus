@@ -922,7 +922,6 @@ impl Arm7tdmiSharedRomDecodePageCounters {
     }
 }
 
-#[allow(dead_code)]
 #[derive(Debug)]
 pub(super) struct GbaMachineArm7tdmiDecodeCache {
     thumb_rom: Arm7tdmiDecodeLane,
