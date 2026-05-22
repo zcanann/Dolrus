@@ -607,21 +607,9 @@ fn try_execute_active_tail_prepared_bulk_memory_plan_run(
         }
     };
 
-    let prepared_bulk_run_step = match prepared_bulk_execution {
-        GbaMachineArm7tdmiBulkMemoryPlanExecutionResult::Fallback => return Ok(None),
-        GbaMachineArm7tdmiBulkMemoryPlanExecutionResult::PreparedFill(prepared_fill) => prepared_fill
-            .try_build_run_contract(active_block_tail_cursor, runtime_safe_run_cycle_budget)
-            .map(|run_contract| machine.try_execute_prepared_bulk_fill_active_block_tail_run(run_contract))
-            .transpose()?
-            .flatten(),
-        GbaMachineArm7tdmiBulkMemoryPlanExecutionResult::PreparedCopy(prepared_copy) => prepared_copy
-            .try_build_run_contract(active_block_tail_cursor, runtime_safe_run_cycle_budget)
-            .map(|run_contract| machine.try_execute_prepared_bulk_copy_active_block_tail_run(run_contract))
-            .transpose()?
-            .flatten(),
-    };
-
-    let Some(prepared_bulk_run_step) = prepared_bulk_run_step else {
+    let Some(prepared_bulk_run_step) =
+        try_execute_prepared_bulk_memory_plan_execution_run(machine, active_block_tail_cursor, prepared_bulk_execution, runtime_safe_run_cycle_budget)?
+    else {
         machine
             .arm7tdmi_performance_counters
             .record_runtime_safe_active_block_tail_bulk_memory_plan_execution_fallback();
@@ -633,6 +621,29 @@ fn try_execute_active_tail_prepared_bulk_memory_plan_run(
         direct_memory_plan_was_active: false,
         prepared_instruction_source_after_run: None,
     }))
+}
+
+fn try_execute_prepared_bulk_memory_plan_execution_run(
+    machine: &mut GbaMachine,
+    active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    prepared_bulk_execution: GbaMachineArm7tdmiBulkMemoryPlanExecutionResult,
+    runtime_safe_run_cycle_budget: u32,
+) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
+    match prepared_bulk_execution {
+        GbaMachineArm7tdmiBulkMemoryPlanExecutionResult::Fallback => Ok(None),
+        GbaMachineArm7tdmiBulkMemoryPlanExecutionResult::PreparedFill(prepared_fill) => {
+            let Some(run_contract) = prepared_fill.try_build_run_contract(active_block_tail_cursor, runtime_safe_run_cycle_budget) else {
+                return Ok(None);
+            };
+            machine.try_execute_prepared_bulk_fill_active_block_tail_run(run_contract)
+        }
+        GbaMachineArm7tdmiBulkMemoryPlanExecutionResult::PreparedCopy(prepared_copy) => {
+            let Some(run_contract) = prepared_copy.try_build_run_contract(active_block_tail_cursor, runtime_safe_run_cycle_budget) else {
+                return Ok(None);
+            };
+            machine.try_execute_prepared_bulk_copy_active_block_tail_run(run_contract)
+        }
+    }
 }
 
 fn execute_active_tail_observed_effect_block_run(

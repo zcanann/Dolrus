@@ -1,0 +1,18 @@
+Session: 2026-05-22 10:04:04
+
+Focus:
+- Keep pruning unnamed hot-path states in active-tail prepared execution.
+
+Changes:
+- Replaced the active-tail prepared bulk-memory `transpose()?.flatten()` run-contract/execution bridge with `try_execute_prepared_bulk_memory_plan_execution_run`.
+- The new helper names the three execution outcomes (`Fallback`, `PreparedFill`, `PreparedCopy`) and returns a single `Option<RunStep>` without nested optional control flow in the caller.
+- Updated the prepared-execution plan checkpoint list.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine bulk_memory`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next:
+- Continue looking for foreground prepared/direct-safe paths where optional states, proof freshness, or guard work are still implicit instead of carried as named contracts.
