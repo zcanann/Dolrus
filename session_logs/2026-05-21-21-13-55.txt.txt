@@ -1,0 +1,25 @@
+Prepared execution cleanup checkpoint.
+
+Context:
+- Continued through docs/architecture/plans/prepared-execution.md after aligning serial and parallel prepared-import raw-output handoffs.
+- Found that remaining startup-analysis Vec/flatten hits were mostly test-local or final ABI merges, so shifted to the prepared-dispatch cheapness lane.
+
+Changes:
+- Prepared static block entry source readers now borrow the source instead of consuming copied source values.
+- Prepared static entry contract readers now borrow the contract for instruction address, execution mode, cycle budget, op count, static exit, and validation flags.
+- Prepared static entry validation, timing lookup, source lookup, static-exit validation, and run-step helpers now borrow the contract instead of consuming it for every backend read.
+- Updated the prepared-execution completed-work ledger.
+
+Validation:
+- cargo fmt --all
+- cargo check -p emulation-gba-machine
+- cargo test -p emulation-gba-machine span_member_contracts_validate_entry_until_span_entry_guard_has_run
+- cargo test -p emulation-gba-machine prepared_static_span_run_executes_adjacent_single_op_entries_without_pc_relookup
+- cargo test -p emulation-gba-machine dense_memory_span_contracts_choose_dense_memory_serial_backend
+- cargo test -p emulation-gba-machine prepared_dense_memory_span_run_executes_adjacent_bulk_copy_members_as_one_payload
+- cargo test --workspace
+- git diff --check
+
+Notes:
+- git diff --check only reported CRLF normalization warnings for edited files.
+- profile.txt remains an owner-provided untracked profile artifact and was left untouched.

@@ -254,6 +254,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Startup prepared-entry raw optional-output constructors now consume frozen boxed optional-output slices, keeping the parallel worker-output handoff capacity-free before raw-output counting.
 - Startup instruction-fact output batches now enter the coordinator as a frozen boxed outer slice and carry ARM/Thumb batch counts for bounded split vectors before parallel append.
 - Startup prepared-entry serial raw-output constructors now also consume frozen boxed output slices, so serial and parallel import collection share the same capacity-free counting boundary.
+- Prepared static entry source and run-contract readers now borrow the contract for address, mode, cycle, validation, timing, exit, and run-step helpers instead of consuming a copied contract for every backend read.
 
 ## Boot Status
 

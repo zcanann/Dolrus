@@ -50,19 +50,19 @@ impl GbaMachineArm7tdmiPreparedStaticBlockEntrySource {
         }
     }
 
-    pub(super) const fn instruction_address(self) -> u32 {
+    pub(super) const fn instruction_address(&self) -> u32 {
         self.instruction_address
     }
 
-    pub(super) const fn execution_mode(self) -> ArmExecutionMode {
+    pub(super) const fn execution_mode(&self) -> ArmExecutionMode {
         self.execution_mode
     }
 
-    pub(super) const fn execution_block_handle(self) -> ArenaHandle {
+    pub(super) const fn execution_block_handle(&self) -> ArenaHandle {
         self.execution_block_handle
     }
 
-    pub(super) const fn op_count(self) -> u16 {
+    pub(super) const fn op_count(&self) -> u16 {
         self.op_count
     }
 }
@@ -351,33 +351,33 @@ impl GbaMachineArm7tdmiPreparedStaticEntryContract {
         }
     }
 
-    pub(super) const fn instruction_address(self) -> u32 {
+    pub(super) const fn instruction_address(&self) -> u32 {
         self.instruction_address
     }
 
-    pub(super) const fn execution_mode(self) -> ArmExecutionMode {
+    pub(super) const fn execution_mode(&self) -> ArmExecutionMode {
         self.execution_mode
     }
 
-    pub(super) const fn max_cycle_count(self) -> u32 {
+    pub(super) const fn max_cycle_count(&self) -> u32 {
         self.max_cycle_count
     }
 
-    pub(super) const fn op_count(self) -> u16 {
+    pub(super) const fn op_count(&self) -> u16 {
         self.op_count
     }
 
-    pub(super) const fn static_exit_program_counter(self) -> u32 {
+    pub(super) const fn static_exit_program_counter(&self) -> u32 {
         self.static_exit_program_counter
     }
 
-    pub(super) const fn requires_current_execution_source_validation(self) -> bool {
+    pub(super) const fn requires_current_execution_source_validation(&self) -> bool {
         self.entry_source_validation
             .requires_current_execution_source_validation()
     }
 
     pub(super) const fn prepared_execution_image_entry_with_descriptor_instruction_count(
-        self,
+        &self,
         backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
         descriptor_instruction_count: u16,
         exit_kind: GbaMachineArm7tdmiPreparedExecutionBlockExitKind,
@@ -385,7 +385,7 @@ impl GbaMachineArm7tdmiPreparedStaticEntryContract {
     ) -> GbaMachineArm7tdmiPreparedExecutionImageEntry {
         GbaMachineArm7tdmiPreparedExecutionImageEntry::from_static_entry_contract_with_descriptor_instruction_count(
             backend_kind,
-            self,
+            *self,
             descriptor_instruction_count,
             exit_kind,
             fallback_condition,
@@ -393,7 +393,7 @@ impl GbaMachineArm7tdmiPreparedStaticEntryContract {
     }
 
     pub(super) fn validate_current_execution(
-        self,
+        &self,
         machine: &GbaMachine,
     ) -> Result<bool, DolrusError> {
         if !self.requires_current_execution_source_validation() {
@@ -404,7 +404,7 @@ impl GbaMachineArm7tdmiPreparedStaticEntryContract {
     }
 
     pub(super) fn matches_current_execution_source(
-        self,
+        &self,
         machine: &GbaMachine,
     ) -> Result<bool, DolrusError> {
         let execution_mode = machine
@@ -418,7 +418,7 @@ impl GbaMachineArm7tdmiPreparedStaticEntryContract {
     }
 
     pub(super) fn source_for_op_index(
-        self,
+        &self,
         op_index: u16,
     ) -> Result<GbaMachineArm7tdmiStandardExecutionSource, DolrusError> {
         Ok(GbaMachineArm7tdmiStandardExecutionSource::new(
@@ -428,14 +428,14 @@ impl GbaMachineArm7tdmiPreparedStaticEntryContract {
     }
 
     pub(super) fn instruction_address_for_op_index(
-        self,
+        &self,
         op_index: u16,
     ) -> Result<u32, DolrusError> {
         static_instruction_address_for_op(self.instruction_address(), self.execution_mode(), u32::from(op_index))
     }
 
     pub(super) fn instruction_fetch_timing_plan_for_op_index(
-        self,
+        &self,
         op_index: u16,
     ) -> Result<GbaMachineArm7tdmiInstructionFetchTimingPlan, DolrusError> {
         Ok(static_instruction_fetch_timing_plan(
@@ -445,7 +445,7 @@ impl GbaMachineArm7tdmiPreparedStaticEntryContract {
     }
 
     pub(super) fn validate_static_exit(
-        self,
+        &self,
         machine: &GbaMachine,
         context: &str,
     ) -> Result<(), DolrusError> {
@@ -462,7 +462,7 @@ impl GbaMachineArm7tdmiPreparedStaticEntryContract {
     }
 
     pub(super) const fn run_step(
-        self,
+        &self,
         total_cycle_count: u32,
         executed_instruction_count: u32,
     ) -> GbaMachineArm7tdmiActiveBlockTailRunStep {
