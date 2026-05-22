@@ -111,6 +111,7 @@ impl RuntimeGbaEffectGraphAnalysisRangeScratch {
 struct RuntimeGbaEffectGraphInstructionFactOutput {
     instruction_set: EffectInstructionSet,
     facts: Box<[EffectGraphInstructionFacts]>,
+    fact_capacity: usize,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -123,10 +124,12 @@ impl RuntimeGbaEffectGraphInstructionFactOutput {
     fn new(
         instruction_set: EffectInstructionSet,
         facts: Vec<EffectGraphInstructionFacts>,
+        fact_capacity: usize,
     ) -> Self {
         Self {
             instruction_set,
             facts: facts.into_boxed_slice(),
+            fact_capacity,
         }
     }
 }
@@ -139,10 +142,20 @@ struct RuntimeGbaEffectGraphInstructionFactOutputBatches {
 }
 
 impl RuntimeGbaEffectGraphInstructionFactOutputBatches {
-    fn from_batches_with_capacity(
-        batches: Vec<RuntimeGbaEffectGraphInstructionFactOutput>,
-        capacity: RuntimeGbaEffectGraphInstructionFactCapacity,
-    ) -> Self {
+    fn from_batches(batches: Vec<RuntimeGbaEffectGraphInstructionFactOutput>) -> Self {
+        let mut capacity = RuntimeGbaEffectGraphInstructionFactCapacity::default();
+        for batch in &batches {
+            match batch.instruction_set {
+                EffectInstructionSet::ARM7TDMI_ARM => {
+                    capacity.arm_fact_capacity = capacity.arm_fact_capacity.saturating_add(batch.fact_capacity);
+                }
+                EffectInstructionSet::ARM7TDMI_THUMB => {
+                    capacity.thumb_fact_capacity = capacity.thumb_fact_capacity.saturating_add(batch.fact_capacity);
+                }
+                _ => {}
+            }
+        }
+
         Self {
             batches: batches.into_boxed_slice(),
             arm_fact_capacity: capacity.arm_fact_capacity,
@@ -299,13 +312,12 @@ fn collect_parallel_instruction_fact_output_batches(
     work_ranges: &[RuntimeGbaEffectGraphInstructionFactWorkRange],
     seeded: bool,
 ) -> RuntimeGbaEffectGraphInstructionFactOutputBatches {
-    let capacity = estimated_instruction_fact_capacity(work_ranges, seeded);
     let batches: Vec<RuntimeGbaEffectGraphInstructionFactOutput> = work_ranges
         .par_iter()
         .map(|work_range| collect_instruction_fact_output_from_work_range(base_address, rom_bytes, *work_range, seeded))
         .collect();
 
-    RuntimeGbaEffectGraphInstructionFactOutputBatches::from_batches_with_capacity(batches, capacity)
+    RuntimeGbaEffectGraphInstructionFactOutputBatches::from_batches(batches)
 }
 
 fn collect_instruction_fact_output_from_work_range(
@@ -345,7 +357,11 @@ fn collect_instruction_fact_output_from_work_range(
         ),
         _ => unreachable!("GBA effect graph startup only schedules ARM and Thumb ranges"),
     };
-    RuntimeGbaEffectGraphInstructionFactOutput::new(work_range.instruction_set, facts)
+    RuntimeGbaEffectGraphInstructionFactOutput::new(
+        work_range.instruction_set,
+        facts,
+        estimated_instruction_fact_capacity_for_work_range(work_range, seeded),
+    )
 }
 
 fn collect_instruction_facts_from_work_range_into_scratch(
@@ -480,15 +496,7 @@ fn estimated_instruction_fact_capacity(
 ) -> RuntimeGbaEffectGraphInstructionFactCapacity {
     let mut capacity = RuntimeGbaEffectGraphInstructionFactCapacity::default();
     for work_range in work_ranges {
-        let fact_capacity = if seeded {
-            GBA_EFFECT_GRAPH_REFINEMENT_MAX_INSTRUCTIONS_PER_SEED
-        } else {
-            work_range
-                .range
-                .end_byte_offset()
-                .saturating_sub(work_range.range.start_byte_offset())
-                / work_range.instruction_byte_len
-        };
+        let fact_capacity = estimated_instruction_fact_capacity_for_work_range(*work_range, seeded);
         match work_range.instruction_set {
             EffectInstructionSet::ARM7TDMI_ARM => {
                 capacity.arm_fact_capacity = capacity.arm_fact_capacity.saturating_add(fact_capacity);
@@ -500,6 +508,56 @@ fn estimated_instruction_fact_capacity(
         }
     }
     capacity
+}
+
+fn estimated_instruction_fact_capacity_for_work_range(
+    work_range: RuntimeGbaEffectGraphInstructionFactWorkRange,
+    seeded: bool,
+) -> usize {
+    if seeded {
+        return GBA_EFFECT_GRAPH_REFINEMENT_MAX_INSTRUCTIONS_PER_SEED;
+    }
+
+    work_range
+        .range
+        .end_byte_offset()
+        .saturating_sub(work_range.range.start_byte_offset())
+        / work_range.instruction_byte_len
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        RuntimeGbaEffectGraphAnalysisRange, RuntimeGbaEffectGraphInstructionFactOutput, RuntimeGbaEffectGraphInstructionFactOutputBatches,
+        RuntimeGbaEffectGraphInstructionFactWorkRange, estimated_instruction_fact_capacity_for_work_range,
+    };
+    use emulation_common_effect_graph_representations::{EffectGraphInstructionFacts, EffectInstructionSet};
+
+    #[test]
+    fn instruction_fact_output_batches_reduce_capacity_from_worker_outputs() {
+        let batches = RuntimeGbaEffectGraphInstructionFactOutputBatches::from_batches(vec![
+            RuntimeGbaEffectGraphInstructionFactOutput::new(EffectInstructionSet::ARM7TDMI_ARM, vec![EffectGraphInstructionFacts::default()], 4),
+            RuntimeGbaEffectGraphInstructionFactOutput::new(
+                EffectInstructionSet::ARM7TDMI_THUMB,
+                vec![
+                    EffectGraphInstructionFacts::default(),
+                    EffectGraphInstructionFacts::default(),
+                ],
+                7,
+            ),
+        ]);
+
+        assert_eq!(batches.arm_fact_capacity, 4);
+        assert_eq!(batches.thumb_fact_capacity, 7);
+    }
+
+    #[test]
+    fn instruction_fact_capacity_for_work_range_matches_instruction_width() {
+        let work_range =
+            RuntimeGbaEffectGraphInstructionFactWorkRange::new(EffectInstructionSet::ARM7TDMI_THUMB, RuntimeGbaEffectGraphAnalysisRange::new(8, 24), 2);
+
+        assert_eq!(estimated_instruction_fact_capacity_for_work_range(work_range, false), 8);
+    }
 }
 
 pub(super) fn local_offset_for_seed(

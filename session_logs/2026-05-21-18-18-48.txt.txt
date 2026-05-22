@@ -1,0 +1,23 @@
+Session: 2026-05-21 18:18:48
+
+Focus:
+- Continued the prepared-execution plan cleanup pass through startup instruction-fact coordination.
+
+Changes:
+- Added per-worker instruction-fact capacity metadata to `RuntimeGbaEffectGraphInstructionFactOutput`.
+- Changed parallel instruction-fact batch collection to reduce ARM/Thumb reserve capacity from completed worker outputs instead of running a separate coordinator capacity pass before collection.
+- Kept serial capacity estimation on the same per-work-range helper used by the worker output path.
+- Added focused coverage for batch capacity reduction and instruction-width range capacity math.
+- Updated the prepared-execution plan with the completed coordinator metadata cleanup.
+
+Validation:
+- `cargo fmt --all`
+- `cargo check -p runtime-gba-session`
+- `cargo test -p runtime-gba-session instruction_fact_output_batches_reduce_capacity_from_worker_outputs`
+- `cargo test -p runtime-gba-session instruction_fact_capacity_for_work_range_matches_instruction_width`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- This removes another small coordinator-only pass without changing prepared fact contents or ZII handle behavior.
+- `profile.txt` remains untracked owner input and was not modified.
