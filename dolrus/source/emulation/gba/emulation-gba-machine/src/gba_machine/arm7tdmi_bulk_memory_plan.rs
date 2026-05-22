@@ -90,7 +90,7 @@ impl GbaMachineArm7tdmiBulkMemoryPlanImportSummary {
         Self::from_non_empty_plan_import_batches_with_summary(plan_import_batches).1
     }
 
-    pub fn from_non_empty_plan_import_batches_with_summary<'a>(
+    pub(crate) fn from_non_empty_plan_import_batches_with_summary<'a>(
         plan_import_batches: impl IntoIterator<Item = &'a [GbaMachineArm7tdmiBulkMemoryPlanImport]>
     ) -> (Vec<&'a [GbaMachineArm7tdmiBulkMemoryPlanImport]>, Self) {
         let mut non_empty_plan_import_batches = Vec::new();
