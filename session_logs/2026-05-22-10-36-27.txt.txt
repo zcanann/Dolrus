@@ -1,0 +1,16 @@
+Session focus:
+- Continued from the foreground profile after adding committed direct-safe block-transfer counters.
+- Trimmed active-tail direct-safe successor preproof depth to reduce speculative hot-path proof/copy work while keeping the immediate successor fast path.
+
+Changes:
+- Removed the nested terminal direct-safe successor preproof tier from `arm7tdmi_executable_span`.
+- Successor preproof now carries one future direct-safe item; deeper repeated hot sequences should move to prepared-static spans/backends rather than expanding active-tail speculation.
+- Updated `prepared-execution.md` so this copy-depth trim is completed work, not a future queue item.
+
+Validation:
+- `cargo test -p emulation-gba-machine direct_safe_successor_preproof_is_limited_to_executable_effect_block_spans`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+
+Next:
+- Use the new direct-safe block-transfer counters to decide whether Thumb block transfers should be lifted into prepared-static contracts next. If they dominate, the next implementation should route the published Thumb block-memory entries through prepared span/backends before active-tail proof.

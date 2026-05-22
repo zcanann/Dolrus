@@ -398,13 +398,6 @@ struct GbaMachineArm7tdmiPreprovedDirectSafeExecutableSpanPlan {
 struct GbaMachineArm7tdmiPreprovedDirectSafeExecutableSpanSuccessor {
     item: GbaMachineArm7tdmiDirectSafeExecutableSpanItem,
     proof_is_trusted_after_current_effect: bool,
-    successor: Option<GbaMachineArm7tdmiPreprovedDirectSafeExecutableSpanTerminalSuccessor>,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct GbaMachineArm7tdmiPreprovedDirectSafeExecutableSpanTerminalSuccessor {
-    item: GbaMachineArm7tdmiDirectSafeExecutableSpanItem,
-    proof_is_trusted_after_current_effect: bool,
 }
 
 impl GbaMachineArm7tdmiPreprovedDirectSafeExecutableSpanPlan {
@@ -421,13 +414,7 @@ impl GbaMachineArm7tdmiPreprovedDirectSafeExecutableSpanPlan {
     }
 
     fn from_successor(successor: &GbaMachineArm7tdmiPreprovedDirectSafeExecutableSpanSuccessor) -> Self {
-        Self::new(
-            successor.item,
-            successor.proof_is_trusted_after_current_effect,
-            successor
-                .successor
-                .map(GbaMachineArm7tdmiPreprovedDirectSafeExecutableSpanTerminalSuccessor::into_successor),
-        )
+        Self::new(successor.item, successor.proof_is_trusted_after_current_effect, None)
     }
 
     const fn item(self) -> GbaMachineArm7tdmiDirectSafeExecutableSpanItem {
@@ -447,29 +434,11 @@ impl GbaMachineArm7tdmiPreprovedDirectSafeExecutableSpanSuccessor {
     const fn new(
         item: GbaMachineArm7tdmiDirectSafeExecutableSpanItem,
         proof_is_trusted_after_current_effect: bool,
-        successor: Option<GbaMachineArm7tdmiPreprovedDirectSafeExecutableSpanTerminalSuccessor>,
-    ) -> Self {
-        Self {
-            item,
-            proof_is_trusted_after_current_effect,
-            successor,
-        }
-    }
-}
-
-impl GbaMachineArm7tdmiPreprovedDirectSafeExecutableSpanTerminalSuccessor {
-    const fn new(
-        item: GbaMachineArm7tdmiDirectSafeExecutableSpanItem,
-        proof_is_trusted_after_current_effect: bool,
     ) -> Self {
         Self {
             item,
             proof_is_trusted_after_current_effect,
         }
-    }
-
-    const fn into_successor(self) -> GbaMachineArm7tdmiPreprovedDirectSafeExecutableSpanSuccessor {
-        GbaMachineArm7tdmiPreprovedDirectSafeExecutableSpanSuccessor::new(self.item, self.proof_is_trusted_after_current_effect, None)
     }
 }
 
@@ -1266,50 +1235,9 @@ fn preprove_following_direct_safe_plan_before_effects(
     if !effects_can_preserve_next_plan_address([current_effect, next_effect], following_effect) {
         return Ok(None);
     }
-    let successor = if !following_item.requires_runtime_flush_after_read() && !following_item.requires_post_instruction_dma_service() {
-        preprove_terminal_direct_safe_plan_before_effects(
-            machine,
-            following_tail_cursor.trusted_next_tail_cursor_after_one_op(),
-            current_effect,
-            next_effect,
-            following_effect,
-        )?
-    } else {
-        None
-    };
-
     Ok(Some(GbaMachineArm7tdmiPreprovedDirectSafeExecutableSpanSuccessor::new(
         following_item,
         effects_can_preserve_next_plan_proof([current_effect, next_effect], following_effect),
-        successor,
-    )))
-}
-
-fn preprove_terminal_direct_safe_plan_before_effects(
-    machine: &mut GbaMachine,
-    terminal_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
-    current_effect: GbaMachineArm7tdmiDirectSafeBlockMemoryEffect,
-    next_effect: GbaMachineArm7tdmiDirectSafeBlockMemoryEffect,
-    following_effect: GbaMachineArm7tdmiDirectSafeBlockMemoryEffect,
-) -> Result<Option<GbaMachineArm7tdmiPreprovedDirectSafeExecutableSpanTerminalSuccessor>, DolrusError> {
-    let Some(terminal_tail_cursor) = terminal_tail_cursor else {
-        return Ok(None);
-    };
-    let Some(terminal_direct_safe_plan) = prove_direct_safe_executable_span_plan_for_trusted_cursor(machine, terminal_tail_cursor)? else {
-        return Ok(None);
-    };
-    let terminal_effect = terminal_direct_safe_plan.effect();
-    let terminal_item = GbaMachineArm7tdmiDirectSafeExecutableSpanItem::from_parts(terminal_direct_safe_plan, terminal_effect);
-    if terminal_item.is_dynamic_safe_io_plan() {
-        return Ok(None);
-    }
-    if !effects_can_preserve_next_plan_address([current_effect, next_effect, following_effect], terminal_effect) {
-        return Ok(None);
-    }
-
-    Ok(Some(GbaMachineArm7tdmiPreprovedDirectSafeExecutableSpanTerminalSuccessor::new(
-        terminal_item,
-        effects_can_preserve_next_plan_proof([current_effect, next_effect, following_effect], terminal_effect),
     )))
 }
 
