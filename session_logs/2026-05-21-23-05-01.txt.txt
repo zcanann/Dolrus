@@ -1,0 +1,27 @@
+Continued prepared-dispatch cleanup through bulk timing metadata readers.
+
+Context:
+- Re-read README.md, docs/architecture/dependency-rules.md, and the two newest session logs.
+- Worktree had only owner-provided untracked profile.txt before this change.
+- Chose prepared bulk timing metadata because it sits in active-tail and dense-span bulk loops.
+
+Changed:
+- Prepared bulk instruction timing readers now borrow timing records for instruction address and fetch timing plan.
+- Static bulk fill/copy timing-run readers now borrow timing records for cursor and run-cycle reads.
+- Static bulk fill timing cursor now borrows for game-pak prefetch state reads.
+- Updated prepared-execution plan with the timing-reader checkpoint.
+
+Why:
+- These readers are used inside active-tail and dense-span bulk timing loops; borrowing keeps metadata reads aligned with the surrounding dispatch/payload cleanup while still returning copyable timing facts.
+
+Validation:
+- cargo fmt --all
+- cargo check -p emulation-gba-machine
+- cargo test -p emulation-gba-machine prepared_dense_memory_span_run_executes_adjacent_bulk_copy_members_as_one_payload
+- cargo test -p emulation-gba-machine adjacent_static_fill_run_contracts_can_append_when_data_and_destinations_are_contiguous
+- cargo test -p emulation-gba-machine adjacent_static_copy_run_contracts_append_into_one_contiguous_copy
+- cargo test --workspace
+- git diff --check (only existing LF-to-CRLF warnings)
+
+Notes:
+- profile.txt remains untracked.

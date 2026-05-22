@@ -54,27 +54,27 @@ impl GbaMachineArm7tdmiPreparedStaticBulkFillTimingCursor {
         }
     }
 
-    const fn game_pak_prefetch_state(self) -> Option<GbaMachineArm7tdmiGamePakPrefetchState> {
+    const fn game_pak_prefetch_state(&self) -> Option<GbaMachineArm7tdmiGamePakPrefetchState> {
         self.game_pak_prefetch_state
     }
 }
 
 impl GbaMachineArm7tdmiPreparedStaticBulkFillTimingRun {
-    pub(in crate::gba_machine) const fn timing_cursor(self) -> GbaMachineArm7tdmiPreparedStaticBulkFillTimingCursor {
+    pub(in crate::gba_machine) const fn timing_cursor(&self) -> GbaMachineArm7tdmiPreparedStaticBulkFillTimingCursor {
         self.timing_cursor
     }
 
-    pub(in crate::gba_machine) const fn run_cycle_count(self) -> u32 {
+    pub(in crate::gba_machine) const fn run_cycle_count(&self) -> u32 {
         self.run_cycle_count
     }
 }
 
 impl GbaMachineArm7tdmiPreparedStaticBulkCopyTimingRun {
-    pub(in crate::gba_machine) const fn timing_cursor(self) -> GbaMachineArm7tdmiPreparedStaticBulkFillTimingCursor {
+    pub(in crate::gba_machine) const fn timing_cursor(&self) -> GbaMachineArm7tdmiPreparedStaticBulkFillTimingCursor {
         self.timing_cursor
     }
 
-    pub(in crate::gba_machine) const fn run_cycle_count(self) -> u32 {
+    pub(in crate::gba_machine) const fn run_cycle_count(&self) -> u32 {
         self.run_cycle_count
     }
 }

@@ -21,11 +21,11 @@ impl GbaMachineArm7tdmiPreparedBulkInstructionTiming {
         }
     }
 
-    pub(super) const fn instruction_address(self) -> u32 {
+    pub(super) const fn instruction_address(&self) -> u32 {
         self.instruction_address
     }
 
-    pub(super) const fn instruction_fetch_timing_plan(self) -> GbaMachineArm7tdmiInstructionFetchTimingPlan {
+    pub(super) const fn instruction_fetch_timing_plan(&self) -> GbaMachineArm7tdmiInstructionFetchTimingPlan {
         self.instruction_fetch_timing_plan
     }
 }
