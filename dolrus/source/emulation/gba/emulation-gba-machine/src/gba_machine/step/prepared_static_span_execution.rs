@@ -726,7 +726,7 @@ fn flush_prepared_static_dense_bulk_memory_span_fill_run_accumulator(
         let op_count = member_run_contract.span_member.op_count();
         let member_run = if fill_run_accumulator.should_fuse() {
             GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberRun {
-                entry_contract: member_run_contract.span_member_run_contract.entry_contract(),
+                entry_contract: *member_run_contract.span_member_run_contract.entry_contract(),
                 prepared_run_step: GbaMachineArm7tdmiActiveBlockTailRunStep::new(
                     member_run_cycle_counts[member_index],
                     member_run_contract
@@ -803,7 +803,7 @@ fn flush_prepared_static_dense_bulk_memory_span_copy_run_accumulator(
         let op_count = member_run_contract.span_member.op_count();
         let member_run = if copy_run_accumulator.should_fuse() {
             GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberRun {
-                entry_contract: member_run_contract.span_member_run_contract.entry_contract(),
+                entry_contract: *member_run_contract.span_member_run_contract.entry_contract(),
                 prepared_run_step: GbaMachineArm7tdmiActiveBlockTailRunStep::new(
                     member_run_cycle_counts[member_index],
                     member_run_contract
@@ -893,7 +893,7 @@ fn execute_prepared_static_dense_bulk_memory_execution_block_span_member_run_con
         ));
     }
     Ok(Some(GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberRun {
-        entry_contract: run_contract.span_member_run_contract.entry_contract(),
+        entry_contract: *run_contract.span_member_run_contract.entry_contract(),
         prepared_run_step,
     }))
 }
@@ -914,7 +914,7 @@ fn execute_prepared_static_execution_block_span_member_run(
     Ok(machine
         .execute_prepared_static_span_member_run_after_span_entry_guard(run_contract)?
         .map(|prepared_run_step| GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberRun {
-            entry_contract: run_contract.entry_contract(),
+            entry_contract: *run_contract.entry_contract(),
             prepared_run_step,
         }))
 }

@@ -160,12 +160,12 @@ impl GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract {
         self.exit_contract
     }
 
-    pub(super) const fn entry_contract(&self) -> GbaMachineArm7tdmiPreparedStaticEntryContract {
+    pub(super) const fn entry_contract(&self) -> &GbaMachineArm7tdmiPreparedStaticEntryContract {
         self.execution_image_entry.entry_contract()
     }
 
-    pub(super) const fn execution_image_entry(&self) -> GbaMachineArm7tdmiPreparedExecutionImageEntry {
-        self.execution_image_entry
+    pub(super) const fn execution_image_entry(&self) -> &GbaMachineArm7tdmiPreparedExecutionImageEntry {
+        &self.execution_image_entry
     }
 
     pub(super) const fn runtime_window_lease(&self) -> GbaMachineArm7tdmiPreparedRuntimeWindowLease {
@@ -507,13 +507,13 @@ mod tests {
             GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice::Serial
         );
 
-        let entry_member_contract = span_run_contract
+        let entry_member_contract = *span_run_contract
             .span_member_run_contract(span.member_at_offset(0), 16)
             .entry_contract();
-        let fallthrough_member_contract = span_run_contract
+        let fallthrough_member_contract = *span_run_contract
             .span_member_run_contract(span.member_at_offset(1), 14)
             .entry_contract();
-        let guarded_entry_member_contract = span_run_contract
+        let guarded_entry_member_contract = *span_run_contract
             .span_member_run_contract_after_span_entry_guard(span.member_at_offset(0), 16)
             .entry_contract();
 

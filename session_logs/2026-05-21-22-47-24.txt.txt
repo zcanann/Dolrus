@@ -1,0 +1,37 @@
+Continued prepared-dispatch contract borrow cleanup.
+
+Context:
+- Re-read README.md, docs/architecture/dependency-rules.md, and the two newest session logs after pushing the previous checkpoint.
+- Worktree still had only the owner-provided untracked profile.txt before this change.
+- Followed the prepared-execution plan's "make prepared dispatch cheap" priority.
+
+Changed:
+- Prepared execution-image entry readers now borrow `self` instead of consuming a copied image entry for:
+  - backend kind
+  - embedded entry contract
+  - test descriptor reconstruction
+  - executed-instruction-count validation
+  - static-fallthrough validation checks
+- Span-member run contracts now expose borrowed entry-contract and image-entry readers.
+- Span validation now borrows the entry contract and image entry instead of taking both by value.
+- Bulk static preparation now borrows the span member's embedded entry contract and copies it only at the point where an owned static bulk run contract stores it.
+- Dense span member bookkeeping now makes explicit copies only when storing per-member feedback records.
+- Updated docs/architecture/plans/prepared-execution.md with the completed image-entry/span-member borrow checkpoint.
+
+Why:
+- The prepared static span path was still materializing entry contracts from image entries for helper APIs that only inspect metadata.
+- Borrowed readers make accidental dispatch-contract copies visible at the few places that truly need owned contract storage.
+
+Validation:
+- cargo fmt --all
+- cargo check -p emulation-gba-machine
+- cargo test -p emulation-gba-machine span_member_contracts_validate_entry_until_span_entry_guard_has_run
+- cargo test -p emulation-gba-machine static_image_entry_groups_backend_contract_and_descriptor_without_allocations
+- cargo test -p emulation-gba-machine prepared_static_span_run_executes_adjacent_single_op_entries_without_pc_relookup
+- cargo test -p emulation-gba-machine prepared_dense_memory_span_run_executes_adjacent_bulk_copy_members_as_one_payload
+- cargo test --workspace
+- git diff --check (only existing LF-to-CRLF warnings)
+
+Notes:
+- profile.txt remains untracked.
+- Next likely seam: static bulk fill/copy run-contract accessors still return owned prepared/static contract payloads in several timing/commit helpers; audit whether those can borrow without fighting the value-shaped bulk execution structs.

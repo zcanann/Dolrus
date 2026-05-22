@@ -54,16 +54,16 @@ impl GbaMachineArm7tdmiPreparedExecutionImageEntry {
         }
     }
 
-    pub(crate) const fn backend_kind(self) -> GbaMachineArm7tdmiPreparedExecutionBackendKind {
+    pub(crate) const fn backend_kind(&self) -> GbaMachineArm7tdmiPreparedExecutionBackendKind {
         self.backend_kind
     }
 
-    pub(super) const fn entry_contract(self) -> GbaMachineArm7tdmiPreparedStaticEntryContract {
-        self.entry_contract
+    pub(super) const fn entry_contract(&self) -> &GbaMachineArm7tdmiPreparedStaticEntryContract {
+        &self.entry_contract
     }
 
     #[cfg(test)]
-    pub(crate) const fn execution_block_descriptor(self) -> GbaMachineArm7tdmiPreparedExecutionBlock {
+    pub(crate) const fn execution_block_descriptor(&self) -> GbaMachineArm7tdmiPreparedExecutionBlock {
         GbaMachineArm7tdmiPreparedExecutionBlock::from_static_entry_contract_with_instruction_count(
             self.entry_contract,
             self.descriptor_instruction_count,
@@ -73,7 +73,7 @@ impl GbaMachineArm7tdmiPreparedExecutionImageEntry {
     }
 
     pub(crate) const fn allows_executed_instruction_count(
-        self,
+        &self,
         executed_instruction_count: u32,
     ) -> bool {
         match self.backend_kind {
@@ -83,7 +83,7 @@ impl GbaMachineArm7tdmiPreparedExecutionImageEntry {
     }
 
     pub(crate) const fn requires_static_fallthrough_exit_validation(
-        self,
+        &self,
         executed_instruction_count: u32,
     ) -> bool {
         match self.backend_kind {
@@ -133,7 +133,7 @@ mod tests {
         assert!(!image_entry.allows_executed_instruction_count(6));
         assert!(!image_entry.requires_static_fallthrough_exit_validation(4));
         assert!(image_entry.requires_static_fallthrough_exit_validation(5));
-        assert_eq!(image_entry.entry_contract(), entry_contract);
+        assert_eq!(image_entry.entry_contract(), &entry_contract);
     }
 
     #[test]
@@ -148,7 +148,7 @@ mod tests {
             GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition::None,
         );
 
-        assert_eq!(image_entry.entry_contract(), entry_contract);
+        assert_eq!(image_entry.entry_contract(), &entry_contract);
         assert_eq!(image_entry.execution_block_descriptor().instruction_count(), 4);
         assert!(image_entry.allows_executed_instruction_count(4));
         assert!(image_entry.allows_executed_instruction_count(5));

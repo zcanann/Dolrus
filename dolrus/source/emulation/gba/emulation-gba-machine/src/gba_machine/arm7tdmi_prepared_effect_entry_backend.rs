@@ -63,7 +63,7 @@ impl GbaMachine {
         let instruction_address = entry_contract.instruction_address();
         let prepared_register_payload = self.prepared_register_effect_payload_for_payload_handle(run_contract.prepared_register_payload_handle());
         if prepared_register_payload.op_count() != entry_contract.op_count() {
-            self.record_prepared_static_entry_runtime_reject_until_suppressed_for_entry_contract(&entry_contract);
+            self.record_prepared_static_entry_runtime_reject_until_suppressed_for_entry_contract(entry_contract);
             self.arm7tdmi_performance_counters
                 .record_prepared_effect_block_entry_fallback_reason_with_class(
                     GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::SourceMismatch,
@@ -72,7 +72,7 @@ impl GbaMachine {
                 );
             return Ok(None);
         }
-        let prepared_run_step = self.execute_prepared_static_register_only_effect_block_entry_contract_run(entry_contract, prepared_register_payload)?;
+        let prepared_run_step = self.execute_prepared_static_register_only_effect_block_entry_contract_run(*entry_contract, prepared_register_payload)?;
         validate_prepared_static_span_member_run_contract(self, run_contract, prepared_run_step)
     }
 
@@ -86,7 +86,7 @@ impl GbaMachine {
         let memory_effect_layout = run_contract.memory_effect_layout();
         let exit_contract = run_contract.exit_contract();
         if memory_entry_kind == GbaMachineArm7tdmiPreparedMemoryEntryKind::None {
-            self.record_prepared_static_entry_runtime_reject_until_suppressed_for_entry_contract(&entry_contract);
+            self.record_prepared_static_entry_runtime_reject_until_suppressed_for_entry_contract(entry_contract);
             self.arm7tdmi_performance_counters
                 .record_prepared_effect_block_entry_fallback_reason_with_class(
                     GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::SourceMismatch,
@@ -99,7 +99,7 @@ impl GbaMachine {
         let prepared_direct_memory_payload =
             self.prepared_direct_memory_effect_payload_for_payload_handle(run_contract.prepared_direct_memory_payload_handle());
         let prepared_run_step = self.execute_prepared_static_block_memory_effect_block_entry_contract_run(
-            entry_contract,
+            *entry_contract,
             memory_entry_kind,
             memory_effect_layout,
             exit_contract,
@@ -301,8 +301,8 @@ fn validate_prepared_static_span_member_run_contract(
 
 fn validate_prepared_static_entry_image_run_contract(
     machine: &GbaMachine,
-    entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
-    execution_image_entry: super::arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedExecutionImageEntry,
+    entry_contract: &GbaMachineArm7tdmiPreparedStaticEntryContract,
+    execution_image_entry: &super::arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedExecutionImageEntry,
     runtime_window_lease: super::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease,
     context: &'static str,
     prepared_run_step: Option<GbaMachineArm7tdmiActiveBlockTailRunStep>,
@@ -369,8 +369,8 @@ mod tests {
         let (entry_contract, execution_image_entry, runtime_window_lease) = test_image_entry(descriptor_instruction_count);
         validate_prepared_static_entry_image_run_contract(
             machine,
-            entry_contract,
-            execution_image_entry,
+            &entry_contract,
+            &execution_image_entry,
             runtime_window_lease,
             "prepared static image entry",
             Some(prepared_run_step),

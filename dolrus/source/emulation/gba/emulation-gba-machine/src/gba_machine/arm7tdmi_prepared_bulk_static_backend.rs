@@ -82,7 +82,7 @@ impl GbaMachineArm7tdmiPreparedStaticBulkCopyTimingRun {
 impl GbaMachine {
     fn try_prepare_prepared_static_bulk_memory_run_after_span_entry_guard(
         &mut self,
-        run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
+        run_contract: &GbaMachineArm7tdmiPreparedStaticEntryContract,
         bulk_memory_plan: EffectGraphBulkMemoryPlan,
     ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticBulkMemoryRunContract>, DolrusError> {
         if bulk_memory_plan.is_noop() {
@@ -102,13 +102,13 @@ impl GbaMachine {
 
         match self.try_execute_guarded_active_tail_bulk_memory_plan(bulk_memory_plan, guard_snapshot) {
             GbaMachineArm7tdmiBulkMemoryPlanExecutionResult::PreparedFill(prepared_fill) => {
-                let Some(static_bulk_run_contract) = prepared_fill.try_build_static_run_contract(run_contract) else {
+                let Some(static_bulk_run_contract) = prepared_fill.try_build_static_run_contract(*run_contract) else {
                     return Ok(None);
                 };
                 Ok(Some(GbaMachineArm7tdmiPreparedStaticBulkMemoryRunContract::Fill(static_bulk_run_contract)))
             }
             GbaMachineArm7tdmiBulkMemoryPlanExecutionResult::PreparedCopy(prepared_copy) => {
-                let Some(static_bulk_run_contract) = prepared_copy.try_build_static_run_contract(run_contract) else {
+                let Some(static_bulk_run_contract) = prepared_copy.try_build_static_run_contract(*run_contract) else {
                     return Ok(None);
                 };
                 Ok(Some(GbaMachineArm7tdmiPreparedStaticBulkMemoryRunContract::Copy(static_bulk_run_contract)))
@@ -137,7 +137,7 @@ impl GbaMachine {
             return Ok(None);
         }
         let bulk_memory_plan = self.static_arm7tdmi_bulk_memory_plan_for_handle(bulk_memory_plan_handle);
-        let Some(static_bulk_run_contract) = self.try_prepare_prepared_static_bulk_memory_run_after_span_entry_guard(run_contract, bulk_memory_plan)? else {
+        let Some(static_bulk_run_contract) = self.try_prepare_prepared_static_bulk_memory_run_after_span_entry_guard(&run_contract, bulk_memory_plan)? else {
             return Ok(None);
         };
         self.try_execute_prepared_static_bulk_memory_run_contract(&static_bulk_run_contract)
