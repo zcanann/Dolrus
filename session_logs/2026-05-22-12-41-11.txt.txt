@@ -1,0 +1,37 @@
+Session: 2026-05-22 12:41:11
+
+Context:
+- Continued immediately after publishing capped startup prepared entries in commit 70c05668.
+- Fresh counters showed prepared-static activation now working, but direct-safe block-transfer residue remained and prepared block-memory still reported zero executed bytes in the 1s smoke.
+- `profile.txt` remains an untracked local artifact and was intentionally left out.
+
+Problem:
+- Post-publication counters showed `prepared_block_bytes=0 prepared_block_runs=0` while direct-safe block transfers still executed.
+- The existing direct-safe block-transfer counters only reported aggregate ARM/Thumb counts and bytes, not the PCs needed to decide whether the remaining old path was static ROM, RAM, unsupported shape, or publication-order fallout.
+
+Completed:
+- Added sampled PC counters for direct-safe ARM and Thumb block-transfer execution.
+- Printed those sampled PCs in the headless boot-smoke `direct_safe_block_transfer_compression_gap` line.
+- Used the new diagnostics to identify:
+  - ARM block-transfer residue at `0300xxxx`, which is RAM and not eligible for static ROM prepared publication.
+  - A hot static Thumb block-transfer PC at `0801A530` (`C202`, Thumb `STMIA r2!, {r1}`), which is a prepared block-memory-compatible shape.
+- Changed capped startup prepared-entry publication to reserve half the budget for block-memory entries before using the rest for register entries. This keeps the cap balanced while making block-transfer prepared coverage visible and useful.
+- Updated capped-publication tests to assert block-memory-first budget behavior.
+
+Validation:
+- `cargo test -p runtime-gba-session capped_prepared_entry_import_batch_slices`
+- `cargo test -p emulation-gba-machine direct_safe_block_transfer_counters_reset_while_preserving_enabled_flag`
+- `cargo test -p app-headless top_named_counter_summary`
+- `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\1 USA - 0-9\007 - Everything or Nothing (USA, Europe) (En,Fr,De).gba" --scenario idle --duration-seconds 2 --gba-count 1 --step-collection performance-counters --allow-visual-failures`
+  - Balanced capped publication: `register_entries=131072 block_memory_entries=131072`.
+  - Prepared block-memory now executes: `block=1013/7564`.
+  - Direct-safe Thumb block-transfer residue dropped to `thumb_instr=25 thumb_bytes=144`; top remaining PC sample is still `thumb:0801A530=6`, mostly cycle-budget fallback residue.
+  - ARM residue is RAM-only: `arm:03000724`, `arm:03000804`, `arm:03000810`, `arm:03000824`.
+  - `prepared_instr_share=90.32%`, `old_path_instr/frame=6003.90` in the 2s smoke.
+- `cargo test --workspace`
+- `git diff --check` reported only LF-to-CRLF warnings for touched files.
+
+Next:
+- Inspect the remaining `thumb:0801A530` prepared block-memory cycle-budget fallback and decide whether the runtime cycle floor or scheduling boundary can avoid falling back for that hot STMIA.
+- Treat the `0300xxxx` ARM block-transfer PCs as a separate RAM/dynamic-code question; they should not drive static ROM publication changes.
+- Continue reducing `execution_block_missing` with PC-level diagnostics where the current counters remain too coarse.

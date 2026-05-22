@@ -772,31 +772,39 @@ fn capped_prepared_entry_import_batch_slices(
     &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
     &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
 )> {
-    let mut remaining_entry_count = max_entry_count;
+    let mut remaining_block_memory_entry_count = max_entry_count / 2;
     let mut capped_batches = Vec::new();
+    for batch in entry_import_batches {
+        if remaining_block_memory_entry_count == 0 {
+            break;
+        }
+        let block_memory_imports = batch.static_prepared_block_memory_entry_imports();
+        let selected_block_memory_count = block_memory_imports
+            .len()
+            .min(remaining_block_memory_entry_count);
+        if selected_block_memory_count != 0 {
+            capped_batches.push((&[][..], &block_memory_imports[..selected_block_memory_count]));
+            remaining_block_memory_entry_count = remaining_block_memory_entry_count.saturating_sub(selected_block_memory_count);
+        }
+    }
+
+    let mut remaining_entry_count = max_entry_count.saturating_sub(
+        capped_batches
+            .iter()
+            .map(|(_, block_memory_imports)| block_memory_imports.len())
+            .sum::<usize>(),
+    );
     for batch in entry_import_batches {
         if remaining_entry_count == 0 {
             break;
         }
-        let register_imports = batch.static_prepared_register_entry_imports();
-        let block_memory_imports = batch.static_prepared_block_memory_entry_imports();
-        let batch_entry_count = register_imports
-            .len()
-            .saturating_add(block_memory_imports.len());
-        if batch_entry_count <= remaining_entry_count {
-            capped_batches.push((register_imports, block_memory_imports));
-            remaining_entry_count = remaining_entry_count.saturating_sub(batch_entry_count);
-            continue;
-        }
 
+        let register_imports = batch.static_prepared_register_entry_imports();
         let selected_register_count = register_imports.len().min(remaining_entry_count);
-        remaining_entry_count = remaining_entry_count.saturating_sub(selected_register_count);
-        let selected_block_memory_count = block_memory_imports.len().min(remaining_entry_count);
-        capped_batches.push((
-            &register_imports[..selected_register_count],
-            &block_memory_imports[..selected_block_memory_count],
-        ));
-        break;
+        if selected_register_count != 0 {
+            capped_batches.push((&register_imports[..selected_register_count], &[][..]));
+            remaining_entry_count = remaining_entry_count.saturating_sub(selected_register_count);
+        }
     }
     capped_batches
 }
@@ -1199,7 +1207,7 @@ mod tests {
     }
 
     #[test]
-    fn capped_prepared_entry_import_batch_slices_preserve_full_batches_until_budget() {
+    fn capped_prepared_entry_import_batch_slices_prioritize_block_memory_entries() {
         let first_register_import = GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_0000, ArmExecutionMode::Thumb, 1);
         let first_block_memory_import = GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new(0x0800_0002, ArmExecutionMode::Thumb, 1);
         let second_register_import = GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_1000, ArmExecutionMode::Arm, 2);
@@ -1211,11 +1219,13 @@ mod tests {
 
         let capped_batches = capped_prepared_entry_import_batch_slices(&batches, 3);
 
-        assert_eq!(capped_batches.len(), 2);
-        assert_eq!(capped_batches[0].0, &[first_register_import]);
+        assert_eq!(capped_batches.len(), 3);
+        assert!(capped_batches[0].0.is_empty());
         assert_eq!(capped_batches[0].1, &[first_block_memory_import]);
-        assert_eq!(capped_batches[1].0, &[second_register_import]);
+        assert_eq!(capped_batches[1].0, &[first_register_import]);
         assert!(capped_batches[1].1.is_empty());
+        assert_eq!(capped_batches[2].0, &[second_register_import]);
+        assert!(capped_batches[2].1.is_empty());
     }
 
     #[test]
