@@ -125,7 +125,7 @@ impl RuntimeGbaEffectGraphPreparedEntryImportBatches {
 }
 
 #[derive(Debug, Default)]
-struct RuntimeGbaEffectGraphPreparedImportRawOutputs {
+pub(super) struct RuntimeGbaEffectGraphPreparedImportRawOutputs {
     outputs: Box<[RuntimeGbaEffectGraphPreparedImportOutput]>,
     register_entry_import_count: usize,
     block_memory_entry_import_count: usize,
@@ -142,11 +142,25 @@ impl RuntimeGbaEffectGraphPreparedImportRawOutputs {
         raw_outputs.finish()
     }
 
-    #[cfg(test)]
-    fn from_outputs(outputs: Vec<RuntimeGbaEffectGraphPreparedImportOutput>) -> Self {
+    pub(super) fn from_outputs(outputs: Vec<RuntimeGbaEffectGraphPreparedImportOutput>) -> Self {
         let mut raw_outputs = Self::with_capacity(outputs.len());
         raw_outputs.extend(outputs);
         raw_outputs.finish()
+    }
+
+    pub(super) fn from_optional_outputs(optional_outputs: Vec<Option<RuntimeGbaEffectGraphPreparedImportOutput>>) -> Self {
+        let mut raw_outputs = Self::with_capacity(optional_outputs.len());
+        for optional_output in optional_outputs {
+            if let Some(output) = optional_output {
+                raw_outputs.push(output);
+            }
+        }
+        raw_outputs.finish()
+    }
+
+    #[cfg(test)]
+    pub(super) fn outputs(&self) -> &[RuntimeGbaEffectGraphPreparedImportOutput] {
+        &self.outputs
     }
 
     fn with_capacity(output_count: usize) -> RuntimeGbaEffectGraphPreparedImportRawOutputBuilder {
@@ -173,6 +187,19 @@ impl RuntimeGbaEffectGraphPreparedImportRawOutputBuilder {
         for output in outputs {
             self.push(output);
         }
+    }
+
+    fn extend_raw_outputs(
+        &mut self,
+        raw_outputs: RuntimeGbaEffectGraphPreparedImportRawOutputs,
+    ) {
+        self.register_entry_import_count = self
+            .register_entry_import_count
+            .saturating_add(raw_outputs.register_entry_import_count);
+        self.block_memory_entry_import_count = self
+            .block_memory_entry_import_count
+            .saturating_add(raw_outputs.block_memory_entry_import_count);
+        self.outputs.extend(raw_outputs.outputs);
     }
 
     fn push(
@@ -716,11 +743,16 @@ pub(in crate::runtime_gba_effect_graph_startup_analysis) fn static_prepared_entr
 
 fn combine_prepared_import_outputs(
     first_outputs: RuntimeGbaEffectGraphPreparedImportRawOutputs,
-    second_outputs: Vec<RuntimeGbaEffectGraphPreparedImportOutput>,
+    second_outputs: RuntimeGbaEffectGraphPreparedImportRawOutputs,
 ) -> RuntimeGbaEffectGraphPreparedImportRawOutputs {
-    let mut raw_outputs = RuntimeGbaEffectGraphPreparedImportRawOutputs::with_capacity(first_outputs.outputs.len().saturating_add(second_outputs.len()));
-    raw_outputs.extend(first_outputs.outputs);
-    raw_outputs.extend(second_outputs);
+    let mut raw_outputs = RuntimeGbaEffectGraphPreparedImportRawOutputs::with_capacity(
+        first_outputs
+            .outputs
+            .len()
+            .saturating_add(second_outputs.outputs.len()),
+    );
+    raw_outputs.extend_raw_outputs(first_outputs);
+    raw_outputs.extend_raw_outputs(second_outputs);
     raw_outputs.finish()
 }
 

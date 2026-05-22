@@ -1,0 +1,21 @@
+Session: 2026-05-21 18:02:10
+
+Focus:
+- Continued the prepared-execution plan's coordinator barrier/global drain cleanup.
+
+Changes:
+- Changed Thumb-special prepared-entry import collection to return `RuntimeGbaEffectGraphPreparedImportRawOutputs` instead of a plain vector.
+- Added counted raw-output construction from optional worker results so parallel Thumb-special collectors keep import counts attached to their ordered survivor data.
+- Combined main prepared-entry worker outputs and Thumb-special outputs through their cached counts instead of recounting the second output vector at the combine boundary.
+- Updated the prepared-execution plan with the completed shard/count handoff cleanup.
+
+Validation:
+- `cargo check -p runtime-gba-session`
+- `cargo test -p runtime-gba-session seeded_thumb_special_imports_group_parallel_seed_chunks`
+- `cargo test -p runtime-gba-session prepared_entry_import_batches_keep_only_globally_selected_duplicates`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- This keeps the remaining selected-import merge ABI unchanged while making the Thumb-special side of the prepared-import collector match the counted raw-output shape already used by ARM/Thumb report batches.
+- `profile.txt` remains untracked owner input and was not modified.
