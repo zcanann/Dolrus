@@ -26,7 +26,8 @@ use emulation_gba_timers::GbaTimerId;
 
 use crate::gba_machine_arm7tdmi_performance_counters::{
     GbaMachineArm7tdmiPreparedBlockMemoryRuntimeGuardReason, GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason,
-    GbaMachineArm7tdmiPreparedEffectBlockEntryClass, GbaMachineArm7tdmiPreparedEffectBlockFallbackReason, GbaMachineArm7tdmiRejectedProofRuntimeFlushReason,
+    GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason, GbaMachineArm7tdmiPreparedEffectBlockEntryClass,
+    GbaMachineArm7tdmiPreparedEffectBlockFallbackReason, GbaMachineArm7tdmiRejectedProofRuntimeFlushReason,
 };
 
 use super::super::{
@@ -248,6 +249,37 @@ fn prepared_effect_block_source_ignores_unprepared_register_run_at_current_pc() 
     let counters = machine.arm7tdmi_performance_counters();
     assert_eq!(counters.prepared_effect_block_entry_lookup_count(), 1);
     assert_eq!(counters.prepared_effect_block_entry_hit_count(), 0);
+    assert_eq!(counters.prepared_effect_block_entry_activation_miss_count(), 1);
+    assert_eq!(
+        counters.prepared_effect_block_entry_activation_miss_reason_counts()
+            [GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason::PreparedEntryEmpty.index()],
+        1
+    );
+}
+
+#[test]
+fn prepared_effect_block_source_records_non_static_activation_miss() {
+    let mut machine = GbaMachine::new().unwrap();
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let instruction_source = super::prepared_static_instruction_execution_source_for_address_and_mode(
+        &mut machine,
+        0x0200_0000,
+        ArmExecutionMode::Thumb,
+        super::GbaMachineArm7tdmiPreparedStaticLookupRecording::RecordHitAndMiss,
+    );
+
+    assert!(instruction_source.is_none());
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_entry_lookup_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_hit_count(), 0);
+    assert_eq!(counters.prepared_effect_block_entry_activation_miss_count(), 1);
+    assert_eq!(
+        counters.prepared_effect_block_entry_activation_miss_reason_counts()
+            [GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason::NonStaticAddress.index()],
+        1
+    );
 }
 
 #[test]
@@ -291,7 +323,7 @@ fn prepared_effect_block_source_prefers_memory_entry_over_register_entry_at_same
 }
 
 #[test]
-fn prepared_effect_block_source_skips_static_lookup_outside_rom_window() {
+fn prepared_effect_block_source_records_static_lookup_miss_outside_rom_window() {
     let mut machine = GbaMachine::new().unwrap();
     initialize_arm7tdmi_instruction_execution(&mut machine, 0x0000_01A0);
     machine.set_arm7tdmi_performance_counters_enabled(true);
@@ -304,8 +336,14 @@ fn prepared_effect_block_source_skips_static_lookup_outside_rom_window() {
         GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(_) | GbaMachineArm7tdmiInstructionExecutionSource::Standard
     ));
     let counters = machine.arm7tdmi_performance_counters();
-    assert_eq!(counters.prepared_effect_block_entry_lookup_count(), 0);
+    assert_eq!(counters.prepared_effect_block_entry_lookup_count(), 1);
     assert_eq!(counters.prepared_effect_block_entry_hit_count(), 0);
+    assert_eq!(counters.prepared_effect_block_entry_activation_miss_count(), 1);
+    assert_eq!(
+        counters.prepared_effect_block_entry_activation_miss_reason_counts()
+            [GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason::NonStaticAddress.index()],
+        1
+    );
 }
 
 #[test]

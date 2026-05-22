@@ -20,6 +20,7 @@ pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ENTRY_CLASS_COUNT: usize = 
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_BLOCK_MEMORY_RUNTIME_GUARD_REASON_COUNT: usize = 10;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_DIRECT_MEMORY_RUNTIME_GUARD_REASON_COUNT: usize = 10;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_COUNT: usize = 7;
+pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_REASON_COUNT: usize = 4;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_CLASS_COUNT: usize =
     GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_COUNT * GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ENTRY_CLASS_COUNT;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_PC_SAMPLE_COUNT: usize = 7;
@@ -132,6 +133,41 @@ impl GbaMachineArm7tdmiPreparedEffectBlockEntryClass {
             Self::TableInit => "table_init",
             Self::CachedFallback => "cached_fallback",
             Self::ActiveTail => "active_tail",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason {
+    NonStaticAddress,
+    RuntimeSuppressed,
+    ExecutionBlockMissing,
+    PreparedEntryEmpty,
+}
+
+impl GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason {
+    pub const ALL: [Self; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_REASON_COUNT] = [
+        Self::NonStaticAddress,
+        Self::RuntimeSuppressed,
+        Self::ExecutionBlockMissing,
+        Self::PreparedEntryEmpty,
+    ];
+
+    pub(crate) const fn index(self) -> usize {
+        match self {
+            Self::NonStaticAddress => 0,
+            Self::RuntimeSuppressed => 1,
+            Self::ExecutionBlockMissing => 2,
+            Self::PreparedEntryEmpty => 3,
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::NonStaticAddress => "non_static_address",
+            Self::RuntimeSuppressed => "runtime_suppressed",
+            Self::ExecutionBlockMissing => "execution_block_missing",
+            Self::PreparedEntryEmpty => "prepared_entry_empty",
         }
     }
 }
@@ -264,6 +300,14 @@ pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ENTRY_CLASS_LABELS: [&str; 
     GbaMachineArm7tdmiPreparedEffectBlockEntryClass::TableInit.label(),
     GbaMachineArm7tdmiPreparedEffectBlockEntryClass::CachedFallback.label(),
     GbaMachineArm7tdmiPreparedEffectBlockEntryClass::ActiveTail.label(),
+];
+
+pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_REASON_LABELS: [&str;
+    GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_REASON_COUNT] = [
+    GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason::NonStaticAddress.label(),
+    GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason::RuntimeSuppressed.label(),
+    GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason::ExecutionBlockMissing.label(),
+    GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason::PreparedEntryEmpty.label(),
 ];
 
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_BLOCK_MEMORY_RUNTIME_GUARD_REASON_LABELS: [&str;
@@ -1574,6 +1618,7 @@ pub struct GbaMachineArm7tdmiPerformanceCounters {
     prepared_effect_block_entry_lookup_count: u64,
     prepared_effect_block_entry_hit_count: u64,
     prepared_effect_block_entry_activation_miss_count: u64,
+    prepared_effect_block_entry_activation_miss_reason_counts: [u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_REASON_COUNT],
     prepared_effect_block_entry_execution_count: u64,
     prepared_effect_block_entry_execution_instruction_count: u64,
     prepared_effect_block_entry_execution_max_instruction_count: u64,
@@ -1824,6 +1869,12 @@ impl GbaMachineArm7tdmiPerformanceCounters {
 
     pub const fn prepared_effect_block_entry_activation_miss_count(self) -> u64 {
         self.prepared_effect_block_entry_activation_miss_count
+    }
+
+    pub const fn prepared_effect_block_entry_activation_miss_reason_counts(
+        &self
+    ) -> &[u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_REASON_COUNT] {
+        &self.prepared_effect_block_entry_activation_miss_reason_counts
     }
 
     pub const fn prepared_effect_block_entry_execution_count(self) -> u64 {
@@ -2859,6 +2910,21 @@ impl GbaMachineArm7tdmiPerformanceCounters {
             if hit_op_count != 0 {
                 self.prepared_effect_block_entry_hit_count = self.prepared_effect_block_entry_hit_count.saturating_add(1);
             }
+        }
+    }
+
+    #[inline]
+    pub(crate) fn record_prepared_effect_block_entry_activation_miss(
+        &mut self,
+        reason: GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason,
+    ) {
+        if self.enabled {
+            self.prepared_effect_block_entry_activation_miss_count = self
+                .prepared_effect_block_entry_activation_miss_count
+                .saturating_add(1);
+            let reason = reason.index();
+            self.prepared_effect_block_entry_activation_miss_reason_counts[reason] =
+                self.prepared_effect_block_entry_activation_miss_reason_counts[reason].saturating_add(1);
         }
     }
 

@@ -1,0 +1,24 @@
+Session: 2026-05-22 11:42:10
+
+Context:
+- Continued the prepared-execution loop after the ARM LDM base-in-list checkpoint.
+- The active profile still shows prepared-static foreground execution as a small share beside active-tail/direct-safe execution.
+- The plan requires the next coverage target to come from measured prepared miss/reject causes, but prepared activation misses were not reasoned and non-ROM/current-PC misses were silent.
+
+Completed:
+- Added prepared-static activation miss reasons: non-static address, runtime-suppressed entry, missing execution block, and empty prepared entry.
+- Prepared lookup diagnostics now count activation misses by reason while preserving the existing lookup/hit counters.
+- Boot-smoke performance output now reports top prepared activation miss reasons beside prepared lookup/hit/miss counts.
+- Updated regressions so non-static current PCs and empty prepared-entry blocks are counted as explicit activation misses.
+- Updated prepared-execution.md so future profiling can use measured activation-miss reasons instead of guessing why prepared-static dispatch is not winning.
+
+Validation:
+- `cargo test -p emulation-gba-machine prepared_effect_block_source_records_non_static_activation_miss`
+- `cargo test -p emulation-gba-machine prepared_effect_block_source_ignores_unprepared_register_run_at_current_pc`
+- `cargo test -p app-headless top_named_counter_summary_reports_largest_nonzero_counters`
+- `cargo test -p emulation-gba-machine prepared_effect_block_source_records_static_lookup_miss_outside_rom_window`
+- `cargo test --workspace`
+
+Notes:
+- `profile.txt` remains untracked and was intentionally not added.
+- The next profile should inspect `activation_miss_reasons=[...]` next to direct-safe block-transfer counters before choosing the next prepared coverage move.
