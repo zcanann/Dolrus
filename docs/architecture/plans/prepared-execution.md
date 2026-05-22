@@ -263,6 +263,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Prepared bulk instruction timing and static bulk timing-run readers now borrow timing records while returning the copied timing facts needed for active-tail and dense-span bulk loops.
 - Removed the stale test-only prepared execution-block descriptor scaffold and fallback-condition plumbing; prepared image entries now expose only the production exit-validation facts they still need.
 - Removed the test-only prepared image-entry constructor wrapper that hid descriptor instruction-count selection; tests now call the same constructor shape used by production publication.
+- Startup prepared-entry raw-output selection now advances selected-import cursors on misses as well as hits, avoiding repeated suffix searches for rejected imports while preserving deterministic shard filtering.
 
 ## Boot Status
 

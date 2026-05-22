@@ -1,0 +1,27 @@
+Reduced repeated startup prepared-entry selection searches.
+
+Context:
+- Re-read README.md, docs/architecture/dependency-rules.md, and the two newest session logs.
+- Worktree had only owner-provided untracked profile.txt before this change.
+- Read profile.txt as a read-only clue. It still showed startup prepared-entry raw-output selection and cursor binary searches as visible boot work.
+
+Changed:
+- Prepared register-entry raw-output selection now checks the current selected-import cursor first.
+- Prepared block-memory raw-output selection now checks the current selected-import cursor first.
+- Both selected-import cursors now advance to the lower-bound insertion point on misses, not only on hits.
+- Updated prepared-execution plan with the raw-output selection checkpoint.
+
+Why:
+- Raw output filtering walks mostly ordered shard imports. Rejected imports previously could keep re-searching the same selected suffix, and duplicate-key rejects paid another binary search even when the cursor already pointed at the relevant selected key.
+
+Validation:
+- cargo fmt --all
+- cargo check -p runtime-gba-session
+- cargo test -p runtime-gba-session prepared_entry_import_batches_keep_only_globally_selected_duplicates
+- cargo test -p runtime-gba-session parallel_prepared_entry_first_emission_deduplicates_within_raw_output
+- cargo test -p runtime-gba-session prepared_entry_import_batches_handle_raw_order_regressions
+- cargo test --workspace
+- git diff --check (only existing LF-to-CRLF warnings)
+
+Notes:
+- profile.txt remains untracked.

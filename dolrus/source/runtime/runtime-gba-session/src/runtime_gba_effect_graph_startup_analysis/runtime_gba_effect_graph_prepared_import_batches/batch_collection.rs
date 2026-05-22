@@ -543,13 +543,25 @@ fn selected_register_entry_import_index_from_cursor(
     }
     *previous_entry_import_key = Some(entry_import_key);
 
-    let selected_index = selected_register_import_keys
-        .get(*search_start..)?
-        .binary_search(&entry_import_key)
-        .ok()
-        .map(|selected_index| selected_index.saturating_add(*search_start))?;
+    let Some(selected_import_key) = selected_register_import_keys.get(*search_start) else {
+        return None;
+    };
+    if *selected_import_key == entry_import_key {
+        return Some(*search_start);
+    }
+    if *selected_import_key > entry_import_key {
+        return None;
+    }
+
+    let selected_import_keys = selected_register_import_keys.get(search_start.saturating_add(1)..)?;
+    let selected_index = selected_import_keys
+        .partition_point(|selected_import_key| *selected_import_key < entry_import_key)
+        .saturating_add(search_start.saturating_add(1));
     *search_start = selected_index;
-    Some(selected_index)
+    selected_register_import_keys
+        .get(selected_index)
+        .is_some_and(|selected_import_key| *selected_import_key == entry_import_key)
+        .then_some(selected_index)
 }
 
 fn selected_block_memory_entry_import_index_from_cursor(
@@ -564,13 +576,25 @@ fn selected_block_memory_entry_import_index_from_cursor(
     }
     *previous_entry_import_key = Some(entry_import_key);
 
-    let selected_index = selected_block_memory_import_keys
-        .get(*search_start..)?
-        .binary_search(&entry_import_key)
-        .ok()
-        .map(|selected_index| selected_index.saturating_add(*search_start))?;
+    let Some(selected_import_key) = selected_block_memory_import_keys.get(*search_start) else {
+        return None;
+    };
+    if *selected_import_key == entry_import_key {
+        return Some(*search_start);
+    }
+    if *selected_import_key > entry_import_key {
+        return None;
+    }
+
+    let selected_import_keys = selected_block_memory_import_keys.get(search_start.saturating_add(1)..)?;
+    let selected_index = selected_import_keys
+        .partition_point(|selected_import_key| *selected_import_key < entry_import_key)
+        .saturating_add(search_start.saturating_add(1));
     *search_start = selected_index;
-    Some(selected_index)
+    selected_block_memory_import_keys
+        .get(selected_index)
+        .is_some_and(|selected_import_key| *selected_import_key == entry_import_key)
+        .then_some(selected_index)
 }
 
 fn prepared_register_entry_import_key(entry_import: GbaMachineArm7tdmiPreparedRegisterEntryImport) -> PreparedRegisterEntryImportKey {
