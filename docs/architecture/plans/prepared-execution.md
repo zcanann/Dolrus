@@ -92,6 +92,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Published shared static prepared images now freeze their top-level run key, execution-block handle, and run-page lists into boxed slices, so immutable `Arc` images do not carry staging vector spare capacity.
 - Static prepared image publication now shrinks execution-block and payload arenas/key lists to live length before wrapping the shared image, and the common arena reserve helper now actually guarantees requested minimum capacity.
 - Static bulk-memory plan imports now shrink machine-local plan keys, handles, arena storage, and page vectors after publication so dense-plan prepared storage does not retain staging slack.
+- Linked-session payload-entry shard chunk discovery now carries its shard count with the chunk list, avoiding a separate coordinator recount before parallel payload-build publication.
 - Prepared span-member budget gates now use the published span descriptor layout and direct-memory payload handle instead of reloading memory payload descriptors for each fallthrough member.
 - Prepared static execution spans now own sixteen inline members, letting serial fallthrough runs retire more adjacent prepared handles under one foreground decision.
 - Prepared span-run helper paths now borrow the widened span contract instead of repeatedly copying the inline member descriptor through each per-member helper.

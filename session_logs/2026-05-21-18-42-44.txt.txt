@@ -1,0 +1,21 @@
+Session: 2026-05-21 18:42:44
+
+Focus:
+- Continued reducing coordinator recounts in linked-session prepared payload publication.
+
+Changes:
+- Added a shard-chunk wrapper for linked-session static prepared payload-entry shard discovery.
+- Carried `payload_build_shard_count` with the discovered shard chunks instead of re-walking the chunk list before parallel payload-build publication.
+- Updated payload-build queue coverage to assert the carried shard count alongside chunk order and bounded chunk size.
+- Updated the prepared-execution plan with the completed shard-count handoff cleanup.
+
+Validation:
+- `cargo fmt --all`
+- `cargo check -p emulation-session-orchestrator`
+- `cargo test -p emulation-session-orchestrator parallel_payload_build_queue`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- This keeps payload-build shard boundaries intact while removing another count-only coordinator pass.
+- `profile.txt` remains untracked owner input and was not modified.
