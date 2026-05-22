@@ -285,26 +285,7 @@ The README should stay a map, not the architecture itself. Durable prepared-exec
 
 Prefer these structural tasks before collecting more profile snapshots. A new profile is useful as a checkpoint after one of these lands, not as a loop driver.
 
-1. Finish boot coordinator cleanup.
-
-Boot is fast enough to stop hero-optimizing, but its startup-analysis code still has repeated local helpers that collect `Vec<Option<T>>` and then drain survivors in deterministic order. Keep the deterministic ordering, but make the optional shard-output boundary a shared utility or a shard-native collector so each boot lane does not reimplement the same handoff.
-
-Acceptance:
-- prepared-entry import collection, Thumb-special import collection, bulk-memory plan import collection, and prepared-entry raw-output selection use the same ordered optional-output drain shape.
-- the helper name and call sites describe ordered survivor collection, not generic flattening.
-- serial paths preserve per-range/per-seed shards instead of collapsing to one process-wide output.
-- no Rayon `filter_map` list-collector path replaces indexed deterministic output.
-
-2. Improve boot phase diagnostics.
-
-The current hard target boots quickly, but external profiles still show Rayon wait time and coordinator valleys. Diagnostics should expose where boot wall time went without needing a full profiler for every change.
-
-Acceptance:
-- startup diagnostics separately report ROM/load-plan, machine construction, instruction facts, flow graph build, prepared import selection/filtering, bulk-plan import, payload build, shared image build, shared image install, first frame, and first nonblank where those phases are available.
-- boot-smoke and runtime diagnostics use the same phase labels.
-- profiles can distinguish useful worker CPU from coordinator wait/barrier time.
-
-3. Reduce coordinator barriers and global drains.
+1. Reduce coordinator barriers and global drains.
 
 Avoid creating a wide Rayon island only to immediately collapse it through a serial summary merge, flat vector collection, join, or install barrier. Each coordinator boundary should either schedule the next shard-native phase or merge a final ABI product.
 
@@ -314,7 +295,7 @@ Acceptance:
 - flattening is limited to real table/image ABI edges.
 - startup phase timing shows fewer quiet gaps between payload build, image build, import/install, and first execution.
 
-4. Pack static prepared storage by access pattern.
+2. Pack static prepared storage by access pattern.
 
 Do this only where capacity and locality justify it. The likely target is static prepared image payload and execution-block storage, where immutable bulk-published data can be packed more tightly than generic mutable `ArenaSlot<T>` storage.
 
@@ -322,6 +303,15 @@ Acceptance:
 - storage layout follows prepared execution reads: page lookup -> execution block -> payload handles/payloads.
 - ZII/dummy handle behavior remains intact.
 - packed storage replaces a measured or structurally obvious clone/allocation-heavy family, not merely adding another tiny arena.
+
+3. Shift the next fresh profile toward dispatch and storage.
+
+Boot is no longer the main mountain. Use the split startup diagnostics as a regression guard, but put fresh profile attention on prepared dispatch, old-path share, runtime quiet queries, exact-boundary cost, and steady-state arena/vector growth.
+
+Acceptance:
+- a fresh profile reports the split startup timing lines, first-frame/nonblank timing, and runtime prepared counters together.
+- the next code target is chosen from dispatch/storage evidence unless startup timing shows a new opaque regression.
+- boot cleanup stays bounded to deleting stale wrappers or preserving shard-native coordinator handoffs.
 
 ## Priority Order
 
