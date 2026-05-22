@@ -1,0 +1,22 @@
+Prepared execution cleanup checkpoint.
+
+Context:
+- Continued through docs/architecture/plans/prepared-execution.md after freezing prepared-entry optional worker outputs.
+- Stayed in the coordinator/global-drain cleanup lane and inspected remaining startup-analysis constructors that still accepted raw vectors across phase boundaries.
+
+Changes:
+- Startup instruction-fact output batch construction now consumes a boxed outer worker-output slice instead of a raw vector.
+- Instruction-fact output batch summaries now carry ARM and Thumb batch counts along with fact capacities.
+- Instruction-fact append splitting now uses those batch counts to size the ARM/Thumb split vectors before the parallel append.
+- Updated the prepared-execution completed-work ledger.
+
+Validation:
+- cargo fmt --all
+- cargo check -p runtime-gba-session
+- cargo test -p runtime-gba-session instruction_fact_output_batches_reduce_capacity_from_worker_outputs
+- cargo test --workspace
+- git diff --check
+
+Notes:
+- git diff --check only reported CRLF normalization warnings for edited files.
+- profile.txt remains an owner-provided untracked profile artifact and was left untouched.

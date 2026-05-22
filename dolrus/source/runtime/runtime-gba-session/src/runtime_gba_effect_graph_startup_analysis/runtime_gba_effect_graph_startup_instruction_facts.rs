@@ -139,27 +139,35 @@ struct RuntimeGbaEffectGraphInstructionFactOutputBatches {
     batches: Box<[RuntimeGbaEffectGraphInstructionFactOutput]>,
     arm_fact_capacity: usize,
     thumb_fact_capacity: usize,
+    arm_batch_count: usize,
+    thumb_batch_count: usize,
 }
 
 impl RuntimeGbaEffectGraphInstructionFactOutputBatches {
-    fn from_batches(batches: Vec<RuntimeGbaEffectGraphInstructionFactOutput>) -> Self {
+    fn from_batches(batches: Box<[RuntimeGbaEffectGraphInstructionFactOutput]>) -> Self {
         let mut capacity = RuntimeGbaEffectGraphInstructionFactCapacity::default();
+        let mut arm_batch_count = 0usize;
+        let mut thumb_batch_count = 0usize;
         for batch in &batches {
             match batch.instruction_set {
                 EffectInstructionSet::ARM7TDMI_ARM => {
                     capacity.arm_fact_capacity = capacity.arm_fact_capacity.saturating_add(batch.fact_capacity);
+                    arm_batch_count = arm_batch_count.saturating_add(1);
                 }
                 EffectInstructionSet::ARM7TDMI_THUMB => {
                     capacity.thumb_fact_capacity = capacity.thumb_fact_capacity.saturating_add(batch.fact_capacity);
+                    thumb_batch_count = thumb_batch_count.saturating_add(1);
                 }
                 _ => {}
             }
         }
 
         Self {
-            batches: batches.into_boxed_slice(),
+            batches,
             arm_fact_capacity: capacity.arm_fact_capacity,
             thumb_fact_capacity: capacity.thumb_fact_capacity,
+            arm_batch_count,
+            thumb_batch_count,
         }
     }
 }
@@ -197,8 +205,8 @@ impl RuntimeGbaEffectGraphInstructionFactScratch {
         output_batches: RuntimeGbaEffectGraphInstructionFactOutputBatches,
     ) {
         self.reset_for_fact_capacity(output_batches.arm_fact_capacity, output_batches.thumb_fact_capacity);
-        let mut arm_fact_batches = Vec::new();
-        let mut thumb_fact_batches = Vec::new();
+        let mut arm_fact_batches = Vec::with_capacity(output_batches.arm_batch_count);
+        let mut thumb_fact_batches = Vec::with_capacity(output_batches.thumb_batch_count);
         for batch in output_batches.batches {
             match batch.instruction_set {
                 EffectInstructionSet::ARM7TDMI_ARM => arm_fact_batches.push(batch.facts),
@@ -317,7 +325,7 @@ fn collect_parallel_instruction_fact_output_batches(
         .map(|work_range| collect_instruction_fact_output_from_work_range(base_address, rom_bytes, *work_range, seeded))
         .collect();
 
-    RuntimeGbaEffectGraphInstructionFactOutputBatches::from_batches(batches)
+    RuntimeGbaEffectGraphInstructionFactOutputBatches::from_batches(batches.into_boxed_slice())
 }
 
 fn collect_instruction_fact_output_from_work_range(
@@ -535,7 +543,7 @@ mod tests {
 
     #[test]
     fn instruction_fact_output_batches_reduce_capacity_from_worker_outputs() {
-        let batches = RuntimeGbaEffectGraphInstructionFactOutputBatches::from_batches(vec![
+        let batches = RuntimeGbaEffectGraphInstructionFactOutputBatches::from_batches(Box::new([
             RuntimeGbaEffectGraphInstructionFactOutput::new(EffectInstructionSet::ARM7TDMI_ARM, vec![EffectGraphInstructionFacts::default()], 4),
             RuntimeGbaEffectGraphInstructionFactOutput::new(
                 EffectInstructionSet::ARM7TDMI_THUMB,
@@ -545,10 +553,12 @@ mod tests {
                 ],
                 7,
             ),
-        ]);
+        ]));
 
         assert_eq!(batches.arm_fact_capacity, 4);
         assert_eq!(batches.thumb_fact_capacity, 7);
+        assert_eq!(batches.arm_batch_count, 1);
+        assert_eq!(batches.thumb_batch_count, 1);
     }
 
     #[test]
