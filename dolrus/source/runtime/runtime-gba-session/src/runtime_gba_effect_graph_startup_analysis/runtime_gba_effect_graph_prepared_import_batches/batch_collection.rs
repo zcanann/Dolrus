@@ -337,7 +337,7 @@ fn filtered_batches_from_raw_output_selections_parallel(
             )
         })
         .collect();
-    ordered_survivor_outputs_from_optional_outputs(batch_outputs).into_boxed_slice()
+    ordered_survivor_outputs_from_optional_outputs(batch_outputs)
 }
 
 fn prepared_entry_import_batch_from_first_raw_output_selection(
@@ -407,7 +407,7 @@ fn selected_raw_outputs_from_raw_outputs(
                 (!output_selection.is_empty()).then_some(output_selection)
             })
             .collect();
-        return ordered_survivor_outputs_from_optional_outputs(output_selections).into_boxed_slice();
+        return ordered_survivor_outputs_from_optional_outputs(output_selections);
     }
 
     raw_outputs

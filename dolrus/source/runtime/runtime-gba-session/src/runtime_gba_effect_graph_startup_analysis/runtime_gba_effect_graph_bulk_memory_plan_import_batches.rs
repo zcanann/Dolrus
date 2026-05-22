@@ -22,14 +22,14 @@ impl RuntimeGbaEffectGraphBulkMemoryPlanImportBatches {
     #[cfg(test)]
     fn from_batches(mut batches: Vec<Box<[GbaMachineArm7tdmiBulkMemoryPlanImport]>>) -> Self {
         batches.retain(|batch| !batch.is_empty());
-        Self::from_non_empty_batches(batches)
+        Self::from_non_empty_batches(batches.into_boxed_slice())
     }
 
-    fn from_non_empty_batches(batches: Vec<Box<[GbaMachineArm7tdmiBulkMemoryPlanImport]>>) -> Self {
+    fn from_non_empty_batches(batches: Box<[Box<[GbaMachineArm7tdmiBulkMemoryPlanImport]>]>) -> Self {
         debug_assert!(batches.iter().all(|batch| !batch.is_empty()));
         let summary = GbaMachineArm7tdmiBulkMemoryPlanImportSummary::from_plan_import_batches(batches.iter().map(Box::as_ref));
         Self {
-            batches: batches.into(),
+            batches: Arc::from(batches),
             summary: Arc::new(summary),
         }
     }
@@ -60,18 +60,18 @@ pub(super) fn effect_graph_bulk_memory_plan_imports_from_prepared_bundles(
 }
 
 fn combine_bulk_memory_plan_import_batches(
-    arm_batches: Vec<Box<[GbaMachineArm7tdmiBulkMemoryPlanImport]>>,
-    thumb_batches: Vec<Box<[GbaMachineArm7tdmiBulkMemoryPlanImport]>>,
-) -> Vec<Box<[GbaMachineArm7tdmiBulkMemoryPlanImport]>> {
+    arm_batches: Box<[Box<[GbaMachineArm7tdmiBulkMemoryPlanImport]>]>,
+    thumb_batches: Box<[Box<[GbaMachineArm7tdmiBulkMemoryPlanImport]>]>,
+) -> Box<[Box<[GbaMachineArm7tdmiBulkMemoryPlanImport]>]> {
     let mut batches = Vec::with_capacity(arm_batches.len().saturating_add(thumb_batches.len()));
-    batches.extend(arm_batches);
-    batches.extend(thumb_batches);
-    batches
+    batches.extend(arm_batches.into_vec());
+    batches.extend(thumb_batches.into_vec());
+    batches.into_boxed_slice()
 }
 
 fn collect_effect_graph_bulk_memory_plan_import_batches(
     prepared_bundle: &EffectGraphPreparedSummaryBundle
-) -> Vec<Box<[GbaMachineArm7tdmiBulkMemoryPlanImport]>> {
+) -> Box<[Box<[GbaMachineArm7tdmiBulkMemoryPlanImport]>]> {
     let bundle = prepared_bundle.summary_bundle();
     let effect_blocks = bundle.executable_effect_blocks();
     if effect_blocks.len() >= EFFECT_GRAPH_BULK_PLAN_IMPORT_RANGE_TARGET_BLOCKS.saturating_mul(EFFECT_GRAPH_BULK_PLAN_IMPORT_PARALLEL_MIN_RANGES) {
@@ -88,7 +88,8 @@ fn collect_effect_graph_bulk_memory_plan_import_batches(
 
     collect_effect_graph_bulk_memory_plan_imports_from_blocks(prepared_bundle, 0, effect_blocks)
         .into_iter()
-        .collect()
+        .collect::<Vec<_>>()
+        .into_boxed_slice()
 }
 
 fn collect_effect_graph_bulk_memory_plan_imports_from_blocks(

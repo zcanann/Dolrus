@@ -1,0 +1,22 @@
+Session: 2026-05-21 18:59:24
+
+Focus:
+- Continued startup-analysis coordinator cleanup by making ordered survivor drains capacity-free at the shared helper boundary.
+
+Changes:
+- Changed `ordered_survivor_outputs_from_optional_outputs` to return a boxed slice instead of a `Vec`.
+- Updated prepared-entry raw-output selection and first-emission filtering to consume the boxed-slice result directly.
+- Updated bulk-memory plan import batch collection and combination to carry boxed shard lists into the shared `Arc<[Shard]>` publication storage.
+- Updated the prepared-execution plan with the completed ordered-survivor freeze.
+
+Validation:
+- `cargo fmt --all`
+- `cargo check -p runtime-gba-session`
+- `cargo test -p runtime-gba-session ordered_survivor_outputs_preserves_survivor_order`
+- `cargo test -p runtime-gba-session bulk_memory_plan_import_batches_cache_summary`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- This removes another temporary spare-capacity `Vec` boundary from startup prepared-import and bulk-plan collection.
+- `profile.txt` remains untracked owner input and was not modified.
