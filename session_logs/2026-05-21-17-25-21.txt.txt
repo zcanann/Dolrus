@@ -1,0 +1,20 @@
+Session: 2026-05-21 17:25:21
+
+Focus:
+- Continued prepared-execution coordinator cleanup after removing stale static publication wrappers.
+
+Changes:
+- Replaced the linked-session parallel payload-build coordinator's raw optional-output flatten with an explicitly named ordered-present batch-group collector.
+- Kept deterministic worker-output order while merging payload import summaries in the same pass.
+- Changed serial payload-build grouping so optional batch state stays local to the builder and the push helper only accepts concrete non-empty batch vectors.
+- Updated `docs/architecture/plans/prepared-execution.md` to record this coordinator cleanup.
+
+Validation:
+- `cargo check -p emulation-session-orchestrator`
+- `cargo test -p emulation-session-orchestrator parallel_payload_build_queue_exposes_each_payload_shard`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- This does not change the shared-image publication behavior; it clarifies the ordered survivor boundary and removes one more optional-wrapper helper shape.
+- `profile.txt` remains untracked owner input and was not modified.
