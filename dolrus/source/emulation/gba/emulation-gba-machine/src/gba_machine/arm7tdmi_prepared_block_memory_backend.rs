@@ -1003,8 +1003,7 @@ impl GbaMachine {
         let is_store_multiple = destination_base_register_index <= 7
             && memory_effect_layout.block_transfer_increments_address()
             && !memory_effect_layout.block_transfer_pre_indexes()
-            && memory_effect_layout.data_register_mask() & !0x00FF == 0
-            && memory_effect_layout.data_register_mask() & (1u16 << destination_base_register_index) == 0;
+            && memory_effect_layout.data_register_mask() & !0x00FF == 0;
         let is_push = destination_base_register_index == ARM_STACK_POINTER_REGISTER_INDEX as u8
             && !memory_effect_layout.block_transfer_increments_address()
             && memory_effect_layout.block_transfer_pre_indexes()

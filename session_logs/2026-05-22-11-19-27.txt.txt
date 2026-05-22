@@ -1,0 +1,25 @@
+Goal
+- Continue moving hot Thumb block-transfer/direct-safe work into prepared static ownership after the updated profile showed direct-safe Thumb block transfer still hot.
+
+Context
+- Production startup analysis already scans Thumb-special block-memory entries, but generic Thumb store-multiple publication rejected STMIA shapes where the base register is also in the stored register list.
+- The direct-safe Thumb block-transfer fallback already supports that shape by storing the old base value before writeback, so this was a real prepared coverage gap rather than a correctness blocker.
+
+Changes
+- Widened runtime startup-analysis Thumb block-transfer import to accept low-register STMIA with base-in-list.
+- Widened the prepared Thumb store-multiple backend guard to execute the same shape.
+- Kept the old machine-local test-only warmup predicate consistent with the production rule.
+- Added startup-analysis coverage proving the base-in-list store-multiple shape is published as a prepared block-memory entry.
+- Added foreground prepared execution coverage proving the old base value is stored before writeback and the prepared path records block-transfer payload execution with no fallback.
+- Updated docs/architecture/plans/prepared-execution.md to mark the coverage widening as completed.
+
+Validation
+- cargo fmt --all
+- cargo test -p runtime-gba-session startup_analysis_imports_thumb_store_multiple_base_in_list
+- cargo test -p emulation-gba-machine prepared_block_memory_entry_accepts_thumb_store_multiple_base_in_list
+- cargo test -p runtime-gba-session startup_analysis_imports_thumb
+- cargo test --workspace
+- git diff --check
+
+Next
+- Continue finding direct-safe-supported Thumb block-transfer/direct-memory shapes that prepared publication or backend guards still reject. The next best target is another measured miss/reject reason from foreground counters or a narrow audit of prepared block-memory guard declines.

@@ -5315,7 +5315,7 @@ fn thumb_store_block_transfer_can_import_as_prepared(
     if base_register_index == ARM_STACK_POINTER_REGISTER_INDEX {
         return !increment_address && pre_index && register_list & !PUSH_REGISTER_MASK == 0;
     }
-    base_register_index <= 7 && increment_address && !pre_index && register_list & !LOW_REGISTER_MASK == 0 && register_list & (1u16 << base_register_index) == 0
+    base_register_index <= 7 && increment_address && !pre_index && register_list & !LOW_REGISTER_MASK == 0
 }
 
 #[cfg(test)]
