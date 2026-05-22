@@ -1,0 +1,33 @@
+Continued prepared-dispatch cleanup through static and active-tail bulk run contracts.
+
+Context:
+- Re-read README.md, docs/architecture/dependency-rules.md, and the two newest session logs after pushing the previous checkpoint.
+- Worktree still had only the owner-provided untracked profile.txt before this change.
+- Chose the next concrete seam from the previous log: bulk run-contract accessors that still returned owned contract/payload values.
+
+Changed:
+- Prepared bulk runtime-contract readers now borrow `self` instead of consuming copied runtime contracts.
+- Prepared bulk fill/copy execution readers now borrow `self` for access width, addresses, transfer counts, vector plan, footprints, and lowered payload construction.
+- Active-tail bulk fill/copy run-contract readers now borrow the embedded runtime contract and prepared fill/copy payload.
+- Static bulk fill/copy run-contract readers now borrow the embedded static entry contract and prepared fill/copy payload.
+- Combined static bulk append still creates owned contracts explicitly at the append/build boundary.
+- Updated docs/architecture/plans/prepared-execution.md with the completed bulk accessor borrow checkpoint.
+
+Why:
+- Static bulk timing/commit helpers and active-tail bulk execution repeatedly inspect the same embedded contract/payload data; returning owned values encouraged another silent copy edge.
+- Borrowed accessors keep read-only helper APIs aligned with the prepared-dispatch cleanup while preserving explicit owned storage for newly combined bulk run contracts.
+
+Validation:
+- cargo fmt --all
+- cargo check -p emulation-gba-machine
+- cargo test -p emulation-gba-machine prepared_dense_memory_span_run_executes_adjacent_bulk_copy_members_as_one_payload
+- cargo test -p emulation-gba-machine prepared_static_span_run_executes_adjacent_single_op_entries_without_pc_relookup
+- cargo test -p emulation-gba-machine adjacent_static_fill_run_contracts_can_append_when_data_and_destinations_are_contiguous
+- cargo test -p emulation-gba-machine adjacent_static_copy_run_contracts_append_into_one_contiguous_copy
+- cargo test -p emulation-gba-machine static_bulk_memory_run_contract_reports_fill_shape
+- cargo test --workspace
+- git diff --check (only existing LF-to-CRLF warnings)
+
+Notes:
+- profile.txt remains untracked.
+- Two guessed bulk test filters matched zero tests; actual fill/copy/static-shape tests were rerun and passed.

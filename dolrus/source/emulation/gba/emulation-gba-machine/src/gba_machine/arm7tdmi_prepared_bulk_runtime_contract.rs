@@ -53,24 +53,24 @@ impl GbaMachineArm7tdmiPreparedBulkRuntimeContract {
         })
     }
 
-    pub(super) const fn first_tail_cursor(self) -> GbaMachineArm7tdmiActiveBlockTailCursor {
+    pub(super) const fn first_tail_cursor(&self) -> GbaMachineArm7tdmiActiveBlockTailCursor {
         self.first_tail_cursor
     }
 
-    pub(super) const fn instruction_address(self) -> u32 {
+    pub(super) const fn instruction_address(&self) -> u32 {
         self.first_tail_cursor.instruction_address()
     }
 
-    pub(super) const fn execution_mode(self) -> ArmExecutionMode {
+    pub(super) const fn execution_mode(&self) -> ArmExecutionMode {
         self.first_tail_cursor.execution_mode()
     }
 
-    pub(super) fn member_payload_ref(self) -> EffectGraphPreparedEffectGroupMemberPayloadRef {
+    pub(super) fn member_payload_ref(&self) -> EffectGraphPreparedEffectGroupMemberPayloadRef {
         EffectGraphPreparedEffectGroupMemberPayloadRef::bulk_memory(u64::from(self.instruction_address()), self.consumed_op_count())
     }
 
     pub(super) fn validate_current_execution(
-        self,
+        &self,
         machine: &mut GbaMachine,
     ) -> Result<bool, DolrusError> {
         if machine.direct_safe_active_tail_cursor_matches_current_execution(self.first_tail_cursor())? {
@@ -84,7 +84,7 @@ impl GbaMachineArm7tdmiPreparedBulkRuntimeContract {
     }
 
     pub(super) fn trusted_instruction_timing_after_op_count(
-        self,
+        &self,
         machine: &GbaMachine,
         trusted_op_count: u16,
     ) -> Option<GbaMachineArm7tdmiPreparedBulkInstructionTiming> {
@@ -95,7 +95,7 @@ impl GbaMachineArm7tdmiPreparedBulkRuntimeContract {
     }
 
     pub(super) fn advance_after_trusted_run(
-        self,
+        &self,
         machine: &mut GbaMachine,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailCursor>, DolrusError> {
         let executed_instruction_count = usize::try_from(self.executed_instruction_count())
@@ -111,20 +111,20 @@ impl GbaMachineArm7tdmiPreparedBulkRuntimeContract {
         }
     }
 
-    pub(super) const fn executed_instruction_count(self) -> u32 {
+    pub(super) const fn executed_instruction_count(&self) -> u32 {
         self.consumed_op_count as u32
     }
 
-    pub(super) const fn consumed_op_count(self) -> u16 {
+    pub(super) const fn consumed_op_count(&self) -> u16 {
         self.consumed_op_count
     }
 
-    pub(super) const fn max_cycle_count(self) -> u32 {
+    pub(super) const fn max_cycle_count(&self) -> u32 {
         self.max_cycle_count
     }
 
     pub(super) const fn run_step(
-        self,
+        &self,
         total_cycle_count: u32,
         next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
     ) -> GbaMachineArm7tdmiActiveBlockTailRunStep {

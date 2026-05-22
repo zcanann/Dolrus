@@ -257,6 +257,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Prepared static entry source and run-contract readers now borrow the contract for address, mode, cycle, validation, timing, exit, and run-step helpers instead of consuming a copied contract for every backend read.
 - Prepared static runtime feedback helpers now borrow entry contracts through reject/success/cycle-floor recording, including span and memory-backend wrapper paths, instead of consuming copied dispatch contracts.
 - Prepared execution-image entries and span-member run contracts now expose borrowed entry-contract/image-entry readers, so span validation and feedback paths no longer need by-value accessors just to inspect embedded dispatch metadata.
+- Prepared bulk runtime/static run-contract and fill/copy payload readers now borrow their embedded contracts and payloads, leaving owned copies explicit only where new bulk run contracts store combined proof state.
 
 ## Boot Status
 
