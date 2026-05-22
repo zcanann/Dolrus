@@ -1,6 +1,7 @@
 use crate::{
     EffectGraphBulkMemoryGuardPlan, EffectGraphBulkMemoryPlanFootprints, EffectGraphDenseMemoryExecutorContract, EffectGraphDenseMemoryExecutorKind,
-    EffectGraphEffectBarrierKind, EffectGraphEffectFootprint, EffectGraphExecutableEffectBlockHandle, EffectGraphPreparedVectorLanePlan,
+    EffectGraphEffectBarrierKind, EffectGraphEffectFootprint, EffectGraphExecutableEffectBlockHandle, EffectGraphMemoryEffectLayout,
+    EffectGraphPreparedVectorLanePlan,
 };
 use common_types::ArenaHandle;
 
@@ -65,6 +66,48 @@ impl EffectGraphBulkMemoryPlan {
             transfer_byte_count,
             source_start_offset: contract.source_start_offset(),
             destination_start_offset: contract.destination_start_offset(),
+            vector_lane_plan,
+        })
+    }
+
+    pub fn from_dense_memory_layout(memory_effect_layout: EffectGraphMemoryEffectLayout) -> Option<Self> {
+        if !memory_effect_layout.is_known()
+            || memory_effect_layout.is_block_effect()
+            || memory_effect_layout.transfer_count() == 0
+            || memory_effect_layout.transfer_byte_count() == 0
+            || !matches!(memory_effect_layout.access_byte_width(), 1 | 2 | 4)
+        {
+            return None;
+        }
+
+        let kind = if memory_effect_layout.is_read_effect() && memory_effect_layout.is_write_effect() {
+            memory_effect_layout.source_base_register_index()?;
+            memory_effect_layout.destination_base_register_index()?;
+            memory_effect_layout.data_register_index()?;
+            EffectGraphBulkMemoryPlanKind::Copy
+        } else if memory_effect_layout.is_write_effect() && !memory_effect_layout.is_read_effect() {
+            memory_effect_layout.destination_base_register_index()?;
+            memory_effect_layout.data_register_index()?;
+            EffectGraphBulkMemoryPlanKind::Fill
+        } else {
+            return None;
+        };
+        let transfer_byte_count = memory_effect_layout.transfer_byte_count();
+        let vector_lane_plan = prepared_vector_lane_plan_from_memory_effect_layout(kind, memory_effect_layout);
+
+        Some(Self {
+            kind,
+            contract_handle: ArenaHandle::dummy(),
+            effect_block_handle_plus_one: 0,
+            guard_plan: EffectGraphBulkMemoryGuardPlan::from_memory_effect_layout(memory_effect_layout, 0),
+            source_base_register_plus_one: pack_optional_register_index(memory_effect_layout.source_base_register_index()),
+            destination_base_register_plus_one: pack_optional_register_index(memory_effect_layout.destination_base_register_index()),
+            data_register_plus_one: pack_optional_register_index(memory_effect_layout.data_register_index()),
+            access_byte_width: memory_effect_layout.access_byte_width(),
+            transfer_count: memory_effect_layout.transfer_count(),
+            transfer_byte_count,
+            source_start_offset: memory_effect_layout.source_start_offset(),
+            destination_start_offset: memory_effect_layout.destination_start_offset(),
             vector_lane_plan,
         })
     }
@@ -189,6 +232,27 @@ fn prepared_vector_lane_plan_from_contract(
     }
 }
 
+fn prepared_vector_lane_plan_from_memory_effect_layout(
+    kind: EffectGraphBulkMemoryPlanKind,
+    memory_effect_layout: EffectGraphMemoryEffectLayout,
+) -> EffectGraphPreparedVectorLanePlan {
+    let transfer_byte_count = memory_effect_layout.transfer_byte_count();
+    let Some(lane_byte_width) = preferred_vector_lane_byte_width(transfer_byte_count) else {
+        return EffectGraphPreparedVectorLanePlan::default();
+    };
+    match kind {
+        EffectGraphBulkMemoryPlanKind::Fill => EffectGraphPreparedVectorLanePlan::preferred_fill(transfer_byte_count),
+        EffectGraphBulkMemoryPlanKind::Copy => EffectGraphPreparedVectorLanePlan::copy(
+            transfer_byte_count,
+            lane_byte_width,
+            lane_byte_width,
+            lane_byte_width,
+            memory_effect_layout_has_static_copy_overlap_safety(memory_effect_layout),
+        ),
+        EffectGraphBulkMemoryPlanKind::Noop => EffectGraphPreparedVectorLanePlan::default(),
+    }
+}
+
 const fn preferred_vector_lane_byte_width(transfer_byte_count: u64) -> Option<u8> {
     if transfer_byte_count >= 64 {
         Some(64)
@@ -211,6 +275,21 @@ fn copy_contract_has_static_overlap_safety(contract: EffectGraphDenseMemoryExecu
         return true;
     }
     let transfer_byte_count = contract.transfer_byte_count();
+    let source_end_exclusive = source_start_offset.saturating_add(transfer_byte_count);
+    let destination_end_exclusive = destination_start_offset.saturating_add(transfer_byte_count);
+    source_end_exclusive <= destination_start_offset || destination_end_exclusive <= source_start_offset
+}
+
+fn memory_effect_layout_has_static_copy_overlap_safety(memory_effect_layout: EffectGraphMemoryEffectLayout) -> bool {
+    if memory_effect_layout.source_base_register_index() != memory_effect_layout.destination_base_register_index() {
+        return false;
+    }
+    let source_start_offset = u64::from(memory_effect_layout.source_start_offset());
+    let destination_start_offset = u64::from(memory_effect_layout.destination_start_offset());
+    if source_start_offset == destination_start_offset {
+        return true;
+    }
+    let transfer_byte_count = memory_effect_layout.transfer_byte_count();
     let source_end_exclusive = source_start_offset.saturating_add(transfer_byte_count);
     let destination_end_exclusive = destination_start_offset.saturating_add(transfer_byte_count);
     source_end_exclusive <= destination_start_offset || destination_end_exclusive <= source_start_offset

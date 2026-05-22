@@ -1,4 +1,4 @@
-use crate::EffectGraphDenseMemoryExecutorContract;
+use crate::{EffectGraphDenseMemoryExecutorContract, EffectGraphMemoryEffectLayout};
 
 use super::effect_graph_optional_register::optional_register_mask;
 
@@ -16,6 +16,18 @@ impl EffectGraphBulkMemoryGuardPlan {
             address_register_mask: optional_register_mask(contract.source_base_register_index())
                 | optional_register_mask(contract.destination_base_register_index()),
             data_register_mask: contract.data_register_mask(),
+        }
+    }
+
+    pub(crate) const fn from_memory_effect_layout(
+        memory_effect_layout: EffectGraphMemoryEffectLayout,
+        required_register_invariant_mask: u16,
+    ) -> Self {
+        Self {
+            required_register_invariant_mask,
+            address_register_mask: optional_register_mask(memory_effect_layout.source_base_register_index())
+                | optional_register_mask(memory_effect_layout.destination_base_register_index()),
+            data_register_mask: memory_effect_layout.data_register_mask(),
         }
     }
 

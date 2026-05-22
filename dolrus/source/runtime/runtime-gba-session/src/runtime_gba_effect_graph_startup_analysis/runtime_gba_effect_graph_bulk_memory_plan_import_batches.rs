@@ -3,9 +3,12 @@ use super::RuntimeGbaEffectGraphStartupAnalysis;
 use super::ordered_survivor_outputs_from_optional_outputs;
 use emulation_arm_core::ArmExecutionMode;
 use emulation_common_effect_graph_representations::{
-    EffectGraphExecutableEffectBlockHandle, EffectGraphExecutableEffectBlockRecord, EffectGraphPreparedSummaryBundle, EffectInstructionSet,
+    EffectGraphBulkMemoryPlan, EffectGraphExecutableEffectBlockHandle, EffectGraphExecutableEffectBlockRecord, EffectGraphPreparedMemoryEntryKind,
+    EffectGraphPreparedSummaryBundle, EffectInstructionSet,
 };
-use emulation_gba_machine::{GbaMachineArm7tdmiBulkMemoryPlanImport, GbaMachineArm7tdmiBulkMemoryPlanImportSummary};
+use emulation_gba_machine::{
+    GbaMachineArm7tdmiBulkMemoryPlanImport, GbaMachineArm7tdmiBulkMemoryPlanImportSummary, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport,
+};
 use rayon::prelude::*;
 use std::sync::Arc;
 
@@ -40,6 +43,20 @@ impl RuntimeGbaEffectGraphBulkMemoryPlanImportBatches {
 
     pub(crate) fn summary(&self) -> &GbaMachineArm7tdmiBulkMemoryPlanImportSummary {
         &self.summary
+    }
+
+    pub(crate) fn with_dense_prefix_plan_imports(
+        &self,
+        block_memory_entry_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
+    ) -> Self {
+        let extra_plan_imports = dense_prefix_plan_imports_from_block_memory_entry_imports(block_memory_entry_imports, self.batches());
+        if extra_plan_imports.is_empty() {
+            return self.clone();
+        }
+
+        let mut batches = self.batches().to_vec();
+        batches.push(extra_plan_imports.into_boxed_slice());
+        Self::from_non_empty_batches(batches.into_boxed_slice())
     }
 }
 
@@ -127,6 +144,42 @@ fn collect_effect_graph_bulk_memory_plan_imports_from_blocks(
     imports.map(Vec::into_boxed_slice)
 }
 
+fn dense_prefix_plan_imports_from_block_memory_entry_imports(
+    block_memory_entry_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
+    existing_plan_import_batches: &[Box<[GbaMachineArm7tdmiBulkMemoryPlanImport]>],
+) -> Vec<GbaMachineArm7tdmiBulkMemoryPlanImport> {
+    let mut plan_imports = Vec::new();
+    for entry_import in block_memory_entry_imports.iter().copied() {
+        if entry_import.kind() != EffectGraphPreparedMemoryEntryKind::DenseMemory {
+            continue;
+        }
+        if existing_plan_import_batches_contain(existing_plan_import_batches, entry_import.instruction_address(), entry_import.execution_mode()) {
+            continue;
+        }
+        let Some(plan) = EffectGraphBulkMemoryPlan::from_dense_memory_layout(entry_import.memory_effect_layout()) else {
+            continue;
+        };
+        plan_imports.push(GbaMachineArm7tdmiBulkMemoryPlanImport::new(
+            entry_import.instruction_address(),
+            entry_import.execution_mode(),
+            plan,
+        ));
+    }
+    plan_imports
+}
+
+fn existing_plan_import_batches_contain(
+    existing_plan_import_batches: &[Box<[GbaMachineArm7tdmiBulkMemoryPlanImport]>],
+    instruction_address: u32,
+    execution_mode: ArmExecutionMode,
+) -> bool {
+    existing_plan_import_batches.iter().any(|batch| {
+        batch
+            .iter()
+            .any(|plan_import| plan_import.instruction_address() == instruction_address && plan_import.execution_mode() == execution_mode)
+    })
+}
+
 fn effect_instruction_set_execution_mode(instruction_set: EffectInstructionSet) -> Option<ArmExecutionMode> {
     match instruction_set {
         EffectInstructionSet::ARM7TDMI_ARM => Some(ArmExecutionMode::Arm),
@@ -137,7 +190,10 @@ fn effect_instruction_set_execution_mode(instruction_set: EffectInstructionSet) 
 
 #[cfg(test)]
 mod tests {
-    use super::{RuntimeGbaEffectGraphBulkMemoryPlanImportBatches, combine_bulk_memory_plan_import_batches, effect_graph_bulk_memory_plan_imports};
+    use super::{
+        RuntimeGbaEffectGraphBulkMemoryPlanImportBatches, combine_bulk_memory_plan_import_batches, effect_graph_bulk_memory_plan_imports,
+        effect_graph_bulk_memory_plan_imports_from_prepared_bundles,
+    };
     use crate::build_runtime_gba_effect_graph_startup_analysis;
     use emulation_arm_core::ArmExecutionMode;
     use emulation_common_effect_graph_representations::{EffectGraphBulkMemoryPlan, EffectGraphBulkMemoryPlanKind, EffectGraphPreparedVectorLaneKind};
@@ -162,6 +218,27 @@ mod tests {
         assert_eq!(plan_import.execution_mode(), ArmExecutionMode::Arm);
         assert_eq!(plan_import.plan().kind(), EffectGraphBulkMemoryPlanKind::Fill);
         assert_eq!(plan_import.plan().vector_lane_plan().kind(), EffectGraphPreparedVectorLaneKind::Fill);
+    }
+
+    #[test]
+    fn effect_graph_bulk_memory_plan_imports_include_dense_prefix_plans() {
+        let mut rom_bytes = vec![0u8; 12];
+        rom_bytes[0..4].copy_from_slice(&0xE492_3004u32.to_le_bytes());
+        rom_bytes[4..8].copy_from_slice(&0xE480_3004u32.to_le_bytes());
+        rom_bytes[8..12].copy_from_slice(&0xE150_0001u32.to_le_bytes());
+        let analysis = build_runtime_gba_effect_graph_startup_analysis(&rom_bytes, Some(rom_bytes.len()));
+
+        let imports =
+            effect_graph_bulk_memory_plan_imports_from_prepared_bundles(analysis.arm_linear_prepared_bundle(), analysis.thumb_linear_prepared_bundle())
+                .with_dense_prefix_plan_imports(analysis.static_prepared_block_memory_entry_imports());
+        let mut plan_imports = imports.batches().iter().flat_map(|batch| batch.iter().copied());
+        let plan_import = plan_imports.next().expect("dense prefix copy plan import");
+
+        assert!(plan_imports.next().is_none());
+        assert_eq!(plan_import.instruction_address(), 0x0800_0000);
+        assert_eq!(plan_import.execution_mode(), ArmExecutionMode::Arm);
+        assert_eq!(plan_import.plan().kind(), EffectGraphBulkMemoryPlanKind::Copy);
+        assert_eq!(plan_import.plan().transfer_byte_count(), 4);
     }
 
     #[test]

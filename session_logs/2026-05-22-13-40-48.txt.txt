@@ -1,0 +1,47 @@
+Session log: 2026-05-22 13:40:48
+
+Context:
+- Continued from capped prepared-import selection work.
+- The hot `execution_block_missing:arm:080000FC=5990` counter remained even though the dense memory prefix entry was now visible in startup prepared imports.
+- Goal remained prepared ARM execution blocks from analyzed code, with ZII/no-op handle behavior and no foreground import/build path.
+
+Diagnosis:
+- Traced `0x080000FC` through startup import and payload materialization.
+- The DenseMemory block-memory entry was selected, but payload import rejected it because its `bulk_memory_plan_handle` was the dummy handle and the resolved plan was no-op.
+- Bundle-derived bulk plan import generation only walked full executable effect blocks.
+- Dense memory prefix entries can be emitted from prepared summaries before a register suffix, so those entries may not have a matching executable-effect-block bulk plan import.
+- A temporary trace found the only ARM bundle bulk plan import before the fix at `0x083ADFC0`, not `0x080000FC`.
+
+Changes:
+- Added `EffectGraphBulkMemoryGuardPlan::from_memory_effect_layout` so a known dense memory layout can produce the required guard mask without a dense executor contract.
+- Added `EffectGraphBulkMemoryPlan::from_dense_memory_layout` for layout-derived copy/fill plans.
+- Added dense-prefix bulk plan import synthesis in `RuntimeGbaEffectGraphBulkMemoryPlanImportBatches`.
+- Merged missing dense-prefix plan imports into both normal and seeded GBA startup analysis paths after prepared block-memory entries are selected.
+- Added coverage for an ARM load/store dense prefix followed by a compare suffix.
+
+Measurements:
+- 2s 007 idle smoke still ended on the known solid white frame, allowed by the smoke command.
+- Prepared payload now becomes real bulk-copy work:
+  - `prepared_payload_bytes=234070 prepared_payload_runs=58170`.
+  - `copy=230626/57672`, `block=3420/495`, `table_init=24/3`.
+  - `bulk_executor_bytes=230626`.
+  - `prepared_instr_share=76.51%`.
+  - `effect_graph startup_summary=135/135 misses=0`.
+  - `hit_pcs` includes `arm:080000FC=25`.
+- `activation_miss_pcs` no longer includes `arm:080000FC`.
+- New top misses are successor/fallthrough-shaped:
+  - `execution_block_missing:arm:08000108=37649`.
+  - `execution_block_missing:arm:08000104=34041`.
+  - `execution_block_missing:arm:08000100=2226`.
+
+Validation:
+- `cargo test -p runtime-gba-session effect_graph_bulk_memory_plan_imports_include_dense_prefix_plans` passed.
+- `cargo test -p emulation-gba-machine prepared_arm_dense_memory_entry_executes_imported_bulk_copy_plan` passed.
+- 2s 007 `gba-boot-smoke` with performance counters passed with the known solid-white-frame allowance.
+- `cargo test --workspace` passed from `dolrus/`.
+- `git diff --check` passed aside from Git's LF-to-CRLF warnings for touched Rust files.
+
+Next:
+- Investigate successor/fallthrough misses at `arm:08000100`, `arm:08000104`, and `arm:08000108`.
+- Likely areas are dense prefix exit/fallthrough handling, interior address probing, or register suffix publication/import interaction.
+- Use audit seeds around those addresses before choosing whether to publish suffix register entries differently or suppress redundant interior lookups covered by a dense prefix span.

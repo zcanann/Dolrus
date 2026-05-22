@@ -328,6 +328,8 @@ pub fn build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses(
                 || static_prepared_entry_imports_from_reports(rom_region, &arm_report, &thumb_report, &mut build_scratch),
                 || effect_graph_bulk_memory_plan_imports_from_prepared_bundles(&arm_linear_prepared_bundle, &thumb_linear_prepared_bundle),
             );
+            let bulk_memory_plan_imports =
+                bulk_memory_plan_imports.with_dense_prefix_plan_imports(prepared_imports.static_prepared_block_memory_entry_imports());
             (prepared_imports, bulk_memory_plan_imports, saturating_nanoseconds(import_started_at.elapsed()))
         },
     );
@@ -410,6 +412,8 @@ pub(crate) fn build_runtime_gba_effect_graph_seeded_startup_analysis_from_seed_a
                 },
                 || effect_graph_bulk_memory_plan_imports_from_prepared_bundles(&arm_linear_prepared_bundle, &thumb_linear_prepared_bundle),
             );
+            let bulk_memory_plan_imports =
+                bulk_memory_plan_imports.with_dense_prefix_plan_imports(prepared_imports.static_prepared_block_memory_entry_imports());
             (prepared_imports, bulk_memory_plan_imports, saturating_nanoseconds(import_started_at.elapsed()))
         },
     );
