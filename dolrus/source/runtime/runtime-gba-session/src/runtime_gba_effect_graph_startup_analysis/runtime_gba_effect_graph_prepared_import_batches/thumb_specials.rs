@@ -1,6 +1,6 @@
 use super::batch_collection::{RuntimeGbaEffectGraphPreparedImportOutput, RuntimeGbaEffectGraphPreparedImportRawOutputs};
 use super::thumb_block_transfers::{static_thumb_block_transfer_entry_import, thumb_opcode_bits_at_local_offset};
-use super::thumb_copy_pairs::static_thumb_single_register_block_copy_entry_import;
+use super::thumb_copy_pairs::{static_thumb_single_register_block_copy_entry_import, thumb_opcode_can_start_single_register_block_copy};
 use crate::runtime_gba_effect_graph_startup_analysis::runtime_gba_effect_graph_startup_instruction_facts::{
     RuntimeGbaEffectGraphAnalysisRange, RuntimeGbaEffectGraphAnalysisRangeScratch, collect_linear_instruction_ranges_into_scratch, local_offset_for_seed,
 };
@@ -53,7 +53,7 @@ fn collect_static_thumb_special_block_memory_entry_imports_from_range(
         if let Some(entry_import) = static_thumb_block_transfer_entry_import(base_address + byte_offset as u64, opcode, terminal_opcode) {
             imports.push(entry_import);
         }
-        if byte_offset.saturating_add(4) <= range.end_byte_offset() {
+        if byte_offset.saturating_add(4) <= range.end_byte_offset() && thumb_opcode_can_start_single_register_block_copy(opcode) {
             if let Some(entry_import) = static_thumb_single_register_block_copy_entry_import(base_address, rom_bytes, byte_offset, range.end_byte_offset()) {
                 imports.push(entry_import);
             }
@@ -118,8 +118,9 @@ fn collect_static_thumb_seeded_special_block_memory_entry_imports_from_seed_addr
             if let Some(entry_import) = static_thumb_block_transfer_entry_import(*seed_address, opcode, terminal_opcode) {
                 imports.push(entry_import);
             }
-            if let Some(entry_import) =
-                static_thumb_single_register_block_copy_entry_import(rom_region.base_address(), rom_bytes, byte_offset, aligned_byte_count)
+            if thumb_opcode_can_start_single_register_block_copy(opcode)
+                && let Some(entry_import) =
+                    static_thumb_single_register_block_copy_entry_import(rom_region.base_address(), rom_bytes, byte_offset, aligned_byte_count)
             {
                 imports.push(entry_import);
             }

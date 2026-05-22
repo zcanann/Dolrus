@@ -140,6 +140,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Parallel Thumb-special prepared-import collection now drops empty range outputs before the global merge/filter boundary, matching the seeded special collectors.
 - Startup prepared-import selection and first-emission scratch vectors now use bounded first allocations instead of reserving whole raw/selection slices on the first surviving import.
 - Startup prepared-import raw-output filtering now builds compact selected-import key slices once, so worker searches do not rebuild selected keys inside every binary-search comparison.
+- Thumb-special prepared-import range scanning now prefilters impossible single-register copy-pair starts before invoking the heavier copy-pair detector.
 - Installed shared static prepared images now refuse legacy local reserve/import/record mutation entry points, keeping those paths from materializing clone-on-write table storage after publication.
 - Startup prepared-entry import collectors now drop empty report and Thumb-special worker outputs at the producer boundary instead of carrying placeholder shards into merge/filter.
 - Parallel linked-session static payload group construction now drops empty worker groups before the image-builder handoff instead of collecting `Option` placeholders.

@@ -138,6 +138,19 @@ pub(super) fn static_thumb_single_register_block_copy_entry_import(
     ))
 }
 
+pub(super) const fn thumb_opcode_can_start_single_register_block_copy(opcode: u16) -> bool {
+    if opcode & THUMB_BLOCK_TRANSFER_OPCODE_MASK != THUMB_LOAD_MULTIPLE_OPCODE_BITS {
+        return false;
+    }
+    let register_mask = opcode & 0x00FF;
+    if register_mask.count_ones() != 1 {
+        return false;
+    }
+    let base_register_index = ((opcode >> 8) & 0x7) as u8;
+    let data_register_index = register_mask.trailing_zeros() as u8;
+    base_register_index != data_register_index
+}
+
 fn static_thumb_single_register_block_copy_loop_exit_contract(
     base_address: u64,
     rom_bytes: &[u8],

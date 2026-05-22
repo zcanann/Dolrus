@@ -1,0 +1,20 @@
+Focus:
+- Continue prepared-execution plan work by trimming unnecessary Thumb-special prepared-import probes.
+
+Changes:
+- Added a cheap Thumb opcode prefilter for single-register block-copy starts.
+- Used the prefilter in range and seeded Thumb-special prepared-import scanning before invoking the heavier copy-pair detector.
+- Updated `docs/architecture/plans/prepared-execution.md` with the completed scanner cleanup.
+
+Validation:
+- `cargo fmt --all`
+- `cargo check -p runtime-gba-session`
+- `cargo test -p runtime-gba-session seeded_thumb_special_imports_group_parallel_seed_chunks`
+- `cargo test -p runtime-gba-session startup_analysis_imports_thumb_single_register_block_copy_pairs`
+- `cargo test -p runtime-gba-session startup_analysis_imports_long_thumb_single_register_block_copy_pairs`
+- `cargo test -p runtime-gba-session startup_analysis_imports_thumb_load_multiple_base_in_list_without_writeback`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- `profile.txt` remains untracked and untouched.
