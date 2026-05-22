@@ -327,7 +327,7 @@ impl<'span> GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor<'span
         Self {
             span: span_run_contract.span(),
             block_count: span_run_contract.span_descriptor().block_count(),
-            runtime_window_lease: span_run_contract.runtime_window_lease(),
+            runtime_window_lease: *span_run_contract.runtime_window_lease(),
             handle_offset: 0,
             block_op_offset: 0,
             span_run_facts: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunFacts::default(),

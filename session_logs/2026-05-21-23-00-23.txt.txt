@@ -1,0 +1,29 @@
+Continued prepared span dispatch cleanup through runtime-window lease readers.
+
+Context:
+- Re-read README.md, docs/architecture/dependency-rules.md, and the two newest session logs after pushing the serial bulk payload checkpoint.
+- Worktree had only the owner-provided untracked profile.txt before this change.
+- Chose runtime-window leases because they sit directly in prepared span dispatch and validation.
+
+Changed:
+- Prepared runtime-window lease readers now borrow `self` for cycle budget, test generation/stop-kind metadata, budget presence, budget narrowing, and cycle-count validation.
+- Prepared span-member and span-run contract lease accessors now return borrowed leases.
+- Prepared static run validation now borrows the runtime-window lease.
+- The span member cursor keeps an explicit owned lease copy where it stores active cursor/run state.
+- Updated docs/architecture/plans/prepared-execution.md with the completed lease-reader checkpoint.
+
+Why:
+- Lease checks are repeated during prepared span admission, member selection, and post-run validation. Borrowed accessors keep this metadata flow consistent with the rest of the dispatch contract cleanup.
+
+Validation:
+- cargo fmt --all
+- cargo check -p emulation-gba-machine
+- cargo test -p emulation-gba-machine static_runtime_window_lease_is_compact_budget_guard
+- cargo test -p emulation-gba-machine empty_runtime_window_lease_rejects_nonzero_execution
+- cargo test -p emulation-gba-machine prepared_static_span_run_executes_adjacent_single_op_entries_without_pc_relookup
+- cargo test -p emulation-gba-machine span_member_contracts_validate_entry_until_span_entry_guard_has_run
+- cargo test --workspace
+- git diff --check (only existing LF-to-CRLF warnings)
+
+Notes:
+- profile.txt remains untracked.

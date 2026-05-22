@@ -303,7 +303,7 @@ fn validate_prepared_static_entry_image_run_contract(
     machine: &GbaMachine,
     entry_contract: &GbaMachineArm7tdmiPreparedStaticEntryContract,
     execution_image_entry: &super::arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedExecutionImageEntry,
-    runtime_window_lease: super::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease,
+    runtime_window_lease: &super::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease,
     context: &'static str,
     prepared_run_step: Option<GbaMachineArm7tdmiActiveBlockTailRunStep>,
 ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
@@ -371,7 +371,7 @@ mod tests {
             machine,
             &entry_contract,
             &execution_image_entry,
-            runtime_window_lease,
+            &runtime_window_lease,
             "prepared static image entry",
             Some(prepared_run_step),
         )

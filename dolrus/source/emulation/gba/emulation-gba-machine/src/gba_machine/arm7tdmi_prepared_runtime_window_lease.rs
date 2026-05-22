@@ -56,26 +56,26 @@ impl GbaMachineArm7tdmiPreparedRuntimeWindowLease {
         Self::new(cycle_budget, GBA_ARM7TDMI_STATIC_EXECUTABLE_REGION_GENERATION, stop_kind)
     }
 
-    pub(crate) const fn cycle_budget(self) -> u32 {
+    pub(crate) const fn cycle_budget(&self) -> u32 {
         self.cycle_budget
     }
 
     #[cfg(test)]
-    pub(crate) const fn executable_region_generation(self) -> u32 {
+    pub(crate) const fn executable_region_generation(&self) -> u32 {
         self.executable_region_generation
     }
 
     #[cfg(test)]
-    pub(crate) const fn stop_kind(self) -> GbaMachineArm7tdmiPreparedRuntimeWindowLeaseStopKind {
+    pub(crate) const fn stop_kind(&self) -> GbaMachineArm7tdmiPreparedRuntimeWindowLeaseStopKind {
         self.stop_kind
     }
 
-    pub(crate) const fn has_cycle_budget(self) -> bool {
+    pub(crate) const fn has_cycle_budget(&self) -> bool {
         self.cycle_budget != 0
     }
 
     pub(crate) const fn with_cycle_budget(
-        self,
+        &self,
         cycle_budget: u32,
     ) -> Self {
         Self {
@@ -88,7 +88,7 @@ impl GbaMachineArm7tdmiPreparedRuntimeWindowLease {
     }
 
     pub(crate) const fn allows_cycle_count(
-        self,
+        &self,
         cycle_count: u32,
     ) -> bool {
         cycle_count <= self.cycle_budget

@@ -168,8 +168,8 @@ impl GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract {
         &self.execution_image_entry
     }
 
-    pub(super) const fn runtime_window_lease(&self) -> GbaMachineArm7tdmiPreparedRuntimeWindowLease {
-        self.runtime_window_lease
+    pub(super) const fn runtime_window_lease(&self) -> &GbaMachineArm7tdmiPreparedRuntimeWindowLease {
+        &self.runtime_window_lease
     }
 }
 
@@ -199,8 +199,8 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
         self.backend_choice
     }
 
-    pub(super) const fn runtime_window_lease(&self) -> GbaMachineArm7tdmiPreparedRuntimeWindowLease {
-        self.runtime_window_lease
+    pub(super) const fn runtime_window_lease(&self) -> &GbaMachineArm7tdmiPreparedRuntimeWindowLease {
+        &self.runtime_window_lease
     }
 
     pub(super) fn allows_span_entry(

@@ -259,6 +259,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Prepared execution-image entries and span-member run contracts now expose borrowed entry-contract/image-entry readers, so span validation and feedback paths no longer need by-value accessors just to inspect embedded dispatch metadata.
 - Prepared bulk runtime/static run-contract and fill/copy payload readers now borrow their embedded contracts and payloads, leaving owned copies explicit only where new bulk run contracts store combined proof state.
 - Prepared serial bulk-memory commit now borrows its lowered member payload through surface selection, vector-lane checks, fallback, lane execution, and payload readers instead of copying the same lowered payload through every helper.
+- Prepared runtime-window leases now expose borrowed readers through lease checks and span run contracts, with owned copies left explicit only where cursor/run state stores the active lease.
 
 ## Boot Status
 
