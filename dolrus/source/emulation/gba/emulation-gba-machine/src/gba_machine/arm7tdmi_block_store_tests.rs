@@ -184,9 +184,8 @@ fn cached_rom_block_op_count(
         .unwrap();
     let block_handle = machine
         .arm7tdmi_block_store
-        .cached_block_slot_state(lane_selector, local_address)
+        .cached_block_slot_handle(lane_selector, local_address)
         .unwrap()
-        .flatten()
         .unwrap();
     machine.arm7tdmi_block_store.headers.get(block_handle).op_count
 }
@@ -202,9 +201,8 @@ fn cached_rom_block_preproved_memory_tail_direct_safe_run_count(
         .unwrap();
     let block_handle = machine
         .arm7tdmi_block_store
-        .cached_block_slot_state(lane_selector, local_address)
+        .cached_block_slot_handle(lane_selector, local_address)
         .unwrap()
-        .flatten()
         .unwrap();
     let header = machine.arm7tdmi_block_store.headers.get(block_handle);
     let first_op_index = usize::try_from(header.first_op_index)

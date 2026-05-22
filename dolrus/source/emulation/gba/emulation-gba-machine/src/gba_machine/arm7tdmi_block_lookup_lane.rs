@@ -78,10 +78,10 @@ impl Arm7tdmiBlockLookupLane {
         }
     }
 
-    pub(super) fn cached_block_slot_state(
+    pub(super) fn cached_block_slot_handle(
         &self,
         local_address: u32,
-    ) -> Result<Option<Option<ArenaHandle>>, DolrusError> {
+    ) -> Result<Option<ArenaHandle>, DolrusError> {
         let Some(address_offset) = self.local_address_offset(local_address) else {
             return Ok(None);
         };
@@ -96,25 +96,20 @@ impl Arm7tdmiBlockLookupLane {
             return Ok(None);
         }
 
-        let cached_handle = self.block_handles[slot_index];
-        if cached_handle.is_dummy() {
-            return Ok(Some(None));
-        }
-
-        Ok(Some(Some(cached_handle)))
+        Ok(Some(self.block_handles[slot_index]))
     }
 
     pub(super) fn store_cached_block_handle(
         &mut self,
         local_address: u32,
-        cached_handle: Option<ArenaHandle>,
+        cached_handle: ArenaHandle,
     ) -> Result<(), DolrusError> {
         let Some(address_offset) = self.local_address_offset(local_address) else {
             return Ok(());
         };
         let page_index = (address_offset / self.page_size_bytes) as usize;
         let slot_index = self.ensure_slot_storage_for_address_offset(page_index, address_offset)?;
-        self.block_handles[slot_index] = cached_handle.unwrap_or_default();
+        self.block_handles[slot_index] = cached_handle;
         self.valid_tags[slot_index] = self.page_memory_generations[page_index];
         Ok(())
     }

@@ -1705,19 +1705,19 @@ impl GbaMachineArm7tdmiBlockStore {
         }
     }
 
-    fn cached_block_slot_state(
+    fn cached_block_slot_handle(
         &self,
         lane_selector: Arm7tdmiBlockLaneSelector,
         local_address: u32,
-    ) -> Result<Option<Option<ArenaHandle>>, DolrusError> {
-        self.lane(lane_selector).cached_block_slot_state(local_address)
+    ) -> Result<Option<ArenaHandle>, DolrusError> {
+        self.lane(lane_selector).cached_block_slot_handle(local_address)
     }
 
     fn cache_block_handle(
         &mut self,
         lane_selector: Arm7tdmiBlockLaneSelector,
         local_address: u32,
-        cached_handle: Option<ArenaHandle>,
+        cached_handle: ArenaHandle,
     ) -> Result<(), DolrusError> {
         self.lane_mut(lane_selector)
             .store_cached_block_handle(local_address, cached_handle)
@@ -1739,7 +1739,7 @@ impl GbaMachineArm7tdmiBlockStore {
             let Some(local_address) = local_start_address.checked_add(u32::from(op_offset).saturating_mul(instruction_width_bytes)) else {
                 break;
             };
-            self.cache_block_handle(lane_selector, local_address, Some(block_handle))?;
+            self.cache_block_handle(lane_selector, local_address, block_handle)?;
         }
 
         Ok(())
@@ -3404,14 +3404,14 @@ impl GbaMachine {
         else {
             return Ok(None);
         };
-        let block_handle = if let Some(cached_block_slot_state) = self
+        let block_handle = if let Some(cached_block_handle) = self
             .arm7tdmi_block_store
-            .cached_block_slot_state(lane_selector, local_address)?
+            .cached_block_slot_handle(lane_selector, local_address)?
         {
-            let Some(block_handle) = cached_block_slot_state else {
+            if cached_block_handle.is_dummy() {
                 return Ok(None);
-            };
-            block_handle
+            }
+            cached_block_handle
         } else {
             let rom_lane = lane_selector.is_rom();
             let block_lookup = compile_conservative_block_for_execution_address(
@@ -3428,12 +3428,12 @@ impl GbaMachine {
                 self.arm7tdmi_performance_counters
                     .record_block_compile_attempt(rom_lane);
                 self.arm7tdmi_performance_counters
-                    .record_block_compile_result(block_lookup.block_handle.is_some(), rom_lane);
+                    .record_block_compile_result(!block_lookup.block_handle.is_dummy(), rom_lane);
             }
-            let Some(block_handle) = block_lookup.block_handle else {
+            if block_lookup.block_handle.is_dummy() {
                 return Ok(None);
-            };
-            block_handle
+            }
+            block_lookup.block_handle
         };
 
         Ok(self
@@ -3492,14 +3492,14 @@ impl GbaMachine {
             return Ok(None);
         };
 
-        let cached_block_slot_state = self
+        let cached_block_handle = self
             .arm7tdmi_block_store
-            .cached_block_slot_state(lane_selector, local_address)?;
+            .cached_block_slot_handle(lane_selector, local_address)?;
         let rom_lane = lane_selector.is_rom();
         self.arm7tdmi_performance_counters
-            .record_block_cache_lookup(cached_block_slot_state.flatten().is_some(), rom_lane);
-        match cached_block_slot_state {
-            Some(Some(block_handle)) => {
+            .record_block_cache_lookup(cached_block_handle.is_some_and(|block_handle| !block_handle.is_dummy()), rom_lane);
+        match cached_block_handle {
+            Some(block_handle) if !block_handle.is_dummy() => {
                 let Some(first_block_op) = self
                     .arm7tdmi_block_store
                     .begin_block_cursor_for_instruction_address(&mut self.arm7tdmi_active_block_cursor, block_handle, instruction_address)
@@ -3508,7 +3508,7 @@ impl GbaMachine {
                 };
                 return Ok(Some(first_block_op.decoded_instruction()));
             }
-            Some(None) => return Ok(None),
+            Some(_) => return Ok(None),
             None => {}
         }
 
@@ -3526,15 +3526,15 @@ impl GbaMachine {
             self.arm7tdmi_performance_counters
                 .record_block_compile_attempt(rom_lane);
             self.arm7tdmi_performance_counters
-                .record_block_compile_result(block_lookup.block_handle.is_some(), rom_lane);
+                .record_block_compile_result(!block_lookup.block_handle.is_dummy(), rom_lane);
         }
-        let Some(compiled_block_handle) = block_lookup.block_handle else {
+        if block_lookup.block_handle.is_dummy() {
             return Ok(None);
-        };
+        }
 
         let first_block_op = self
             .arm7tdmi_block_store
-            .begin_block_cursor_for_instruction_address(&mut self.arm7tdmi_active_block_cursor, compiled_block_handle, instruction_address);
+            .begin_block_cursor_for_instruction_address(&mut self.arm7tdmi_active_block_cursor, block_lookup.block_handle, instruction_address);
         Ok(first_block_op.map(DecodedBlockOp::decoded_instruction))
     }
 
@@ -3573,20 +3573,20 @@ impl GbaMachine {
         if !lane_selector.is_rom() {
             return Ok(GbaMachineArm7tdmiRomBlockWarmupOutcome::default());
         }
-        if let Some(cached_block_slot_state) = self
+        if let Some(cached_block_handle) = self
             .arm7tdmi_block_store
-            .cached_block_slot_state(lane_selector, local_address)?
+            .cached_block_slot_handle(lane_selector, local_address)?
         {
-            match cached_block_slot_state {
-                Some(block_handle)
+            match cached_block_handle {
+                block_handle if block_handle.is_dummy() => return Ok(GbaMachineArm7tdmiRomBlockWarmupOutcome::default()),
+                block_handle
                     if self
                         .arm7tdmi_block_store
                         .cached_block_satisfies_compile_request(block_handle, instruction_address, compile_op_limit) =>
                 {
                     return Ok(self.stage_warmup_candidate_prepared_imports(candidate, lane_selector, block_handle));
                 }
-                None => return Ok(GbaMachineArm7tdmiRomBlockWarmupOutcome::default()),
-                Some(_) => {}
+                _ => {}
             }
         }
 
@@ -3601,10 +3601,10 @@ impl GbaMachine {
             compile_op_limit,
         )?;
 
-        let Some(block_handle) = block_lookup.block_handle else {
+        if block_lookup.block_handle.is_dummy() {
             return Ok(GbaMachineArm7tdmiRomBlockWarmupOutcome::default());
-        };
-        Ok(self.stage_warmup_candidate_prepared_imports(candidate, lane_selector, block_handle))
+        }
+        Ok(self.stage_warmup_candidate_prepared_imports(candidate, lane_selector, block_lookup.block_handle))
     }
 
     #[cfg(test)]
@@ -4645,7 +4645,7 @@ impl GbaMachine {
 }
 
 struct Arm7tdmiBlockCompileLookup {
-    block_handle: Option<ArenaHandle>,
+    block_handle: ArenaHandle,
     attempted_compile: bool,
 }
 
@@ -4727,14 +4727,14 @@ fn compile_conservative_block_for_execution_address(
                 let block_handle = block_store.commit_shared_rom_block_metadata(&metadata, lane_selector, start_local_address, page_generation)?;
                 block_store.cache_committed_block_handle_aliases(lane_selector, start_local_address, block_handle)?;
                 Ok(Arm7tdmiBlockCompileLookup {
-                    block_handle: Some(block_handle),
+                    block_handle,
                     attempted_compile,
                 })
             }
             Arm7tdmiSharedRomBlockAccess::NegativeHit | Arm7tdmiSharedRomBlockAccess::Published(None) => {
-                block_store.cache_block_handle(lane_selector, start_local_address, None)?;
+                block_store.cache_block_handle(lane_selector, start_local_address, ArenaHandle::dummy())?;
                 Ok(Arm7tdmiBlockCompileLookup {
-                    block_handle: None,
+                    block_handle: ArenaHandle::dummy(),
                     attempted_compile,
                 })
             }
@@ -4777,10 +4777,10 @@ fn compile_conservative_block_for_execution_address(
     }
 
     if block_store.builder_len() < 2 {
-        block_store.cache_block_handle(lane_selector, start_local_address, None)?;
+        block_store.cache_block_handle(lane_selector, start_local_address, ArenaHandle::dummy())?;
         block_store.reset_builder();
         return Ok(Arm7tdmiBlockCompileLookup {
-            block_handle: None,
+            block_handle: ArenaHandle::dummy(),
             attempted_compile: true,
         });
     }
@@ -4793,10 +4793,10 @@ fn compile_conservative_block_for_execution_address(
         page_generation,
         block_exit_kind,
     )?;
-    block_store.cache_block_handle(lane_selector, start_local_address, Some(block_handle))?;
+    block_store.cache_block_handle(lane_selector, start_local_address, block_handle)?;
     block_store.cache_committed_block_handle_aliases(lane_selector, start_local_address, block_handle)?;
     Ok(Arm7tdmiBlockCompileLookup {
-        block_handle: Some(block_handle),
+        block_handle,
         attempted_compile: true,
     })
 }

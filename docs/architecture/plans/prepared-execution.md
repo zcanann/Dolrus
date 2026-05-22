@@ -272,6 +272,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Startup prepared-entry and bulk-plan ARM/Thumb combine helpers now pass through the non-empty boxed output side directly, avoiding a fresh join vector for sparse one-sided startup shard collections.
 - Startup prepared-entry raw-output selection now carries only selected import indices, letting first-emission filtering read canonical merged imports by index instead of copying full import structs through the selection handoff.
 - Startup prepared-entry raw-output selections now store those indices as boxed `usize` slices directly, removing the last one-field wrapper structs from the selection handoff.
+- Active block-cache lookup now returns cached `ArenaHandle` values directly, with dummy handles representing cached misses, removing a nested `Option<Option<ArenaHandle>>` state from the active-tail block lookup lane.
 
 ## Boot Status
 
@@ -339,39 +340,48 @@ The README should stay a map, not the architecture itself. Durable prepared-exec
 
 ## Next Action Items
 
-Prefer these structural tasks before collecting more profile snapshots. A new profile is useful as a checkpoint after one of these lands, not as a loop driver.
+The latest real-client profile moved the queue out of startup. Startup prepared-entry selection, sparse combine, and capacity-free handoff cleanup are now completed work unless split boot timing proves a regression. The current critical path is foreground execution: active-tail/direct-safe work is still acting like the primary engine, while prepared-static dispatch is a much smaller share.
 
-1. Reduce coordinator barriers and global drains.
+Prefer work that makes prepared execution retire more instructions per foreground decision before collecting another broad profile.
 
-Avoid creating a wide Rayon island only to immediately collapse it through a serial summary merge, flat vector collection, join, or install barrier. Each coordinator boundary should either schedule the next shard-native phase or merge a final ABI product.
+1. Explain and reduce active-tail/direct-safe dominance.
 
-Acceptance:
-- Rayon workers return local summaries that can be reduced with the data they describe.
-- collection paths avoid linked-list/list-collector scaffolding for indexed shard lists.
-- flattening is limited to real table/image ABI edges.
-- startup phase timing shows fewer quiet gaps between payload build, image build, import/install, and first execution.
-
-2. Pack static prepared storage by access pattern.
-
-Do this only where capacity and locality justify it. The likely target is static prepared image payload and execution-block storage, where immutable bulk-published data can be packed more tightly than generic mutable `ArenaSlot<T>` storage.
+The current profile is dominated by `execute_runtime_safe_active_block_tail_loop`, active-tail effect-block runs, direct-safe cursor span execution, and direct-safe Thumb block transfer. Treat that as the next problem statement: either these regions should become prepared-static spans/backends, or counters should explain exactly why they cannot.
 
 Acceptance:
-- storage layout follows prepared execution reads: page lookup -> execution block -> payload handles/payloads.
-- ZII/dummy handle behavior remains intact.
-- packed storage replaces a measured or structurally obvious clone/allocation-heavy family, not merely adding another tiny arena.
+- runtime prepared counters are captured beside the next profile: prepared span run count, average prepared instructions per foreground decision, active-tail/direct-safe instruction counts, reject counts, and direct-safe block-transfer counts.
+- the next implementation target is chosen from a measured prepared miss/reject/coverage reason, not another startup handoff cleanup.
+- active-tail/direct-safe CPU share falls, or the plan records the specific coverage gap that keeps it high.
 
-3. Shift the next fresh profile toward dispatch and storage.
+2. Move hot direct-safe block-transfer work onto prepared contracts.
 
-Boot is no longer the main mountain. Use the split startup diagnostics as a regression guard, but put fresh profile attention on prepared dispatch, old-path share, runtime quiet queries, exact-boundary cost, and steady-state arena/vector growth.
+Direct-safe Thumb block transfer is now visible enough to be critical. If the same ROM/static facts already prove the transfer shape, the runtime path should execute it through published prepared contracts or a prepared bulk backend instead of proving and consuming it through active-tail cursor state.
 
 Acceptance:
-- a fresh profile reports the split startup timing lines, first-frame/nonblank timing, and runtime prepared counters together.
-- the next code target is chosen from dispatch/storage evidence unless startup timing shows a new opaque regression.
-- boot cleanup stays bounded to deleting stale wrappers or preserving shard-native coordinator handoffs.
+- prepared publication can represent the hot block-transfer contract needed by the foreground path.
+- foreground execution chooses the prepared contract/backend by lookup and guard, without re-proving from decoded instruction facts.
+- direct-safe Thumb block-transfer CPU and `vcruntime`/copy-adjacent samples fall in the next profile.
+
+3. Make prepared-static spans win more often.
+
+Prepared-static span execution exists, but the profile shows it is not yet retiring enough of the workload. Focus on span entry coverage, guard cost, reject reasons, and span length before adding new startup preparation features.
+
+Acceptance:
+- prepared-static miss and reject reasons identify the highest-volume reason spans do not run.
+- average prepared span instruction count rises.
+- repeated current-PC/source guard work and runtime-window service cost fall.
+
+4. Keep boot work regression-only.
+
+Do not spend standalone sessions on selected raw-output filtering, sparse combine helpers, coordinator wrapper removal, or startup phase cosmetics unless split startup timing regresses or a fresh profile puts those names back above foreground execution.
+
+Acceptance:
+- boot cleanup is limited to deleting stale wrappers or preserving shard-native publication shape when already touching that area.
+- startup diagnostics remain good enough to catch regressions, but they do not drive the next task while runtime execution dominates.
 
 ## Priority Order
 
-1. Make prepared dispatch cheap.
+1. Make prepared dispatch displace active-tail/direct-safe execution.
 
 Prepared execution should be selected by lookup, guarded once, and retired under one lease. Span execution should trust published adjacent fallthrough handles while still respecting descriptor limits, scheduler deadlines, invalidation, and fallback conditions.
 
@@ -380,18 +390,17 @@ Acceptance:
 - average prepared instructions per foreground decision rises.
 - active-tail/direct-safe CPU share falls.
 - runtime quiet queries and exact-boundary services fall.
-- a fresh boot profile confirms prepared import CPU no longer scales by linked machine count and identifies the next largest startup or dispatch hotspot.
+- a fresh runtime profile identifies remaining prepared miss/reject causes instead of startup import costs.
 
-2. Make prepared storage boring.
+2. Turn hot direct-safe memory sequences into prepared backends.
 
-Prepared image storage should be coarse, pre-reserved, and immutable after publication. Static ROM prepared images should be shareable across same-ROM machines; machine-owned state should hold mutable runtime feedback, invalidation/refinement state, and writable-region prepared artifacts. Imports may grow storage at publication/import boundaries; steady-state execution must not.
+Direct-safe and active-tail lanes are useful discovery/fallback paths, but they should not keep owning repeated hot ROM/static sequences once the prepared image has enough facts to publish a contract. Start with the hot Thumb block-transfer and direct-safe RAM/ROM load/store sequences visible in the profile.
 
 Acceptance:
-- batch imports reserve block, payload, key, handle, and page storage before insertion.
-- payload families are consolidated by access pattern rather than historical accident; remaining startup storage work should focus on payload arena insertion/layout itself, not reintroducing scratch import vectors or per-entry register, direct-memory, block-memory entry, or memory-payload handle pages.
-- static ROM payloads and execution-block descriptors can be read through shared immutable ownership.
-- mutable runtime feedback is not stored inside the shared image.
-- arena/vector growth disappears from steady-state execution profiles.
+- backend choice uses published plans/contracts only.
+- direct-safe proof functions fall out of the hot profile for covered sequences.
+- payload bytes rise together with wall-time improvement or old-path reduction.
+- backend execution does not perform proof or analysis by looking backward into instruction facts.
 
 3. Grow serial prepared spans.
 
@@ -402,22 +411,31 @@ Acceptance:
 - old-path instruction count falls.
 - runtime-window service cost falls because prepared run size rises.
 
-4. Lower hot contracts into bulk backends.
+4. Make prepared storage boring.
 
-Once entry/span overhead is cheap enough, use already-published contracts to run boring kernels:
+Prepared image storage should be coarse, pre-reserved, and immutable after publication. Static ROM prepared images should be shareable across same-ROM machines; machine-owned state should hold mutable runtime feedback, invalidation/refinement state, and writable-region prepared artifacts. Imports may grow storage at publication/import boundaries; steady-state execution must not.
+
+Acceptance:
+- batch imports reserve block, payload, key, handle, and page storage before insertion.
+- payload families are consolidated by access pattern rather than historical accident; remaining startup storage work should focus on payload arena insertion/layout itself, not reintroducing scratch import vectors or per-entry register, direct-memory, block-memory entry, or memory-payload handle pages.
+- static ROM payloads and execution-block descriptors can be read through shared immutable ownership.
+- mutable runtime feedback is not stored inside the shared image.
+- arena/vector growth disappears from steady-state execution profiles.
+
+5. Lower remaining hot contracts into bulk backends.
+
+Once entry/span overhead is cheap enough, use already-published contracts to run broader boring kernels:
 - fill/memset.
 - copy/memcpy.
 - table init.
-- direct safe RAM/ROM load/store sequences.
 - legal BIOS/SWI equivalents when fully modeled.
 - SIMD only when data is contiguous and lane-shaped.
 
 Acceptance:
-- backend choice uses published plans/contracts only.
-- payload bytes rise together with wall-time improvement or old-path reduction.
-- backend execution does not perform proof or analysis by looking backward into instruction facts.
+- lower only contracts already proven profitable by runtime counters or profiles.
+- backend work does not distract from active-tail/direct-safe displacement.
 
-5. Add parallel spans only after serial spans are profitable.
+6. Add parallel spans only after serial spans are profitable.
 
 Parallel execution requires footprint/barrier proofs, deterministic machine-owned commit, and chunk sizes large enough to beat scheduling overhead.
 

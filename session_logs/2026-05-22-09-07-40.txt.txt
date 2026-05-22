@@ -1,0 +1,25 @@
+Session focus:
+- Pivoted the prepared-execution plan after the latest real-client profile showed startup cleanup is no longer the main mountain.
+- Began pruning stale active-tail/block-cache shapes that fight the ZII handle model.
+
+Changes:
+- Updated `docs/architecture/plans/prepared-execution.md` so active work now targets active-tail/direct-safe dominance, prepared-static span coverage, and hot direct-safe block-transfer migration to prepared contracts/backends.
+- Removed the nested `Option<Option<ArenaHandle>>` block-cache lookup state from the active-tail block lookup lane.
+- `cached_block_slot_handle` now returns `None` only for uncached/invalid slots and returns an `ArenaHandle` for cached slots; a dummy handle represents a cached miss.
+- `Arm7tdmiBlockCompileLookup` now carries an `ArenaHandle` directly, using the dummy handle for failed/negative conservative block compilation.
+- Updated block activation, decoded-instruction lookup, ROM warmup, and block-store test helpers to use the dummy-handle path.
+
+Why:
+- The latest profile puts foreground runtime execution, not startup import selection, on the critical path.
+- The block-cache lookup lane sits under active-tail execution, so keeping nested absence states there works against the long-term prepared-block/ZII direction.
+- Returning handles directly keeps generational arena semantics visible and avoids spreading null-style state handling through hot fallback code.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine arm7tdmi_block_store`
+- `cargo test --workspace`
+- `git diff --check` reported only the repository's LF-to-CRLF working-tree warnings.
+
+Notes:
+- `profile.txt` remains untracked owner-provided profiling data and was intentionally left untouched.
+- Remaining larger cleanup candidates include active-tail cursor advance states and runtime deadline cache nested option states, but those should be cut separately with focused tests.
