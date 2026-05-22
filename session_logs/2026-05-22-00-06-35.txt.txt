@@ -1,0 +1,24 @@
+Session focus:
+- Continued the prepared-entry selection cleanup after changing selections to carry selected indices only.
+- Removed the last one-field wrapper structs in that selection handoff.
+
+Changes:
+- Replaced `RuntimeGbaEffectGraphSelectedRegisterEntryImport` and `RuntimeGbaEffectGraphSelectedBlockMemoryEntryImport` with direct boxed `usize` index slices.
+- Updated serial and parallel first-emission filtering to iterate selected indices directly.
+- Updated raw-output selection construction to push selected indices without wrapping them.
+- Recorded the cleanup in `docs/architecture/plans/prepared-execution.md`.
+
+Why:
+- After the previous checkpoint, the wrapper structs had no remaining behavior or data beyond one `usize`.
+- Direct index slices make the selection handoff smaller and plainer, matching the prepared-execution plan's preference for exact, capacity-free, purpose-shaped data.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p runtime-gba-session prepared_entry_import_batches_keep_only_globally_selected_duplicates`
+- `cargo test -p runtime-gba-session parallel_prepared_entry_first_emission_deduplicates_within_raw_output`
+- `cargo test -p runtime-gba-session prepared_entry_import_batches_handle_raw_order_regressions`
+- `cargo test --workspace`
+- `git diff --check` reported only the repository's LF-to-CRLF working-tree warnings.
+
+Notes:
+- `profile.txt` remains untracked owner-provided profiling data and was intentionally left untouched.

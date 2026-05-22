@@ -271,6 +271,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Startup prepared-entry raw-output selection now freezes selected register and block-memory lists into boxed slices before the first-emission pass, so the coordinator handoff no longer carries per-output `Vec` spare capacity.
 - Startup prepared-entry and bulk-plan ARM/Thumb combine helpers now pass through the non-empty boxed output side directly, avoiding a fresh join vector for sparse one-sided startup shard collections.
 - Startup prepared-entry raw-output selection now carries only selected import indices, letting first-emission filtering read canonical merged imports by index instead of copying full import structs through the selection handoff.
+- Startup prepared-entry raw-output selections now store those indices as boxed `usize` slices directly, removing the last one-field wrapper structs from the selection handoff.
 
 ## Boot Status
 
