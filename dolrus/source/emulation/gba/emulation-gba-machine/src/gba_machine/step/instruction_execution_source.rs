@@ -116,7 +116,7 @@ pub(super) fn record_prepared_static_instruction_execution_source_lookup(
     let Some(prepared_static_source) = instruction_source.prepared_static_block_entry_source() else {
         return;
     };
-    let op_count = prepared_static_entry_op_count_for_source(machine, prepared_static_source);
+    let op_count = prepared_static_source.op_count();
     if op_count == 0 {
         return;
     }
@@ -152,9 +152,10 @@ fn prepared_static_instruction_execution_source_for_address_and_mode(
         }
         return None;
     }
-    let prepared_static_source = GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new(instruction_address, execution_mode, execution_block_handle);
-    let prepared_entry_op_count = prepared_static_entry_op_count_for_source(machine, prepared_static_source);
+    let prepared_entry_op_count = prepared_static_entry_op_count_for_execution_block_handle(machine, execution_block_handle);
     if prepared_entry_op_count != 0 {
+        let prepared_static_source =
+            GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new(instruction_address, execution_mode, execution_block_handle, prepared_entry_op_count);
         if lookup_recording.records_hit() {
             machine
                 .arm7tdmi_performance_counters

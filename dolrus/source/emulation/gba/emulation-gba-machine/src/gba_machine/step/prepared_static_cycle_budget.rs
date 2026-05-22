@@ -44,6 +44,7 @@ pub(super) fn prepared_static_min_cycle_budget_for_span_member(
         span_member.instruction_address(),
         span_member.execution_mode(),
         span_member.execution_block_handle(),
+        span_member.op_count(),
     );
     let runtime_min_cycle_count = machine.prepared_static_runtime_min_cycle_count_for_source(prepared_static_source);
     let remaining_op_count = span_member.op_count();
@@ -72,11 +73,10 @@ pub(super) fn prepared_static_min_cycle_budget_for_span_member(
         .max(runtime_min_cycle_count)
 }
 
-pub(super) fn prepared_static_entry_op_count_for_source(
+pub(super) fn prepared_static_entry_op_count_for_execution_block_handle(
     machine: &GbaMachine,
-    prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
+    execution_block_handle: ArenaHandle,
 ) -> u16 {
-    let execution_block_handle = prepared_static_source.execution_block_handle();
     let memory_op_count = prepared_static_memory_op_count_for_execution_block_handle(machine, execution_block_handle);
     if memory_op_count != 0 {
         memory_op_count

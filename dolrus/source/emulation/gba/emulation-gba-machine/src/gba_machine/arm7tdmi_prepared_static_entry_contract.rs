@@ -21,6 +21,7 @@ pub(super) struct GbaMachineArm7tdmiPreparedStaticBlockEntrySource {
     instruction_address: u32,
     execution_mode: ArmExecutionMode,
     execution_block_handle: ArenaHandle,
+    op_count: u16,
 }
 
 impl Default for GbaMachineArm7tdmiPreparedStaticBlockEntrySource {
@@ -29,6 +30,7 @@ impl Default for GbaMachineArm7tdmiPreparedStaticBlockEntrySource {
             instruction_address: 0,
             execution_mode: ArmExecutionMode::Arm,
             execution_block_handle: ArenaHandle::dummy(),
+            op_count: 0,
         }
     }
 }
@@ -38,11 +40,13 @@ impl GbaMachineArm7tdmiPreparedStaticBlockEntrySource {
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
         execution_block_handle: ArenaHandle,
+        op_count: u16,
     ) -> Self {
         Self {
             instruction_address,
             execution_mode,
             execution_block_handle,
+            op_count,
         }
     }
 
@@ -56,6 +60,10 @@ impl GbaMachineArm7tdmiPreparedStaticBlockEntrySource {
 
     pub(super) const fn execution_block_handle(self) -> ArenaHandle {
         self.execution_block_handle
+    }
+
+    pub(super) const fn op_count(self) -> u16 {
+        self.op_count
     }
 }
 

@@ -1,0 +1,22 @@
+Focus:
+- Continue prepared-dispatch cleanup by making selected prepared-static sources carry the entry facts dispatch already discovered.
+
+Changes:
+- Added the prepared entry op count to `GbaMachineArm7tdmiPreparedStaticBlockEntrySource`.
+- Prepared lookup now computes the entry op count once from the selected execution block handle and stores it on the source cursor.
+- Follow-on entry counter recording now reads the source cursor directly instead of rereading execution-block/payload storage.
+- Removed the now-stale op-count source wrapper and updated tests to assert the cursor-carried value.
+- Updated the prepared-execution plan completed-work ledger.
+
+Validation:
+- cargo fmt --all
+- cargo check -p emulation-gba-machine
+- cargo test -p emulation-gba-machine prepared_effect_block_source_is_selected_by_current_pc
+- cargo test -p emulation-gba-machine prepared_effect_block_source_prefers_memory_entry_over_register_entry_at_same_pc
+- cargo test -p emulation-gba-machine prepared_register_payload_executes_multi_op_thumb_data_processing_block
+- cargo test -p emulation-gba-machine prepared_dense_memory_span_run_executes_adjacent_bulk_fill_members
+- cargo test --workspace
+- git diff --check
+
+Notes:
+- profile.txt remains untracked and untouched.

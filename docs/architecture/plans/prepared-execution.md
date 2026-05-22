@@ -110,6 +110,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Active-tail prepared-static lookup now calls the address/mode lookup directly instead of constructing and unpacking a temporary standard execution source.
 - Current-execution prepared-static lookup now also calls the address/mode lookup directly, deleting the stale standard-source unpacking wrapper from the dispatch path.
 - Prepared static entry current-source validation now compares live PC/mode directly, avoiding temporary standard-source construction during repeated span member guards.
+- Prepared static entry sources now carry their looked-up op count, avoiding follow-on execution-block/payload rereads for entry counters after dispatch has already selected a prepared handle.
 - Startup prepared-entry import merge now moves the deduped scratch storage directly into boxed flat import slices, avoiding a duplicate post-merge vector copy/drop boundary before publication filtering.
 - Prepared span-member field accessors now borrow the widened member, keeping repeated dispatch reads from copying the rich per-member payload descriptor.
 - Startup prepared-entry and bulk-memory import shard lists now combine with pre-sized outer vectors, and bulk-memory plan batches avoid an extra outer boxed-slice handoff before final shared publication storage.
