@@ -116,6 +116,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Prepared execution block descriptor structs are now test-only, leaving production prepared dispatch with only the exit/fallback enums it still reads.
 - Prepared runtime-window leases now carry only cycle budget in production; diagnostic stop-kind/generation metadata and the stop-kind classifier are test-only.
 - Removed the stale decode-cache dead-code allowance; the cache type now checks cleanly without suppressing unused prepared/standard decode fields.
+- Prepared static span member run-contract field accessors now borrow the contract instead of copying the whole per-member dispatch contract for repeated backend reads.
 - Startup prepared-entry import merge now moves the deduped scratch storage directly into boxed flat import slices, avoiding a duplicate post-merge vector copy/drop boundary before publication filtering.
 - Prepared span-member field accessors now borrow the widened member, keeping repeated dispatch reads from copying the rich per-member payload descriptor.
 - Startup prepared-entry and bulk-memory import shard lists now combine with pre-sized outer vectors, and bulk-memory plan batches avoid an extra outer boxed-slice handoff before final shared publication storage.

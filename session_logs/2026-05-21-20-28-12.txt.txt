@@ -1,0 +1,21 @@
+Session: 2026-05-21 20:28:12
+
+Focus:
+- Continue prepared dispatch cleanup around span member run contracts.
+
+Changes:
+- Changed prepared static span member run-contract field accessors to borrow `&self` instead of taking the full contract by value.
+- Updated the prepared-execution completed-work ledger.
+
+Validation:
+- `cargo fmt --all`
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine span_member_contracts_validate_entry_until_span_entry_guard_has_run`
+- `cargo test -p emulation-gba-machine dense_memory_span_contracts_choose_dense_memory_serial_backend`
+- `cargo test -p emulation-gba-machine run_contract_validator_requires_static_exit_for_completed_fallthrough_body`
+- `cargo test -p emulation-gba-machine run_contract_validator_allows_prefix_and_branch_exits_without_static_fallthrough_pc`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- `profile.txt` remains untracked and untouched.

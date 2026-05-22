@@ -128,47 +128,47 @@ impl GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract {
         }
     }
 
-    pub(super) const fn backend_kind(self) -> GbaMachineArm7tdmiPreparedExecutionBackendKind {
+    pub(super) const fn backend_kind(&self) -> GbaMachineArm7tdmiPreparedExecutionBackendKind {
         self.execution_image_entry.backend_kind()
     }
 
-    pub(super) const fn prepared_register_payload_handle(self) -> ArenaHandle {
+    pub(super) const fn prepared_register_payload_handle(&self) -> ArenaHandle {
         self.prepared_register_payload_handle
     }
 
-    pub(super) const fn prepared_direct_memory_payload_handle(self) -> ArenaHandle {
+    pub(super) const fn prepared_direct_memory_payload_handle(&self) -> ArenaHandle {
         self.prepared_direct_memory_payload_handle
     }
 
-    pub(super) const fn prepared_memory_payload_handle(self) -> ArenaHandle {
+    pub(super) const fn prepared_memory_payload_handle(&self) -> ArenaHandle {
         self.prepared_memory_payload_handle
     }
 
-    pub(super) const fn prepared_bulk_memory_plan_handle(self) -> ArenaHandle {
+    pub(super) const fn prepared_bulk_memory_plan_handle(&self) -> ArenaHandle {
         self.prepared_bulk_memory_plan_handle
     }
 
-    pub(super) const fn memory_entry_kind(self) -> GbaMachineArm7tdmiPreparedMemoryEntryKind {
+    pub(super) const fn memory_entry_kind(&self) -> GbaMachineArm7tdmiPreparedMemoryEntryKind {
         self.memory_entry_kind
     }
 
-    pub(super) const fn memory_effect_layout(self) -> EffectGraphMemoryEffectLayout {
+    pub(super) const fn memory_effect_layout(&self) -> EffectGraphMemoryEffectLayout {
         self.memory_effect_layout
     }
 
-    pub(super) const fn exit_contract(self) -> EffectGraphPreparedExitContract {
+    pub(super) const fn exit_contract(&self) -> EffectGraphPreparedExitContract {
         self.exit_contract
     }
 
-    pub(super) const fn entry_contract(self) -> GbaMachineArm7tdmiPreparedStaticEntryContract {
+    pub(super) const fn entry_contract(&self) -> GbaMachineArm7tdmiPreparedStaticEntryContract {
         self.execution_image_entry.entry_contract()
     }
 
-    pub(super) const fn execution_image_entry(self) -> GbaMachineArm7tdmiPreparedExecutionImageEntry {
+    pub(super) const fn execution_image_entry(&self) -> GbaMachineArm7tdmiPreparedExecutionImageEntry {
         self.execution_image_entry
     }
 
-    pub(super) const fn runtime_window_lease(self) -> GbaMachineArm7tdmiPreparedRuntimeWindowLease {
+    pub(super) const fn runtime_window_lease(&self) -> GbaMachineArm7tdmiPreparedRuntimeWindowLease {
         self.runtime_window_lease
     }
 }
