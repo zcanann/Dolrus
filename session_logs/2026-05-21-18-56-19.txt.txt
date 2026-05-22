@@ -1,0 +1,22 @@
+Session: 2026-05-21 18:56:19
+
+Focus:
+- Continued startup prepared-entry coordinator cleanup in the runtime startup-analysis lane.
+
+Changes:
+- Changed raw-output selection filtering to return a boxed slice instead of a spare-capacity vector.
+- Changed first-emission prepared-entry batch filtering to return boxed slices from both serial and parallel paths.
+- Kept the final publication shape unchanged: filtered batches still become the shared `Arc<[RuntimeGbaEffectGraphPreparedEntryImportBatch]>`.
+- Updated the prepared-execution plan with the completed runtime-side selection/filter handoff freeze.
+
+Validation:
+- `cargo fmt --all`
+- `cargo check -p runtime-gba-session`
+- `cargo test -p runtime-gba-session prepared_entry_import_batches_drop_empty_raw_outputs`
+- `cargo test -p runtime-gba-session parallel_prepared_entry_first_emission_deduplicates_within_raw_output`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- This removes another temporary `Vec` handoff between prepared-import worker selection and immutable publication storage.
+- `profile.txt` remains untracked owner input and was not modified.
