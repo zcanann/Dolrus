@@ -1,0 +1,17 @@
+Focus:
+- Continued attacking the direct-safe cursor-span foreground loop from the latest profile, this time around span item and successor-plan handoff copies.
+
+Changes:
+- Direct-safe executable spans now expose the current item and preproved successor by reference for op preparation.
+- Direct-safe span ops borrow the current executable item instead of storing a copied item payload.
+- Executed direct-safe span steps now move the preproved successor plan out while being consumed, both for single-step execution and span-run recording.
+- The initial span-run proof freshness check now re-borrows the current item after consuming the one-shot trust flag instead of preserving a copied item.
+- Updated the prepared-execution plan's recently completed section with this checkpoint.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine direct_safe_span`
+- `cargo test --workspace`
+
+Next:
+- Continue moving hot Thumb block-transfer and direct-safe memory work from active-tail fallback/proof into prepared published contracts.

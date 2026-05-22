@@ -283,6 +283,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Active-tail prepared bulk-memory execution now uses an explicit helper for fallback, fill, and copy run attempts instead of collapsing nested optional run-contract/execution states with `transpose().flatten()`.
 - Direct-safe executable span run setup now borrows the current span for count/source/accessor reads instead of copying the whole span payload, keeping richer block-transfer plans from being silently copied in the hot cursor-span path.
 - Single-memory direct-safe block-memory plan execution now borrows proven plans through active-tail and cached-instruction executors, and block-memory plan accessors now borrow the plan payload instead of copying it through cursor-span execution.
+- Direct-safe cursor span steps now borrow the current executable item while preparing each op and move preproved successor plans out of consumed steps, avoiding extra copies of nested successor payloads in the hot span loop.
 
 ## Boot Status
 
