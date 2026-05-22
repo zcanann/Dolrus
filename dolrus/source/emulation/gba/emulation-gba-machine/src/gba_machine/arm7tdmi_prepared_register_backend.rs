@@ -81,7 +81,7 @@ impl GbaMachine {
                 .ok_or_else(|| DolrusError::new("gba machine prepared static register payload cycle count overflowed"))?;
             if next_total_cycle_count > run_contract.max_cycle_count() {
                 if executed_instruction_count == 0 {
-                    self.record_prepared_static_entry_runtime_cycle_floor_for_entry_contract(run_contract, instruction_cycle_count);
+                    self.record_prepared_static_entry_runtime_cycle_floor_for_entry_contract(&run_contract, instruction_cycle_count);
                     return Ok(GbaMachineArm7tdmiPreparedRegisterRunAttempt::Rejected(
                         GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::CycleBudget,
                     ));

@@ -340,7 +340,7 @@ fn prepared_effect_block_source_is_suppressed_after_runtime_rejects_and_reopened
     );
 
     let entry_contract = prepared_static_entry_contract_for_source(&machine, prepared_static_source, 64);
-    machine.record_prepared_static_entry_runtime_success_for_entry_contract(entry_contract, 7);
+    machine.record_prepared_static_entry_runtime_success_for_entry_contract(&entry_contract, 7);
     assert!(
         super::prepared_static_instruction_execution_source_for_current_execution_without_recording_lookup(&mut machine)
             .unwrap()
@@ -380,10 +380,10 @@ fn prepared_static_min_cycle_budget_uses_runtime_feedback_floor() {
     assert_eq!(super::prepared_static_min_cycle_budget(&machine, prepared_static_source), 3);
 
     let entry_contract = prepared_static_entry_contract_for_source(&machine, prepared_static_source, 64);
-    machine.record_prepared_static_entry_runtime_success_for_entry_contract(entry_contract, 18);
+    machine.record_prepared_static_entry_runtime_success_for_entry_contract(&entry_contract, 18);
     assert_eq!(super::prepared_static_min_cycle_budget(&machine, prepared_static_source), 18);
 
-    machine.record_prepared_static_entry_runtime_cycle_floor_for_entry_contract(entry_contract, 25);
+    machine.record_prepared_static_entry_runtime_cycle_floor_for_entry_contract(&entry_contract, 25);
     assert_eq!(super::prepared_static_min_cycle_budget(&machine, prepared_static_source), 25);
 }
 
@@ -420,13 +420,13 @@ fn prepared_static_runtime_feedback_pages_are_lazy_until_runtime_feedback_is_rec
 
     machine.record_prepared_static_entry_runtime_reject_for_source(register_source, 64);
     let register_contract = prepared_static_entry_contract_for_source(&machine, register_source, 64);
-    machine.record_prepared_static_entry_runtime_success_for_entry_contract(register_contract, 7);
-    machine.record_prepared_static_entry_runtime_cycle_floor_for_entry_contract(register_contract, 9);
+    machine.record_prepared_static_entry_runtime_success_for_entry_contract(&register_contract, 7);
+    machine.record_prepared_static_entry_runtime_cycle_floor_for_entry_contract(&register_contract, 9);
 
     machine.record_prepared_static_entry_runtime_reject_for_source(memory_source, 64);
     let memory_contract = prepared_static_entry_contract_for_source(&machine, memory_source, 64);
-    machine.record_prepared_static_entry_runtime_success_for_entry_contract(memory_contract, 7);
-    machine.record_prepared_static_entry_runtime_cycle_floor_for_entry_contract(memory_contract, 9);
+    machine.record_prepared_static_entry_runtime_success_for_entry_contract(&memory_contract, 7);
+    machine.record_prepared_static_entry_runtime_cycle_floor_for_entry_contract(&memory_contract, 9);
 
     assert!(machine.prepared_static_runtime_feedback_pages_are_materialized_for_source(register_source));
     assert!(machine.prepared_static_runtime_feedback_pages_are_materialized_for_source(memory_source));

@@ -104,7 +104,7 @@ impl GbaMachine {
 
     fn record_prepared_block_memory_runtime_cycle_floor(
         &mut self,
-        run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
+        run_contract: &GbaMachineArm7tdmiPreparedStaticEntryContract,
         cycle_count: u32,
     ) {
         self.record_prepared_static_entry_runtime_cycle_floor_for_entry_contract(run_contract, cycle_count);
@@ -295,7 +295,7 @@ impl GbaMachine {
                     .ok_or_else(|| DolrusError::new("gba machine prepared Thumb copy-pair cycle count overflowed"))?;
                 if pair_cycle_count_after_load > run_contract.max_cycle_count() {
                     if executed_instruction_count == 0 {
-                        self.record_prepared_block_memory_runtime_cycle_floor(run_contract, pair_cycle_count_after_load);
+                        self.record_prepared_block_memory_runtime_cycle_floor(&run_contract, pair_cycle_count_after_load);
                         return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Rejected(
                             GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::CycleBudget,
                         ));
@@ -347,7 +347,7 @@ impl GbaMachine {
                     .ok_or_else(|| DolrusError::new("gba machine prepared Thumb copy-pair cycle count overflowed"))?;
                 if pair_cycle_count_after_store > run_contract.max_cycle_count() {
                     if executed_instruction_count == 0 {
-                        self.record_prepared_block_memory_runtime_cycle_floor(run_contract, pair_cycle_count_after_store);
+                        self.record_prepared_block_memory_runtime_cycle_floor(&run_contract, pair_cycle_count_after_store);
                         return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Rejected(
                             GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::CycleBudget,
                         ));
@@ -896,7 +896,7 @@ impl GbaMachine {
             ));
         }
         if total_cycle_count > run_contract.max_cycle_count() {
-            self.record_prepared_block_memory_runtime_cycle_floor(run_contract, total_cycle_count);
+            self.record_prepared_block_memory_runtime_cycle_floor(&run_contract, total_cycle_count);
             return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Rejected(
                 GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::CycleBudget,
             ));
@@ -1114,7 +1114,7 @@ impl GbaMachine {
             ));
         }
         if total_cycle_count > run_contract.max_cycle_count() {
-            self.record_prepared_block_memory_runtime_cycle_floor(run_contract, total_cycle_count);
+            self.record_prepared_block_memory_runtime_cycle_floor(&run_contract, total_cycle_count);
             return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Rejected(
                 GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::CycleBudget,
             ));

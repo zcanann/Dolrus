@@ -4434,7 +4434,7 @@ impl GbaMachine {
 
     pub(super) fn record_prepared_static_entry_runtime_reject_for_entry_contract(
         &mut self,
-        entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
+        entry_contract: &GbaMachineArm7tdmiPreparedStaticEntryContract,
     ) {
         self.record_prepared_static_entry_runtime_reject_for_execution_address(
             entry_contract.instruction_address(),
@@ -4455,7 +4455,7 @@ impl GbaMachine {
 
     pub(super) fn record_prepared_static_entry_runtime_reject_until_suppressed_for_entry_contract(
         &mut self,
-        entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
+        entry_contract: &GbaMachineArm7tdmiPreparedStaticEntryContract,
     ) {
         self.record_prepared_static_entry_runtime_reject_until_suppressed_for_execution_address(
             entry_contract.instruction_address(),
@@ -4476,7 +4476,7 @@ impl GbaMachine {
 
     pub(super) fn record_prepared_static_entry_runtime_success_for_entry_contract(
         &mut self,
-        entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
+        entry_contract: &GbaMachineArm7tdmiPreparedStaticEntryContract,
         cycle_count: u32,
     ) {
         self.record_prepared_static_entry_runtime_success_for_execution_address(
@@ -4499,7 +4499,7 @@ impl GbaMachine {
 
     pub(super) fn record_prepared_static_entry_runtime_cycle_floor_for_entry_contract(
         &mut self,
-        entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
+        entry_contract: &GbaMachineArm7tdmiPreparedStaticEntryContract,
         cycle_count: u32,
     ) {
         self.record_prepared_static_entry_runtime_cycle_floor_for_execution_address(

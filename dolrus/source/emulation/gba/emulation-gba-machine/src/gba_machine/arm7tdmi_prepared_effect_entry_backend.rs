@@ -63,7 +63,7 @@ impl GbaMachine {
         let instruction_address = entry_contract.instruction_address();
         let prepared_register_payload = self.prepared_register_effect_payload_for_payload_handle(run_contract.prepared_register_payload_handle());
         if prepared_register_payload.op_count() != entry_contract.op_count() {
-            self.record_prepared_static_entry_runtime_reject_until_suppressed_for_entry_contract(entry_contract);
+            self.record_prepared_static_entry_runtime_reject_until_suppressed_for_entry_contract(&entry_contract);
             self.arm7tdmi_performance_counters
                 .record_prepared_effect_block_entry_fallback_reason_with_class(
                     GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::SourceMismatch,
@@ -86,7 +86,7 @@ impl GbaMachine {
         let memory_effect_layout = run_contract.memory_effect_layout();
         let exit_contract = run_contract.exit_contract();
         if memory_entry_kind == GbaMachineArm7tdmiPreparedMemoryEntryKind::None {
-            self.record_prepared_static_entry_runtime_reject_until_suppressed_for_entry_contract(entry_contract);
+            self.record_prepared_static_entry_runtime_reject_until_suppressed_for_entry_contract(&entry_contract);
             self.arm7tdmi_performance_counters
                 .record_prepared_effect_block_entry_fallback_reason_with_class(
                     GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::SourceMismatch,
@@ -127,7 +127,7 @@ impl GbaMachine {
         match self.try_execute_prepared_static_register_payload_effect_block_entry_run(run_contract, prepared_register_payload)? {
             GbaMachineArm7tdmiPreparedRegisterRunAttempt::Executed(prepared_run_step) => return Ok(Some(prepared_run_step)),
             GbaMachineArm7tdmiPreparedRegisterRunAttempt::Rejected(reason) => {
-                self.record_prepared_static_entry_runtime_reject_until_suppressed_for_entry_contract(run_contract);
+                self.record_prepared_static_entry_runtime_reject_until_suppressed_for_entry_contract(&run_contract);
                 self.arm7tdmi_performance_counters
                     .record_prepared_effect_block_entry_fallback_reason_with_class(
                         reason,
@@ -139,7 +139,7 @@ impl GbaMachine {
             GbaMachineArm7tdmiPreparedRegisterRunAttempt::Declined => {}
         }
 
-        self.record_prepared_static_entry_runtime_reject_until_suppressed_for_entry_contract(run_contract);
+        self.record_prepared_static_entry_runtime_reject_until_suppressed_for_entry_contract(&run_contract);
         self.arm7tdmi_performance_counters
             .record_prepared_effect_block_entry_fallback_reason_with_class(
                 GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::UnsupportedInstruction,
@@ -185,7 +185,7 @@ impl GbaMachine {
             if prepared_memory_payload.op_count() != 0
                 && (prepared_memory_payload.kind() != memory_entry_kind || prepared_memory_payload.op_count() != run_contract.op_count())
             {
-                self.record_prepared_static_entry_runtime_reject_until_suppressed_for_entry_contract(run_contract);
+                self.record_prepared_static_entry_runtime_reject_until_suppressed_for_entry_contract(&run_contract);
                 self.arm7tdmi_performance_counters
                     .record_prepared_effect_block_entry_fallback_reason_with_class(
                         GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::SourceMismatch,
@@ -273,9 +273,9 @@ impl GbaMachine {
         }
 
         if memory_entry_kind == GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory && prepared_memory_layout_is_copy_payload(memory_effect_layout) {
-            self.record_prepared_static_entry_runtime_reject_for_entry_contract(run_contract);
+            self.record_prepared_static_entry_runtime_reject_for_entry_contract(&run_contract);
         } else {
-            self.record_prepared_static_entry_runtime_reject_until_suppressed_for_entry_contract(run_contract);
+            self.record_prepared_static_entry_runtime_reject_until_suppressed_for_entry_contract(&run_contract);
         }
         let fallback_reason = declined_prepared_memory_entry_fallback_reason(memory_entry_kind, prepared_memory_payload, prepared_direct_memory_payload);
         self.arm7tdmi_performance_counters

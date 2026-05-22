@@ -381,9 +381,9 @@ impl<'span> GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor<'span
             .prepared_run_step
             .suppresses_prepared_static_entry_after_run()
         {
-            machine.record_prepared_static_entry_runtime_reject_until_suppressed_for_entry_contract(member_run.entry_contract);
+            machine.record_prepared_static_entry_runtime_reject_until_suppressed_for_entry_contract(&member_run.entry_contract);
         } else {
-            machine.record_prepared_static_entry_runtime_success_for_entry_contract(member_run.entry_contract, run_cycle_count);
+            machine.record_prepared_static_entry_runtime_success_for_entry_contract(&member_run.entry_contract, run_cycle_count);
         }
         if self
             .span_run_facts
@@ -415,9 +415,9 @@ impl<'span> GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor<'span
             .prepared_run_step
             .suppresses_prepared_static_entry_after_run()
         {
-            machine.record_prepared_static_entry_runtime_reject_until_suppressed_for_entry_contract(member_run.entry_contract);
+            machine.record_prepared_static_entry_runtime_reject_until_suppressed_for_entry_contract(&member_run.entry_contract);
         } else {
-            machine.record_prepared_static_entry_runtime_success_for_entry_contract(member_run.entry_contract, run_cycle_count);
+            machine.record_prepared_static_entry_runtime_success_for_entry_contract(&member_run.entry_contract, run_cycle_count);
         }
         Ok(self
             .span_run_facts

@@ -1,0 +1,34 @@
+Continued prepared-execution dispatch cleanup after the previous contract-reader borrow pass.
+
+Context:
+- Read README.md, docs/architecture/dependency-rules.md, and the two most recent session logs before choosing work.
+- Worktree had only the owner-provided untracked profile.txt before this change.
+- Current plan focus remains making prepared dispatch cheap while boot/startup cleanup stays bounded.
+
+Changed:
+- Updated prepared static runtime feedback helpers to borrow entry contracts instead of consuming copied contracts:
+  - reject
+  - reject-until-suppressed
+  - success
+  - cycle-floor
+- Threaded borrowed feedback calls through register, direct-memory, block-memory, effect-entry, span-run, and regression-test call sites.
+- Adjusted direct-memory and block-memory cycle-floor wrapper helpers to borrow the run contract before recording feedback.
+- Updated docs/architecture/plans/prepared-execution.md with the completed feedback-borrow checkpoint.
+
+Why:
+- Runtime feedback recording is part of the prepared dispatch aftermath; it should not encourage another by-value contract handoff after the dispatch readers were moved to borrowed access.
+- This keeps the hot-path API shape closer to lookup -> borrowed contract reads -> record feedback without silent full-contract copies.
+
+Validation:
+- cargo fmt --all
+- cargo check -p emulation-gba-machine
+- cargo test -p emulation-gba-machine prepared_static_runtime_feedback_pages_are_lazy_until_runtime_feedback_is_recorded
+- cargo test -p emulation-gba-machine prepared_static_min_cycle_budget_uses_runtime_feedback_floor
+- cargo test -p emulation-gba-machine prepared_static_span_run_executes_adjacent_single_op_entries_without_pc_relookup
+- cargo test -p emulation-gba-machine prepared_dense_memory_span_run_executes_adjacent_bulk_copy_members_as_one_payload
+- cargo test --workspace
+- git diff --check (only existing LF-to-CRLF warnings)
+
+Notes:
+- profile.txt was left untracked.
+- Next likely cleanup seam: continue chasing prepared dispatch contract copies at backend entry/helper boundaries, especially places where span member run contracts still materialize entry contracts for helper APIs that could borrow from execution-image entries.
