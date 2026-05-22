@@ -1,0 +1,33 @@
+Session: 2026-05-22 13:11:47
+
+Context
+- Continued the prepared-execution work after adding activation miss PC samples in the prior checkpoint.
+- The immediate risk from the previous experiment was that broad generic ARM direct-memory suffix imports could flood the capped prepared block-memory publication budget and starve Thumb coverage.
+- Left untracked profile.txt alone.
+
+Changes
+- Updated runtime_gba_linked_session capped prepared entry publication so the block-memory half of the startup cap is budgeted by execution mode instead of raw batch order.
+- When both ARM and Thumb block-memory entries are available, Thumb receives the rounded-up half of the block-memory cap and ARM receives the rest, with unused budget falling back to the other mode.
+- Publication still prioritizes block-memory entries over register entries, then fills the remaining overall cap with register entries.
+- Added a regression test where ARM block-memory entries arrive first but Thumb entries are still published inside a tiny cap.
+
+Why
+- This is a guardrail for the prepared-block path. It preserves current coverage while allowing future targeted prepared entries without repeating the candidate flood that dropped prepared Thumb payload to zero.
+- It keeps the long-term prepared-execution direction intact: bounded publication, predictable hot-path memory shape, and no short-term broad import hacks.
+
+Validation
+- cargo test -p runtime-gba-session capped_prepared_entry_import_batch_slices
+- cargo test --workspace
+- git diff --check
+  - Only the existing LF-to-CRLF warning for runtime_gba_linked_session.rs was reported.
+- 2s 007 boot smoke after the change:
+  - prepared_instr_share=90.32%
+  - prepared_payload=1016/7576/max20
+  - block=1013/7564
+  - startup_static_imports included register_entries=131072 block_memory_entries=131072 payload_arm=8518 payload_thumb=87224
+  - direct_safe_block_transfer_compression_gap still showed thumb_instr=25 thumb_bytes=144 prepared_block_bytes=7564 prepared_block_runs=1013
+  - activation_miss_pcs continued to identify execution_block_missing at arm:080000FC, arm:08000108, arm:080000EC, with a low-count thumb:08040648 sample.
+
+Next
+- Use activation miss PC samples to target the remaining execution_block_missing sites without broad suffix flooding.
+- Prefer a bounded containing-block or hot-site candidate path that cannot consume all capped publication budget for one execution mode.

@@ -17,6 +17,7 @@ use crate::{
     },
 };
 use common_errors::DolrusError;
+use emulation_arm_core::ArmExecutionMode;
 use emulation_common_effect_graph_representations::EffectInstructionSet;
 use emulation_gba_audio::GbaAudioStereoSample;
 use emulation_gba_machine::{
@@ -772,21 +773,22 @@ fn capped_prepared_entry_import_batch_slices(
     &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
     &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
 )> {
-    let mut remaining_block_memory_entry_count = max_entry_count / 2;
     let mut capped_batches = Vec::new();
-    for batch in entry_import_batches {
-        if remaining_block_memory_entry_count == 0 {
-            break;
-        }
-        let block_memory_imports = batch.static_prepared_block_memory_entry_imports();
-        let selected_block_memory_count = block_memory_imports
-            .len()
-            .min(remaining_block_memory_entry_count);
-        if selected_block_memory_count != 0 {
-            capped_batches.push((&[][..], &block_memory_imports[..selected_block_memory_count]));
-            remaining_block_memory_entry_count = remaining_block_memory_entry_count.saturating_sub(selected_block_memory_count);
-        }
-    }
+    let block_memory_entry_budget = max_entry_count / 2;
+    let (mut thumb_block_memory_entry_budget, mut arm_block_memory_entry_budget) =
+        capped_prepared_block_memory_entry_mode_budgets(entry_import_batches, block_memory_entry_budget);
+    append_capped_prepared_block_memory_entry_import_batch_slices_for_mode(
+        entry_import_batches,
+        ArmExecutionMode::Thumb,
+        &mut thumb_block_memory_entry_budget,
+        &mut capped_batches,
+    );
+    append_capped_prepared_block_memory_entry_import_batch_slices_for_mode(
+        entry_import_batches,
+        ArmExecutionMode::Arm,
+        &mut arm_block_memory_entry_budget,
+        &mut capped_batches,
+    );
 
     let mut remaining_entry_count = max_entry_count.saturating_sub(
         capped_batches
@@ -807,6 +809,91 @@ fn capped_prepared_entry_import_batch_slices(
         }
     }
     capped_batches
+}
+
+fn capped_prepared_block_memory_entry_mode_budgets(
+    entry_import_batches: &[crate::RuntimeGbaEffectGraphPreparedEntryImportBatch],
+    block_memory_entry_budget: usize,
+) -> (usize, usize) {
+    if block_memory_entry_budget == 0 {
+        return (0, 0);
+    }
+
+    let (available_thumb_count, available_arm_count) = prepared_block_memory_entry_mode_counts(entry_import_batches);
+    if available_thumb_count == 0 {
+        return (0, block_memory_entry_budget.min(available_arm_count));
+    }
+    if available_arm_count == 0 {
+        return (block_memory_entry_budget.min(available_thumb_count), 0);
+    }
+
+    let mut thumb_budget = (block_memory_entry_budget.saturating_add(1) / 2).min(available_thumb_count);
+    let mut arm_budget = block_memory_entry_budget
+        .saturating_sub(thumb_budget)
+        .min(available_arm_count);
+    let unused_budget = block_memory_entry_budget.saturating_sub(thumb_budget.saturating_add(arm_budget));
+    if unused_budget != 0 {
+        let additional_thumb_budget = available_thumb_count
+            .saturating_sub(thumb_budget)
+            .min(unused_budget);
+        thumb_budget = thumb_budget.saturating_add(additional_thumb_budget);
+        arm_budget = arm_budget.saturating_add(
+            available_arm_count
+                .saturating_sub(arm_budget)
+                .min(unused_budget.saturating_sub(additional_thumb_budget)),
+        );
+    }
+    (thumb_budget, arm_budget)
+}
+
+fn prepared_block_memory_entry_mode_counts(entry_import_batches: &[crate::RuntimeGbaEffectGraphPreparedEntryImportBatch]) -> (usize, usize) {
+    let mut thumb_count = 0usize;
+    let mut arm_count = 0usize;
+    for entry_import in entry_import_batches
+        .iter()
+        .flat_map(crate::RuntimeGbaEffectGraphPreparedEntryImportBatch::static_prepared_block_memory_entry_imports)
+    {
+        match entry_import.execution_mode() {
+            ArmExecutionMode::Arm => arm_count = arm_count.saturating_add(1),
+            ArmExecutionMode::Thumb => thumb_count = thumb_count.saturating_add(1),
+        }
+    }
+    (thumb_count, arm_count)
+}
+
+fn append_capped_prepared_block_memory_entry_import_batch_slices_for_mode<'a>(
+    entry_import_batches: &'a [crate::RuntimeGbaEffectGraphPreparedEntryImportBatch],
+    execution_mode: ArmExecutionMode,
+    remaining_entry_count: &mut usize,
+    capped_batches: &mut Vec<(
+        &'a [GbaMachineArm7tdmiPreparedRegisterEntryImport],
+        &'a [GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
+    )>,
+) {
+    for batch in entry_import_batches {
+        if *remaining_entry_count == 0 {
+            break;
+        }
+        let block_memory_imports = batch.static_prepared_block_memory_entry_imports();
+        let mut selected_range_start = None;
+        for (entry_index, entry_import) in block_memory_imports.iter().enumerate() {
+            if entry_import.execution_mode() == execution_mode && *remaining_entry_count != 0 {
+                selected_range_start.get_or_insert(entry_index);
+                *remaining_entry_count = (*remaining_entry_count).saturating_sub(1);
+                if *remaining_entry_count == 0 {
+                    let range_start = selected_range_start.expect("range starts before budget reaches zero");
+                    capped_batches.push((&[][..], &block_memory_imports[range_start..entry_index + 1]));
+                    selected_range_start = None;
+                    break;
+                }
+            } else if let Some(selected_range_start) = selected_range_start.take() {
+                capped_batches.push((&[][..], &block_memory_imports[selected_range_start..entry_index]));
+            }
+        }
+        if let Some(selected_range_start) = selected_range_start {
+            capped_batches.push((&[][..], &block_memory_imports[selected_range_start..]));
+        }
+    }
 }
 
 fn record_effect_graph_static_imports(
@@ -1225,6 +1312,38 @@ mod tests {
         assert_eq!(capped_batches[1].0, &[first_register_import]);
         assert!(capped_batches[1].1.is_empty());
         assert_eq!(capped_batches[2].0, &[second_register_import]);
+        assert!(capped_batches[2].1.is_empty());
+    }
+
+    #[test]
+    fn capped_prepared_entry_import_batch_slices_balance_block_memory_modes() {
+        let first_arm_block_memory_import = GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new(0x0800_0000, ArmExecutionMode::Arm, 1);
+        let second_arm_block_memory_import = GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new(0x0800_0004, ArmExecutionMode::Arm, 1);
+        let first_thumb_block_memory_import = GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new(0x0800_1000, ArmExecutionMode::Thumb, 1);
+        let second_thumb_block_memory_import = GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new(0x0800_1002, ArmExecutionMode::Thumb, 1);
+        let register_import = GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_2000, ArmExecutionMode::Thumb, 1);
+        let batches = [
+            RuntimeGbaEffectGraphPreparedEntryImportBatch::from_test_import_vectors(
+                vec![register_import],
+                vec![first_arm_block_memory_import, second_arm_block_memory_import],
+            ),
+            RuntimeGbaEffectGraphPreparedEntryImportBatch::from_test_import_vectors(
+                Vec::new(),
+                vec![
+                    first_thumb_block_memory_import,
+                    second_thumb_block_memory_import,
+                ],
+            ),
+        ];
+
+        let capped_batches = capped_prepared_entry_import_batch_slices(&batches, 4);
+
+        assert_eq!(capped_batches.len(), 3);
+        assert!(capped_batches[0].0.is_empty());
+        assert_eq!(capped_batches[0].1, &[first_thumb_block_memory_import]);
+        assert!(capped_batches[1].0.is_empty());
+        assert_eq!(capped_batches[1].1, &[first_arm_block_memory_import]);
+        assert_eq!(capped_batches[2].0, &[register_import]);
         assert!(capped_batches[2].1.is_empty());
     }
 
