@@ -1,0 +1,23 @@
+Context:
+- Continued the prepared-execution push after the previous checkpoints that seeded nearby Thumb block-transfer imports and capped active-tail direct-safe runs before nearby prepared entries.
+- Re-read README.md, docs/architecture/dependency-rules.md, docs/architecture/plans/prepared-execution.md, the two most recent session logs, and the updated profile.txt.
+- The latest profile still shows active-tail/direct-safe execution dominating foreground time, with prepared static foreground and spans improving but not yet carrying enough block-memory work.
+
+Work completed:
+- Removed stale foreground cached-decode/layout revalidation from prepared Thumb load-multiple execution.
+- Deleted the Thumb-specific prepared block-transfer layout matcher that reconstructed opcode shape in the hot prepared foreground path.
+- Kept the ARM prepared block-transfer layout/current-instruction check intact because ARM condition handling remains live state.
+
+Why:
+- For Thumb prepared load-multiple entries, the published static memory layout plus the prepared run contract is the proof. Re-peeking the cached decoded instruction in foreground execution duplicated startup/refinement analysis work and kept old direct-safe-style validation in the prepared path.
+- This moves the prepared Thumb block-memory path closer to the prepared-execution plan: lookup, validate the entry contract, then execute the prepared layout without per-op shape proving.
+
+Verification:
+- cargo fmt --all
+- cargo test -p emulation-gba-machine prepared_block_memory
+- cargo test --workspace
+- git diff --check
+
+Notes:
+- profile.txt remains untracked owner-provided profiling context.
+- Next useful work is to keep shrinking the active-tail/direct-safe block-transfer foreground path by increasing prepared coverage and removing duplicated shape checks where static prepared contracts already own the proof.

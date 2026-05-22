@@ -17,9 +17,7 @@ use super::arm7tdmi_block_transfer_surface_set::{
     empty_direct_safe_thumb_block_transfer_store_surfaces,
 };
 use super::arm7tdmi_instruction_addressing::advance_program_counter_for_sequential_execution;
-use super::arm7tdmi_prepared_block_memory_layout::{
-    prepared_arm_block_transfer_layout_matches_current_instruction, prepared_thumb_block_transfer_layout_matches_current_instruction,
-};
+use super::arm7tdmi_prepared_block_memory_layout::prepared_arm_block_transfer_layout_matches_current_instruction;
 use super::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticEntryContract;
 use super::arm7tdmi_safe_io_store::{safe_io_thumb_store_requires_post_instruction_dma_service, safe_io_thumb_store_requires_runtime_flush_after_store};
 use super::arm7tdmi_store_value::direct_safe_arm_store_value;
@@ -790,14 +788,6 @@ impl GbaMachine {
         }
 
         if !run_contract.validate_current_execution(self)? {
-            return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
-        }
-        let standard_execution_source = run_contract.source_for_op_index(0)?;
-        let Some(cached_decoded_instruction) = self.peek_cached_arm7tdmi_decoded_instruction_for_standard_execution_source(standard_execution_source)? else {
-            return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
-        };
-        if !prepared_thumb_block_transfer_layout_matches_current_instruction(cached_decoded_instruction, destination_base_register_index, memory_effect_layout)
-        {
             return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
         }
 
