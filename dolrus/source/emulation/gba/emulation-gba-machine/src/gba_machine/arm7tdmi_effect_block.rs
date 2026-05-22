@@ -2971,7 +2971,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         self.static_prepared.clear();
     }
 
-    fn materialize_shared_static_prepared_image_for_mutation(&mut self) {
+    fn assert_no_shared_static_prepared_image_for_mutation(&self) {
         debug_assert!(
             self.shared_static_prepared_image.is_none(),
             "shared static prepared images are immutable; mutable static prepared work must use a fresh local table"
@@ -2985,7 +2985,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
     }
 
     fn execution_block_arena_mut(&mut self) -> &mut Arena<GbaMachineArm7tdmiExecutionBlock> {
-        self.materialize_shared_static_prepared_image_for_mutation();
+        self.assert_no_shared_static_prepared_image_for_mutation();
         &mut self.execution_block_arena
     }
 
@@ -3012,7 +3012,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
     }
 
     fn static_prepared_mut(&mut self) -> &mut GbaMachineArm7tdmiStaticPreparedEffectBlockTable {
-        self.materialize_shared_static_prepared_image_for_mutation();
+        self.assert_no_shared_static_prepared_image_for_mutation();
         &mut self.static_prepared
     }
 
@@ -3079,7 +3079,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         if self.has_shared_static_prepared_image() {
             return;
         }
-        self.materialize_shared_static_prepared_image_for_mutation();
+        self.assert_no_shared_static_prepared_image_for_mutation();
         self.keys.reserve(additional_run_count);
         self.execution_block_handles.reserve(additional_run_count);
         self.execution_block_arena.ensure_min_capacity(
@@ -3099,7 +3099,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         if self.has_shared_static_prepared_image() {
             return;
         }
-        self.materialize_shared_static_prepared_image_for_mutation();
+        self.assert_no_shared_static_prepared_image_for_mutation();
         self.keys.reserve_exact(additional_unpaged_run_count);
         self.execution_block_handles
             .reserve_exact(additional_unpaged_run_count);
@@ -3779,7 +3779,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         if self.has_shared_static_prepared_image() {
             return;
         }
-        self.materialize_shared_static_prepared_image_for_mutation();
+        self.assert_no_shared_static_prepared_image_for_mutation();
         page_reserve.reserve_vecs(&mut self.arm_static_run_pages, &mut self.thumb_static_run_pages);
     }
 
@@ -3790,7 +3790,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         if self.has_shared_static_prepared_image() {
             return;
         }
-        self.materialize_shared_static_prepared_image_for_mutation();
+        self.assert_no_shared_static_prepared_image_for_mutation();
         page_reserve.reserve_vecs_exact(&mut self.arm_static_run_pages, &mut self.thumb_static_run_pages);
     }
 
@@ -3802,7 +3802,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         if self.has_shared_static_prepared_image() {
             return;
         }
-        self.materialize_shared_static_prepared_image_for_mutation();
+        self.assert_no_shared_static_prepared_image_for_mutation();
         page_reserve.reserve_vecs(&mut self.arm_static_run_pages, &mut self.thumb_static_run_pages);
     }
 
@@ -3813,7 +3813,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         if self.has_shared_static_prepared_image() {
             return;
         }
-        self.materialize_shared_static_prepared_image_for_mutation();
+        self.assert_no_shared_static_prepared_image_for_mutation();
         page_reserve.reserve_vecs_exact(&mut self.arm_static_run_pages, &mut self.thumb_static_run_pages);
     }
 
@@ -3850,7 +3850,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         execution_mode: ArmExecutionMode,
         run: GbaMachineArm7tdmiExecutableEffectBlockRun,
     ) {
-        self.materialize_shared_static_prepared_image_for_mutation();
+        self.assert_no_shared_static_prepared_image_for_mutation();
         let key = GbaMachineArm7tdmiExecutableEffectBlockKey::for_static_region(instruction_address, execution_mode);
         match self.keys.binary_search(&key) {
             Ok(block_index) => {
@@ -5151,7 +5151,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         &mut self,
         execution_mode: ArmExecutionMode,
     ) -> &mut Vec<Option<GbaMachineArm7tdmiExecutionBlockHandlePage>> {
-        self.materialize_shared_static_prepared_image_for_mutation();
+        self.assert_no_shared_static_prepared_image_for_mutation();
         match execution_mode {
             ArmExecutionMode::Arm => &mut self.arm_static_run_pages,
             ArmExecutionMode::Thumb => &mut self.thumb_static_run_pages,
