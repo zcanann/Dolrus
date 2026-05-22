@@ -193,6 +193,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Static prepared table mutation guards now use assertive no-shared-image naming instead of the old materialization wording, matching the no clone-on-write shared-image architecture.
 - ARM and Thumb prepared-entry report collectors now return counted raw-output batches directly instead of plain output vectors that are wrapped and recounted at the report-combine boundary.
 - Parallel bulk-memory plan import collection now uses the same indexed optional worker-output shape before flattening into publication batches.
+- Production startup bulk-memory plan publication now consumes producer-filtered non-empty batches directly; the empty-batch filtering constructor is test-only.
 - Parallel Thumb-special prepared-import collection now uses indexed optional range/seed outputs before the final deterministic flatten.
 - Parallel prepared-entry raw-output selection now keeps indexed optional worker results before deterministic flattening into first-owner emission.
 - Startup bulk-memory plan publication batches now filter empty outer batches in place instead of allocating a replacement vector at the final handoff.

@@ -19,8 +19,14 @@ pub(crate) struct RuntimeGbaEffectGraphBulkMemoryPlanImportBatches {
 }
 
 impl RuntimeGbaEffectGraphBulkMemoryPlanImportBatches {
+    #[cfg(test)]
     fn from_batches(mut batches: Vec<Box<[GbaMachineArm7tdmiBulkMemoryPlanImport]>>) -> Self {
         batches.retain(|batch| !batch.is_empty());
+        Self::from_non_empty_batches(batches)
+    }
+
+    fn from_non_empty_batches(batches: Vec<Box<[GbaMachineArm7tdmiBulkMemoryPlanImport]>>) -> Self {
+        debug_assert!(batches.iter().all(|batch| !batch.is_empty()));
         let summary = GbaMachineArm7tdmiBulkMemoryPlanImportSummary::from_plan_import_batches(batches.iter().map(Box::as_ref));
         Self {
             batches: batches.into(),
@@ -50,7 +56,7 @@ pub(super) fn effect_graph_bulk_memory_plan_imports_from_prepared_bundles(
         || collect_effect_graph_bulk_memory_plan_import_batches(arm_linear_prepared_bundle),
         || collect_effect_graph_bulk_memory_plan_import_batches(thumb_linear_prepared_bundle),
     );
-    RuntimeGbaEffectGraphBulkMemoryPlanImportBatches::from_batches(combine_bulk_memory_plan_import_batches(arm_batches, thumb_batches))
+    RuntimeGbaEffectGraphBulkMemoryPlanImportBatches::from_non_empty_batches(combine_bulk_memory_plan_import_batches(arm_batches, thumb_batches))
 }
 
 fn combine_bulk_memory_plan_import_batches(
