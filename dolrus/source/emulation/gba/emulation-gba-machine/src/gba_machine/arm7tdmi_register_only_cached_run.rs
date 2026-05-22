@@ -4,8 +4,8 @@ use emulation_arm_interpreter::{ArmDataProcessingExecutionOutcome, ThumbRegister
 
 use super::GbaMachine;
 use super::arm7tdmi_active_block_tail::{
-    GbaMachineArm7tdmiActiveBlockTailCursor, GbaMachineArm7tdmiActiveBlockTailRun, GbaMachineArm7tdmiActiveBlockTailRunOp,
-    GbaMachineArm7tdmiActiveBlockTailRunStep,
+    GbaMachineArm7tdmiActiveBlockTailCursor, GbaMachineArm7tdmiActiveBlockTailCursorAdvance, GbaMachineArm7tdmiActiveBlockTailRun,
+    GbaMachineArm7tdmiActiveBlockTailRunOp, GbaMachineArm7tdmiActiveBlockTailRunStep,
 };
 use super::arm7tdmi_block_store::{
     GbaMachineArm7tdmiArmRegisterOnlyEffect, GbaMachineArm7tdmiRegisterOnlyInternalWaitKind, GbaMachineArm7tdmiThumbRegisterOnlyEffect,
@@ -141,8 +141,9 @@ impl GbaMachine {
         }
 
         let executed_instruction_count = run_outcome.executed_instruction_count as usize;
-        let next_tail_cursor = if executed_instruction_count == run.op_count() {
-            if let Some(next_tail_cursor_after_full_run) = run.trusted_next_tail_cursor_after_full_run() {
+        let next_tail_cursor_advance = if executed_instruction_count == run.op_count() {
+            let next_tail_cursor_after_full_run = run.trusted_next_tail_cursor_after_full_run();
+            if !next_tail_cursor_after_full_run.is_untrusted() {
                 self.advance_active_arm7tdmi_block_tail_cursor_after_trusted_full_run(
                     active_block_tail_cursor,
                     executed_instruction_count,
@@ -154,8 +155,10 @@ impl GbaMachine {
         } else {
             self.advance_active_arm7tdmi_block_tail_cursor_after_trusted_run(active_block_tail_cursor, executed_instruction_count)
         };
-        let Some(next_tail_cursor) = next_tail_cursor else {
-            return Ok(None);
+        let next_tail_cursor = match next_tail_cursor_advance {
+            GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Untrusted => return Ok(None),
+            GbaMachineArm7tdmiActiveBlockTailCursorAdvance::BlockEnd => None,
+            GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Cursor(next_tail_cursor) => Some(next_tail_cursor),
         };
         #[cfg(test)]
         {

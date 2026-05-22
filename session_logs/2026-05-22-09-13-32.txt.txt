@@ -1,0 +1,24 @@
+Session focus:
+- Continued the active-tail cleanup loop after aligning block-cache lookup with ZII handles.
+- Removed another nested optional state from the hot active-tail cursor lane.
+
+Changes:
+- Added `GbaMachineArm7tdmiActiveBlockTailCursorAdvance` with explicit `Untrusted`, `BlockEnd`, and `Cursor` outcomes.
+- Replaced `Option<Option<GbaMachineArm7tdmiActiveBlockTailCursor>>` return shapes in active-tail cursor advancement and trusted cursor lookup.
+- Updated prepared bulk runtime contracts and register-only cached runs to consume the named cursor-advance outcome.
+- Updated block-store tests to assert cursor, block-end, and untrusted outcomes directly.
+- Recorded the cleanup in `docs/architecture/plans/prepared-execution.md`.
+
+Why:
+- The latest profile shows active-tail/direct-safe foreground execution dominates, so this lane needs to become simpler to reason about and easier to retire behind prepared spans.
+- Nested option states obscure whether a cursor advance failed proof, reached a trusted block end, or produced a next cursor.
+- Naming those outcomes makes future pruning and prepared-span handoff work less error-prone without adding hot-path allocation or nullable scaffolding.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine arm7tdmi_block_store`
+- `cargo test --workspace`
+
+Notes:
+- `profile.txt` remains untracked owner-provided profiling data and was intentionally left untouched.
+- Runtime deadline cache nested option states remain a likely future cleanup target, but should be handled separately because they encode cached deadline provenance.

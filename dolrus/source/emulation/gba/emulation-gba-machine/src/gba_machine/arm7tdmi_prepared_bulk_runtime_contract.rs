@@ -3,7 +3,9 @@ use emulation_arm_core::ArmExecutionMode;
 use emulation_common_effect_graph_representations::EffectGraphPreparedEffectGroupMemberPayloadRef;
 
 use super::GbaMachine;
-use super::arm7tdmi_active_block_tail::{GbaMachineArm7tdmiActiveBlockTailCursor, GbaMachineArm7tdmiActiveBlockTailRunStep};
+use super::arm7tdmi_active_block_tail::{
+    GbaMachineArm7tdmiActiveBlockTailCursor, GbaMachineArm7tdmiActiveBlockTailCursorAdvance, GbaMachineArm7tdmiActiveBlockTailRunStep,
+};
 use super::arm7tdmi_timing::GbaMachineArm7tdmiInstructionFetchTimingPlan;
 use crate::gba_machine_arm7tdmi_performance_counters::GbaMachineArm7tdmiBlockFallbackReason;
 
@@ -90,7 +92,7 @@ impl GbaMachineArm7tdmiPreparedBulkRuntimeContract {
     ) -> Option<GbaMachineArm7tdmiPreparedBulkInstructionTiming> {
         machine
             .trusted_active_arm7tdmi_block_tail_cursor_after_op_count(self.first_tail_cursor(), trusted_op_count)
-            .and_then(|cursor| cursor)
+            .cursor()
             .map(GbaMachineArm7tdmiPreparedBulkInstructionTiming::from_tail_cursor)
     }
 
@@ -100,9 +102,12 @@ impl GbaMachineArm7tdmiPreparedBulkRuntimeContract {
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailCursor>, DolrusError> {
         let executed_instruction_count = usize::try_from(self.executed_instruction_count())
             .map_err(|_| DolrusError::new("gba machine prepared bulk executed instruction count exceeded host usize"))?;
-        let Some(next_tail_cursor) = machine.advance_active_arm7tdmi_block_tail_cursor_after_trusted_run(self.first_tail_cursor(), executed_instruction_count)
-        else {
-            return Err(DolrusError::new("gba machine prepared bulk could not advance active cursor after execution"));
+        let next_tail_cursor = match machine.advance_active_arm7tdmi_block_tail_cursor_after_trusted_run(self.first_tail_cursor(), executed_instruction_count) {
+            GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Untrusted => {
+                return Err(DolrusError::new("gba machine prepared bulk could not advance active cursor after execution"));
+            }
+            GbaMachineArm7tdmiActiveBlockTailCursorAdvance::BlockEnd => None,
+            GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Cursor(next_tail_cursor) => Some(next_tail_cursor),
         };
         if machine.active_arm7tdmi_block_cursor_is_active() {
             Ok(next_tail_cursor)

@@ -28,8 +28,9 @@ use std::{
 
 use super::GbaMachine;
 use super::arm7tdmi_active_block_tail::{
-    GbaMachineArm7tdmiActiveBlockCursor, GbaMachineArm7tdmiActiveBlockTailCursor, GbaMachineArm7tdmiActiveBlockTailCursorContinuation,
-    GbaMachineArm7tdmiActiveBlockTailRun, GbaMachineArm7tdmiActiveBlockTailRunOp, GbaMachineArm7tdmiConsumedActiveBlockTailCursor,
+    GbaMachineArm7tdmiActiveBlockCursor, GbaMachineArm7tdmiActiveBlockTailCursor, GbaMachineArm7tdmiActiveBlockTailCursorAdvance,
+    GbaMachineArm7tdmiActiveBlockTailCursorContinuation, GbaMachineArm7tdmiActiveBlockTailRun, GbaMachineArm7tdmiActiveBlockTailRunOp,
+    GbaMachineArm7tdmiConsumedActiveBlockTailCursor,
 };
 use super::arm7tdmi_block_execution_region::{Arm7tdmiBlockExecutionRegionProof, Arm7tdmiBlockLaneSelector, Arm7tdmiWorkRamCodeGenerationStamp};
 use super::arm7tdmi_block_lookup_lane::Arm7tdmiBlockLookupLane;
@@ -2488,35 +2489,43 @@ impl GbaMachineArm7tdmiBlockStore {
         active_block_cursor: &mut GbaMachineArm7tdmiActiveBlockCursor,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
         executed_op_count: usize,
-    ) -> Option<Option<GbaMachineArm7tdmiActiveBlockTailCursor>> {
+    ) -> GbaMachineArm7tdmiActiveBlockTailCursorAdvance {
         if executed_op_count == 0 || *active_block_cursor != active_block_tail_cursor.active_block_cursor {
-            return None;
+            return GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Untrusted;
         }
         if !active_block_cursor.is_active() || !self.headers.is_valid_handle(active_block_cursor.header_handle) {
             *active_block_cursor = GbaMachineArm7tdmiActiveBlockCursor::default();
-            return None;
+            return GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Untrusted;
         }
 
         let header = self.headers.get(active_block_cursor.header_handle);
         debug_assert!(self.execution_region_proof_is_current(header.execution_region_proof));
         if header.execution_mode != active_block_tail_cursor.execution_mode || active_block_cursor.next_op_offset >= header.op_count {
             *active_block_cursor = GbaMachineArm7tdmiActiveBlockCursor::default();
-            return None;
+            return GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Untrusted;
         }
 
-        let executed_op_count = u16::try_from(executed_op_count).ok()?;
-        let next_op_offset = active_block_cursor
+        let Ok(executed_op_count) = u16::try_from(executed_op_count) else {
+            return GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Untrusted;
+        };
+        let Some(next_op_offset) = active_block_cursor
             .next_op_offset
-            .checked_add(executed_op_count)?;
+            .checked_add(executed_op_count)
+        else {
+            return GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Untrusted;
+        };
         if next_op_offset >= header.op_count {
             *active_block_cursor = GbaMachineArm7tdmiActiveBlockCursor::default();
-            return Some(None);
+            return GbaMachineArm7tdmiActiveBlockTailCursorAdvance::BlockEnd;
         }
 
         active_block_cursor.next_op_offset = next_op_offset;
-        let next_block_op_index = active_block_tail_cursor
+        let Some(next_block_op_index) = active_block_tail_cursor
             .block_op_index
-            .checked_add(usize::from(executed_op_count))?;
+            .checked_add(usize::from(executed_op_count))
+        else {
+            return GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Untrusted;
+        };
         if executed_op_count == 1 {
             let carried_next_tail_cursor = active_block_tail_cursor.trusted_next_tail_cursor_after_one_op();
             #[cfg(debug_assertions)]
@@ -2528,12 +2537,15 @@ impl GbaMachineArm7tdmiBlockStore {
                 );
             }
             if let Some(carried_next_tail_cursor) = carried_next_tail_cursor {
-                return Some(Some(carried_next_tail_cursor));
+                return GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Cursor(carried_next_tail_cursor);
             }
         }
         self.ops
             .active_block_tail_cursor(*active_block_cursor, next_block_op_index, next_op_offset, header)
-            .map(Some)
+            .map_or(
+                GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Untrusted,
+                GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Cursor,
+            )
     }
 
     fn trusted_active_block_tail_cursor_after_op_count(
@@ -2541,36 +2553,42 @@ impl GbaMachineArm7tdmiBlockStore {
         active_block_cursor: GbaMachineArm7tdmiActiveBlockCursor,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
         trusted_op_count: u16,
-    ) -> Option<Option<GbaMachineArm7tdmiActiveBlockTailCursor>> {
+    ) -> GbaMachineArm7tdmiActiveBlockTailCursorAdvance {
         if active_block_cursor != active_block_tail_cursor.active_block_cursor {
-            return None;
+            return GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Untrusted;
         }
         if !active_block_cursor.is_active() || !self.headers.is_valid_handle(active_block_cursor.header_handle) {
-            return None;
+            return GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Untrusted;
         }
 
         let header = self.headers.get(active_block_cursor.header_handle);
         debug_assert!(self.execution_region_proof_is_current(header.execution_region_proof));
         if header.execution_mode != active_block_tail_cursor.execution_mode || active_block_cursor.next_op_offset >= header.op_count {
-            return None;
+            return GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Untrusted;
         }
 
-        let next_op_offset = active_block_cursor
-            .next_op_offset
-            .checked_add(trusted_op_count)?;
+        let Some(next_op_offset) = active_block_cursor.next_op_offset.checked_add(trusted_op_count) else {
+            return GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Untrusted;
+        };
         if next_op_offset >= header.op_count {
-            return Some(None);
+            return GbaMachineArm7tdmiActiveBlockTailCursorAdvance::BlockEnd;
         }
         if trusted_op_count == 0 {
-            return Some(Some(active_block_tail_cursor));
+            return GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Cursor(active_block_tail_cursor);
         }
 
-        let next_block_op_index = active_block_tail_cursor
+        let Some(next_block_op_index) = active_block_tail_cursor
             .block_op_index
-            .checked_add(usize::from(trusted_op_count))?;
+            .checked_add(usize::from(trusted_op_count))
+        else {
+            return GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Untrusted;
+        };
         self.ops
             .active_block_tail_cursor(active_block_cursor, next_block_op_index, next_op_offset, header)
-            .map(Some)
+            .map_or(
+                GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Untrusted,
+                GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Cursor,
+            )
     }
 
     fn advance_active_block_tail_cursor_after_trusted_full_run(
@@ -2578,44 +2596,51 @@ impl GbaMachineArm7tdmiBlockStore {
         active_block_cursor: &mut GbaMachineArm7tdmiActiveBlockCursor,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
         executed_op_count: usize,
-        next_tail_cursor_after_full_run: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
-    ) -> Option<Option<GbaMachineArm7tdmiActiveBlockTailCursor>> {
+        next_tail_cursor_after_full_run: GbaMachineArm7tdmiActiveBlockTailCursorAdvance,
+    ) -> GbaMachineArm7tdmiActiveBlockTailCursorAdvance {
         if executed_op_count == 0 || *active_block_cursor != active_block_tail_cursor.active_block_cursor {
-            return None;
+            return GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Untrusted;
         }
         if !active_block_cursor.is_active() || !self.headers.is_valid_handle(active_block_cursor.header_handle) {
             *active_block_cursor = GbaMachineArm7tdmiActiveBlockCursor::default();
-            return None;
+            return GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Untrusted;
         }
 
         let header = self.headers.get(active_block_cursor.header_handle);
         debug_assert!(self.execution_region_proof_is_current(header.execution_region_proof));
         if header.execution_mode != active_block_tail_cursor.execution_mode || active_block_cursor.next_op_offset >= header.op_count {
             *active_block_cursor = GbaMachineArm7tdmiActiveBlockCursor::default();
-            return None;
+            return GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Untrusted;
         }
 
-        let executed_op_count = u16::try_from(executed_op_count).ok()?;
-        let next_op_offset = active_block_cursor
+        let Ok(executed_op_count) = u16::try_from(executed_op_count) else {
+            return GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Untrusted;
+        };
+        let Some(next_op_offset) = active_block_cursor
             .next_op_offset
-            .checked_add(executed_op_count)?;
+            .checked_add(executed_op_count)
+        else {
+            return GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Untrusted;
+        };
         if next_op_offset >= header.op_count {
-            debug_assert!(next_tail_cursor_after_full_run.is_none());
+            debug_assert_eq!(next_tail_cursor_after_full_run, GbaMachineArm7tdmiActiveBlockTailCursorAdvance::BlockEnd);
             *active_block_cursor = GbaMachineArm7tdmiActiveBlockCursor::default();
-            return Some(None);
+            return GbaMachineArm7tdmiActiveBlockTailCursorAdvance::BlockEnd;
         }
 
         active_block_cursor.next_op_offset = next_op_offset;
+        let expected_next_tail_cursor_after_full_run = active_block_tail_cursor
+            .block_op_index
+            .checked_add(usize::from(executed_op_count))
+            .and_then(|next_block_op_index| {
+                self.ops
+                    .active_block_tail_cursor(*active_block_cursor, next_block_op_index, next_op_offset, header)
+            });
         debug_assert_eq!(
             next_tail_cursor_after_full_run,
-            active_block_tail_cursor
-                .block_op_index
-                .checked_add(usize::from(executed_op_count))
-                .and_then(|next_block_op_index| self
-                    .ops
-                    .active_block_tail_cursor(*active_block_cursor, next_block_op_index, next_op_offset, header))
+            GbaMachineArm7tdmiActiveBlockTailCursorAdvance::from_trusted_cursor(expected_next_tail_cursor_after_full_run)
         );
-        next_tail_cursor_after_full_run.map(Some)
+        next_tail_cursor_after_full_run
     }
 
     fn active_block_tail_cursor(
@@ -3340,7 +3365,7 @@ impl GbaMachine {
         &self,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
         trusted_op_count: u16,
-    ) -> Option<Option<GbaMachineArm7tdmiActiveBlockTailCursor>> {
+    ) -> GbaMachineArm7tdmiActiveBlockTailCursorAdvance {
         self.arm7tdmi_block_store
             .trusted_active_block_tail_cursor_after_op_count(self.arm7tdmi_active_block_cursor, active_block_tail_cursor, trusted_op_count)
     }
@@ -3366,7 +3391,7 @@ impl GbaMachine {
         &mut self,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
         executed_op_count: usize,
-    ) -> Option<Option<GbaMachineArm7tdmiActiveBlockTailCursor>> {
+    ) -> GbaMachineArm7tdmiActiveBlockTailCursorAdvance {
         self.arm7tdmi_block_store
             .advance_active_block_tail_cursor_after_trusted_run(&mut self.arm7tdmi_active_block_cursor, active_block_tail_cursor, executed_op_count)
     }
@@ -3375,8 +3400,8 @@ impl GbaMachine {
         &mut self,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
         executed_op_count: usize,
-        next_tail_cursor_after_full_run: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
-    ) -> Option<Option<GbaMachineArm7tdmiActiveBlockTailCursor>> {
+        next_tail_cursor_after_full_run: GbaMachineArm7tdmiActiveBlockTailCursorAdvance,
+    ) -> GbaMachineArm7tdmiActiveBlockTailCursorAdvance {
         self.arm7tdmi_block_store
             .advance_active_block_tail_cursor_after_trusted_full_run(
                 &mut self.arm7tdmi_active_block_cursor,

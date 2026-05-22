@@ -1172,7 +1172,7 @@ fn trusted_run_advance_carries_validated_active_tail_cursor() {
     assert_eq!(
         active_block_tail_cursor
             .trusted_next_tail_cursor_after_op_count(0)
-            .unwrap()
+            .cursor()
             .unwrap()
             .instruction_address(),
         0x0200_0004
@@ -1184,7 +1184,7 @@ fn trusted_run_advance_carries_validated_active_tail_cursor() {
     assert_eq!(
         active_block_tail_cursor
             .trusted_next_tail_cursor_after_op_count(1)
-            .unwrap()
+            .cursor()
             .unwrap()
             .instruction_address(),
         0x0200_0008
@@ -1196,7 +1196,7 @@ fn trusted_run_advance_carries_validated_active_tail_cursor() {
     assert_eq!(
         active_block_tail_cursor
             .trusted_next_tail_cursor_after_op_count(2)
-            .unwrap()
+            .cursor()
             .unwrap()
             .instruction_address(),
         0x0200_000C
@@ -1204,12 +1204,12 @@ fn trusted_run_advance_carries_validated_active_tail_cursor() {
     assert!(
         active_block_tail_cursor
             .trusted_next_tail_cursor_after_op_count(3)
-            .is_none()
+            .is_untrusted()
     );
     let mut partial_active_block_cursor = active_block_cursor;
     let partial_next_tail_cursor = block_store
         .advance_active_block_tail_cursor_after_trusted_run(&mut partial_active_block_cursor, active_block_tail_cursor, 1)
-        .unwrap()
+        .cursor()
         .unwrap();
     assert_eq!(partial_active_block_cursor.next_op_offset, 2);
     assert_eq!(partial_next_tail_cursor.instruction_address(), 0x0200_0008);
@@ -1226,7 +1226,7 @@ fn trusted_run_advance_carries_validated_active_tail_cursor() {
     assert_eq!(one_op_run.op_count(), 1);
     let trusted_next_tail_cursor = one_op_run
         .trusted_next_tail_cursor_after_full_run()
-        .unwrap()
+        .cursor()
         .unwrap();
     assert_eq!(trusted_next_tail_cursor.instruction_address(), 0x0200_0008);
     let run = block_store
@@ -1236,7 +1236,7 @@ fn trusted_run_advance_carries_validated_active_tail_cursor() {
     assert_eq!(run.run_op(1).unwrap().raw_opcode_bits(), 0xE282_2001);
     assert_eq!(
         run.trusted_next_tail_cursor_after_full_run()
-            .unwrap()
+            .cursor()
             .unwrap()
             .instruction_address(),
         0x0200_000C
@@ -1247,23 +1247,22 @@ fn trusted_run_advance_carries_validated_active_tail_cursor() {
             &mut active_block_cursor,
             active_block_tail_cursor,
             one_op_run.op_count(),
-            Some(trusted_next_tail_cursor),
+            one_op_run.trusted_next_tail_cursor_after_full_run(),
         )
-        .unwrap()
+        .cursor()
         .unwrap();
     assert_eq!(active_block_cursor.next_op_offset, 2);
     assert_eq!(next_tail_cursor.instruction_address(), 0x0200_0008);
 
     let final_tail_cursor = block_store
         .advance_active_block_tail_cursor_after_trusted_run(&mut active_block_cursor, next_tail_cursor, 1)
-        .unwrap()
+        .cursor()
         .unwrap();
     assert_eq!(final_tail_cursor.instruction_address(), 0x0200_000C);
     assert!(
         block_store
             .advance_active_block_tail_cursor_after_trusted_run(&mut active_block_cursor, final_tail_cursor, 1)
-            .unwrap()
-            .is_none()
+            .is_block_end()
     );
     assert!(!active_block_cursor.is_active());
 }
@@ -1316,7 +1315,11 @@ fn trusted_register_only_run_uses_carried_tail_cursor_metadata() {
     assert_eq!(trusted_run.op_count(), 2);
     assert_eq!(trusted_run.run_op(0).unwrap().raw_opcode_bits(), 0xE281_1001);
     assert_eq!(trusted_run.run_op(1).unwrap().raw_opcode_bits(), 0xE282_2001);
-    assert_eq!(trusted_run.trusted_next_tail_cursor_after_full_run(), None);
+    assert!(
+        trusted_run
+            .trusted_next_tail_cursor_after_full_run()
+            .is_untrusted()
+    );
     assert_eq!(trusted_run.execution_mode(), ArmExecutionMode::Arm);
     assert_eq!(trusted_run.handler_kind(), DecodedHandlerKind::ArmDataProcessingImmediate);
 }

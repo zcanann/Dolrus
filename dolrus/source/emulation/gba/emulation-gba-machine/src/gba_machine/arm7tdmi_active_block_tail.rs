@@ -413,13 +413,15 @@ impl GbaMachineArm7tdmiActiveBlockTailCursor {
     pub(super) fn trusted_next_tail_cursor_after_op_count(
         self,
         op_count: u16,
-    ) -> Option<Option<Self>> {
+    ) -> GbaMachineArm7tdmiActiveBlockTailCursorAdvance {
         match op_count {
-            0 => Some(Some(self)),
-            1 => Some(self.trusted_next_tail_cursor_after_one_op()),
+            0 => GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Cursor(self),
+            1 => GbaMachineArm7tdmiActiveBlockTailCursorAdvance::from_trusted_cursor(self.trusted_next_tail_cursor_after_one_op()),
             2 => {
-                let next_op_offset = self.active_block_cursor.next_op_offset.checked_add(2)?;
-                Some(self.next_tail_cursor_after_two_ops.map(|continuation| {
+                let Some(next_op_offset) = self.active_block_cursor.next_op_offset.checked_add(2) else {
+                    return GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Untrusted;
+                };
+                GbaMachineArm7tdmiActiveBlockTailCursorAdvance::from_trusted_cursor(self.next_tail_cursor_after_two_ops.map(|continuation| {
                     continuation.into_cursor_with_next(
                         GbaMachineArm7tdmiActiveBlockCursor {
                             header_handle: self.active_block_cursor.header_handle,
@@ -430,7 +432,7 @@ impl GbaMachineArm7tdmiActiveBlockTailCursor {
                     )
                 }))
             }
-            _ => None,
+            _ => GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Untrusted,
         }
     }
 
@@ -545,6 +547,38 @@ impl GbaMachineArm7tdmiActiveBlockTailRunOp {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum GbaMachineArm7tdmiActiveBlockTailCursorAdvance {
+    Untrusted,
+    BlockEnd,
+    Cursor(GbaMachineArm7tdmiActiveBlockTailCursor),
+}
+
+impl GbaMachineArm7tdmiActiveBlockTailCursorAdvance {
+    pub(super) const fn from_trusted_cursor(cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>) -> Self {
+        match cursor {
+            Some(cursor) => Self::Cursor(cursor),
+            None => Self::BlockEnd,
+        }
+    }
+
+    pub(super) const fn is_untrusted(self) -> bool {
+        matches!(self, Self::Untrusted)
+    }
+
+    #[cfg(test)]
+    pub(super) const fn is_block_end(self) -> bool {
+        matches!(self, Self::BlockEnd)
+    }
+
+    pub(super) const fn cursor(self) -> Option<GbaMachineArm7tdmiActiveBlockTailCursor> {
+        match self {
+            Self::Cursor(cursor) => Some(cursor),
+            Self::Untrusted | Self::BlockEnd => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiActiveBlockTailRun {
     pub(super) first_block_op_index: usize,
     pub(super) first_run_op: GbaMachineArm7tdmiActiveBlockTailRunOp,
@@ -572,11 +606,11 @@ impl GbaMachineArm7tdmiActiveBlockTailRun {
         }
     }
 
-    pub(super) const fn trusted_next_tail_cursor_after_full_run(self) -> Option<Option<GbaMachineArm7tdmiActiveBlockTailCursor>> {
+    pub(super) const fn trusted_next_tail_cursor_after_full_run(self) -> GbaMachineArm7tdmiActiveBlockTailCursorAdvance {
         if self.trusted_next_tail_cursor_after_full_run {
-            Some(self.next_tail_cursor_after_full_run)
+            GbaMachineArm7tdmiActiveBlockTailCursorAdvance::from_trusted_cursor(self.next_tail_cursor_after_full_run)
         } else {
-            None
+            GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Untrusted
         }
     }
 

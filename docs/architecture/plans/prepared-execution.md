@@ -273,6 +273,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Startup prepared-entry raw-output selection now carries only selected import indices, letting first-emission filtering read canonical merged imports by index instead of copying full import structs through the selection handoff.
 - Startup prepared-entry raw-output selections now store those indices as boxed `usize` slices directly, removing the last one-field wrapper structs from the selection handoff.
 - Active block-cache lookup now returns cached `ArenaHandle` values directly, with dummy handles representing cached misses, removing a nested `Option<Option<ArenaHandle>>` state from the active-tail block lookup lane.
+- Active-tail cursor advancement now reports explicit `Untrusted`, `BlockEnd`, or `Cursor` outcomes instead of returning nested `Option<Option<Cursor>>` states.
 
 ## Boot Status
 
