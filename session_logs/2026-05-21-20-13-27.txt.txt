@@ -1,0 +1,17 @@
+Session: 2026-05-21 20:13:27
+
+Focus:
+- Follow through on runtime-window lease cleanup.
+
+Changes:
+- Gated the prepared static runtime-window helper module to tests, matching the stop-kind classifier's test-only role after production leases were trimmed to cycle-budget data.
+
+Validation:
+- `cargo fmt --all`
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine local_quiet_window_reports_request_cap_without_a_near_boundary`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- `profile.txt` remains untracked and untouched.

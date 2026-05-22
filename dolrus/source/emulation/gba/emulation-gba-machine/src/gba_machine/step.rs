@@ -66,6 +66,7 @@ mod instruction_runtime_proof;
 mod instruction_thumb_load_store_runtime;
 mod prepared_static_cycle_budget;
 mod prepared_static_foreground_run;
+#[cfg(test)]
 mod prepared_static_runtime_window;
 mod prepared_static_span_execution;
 mod runtime_cycle_accounting;
