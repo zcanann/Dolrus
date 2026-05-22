@@ -385,7 +385,7 @@ impl GbaMachine {
             return Ok(None);
         };
 
-        self.execute_proven_direct_safe_arm7tdmi_memory_plan_from_active_block_tail_cursor(active_block_tail_cursor, direct_safe_plan)
+        self.execute_proven_direct_safe_arm7tdmi_memory_plan_from_active_block_tail_cursor(active_block_tail_cursor, &direct_safe_plan)
     }
 
     fn execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_source_and_hint(

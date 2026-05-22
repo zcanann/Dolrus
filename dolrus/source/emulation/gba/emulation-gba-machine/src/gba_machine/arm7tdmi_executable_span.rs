@@ -94,7 +94,7 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpanPlan {
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailInstructionStep>, DolrusError> {
         match self {
             Self::ArmBlockTransfer(plan) => machine.execute_proven_direct_safe_arm_block_transfer_from_active_block_tail_cursor(active_block_tail_cursor, plan),
-            Self::BlockMemory(plan) => machine.execute_proven_direct_safe_arm7tdmi_memory_plan_from_active_block_tail_cursor(active_block_tail_cursor, *plan),
+            Self::BlockMemory(plan) => machine.execute_proven_direct_safe_arm7tdmi_memory_plan_from_active_block_tail_cursor(active_block_tail_cursor, plan),
             Self::SafeIoArmHalfwordStore(_) => machine.execute_safe_io_arm_halfword_store_from_active_block_tail_cursor(active_block_tail_cursor),
             Self::SafeIoThumbBlockStore(_) => machine.execute_safe_io_thumb_block_store_from_active_block_tail_cursor(active_block_tail_cursor),
             Self::SafeIoThumbStore(_) => machine.execute_safe_io_thumb_store_from_active_block_tail_cursor(active_block_tail_cursor),
@@ -1366,7 +1366,7 @@ fn prove_direct_safe_executable_span_plan_for_trusted_cursor(
     let Some(direct_safe_plan) = machine.prove_direct_safe_arm7tdmi_block_memory_plan_for_trusted_cursor(active_block_tail_cursor)? else {
         return Ok(None);
     };
-    if !direct_safe_block_memory_plan_is_executable(direct_safe_plan) {
+    if !direct_safe_block_memory_plan_is_executable(&direct_safe_plan) {
         return Ok(None);
     }
     if !direct_safe_plan.proof_is_current(machine)? {
@@ -1454,7 +1454,7 @@ const fn work_ram_local_address(address: u32) -> Option<(u8, u32)> {
     }
 }
 
-const fn direct_safe_block_memory_plan_is_executable(direct_safe_plan: GbaMachineArm7tdmiDirectSafeBlockMemoryPlan) -> bool {
+const fn direct_safe_block_memory_plan_is_executable(direct_safe_plan: &GbaMachineArm7tdmiDirectSafeBlockMemoryPlan) -> bool {
     matches!(
         direct_safe_plan.memory_plan_kind(),
         GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadImmediate

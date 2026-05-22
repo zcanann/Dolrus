@@ -1,0 +1,18 @@
+Focus:
+- Continued reducing hot direct-safe cursor-span copies revealed by the latest profile, targeting single-memory block-memory plans on the active-tail/direct-safe path.
+
+Changes:
+- Changed direct-safe block-memory plan accessors to borrow the plan payload instead of taking it by value.
+- Changed proven direct-safe memory execution helpers to take a borrowed block-memory plan through active-tail and cached-instruction execution.
+- Updated direct-safe executable span block-memory dispatch and executability checks to pass borrowed plans instead of copying richer plan payloads.
+- Updated the prepared-execution plan's recently completed section with this checkpoint.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine direct_safe_span`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next:
+- Keep reducing by-value plan/item accessors and repeated proof freshness work in the direct-safe cursor-span path.
+- Prefer changes that move hot Thumb block transfers and direct-safe RAM/ROM load/store sequences toward prepared published contracts instead of permanent active-tail fallback execution.

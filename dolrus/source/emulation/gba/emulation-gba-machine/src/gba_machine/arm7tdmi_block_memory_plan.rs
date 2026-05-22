@@ -253,27 +253,27 @@ impl GbaMachineArm7tdmiDirectSafeBlockMemoryPlan {
         }
     }
 
-    pub(super) const fn memory_plan_kind(self) -> GbaMachineArm7tdmiBlockMemoryPlanKind {
+    pub(super) const fn memory_plan_kind(&self) -> GbaMachineArm7tdmiBlockMemoryPlanKind {
         self.memory_plan_kind
     }
 
-    pub(super) const fn address(self) -> u32 {
+    pub(super) const fn address(&self) -> u32 {
         self.address
     }
 
-    pub(super) const fn access_width(self) -> Arm7tdmiMemoryAccessWidth {
+    pub(super) const fn access_width(&self) -> Arm7tdmiMemoryAccessWidth {
         self.access_width
     }
 
-    pub(super) const fn destination_register_index(self) -> usize {
+    pub(super) const fn destination_register_index(&self) -> usize {
         self.destination_register_index
     }
 
-    pub(super) const fn base_writeback(self) -> Option<GbaMachineArm7tdmiDirectSafeBaseWriteback> {
+    pub(super) const fn base_writeback(&self) -> Option<GbaMachineArm7tdmiDirectSafeBaseWriteback> {
         self.base_writeback
     }
 
-    pub(super) const fn effect(self) -> GbaMachineArm7tdmiDirectSafeBlockMemoryEffect {
+    pub(super) const fn effect(&self) -> GbaMachineArm7tdmiDirectSafeBlockMemoryEffect {
         let base_writeback_mask = match self.base_writeback {
             Some(base_writeback) => direct_safe_memory_plan_register_mask(base_writeback.register_index),
             None => 0,
@@ -301,14 +301,14 @@ impl GbaMachineArm7tdmiDirectSafeBlockMemoryPlan {
         )
     }
 
-    pub(super) const fn load_surface(self) -> Option<GbaMemoryMapDirectSafeLoadSurface> {
+    pub(super) const fn load_surface(&self) -> Option<GbaMemoryMapDirectSafeLoadSurface> {
         match self.surface {
             GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Load(proof) => Some(proof.load_surface()),
             GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Store(_) => None,
         }
     }
 
-    pub(super) const fn requires_runtime_flush_after_read(self) -> bool {
+    pub(super) const fn requires_runtime_flush_after_read(&self) -> bool {
         matches!(
             self.load_surface(),
             Some(GbaMemoryMapDirectSafeLoadSurface::IoDispstatHalfword | GbaMemoryMapDirectSafeLoadSurface::IoVcountHalfword)
@@ -327,7 +327,7 @@ impl GbaMachineArm7tdmiDirectSafeBlockMemoryPlan {
         }
     }
 
-    pub(super) const fn store_surface(self) -> Option<GbaMemoryMapDirectSafeStoreSurface> {
+    pub(super) const fn store_surface(&self) -> Option<GbaMemoryMapDirectSafeStoreSurface> {
         match self.surface {
             GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Load(_) => None,
             GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Store(proof) => Some(proof.store_surface()),
@@ -335,7 +335,7 @@ impl GbaMachineArm7tdmiDirectSafeBlockMemoryPlan {
     }
 
     pub(super) fn proof_is_current(
-        self,
+        &self,
         machine: &GbaMachine,
     ) -> Result<bool, DolrusError> {
         match self.surface {

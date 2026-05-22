@@ -26,7 +26,7 @@ impl GbaMachine {
     pub(super) fn execute_proven_direct_safe_arm7tdmi_memory_plan_from_active_block_tail_cursor(
         &mut self,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
-        direct_safe_plan: GbaMachineArm7tdmiDirectSafeBlockMemoryPlan,
+        direct_safe_plan: &GbaMachineArm7tdmiDirectSafeBlockMemoryPlan,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailInstructionStep>, DolrusError> {
         let Some(consumed_tail_cursor) = self.consume_trusted_active_arm7tdmi_block_tail_cursor_with_next(active_block_tail_cursor)? else {
             self.arm7tdmi_performance_counters
@@ -95,7 +95,7 @@ impl GbaMachine {
     fn execute_proven_direct_safe_arm7tdmi_memory_plan_from_consumed_tail_cursor(
         &mut self,
         consumed_tail_cursor: GbaMachineArm7tdmiConsumedActiveBlockTailCursor,
-        direct_safe_plan: GbaMachineArm7tdmiDirectSafeBlockMemoryPlan,
+        direct_safe_plan: &GbaMachineArm7tdmiDirectSafeBlockMemoryPlan,
     ) -> Result<GbaMachineArm7tdmiActiveBlockTailInstructionStep, DolrusError> {
         self.execute_proven_direct_safe_arm7tdmi_memory_plan_from_cached_instruction(
             consumed_tail_cursor.decoded_instruction(),
@@ -139,7 +139,7 @@ impl GbaMachine {
                 instruction_fetch_timing_plan,
                 execution_mode,
                 None,
-                direct_safe_plan,
+                &direct_safe_plan,
             )?
             .into_parts();
         Ok(Some(instruction_step))
@@ -152,7 +152,7 @@ impl GbaMachine {
         instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
         execution_mode: ArmExecutionMode,
         next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
-        direct_safe_plan: GbaMachineArm7tdmiDirectSafeBlockMemoryPlan,
+        direct_safe_plan: &GbaMachineArm7tdmiDirectSafeBlockMemoryPlan,
     ) -> Result<GbaMachineArm7tdmiActiveBlockTailInstructionStep, DolrusError> {
         let instruction_access_width = instruction_fetch_timing_plan.access_width();
         let expected_execution_mode = match direct_safe_plan.memory_plan_kind() {
