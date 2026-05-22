@@ -216,6 +216,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Linked-session startup now records constructor phase timing for ROM/load-plan cache lookup, machine construction, startup-analysis cache load/build, runtime configuration, frame-slot setup, and worker spawn, and boot-smoke prints those labels beside prepared-execution timing.
 - Startup static-import diagnostics now split bulk-memory plan import timing from payload build, shared image build, shared image install, and total payload publication timing.
 - Linked-session static payload publication now uses ordered-survivor naming for optional payload batch-group drains, matching the startup-analysis coordinator language.
+- Static payload-build scheduling now carries payload-entry shard chunks directly into Rayon workers instead of flattening all discovered shards into one vector and rechunking before payload construction.
 
 ## Boot Status
 

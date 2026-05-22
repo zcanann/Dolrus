@@ -1,0 +1,22 @@
+Session: 2026-05-21 17:55:10
+
+Focus:
+- Continued the prepared-execution plan's coordinator barrier/global drain cleanup.
+
+Changes:
+- Replaced static payload-build scheduling's flat all-shard queue with bounded payload-entry shard chunks.
+- Kept large single prepared-entry batches able to feed multiple Rayon payload-build jobs by scheduling over shard chunks, not entry-batch count.
+- Removed the flatten-then-rechunk helper and the duplicate serial shard-group builder path.
+- Added regression coverage for bounded shard chunks and deterministic entry-batch order inside the chunk queue.
+- Updated `docs/architecture/plans/prepared-execution.md` to record the completed coordinator-drain cleanup.
+
+Validation:
+- `cargo check -p emulation-session-orchestrator`
+- `cargo test -p emulation-session-orchestrator parallel_payload_build_queue_exposes_bounded_payload_shard_chunks`
+- `cargo test -p emulation-session-orchestrator parallel_payload_build_queue_preserves_entry_batch_order_in_shard_chunks`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- This keeps publication/import behavior intact while avoiding a flat global shard vector before payload construction.
+- `profile.txt` remains untracked owner input and was not modified.
