@@ -1,0 +1,23 @@
+Prepared control import plumbing checkpoint.
+
+Context:
+- Continued toward prepared instruction blocks from analyzed ARM code, with static startup analysis feeding prepared-entry import lanes.
+- Previous checkpoint had introduced GBA prepared control entry import contracts, but startup-analysis batching did not yet carry them.
+
+Changes:
+- Added a branch-only prepared control import collector for single-instruction dynamic-control blocks.
+- Threaded `GbaMachineArm7tdmiPreparedControlEntryImport` through startup-analysis prepared import raw outputs, scratch merging, global dedupe, raw-output selection, serial and parallel first-emission batching, flat shared import vectors, and public startup-analysis accessors.
+- Added ordering/dedup keys for prepared control entries beside register and memory entries.
+- Added an ARM branch-only startup-analysis test proving a conditional ARM branch block becomes a terminal-branch prepared control import with the expected exit contract.
+- Added a batch-level control-only duplicate test so control imports participate in the same selected-import/first-emission behavior as register and memory imports.
+
+Verification:
+- `cargo test -p runtime-gba-session startup_analysis_imports_static_prepared_control_entry_for_branch_only_arm_block`
+- `cargo test -p runtime-gba-session prepared_entry_import_batches`
+- `cargo test -p runtime-gba-session`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Publication still ignores control imports; the next useful step is to add the prepared control publication lane and then bind terminal-branch entries into the prepared execution image/backend.
+- Left unrelated untracked `profile.txt` untouched.

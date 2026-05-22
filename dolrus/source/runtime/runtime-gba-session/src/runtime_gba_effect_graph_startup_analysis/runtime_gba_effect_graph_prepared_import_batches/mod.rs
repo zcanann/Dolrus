@@ -1,4 +1,5 @@
 mod batch_collection;
+mod control_imports;
 mod exit_contracts;
 mod memory_imports;
 mod register_imports;

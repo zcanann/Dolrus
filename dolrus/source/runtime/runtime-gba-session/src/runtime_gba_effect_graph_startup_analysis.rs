@@ -4,7 +4,8 @@ use emulation_common_effect_graph_representations::{
     EffectGraphPreparedSummaryBundle, EffectGraphSummaryBundle, EffectGraphSummaryHandle, EffectGraphSummaryRecord, EffectInstructionSet,
 };
 use emulation_gba_machine::{
-    GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedRegisterEntryImport,
+    GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedControlEntryImport,
+    GbaMachineArm7tdmiPreparedRegisterEntryImport,
 };
 use std::time::Instant;
 
@@ -186,6 +187,11 @@ impl RuntimeGbaEffectGraphStartupAnalysis {
     pub fn static_prepared_block_memory_entry_imports(&self) -> &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport] {
         self.static_prepared_entry_imports
             .static_prepared_block_memory_entry_imports()
+    }
+
+    pub fn static_prepared_control_entry_imports(&self) -> &[GbaMachineArm7tdmiPreparedControlEntryImport] {
+        self.static_prepared_entry_imports
+            .static_prepared_control_entry_imports()
     }
 
     pub fn static_prepared_entry_import_batches(&self) -> &[RuntimeGbaEffectGraphPreparedEntryImportBatch] {
@@ -483,7 +489,9 @@ mod tests {
         EffectGraphInstructionClass, EffectGraphMemoryEffectKind, EffectGraphMemoryEffectLayout, EffectGraphNormalizedRegion, EffectInstructionSet,
         build_effect_graph_audit_with_seed_addresses, build_effect_graph_summary_bundle_from_blocks, build_effect_graph_summary_bundle_from_blocks_parallel,
     };
-    use emulation_common_effect_graph_representations::{EffectGraphPreparedExitKind, EffectGraphPreparedMemoryEntryKind, EffectGraphPreparedVectorLaneKind};
+    use emulation_common_effect_graph_representations::{
+        EffectGraphPreparedControlEntryKind, EffectGraphPreparedExitKind, EffectGraphPreparedMemoryEntryKind, EffectGraphPreparedVectorLaneKind,
+    };
 
     #[test]
     fn arm_branch_opcode_emits_branch_edge() {
@@ -881,6 +889,27 @@ mod tests {
         assert_eq!(exit_contract.terminal_instruction_address(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 4);
         assert_eq!(exit_contract.terminal_opcode_bits(), 0xE7FC);
         assert_eq!(exit_contract.taken_program_counter(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 4);
+    }
+
+    #[test]
+    fn startup_analysis_imports_static_prepared_control_entry_for_branch_only_arm_block() {
+        let mut rom_bytes = vec![0u8; 4];
+        rom_bytes[0..4].copy_from_slice(&0xBAFF_FFFEu32.to_le_bytes());
+
+        let analysis = build_runtime_gba_effect_graph_startup_analysis(&rom_bytes, Some(rom_bytes.len()));
+        let imports = analysis.static_prepared_control_entry_imports();
+
+        assert_eq!(imports.len(), 1);
+        assert_eq!(imports[0].instruction_address(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS as u32);
+        assert_eq!(imports[0].execution_mode(), ArmExecutionMode::Arm);
+        assert_eq!(imports[0].kind(), EffectGraphPreparedControlEntryKind::TerminalBranch);
+        assert_eq!(imports[0].instruction_count(), 1);
+        let exit_contract = imports[0].exit_contract();
+        assert_eq!(exit_contract.kind(), EffectGraphPreparedExitKind::ConditionalBranch);
+        assert_eq!(exit_contract.terminal_instruction_address(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS);
+        assert_eq!(exit_contract.terminal_opcode_bits(), 0xBAFF_FFFE);
+        assert_eq!(exit_contract.fallthrough_program_counter(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 12);
+        assert_eq!(exit_contract.taken_program_counter(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 8);
     }
 
     #[test]
