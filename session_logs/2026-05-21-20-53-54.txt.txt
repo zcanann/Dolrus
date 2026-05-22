@@ -1,0 +1,23 @@
+Prepared execution cleanup checkpoint.
+
+Context:
+- Continued through docs/architecture/plans/prepared-execution.md after freezing optional startup-output drains.
+- Stayed in the coordinator/global-drain cleanup lane, focusing on the remaining prepared-entry optional worker-output handoff.
+
+Changes:
+- Prepared-entry raw optional-output construction now consumes boxed optional-output slices instead of raw vectors.
+- Parallel static prepared-entry import collection now freezes the optional worker-output list before raw-output counting.
+- Thumb special and seeded Thumb special import collection now freeze optional worker-output lists before raw-output counting.
+- Updated the prepared-execution completed-work ledger.
+
+Validation:
+- cargo fmt --all
+- cargo check -p runtime-gba-session
+- cargo test -p runtime-gba-session seeded_thumb_special_imports_group_parallel_seed_chunks
+- cargo test -p runtime-gba-session ordered_survivor_outputs_preserves_survivor_order
+- cargo test --workspace
+- git diff --check
+
+Notes:
+- git diff --check only reported CRLF normalization warnings for edited files.
+- profile.txt remains an owner-provided untracked profile artifact and was left untouched.

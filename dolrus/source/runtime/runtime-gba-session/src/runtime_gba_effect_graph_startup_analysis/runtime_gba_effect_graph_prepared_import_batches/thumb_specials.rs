@@ -25,7 +25,7 @@ pub(super) fn collect_static_thumb_special_block_memory_entry_imports(
                 )
             })
             .collect();
-        return RuntimeGbaEffectGraphPreparedImportRawOutputs::from_optional_outputs(output_batches);
+        return RuntimeGbaEffectGraphPreparedImportRawOutputs::from_optional_outputs(output_batches.into_boxed_slice());
     }
 
     RuntimeGbaEffectGraphPreparedImportRawOutputs::from_outputs(
@@ -84,7 +84,7 @@ pub(super) fn collect_static_thumb_seeded_special_block_memory_entry_imports(
                 )
             })
             .collect();
-        return RuntimeGbaEffectGraphPreparedImportRawOutputs::from_optional_outputs(output_batches);
+        return RuntimeGbaEffectGraphPreparedImportRawOutputs::from_optional_outputs(output_batches.into_boxed_slice());
     }
 
     RuntimeGbaEffectGraphPreparedImportRawOutputs::from_outputs(

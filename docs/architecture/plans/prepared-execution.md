@@ -251,6 +251,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Startup static-import diagnostics now split bulk-memory plan import timing from payload build, shared image build, shared image install, and total payload publication timing.
 - Linked-session static payload publication now uses ordered-survivor naming for optional payload batch-group drains, matching the startup-analysis coordinator language.
 - Static payload-build scheduling now carries payload-entry shard chunks directly into Rayon workers instead of flattening all discovered shards into one vector and rechunking before payload construction.
+- Startup prepared-entry raw optional-output constructors now consume frozen boxed optional-output slices, keeping the parallel worker-output handoff capacity-free before raw-output counting.
 
 ## Boot Status
 

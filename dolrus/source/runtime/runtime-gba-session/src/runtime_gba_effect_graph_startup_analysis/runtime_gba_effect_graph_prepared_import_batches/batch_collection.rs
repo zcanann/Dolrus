@@ -138,7 +138,7 @@ impl RuntimeGbaEffectGraphPreparedImportRawOutputs {
         raw_outputs.finish()
     }
 
-    pub(super) fn from_optional_outputs(optional_outputs: Vec<Option<RuntimeGbaEffectGraphPreparedImportOutput>>) -> Self {
+    pub(super) fn from_optional_outputs(optional_outputs: Box<[Option<RuntimeGbaEffectGraphPreparedImportOutput>]>) -> Self {
         let mut raw_outputs = Self::with_capacity(optional_outputs.len());
         for optional_output in optional_outputs {
             if let Some(output) = optional_output {
@@ -850,7 +850,7 @@ fn collect_static_prepared_entry_import_batches_from_report(
             .par_chunks(partitioning.target_items_per_partition())
             .map(|block_range| collect_static_prepared_entry_imports_from_blocks(rom_region, block_range, execution_mode))
             .collect();
-        return RuntimeGbaEffectGraphPreparedImportRawOutputs::from_optional_outputs(output_batches);
+        return RuntimeGbaEffectGraphPreparedImportRawOutputs::from_optional_outputs(output_batches.into_boxed_slice());
     }
 
     RuntimeGbaEffectGraphPreparedImportRawOutputs::from_outputs(
