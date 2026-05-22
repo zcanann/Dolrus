@@ -220,8 +220,8 @@ impl RuntimeGbaEffectGraphPreparedImportRawOutputBuilder {
 #[derive(Debug, Default)]
 struct RuntimeGbaEffectGraphPreparedImportRawOutputSelection {
     raw_output_index: usize,
-    selected_register_entry_imports: Vec<RuntimeGbaEffectGraphSelectedRegisterEntryImport>,
-    selected_block_memory_entry_imports: Vec<RuntimeGbaEffectGraphSelectedBlockMemoryEntryImport>,
+    selected_register_entry_imports: Box<[RuntimeGbaEffectGraphSelectedRegisterEntryImport]>,
+    selected_block_memory_entry_imports: Box<[RuntimeGbaEffectGraphSelectedBlockMemoryEntryImport]>,
 }
 
 impl RuntimeGbaEffectGraphPreparedImportRawOutputSelection {
@@ -308,7 +308,7 @@ fn filtered_batches_from_raw_output_selections_serial(
     for output_selection in raw_output_selections {
         let mut static_prepared_register_entry_imports = None;
         let raw_register_entry_import_capacity = output_selection.selected_register_entry_imports.len();
-        for selected_entry_import in output_selection.selected_register_entry_imports {
+        for selected_entry_import in output_selection.selected_register_entry_imports.into_vec() {
             if emitted_register_imports[selected_entry_import.selected_index] {
                 continue;
             }
@@ -320,7 +320,7 @@ fn filtered_batches_from_raw_output_selections_serial(
 
         let mut static_prepared_block_memory_entry_imports = None;
         let raw_block_memory_entry_import_capacity = output_selection.selected_block_memory_entry_imports.len();
-        for selected_entry_import in output_selection.selected_block_memory_entry_imports {
+        for selected_entry_import in output_selection.selected_block_memory_entry_imports.into_vec() {
             if emitted_block_memory_imports[selected_entry_import.selected_index] {
                 continue;
             }
@@ -526,8 +526,12 @@ fn selected_raw_output_from_raw_output(
 
     RuntimeGbaEffectGraphPreparedImportRawOutputSelection {
         raw_output_index,
-        selected_register_entry_imports: selected_register_entry_imports.unwrap_or_default(),
-        selected_block_memory_entry_imports: selected_block_memory_entry_imports.unwrap_or_default(),
+        selected_register_entry_imports: selected_register_entry_imports
+            .unwrap_or_default()
+            .into_boxed_slice(),
+        selected_block_memory_entry_imports: selected_block_memory_entry_imports
+            .unwrap_or_default()
+            .into_boxed_slice(),
     }
 }
 

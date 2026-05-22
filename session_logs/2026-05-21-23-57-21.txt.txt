@@ -1,0 +1,24 @@
+Session focus:
+- Continued prepared-execution boot cleanup after compacting flow-graph marker collection and routine candidate scans.
+- Targeted the prepared-entry raw-output selection handoff because the owner profile showed `selected_raw_output_from_raw_output` as a visible startup cost during 2 Games in 1 boot.
+
+Changes:
+- Changed `RuntimeGbaEffectGraphPreparedImportRawOutputSelection` to store selected register and block-memory imports as boxed slices instead of `Vec`s.
+- Converted the local selected-import vectors to boxed slices at the selection boundary, before the first-emission filtering pass.
+- Updated first-emission filtering to consume the boxed slices with `into_vec()` only when the filtered batch builder needs owned iteration.
+- Recorded the completed handoff cleanup in `docs/architecture/plans/prepared-execution.md`.
+
+Why:
+- The selection object is an intermediate coordinator handoff. Keeping `Vec` spare capacity there does not help reuse and makes the publication boundary heavier than it needs to be.
+- This keeps the current prepared import pipeline aligned with the plan rule that frozen publication/intermediate data should carry exact lengths and avoid hot-path allocation baggage.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p runtime-gba-session prepared_entry_import_batches_keep_only_globally_selected_duplicates`
+- `cargo test -p runtime-gba-session parallel_prepared_entry_first_emission_deduplicates_within_raw_output`
+- `cargo test -p runtime-gba-session prepared_entry_import_batches_handle_raw_order_regressions`
+- `cargo test --workspace`
+- `git diff --check` reported only the repository's LF-to-CRLF working-tree warnings.
+
+Notes:
+- `profile.txt` remains untracked owner-provided profiling data and was intentionally left untouched.
