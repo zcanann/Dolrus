@@ -330,9 +330,7 @@ fn validate_prepared_static_entry_image_run_contract(
 mod tests {
     use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
 
-    use super::super::arm7tdmi_prepared_execution_block::{
-        GbaMachineArm7tdmiPreparedExecutionBlockExitKind, GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition,
-    };
+    use super::super::arm7tdmi_prepared_execution_exit::GbaMachineArm7tdmiPreparedExecutionExitKind;
     use super::super::arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedExecutionBackendKind;
     use super::super::arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedExecutionImageEntry;
     use super::super::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
@@ -348,15 +346,14 @@ mod tests {
         let runtime_window_lease = GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(16);
         let entry_contract = GbaMachineArm7tdmiPreparedStaticEntryContract::new(0x0800_0000, ArmExecutionMode::Thumb, 16, 2, 0x0800_0008);
         let exit_kind = if descriptor_instruction_count > entry_contract.op_count() {
-            GbaMachineArm7tdmiPreparedExecutionBlockExitKind::StaticBranch
+            GbaMachineArm7tdmiPreparedExecutionExitKind::StaticBranch
         } else {
-            GbaMachineArm7tdmiPreparedExecutionBlockExitKind::StaticFallthrough
+            GbaMachineArm7tdmiPreparedExecutionExitKind::StaticFallthrough
         };
         let execution_image_entry = entry_contract.prepared_execution_image_entry_with_descriptor_instruction_count(
             GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly,
             descriptor_instruction_count,
             exit_kind,
-            GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition::None,
         );
         (entry_contract, execution_image_entry, runtime_window_lease)
     }

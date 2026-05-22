@@ -10,7 +10,7 @@ use super::arm7tdmi_effect_block::{
     GbaMachineArm7tdmiPreparedMemoryEntryKind,
 };
 use super::arm7tdmi_instruction_addressing::{instruction_address_for_execution, static_instruction_address_for_op, static_instruction_fetch_timing_plan};
-use super::arm7tdmi_prepared_execution_block::{GbaMachineArm7tdmiPreparedExecutionBlockExitKind, GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition};
+use super::arm7tdmi_prepared_execution_exit::GbaMachineArm7tdmiPreparedExecutionExitKind;
 use super::arm7tdmi_prepared_execution_image_entry::{GbaMachineArm7tdmiPreparedExecutionBackendKind, GbaMachineArm7tdmiPreparedExecutionImageEntry};
 use super::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
 use super::arm7tdmi_standard_execution_source::GbaMachineArm7tdmiStandardExecutionSource;
@@ -282,16 +282,11 @@ const fn prepared_static_execution_image_entry_for_descriptor(
     descriptor_instruction_count: u16,
 ) -> GbaMachineArm7tdmiPreparedExecutionImageEntry {
     let descriptor_exit_kind = if descriptor_instruction_count > entry_contract.op_count() {
-        GbaMachineArm7tdmiPreparedExecutionBlockExitKind::StaticBranch
+        GbaMachineArm7tdmiPreparedExecutionExitKind::StaticBranch
     } else {
-        GbaMachineArm7tdmiPreparedExecutionBlockExitKind::StaticFallthrough
+        GbaMachineArm7tdmiPreparedExecutionExitKind::StaticFallthrough
     };
-    entry_contract.prepared_execution_image_entry_with_descriptor_instruction_count(
-        backend_kind,
-        descriptor_instruction_count,
-        descriptor_exit_kind,
-        GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition::None,
-    )
+    entry_contract.prepared_execution_image_entry_with_descriptor_instruction_count(backend_kind, descriptor_instruction_count, descriptor_exit_kind)
 }
 
 impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice {
@@ -380,15 +375,13 @@ impl GbaMachineArm7tdmiPreparedStaticEntryContract {
         &self,
         backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
         descriptor_instruction_count: u16,
-        exit_kind: GbaMachineArm7tdmiPreparedExecutionBlockExitKind,
-        fallback_condition: GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition,
+        exit_kind: GbaMachineArm7tdmiPreparedExecutionExitKind,
     ) -> GbaMachineArm7tdmiPreparedExecutionImageEntry {
         GbaMachineArm7tdmiPreparedExecutionImageEntry::from_static_entry_contract_with_descriptor_instruction_count(
             backend_kind,
             *self,
             descriptor_instruction_count,
             exit_kind,
-            fallback_condition,
         )
     }
 

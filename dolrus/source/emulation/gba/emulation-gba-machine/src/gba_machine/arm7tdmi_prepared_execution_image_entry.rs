@@ -1,6 +1,4 @@
-#[cfg(test)]
-use super::arm7tdmi_prepared_execution_block::GbaMachineArm7tdmiPreparedExecutionBlock;
-use super::arm7tdmi_prepared_execution_block::{GbaMachineArm7tdmiPreparedExecutionBlockExitKind, GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition};
+use super::arm7tdmi_prepared_execution_exit::GbaMachineArm7tdmiPreparedExecutionExitKind;
 use super::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticEntryContract;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -8,9 +6,7 @@ pub(crate) struct GbaMachineArm7tdmiPreparedExecutionImageEntry {
     backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
     entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
     descriptor_instruction_count: u16,
-    exit_kind: GbaMachineArm7tdmiPreparedExecutionBlockExitKind,
-    #[cfg(test)]
-    fallback_condition: GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition,
+    exit_kind: GbaMachineArm7tdmiPreparedExecutionExitKind,
 }
 
 impl GbaMachineArm7tdmiPreparedExecutionImageEntry {
@@ -18,27 +14,17 @@ impl GbaMachineArm7tdmiPreparedExecutionImageEntry {
     pub(super) const fn from_static_entry_contract(
         backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
         entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
-        exit_kind: GbaMachineArm7tdmiPreparedExecutionBlockExitKind,
-        fallback_condition: GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition,
+        exit_kind: GbaMachineArm7tdmiPreparedExecutionExitKind,
     ) -> Self {
-        Self::from_static_entry_contract_with_descriptor_instruction_count(
-            backend_kind,
-            entry_contract,
-            entry_contract.op_count(),
-            exit_kind,
-            fallback_condition,
-        )
+        Self::from_static_entry_contract_with_descriptor_instruction_count(backend_kind, entry_contract, entry_contract.op_count(), exit_kind)
     }
 
     pub(super) const fn from_static_entry_contract_with_descriptor_instruction_count(
         backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
         entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
         descriptor_instruction_count: u16,
-        exit_kind: GbaMachineArm7tdmiPreparedExecutionBlockExitKind,
-        fallback_condition: GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition,
+        exit_kind: GbaMachineArm7tdmiPreparedExecutionExitKind,
     ) -> Self {
-        #[cfg(not(test))]
-        let _ = fallback_condition;
         let descriptor_instruction_count = if descriptor_instruction_count < entry_contract.op_count() {
             entry_contract.op_count()
         } else {
@@ -49,8 +35,6 @@ impl GbaMachineArm7tdmiPreparedExecutionImageEntry {
             entry_contract,
             descriptor_instruction_count,
             exit_kind,
-            #[cfg(test)]
-            fallback_condition,
         }
     }
 
@@ -60,16 +44,6 @@ impl GbaMachineArm7tdmiPreparedExecutionImageEntry {
 
     pub(super) const fn entry_contract(&self) -> &GbaMachineArm7tdmiPreparedStaticEntryContract {
         &self.entry_contract
-    }
-
-    #[cfg(test)]
-    pub(crate) const fn execution_block_descriptor(&self) -> GbaMachineArm7tdmiPreparedExecutionBlock {
-        GbaMachineArm7tdmiPreparedExecutionBlock::from_static_entry_contract_with_instruction_count(
-            self.entry_contract,
-            self.descriptor_instruction_count,
-            self.exit_kind,
-            self.fallback_condition,
-        )
     }
 
     pub(crate) const fn allows_executed_instruction_count(
@@ -88,7 +62,7 @@ impl GbaMachineArm7tdmiPreparedExecutionImageEntry {
     ) -> bool {
         match self.backend_kind {
             GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly => match self.exit_kind {
-                GbaMachineArm7tdmiPreparedExecutionBlockExitKind::StaticFallthrough => executed_instruction_count == self.entry_contract.op_count() as u32,
+                GbaMachineArm7tdmiPreparedExecutionExitKind::StaticFallthrough => executed_instruction_count == self.entry_contract.op_count() as u32,
                 _ => false,
             },
             GbaMachineArm7tdmiPreparedExecutionBackendKind::BlockMemory => false,
@@ -107,9 +81,7 @@ mod tests {
     use emulation_arm_core::ArmExecutionMode;
 
     use super::{GbaMachineArm7tdmiPreparedExecutionBackendKind, GbaMachineArm7tdmiPreparedExecutionImageEntry};
-    use crate::gba_machine::arm7tdmi_prepared_execution_block::{
-        GbaMachineArm7tdmiPreparedExecutionBlockExitKind, GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition,
-    };
+    use crate::gba_machine::arm7tdmi_prepared_execution_exit::GbaMachineArm7tdmiPreparedExecutionExitKind;
     use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticEntryContract;
 
     #[test]
@@ -119,21 +91,15 @@ mod tests {
         let image_entry = GbaMachineArm7tdmiPreparedExecutionImageEntry::from_static_entry_contract(
             GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly,
             entry_contract,
-            GbaMachineArm7tdmiPreparedExecutionBlockExitKind::StaticFallthrough,
-            GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition::None,
+            GbaMachineArm7tdmiPreparedExecutionExitKind::StaticFallthrough,
         );
 
         assert_eq!(image_entry.backend_kind(), GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly);
-        let descriptor = image_entry.execution_block_descriptor();
-        assert_eq!(descriptor.entry_pc(), 0x0800_0120);
-        assert_eq!(descriptor.entry_mode(), ArmExecutionMode::Thumb);
-        assert_eq!(descriptor.instruction_count(), 5);
-        assert_eq!(descriptor.cycle_envelope().max_cycle_count(), 13);
+        assert_eq!(image_entry.entry_contract(), &entry_contract);
         assert!(image_entry.allows_executed_instruction_count(5));
         assert!(!image_entry.allows_executed_instruction_count(6));
         assert!(!image_entry.requires_static_fallthrough_exit_validation(4));
         assert!(image_entry.requires_static_fallthrough_exit_validation(5));
-        assert_eq!(image_entry.entry_contract(), &entry_contract);
     }
 
     #[test]
@@ -144,12 +110,10 @@ mod tests {
             GbaMachineArm7tdmiPreparedExecutionBackendKind::BlockMemory,
             entry_contract,
             4,
-            GbaMachineArm7tdmiPreparedExecutionBlockExitKind::StaticBranch,
-            GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition::None,
+            GbaMachineArm7tdmiPreparedExecutionExitKind::StaticBranch,
         );
 
         assert_eq!(image_entry.entry_contract(), &entry_contract);
-        assert_eq!(image_entry.execution_block_descriptor().instruction_count(), 4);
         assert!(image_entry.allows_executed_instruction_count(4));
         assert!(image_entry.allows_executed_instruction_count(5));
         assert!(!image_entry.requires_static_fallthrough_exit_validation(3));
@@ -163,8 +127,7 @@ mod tests {
         let image_entry = GbaMachineArm7tdmiPreparedExecutionImageEntry::from_static_entry_contract(
             GbaMachineArm7tdmiPreparedExecutionBackendKind::BlockMemory,
             entry_contract,
-            GbaMachineArm7tdmiPreparedExecutionBlockExitKind::StaticFallthrough,
-            GbaMachineArm7tdmiPreparedExecutionBlockFallbackCondition::None,
+            GbaMachineArm7tdmiPreparedExecutionExitKind::StaticFallthrough,
         );
 
         assert!(image_entry.allows_executed_instruction_count(1));

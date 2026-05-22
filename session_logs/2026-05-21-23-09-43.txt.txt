@@ -1,0 +1,29 @@
+Deleted stale prepared execution-block descriptor scaffolding.
+
+Context:
+- Re-read README.md, docs/architecture/dependency-rules.md, and the two newest session logs after pushing the bulk timing-reader checkpoint.
+- Worktree had only owner-provided untracked profile.txt before this change.
+- The remaining by-value prepared reader scan pointed almost entirely at a test-only descriptor surface that no longer represented production prepared dispatch.
+
+Changed:
+- Removed the test-only prepared execution-block descriptor struct family, masks, footprint, barrier, and descriptor-specific tests.
+- Removed fallback-condition plumbing from prepared image-entry construction; production dispatch only needs exit-validation facts here.
+- Renamed the surviving tiny exit-kind module to arm7tdmi_prepared_execution_exit.
+- Updated prepared image-entry and span-entry contract tests to assert the production validation APIs directly.
+- Updated prepared-execution plan with the descriptor-scaffold deletion checkpoint.
+
+Why:
+- Prepared image entries already store the compact facts production dispatch uses. Keeping a fake descriptor object in tests made the prepared path look like it still had a descriptor architecture that was already gutted.
+
+Validation:
+- cargo fmt --all
+- cargo check -p emulation-gba-machine
+- cargo test -p emulation-gba-machine static_image_entry_groups_backend_contract_and_descriptor_without_allocations
+- cargo test -p emulation-gba-machine static_image_entry_can_allow_terminal_instruction_without_widening_body_contract
+- cargo test -p emulation-gba-machine run_contract_validator_requires_static_exit_for_completed_fallthrough_body
+- cargo test -p emulation-gba-machine span_member_contracts_validate_entry_until_span_entry_guard_has_run
+- cargo test --workspace
+- git diff --check (only existing LF-to-CRLF warnings)
+
+Notes:
+- profile.txt remains untracked.

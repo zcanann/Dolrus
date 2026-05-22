@@ -261,6 +261,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Prepared serial bulk-memory commit now borrows its lowered member payload through surface selection, vector-lane checks, fallback, lane execution, and payload readers instead of copying the same lowered payload through every helper.
 - Prepared runtime-window leases now expose borrowed readers through lease checks and span run contracts, with owned copies left explicit only where cursor/run state stores the active lease.
 - Prepared bulk instruction timing and static bulk timing-run readers now borrow timing records while returning the copied timing facts needed for active-tail and dense-span bulk loops.
+- Removed the stale test-only prepared execution-block descriptor scaffold and fallback-condition plumbing; prepared image entries now expose only the production exit-validation facts they still need.
 
 ## Boot Status
 
