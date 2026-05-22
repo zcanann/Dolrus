@@ -1,0 +1,19 @@
+Focus:
+- Continue prepared-execution plan work by trimming allocator pressure in the profiled prepared-import selection path.
+
+Changes:
+- Bounded first allocations for startup prepared-import selection vectors.
+- Bounded first allocations for serial and parallel first-emission batch vectors.
+- Updated `docs/architecture/plans/prepared-execution.md` with the completed selection/emission scratch cleanup.
+
+Validation:
+- `cargo fmt --all`
+- `cargo check -p runtime-gba-session`
+- `cargo test -p runtime-gba-session prepared_entry_import_batches_keep_only_globally_selected_duplicates`
+- `cargo test -p runtime-gba-session parallel_prepared_entry_first_emission_deduplicates_within_raw_output`
+- `cargo test -p runtime-gba-session prepared_entry_import_batches_drop_empty_raw_outputs`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- `profile.txt` remains untracked and untouched.

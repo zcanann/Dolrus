@@ -278,7 +278,7 @@ fn filtered_batches_from_raw_output_selections_serial(
             }
             emitted_register_imports[selected_entry_import.selected_index] = true;
             static_prepared_register_entry_imports
-                .get_or_insert_with(|| Vec::with_capacity(raw_register_entry_import_capacity))
+                .get_or_insert_with(|| Vec::with_capacity(initial_prepared_import_capacity(raw_register_entry_import_capacity)))
                 .push(selected_entry_import.entry_import);
         }
 
@@ -290,7 +290,7 @@ fn filtered_batches_from_raw_output_selections_serial(
             }
             emitted_block_memory_imports[selected_entry_import.selected_index] = true;
             static_prepared_block_memory_entry_imports
-                .get_or_insert_with(|| Vec::with_capacity(raw_block_memory_entry_import_capacity))
+                .get_or_insert_with(|| Vec::with_capacity(initial_prepared_import_capacity(raw_block_memory_entry_import_capacity)))
                 .push(selected_entry_import.entry_import);
         }
 
@@ -356,7 +356,7 @@ fn prepared_entry_import_batch_from_first_raw_output_selection(
         }
         previous_emitted_register_index = Some(selected_entry_import.selected_index);
         static_prepared_register_entry_imports
-            .get_or_insert_with(|| Vec::with_capacity(output_selection.selected_register_entry_imports.len()))
+            .get_or_insert_with(|| Vec::with_capacity(initial_prepared_import_capacity(output_selection.selected_register_entry_imports.len())))
             .push(selected_entry_import.entry_import);
     }
 
@@ -371,7 +371,7 @@ fn prepared_entry_import_batch_from_first_raw_output_selection(
         }
         previous_emitted_block_memory_index = Some(selected_entry_import.selected_index);
         static_prepared_block_memory_entry_imports
-            .get_or_insert_with(|| Vec::with_capacity(output_selection.selected_block_memory_entry_imports.len()))
+            .get_or_insert_with(|| Vec::with_capacity(initial_prepared_import_capacity(output_selection.selected_block_memory_entry_imports.len())))
             .push(selected_entry_import.entry_import);
     }
 
@@ -441,7 +441,7 @@ fn selected_raw_output_from_raw_output(
                 continue;
             }
             selected_register_entry_imports
-                .get_or_insert_with(|| Vec::with_capacity(output.static_prepared_register_entry_imports.len()))
+                .get_or_insert_with(|| Vec::with_capacity(initial_prepared_import_capacity(output.static_prepared_register_entry_imports.len())))
                 .push(RuntimeGbaEffectGraphSelectedRegisterEntryImport { selected_index, entry_import });
         }
     }
@@ -464,7 +464,7 @@ fn selected_raw_output_from_raw_output(
                 continue;
             }
             selected_block_memory_entry_imports
-                .get_or_insert_with(|| Vec::with_capacity(output.static_prepared_block_memory_entry_imports.len()))
+                .get_or_insert_with(|| Vec::with_capacity(initial_prepared_import_capacity(output.static_prepared_block_memory_entry_imports.len())))
                 .push(RuntimeGbaEffectGraphSelectedBlockMemoryEntryImport { selected_index, entry_import });
         }
     }

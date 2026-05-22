@@ -138,6 +138,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Startup prepared-entry import worker builders and post-merge shard filtering now allocate register/block-memory output vectors lazily, avoiding both-family reservations for empty or one-sided analysis shards.
 - Startup bulk-memory plan import ranges now allocate their output vector only after the first non-noop plan import, so no-op-heavy ranges do not reserve full effect-block-count buffers.
 - Parallel Thumb-special prepared-import collection now drops empty range outputs before the global merge/filter boundary, matching the seeded special collectors.
+- Startup prepared-import selection and first-emission scratch vectors now use bounded first allocations instead of reserving whole raw/selection slices on the first surviving import.
 - Installed shared static prepared images now refuse legacy local reserve/import/record mutation entry points, keeping those paths from materializing clone-on-write table storage after publication.
 - Startup prepared-entry import collectors now drop empty report and Thumb-special worker outputs at the producer boundary instead of carrying placeholder shards into merge/filter.
 - Parallel linked-session static payload group construction now drops empty worker groups before the image-builder handoff instead of collecting `Option` placeholders.
