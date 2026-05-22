@@ -1,0 +1,18 @@
+Focus:
+- Continued direct-safe Thumb block-transfer cleanup from the latest profile by removing proof payload copies from transfer execution and currentness checks.
+
+Changes:
+- Direct-safe load/store proof accessors now borrow proof payloads.
+- Direct-safe load/store proof freshness checks now take borrowed proofs.
+- ARM and Thumb block-transfer load proof lookup now returns borrowed cached proofs instead of copying proof facts out of fixed arrays per transfer.
+- Direct-safe block-memory plan surface/currentness helpers now match plan surfaces by reference instead of copying carried proofs.
+- Updated tests for the borrowed proof freshness API.
+- Updated the prepared-execution plan's recently completed section with this checkpoint.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine direct_safe`
+- `cargo test --workspace`
+
+Next:
+- Keep collapsing direct-safe fallback proof/execution costs into prepared published contracts, with Thumb block-transfer and direct-safe RAM/ROM sequences first.

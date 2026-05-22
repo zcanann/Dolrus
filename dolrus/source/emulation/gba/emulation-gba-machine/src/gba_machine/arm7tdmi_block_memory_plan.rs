@@ -302,7 +302,7 @@ impl GbaMachineArm7tdmiDirectSafeBlockMemoryPlan {
     }
 
     pub(super) const fn load_surface(&self) -> Option<GbaMemoryMapDirectSafeLoadSurface> {
-        match self.surface {
+        match &self.surface {
             GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Load(proof) => Some(proof.load_surface()),
             GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Store(_) => None,
         }
@@ -328,7 +328,7 @@ impl GbaMachineArm7tdmiDirectSafeBlockMemoryPlan {
     }
 
     pub(super) const fn store_surface(&self) -> Option<GbaMemoryMapDirectSafeStoreSurface> {
-        match self.surface {
+        match &self.surface {
             GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Load(_) => None,
             GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Store(proof) => Some(proof.store_surface()),
         }
@@ -338,7 +338,7 @@ impl GbaMachineArm7tdmiDirectSafeBlockMemoryPlan {
         &self,
         machine: &GbaMachine,
     ) -> Result<bool, DolrusError> {
-        match self.surface {
+        match &self.surface {
             GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Load(proof) => machine.direct_safe_load_proof_is_current(proof),
             GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Store(proof) => machine.direct_safe_store_proof_is_current(proof),
         }

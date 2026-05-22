@@ -1170,11 +1170,11 @@ fn direct_safe_ewram_load_proof_rejects_stale_waitstate_timing_generation() {
         .unwrap()
         .expect("expected direct-safe EWRAM load proof");
 
-    assert!(machine.direct_safe_load_proof_is_current(proof).unwrap());
+    assert!(machine.direct_safe_load_proof_is_current(&proof).unwrap());
 
     write_halfword(&mut machine, 0x0400_0000 + u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET), 0x4014);
 
-    assert!(!machine.direct_safe_load_proof_is_current(proof).unwrap());
+    assert!(!machine.direct_safe_load_proof_is_current(&proof).unwrap());
 }
 
 #[test]
@@ -1186,11 +1186,11 @@ fn direct_safe_rom_load_proof_rejects_stale_waitstate_timing_generation() {
         .unwrap()
         .expect("expected direct-safe ROM load proof");
 
-    assert!(machine.direct_safe_load_proof_is_current(proof).unwrap());
+    assert!(machine.direct_safe_load_proof_is_current(&proof).unwrap());
 
     write_halfword(&mut machine, 0x0400_0000 + u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET), 0x4014);
 
-    assert!(!machine.direct_safe_load_proof_is_current(proof).unwrap());
+    assert!(!machine.direct_safe_load_proof_is_current(&proof).unwrap());
 }
 
 #[test]
@@ -1204,11 +1204,11 @@ fn direct_safe_iwram_load_proof_survives_waitstate_timing_generation_change() {
         .unwrap()
         .expect("expected direct-safe IWRAM load proof");
 
-    assert!(machine.direct_safe_load_proof_is_current(proof).unwrap());
+    assert!(machine.direct_safe_load_proof_is_current(&proof).unwrap());
 
     write_halfword(&mut machine, 0x0400_0000 + u32::from(GBA_IO_REGISTER_WAITCNT_OFFSET), 0x4014);
 
-    assert!(machine.direct_safe_load_proof_is_current(proof).unwrap());
+    assert!(machine.direct_safe_load_proof_is_current(&proof).unwrap());
 }
 
 #[test]
@@ -1239,11 +1239,11 @@ fn direct_safe_ewram_store_proof_rejects_stale_work_ram_code_generation() {
         .unwrap()
         .expect("expected direct-safe EWRAM store proof");
 
-    assert!(machine.direct_safe_store_proof_is_current(proof).unwrap());
+    assert!(machine.direct_safe_store_proof_is_current(&proof).unwrap());
 
     machine.invalidate_arm7tdmi_decode_cache_for_work_ram_write(THUMB_DATA_ADDRESS, Arm7tdmiMemoryAccessWidth::Word);
 
-    assert!(!machine.direct_safe_store_proof_is_current(proof).unwrap());
+    assert!(!machine.direct_safe_store_proof_is_current(&proof).unwrap());
 }
 
 #[test]

@@ -79,24 +79,24 @@ impl GbaMachineDirectSafeLoadProof {
         }
     }
 
-    pub(super) const fn address(self) -> u32 {
+    pub(super) const fn address(&self) -> u32 {
         self.address
     }
 
-    pub(super) const fn access_width(self) -> Arm7tdmiMemoryAccessWidth {
+    pub(super) const fn access_width(&self) -> Arm7tdmiMemoryAccessWidth {
         self.access_width
     }
 
-    pub(super) const fn region_kind(self) -> GbaMachineExecutionRegionKind {
+    pub(super) const fn region_kind(&self) -> GbaMachineExecutionRegionKind {
         self.region_kind
     }
 
     #[cfg(test)]
-    pub(super) const fn facts(self) -> GbaMachineDirectSafeRegionFacts {
+    pub(super) const fn facts(&self) -> GbaMachineDirectSafeRegionFacts {
         self.facts
     }
 
-    pub(super) const fn load_surface(self) -> GbaMemoryMapDirectSafeLoadSurface {
+    pub(super) const fn load_surface(&self) -> GbaMemoryMapDirectSafeLoadSurface {
         self.surface
     }
 }
@@ -117,20 +117,20 @@ impl GbaMachineDirectSafeStoreProof {
         }
     }
 
-    pub(super) const fn address(self) -> u32 {
+    pub(super) const fn address(&self) -> u32 {
         self.address
     }
 
-    pub(super) const fn access_width(self) -> Arm7tdmiMemoryAccessWidth {
+    pub(super) const fn access_width(&self) -> Arm7tdmiMemoryAccessWidth {
         self.access_width
     }
 
     #[cfg(test)]
-    pub(super) const fn facts(self) -> GbaMachineDirectSafeRegionFacts {
+    pub(super) const fn facts(&self) -> GbaMachineDirectSafeRegionFacts {
         self.facts
     }
 
-    pub(super) const fn store_surface(self) -> GbaMemoryMapDirectSafeStoreSurface {
+    pub(super) const fn store_surface(&self) -> GbaMemoryMapDirectSafeStoreSurface {
         self.surface
     }
 }
@@ -269,14 +269,14 @@ impl GbaMachine {
 
     pub(super) fn direct_safe_load_proof_is_current(
         &self,
-        proof: GbaMachineDirectSafeLoadProof,
+        proof: &GbaMachineDirectSafeLoadProof,
     ) -> Result<bool, DolrusError> {
         self.direct_safe_region_facts_are_current(proof.region_kind, proof.address, proof.access_width, proof.facts)
     }
 
     pub(super) fn direct_safe_store_proof_is_current(
         &self,
-        proof: GbaMachineDirectSafeStoreProof,
+        proof: &GbaMachineDirectSafeStoreProof,
     ) -> Result<bool, DolrusError> {
         self.direct_safe_region_facts_are_current(proof.region_kind, proof.address, proof.access_width, proof.facts)
     }

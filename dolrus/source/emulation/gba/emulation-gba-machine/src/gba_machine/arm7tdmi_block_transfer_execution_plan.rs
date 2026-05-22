@@ -119,11 +119,10 @@ impl GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan {
     pub(super) fn load_proof_for_transfer(
         &self,
         transfer_index: u8,
-    ) -> Result<GbaMachineDirectSafeLoadProof, DolrusError> {
+    ) -> Result<&GbaMachineDirectSafeLoadProof, DolrusError> {
         self.load_proofs
             .get(usize::from(transfer_index))
-            .copied()
-            .flatten()
+            .and_then(Option::as_ref)
             .ok_or_else(|| DolrusError::new("gba machine direct-safe Thumb block-transfer load plan was missing a cached load proof"))
     }
 
@@ -171,11 +170,10 @@ impl GbaMachineArm7tdmiDirectSafeArmBlockTransferPlan {
     pub(super) fn load_proof_for_transfer(
         &self,
         transfer_index: u8,
-    ) -> Result<GbaMachineDirectSafeLoadProof, DolrusError> {
+    ) -> Result<&GbaMachineDirectSafeLoadProof, DolrusError> {
         self.load_proofs
             .get(usize::from(transfer_index))
-            .copied()
-            .flatten()
+            .and_then(Option::as_ref)
             .ok_or_else(|| DolrusError::new("gba machine direct-safe ARM block-transfer load plan was missing a cached load proof"))
     }
 
