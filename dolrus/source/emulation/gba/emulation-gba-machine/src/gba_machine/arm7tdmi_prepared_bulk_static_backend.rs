@@ -149,17 +149,17 @@ impl GbaMachine {
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
         match static_bulk_run_contract {
             GbaMachineArm7tdmiPreparedStaticBulkMemoryRunContract::Fill(static_bulk_fill_run_contract) => {
-                self.try_execute_prepared_static_bulk_fill_execution(*static_bulk_fill_run_contract)
+                self.try_execute_prepared_static_bulk_fill_execution(static_bulk_fill_run_contract)
             }
             GbaMachineArm7tdmiPreparedStaticBulkMemoryRunContract::Copy(static_bulk_copy_run_contract) => {
-                self.try_execute_prepared_static_bulk_copy_execution(*static_bulk_copy_run_contract)
+                self.try_execute_prepared_static_bulk_copy_execution(static_bulk_copy_run_contract)
             }
         }
     }
 
     fn try_execute_prepared_static_bulk_fill_execution(
         &mut self,
-        static_bulk_run_contract: GbaMachineArm7tdmiPreparedStaticBulkFillRunContract,
+        static_bulk_run_contract: &GbaMachineArm7tdmiPreparedStaticBulkFillRunContract,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
         let run_contract = static_bulk_run_contract.static_contract();
         let prepared_fill = static_bulk_run_contract.prepared_fill();
@@ -204,7 +204,7 @@ impl GbaMachine {
 
     fn try_time_prepared_static_bulk_fill_execution(
         &mut self,
-        static_bulk_run_contract: GbaMachineArm7tdmiPreparedStaticBulkFillRunContract,
+        static_bulk_run_contract: &GbaMachineArm7tdmiPreparedStaticBulkFillRunContract,
     ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticBulkFillTimingRun>, DolrusError> {
         let timing_cursor = self.prepared_static_bulk_fill_timing_cursor_from_current_machine()?;
         self.try_time_prepared_static_bulk_fill_execution_from_cursor(static_bulk_run_contract, timing_cursor)
@@ -212,7 +212,7 @@ impl GbaMachine {
 
     pub(in crate::gba_machine) fn try_time_prepared_static_bulk_fill_execution_from_cursor(
         &self,
-        static_bulk_run_contract: GbaMachineArm7tdmiPreparedStaticBulkFillRunContract,
+        static_bulk_run_contract: &GbaMachineArm7tdmiPreparedStaticBulkFillRunContract,
         mut timing_cursor: GbaMachineArm7tdmiPreparedStaticBulkFillTimingCursor,
     ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticBulkFillTimingRun>, DolrusError> {
         let run_contract = static_bulk_run_contract.static_contract();
@@ -277,7 +277,7 @@ impl GbaMachine {
 
     pub(in crate::gba_machine) fn try_time_prepared_static_bulk_copy_execution_from_cursor(
         &self,
-        static_bulk_run_contract: GbaMachineArm7tdmiPreparedStaticBulkCopyRunContract,
+        static_bulk_run_contract: &GbaMachineArm7tdmiPreparedStaticBulkCopyRunContract,
         mut timing_cursor: GbaMachineArm7tdmiPreparedStaticBulkFillTimingCursor,
     ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticBulkCopyTimingRun>, DolrusError> {
         let run_contract = static_bulk_run_contract.static_contract();
@@ -377,7 +377,7 @@ impl GbaMachine {
 
     fn try_time_prepared_static_bulk_copy_execution(
         &mut self,
-        static_bulk_run_contract: GbaMachineArm7tdmiPreparedStaticBulkCopyRunContract,
+        static_bulk_run_contract: &GbaMachineArm7tdmiPreparedStaticBulkCopyRunContract,
     ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticBulkCopyTimingRun>, DolrusError> {
         let timing_cursor = self.prepared_static_bulk_fill_timing_cursor_from_current_machine()?;
         self.try_time_prepared_static_bulk_copy_execution_from_cursor(static_bulk_run_contract, timing_cursor)
@@ -385,7 +385,7 @@ impl GbaMachine {
 
     fn try_execute_prepared_static_bulk_copy_execution(
         &mut self,
-        static_bulk_run_contract: GbaMachineArm7tdmiPreparedStaticBulkCopyRunContract,
+        static_bulk_run_contract: &GbaMachineArm7tdmiPreparedStaticBulkCopyRunContract,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
         let run_contract = static_bulk_run_contract.static_contract();
         let prepared_copy = static_bulk_run_contract.prepared_copy();

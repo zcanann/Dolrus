@@ -703,7 +703,7 @@ fn flush_prepared_static_dense_bulk_memory_span_fill_run_accumulator(
                     "gba machine prepared static dense bulk fill accumulator held a non-fill member",
                 ));
             };
-            let Some(timing_run) = machine.try_time_prepared_static_bulk_fill_execution_from_cursor(*fill_run_contract, timing_cursor)? else {
+            let Some(timing_run) = machine.try_time_prepared_static_bulk_fill_execution_from_cursor(fill_run_contract, timing_cursor)? else {
                 fill_run_accumulator.clear();
                 return Ok(None);
             };
@@ -780,7 +780,7 @@ fn flush_prepared_static_dense_bulk_memory_span_copy_run_accumulator(
                     "gba machine prepared static dense bulk copy accumulator held a non-copy member",
                 ));
             };
-            let Some(timing_run) = machine.try_time_prepared_static_bulk_copy_execution_from_cursor(*copy_run_contract, timing_cursor)? else {
+            let Some(timing_run) = machine.try_time_prepared_static_bulk_copy_execution_from_cursor(copy_run_contract, timing_cursor)? else {
                 copy_run_accumulator.clear();
                 return Ok(None);
             };

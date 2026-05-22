@@ -1,0 +1,25 @@
+Prepared execution cleanup checkpoint.
+
+Context:
+- Continued through docs/architecture/plans/prepared-execution.md after borrowing static bulk run dispatch contracts.
+- Finished the natural follow-up in the same prepared dispatch cleanup lane: keep concrete static fill/copy contracts borrowed through backend timing and commit setup.
+
+Changes:
+- Static bulk fill/copy run-contract accessors now borrow the concrete run contract instead of consuming it for static contract, prepared payload, instruction-count, and payload-ref reads.
+- Static bulk fill/copy timing helpers now take borrowed concrete run contracts.
+- Static bulk fill/copy execution helpers now take borrowed concrete run contracts after enum dispatch, avoiding another by-value handoff at backend entry.
+- Updated the prepared-execution completed-work ledger.
+
+Validation:
+- cargo fmt --all
+- cargo check -p emulation-gba-machine
+- cargo test -p emulation-gba-machine static_bulk_memory_run_contract_reports_fill_shape
+- cargo test -p emulation-gba-machine prepared_dense_memory_entry_executes_imported_bulk_copy_plan
+- cargo test -p emulation-gba-machine prepared_dense_memory_span_run_executes_adjacent_bulk_copy_members_as_one_payload
+- cargo test -p emulation-gba-machine prepared_dense_memory_span_run_executes_adjacent_bulk_fill_members
+- cargo test --workspace
+- git diff --check
+
+Notes:
+- git diff --check only reported CRLF normalization warnings for edited files.
+- profile.txt remains an owner-provided untracked profile artifact and was left untouched.

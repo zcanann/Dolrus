@@ -138,15 +138,15 @@ pub(super) struct GbaMachineArm7tdmiPreparedStaticBulkFillRunContract {
 }
 
 impl GbaMachineArm7tdmiPreparedStaticBulkFillRunContract {
-    pub(super) const fn static_contract(self) -> GbaMachineArm7tdmiPreparedStaticEntryContract {
+    pub(super) const fn static_contract(&self) -> GbaMachineArm7tdmiPreparedStaticEntryContract {
         self.static_contract
     }
 
-    pub(super) const fn prepared_fill(self) -> GbaMachineArm7tdmiPreparedBulkFillExecution {
+    pub(super) const fn prepared_fill(&self) -> GbaMachineArm7tdmiPreparedBulkFillExecution {
         self.prepared_fill
     }
 
-    pub(super) const fn executed_instruction_count(self) -> u32 {
+    pub(super) const fn executed_instruction_count(&self) -> u32 {
         self.prepared_fill.transfer_count()
     }
 
@@ -222,14 +222,14 @@ impl GbaMachineArm7tdmiPreparedStaticBulkFillRunContract {
         prepared_fill.try_build_static_run_contract(static_contract)
     }
 
-    pub(super) fn member_payload_ref(self) -> Result<EffectGraphPreparedEffectGroupMemberPayloadRef, DolrusError> {
+    pub(super) fn member_payload_ref(&self) -> Result<EffectGraphPreparedEffectGroupMemberPayloadRef, DolrusError> {
         Ok(EffectGraphPreparedEffectGroupMemberPayloadRef::bulk_memory(
             u64::from(self.static_contract.instruction_address()),
             self.source_instruction_count()?,
         ))
     }
 
-    fn source_instruction_count(self) -> Result<u16, DolrusError> {
+    fn source_instruction_count(&self) -> Result<u16, DolrusError> {
         u16::try_from(self.executed_instruction_count())
             .map_err(|_| DolrusError::new("gba machine prepared static bulk fill source instruction count exceeded u16"))
     }
@@ -401,15 +401,15 @@ pub(super) struct GbaMachineArm7tdmiPreparedStaticBulkCopyRunContract {
 }
 
 impl GbaMachineArm7tdmiPreparedStaticBulkCopyRunContract {
-    pub(super) const fn static_contract(self) -> GbaMachineArm7tdmiPreparedStaticEntryContract {
+    pub(super) const fn static_contract(&self) -> GbaMachineArm7tdmiPreparedStaticEntryContract {
         self.static_contract
     }
 
-    pub(super) const fn prepared_copy(self) -> GbaMachineArm7tdmiPreparedBulkCopyExecution {
+    pub(super) const fn prepared_copy(&self) -> GbaMachineArm7tdmiPreparedBulkCopyExecution {
         self.prepared_copy
     }
 
-    pub(super) const fn executed_instruction_count(self) -> u32 {
+    pub(super) const fn executed_instruction_count(&self) -> u32 {
         self.prepared_copy.transfer_count().saturating_mul(2)
     }
 
@@ -493,14 +493,14 @@ impl GbaMachineArm7tdmiPreparedStaticBulkCopyRunContract {
         prepared_copy.try_build_static_run_contract(static_contract)
     }
 
-    pub(super) fn member_payload_ref(self) -> Result<EffectGraphPreparedEffectGroupMemberPayloadRef, DolrusError> {
+    pub(super) fn member_payload_ref(&self) -> Result<EffectGraphPreparedEffectGroupMemberPayloadRef, DolrusError> {
         Ok(EffectGraphPreparedEffectGroupMemberPayloadRef::bulk_memory(
             u64::from(self.static_contract.instruction_address()),
             self.source_instruction_count()?,
         ))
     }
 
-    fn source_instruction_count(self) -> Result<u16, DolrusError> {
+    fn source_instruction_count(&self) -> Result<u16, DolrusError> {
         u16::try_from(self.executed_instruction_count())
             .map_err(|_| DolrusError::new("gba machine prepared static bulk copy source instruction count exceeded u16"))
     }
