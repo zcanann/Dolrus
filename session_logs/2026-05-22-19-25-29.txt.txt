@@ -1,0 +1,24 @@
+Context:
+- Continued after removing the test-only machine warmup Thumb prepared importer.
+- Checked the prepared-execution plan's current foreground/direct-safe priorities, then looked for nearby stale startup wrappers that no longer match the shard-native publication path.
+
+Work completed:
+- Removed the test-only seeded Thumb block-transfer collector from `thumb_block_transfers.rs`.
+- Kept the production `static_thumb_block_transfer_entry_import` helper used by the combined Thumb-special collector.
+- Kept coverage on the combined Thumb-special seeded collector, including the parallel seed-chunk grouping test.
+
+Why:
+- Seeded Thumb block-transfer import is now handled through the combined Thumb-special collector that also scans nearby block transfers and copy pairs.
+- The deleted wrapper was test-only and duplicated the old single-purpose collector shape, which is exactly the kind of startup scaffolding the prepared-execution plan says to remove when touching the area.
+
+Verification:
+- cargo fmt --all
+- cargo test -p runtime-gba-session startup_analysis_imports_thumb
+- cargo test -p runtime-gba-session thumb_special
+- cargo test --workspace
+- git diff --check
+
+Notes:
+- profile.txt remains untracked owner-provided profiling context.
+- Runtime counters already expose prepared span counts, direct-safe Thumb block-transfer counts, and hot PC samples through boot-smoke performance diagnostics.
+- Next useful work should return to foreground execution displacement rather than more standalone startup cleanup unless another stale wrapper is directly in the way.

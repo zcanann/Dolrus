@@ -1,67 +1,14 @@
-#[cfg(test)]
-use super::batch_collection::RuntimeGbaEffectGraphPreparedImportOutput;
 use super::exit_contracts::static_prepared_entry_fallthrough_program_counter;
-#[cfg(test)]
-use crate::runtime_gba_effect_graph_startup_analysis::gba_effect_graph_seed_import_partitioning;
 use crate::runtime_gba_effect_graph_startup_analysis::runtime_gba_arm7tdmi_instruction_classification::classify_thumb_instruction;
-#[cfg(test)]
-use crate::runtime_gba_effect_graph_startup_analysis::runtime_gba_effect_graph_startup_instruction_facts::local_offset_for_seed;
 use crate::runtime_gba_effect_graph_startup_analysis::{
     THUMB_HIGH_REGISTER_BRANCH_EXCHANGE_BITS, THUMB_HIGH_REGISTER_CLASS_BITS, THUMB_HIGH_REGISTER_CLASS_MASK, THUMB_HIGH_REGISTER_DESTINATION_HIGH_BIT,
     THUMB_HIGH_REGISTER_OPERATION_MASK,
 };
 use emulation_arm_core::ArmExecutionMode;
-#[cfg(test)]
-use emulation_common_effect_graph_representations::EffectGraphExecutableRegion;
 use emulation_common_effect_graph_representations::{
     EffectGraphMemoryEffectKind, EffectGraphMemoryEffectLayout, EffectGraphPreparedExitContract, EffectGraphPreparedMemoryEntryKind,
 };
 use emulation_gba_machine::GbaMachineArm7tdmiPreparedBlockMemoryEntryImport;
-#[cfg(test)]
-use rayon::prelude::*;
-
-#[cfg(test)]
-pub(super) fn collect_static_thumb_seeded_block_transfer_entry_imports(
-    rom_region: EffectGraphExecutableRegion<'_>,
-    seed_addresses: &[u64],
-) -> Vec<RuntimeGbaEffectGraphPreparedImportOutput> {
-    let rom_bytes = rom_region.current_values();
-    let aligned_byte_count = rom_bytes.len() & !1;
-    let partitioning = gba_effect_graph_seed_import_partitioning();
-    if partitioning.should_run_parallel(seed_addresses.len()) {
-        return seed_addresses
-            .par_chunks(partitioning.target_items_per_partition())
-            .map(|seed_addresses| {
-                RuntimeGbaEffectGraphPreparedImportOutput::from_block_memory_entry_imports(
-                    collect_static_thumb_seeded_block_transfer_entry_imports_from_seed_addresses(rom_region, rom_bytes, aligned_byte_count, seed_addresses),
-                )
-            })
-            .filter(RuntimeGbaEffectGraphPreparedImportOutput::has_block_memory_entry_imports)
-            .collect();
-    }
-
-    let static_prepared_block_memory_entry_imports =
-        collect_static_thumb_seeded_block_transfer_entry_imports_from_seed_addresses(rom_region, rom_bytes, aligned_byte_count, seed_addresses);
-    vec![RuntimeGbaEffectGraphPreparedImportOutput::from_block_memory_entry_imports(static_prepared_block_memory_entry_imports)]
-}
-
-#[cfg(test)]
-fn collect_static_thumb_seeded_block_transfer_entry_imports_from_seed_addresses(
-    rom_region: EffectGraphExecutableRegion<'_>,
-    rom_bytes: &[u8],
-    aligned_byte_count: usize,
-    seed_addresses: &[u64],
-) -> Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport> {
-    seed_addresses
-        .iter()
-        .filter_map(|seed_address| {
-            let byte_offset = local_offset_for_seed(rom_region, aligned_byte_count, *seed_address, 2)?;
-            let opcode = u16::from_le_bytes([rom_bytes[byte_offset], rom_bytes[byte_offset + 1]]);
-            let terminal_opcode = thumb_opcode_bits_at_local_offset(rom_bytes, byte_offset.saturating_add(2), aligned_byte_count);
-            static_thumb_block_transfer_entry_import(*seed_address, opcode, terminal_opcode)
-        })
-        .collect()
-}
 
 pub(super) fn static_thumb_block_transfer_entry_import(
     address: u64,
@@ -166,39 +113,5 @@ fn thumb_block_transfer_shape_can_import_as_prepared(
             base_register_index <= 7 && increment_address && !pre_index && register_list & !LOW_REGISTER_MASK == 0
         }
         _ => false,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::collect_static_thumb_seeded_block_transfer_entry_imports;
-    use crate::runtime_gba_effect_graph_startup_analysis::GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS;
-    use emulation_common_effect_graph_representations::{EffectGraphExecutableRegion, EffectGraphExecutableRegionMutability, EffectGraphNormalizedRegion};
-
-    #[test]
-    fn seeded_thumb_block_transfer_imports_group_parallel_seed_chunks() {
-        const SEED_COUNT: usize = 65;
-        let mut rom_bytes = vec![0u8; SEED_COUNT * 2];
-        let mut seed_addresses = Vec::with_capacity(SEED_COUNT);
-        for seed_index in 0..SEED_COUNT {
-            let byte_offset = seed_index * 2;
-            seed_addresses.push(GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + byte_offset as u64);
-            rom_bytes[byte_offset..byte_offset + 2].copy_from_slice(&0xBD00u16.to_le_bytes());
-        }
-        let rom_region = EffectGraphExecutableRegion::new(
-            EffectGraphNormalizedRegion::new(GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS, rom_bytes.len() as u64),
-            &rom_bytes,
-            EffectGraphExecutableRegionMutability::Immutable,
-            0,
-        );
-
-        let outputs = collect_static_thumb_seeded_block_transfer_entry_imports(rom_region, &seed_addresses);
-        let import_count: usize = outputs
-            .iter()
-            .map(|output| output.block_memory_entry_import_count())
-            .sum();
-
-        assert_eq!(outputs.len(), 2);
-        assert_eq!(import_count, SEED_COUNT);
     }
 }
