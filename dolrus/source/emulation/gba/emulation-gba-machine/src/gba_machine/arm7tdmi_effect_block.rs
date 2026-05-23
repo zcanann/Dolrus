@@ -3074,10 +3074,14 @@ impl GbaMachineArm7tdmiPreparedStaticRuntimeFeedbackTable {
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
     ) -> u32 {
+        let success_min_cycle_pages = self.success_min_cycle_pages(execution_mode);
+        if success_min_cycle_pages.is_empty() {
+            return 0;
+        }
         let Some((page_index, slot_index)) = prepared_register_entry_page_slot(instruction_address, execution_mode) else {
             return 0;
         };
-        self.success_min_cycle_pages(execution_mode)
+        success_min_cycle_pages
             .get(page_index)
             .and_then(Option::as_ref)
             .map(|page| u32::from(page[slot_index]))
@@ -3123,10 +3127,14 @@ impl GbaMachineArm7tdmiPreparedStaticRuntimeFeedbackTable {
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
     ) -> u32 {
+        let runtime_cycle_floor_pages = self.runtime_cycle_floor_pages(execution_mode);
+        if runtime_cycle_floor_pages.is_empty() {
+            return 0;
+        }
         let Some((page_index, slot_index)) = prepared_register_entry_page_slot(instruction_address, execution_mode) else {
             return 0;
         };
-        self.runtime_cycle_floor_pages(execution_mode)
+        runtime_cycle_floor_pages
             .get(page_index)
             .and_then(Option::as_ref)
             .map(|page| u32::from(page[slot_index]))

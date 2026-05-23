@@ -1,0 +1,23 @@
+Session log: 2026-05-22 22:02:54
+
+Context
+- Continued the prepared-execution loop after the dense prepared span scratch cleanup.
+- Rechecked the active-tail/direct-safe and prepared-static profile pressure, then looked for small hot-path work that preserves the prepared architecture rather than growing fallback lanes.
+- The profile shows prepared static minimum-cycle budgeting and runtime suppression checks still visible, while prepared runtime feedback pages are intentionally lazy under ZII.
+- Left the owner-provided profile.txt untracked.
+
+Change
+- Added empty-page fast returns to prepared static success-min-cycle and runtime-cycle-floor lookup paths.
+- These now mirror the existing reject-page fast path: if no feedback pages exist for the mode, zero is the default answer and no page/slot address math is needed.
+
+Why
+- In the common no-feedback case, prepared lookup should stay cheap and not materialize or compute around absent feedback state.
+- This reinforces the zero-is-initialization model for prepared runtime feedback while trimming repeated prepared-static cycle-budget work in foreground execution.
+
+Verification
+- cargo fmt --all
+- cargo test -p emulation-gba-machine prepared_effect_block_source_is_suppressed_after_runtime_rejects_and_reopened_after_success
+- cargo test -p emulation-gba-machine runtime_feedback
+- cargo test -p emulation-gba-machine cycle_budget_reject_records_runtime_cycle_floor
+- cargo test --workspace
+- git diff --check
