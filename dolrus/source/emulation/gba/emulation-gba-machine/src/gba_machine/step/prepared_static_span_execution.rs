@@ -187,6 +187,9 @@ impl GbaMachineArm7tdmiPreparedStaticDenseBulkMemorySpanFillRunAccumulator {
         &self,
         member_index: usize,
     ) -> Option<&GbaMachineArm7tdmiPreparedStaticDenseBulkMemorySpanMemberRunContract> {
+        if member_index >= usize::from(self.member_count) {
+            return None;
+        }
         self.member_run_contracts
             .get(member_index)
             .and_then(Option::as_ref)
@@ -194,7 +197,6 @@ impl GbaMachineArm7tdmiPreparedStaticDenseBulkMemorySpanFillRunAccumulator {
 
     fn clear(&mut self) {
         self.combined_fill_run_contract = None;
-        self.member_run_contracts = [None; GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT_USIZE];
         self.member_count = 0;
     }
 }
@@ -250,6 +252,9 @@ impl GbaMachineArm7tdmiPreparedStaticDenseBulkMemorySpanCopyRunAccumulator {
         &self,
         member_index: usize,
     ) -> Option<&GbaMachineArm7tdmiPreparedStaticDenseBulkMemorySpanMemberRunContract> {
+        if member_index >= usize::from(self.member_count) {
+            return None;
+        }
         self.member_run_contracts
             .get(member_index)
             .and_then(Option::as_ref)
@@ -257,7 +262,6 @@ impl GbaMachineArm7tdmiPreparedStaticDenseBulkMemorySpanCopyRunAccumulator {
 
     fn clear(&mut self) {
         self.combined_copy_run_contract = None;
-        self.member_run_contracts = [None; GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT_USIZE];
         self.member_count = 0;
     }
 }

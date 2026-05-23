@@ -1,0 +1,27 @@
+Session log: 2026-05-22 21:39:28
+
+Context:
+- Continued the prepared execution loop after the prepared span contract/data-shape checkpoints.
+- The current profile is still from before those commits, so it was used directionally.
+- Looked for foreground prepared-span housekeeping that still behaved like stale mutable scratch instead of fixed-slot, live-count state.
+
+Changes:
+- Updated dense prepared bulk span fill/copy accumulators so `clear()` only resets the live combined contract and `member_count`.
+- Added live-count guards to accumulator member accessors, making stale fixed-slot entries inert after reset.
+- Left fixed-slot storage in place across clears instead of rewriting all sixteen option slots on every flush.
+
+Why:
+- The accumulator already uses `member_count` as its live range; clearing every slot was unnecessary hot-path housekeeping.
+- This better matches the prepared-execution/ZII style: fixed storage stays packed, zero/live count defines the active window, and stale slots do no work.
+- It removes repeated writes while preserving deterministic fixed-capacity behavior for fused dense prepared bulk spans.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine dense_memory_span`
+- `cargo test -p emulation-gba-machine prepared_static_span_run_executes_adjacent_multi_op_entries_without_pc_relookup`
+- `cargo test -p emulation-gba-machine prepared_static_span_run_executes_adjacent_single_op_entries_without_pc_relookup`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Left `profile.txt` untracked.
