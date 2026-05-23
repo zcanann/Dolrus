@@ -1,0 +1,19 @@
+Session focus:
+- Continued direct-safe memory execution cleanup by consuming the plan-carried proof surface directly.
+
+Changes:
+- Added a direct-safe block-memory plan surface accessor.
+- Updated direct-safe single-memory execution to match the accepted plan surface instead of rebuilding load/store family membership and then asking for optional surfaces.
+- Removed impossible foreground errors for missing load/store surfaces after proof.
+- Scoped the store-surface plan accessor to tests now that runtime execution consumes the proof payload.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine direct_safe`
+- `cargo test -p emulation-gba-machine active_tail`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Executable plan-kind validation remains before execution; load/store dispatch now follows the proof payload owned by the plan.
+- `profile.txt` remains untracked owner-provided input and was not committed.

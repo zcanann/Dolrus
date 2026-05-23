@@ -8,7 +8,7 @@ use super::GbaMachine;
 use super::arm7tdmi_active_block_tail::{
     GbaMachineArm7tdmiActiveBlockTailCursor, GbaMachineArm7tdmiActiveBlockTailInstructionStep, GbaMachineArm7tdmiConsumedActiveBlockTailCursor,
 };
-use super::arm7tdmi_block_memory_plan::GbaMachineArm7tdmiDirectSafeBlockMemoryPlan;
+use super::arm7tdmi_block_memory_plan::{GbaMachineArm7tdmiDirectSafeBlockMemoryPlan, GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface};
 use super::arm7tdmi_block_store::GbaMachineArm7tdmiBlockMemoryPlanKind;
 use super::arm7tdmi_decode_cache::{CachedDecodedInstruction, DecodedHandlerKind};
 use super::arm7tdmi_direct_safe_load_value::{direct_safe_arm_halfword_signed_load_value, direct_safe_thumb_register_offset_load_value};
@@ -207,21 +207,14 @@ impl GbaMachine {
         self.refresh_arm7tdmi_timing_surface_from_register_bank_if_needed()?;
         let timing_surface = self.arm7tdmi_timing_surface;
 
-        let (timing_outcome, execution_outcome, next_tail_cursor) = match direct_safe_plan.memory_plan_kind() {
-            GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadImmediate
-            | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadRegisterOffset
-            | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadImmediate
-            | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadRegisterOffset
-            | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLiteralLoad
-            | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset
-            | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadRegisterOffset => {
-                let load_surface = direct_safe_plan
-                    .load_surface()
-                    .ok_or_else(|| DolrusError::new("gba machine direct-safe load plan had no load surface"))?;
+        let memory_plan_kind = direct_safe_plan.memory_plan_kind();
+        let (timing_outcome, execution_outcome, next_tail_cursor) = match direct_safe_plan.surface() {
+            GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Load(load_proof) => {
+                let load_surface = load_proof.load_surface();
                 let loaded_value = self
                     .memory_map
                     .load_direct_safe_value(load_surface, direct_safe_plan.access_width())?;
-                let loaded_value = match direct_safe_plan.memory_plan_kind() {
+                let loaded_value = match memory_plan_kind {
                     GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadImmediate
                     | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadRegisterOffset => {
                         direct_safe_arm_halfword_signed_load_value(opcode_bits, direct_safe_plan.address(), loaded_value)?
@@ -263,7 +256,7 @@ impl GbaMachine {
                                 value: loaded_value,
                             },
                         };
-                        match direct_safe_plan.memory_plan_kind() {
+                        match memory_plan_kind {
                             GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadImmediate
                             | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadRegisterOffset => GbaMachineArm7tdmiInstructionExecutionOutcome::Arm(
                                 Arm7tdmiArmOpcodeExecutionOutcome::HalfwordSignedDataTransfer(load_store_outcome),
@@ -281,15 +274,8 @@ impl GbaMachine {
 
                 (timing_outcome, execution_outcome, next_tail_cursor)
             }
-            GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleStoreImmediate
-            | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleStoreRegisterOffset
-            | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordStoreImmediate
-            | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordStoreRegisterOffset
-            | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreImmediateOffset
-            | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreRegisterOffset => {
-                let store_surface = direct_safe_plan
-                    .store_surface()
-                    .ok_or_else(|| DolrusError::new("gba machine direct-safe store plan had no store surface"))?;
+            GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Store(store_proof) => {
+                let store_surface = store_proof.store_surface();
                 let mut stored_value = self
                     .arm7tdmi_register_file
                     .read_register(destination_register_index)?;
@@ -329,7 +315,7 @@ impl GbaMachine {
                             },
                             None => Arm7tdmiArmLoadStoreExecutionOutcome::Store,
                         };
-                        match direct_safe_plan.memory_plan_kind() {
+                        match memory_plan_kind {
                             GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordStoreImmediate
                             | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordStoreRegisterOffset => GbaMachineArm7tdmiInstructionExecutionOutcome::Arm(
                                 Arm7tdmiArmOpcodeExecutionOutcome::HalfwordSignedDataTransfer(load_store_outcome),
@@ -344,7 +330,6 @@ impl GbaMachine {
 
                 (timing_outcome, execution_outcome, next_tail_cursor)
             }
-            _ => return Err(DolrusError::new("gba machine proven direct-safe memory plan kind was not executable")),
         };
 
         self.arm7tdmi_game_pak_prefetch_state = timing_outcome.game_pak_prefetch_state();

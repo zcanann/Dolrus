@@ -9,7 +9,9 @@ use emulation_arm_interpreter::{
     ArmShiftAmount, ArmShiftType, ArmShiftedRegisterOperandSpec, evaluate_arm_shifted_register_operand, should_execute_arm_opcode,
 };
 use emulation_gba_io::{GBA_IO_REGISTER_DISPSTAT_OFFSET, GBA_IO_REGISTER_VCOUNT_OFFSET};
-use emulation_gba_memory::{GbaMemoryMapDirectSafeLoadSurface, GbaMemoryMapDirectSafeStoreSurface};
+use emulation_gba_memory::GbaMemoryMapDirectSafeLoadSurface;
+#[cfg(test)]
+use emulation_gba_memory::GbaMemoryMapDirectSafeStoreSurface;
 
 use super::GbaMachine;
 use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailCursor;
@@ -273,6 +275,10 @@ impl GbaMachineArm7tdmiDirectSafeBlockMemoryPlan {
         self.base_writeback
     }
 
+    pub(super) const fn surface(&self) -> GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface {
+        self.surface
+    }
+
     pub(super) const fn effect(&self) -> GbaMachineArm7tdmiDirectSafeBlockMemoryEffect {
         let base_writeback_mask = match self.base_writeback {
             Some(base_writeback) => direct_safe_memory_plan_register_mask(base_writeback.register_index),
@@ -327,6 +333,7 @@ impl GbaMachineArm7tdmiDirectSafeBlockMemoryPlan {
         }
     }
 
+    #[cfg(test)]
     pub(super) const fn store_surface(&self) -> Option<GbaMemoryMapDirectSafeStoreSurface> {
         match &self.surface {
             GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Load(_) => None,
