@@ -1326,6 +1326,78 @@ fn trusted_register_only_run_uses_carried_tail_cursor_metadata() {
 }
 
 #[test]
+fn trusted_full_run_advance_accepts_equivalent_cursor_with_thinner_lookahead() {
+    let mut block_store = GbaMachineArm7tdmiBlockStore::new();
+    let block_op = |instruction_address, raw_opcode_bits| {
+        DecodedBlockOp::from_decoded_instruction(
+            instruction_address,
+            CachedDecodedInstruction {
+                raw_opcode_bits,
+                handler_kind: DecodedHandlerKind::ArmDataProcessingImmediate,
+                flags: DecodedInstructionFlags::default(),
+                timing_kind: DecodedTimingKind::Ordinary,
+                memory_kind: DecodedMemoryKind::RegisterOnly,
+                arm_block_data_transfer_opcode: DecodedArmBlockDataTransferOpcode::default(),
+                thumb_block_data_transfer_opcode: DecodedThumbBlockDataTransferOpcode::default(),
+            },
+        )
+    };
+    block_store.push_builder_op(block_op(0x0200_0000, 0xE280_0001));
+    block_store.push_builder_op(block_op(0x0200_0004, 0xE281_1001));
+    block_store.push_builder_op(block_op(0x0200_0008, 0xE282_2001));
+    block_store.push_builder_op(block_op(0x0200_000C, 0xE283_3001));
+    block_store.push_builder_op(block_op(0x0200_0010, 0xE284_4001));
+
+    let handle = block_store
+        .commit_builder_block(
+            0x0200_0000,
+            ArmExecutionMode::Arm,
+            Arm7tdmiBlockLaneSelector::ArmEwram,
+            0,
+            1,
+            Arm7tdmiBlockExitKind::ConservativeBoundary,
+        )
+        .unwrap();
+    let mut active_block_cursor = Default::default();
+    assert!(
+        block_store
+            .begin_block_cursor(&mut active_block_cursor, handle)
+            .is_some()
+    );
+    let header = block_store.headers.get(handle);
+    let active_block_tail_cursor = block_store
+        .ops
+        .active_block_tail_cursor(active_block_cursor, 1, active_block_cursor.next_op_offset, header)
+        .unwrap();
+    let mut run = block_store
+        .peek_active_block_tail_run(active_block_cursor, active_block_tail_cursor, 2)
+        .unwrap();
+    let mut thinned_next_tail_cursor = run.trusted_next_tail_cursor_after_full_run().cursor().unwrap();
+    assert_eq!(thinned_next_tail_cursor.instruction_address(), 0x0200_000C);
+    assert!(
+        thinned_next_tail_cursor
+            .trusted_next_tail_cursor_after_one_op()
+            .is_some()
+    );
+    thinned_next_tail_cursor.next_tail_cursor_after_one_op = None;
+    thinned_next_tail_cursor.next_tail_cursor_after_two_ops = None;
+    run.next_tail_cursor_after_full_run = Some(thinned_next_tail_cursor);
+
+    let next_tail_cursor = block_store
+        .advance_active_block_tail_cursor_after_trusted_full_run(
+            &mut active_block_cursor,
+            active_block_tail_cursor,
+            run.op_count(),
+            run.trusted_next_tail_cursor_after_full_run(),
+        )
+        .cursor()
+        .unwrap();
+
+    assert_eq!(active_block_cursor.next_op_offset, 3);
+    assert_eq!(next_tail_cursor.instruction_address(), 0x0200_000C);
+}
+
+#[test]
 fn register_only_run_counts_stop_at_handler_family_changes() {
     let mut block_store = GbaMachineArm7tdmiBlockStore::new();
     let block_op = |instruction_address, raw_opcode_bits, handler_kind| {
