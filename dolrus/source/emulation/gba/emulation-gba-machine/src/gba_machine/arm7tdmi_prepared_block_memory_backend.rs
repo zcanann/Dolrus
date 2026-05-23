@@ -10,7 +10,7 @@ use super::GbaMachine;
 use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
 use super::arm7tdmi_block_transfer_address::{
     checked_block_transfer_word_address, checked_thumb_block_transfer_word_address, direct_safe_arm_block_transfer_start_address,
-    direct_safe_arm_block_transfer_writeback_value,
+    direct_safe_arm_block_transfer_writeback_value, trusted_block_transfer_word_address, trusted_thumb_block_transfer_word_address,
 };
 use super::arm7tdmi_block_transfer_surface_set::{
     empty_direct_safe_arm_block_transfer_load_proofs, empty_direct_safe_arm_block_transfer_store_surfaces,
@@ -698,8 +698,7 @@ impl GbaMachine {
             }
         } else {
             for transfer_index in 0..transfer_word_count {
-                let transfer_address = checked_block_transfer_word_address(aligned_start_address, transfer_index)
-                    .ok_or_else(|| DolrusError::new("gba machine prepared ARM block-transfer address overflowed during execution"))?;
+                let transfer_address = trusted_block_transfer_word_address(aligned_start_address, transfer_index);
                 let store_surface = store_surfaces[usize::from(transfer_index)]
                     .ok_or_else(|| DolrusError::new("gba machine prepared ARM block-transfer store surface was missing during execution"))?;
                 let register_index = register_walk_plan.register_index_at(transfer_index);
@@ -856,8 +855,7 @@ impl GbaMachine {
             cycle_counter.record_current_instruction_fetch_with_current_timing_surface()?;
             cycle_counter.buffer_block_transfer_prefetch_overlap();
             for transfer_index in 0..transfer_word_count {
-                let transfer_address = checked_thumb_block_transfer_word_address(aligned_start_address, transfer_index)
-                    .ok_or_else(|| DolrusError::new("gba machine prepared Thumb load-multiple transfer address overflowed during timing"))?;
+                let transfer_address = trusted_thumb_block_transfer_word_address(aligned_start_address, transfer_index);
                 cycle_counter.record_data_load_with_current_timing_surface(transfer_address, Arm7tdmiMemoryAccessWidth::Word)?;
             }
             cycle_counter.record_block_data_transfer_timing_correction_with_current_timing_surface(true, transfer_word_count)?;
@@ -1110,8 +1108,7 @@ impl GbaMachine {
         }
 
         for transfer_index in 0..transfer_word_count {
-            let transfer_address = checked_thumb_block_transfer_word_address(aligned_start_address, transfer_index)
-                .ok_or_else(|| DolrusError::new("gba machine prepared Thumb store-multiple transfer address overflowed during execution"))?;
+            let transfer_address = trusted_thumb_block_transfer_word_address(aligned_start_address, transfer_index);
             let register_index = register_walk_plan.register_index_at(transfer_index);
             let stored_value = self.arm7tdmi_register_file.read_register(register_index)?;
             if let Some(store_surface) = store_surfaces[usize::from(transfer_index)] {

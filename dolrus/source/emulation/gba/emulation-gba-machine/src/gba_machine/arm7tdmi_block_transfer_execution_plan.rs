@@ -10,6 +10,7 @@ use super::arm7tdmi_block_memory_plan::{
     GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies, GbaMachineArm7tdmiDirectSafeBlockMemoryEffect, GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind,
 };
 use super::arm7tdmi_block_store::GbaMachineArm7tdmiBlockMemoryPlanKind;
+use super::arm7tdmi_block_transfer_address::{trusted_block_transfer_word_address, trusted_thumb_block_transfer_word_address};
 use super::arm7tdmi_block_transfer_surface_set::{ARM_BLOCK_TRANSFER_MAX_REGISTER_COUNT, THUMB_BLOCK_TRANSFER_MAX_REGISTER_COUNT};
 use super::arm7tdmi_execution_region_facts::GbaMachineDirectSafeLoadProof;
 
@@ -141,8 +142,7 @@ impl GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan {
         &self,
         transfer_index: u8,
     ) -> u32 {
-        self.start_address
-            .wrapping_add(u32::from(transfer_index).saturating_mul(Arm7tdmiMemoryAccessWidth::Word.byte_count()))
+        trusted_thumb_block_transfer_word_address(self.start_address, transfer_index)
     }
 }
 
@@ -200,8 +200,7 @@ impl GbaMachineArm7tdmiDirectSafeArmBlockTransferPlan {
         &self,
         transfer_index: u8,
     ) -> u32 {
-        self.start_address
-            .wrapping_add(u32::from(transfer_index).saturating_mul(Arm7tdmiMemoryAccessWidth::Word.byte_count()))
+        trusted_block_transfer_word_address(self.start_address, transfer_index)
     }
 }
 

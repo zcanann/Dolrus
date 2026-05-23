@@ -16,6 +16,20 @@ pub(in crate::gba_machine) fn checked_block_transfer_word_address(
         .and_then(|transfer_byte_offset| start_address.checked_add(transfer_byte_offset))
 }
 
+pub(in crate::gba_machine) fn trusted_thumb_block_transfer_word_address(
+    start_address: u32,
+    transfer_index: u8,
+) -> u32 {
+    trusted_block_transfer_word_address(start_address, transfer_index)
+}
+
+pub(in crate::gba_machine) fn trusted_block_transfer_word_address(
+    start_address: u32,
+    transfer_index: u8,
+) -> u32 {
+    start_address.wrapping_add(u32::from(transfer_index) * Arm7tdmiMemoryAccessWidth::Word.byte_count())
+}
+
 pub(in crate::gba_machine) fn direct_safe_arm_block_transfer_start_address(
     base_address: u32,
     transferred_bytes: u32,

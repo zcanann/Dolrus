@@ -1,0 +1,19 @@
+Session focus:
+- Continued moving block-transfer execution toward consuming proof-owned facts instead of rebuilding them in foreground loops.
+
+Changes:
+- Added shared trusted ARM/Thumb block-transfer word-address helpers beside the checked helpers.
+- Updated direct-safe block-transfer plan address accessors to use the shared trusted helpers.
+- Updated prepared ARM/Thumb block-memory execution loops to use trusted transfer-address arithmetic after their guard/proof passes have accepted the transfer range.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine prepared`
+- `cargo test -p emulation-gba-machine block_transfer`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Checked address helpers remain on guard/proof paths where transfer ranges are accepted.
+- Execution-only address walks now express the invariant directly, matching the direct-safe block-transfer plan cleanup.
+- `profile.txt` remains untracked owner-provided input and was not committed.
