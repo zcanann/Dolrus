@@ -1,0 +1,37 @@
+Session: 2026-05-23 12:59:28
+
+Goal
+- Continue moving toward prepared instruction blocks from analyzed ARM/Thumb code.
+- Focus on why the 2 Games hot Thumb block transfer at `thumb:087FF1CC` is importable in audit output but still does not retire as prepared block payload in the short smoke.
+
+Changes
+- Split loose block-memory import outputs from self-contained block-memory package outputs.
+  - Broad linear Thumb special scans stay loose so ROM-wide code/data false positives do not enter the selected startup publication budget.
+  - Seeded Thumb special imports now publish one self-contained block-memory package per import, so runtime-refined addresses can be selected without requiring an artificial local register producer.
+- Taught prepared package selection that self-contained block-memory imports are dependency complete even without local register imports.
+  - The self-contained check is intentionally narrow: `BlockMemory` kind, known layout, and either block read/write layout or read+write copy layout.
+- Added coverage that a self-contained Thumb PUSH-style block-memory import claims a selected package and is not counted as skipped for missing dependencies.
+- Trimmed newly-dead loose import helper paths under test-only constructors.
+
+Validation
+- `cargo test -p runtime-gba-session runtime_gba_effect_graph_prepared_import_batches`
+- `cargo test --workspace`
+- `git diff --check`
+- `cargo run -q -p app-headless -- gba-effect-graph-audit --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --max-bytes 8388608 --thumb-seed 0x087FF1CC`
+  - Confirms `thumb:087FF1CC` remains recognized as a Thumb block-memory import candidate.
+- `cargo run -q -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario z-start --duration-seconds 2 --gba-count 1 --step-collection performance-counters --prepared-execution compare --frame-trace-limit 2 --allow-visual-failures`
+  - `PreparedCompare status_match=true`
+  - prepared: `VisibleProgress`, disabled: `VisibleProgress`
+  - prepared payload bytes still `0`; direct-safe Thumb block-transfer gap remains `2 instr / 24 bytes`.
+- `cargo run -q -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - 0-9\007 - Everything or Nothing (USA, Europe) (En,Fr,De).gba" --scenario idle --duration-seconds 1 --gba-count 1 --step-collection performance-counters --prepared-execution compare --frame-trace-limit 2 --allow-visual-failures --stop-after-worker-errors 1`
+  - `PreparedCompare status_match=true`
+  - prepared: `EndedOnSolidWhiteFrame`, disabled: `EndedOnSolidWhiteFrame`
+  - prepared payload bytes `38`, copy payload runs `16`, block payload runs `0`.
+
+Notes
+- A first attempt to package all linear Thumb special imports caused the 2 Games prepared lane to regress to `EndedOnSolidWhiteFrame`; that path was narrowed before checkpointing.
+- The remaining 2 Games gap appears to be downstream of publication/attachment/execution timing rather than import recognition: the audit sees the block transfer, but short-run execution still records `unsupported_instruction:unknown` at `thumb:087FF1CC` and no prepared block payload bytes.
+
+Next
+- Trace seeded/refined publication for `thumb:087FF1CC` through image build and execution-block attachment.
+- Determine why the prepared fallback class at that PC is still `unknown` instead of `block_memory` after an importable self-contained block-memory package exists.

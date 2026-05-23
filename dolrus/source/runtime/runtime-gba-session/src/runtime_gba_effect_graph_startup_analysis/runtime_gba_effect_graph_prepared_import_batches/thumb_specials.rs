@@ -22,7 +22,7 @@ pub(super) fn collect_static_thumb_special_block_memory_entry_imports(
         let output_batches: Vec<_> = ranges
             .par_iter()
             .map(|range| {
-                RuntimeGbaEffectGraphPreparedImportOutput::from_block_memory_entry_imports_if_non_empty(
+                RuntimeGbaEffectGraphPreparedImportOutput::from_loose_block_memory_entry_imports_if_non_empty(
                     collect_static_thumb_special_block_memory_entry_imports_from_range(rom_region.base_address(), rom_bytes, *range),
                 )
             })
@@ -34,7 +34,7 @@ pub(super) fn collect_static_thumb_special_block_memory_entry_imports(
         ranges
             .iter()
             .filter_map(|range| {
-                RuntimeGbaEffectGraphPreparedImportOutput::from_block_memory_entry_imports_if_non_empty(
+                RuntimeGbaEffectGraphPreparedImportOutput::from_loose_block_memory_entry_imports_if_non_empty(
                     collect_static_thumb_special_block_memory_entry_imports_from_range(rom_region.base_address(), rom_bytes, *range),
                 )
             })
@@ -77,7 +77,7 @@ pub(super) fn collect_static_thumb_seeded_special_block_memory_entry_imports(
         let output_batches: Vec<_> = seed_addresses
             .par_chunks(partitioning.target_items_per_partition())
             .map(|seed_addresses| {
-                RuntimeGbaEffectGraphPreparedImportOutput::from_block_memory_entry_imports_if_non_empty(
+                RuntimeGbaEffectGraphPreparedImportOutput::from_self_contained_block_memory_entry_imports_if_non_empty(
                     collect_static_thumb_seeded_special_block_memory_entry_imports_from_seed_addresses(
                         rom_region,
                         rom_bytes,
@@ -94,7 +94,7 @@ pub(super) fn collect_static_thumb_seeded_special_block_memory_entry_imports(
         seed_addresses
             .chunks(partitioning.target_items_per_partition())
             .filter_map(|seed_addresses| {
-                RuntimeGbaEffectGraphPreparedImportOutput::from_block_memory_entry_imports_if_non_empty(
+                RuntimeGbaEffectGraphPreparedImportOutput::from_self_contained_block_memory_entry_imports_if_non_empty(
                     collect_static_thumb_seeded_special_block_memory_entry_imports_from_seed_addresses(
                         rom_region,
                         rom_bytes,

@@ -1,5 +1,6 @@
 use emulation_gba_machine::{
-    GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedControlEntryImport, GbaMachineArm7tdmiPreparedRegisterEntryImport,
+    GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedControlEntryImport, GbaMachineArm7tdmiPreparedMemoryEntryKind,
+    GbaMachineArm7tdmiPreparedRegisterEntryImport,
 };
 
 const PREPARED_PACKAGE_SELECTION_INSTRUCTION_BUDGET: u64 = 256 * 1024;
@@ -8,6 +9,7 @@ const PREPARED_PACKAGE_SELECTION_INSTRUCTION_BUDGET: u64 = 256 * 1024;
 pub(super) struct RuntimeGbaEffectGraphPreparedPackageCandidate {
     has_register_imports: bool,
     has_block_memory_imports: bool,
+    has_self_contained_block_memory_imports: bool,
     has_control_imports: bool,
     has_dynamic_exit: bool,
     instruction_count: u64,
@@ -21,6 +23,10 @@ impl RuntimeGbaEffectGraphPreparedPackageCandidate {
     ) -> Option<Self> {
         let has_register_imports = !static_prepared_register_entry_imports.is_empty();
         let has_block_memory_imports = !static_prepared_block_memory_entry_imports.is_empty();
+        let has_self_contained_block_memory_imports = static_prepared_block_memory_entry_imports
+            .iter()
+            .copied()
+            .all(prepared_block_memory_entry_import_is_self_contained);
         let has_control_imports = !static_prepared_control_entry_imports.is_empty();
         if !has_register_imports && !has_block_memory_imports && !has_control_imports {
             return None;
@@ -54,6 +60,7 @@ impl RuntimeGbaEffectGraphPreparedPackageCandidate {
         Some(Self {
             has_register_imports,
             has_block_memory_imports,
+            has_self_contained_block_memory_imports,
             has_control_imports,
             has_dynamic_exit,
             instruction_count,
@@ -70,6 +77,7 @@ impl RuntimeGbaEffectGraphPreparedPackageCandidate {
         Self {
             has_register_imports,
             has_block_memory_imports,
+            has_self_contained_block_memory_imports: false,
             has_control_imports,
             has_dynamic_exit: has_control_imports,
             instruction_count,
@@ -97,8 +105,15 @@ impl RuntimeGbaEffectGraphPreparedPackageCandidate {
     }
 
     pub(super) const fn is_dependency_complete_memory_package(self) -> bool {
-        self.has_block_memory_imports && self.has_register_imports
+        self.has_block_memory_imports && (self.has_register_imports || self.has_self_contained_block_memory_imports)
     }
+}
+
+fn prepared_block_memory_entry_import_is_self_contained(entry_import: GbaMachineArm7tdmiPreparedBlockMemoryEntryImport) -> bool {
+    let layout = entry_import.memory_effect_layout();
+    entry_import.kind() == GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory
+        && layout.is_known()
+        && (layout.is_block_effect() || layout.is_read_effect() && layout.is_write_effect())
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
