@@ -84,6 +84,21 @@ impl RuntimeGbaEffectGraphPreparedPackageCandidate {
         }
     }
 
+    #[cfg(test)]
+    const fn from_test_self_contained_memory_parts(
+        has_dynamic_exit: bool,
+        instruction_count: u64,
+    ) -> Self {
+        Self {
+            has_register_imports: false,
+            has_block_memory_imports: true,
+            has_self_contained_block_memory_imports: true,
+            has_control_imports: false,
+            has_dynamic_exit,
+            instruction_count,
+        }
+    }
+
     pub(super) const fn instruction_count(self) -> u64 {
         self.instruction_count
     }
@@ -102,6 +117,10 @@ impl RuntimeGbaEffectGraphPreparedPackageCandidate {
 
     const fn has_local_register_producer(self) -> bool {
         self.has_register_imports
+    }
+
+    const fn is_dynamic_self_contained_memory_package(self) -> bool {
+        self.has_block_memory_imports && self.has_self_contained_block_memory_imports && self.has_dynamic_exit
     }
 
     pub(super) const fn is_dependency_complete_memory_package(self) -> bool {
@@ -244,35 +263,35 @@ impl RuntimeGbaEffectGraphPreparedPackageStats {
 
         let mut selected_indices = Vec::new();
         let mut selected_instruction_count = 0_u64;
-        for (candidate_index, candidate) in candidates.iter().copied().enumerate() {
-            if candidate.is_memory_package() || !candidate.has_control_imports() {
-                continue;
-            }
-            if selected_package_fits_budget(candidate, selected_instruction_count) {
-                selected_instruction_count = selected_instruction_count.saturating_add(candidate.instruction_count());
-                selected_indices.push(candidate_index);
-            }
-        }
-
-        for (candidate_index, candidate) in candidates.iter().copied().enumerate() {
-            if !candidate.is_dependency_complete_memory_package() {
-                continue;
-            }
-            if selected_package_fits_budget(candidate, selected_instruction_count) {
-                selected_instruction_count = selected_instruction_count.saturating_add(candidate.instruction_count());
-                selected_indices.push(candidate_index);
-            }
-        }
-
-        for (candidate_index, candidate) in candidates.iter().copied().enumerate() {
-            if candidate.is_memory_package() || candidate.has_control_imports() {
-                continue;
-            }
-            if selected_package_fits_budget(candidate, selected_instruction_count) {
-                selected_instruction_count = selected_instruction_count.saturating_add(candidate.instruction_count());
-                selected_indices.push(candidate_index);
-            }
-        }
+        let mut handled_candidates = vec![false; candidates.len()];
+        select_candidate_indices_by_priority(
+            candidates,
+            &mut handled_candidates,
+            &mut selected_indices,
+            &mut selected_instruction_count,
+            candidate_is_control_priority,
+        );
+        select_candidate_indices_by_priority(
+            candidates,
+            &mut handled_candidates,
+            &mut selected_indices,
+            &mut selected_instruction_count,
+            candidate_is_dynamic_self_contained_memory_priority,
+        );
+        select_candidate_indices_by_priority(
+            candidates,
+            &mut handled_candidates,
+            &mut selected_indices,
+            &mut selected_instruction_count,
+            candidate_is_dependency_complete_memory_priority,
+        );
+        select_candidate_indices_by_priority(
+            candidates,
+            &mut handled_candidates,
+            &mut selected_indices,
+            &mut selected_instruction_count,
+            candidate_is_register_only_priority,
+        );
 
         selected_indices.into_boxed_slice()
     }
@@ -317,28 +336,34 @@ impl RuntimeGbaEffectGraphPreparedPackageStats {
         &mut self,
         candidates: &[RuntimeGbaEffectGraphPreparedPackageCandidate],
     ) {
-        for candidate in candidates {
-            if candidate.is_memory_package() || !candidate.has_control_imports() {
-                continue;
-            }
-            self.select_candidate_or_skip_for_budget(*candidate);
-        }
+        let mut handled_candidates = vec![false; candidates.len()];
+        self.select_candidates_by_priority(candidates, &mut handled_candidates, candidate_is_control_priority);
+        self.select_candidates_by_priority(candidates, &mut handled_candidates, candidate_is_dynamic_self_contained_memory_priority);
+        self.select_candidates_by_priority(candidates, &mut handled_candidates, candidate_is_dependency_complete_memory_priority);
+        self.select_candidates_by_priority(candidates, &mut handled_candidates, candidate_is_register_only_priority);
 
-        for candidate in candidates {
-            if !candidate.is_dependency_complete_memory_package() {
-                if candidate.is_memory_package() && !candidate.has_local_register_producer() {
-                    self.skipped_dependency_package_count = self.skipped_dependency_package_count.saturating_add(1);
-                }
+        for (candidate_ordinal, candidate) in candidates.iter().copied().enumerate() {
+            if handled_candidates[candidate_ordinal] {
                 continue;
             }
-            self.select_candidate_or_skip_for_budget(*candidate);
+            if candidate.is_memory_package() && !candidate.has_local_register_producer() {
+                self.skipped_dependency_package_count = self.skipped_dependency_package_count.saturating_add(1);
+            }
         }
+    }
 
-        for candidate in candidates {
-            if candidate.is_memory_package() || candidate.has_control_imports() {
+    fn select_candidates_by_priority(
+        &mut self,
+        candidates: &[RuntimeGbaEffectGraphPreparedPackageCandidate],
+        handled_candidates: &mut [bool],
+        priority: fn(RuntimeGbaEffectGraphPreparedPackageCandidate) -> bool,
+    ) {
+        for (candidate_ordinal, candidate) in candidates.iter().copied().enumerate() {
+            if handled_candidates[candidate_ordinal] || !priority(candidate) {
                 continue;
             }
-            self.select_candidate_or_skip_for_budget(*candidate);
+            handled_candidates[candidate_ordinal] = true;
+            self.select_candidate_or_skip_for_budget(candidate);
         }
     }
 
@@ -382,4 +407,65 @@ fn selected_package_fits_budget(
     selected_instruction_count: u64,
 ) -> bool {
     selected_instruction_count.saturating_add(candidate.instruction_count()) <= PREPARED_PACKAGE_SELECTION_INSTRUCTION_BUDGET
+}
+
+fn select_candidate_indices_by_priority(
+    candidates: &[RuntimeGbaEffectGraphPreparedPackageCandidate],
+    handled_candidates: &mut [bool],
+    selected_indices: &mut Vec<usize>,
+    selected_instruction_count: &mut u64,
+    priority: fn(RuntimeGbaEffectGraphPreparedPackageCandidate) -> bool,
+) {
+    for (candidate_ordinal, candidate) in candidates.iter().copied().enumerate() {
+        if handled_candidates[candidate_ordinal] || !priority(candidate) {
+            continue;
+        }
+        handled_candidates[candidate_ordinal] = true;
+        if selected_package_fits_budget(candidate, *selected_instruction_count) {
+            *selected_instruction_count = selected_instruction_count.saturating_add(candidate.instruction_count());
+            selected_indices.push(candidate_ordinal);
+        }
+    }
+}
+
+fn candidate_is_control_priority(candidate: RuntimeGbaEffectGraphPreparedPackageCandidate) -> bool {
+    !candidate.is_memory_package() && candidate.has_control_imports()
+}
+
+fn candidate_is_dynamic_self_contained_memory_priority(candidate: RuntimeGbaEffectGraphPreparedPackageCandidate) -> bool {
+    candidate.is_dynamic_self_contained_memory_package()
+}
+
+fn candidate_is_dependency_complete_memory_priority(candidate: RuntimeGbaEffectGraphPreparedPackageCandidate) -> bool {
+    candidate.is_dependency_complete_memory_package()
+}
+
+fn candidate_is_register_only_priority(candidate: RuntimeGbaEffectGraphPreparedPackageCandidate) -> bool {
+    !candidate.is_memory_package() && !candidate.has_control_imports()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{RuntimeGbaEffectGraphPreparedPackageCandidate, RuntimeGbaEffectGraphPreparedPackageStats};
+
+    #[test]
+    fn prepared_package_selection_prioritizes_dynamic_self_contained_memory_before_register_backed_memory() {
+        let candidates = [
+            RuntimeGbaEffectGraphPreparedPackageCandidate::from_test_parts(false, false, true, 4),
+            RuntimeGbaEffectGraphPreparedPackageCandidate::from_test_parts(true, true, false, 262_140),
+            RuntimeGbaEffectGraphPreparedPackageCandidate::from_test_self_contained_memory_parts(true, 1),
+            RuntimeGbaEffectGraphPreparedPackageCandidate::from_test_parts(true, false, false, 1),
+        ];
+
+        let selected_candidate_indices = RuntimeGbaEffectGraphPreparedPackageStats::selected_candidate_indices(&candidates);
+        let package_stats = RuntimeGbaEffectGraphPreparedPackageStats::from_candidates(&candidates);
+
+        assert_eq!(selected_candidate_indices.as_ref(), &[0, 2, 3]);
+        assert_eq!(package_stats.selected_control_package_count(), 1);
+        assert_eq!(package_stats.selected_memory_package_count(), 1);
+        assert_eq!(package_stats.selected_dynamic_exit_package_count(), 2);
+        assert_eq!(package_stats.selected_package_import_instruction_count(), 6);
+        assert_eq!(package_stats.skipped_budget_package_count(), 1);
+        assert_eq!(package_stats.skipped_budget_import_instruction_count(), 262_140);
+    }
 }

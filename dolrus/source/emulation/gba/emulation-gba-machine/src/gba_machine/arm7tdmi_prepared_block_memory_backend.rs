@@ -36,11 +36,19 @@ const THUMB_BLOCK_DATA_TRANSFER_TARGET_MASK: u32 = 0xFFFF_FFFE;
 const THUMB_BLOCK_TRANSFER_OPCODE_MASK: u16 = 0xF800;
 const THUMB_LOAD_MULTIPLE_OPCODE_BITS: u16 = 0xC800;
 const THUMB_STORE_MULTIPLE_OPCODE_BITS: u16 = 0xC000;
+const PREPARED_THUMB_DYNAMIC_BLOCK_LOOP_CONTINUATION_MIN_CYCLE_COUNT: u32 = 32;
 
 pub(in crate::gba_machine) enum GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt {
     Executed(GbaMachineArm7tdmiActiveBlockTailRunStep),
     Rejected(GbaMachineArm7tdmiPreparedEffectBlockFallbackReason),
     Declined,
+}
+
+const fn prepared_thumb_dynamic_block_loop_has_continuation_budget(
+    total_cycle_count: u32,
+    max_cycle_count: u32,
+) -> bool {
+    total_cycle_count.saturating_add(PREPARED_THUMB_DYNAMIC_BLOCK_LOOP_CONTINUATION_MIN_CYCLE_COUNT) <= max_cycle_count
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -480,7 +488,7 @@ impl GbaMachine {
                 };
                 if working_register_file.read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)? == taken_program_counter
                     && taken_program_counter == same_entry_taken_program_counter
-                    && total_cycle_count < run_contract.max_cycle_count()
+                    && prepared_thumb_dynamic_block_loop_has_continuation_budget(total_cycle_count, run_contract.max_cycle_count())
                 {
                     pending_same_entry_terminal_branch_exit = Some(branch_exit);
                     first_load_fetch_kind = GbaMachineArm7tdmiFetchKind::Sequential;
@@ -1254,7 +1262,7 @@ impl GbaMachine {
                 );
                 if working_register_file.read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)? == taken_program_counter
                     && taken_program_counter == same_entry_taken_program_counter
-                    && total_cycle_count < run_contract.max_cycle_count()
+                    && prepared_thumb_dynamic_block_loop_has_continuation_budget(total_cycle_count, run_contract.max_cycle_count())
                 {
                     pending_same_entry_terminal_branch_exit = Some(branch_exit);
                     first_store_fetch_kind = GbaMachineArm7tdmiFetchKind::Sequential;

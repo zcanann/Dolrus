@@ -24,7 +24,7 @@ pub(super) fn collect_static_thumb_special_block_memory_entry_imports(
         let output_batches: Vec<_> = ranges
             .par_iter()
             .map(|range| {
-                RuntimeGbaEffectGraphPreparedImportOutput::from_loose_block_memory_entry_imports_if_non_empty(
+                RuntimeGbaEffectGraphPreparedImportOutput::from_self_contained_block_memory_entry_imports_if_non_empty(
                     collect_static_thumb_special_block_memory_entry_imports_from_range(rom_region.base_address(), rom_bytes, *range),
                 )
             })
@@ -36,7 +36,7 @@ pub(super) fn collect_static_thumb_special_block_memory_entry_imports(
         ranges
             .iter()
             .filter_map(|range| {
-                RuntimeGbaEffectGraphPreparedImportOutput::from_loose_block_memory_entry_imports_if_non_empty(
+                RuntimeGbaEffectGraphPreparedImportOutput::from_self_contained_block_memory_entry_imports_if_non_empty(
                     collect_static_thumb_special_block_memory_entry_imports_from_range(rom_region.base_address(), rom_bytes, *range),
                 )
             })
@@ -165,8 +165,9 @@ fn collect_static_thumb_seeded_block_transfer_window_entry_imports(
 
 #[cfg(test)]
 mod tests {
-    use super::collect_static_thumb_seeded_special_block_memory_entry_imports;
+    use super::{collect_static_thumb_seeded_special_block_memory_entry_imports, collect_static_thumb_special_block_memory_entry_imports};
     use crate::runtime_gba_effect_graph_startup_analysis::GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS;
+    use crate::runtime_gba_effect_graph_startup_analysis::runtime_gba_effect_graph_startup_instruction_facts::RuntimeGbaEffectGraphAnalysisRangeScratch;
     use emulation_common_effect_graph_representations::{
         EffectGraphExecutableRegion, EffectGraphExecutableRegionMutability, EffectGraphNormalizedRegion, EffectGraphPreparedExitKind,
     };
@@ -280,5 +281,30 @@ mod tests {
         assert_eq!(exit_contract.terminal_opcode_bits(), 0xD1FC);
         assert_eq!(exit_contract.fallthrough_program_counter(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 8);
         assert_eq!(exit_contract.taken_program_counter(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 4);
+    }
+
+    #[test]
+    fn static_thumb_special_imports_package_store_multiple_loops_for_selection() {
+        let mut rom_bytes = vec![0u8; 8];
+        rom_bytes[0..2].copy_from_slice(&0xC004u16.to_le_bytes());
+        rom_bytes[2..4].copy_from_slice(&0x3904u16.to_le_bytes());
+        rom_bytes[4..6].copy_from_slice(&0xD1FCu16.to_le_bytes());
+        rom_bytes[6..8].copy_from_slice(&0x4770u16.to_le_bytes());
+        let rom_region = EffectGraphExecutableRegion::new(
+            EffectGraphNormalizedRegion::new(GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS, rom_bytes.len() as u64),
+            &rom_bytes,
+            EffectGraphExecutableRegionMutability::Immutable,
+            0,
+        );
+        let mut range_scratch = RuntimeGbaEffectGraphAnalysisRangeScratch::default();
+
+        let outputs = collect_static_thumb_special_block_memory_entry_imports(rom_region, &mut range_scratch);
+
+        assert_eq!(outputs.outputs().len(), 1);
+        let output = &outputs.outputs()[0];
+        assert_eq!(output.block_memory_entry_import_count(), 1);
+        assert_eq!(output.package_candidates().len(), 1);
+        assert_eq!(output.package_candidates()[0].instruction_count(), 2);
+        assert!(output.package_candidates()[0].is_dependency_complete_memory_package());
     }
 }

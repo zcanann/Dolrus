@@ -4835,6 +4835,62 @@ fn prepared_block_memory_entry_executes_hot_thumb_store_multiple_loop() {
 }
 
 #[test]
+fn prepared_block_memory_thumb_store_multiple_loop_stops_before_partial_tail_iteration() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const STORE_ADDRESS: u32 = 0x0200_2000;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0xC004u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0x3904u16.to_le_bytes());
+    rom_bytes[4..6].copy_from_slice(&0xD1FCu16.to_le_bytes());
+    rom_bytes[6..8].copy_from_slice(&0x4770u16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    let block_memory_entry_imports = [
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout_and_exit_contract(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
+            2,
+            EffectGraphMemoryEffectLayout::block_memory_with_kind(EffectGraphMemoryEffectKind::BlockWrite, 0, 1u16 << 2, 2, 4, 1),
+            EffectGraphPreparedExitContract::conditional_branch(
+                u64::from(ENTRY_ADDRESS + 4),
+                0xD1FC,
+                u64::from(ENTRY_ADDRESS + 10),
+                u64::from(ENTRY_ADDRESS + 4),
+            ),
+        ),
+    ];
+    let payload_imports = machine.build_static_arm7tdmi_prepared_payload_imports(&[], &block_memory_entry_imports, &[]);
+    machine.import_static_arm7tdmi_prepared_payloads(&payload_imports);
+    machine.set_execution_diagnostics_enabled(false);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, STORE_ADDRESS)?;
+            register_file.write_register(1, 12)?;
+            register_file.write_register(2, 0x1122_3344)
+        })
+        .unwrap();
+
+    let prepared_run_step = execute_prepared_static_span_run_for_current_execution(&mut machine, 32)
+        .unwrap()
+        .expect("expected prepared hot store-multiple loop to execute one complete dynamic-exit iteration");
+
+    assert_eq!(prepared_run_step.executed_instruction_count(), 3);
+    assert_eq!(read_word(&machine, STORE_ADDRESS), 0x1122_3344);
+    assert_eq!(read_word(&machine, STORE_ADDRESS + 4), 0);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), STORE_ADDRESS + 4);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 8);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        ENTRY_ADDRESS + 4
+    );
+}
+
+#[test]
 fn prepared_block_memory_entry_accepts_thumb_store_multiple_base_in_list() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     const STORE_ADDRESS: u32 = 0x0200_2000;

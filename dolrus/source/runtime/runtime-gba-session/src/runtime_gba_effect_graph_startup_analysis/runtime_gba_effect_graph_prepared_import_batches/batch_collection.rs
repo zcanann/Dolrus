@@ -1205,22 +1205,6 @@ impl RuntimeGbaEffectGraphPreparedImportOutput {
         Self::from_import_vectors(Vec::new(), static_prepared_block_memory_entry_imports)
     }
 
-    pub(super) fn from_loose_block_memory_entry_imports_if_non_empty(
-        static_prepared_block_memory_entry_imports: Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport>
-    ) -> Option<Self> {
-        if static_prepared_block_memory_entry_imports.is_empty() {
-            return None;
-        }
-
-        Some(Self::from_import_vectors_with_control_and_package_stats(
-            Vec::new(),
-            static_prepared_block_memory_entry_imports,
-            Vec::new(),
-            Vec::new(),
-            Vec::new(),
-        ))
-    }
-
     pub(super) fn from_self_contained_block_memory_entry_imports(
         static_prepared_block_memory_entry_imports: Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport>
     ) -> Self {
