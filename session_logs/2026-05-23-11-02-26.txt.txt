@@ -3,6 +3,7 @@ Session summary:
 - Added compact package import descriptors to prepared-import raw outputs. These descriptors preserve each package's register, block-memory, and control import ranges before the final global merge/dedup publication shard pass.
 - Added `RuntimeGbaEffectGraphPreparedEntryImportBatches::selected_package_batches()` so startup analysis now carries the deterministic selector's package-owned batches separately from final publication shards.
 - Kept over-budget static publication disabled; this session only preserved the correct selected package boundary for the next publication step.
+- Tried a local direct publication activation from `selected_package_batches()` after the boundary was preserved, then backed it out before commit. The selected publication shape was no longer dragging unrelated final shards, but it still failed the 2 Games in 1 bootable-state gate because the selected batches carried register/memory imports with `control_entries=0`; the package is not yet semantically complete without an exit/control contract.
 - Added regression coverage proving selected package batches preserve package units:
   - dependency-complete memory packages are selected first.
   - dependency-incomplete memory packages are omitted.
@@ -20,7 +21,10 @@ Validation:
   - result: `VisibleProgress`, 35 frames, final hash `0x554096DDBCF4FC45`, final solid color `0x3DEF`.
   - selector diagnostics unchanged: `selected=22210`, `selected_memory=22210`, `selected_instrs=262144`, `skipped_dependency=76921`, `skipped_budget=604990`.
   - startup static publication remains intentionally disabled for the over-budget ROM: `entry_batches=0`.
+- Discarded activation smoke evidence:
+  - selected publication stats were count-shaped instead of shard-dragged: `entry_batches=22210 register_entries=85196 block_memory_entries=22233 control_entries=0`.
+  - the run failed bootable-state classification, so over-budget publication remains disabled.
 
 Next work:
-- Feed `selected_package_batches()` into a selected-package publication view, then compare the published import counts against selector diagnostics before enabling it for the 2 Games in 1/007 smoke path.
-- Publication must consume selected package batches, not final `batches()` publication shards.
+- Extend selected package batches into semantically complete prepared block packages by carrying or deriving the control/exit contract with the selected register and memory imports.
+- Publication must consume selected complete packages, not final `batches()` publication shards.

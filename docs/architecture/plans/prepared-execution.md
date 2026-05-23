@@ -379,6 +379,8 @@ This should replace the removed capped startup-publication path. Over-budget ROM
 
 Do not select packages from final `RuntimeGbaEffectGraphPreparedEntryImportBatches::batches()`: those are filtered publication shards after global merge/dedup, not package units. Package-owned import slices must survive from extraction through the selection boundary before any final publication-shard regrouping happens.
 
+Current selected package batches preserve register and memory import ownership, but they are not yet complete prepared block packages: the attempted direct publication path produced selected memory/register batches with no control entries and failed the 2 Games in 1 bootable-state smoke. The next publication step must attach or derive the package exit/control contract before enabling over-budget selected publication.
+
 Acceptance:
 - a prepared package cannot publish a memory write without the local register ops that compute its address/value.
 - over-budget publication uses package selection or skips publication; it never samples unrelated individual entries.
