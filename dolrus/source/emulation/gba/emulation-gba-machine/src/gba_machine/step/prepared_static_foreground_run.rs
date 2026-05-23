@@ -118,6 +118,7 @@ fn complete_batched_prepared_static_foreground_run(
     batched_instruction_runtime_cycle_count: u32,
     batched_instruction_runtime_quiet_window: &mut GbaMachineLocalQuietWindowProof,
     run_cycle_count: u32,
+    trusted_static_exit: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanTrustedExit>,
     step_collection: GbaMachineStepCollection,
 ) -> Result<GbaMachinePreparedStaticForegroundRunOutcome, DolrusError> {
     prepared_static_runtime_window.record_batched_cycles(run_cycle_count, "gba machine batched prepared static runtime cycle count overflowed")?;
@@ -125,7 +126,10 @@ fn complete_batched_prepared_static_foreground_run(
 
     let mut can_continue_with_prepared_static_runtime_proof = false;
     if prepared_static_runtime_window.has_remaining_cycle_budget(*available_cycles) {
-        *current_instruction_source = prepared_static_or_standard_instruction_execution_source_for_current_execution(machine)?;
+        *current_instruction_source = match trusted_static_exit {
+            Some(trusted_static_exit) => prepared_static_or_standard_instruction_execution_source_for_trusted_static_exit(machine, trusted_static_exit),
+            None => prepared_static_or_standard_instruction_execution_source_for_current_execution(machine)?,
+        };
         if (*current_instruction_source)
             .prepared_static_block_entry_source()
             .is_some()
@@ -163,6 +167,23 @@ fn complete_batched_prepared_static_foreground_run(
     }
 
     Ok(GbaMachinePreparedStaticForegroundRunOutcome::BreakInstructionLoop)
+}
+
+fn prepared_static_or_standard_instruction_execution_source_for_trusted_static_exit(
+    machine: &mut GbaMachine,
+    trusted_static_exit: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanTrustedExit,
+) -> GbaMachineArm7tdmiInstructionExecutionSource {
+    let instruction_address = trusted_static_exit.instruction_address();
+    let execution_mode = trusted_static_exit.execution_mode();
+    prepared_static_instruction_execution_source_for_address_and_mode(
+        machine,
+        instruction_address,
+        execution_mode,
+        GbaMachineArm7tdmiPreparedStaticLookupRecording::RecordHitAndMiss,
+    )
+    .unwrap_or_else(|| {
+        GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(GbaMachineArm7tdmiStandardExecutionSource::new(instruction_address, execution_mode))
+    })
 }
 
 pub(super) fn try_execute_prepared_static_foreground_run(
@@ -225,7 +246,7 @@ pub(super) fn try_execute_prepared_static_foreground_run(
     let prepared_run_facts = record_prepared_static_foreground_run_facts(
         arm7tdmi_step_summary,
         &mut prepared_static_runtime_window,
-        &prepared_run_step,
+        prepared_run_step.active_block_tail_run_step(),
         *state.available_cycles,
     )?;
     let post_instruction_dma_service_summary = service_post_instruction_dma_after_prepared_static_run(
@@ -284,6 +305,7 @@ pub(super) fn try_execute_prepared_static_foreground_run(
         state.batched_instruction_runtime_cycle_count,
         &mut *state.batched_instruction_runtime_quiet_window,
         prepared_run_facts.cycle_count,
+        prepared_run_step.trusted_static_exit(),
         step_collection,
     )
 }

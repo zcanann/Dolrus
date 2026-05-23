@@ -14,6 +14,7 @@ use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::{
     GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice, GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
     GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract,
 };
+use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
 
 const GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT_USIZE: usize = GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT as usize;
 
@@ -48,14 +49,74 @@ struct GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunFacts {
     total_cycle_count: u32,
     total_executed_instruction_count: u32,
     executed_block_count: u16,
+    trusted_static_exit: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanTrustedExit>,
     requires_runtime_flush_after_read: bool,
     requires_post_instruction_dma_service: bool,
     audio_mmio_replay_step: Option<GbaMachineArm7tdmiRunAudioMmioReplayStep>,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanTrustedExit {
+    static_exit_program_counter: u32,
+    execution_mode: ArmExecutionMode,
+}
+
+impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanTrustedExit {
+    const fn new(
+        static_exit_program_counter: u32,
+        execution_mode: ArmExecutionMode,
+    ) -> Self {
+        Self {
+            static_exit_program_counter,
+            execution_mode,
+        }
+    }
+
+    pub(super) const fn instruction_address(self) -> u32 {
+        self.static_exit_program_counter
+            .wrapping_sub(self.execution_mode.instruction_width_bytes().wrapping_mul(2))
+    }
+
+    pub(super) const fn execution_mode(self) -> ArmExecutionMode {
+        self.execution_mode
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(super) struct GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunStep {
+    active_block_tail_run_step: GbaMachineArm7tdmiActiveBlockTailRunStep,
+    trusted_static_exit: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanTrustedExit>,
+}
+
+impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunStep {
+    fn new(
+        active_block_tail_run_step: GbaMachineArm7tdmiActiveBlockTailRunStep,
+        trusted_static_exit: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanTrustedExit>,
+    ) -> Self {
+        Self {
+            active_block_tail_run_step,
+            trusted_static_exit,
+        }
+    }
+
+    pub(super) const fn active_block_tail_run_step(&self) -> &GbaMachineArm7tdmiActiveBlockTailRunStep {
+        &self.active_block_tail_run_step
+    }
+
+    pub(super) const fn trusted_static_exit(&self) -> Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanTrustedExit> {
+        self.trusted_static_exit
+    }
+
+    #[cfg(test)]
+    const fn into_active_block_tail_run_step(self) -> GbaMachineArm7tdmiActiveBlockTailRunStep {
+        self.active_block_tail_run_step
+    }
+}
+
 struct GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberRun {
     entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
     prepared_run_step: GbaMachineArm7tdmiActiveBlockTailRunStep,
+    trusted_static_exit: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanTrustedExit>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -278,6 +339,18 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunFacts {
             || prepared_run_step.executed_instruction_count() != member_op_count as u32
     }
 
+    fn record_trusted_static_exit_after_member(
+        &mut self,
+        member_run: &GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberRun,
+        member_op_count: u16,
+    ) {
+        self.trusted_static_exit = if member_run.prepared_run_step.executed_instruction_count() == member_op_count as u32 {
+            member_run.trusted_static_exit
+        } else {
+            None
+        };
+    }
+
     fn record_performance_counters(
         &self,
         machine: &mut GbaMachine,
@@ -287,38 +360,32 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunFacts {
             .record_prepared_static_execution_block_span_run(self.executed_block_count, self.total_executed_instruction_count);
     }
 
-    fn into_run_step(self) -> GbaMachineArm7tdmiActiveBlockTailRunStep {
-        if self.requires_runtime_flush_after_read {
+    fn into_run_step(self) -> GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunStep {
+        let trusted_static_exit = self.trusted_static_exit;
+        let active_block_tail_run_step = if self.requires_runtime_flush_after_read {
             if let Some(audio_mmio_replay_step) = self.audio_mmio_replay_step {
-                return GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_audio_mmio_replay_runtime_flush(
+                GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_audio_mmio_replay_runtime_flush(
                     self.total_cycle_count,
                     self.total_executed_instruction_count,
                     None,
                     audio_mmio_replay_step,
-                );
-            }
-            if self.requires_post_instruction_dma_service {
-                return GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_runtime_flush_after_read_and_post_instruction_dma_service(
+                )
+            } else if self.requires_post_instruction_dma_service {
+                GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_runtime_flush_after_read_and_post_instruction_dma_service(
                     self.total_cycle_count,
                     self.total_executed_instruction_count,
                     None,
-                );
+                )
+            } else {
+                GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_runtime_flush_after_read(self.total_cycle_count, self.total_executed_instruction_count, None)
             }
-            return GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_runtime_flush_after_read(
-                self.total_cycle_count,
-                self.total_executed_instruction_count,
-                None,
-            );
-        }
-        if self.requires_post_instruction_dma_service {
-            return GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_post_instruction_dma_service(
-                self.total_cycle_count,
-                self.total_executed_instruction_count,
-                None,
-            );
-        }
+        } else if self.requires_post_instruction_dma_service {
+            GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_post_instruction_dma_service(self.total_cycle_count, self.total_executed_instruction_count, None)
+        } else {
+            GbaMachineArm7tdmiActiveBlockTailRunStep::new(self.total_cycle_count, self.total_executed_instruction_count, None)
+        };
 
-        GbaMachineArm7tdmiActiveBlockTailRunStep::new(self.total_cycle_count, self.total_executed_instruction_count, None)
+        GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunStep::new(active_block_tail_run_step, trusted_static_exit)
     }
 }
 
@@ -377,6 +444,8 @@ impl<'span> GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor<'span
         let run_cycle_count = self
             .span_run_facts
             .record_executed_member(&member_run.prepared_run_step)?;
+        self.span_run_facts
+            .record_trusted_static_exit_after_member(&member_run, op_count);
         if member_run
             .prepared_run_step
             .suppresses_prepared_static_entry_after_run()
@@ -411,6 +480,8 @@ impl<'span> GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor<'span
         let run_cycle_count = self
             .span_run_facts
             .record_executed_member(&member_run.prepared_run_step)?;
+        self.span_run_facts
+            .record_trusted_static_exit_after_member(&member_run, op_count);
         if member_run
             .prepared_run_step
             .suppresses_prepared_static_entry_after_run()
@@ -452,7 +523,10 @@ pub(super) fn execute_prepared_static_execution_block_span_run(
     machine: &mut GbaMachine,
     span_run_contract: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
 ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
-    execute_prepared_static_execution_block_span_run_with_entry_guard(machine, &span_run_contract, true)
+    Ok(
+        execute_prepared_static_execution_block_span_run_with_entry_guard(machine, &span_run_contract, true)?
+            .map(GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunStep::into_active_block_tail_run_step),
+    )
 }
 
 #[cfg(test)]
@@ -460,13 +534,16 @@ pub(super) fn execute_prepared_static_execution_block_span_run_with_entry_source
     machine: &mut GbaMachine,
     span_run_contract: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
 ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
-    execute_prepared_static_execution_block_span_run_with_entry_guard(machine, &span_run_contract, true)
+    Ok(
+        execute_prepared_static_execution_block_span_run_with_entry_guard(machine, &span_run_contract, true)?
+            .map(GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunStep::into_active_block_tail_run_step),
+    )
 }
 
 pub(super) fn execute_prepared_static_execution_block_span_run_after_entry_source_guard(
     machine: &mut GbaMachine,
     span_run_contract: &GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
-) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
+) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunStep>, DolrusError> {
     execute_prepared_static_execution_block_span_run_with_entry_guard(machine, span_run_contract, false)
 }
 
@@ -474,7 +551,7 @@ fn execute_prepared_static_execution_block_span_run_with_entry_guard(
     machine: &mut GbaMachine,
     span_run_contract: &GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
     validate_current_source: bool,
-) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
+) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunStep>, DolrusError> {
     let span = span_run_contract.span();
     let span_descriptor = span_run_contract.span_descriptor();
     let runtime_window_lease = span_run_contract.runtime_window_lease();
@@ -734,6 +811,7 @@ fn flush_prepared_static_dense_bulk_memory_span_fill_run_accumulator(
                         .executed_instruction_count(),
                     None,
                 ),
+                trusted_static_exit: trusted_static_exit_for_span_member_run_contract(&member_run_contract.span_member_run_contract),
             }
         } else {
             let Some(member_run) = execute_prepared_static_dense_bulk_memory_execution_block_span_member_run_contract(machine, member_run_contract)? else {
@@ -811,6 +889,7 @@ fn flush_prepared_static_dense_bulk_memory_span_copy_run_accumulator(
                         .executed_instruction_count(),
                     None,
                 ),
+                trusted_static_exit: trusted_static_exit_for_span_member_run_contract(&member_run_contract.span_member_run_contract),
             }
         } else {
             let Some(member_run) = execute_prepared_static_dense_bulk_memory_execution_block_span_member_run_contract(machine, member_run_contract)? else {
@@ -895,6 +974,7 @@ fn execute_prepared_static_dense_bulk_memory_execution_block_span_member_run_con
     Ok(Some(GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberRun {
         entry_contract: *run_contract.span_member_run_contract.entry_contract(),
         prepared_run_step,
+        trusted_static_exit: trusted_static_exit_for_span_member_run_contract(&run_contract.span_member_run_contract),
     }))
 }
 
@@ -916,5 +996,24 @@ fn execute_prepared_static_execution_block_span_member_run(
         .map(|prepared_run_step| GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberRun {
             entry_contract: *run_contract.entry_contract(),
             prepared_run_step,
+            trusted_static_exit: trusted_static_exit_for_span_member_run_contract(&run_contract),
         }))
+}
+
+fn trusted_static_exit_for_span_member_run_contract(
+    run_contract: &GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract
+) -> Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanTrustedExit> {
+    let memory_effect_layout = run_contract.memory_effect_layout();
+    if memory_effect_layout.is_read_effect() && memory_effect_layout.data_register_mask() & (1u16 << ARM_PROGRAM_COUNTER_REGISTER_INDEX) != 0 {
+        return None;
+    }
+    let exit_contract = run_contract.exit_contract();
+    if !exit_contract.is_noop() && !exit_contract.is_static_fallthrough() {
+        return None;
+    }
+    let entry_contract = run_contract.entry_contract();
+    Some(GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanTrustedExit::new(
+        entry_contract.static_exit_program_counter(),
+        entry_contract.execution_mode(),
+    ))
 }

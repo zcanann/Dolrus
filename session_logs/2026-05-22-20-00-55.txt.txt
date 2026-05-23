@@ -1,0 +1,20 @@
+Session focus:
+- Continued reducing foreground prepared-static continuation work after span execution.
+
+Changes:
+- Added a prepared-static span run result that carries a trusted static-exit token alongside the active-tail run step.
+- Recorded the trusted exit only when a span member fully retires and its contract is a no-op/static-fallthrough exit.
+- Suppressed trusted exits for memory reads into PC, preserving dynamic control-transfer behavior such as Thumb POP {pc}.
+- Updated prepared-static foreground continuation to use the trusted exit to select the next prepared source or positioned scalar source without re-reading the live current PC.
+- Kept existing test-facing span helpers returning the old active-tail run step shape.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine prepared_static`
+- `cargo test -p emulation-gba-machine active_tail`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- `profile.txt` remains untracked owner-provided input and was not committed.
+- The next target is continuing to collapse hot-path prepared/static handoff work, especially places that still materialize fallback cursors or generic current-source lookups after trusted prepared execution.
