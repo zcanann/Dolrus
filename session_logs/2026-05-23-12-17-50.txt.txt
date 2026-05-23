@@ -1,0 +1,35 @@
+Session log 2026-05-23 12:17:50
+
+Context
+- Continued from selected-entry diagnostics proving selected startup prepared entries fit the static publication entry budget.
+- Aim was to turn that evidence into a real selected publication path without reintroducing full raw candidate publication.
+
+Changes
+- Changed startup static prepared publication:
+  - if the full raw candidate set fits the publication entry budget, publish it as before
+  - if the full raw candidate set exceeds budget, publish selected package batches when the selected entry set fits
+  - still publish nothing if selected batches are empty or selected entries exceed budget
+- Added a shared helper for summing register/block-memory/control entries across selected batches.
+- Reused that helper for startup diagnostics so diagnostic counts and selected publication use the same entry math.
+
+Validation
+- `cargo fmt`
+- `cargo test -p runtime-gba-session startup_static_prepared_entry_publication_budget_caps_full_rom_imports`
+- 2 Games in 1 prepared compare smoke:
+  - command: `cargo run -q -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario z-start --duration-seconds 1 --gba-count 1 --step-collection performance-counters --prepared-execution compare --frame-trace-limit 2 --allow-visual-failures`
+  - prepared lane: `StaticVisibleFrame`
+  - disabled lane: `VisibleProgress`
+  - compare remained `status_match=false`
+  - selected publication happened: `entry_batches=154965 register_entries=36205 block_memory_entries=9423 control_entries=145545`
+  - prepared execution observed 62 one-instruction prepared spans and 134 prepared-entry hits, with many runtime suppressions/activation misses still explaining low usefulness.
+- 007 prepared compare smoke:
+  - command: `cargo run -q -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - 0-9\007 - Everything or Nothing (USA, Europe) (En,Fr,De).gba" --scenario idle --duration-seconds 1 --gba-count 1 --step-collection performance-counters --prepared-execution compare --frame-trace-limit 2 --allow-visual-failures --stop-after-worker-errors 1`
+  - compare stayed status-matched: prepared and disabled both `EndedOnSolidWhiteFrame`
+  - selected publication happened: `entry_batches=80355 register_entries=69022 block_memory_entries=29204 control_entries=51239`
+  - prepared execution became materially active: 7,746 prepared runs, 21,811 prepared instructions, 16 copy payload runs, and 38 payload bytes.
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes
+- This is progress toward prepared blocks, not a boot correctness fix. 2 Games in 1 still diverges from single-instruction mode, but the prepared lane now has actual selected static entries published and visible diagnostics to investigate.
+- Next likely slice: chase the 2 Games selected-publication path where prepared hits collapse into one-instruction unknown spans and runtime suppression around `087FF26C/087FF254`, while the disabled lane continues visible progress.

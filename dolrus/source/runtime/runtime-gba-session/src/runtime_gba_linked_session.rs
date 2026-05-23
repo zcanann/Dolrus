@@ -570,23 +570,12 @@ fn run_linked_session_worker(
         .static_prepared_block_memory_entry_imports()
         .len();
     let startup_static_candidate_control_entry_count = startup_analysis.static_prepared_control_entry_imports().len();
-    let mut startup_static_selected_register_entry_count = 0usize;
-    let mut startup_static_selected_block_memory_entry_count = 0usize;
-    let mut startup_static_selected_control_entry_count = 0usize;
-    for selected_batch in startup_analysis
-        .static_prepared_entry_imports()
-        .selected_package_batches()
-    {
-        startup_static_selected_register_entry_count =
-            startup_static_selected_register_entry_count.saturating_add(selected_batch.static_prepared_register_entry_imports().len());
-        startup_static_selected_block_memory_entry_count = startup_static_selected_block_memory_entry_count.saturating_add(
-            selected_batch
-                .static_prepared_block_memory_entry_imports()
-                .len(),
+    let (startup_static_selected_register_entry_count, startup_static_selected_block_memory_entry_count, startup_static_selected_control_entry_count) =
+        prepared_entry_import_batch_entry_counts(
+            startup_analysis
+                .static_prepared_entry_imports()
+                .selected_package_batches(),
         );
-        startup_static_selected_control_entry_count =
-            startup_static_selected_control_entry_count.saturating_add(selected_batch.static_prepared_control_entry_imports().len());
-    }
     let startup_static_publication_skipped_budget = startup_static_prepared_entry_publication_exceeds_budget(
         startup_static_candidate_register_entry_count,
         startup_static_candidate_block_memory_entry_count,
@@ -887,16 +876,46 @@ fn record_effect_graph_startup_static_imports(
     linked_session: &mut GbaLinkedSession,
     analysis: &RuntimeGbaEffectGraphStartupAnalysis,
 ) -> Result<emulation_session_orchestrator::GbaLinkedSessionStaticPreparedPayloadPublicationStats, String> {
-    if startup_static_prepared_entry_publication_exceeds_budget(
+    let full_publication_exceeds_budget = startup_static_prepared_entry_publication_exceeds_budget(
         analysis.static_prepared_register_entry_imports().len(),
         analysis.static_prepared_block_memory_entry_imports().len(),
         analysis.static_prepared_control_entry_imports().len(),
-    ) {
+    );
+    if !full_publication_exceeds_budget {
+        let publication_imports = RuntimeGbaEffectGraphStartupPreparedPublicationImports::from_startup_analysis(analysis);
+        return record_effect_graph_static_imports(linked_session, publication_imports.as_view(), "startup");
+    }
+
+    let selected_batches = analysis
+        .static_prepared_entry_imports()
+        .selected_package_batches();
+    let (selected_register_entry_count, selected_block_memory_entry_count, selected_control_entry_count) =
+        prepared_entry_import_batch_entry_counts(selected_batches);
+    if selected_batches.is_empty()
+        || startup_static_prepared_entry_publication_exceeds_budget(
+            selected_register_entry_count,
+            selected_block_memory_entry_count,
+            selected_control_entry_count,
+        )
+    {
         return Ok(emulation_session_orchestrator::GbaLinkedSessionStaticPreparedPayloadPublicationStats::default());
     }
 
     let publication_imports = RuntimeGbaEffectGraphStartupPreparedPublicationImports::from_startup_analysis(analysis);
-    record_effect_graph_static_imports(linked_session, publication_imports.as_view(), "startup")
+    let publication_import_view = publication_imports.as_view();
+    record_effect_graph_static_import_slices(
+        linked_session,
+        publication_import_view.bulk_memory_plan_import_batch_slices(),
+        publication_import_view.bulk_memory_plan_import_summary(),
+        selected_batches.iter().map(|batch| {
+            (
+                batch.static_prepared_register_entry_imports(),
+                batch.static_prepared_block_memory_entry_imports(),
+                batch.static_prepared_control_entry_imports(),
+            )
+        }),
+        "startup-selected",
+    )
 }
 
 fn startup_static_prepared_entry_publication_exceeds_budget(
@@ -908,6 +927,22 @@ fn startup_static_prepared_entry_publication_exceeds_budget(
         .saturating_add(block_memory_entry_count)
         .saturating_add(control_entry_count)
         > STARTUP_STATIC_PREPARED_ENTRY_PUBLICATION_BUDGET
+}
+
+fn prepared_entry_import_batch_entry_counts(batches: &[crate::RuntimeGbaEffectGraphPreparedEntryImportBatch]) -> (usize, usize, usize) {
+    batches.iter().fold((0usize, 0usize, 0usize), |counts, batch| {
+        (
+            counts
+                .0
+                .saturating_add(batch.static_prepared_register_entry_imports().len()),
+            counts
+                .1
+                .saturating_add(batch.static_prepared_block_memory_entry_imports().len()),
+            counts
+                .2
+                .saturating_add(batch.static_prepared_control_entry_imports().len()),
+        )
+    })
 }
 
 fn record_effect_graph_static_imports(
