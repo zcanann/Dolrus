@@ -1,0 +1,26 @@
+Session log: 2026-05-22 21:19:37
+
+Context:
+- Continued the prepared span data-shape cleanup after removing duplicate span identity.
+- Looked for adjacent fields that were still cached from the span descriptor in the foreground run contract.
+
+Changes:
+- Removed cached `span_descriptor` and `backend_choice` fields from `GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract`.
+- The run contract now carries only the prepared span and runtime-window lease.
+- `span_descriptor()` and `backend_choice()` derive from the span descriptor when needed.
+
+Why:
+- The prepared foreground path should move compact prepared contracts, not duplicate descriptor snapshots.
+- This reduces copied run-contract state and keeps descriptor-derived decisions tied to the canonical span descriptor.
+- It also removes another possible stale-state surface as prepared spans become more central to execution.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine span_member_contracts_validate_entry_until_span_entry_guard_has_run`
+- `cargo test -p emulation-gba-machine dense_memory_span_contracts_choose_dense_memory_serial_backend`
+- `cargo test -p emulation-gba-machine prepared_static_span_run_executes_adjacent_multi_op_entries_without_pc_relookup`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Left `profile.txt` untracked.

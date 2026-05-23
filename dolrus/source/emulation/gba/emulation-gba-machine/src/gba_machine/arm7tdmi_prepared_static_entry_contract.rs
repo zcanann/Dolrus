@@ -93,8 +93,6 @@ pub(super) struct GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract {
 #[derive(Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
     span: GbaMachineArm7tdmiPreparedExecutionBlockSpan,
-    span_descriptor: GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor,
-    backend_choice: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice,
     runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
 }
 
@@ -178,13 +176,7 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
         span: GbaMachineArm7tdmiPreparedExecutionBlockSpan,
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
     ) -> Self {
-        let span_descriptor = span.descriptor();
-        Self {
-            span,
-            span_descriptor,
-            backend_choice: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice::for_descriptor(span_descriptor),
-            runtime_window_lease,
-        }
+        Self { span, runtime_window_lease }
     }
 
     pub(super) fn span(&self) -> &GbaMachineArm7tdmiPreparedExecutionBlockSpan {
@@ -192,11 +184,11 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
     }
 
     pub(super) const fn span_descriptor(&self) -> GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor {
-        self.span_descriptor
+        self.span.descriptor()
     }
 
     pub(super) const fn backend_choice(&self) -> GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice {
-        self.backend_choice
+        GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice::for_descriptor(self.span.descriptor())
     }
 
     pub(super) const fn runtime_window_lease(&self) -> &GbaMachineArm7tdmiPreparedRuntimeWindowLease {
