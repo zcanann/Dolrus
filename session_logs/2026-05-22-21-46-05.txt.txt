@@ -1,0 +1,26 @@
+Session log: 2026-05-22 21:46:05
+
+Context:
+- Continued immediately after borrowing prepared span member contracts through backend dispatch.
+- Looked for remaining silent by-value copies of the richer span-member run contract.
+
+Changes:
+- Removed `Copy` from `GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract`.
+- Removed `Copy` from dense bulk span member run contracts and their fill/copy accumulators.
+- Added explicit `clone()` calls only on the dense accumulator retry path, where the same prepared member contract is intentionally retried after a flush.
+
+Why:
+- Prepared span-member contracts carry handles, memory-entry facts, layout facts, exit facts, execution-image facts, and a runtime lease.
+- Leaving them `Copy` made future hot-path metadata copies invisible, which works against the prepared-execution direction of borrowing selected contracts through dispatch.
+- Explicit clones make the remaining retry copy a named choice while normal prepared span execution keeps borrowing contracts.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine dense_memory_span`
+- `cargo test -p emulation-gba-machine prepared_static_span_run_executes_adjacent_multi_op_entries_without_pc_relookup`
+- `cargo test -p emulation-gba-machine span_member_contracts_validate_entry_until_span_entry_guard_has_run`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Left `profile.txt` untracked.

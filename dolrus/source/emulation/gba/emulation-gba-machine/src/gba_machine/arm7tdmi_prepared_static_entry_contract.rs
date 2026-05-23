@@ -77,7 +77,7 @@ pub(super) struct GbaMachineArm7tdmiPreparedStaticEntryContract {
     entry_source_validation: GbaMachineArm7tdmiPreparedStaticEntrySourceValidation,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract {
     prepared_register_payload_handle: ArenaHandle,
     prepared_direct_memory_payload_handle: ArenaHandle,

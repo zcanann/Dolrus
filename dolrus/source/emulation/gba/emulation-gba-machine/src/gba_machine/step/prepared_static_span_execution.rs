@@ -119,7 +119,7 @@ struct GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberRun {
     trusted_static_exit: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanTrustedExit>,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 struct GbaMachineArm7tdmiPreparedStaticDenseBulkMemorySpanMemberRunContract {
     span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
     span_member_run_contract: GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract,
@@ -136,7 +136,7 @@ impl GbaMachineArm7tdmiPreparedStaticDenseBulkMemorySpanMemberRunContract {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Debug, Default, Eq, PartialEq)]
 struct GbaMachineArm7tdmiPreparedStaticDenseBulkMemorySpanFillRunAccumulator {
     combined_fill_run_contract: Option<GbaMachineArm7tdmiPreparedStaticBulkFillRunContract>,
     member_run_contracts:
@@ -201,7 +201,7 @@ impl GbaMachineArm7tdmiPreparedStaticDenseBulkMemorySpanFillRunAccumulator {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Debug, Default, Eq, PartialEq)]
 struct GbaMachineArm7tdmiPreparedStaticDenseBulkMemorySpanCopyRunAccumulator {
     combined_copy_run_contract: Option<GbaMachineArm7tdmiPreparedStaticBulkCopyRunContract>,
     member_run_contracts:
@@ -649,7 +649,7 @@ fn execute_prepared_static_dense_bulk_memory_execution_block_span_member_runs(
                     break;
                 }
             }
-            if !fill_run_accumulator.try_record_next(run_contract)? {
+            if !fill_run_accumulator.try_record_next(run_contract.clone())? {
                 let Some(should_stop) =
                     flush_prepared_static_dense_bulk_memory_span_fill_run_accumulator(machine, &mut span_member_cursor, &mut fill_run_accumulator)?
                 else {
@@ -687,7 +687,7 @@ fn execute_prepared_static_dense_bulk_memory_execution_block_span_member_runs(
                     break;
                 }
             }
-            if !copy_run_accumulator.try_record_next(run_contract)? {
+            if !copy_run_accumulator.try_record_next(run_contract.clone())? {
                 let Some(should_stop) =
                     flush_prepared_static_dense_bulk_memory_span_copy_run_accumulator(machine, &mut span_member_cursor, &mut copy_run_accumulator)?
                 else {
