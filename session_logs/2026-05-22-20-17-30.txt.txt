@@ -1,0 +1,18 @@
+Session focus:
+- Continued active-tail direct-safe hot-path cleanup.
+
+Changes:
+- Preserved direct-safe plan proof trust across span cursor consumption.
+- When a consumed next plan is preproved, freshly proven, or re-proven current, the span now marks that first plan proof as trusted until the next effect.
+- This avoids immediately rechecking proof currency on the next direct-safe span iteration after the foreground path already proved or safely carried the plan.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine direct_safe`
+- `cargo test -p emulation-gba-machine active_tail`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- The change keeps proof trust scoped to the direct-safe item already accepted into the span and clears trust when the item is absent.
+- `profile.txt` remains untracked owner-provided input and was not committed.

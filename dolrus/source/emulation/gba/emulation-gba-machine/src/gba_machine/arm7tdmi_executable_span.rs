@@ -333,20 +333,29 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpan {
         };
         self.next_instruction_address = next_tail_cursor.instruction_address();
         self.memory_plan_kind = next_tail_cursor.memory_plan_kind();
-        let (next_direct_safe_item, next_preproved_direct_safe_plan) = if self.remaining_op_count == 0 {
-            (None, None)
+        let (next_direct_safe_item, next_preproved_direct_safe_plan, first_plan_proof_is_trusted_until_effect) = if self.remaining_op_count == 0 {
+            (None, None, false)
         } else if let Some(preproved_direct_safe_plan) = preproved_direct_safe_plan {
             let direct_safe_item = preproved_direct_safe_plan.item();
             debug_assert_eq!(direct_safe_item.memory_plan_kind(), next_tail_cursor.memory_plan_kind());
-            if preproved_direct_safe_plan.proof_is_trusted_after_current_effect() || direct_safe_item.proof_is_current(machine)? {
-                (Some(direct_safe_item), preproved_direct_safe_plan.successor())
+            let proof_is_trusted_after_current_effect = preproved_direct_safe_plan.proof_is_trusted_after_current_effect();
+            if proof_is_trusted_after_current_effect || direct_safe_item.proof_is_current(machine)? {
+                (Some(direct_safe_item), preproved_direct_safe_plan.successor(), true)
             } else {
                 let reproved_direct_safe_plan = prove_direct_safe_executable_span_plan_for_cursor(machine, next_tail_cursor)?;
-                (reproved_direct_safe_plan.map(GbaMachineArm7tdmiDirectSafeExecutableSpanItem::new), None)
+                (
+                    reproved_direct_safe_plan.map(GbaMachineArm7tdmiDirectSafeExecutableSpanItem::new),
+                    None,
+                    reproved_direct_safe_plan.is_some(),
+                )
             }
         } else {
             let direct_safe_plan = prove_direct_safe_executable_span_plan_for_cursor(machine, next_tail_cursor)?;
-            (direct_safe_plan.map(GbaMachineArm7tdmiDirectSafeExecutableSpanItem::new), None)
+            (
+                direct_safe_plan.map(GbaMachineArm7tdmiDirectSafeExecutableSpanItem::new),
+                None,
+                direct_safe_plan.is_some(),
+            )
         };
         self.direct_safe_item = next_direct_safe_item;
         self.preproved_next_direct_safe_plan = next_preproved_direct_safe_plan;
@@ -354,7 +363,7 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpan {
             self.remaining_op_count = 0;
             self.preproved_next_direct_safe_plan = None;
         }
-        self.first_plan_proof_is_trusted_until_effect = false;
+        self.first_plan_proof_is_trusted_until_effect = first_plan_proof_is_trusted_until_effect && self.direct_safe_item.is_some();
         Ok(())
     }
 
