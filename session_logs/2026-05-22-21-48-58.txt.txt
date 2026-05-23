@@ -1,0 +1,26 @@
+Session log: 2026-05-22 21:48:58
+
+Context:
+- Continued after making prepared span-member contracts non-`Copy`.
+- Rechecked the dense prepared span accumulator path and noticed the initial non-`Copy` transition would clone each candidate contract before record attempts.
+
+Changes:
+- Changed dense bulk fill/copy accumulator `try_record_next` helpers to return the rejected member contract instead of a boolean.
+- Updated dense span execution to move accepted contracts into the accumulator and retry only rejected contracts after a flush.
+- Removed the eager clone from successful dense prepared member accumulation.
+
+Why:
+- The previous shape made copy prevention visible, but paid a clone on every successful prepared dense member attempt.
+- Returning the rejected contract keeps ownership precise: accepted contracts move into fixed-slot storage; rejected contracts remain available for the post-flush retry.
+- This keeps the prepared foreground path aligned with move/borrow semantics rather than recreating hidden Copy behavior through `clone()`.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine dense_memory_span`
+- `cargo test -p emulation-gba-machine prepared_static_span_run_executes_adjacent_multi_op_entries_without_pc_relookup`
+- `cargo test -p emulation-gba-machine span_member_contracts_validate_entry_until_span_entry_guard_has_run`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Left `profile.txt` untracked.

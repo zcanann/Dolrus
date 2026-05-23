@@ -148,19 +148,22 @@ impl GbaMachineArm7tdmiPreparedStaticDenseBulkMemorySpanFillRunAccumulator {
     fn try_record_next(
         &mut self,
         member_run_contract: GbaMachineArm7tdmiPreparedStaticDenseBulkMemorySpanMemberRunContract,
-    ) -> Result<bool, DolrusError> {
-        let Some(fill_run_contract) = member_run_contract.fill_run_contract() else {
-            return Ok(false);
-        };
-        let Some(combined_fill_run_contract) = (match self.combined_fill_run_contract {
-            Some(combined_fill_run_contract) => combined_fill_run_contract.try_append_fill(*fill_run_contract),
-            None => Some(*fill_run_contract),
-        }) else {
-            return Ok(false);
+    ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticDenseBulkMemorySpanMemberRunContract>, DolrusError> {
+        let combined_fill_run_contract = {
+            let Some(fill_run_contract) = member_run_contract.fill_run_contract() else {
+                return Ok(Some(member_run_contract));
+            };
+            let Some(combined_fill_run_contract) = (match self.combined_fill_run_contract {
+                Some(combined_fill_run_contract) => combined_fill_run_contract.try_append_fill(*fill_run_contract),
+                None => Some(*fill_run_contract),
+            }) else {
+                return Ok(Some(member_run_contract));
+            };
+            combined_fill_run_contract
         };
         let member_index = usize::from(self.member_count);
         if member_index >= self.member_run_contracts.len() {
-            return Ok(false);
+            return Ok(Some(member_run_contract));
         }
         self.combined_fill_run_contract = Some(combined_fill_run_contract);
         self.member_run_contracts[member_index] = Some(member_run_contract);
@@ -168,7 +171,7 @@ impl GbaMachineArm7tdmiPreparedStaticDenseBulkMemorySpanFillRunAccumulator {
             .member_count
             .checked_add(1)
             .ok_or_else(|| DolrusError::new("gba machine prepared static dense bulk fill accumulator member count overflowed"))?;
-        Ok(true)
+        Ok(None)
     }
 
     const fn is_empty(&self) -> bool {
@@ -213,19 +216,22 @@ impl GbaMachineArm7tdmiPreparedStaticDenseBulkMemorySpanCopyRunAccumulator {
     fn try_record_next(
         &mut self,
         member_run_contract: GbaMachineArm7tdmiPreparedStaticDenseBulkMemorySpanMemberRunContract,
-    ) -> Result<bool, DolrusError> {
-        let Some(copy_run_contract) = member_run_contract.copy_run_contract() else {
-            return Ok(false);
-        };
-        let Some(combined_copy_run_contract) = (match self.combined_copy_run_contract {
-            Some(combined_copy_run_contract) => combined_copy_run_contract.try_append_copy(*copy_run_contract),
-            None => Some(*copy_run_contract),
-        }) else {
-            return Ok(false);
+    ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticDenseBulkMemorySpanMemberRunContract>, DolrusError> {
+        let combined_copy_run_contract = {
+            let Some(copy_run_contract) = member_run_contract.copy_run_contract() else {
+                return Ok(Some(member_run_contract));
+            };
+            let Some(combined_copy_run_contract) = (match self.combined_copy_run_contract {
+                Some(combined_copy_run_contract) => combined_copy_run_contract.try_append_copy(*copy_run_contract),
+                None => Some(*copy_run_contract),
+            }) else {
+                return Ok(Some(member_run_contract));
+            };
+            combined_copy_run_contract
         };
         let member_index = usize::from(self.member_count);
         if member_index >= self.member_run_contracts.len() {
-            return Ok(false);
+            return Ok(Some(member_run_contract));
         }
         self.combined_copy_run_contract = Some(combined_copy_run_contract);
         self.member_run_contracts[member_index] = Some(member_run_contract);
@@ -233,7 +239,7 @@ impl GbaMachineArm7tdmiPreparedStaticDenseBulkMemorySpanCopyRunAccumulator {
             .member_count
             .checked_add(1)
             .ok_or_else(|| DolrusError::new("gba machine prepared static dense bulk copy accumulator member count overflowed"))?;
-        Ok(true)
+        Ok(None)
     }
 
     const fn is_empty(&self) -> bool {
@@ -649,7 +655,7 @@ fn execute_prepared_static_dense_bulk_memory_execution_block_span_member_runs(
                     break;
                 }
             }
-            if !fill_run_accumulator.try_record_next(run_contract.clone())? {
+            if let Some(run_contract) = fill_run_accumulator.try_record_next(run_contract)? {
                 let Some(should_stop) =
                     flush_prepared_static_dense_bulk_memory_span_fill_run_accumulator(machine, &mut span_member_cursor, &mut fill_run_accumulator)?
                 else {
@@ -661,7 +667,7 @@ fn execute_prepared_static_dense_bulk_memory_execution_block_span_member_runs(
                 if should_stop {
                     break;
                 }
-                if !fill_run_accumulator.try_record_next(run_contract)? {
+                if fill_run_accumulator.try_record_next(run_contract)?.is_some() {
                     return Err(DolrusError::new(
                         "gba machine prepared static dense bulk fill accumulator rejected an empty fill run",
                     ));
@@ -687,7 +693,7 @@ fn execute_prepared_static_dense_bulk_memory_execution_block_span_member_runs(
                     break;
                 }
             }
-            if !copy_run_accumulator.try_record_next(run_contract.clone())? {
+            if let Some(run_contract) = copy_run_accumulator.try_record_next(run_contract)? {
                 let Some(should_stop) =
                     flush_prepared_static_dense_bulk_memory_span_copy_run_accumulator(machine, &mut span_member_cursor, &mut copy_run_accumulator)?
                 else {
@@ -699,7 +705,7 @@ fn execute_prepared_static_dense_bulk_memory_execution_block_span_member_runs(
                 if should_stop {
                     break;
                 }
-                if !copy_run_accumulator.try_record_next(run_contract)? {
+                if copy_run_accumulator.try_record_next(run_contract)?.is_some() {
                     return Err(DolrusError::new(
                         "gba machine prepared static dense bulk copy accumulator rejected an empty copy run",
                     ));
