@@ -1,0 +1,52 @@
+Session: 2026-05-22 23:32:04
+
+Goal
+- Continue toward prepared instruction blocks raised from analyzed ARM code per README and prepared-execution architecture.
+- Keep ZII/no-hot-path-allocation direction, prune stale unsafe prepared behavior, and use real ROM smoke comparisons to drive next work.
+
+Context Read
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-22-23-06-49.txt.txt
+- session_logs/2026-05-22-22-39-43.txt.txt
+- profile.txt
+
+Changes
+- Added `gba-boot-smoke --frame-trace-limit <count>` / `--frame-timeline-limit <count>` to capture a bounded per-frame timeline in JSON reports.
+- Added final frame hash to text and JSON boot-smoke case reports.
+- Hardened prepared static foreground trusted-exit continuation so a stale trusted exit falls back to the current execution source when PC/mode no longer match.
+- Stopped importing dense memory prepared entries for dense candidate blocks with a back-edge into the memory body.
+- Preserved direct-memory suffix and register suffix imports for dense loops so loop-control suffixes can still be prepared without letting a dense memory prefix own unsafe loop continuation.
+- Added startup-analysis tests for:
+  - skipping dense prefix import on a copy-loop back-edge,
+  - preserving direct-memory suffix import inside the dense loop,
+  - preserving dense prefix import before a forward conditional branch.
+
+Diagnostics
+- 2 Games in 1 live compare with frame trace:
+  - prepared: `VisibleProgress`, 22 frames, 4 unique, final solid `0x7FFE`, final hash `0xD173E59F04C85A45`.
+  - disabled: `VisibleProgress`, 50 frames, 25 unique, final solid `0x2108`, final hash `0x1FD365412FE4CC45`.
+  - Interpretation: prepared still stalls early in the fade while disabled continues fading.
+- 007 performance compare:
+  - previous worker crash at the ARM copy loop is gone.
+  - prepared: 22 frames in 8s, solid white, final hash `0x9069F142270E7D45`, prepared effects not performance relevant.
+  - disabled: no crash; short 8s performance run also white.
+- 007 live compare:
+  - prepared: `EndedOnSolidWhiteFrame`, 16 frames, final solid white.
+  - disabled: `VisibleProgress`, 110 frames, 23 unique, final non-solid hash `0xDEF67AE40572F7D2`.
+  - Interpretation: crash is fixed, but prepared live execution still starves visible progress relative to disabled.
+
+Verification
+- `cargo fmt --all`
+- `cargo test -p runtime-gba-session startup_analysis_skips_static_prepared_dense_memory_prefix_before_register_suffix_and_conditional_branch`
+- `cargo test -p runtime-gba-session startup_analysis_imports_static_prepared_dense_memory_prefix_before_forward_conditional_branch`
+- `cargo test -p runtime-gba-session startup_analysis_imports_static_prepared_direct_memory_suffix_inside_dense_memory_loop`
+- `cargo test --workspace`
+- 007 boot smoke performance compare wrote `target/007-perf-compare-trace-after-backedge-gate.json`.
+- 007 boot smoke live compare wrote `target/007-live-compare-trace-after-backedge-gate.json`.
+- 2 Games in 1 boot smoke live compare wrote `target/2games-live-compare-trace-after-backedge-gate.json`.
+
+Next
+- Investigate prepared live stepping starvation rather than re-enabling dense loop prefixes.
+- 2 Games in 1 likely needs focused A/B tracing around the hot Thumb direct-safe/static prepared region near `087FF26E`; prepared advances frames but sticks at `0x7FFE`.
+- 007 now needs a live-step budget/progress investigation: prepared startup analysis is expensive, payload share is low, and disabled reaches visible progress while prepared remains white.

@@ -1301,7 +1301,7 @@ mod tests {
     }
 
     #[test]
-    fn startup_analysis_imports_static_prepared_register_suffix_after_dense_memory_prefix_before_conditional_branch() {
+    fn startup_analysis_skips_static_prepared_dense_memory_prefix_before_register_suffix_and_conditional_branch() {
         let mut rom_bytes = vec![0u8; 16];
         rom_bytes[0..4].copy_from_slice(&0xE492_3004u32.to_le_bytes());
         rom_bytes[4..8].copy_from_slice(&0xE480_3004u32.to_le_bytes());
@@ -1312,16 +1312,34 @@ mod tests {
         let memory_imports = analysis.static_prepared_block_memory_entry_imports();
         let register_imports = analysis.static_prepared_register_entry_imports();
 
-        let dense_memory_import = memory_imports
+        assert!(!memory_imports.iter().copied().any(|entry_import| {
+            entry_import.instruction_address() == GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS as u32
+                && entry_import.execution_mode() == ArmExecutionMode::Arm
+                && entry_import.kind() == EffectGraphPreparedMemoryEntryKind::DenseMemory
+        }));
+        let register_import = register_imports
             .iter()
             .copied()
-            .find(|entry_import| {
-                entry_import.instruction_address() == GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS as u32
-                    && entry_import.execution_mode() == ArmExecutionMode::Arm
-                    && entry_import.kind() == EffectGraphPreparedMemoryEntryKind::DenseMemory
-            })
-            .expect("dense memory prefix should import as a prepared block-memory entry");
-        assert_eq!(dense_memory_import.op_count(), 2);
+            .find(|entry_import| entry_import.instruction_address() == GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS as u32 + 8)
+            .expect("dense memory suffix compare should import as a prepared register entry");
+        assert_eq!(register_import.execution_mode(), ArmExecutionMode::Arm);
+        assert_eq!(register_import.op_count(), 1);
+        let exit_contract = register_import.exit_contract();
+        assert_eq!(exit_contract.kind(), EffectGraphPreparedExitKind::ConditionalBranch);
+        assert_eq!(exit_contract.terminal_instruction_address(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 12);
+        assert_eq!(exit_contract.terminal_opcode_bits(), 0xBAFF_FFFB);
+    }
+
+    #[test]
+    fn startup_analysis_imports_static_prepared_register_suffix_after_dense_memory_prefix_before_conditional_branch() {
+        let mut rom_bytes = vec![0u8; 16];
+        rom_bytes[0..4].copy_from_slice(&0xE492_3004u32.to_le_bytes());
+        rom_bytes[4..8].copy_from_slice(&0xE480_3004u32.to_le_bytes());
+        rom_bytes[8..12].copy_from_slice(&0xE150_0001u32.to_le_bytes());
+        rom_bytes[12..16].copy_from_slice(&0xBAFF_FFFBu32.to_le_bytes());
+
+        let analysis = build_runtime_gba_effect_graph_startup_analysis(&rom_bytes, Some(rom_bytes.len()));
+        let register_imports = analysis.static_prepared_register_entry_imports();
 
         let register_import = register_imports
             .iter()
@@ -1334,6 +1352,29 @@ mod tests {
         assert_eq!(exit_contract.kind(), EffectGraphPreparedExitKind::ConditionalBranch);
         assert_eq!(exit_contract.terminal_instruction_address(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 12);
         assert_eq!(exit_contract.terminal_opcode_bits(), 0xBAFF_FFFB);
+    }
+
+    #[test]
+    fn startup_analysis_imports_static_prepared_dense_memory_prefix_before_forward_conditional_branch() {
+        let mut rom_bytes = vec![0u8; 24];
+        rom_bytes[0..4].copy_from_slice(&0xE492_3004u32.to_le_bytes());
+        rom_bytes[4..8].copy_from_slice(&0xE480_3004u32.to_le_bytes());
+        rom_bytes[8..12].copy_from_slice(&0xE150_0001u32.to_le_bytes());
+        rom_bytes[12..16].copy_from_slice(&0xBA00_0001u32.to_le_bytes());
+
+        let analysis = build_runtime_gba_effect_graph_startup_analysis(&rom_bytes, Some(rom_bytes.len()));
+        let imports = analysis.static_prepared_block_memory_entry_imports();
+
+        let dense_memory_import = imports
+            .iter()
+            .copied()
+            .find(|entry_import| {
+                entry_import.instruction_address() == GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS as u32
+                    && entry_import.execution_mode() == ArmExecutionMode::Arm
+                    && entry_import.kind() == EffectGraphPreparedMemoryEntryKind::DenseMemory
+            })
+            .expect("dense memory prefix should import as a prepared block-memory entry");
+        assert_eq!(dense_memory_import.op_count(), 2);
     }
 
     #[test]

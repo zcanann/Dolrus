@@ -124,6 +124,7 @@ impl BootSmokeScenario {
 pub struct BootSmokeOptions {
     allow_visual_failures: bool,
     duration: Duration,
+    frame_trace_limit: usize,
     gba_count: usize,
     json_output_path: Option<PathBuf>,
     poll_interval: Duration,
@@ -243,8 +244,10 @@ pub struct BootSmokeCaseReport {
     first_frame_milliseconds: Option<u64>,
     first_non_blank_frame_milliseconds: Option<u64>,
     final_captured_scanline_count: Option<u16>,
+    final_frame_hash: Option<u64>,
     final_non_black_pixel_count: Option<u32>,
     final_solid_raw_color: Option<u16>,
+    frame_observations: Vec<BootSmokeFrameObservation>,
     frame_serial_updates_observed: u64,
     gba_count: usize,
     max_captured_scanline_count: u16,
@@ -262,6 +265,33 @@ pub struct BootSmokeCaseReport {
     runtime_diagnostics: Option<BootSmokeRuntimeDiagnostics>,
     startup_error_message: Option<String>,
     worker_error_message: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+pub struct BootSmokeFrameObservation {
+    elapsed_milliseconds: u64,
+    frame_serial: u64,
+    captured_scanline_count: u16,
+    hash: u64,
+    non_black_pixel_count: u32,
+    solid_raw_color: Option<u16>,
+}
+
+impl BootSmokeFrameObservation {
+    const fn new(
+        elapsed_milliseconds: u64,
+        frame_serial: u64,
+        fingerprint: BootSmokeFrameFingerprint,
+    ) -> Self {
+        Self {
+            elapsed_milliseconds,
+            frame_serial,
+            captured_scanline_count: fingerprint.captured_scanline_count,
+            hash: fingerprint.hash,
+            non_black_pixel_count: fingerprint.non_black_pixel_count,
+            solid_raw_color: fingerprint.solid_raw_color,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize)]
@@ -2095,12 +2125,13 @@ pub fn run_boot_smoke_command(arguments: impl IntoIterator<Item = String>) -> Re
 }
 
 pub fn usage_text() -> &'static str {
-    "Usage: app-headless gba-boot-smoke [--rom <path>]... [--rom-dir <directory>] [--scenario idle|tap-a|tap-a-start|tap-a-start-combo|advance|z-start]... [--duration-seconds <seconds>] [--gba-count <1-4>] [--step-collection diagnostics|live|live-refinement|performance-counters] [--prepared-execution prepared|disabled|compare] [--poll-ms <milliseconds>] [--sample-count <count>] [--sample-offset <count>] [--sample-seed <integer>] [--stop-after-failures <count>] [--stop-after-worker-errors <count>] [--allow-visual-failures] [--tap-press-ms <milliseconds>] [--tap-release-ms <milliseconds>] [--json-out <path>]"
+    "Usage: app-headless gba-boot-smoke [--rom <path>]... [--rom-dir <directory>] [--scenario idle|tap-a|tap-a-start|tap-a-start-combo|advance|z-start]... [--duration-seconds <seconds>] [--gba-count <1-4>] [--step-collection diagnostics|live|live-refinement|performance-counters] [--prepared-execution prepared|disabled|compare] [--poll-ms <milliseconds>] [--frame-trace-limit <count>] [--sample-count <count>] [--sample-offset <count>] [--sample-seed <integer>] [--stop-after-failures <count>] [--stop-after-worker-errors <count>] [--allow-visual-failures] [--tap-press-ms <milliseconds>] [--tap-release-ms <milliseconds>] [--json-out <path>]"
 }
 
 fn parse_boot_smoke_options(arguments: impl IntoIterator<Item = String>) -> Result<BootSmokeOptions> {
     let mut allow_visual_failures = false;
     let mut duration = Duration::from_secs(DEFAULT_DURATION_SECONDS);
+    let mut frame_trace_limit = 0usize;
     let mut gba_count = DEFAULT_BOOT_SMOKE_GBA_COUNT;
     let mut json_output_path = None;
     let mut poll_interval = Duration::from_millis(DEFAULT_POLL_MILLISECONDS);
@@ -2155,6 +2186,12 @@ fn parse_boot_smoke_options(arguments: impl IntoIterator<Item = String>) -> Resu
             "--poll-ms" => {
                 let milliseconds = arguments.next().context("Missing value after --poll-ms.")?;
                 poll_interval = Duration::from_millis(parse_u64_argument(&milliseconds, "--poll-ms")?);
+            }
+            "--frame-trace-limit" | "--frame-timeline-limit" => {
+                let count = arguments
+                    .next()
+                    .context("Missing value after --frame-trace-limit.")?;
+                frame_trace_limit = parse_usize_argument(&count, "--frame-trace-limit")?;
             }
             "--step-collection" => {
                 let collection = arguments
@@ -2236,6 +2273,7 @@ fn parse_boot_smoke_options(arguments: impl IntoIterator<Item = String>) -> Resu
     Ok(BootSmokeOptions {
         allow_visual_failures,
         duration,
+        frame_trace_limit,
         gba_count,
         json_output_path,
         poll_interval,
@@ -2286,6 +2324,7 @@ fn run_boot_smoke_case(
     let mut max_captured_scanline_count = 0u16;
     let mut max_non_black_pixel_count = 0u32;
     let mut final_observed_frame_fingerprint = None;
+    let mut frame_observations = Vec::new();
     let mut unique_frame_fingerprints = HashSet::<BootSmokeFrameFingerprint>::new();
     let mut unique_non_blank_frame_fingerprints = HashSet::<BootSmokeFrameFingerprint>::new();
     let mut worker_error_message = None;
@@ -2310,6 +2349,9 @@ fn run_boot_smoke_case(
             if last_observed_frame_serial != Some(frame_serial) {
                 frame_serial_updates_observed = frame_serial_updates_observed.saturating_add(1);
                 last_observed_frame_serial = Some(frame_serial);
+                if frame_observations.len() < options.frame_trace_limit {
+                    frame_observations.push(BootSmokeFrameObservation::new(elapsed.as_millis() as u64, frame_serial, fingerprint));
+                }
             }
 
             if first_frame_milliseconds.is_none() {
@@ -2376,8 +2418,10 @@ fn run_boot_smoke_case(
         first_frame_milliseconds,
         first_non_blank_frame_milliseconds,
         final_captured_scanline_count: final_observed_frame_fingerprint.map(|fingerprint| fingerprint.captured_scanline_count),
+        final_frame_hash: final_observed_frame_fingerprint.map(|fingerprint| fingerprint.hash),
         final_non_black_pixel_count: final_observed_frame_fingerprint.map(|fingerprint| fingerprint.non_black_pixel_count),
         final_solid_raw_color: final_observed_frame_fingerprint.and_then(|fingerprint| fingerprint.solid_raw_color),
+        frame_observations,
         frame_serial_updates_observed,
         gba_count: options.gba_count,
         max_captured_scanline_count,
@@ -2412,8 +2456,10 @@ fn startup_error_boot_smoke_case_report(
         first_frame_milliseconds: None,
         first_non_blank_frame_milliseconds: None,
         final_captured_scanline_count: None,
+        final_frame_hash: None,
         final_non_black_pixel_count: None,
         final_solid_raw_color: None,
+        frame_observations: Vec::new(),
         frame_serial_updates_observed: 0,
         gba_count: 0,
         max_captured_scanline_count: 0,
@@ -2648,7 +2694,7 @@ fn write_json_report(
 
 fn print_case_report(case_report: &BootSmokeCaseReport) {
     println!(
-        "[{:?}] {} [{}] prepared={} collection={} frames={} unique={} nonblank_unique={} first_frame_ms={} first_nonblank_ms={} final_scanlines={} final_nonblack_pixels={} final_solid_color={} max_scanlines={} max_nonblack_pixels={} quiet_bucket={}",
+        "[{:?}] {} [{}] prepared={} collection={} frames={} unique={} nonblank_unique={} first_frame_ms={} first_nonblank_ms={} final_scanlines={} final_hash={} final_nonblack_pixels={} final_solid_color={} max_scanlines={} max_nonblack_pixels={} quiet_bucket={}",
         case_report.final_status,
         case_report.rom_path,
         scenario_label(case_report.scenario),
@@ -2669,6 +2715,7 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             .final_captured_scanline_count
             .map(|scanline_count| scanline_count.to_string())
             .unwrap_or_else(|| "-".to_string()),
+        format_optional_u64_hex(case_report.final_frame_hash),
         case_report
             .final_non_black_pixel_count
             .map(|pixel_count| pixel_count.to_string())
@@ -3685,6 +3732,12 @@ fn format_optional_u32_hex(raw_value: Option<u32>) -> String {
         .unwrap_or_else(|| "-".to_string())
 }
 
+fn format_optional_u64_hex(raw_value: Option<u64>) -> String {
+    raw_value
+        .map(|raw_value| format!("0x{raw_value:016X}"))
+        .unwrap_or_else(|| "-".to_string())
+}
+
 fn format_optional_usize(raw_value: Option<usize>) -> String {
     raw_value
         .map(|raw_value| raw_value.to_string())
@@ -3721,6 +3774,7 @@ mod tests {
         assert_eq!(options.gba_count, DEFAULT_BOOT_SMOKE_GBA_COUNT);
         assert_eq!(options.step_collection, BootSmokeStepCollection::Diagnostics);
         assert_eq!(options.prepared_execution, BootSmokePreparedExecutionSelection::Prepared);
+        assert_eq!(options.frame_trace_limit, 0);
     }
 
     #[test]
@@ -3774,6 +3828,19 @@ mod tests {
         .expect("boot smoke GBA count should parse");
 
         assert_eq!(options.gba_count, 4);
+    }
+
+    #[test]
+    fn parse_boot_smoke_options_accepts_frame_trace_limit() {
+        let options = parse_boot_smoke_options([
+            "--rom".to_string(),
+            "test.gba".to_string(),
+            "--frame-trace-limit".to_string(),
+            "12".to_string(),
+        ])
+        .expect("boot smoke frame trace limit should parse");
+
+        assert_eq!(options.frame_trace_limit, 12);
     }
 
     #[test]
@@ -4313,6 +4380,7 @@ mod tests {
         BootSmokeOptions {
             allow_visual_failures: false,
             duration: Duration::from_secs(1),
+            frame_trace_limit: 0,
             gba_count: DEFAULT_BOOT_SMOKE_GBA_COUNT,
             json_output_path: None,
             poll_interval: Duration::from_millis(16),

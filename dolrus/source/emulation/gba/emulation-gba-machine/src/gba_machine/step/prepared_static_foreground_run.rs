@@ -127,7 +127,7 @@ fn complete_batched_prepared_static_foreground_run(
     let mut can_continue_with_prepared_static_runtime_proof = false;
     if prepared_static_runtime_window.has_remaining_cycle_budget(*available_cycles) {
         *current_instruction_source = match trusted_static_exit {
-            Some(trusted_static_exit) => prepared_static_or_standard_instruction_execution_source_for_trusted_static_exit(machine, trusted_static_exit),
+            Some(trusted_static_exit) => prepared_static_or_standard_instruction_execution_source_for_trusted_static_exit(machine, trusted_static_exit)?,
             None => prepared_static_or_standard_instruction_execution_source_for_current_execution(machine)?,
         };
         if (*current_instruction_source)
@@ -172,10 +172,15 @@ fn complete_batched_prepared_static_foreground_run(
 fn prepared_static_or_standard_instruction_execution_source_for_trusted_static_exit(
     machine: &mut GbaMachine,
     trusted_static_exit: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanTrustedExit,
-) -> GbaMachineArm7tdmiInstructionExecutionSource {
+) -> Result<GbaMachineArm7tdmiInstructionExecutionSource, DolrusError> {
     let instruction_address = trusted_static_exit.instruction_address();
     let execution_mode = trusted_static_exit.execution_mode();
-    prepared_static_instruction_execution_source_for_address_and_mode(
+    let current_execution_source = machine.standard_arm7tdmi_execution_source_for_current_execution()?;
+    if current_execution_source.instruction_address() != instruction_address || current_execution_source.execution_mode() != execution_mode {
+        return prepared_static_or_standard_instruction_execution_source_for_current_execution(machine);
+    }
+
+    Ok(prepared_static_instruction_execution_source_for_address_and_mode(
         machine,
         instruction_address,
         execution_mode,
@@ -183,7 +188,7 @@ fn prepared_static_or_standard_instruction_execution_source_for_trusted_static_e
     )
     .unwrap_or_else(|| {
         GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(GbaMachineArm7tdmiStandardExecutionSource::new(instruction_address, execution_mode))
-    })
+    }))
 }
 
 pub(super) fn try_execute_prepared_static_foreground_run(

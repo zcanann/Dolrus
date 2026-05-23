@@ -37,6 +37,13 @@ pub(super) fn static_prepared_block_memory_entry_import_from_block(
     if is_block_memory_candidate && execution_mode == ArmExecutionMode::Thumb {
         return None;
     }
+    let is_dense_memory_candidate = matches!(
+        block.memory_effect_pattern(),
+        EffectGraphMemoryEffectPattern::CopyCandidate | EffectGraphMemoryEffectPattern::FillCandidate | EffectGraphMemoryEffectPattern::TableInitCandidate
+    );
+    if is_dense_memory_candidate && dense_memory_candidate_has_back_edge_to_memory_body(block) {
+        return None;
+    }
     let direct_memory_instruction_count_from_entry = if block.memory_effect_pattern() == EffectGraphMemoryEffectPattern::GenericMemoryEffect {
         static_prepared_direct_memory_instruction_count_from_generic_block(block, instruction_address, instruction_width, instruction_count_from_entry)
     } else {
@@ -69,6 +76,17 @@ pub(super) fn static_prepared_block_memory_entry_import_from_block(
         block.memory_effect_layout(),
         exit_contract,
     ))
+}
+
+fn dense_memory_candidate_has_back_edge_to_memory_body(block: &EffectGraphBlock) -> bool {
+    let Some(first_memory_effect_address) = block.first_memory_effect_address() else {
+        return false;
+    };
+    block
+        .outgoing_edges()
+        .iter()
+        .filter_map(|edge| edge.target_address())
+        .any(|target_address| target_address <= first_memory_effect_address)
 }
 
 pub(super) fn for_each_static_prepared_direct_memory_suffix_entry_import_from_dense_block(
