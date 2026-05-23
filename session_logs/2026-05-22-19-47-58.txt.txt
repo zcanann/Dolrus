@@ -1,0 +1,19 @@
+Session focus:
+- Continued prepared-execution hot-path cleanup after the carried-cursor handoff work.
+
+Changes:
+- Updated active-tail prepared-entry run capping to probe trusted successor address/mode with the current execution block handle.
+- This avoids materializing a successor active-tail cursor just to check whether a nearby prepared entry exists.
+- Made `trusted_next_tail_cursor_after_op_count` test-only again; production now uses the lighter trusted address/mode accessor for this probe.
+- Exposed the known-handle prepared lookup inside the step module so the capper can preserve ZII/dummy-handle semantics without falling back to the address-to-block lookup.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine active_tail_direct_safe_run_caps_before_nearby_prepared_entry`
+- `cargo test -p emulation-gba-machine prepared_static`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- `profile.txt` remains untracked owner-provided input and was not committed.
+- Next target: continue reducing foreground prepared-static continuation work, especially current-PC relookup after prepared span execution.

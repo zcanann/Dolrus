@@ -202,7 +202,7 @@ pub(super) fn prepared_static_instruction_execution_source_for_address_and_mode(
     )
 }
 
-fn prepared_static_instruction_execution_source_for_address_mode_and_known_execution_block_handle(
+pub(super) fn prepared_static_instruction_execution_source_for_address_mode_and_known_execution_block_handle(
     machine: &mut GbaMachine,
     instruction_address: u32,
     execution_mode: ArmExecutionMode,
