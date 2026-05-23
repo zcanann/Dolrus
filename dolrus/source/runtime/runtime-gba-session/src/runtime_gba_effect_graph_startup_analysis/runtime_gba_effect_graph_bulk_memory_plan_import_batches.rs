@@ -58,6 +58,27 @@ impl RuntimeGbaEffectGraphBulkMemoryPlanImportBatches {
         batches.push(extra_plan_imports.into_boxed_slice());
         Self::from_non_empty_batches(batches.into_boxed_slice())
     }
+
+    pub(crate) fn appended_with(
+        &self,
+        trailing_imports: &Self,
+    ) -> Self {
+        if self.batches().is_empty() {
+            return trailing_imports.clone();
+        }
+        if trailing_imports.batches().is_empty() {
+            return self.clone();
+        }
+
+        let mut batches = Vec::with_capacity(
+            self.batches()
+                .len()
+                .saturating_add(trailing_imports.batches().len()),
+        );
+        batches.extend(self.batches().iter().cloned());
+        batches.extend(trailing_imports.batches().iter().cloned());
+        Self::from_non_empty_batches(batches.into_boxed_slice())
+    }
 }
 
 #[cfg(test)]
@@ -278,6 +299,21 @@ mod tests {
         assert!(Arc::ptr_eq(&imports.batches, &cloned_imports.batches));
         assert!(Arc::ptr_eq(&imports.summary, &cloned_imports.summary));
         assert_eq!(cloned_imports.batches()[0].as_ref(), &[plan_import]);
+    }
+
+    #[test]
+    fn appended_bulk_memory_plan_import_batches_preserve_order() {
+        let first_plan_import = GbaMachineArm7tdmiBulkMemoryPlanImport::new(0x0800_1000, ArmExecutionMode::Arm, EffectGraphBulkMemoryPlan::default());
+        let second_plan_import = GbaMachineArm7tdmiBulkMemoryPlanImport::new(0x0800_2000, ArmExecutionMode::Thumb, EffectGraphBulkMemoryPlan::default());
+        let first_imports = RuntimeGbaEffectGraphBulkMemoryPlanImportBatches::from_batches(vec![vec![first_plan_import].into_boxed_slice()]);
+        let second_imports = RuntimeGbaEffectGraphBulkMemoryPlanImportBatches::from_batches(vec![vec![second_plan_import].into_boxed_slice()]);
+
+        let appended_imports = first_imports.appended_with(&second_imports);
+
+        assert_eq!(appended_imports.batches().len(), 2);
+        assert_eq!(appended_imports.batches()[0].as_ref(), &[first_plan_import]);
+        assert_eq!(appended_imports.batches()[1].as_ref(), &[second_plan_import]);
+        assert_eq!(appended_imports.summary().plan_import_count(), 2);
     }
 
     #[test]

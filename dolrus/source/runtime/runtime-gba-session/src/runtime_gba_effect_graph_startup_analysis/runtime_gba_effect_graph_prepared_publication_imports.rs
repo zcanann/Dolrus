@@ -33,6 +33,31 @@ impl RuntimeGbaEffectGraphPreparedPublicationImports {
         }
     }
 
+    pub(crate) fn from_startup_analysis_with_prepared_entry_imports(
+        analysis: &RuntimeGbaEffectGraphStartupAnalysis,
+        prepared_entry_imports: Arc<[RuntimeGbaEffectGraphPreparedEntryImportBatch]>,
+    ) -> Self {
+        Self {
+            bulk_memory_plan_imports: analysis.bulk_memory_plan_imports().clone(),
+            prepared_entry_imports,
+        }
+    }
+
+    pub(crate) fn from_refined_analysis_overlaying_base_publication(
+        refined_analysis: &RuntimeGbaEffectGraphStartupAnalysis,
+        base_publication_imports: Self,
+    ) -> Self {
+        Self {
+            bulk_memory_plan_imports: base_publication_imports
+                .bulk_memory_plan_imports
+                .appended_with(refined_analysis.bulk_memory_plan_imports()),
+            prepared_entry_imports: appended_prepared_entry_import_batches(
+                base_publication_imports.prepared_entry_imports,
+                refined_analysis.static_prepared_entry_imports().batches(),
+            ),
+        }
+    }
+
     pub(crate) fn as_view(&self) -> RuntimeGbaEffectGraphPreparedPublicationImportView<'_> {
         RuntimeGbaEffectGraphPreparedPublicationImportView::new(&self.bulk_memory_plan_imports, &self.prepared_entry_imports)
     }
@@ -89,9 +114,26 @@ impl<'a> RuntimeGbaEffectGraphPreparedPublicationImportView<'a> {
     }
 }
 
+fn appended_prepared_entry_import_batches(
+    leading_batches: Arc<[RuntimeGbaEffectGraphPreparedEntryImportBatch]>,
+    trailing_batches: &[RuntimeGbaEffectGraphPreparedEntryImportBatch],
+) -> Arc<[RuntimeGbaEffectGraphPreparedEntryImportBatch]> {
+    if leading_batches.is_empty() {
+        return trailing_batches.to_vec().into();
+    }
+    if trailing_batches.is_empty() {
+        return leading_batches;
+    }
+
+    let mut batches = Vec::with_capacity(leading_batches.len().saturating_add(trailing_batches.len()));
+    batches.extend(leading_batches.iter().cloned());
+    batches.extend(trailing_batches.iter().cloned());
+    batches.into()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{RuntimeGbaEffectGraphBulkMemoryPlanImportBatches, RuntimeGbaEffectGraphPreparedPublicationImportView};
+    use super::{RuntimeGbaEffectGraphBulkMemoryPlanImportBatches, RuntimeGbaEffectGraphPreparedPublicationImportView, appended_prepared_entry_import_batches};
     use crate::{RuntimeGbaEffectGraphPreparedEntryImportBatch, RuntimeGbaEffectGraphPreparedEntryImportBatches};
     use emulation_arm_core::ArmExecutionMode;
     use emulation_gba_machine::{
@@ -141,5 +183,33 @@ mod tests {
 
         assert!(Arc::ptr_eq(&shared_batches, &publication_entry_imports));
         assert_eq!(publication_entry_imports[0].static_prepared_register_entry_imports(), &[register_import]);
+    }
+
+    #[test]
+    fn appended_prepared_entry_import_batches_keep_base_before_refined_batches() {
+        let base_register_import = GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_0000, ArmExecutionMode::Thumb, 1);
+        let refined_register_import = GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_1000, ArmExecutionMode::Thumb, 1);
+        let base_batches: Arc<[RuntimeGbaEffectGraphPreparedEntryImportBatch]> =
+            vec![RuntimeGbaEffectGraphPreparedEntryImportBatch::from_test_import_vectors(vec![base_register_import], Vec::new())].into();
+        let refined_batches = [RuntimeGbaEffectGraphPreparedEntryImportBatch::from_test_import_vectors(vec![refined_register_import], Vec::new())];
+
+        let publication_entry_imports = appended_prepared_entry_import_batches(Arc::clone(&base_batches), &refined_batches);
+
+        assert_eq!(publication_entry_imports.len(), 2);
+        assert_eq!(publication_entry_imports[0].static_prepared_register_entry_imports(), &[base_register_import]);
+        assert_eq!(
+            publication_entry_imports[1].static_prepared_register_entry_imports(),
+            &[refined_register_import]
+        );
+    }
+
+    #[test]
+    fn appended_prepared_entry_import_batches_reuses_base_when_refinement_is_empty() {
+        let base_batches: Arc<[RuntimeGbaEffectGraphPreparedEntryImportBatch]> =
+            vec![RuntimeGbaEffectGraphPreparedEntryImportBatch::from_test_import_vectors(Vec::new(), Vec::new())].into();
+
+        let publication_entry_imports = appended_prepared_entry_import_batches(Arc::clone(&base_batches), &[]);
+
+        assert!(Arc::ptr_eq(&base_batches, &publication_entry_imports));
     }
 }

@@ -171,6 +171,10 @@ impl RuntimeGbaEffectGraphPreparedEntryImportBatches {
         Arc::clone(&self.batches)
     }
 
+    pub(crate) fn clone_shared_selected_package_batches(&self) -> Arc<[RuntimeGbaEffectGraphPreparedEntryImportBatch]> {
+        Arc::clone(&self.selected_package_batches)
+    }
+
     pub fn selected_package_batches(&self) -> &[RuntimeGbaEffectGraphPreparedEntryImportBatch] {
         &self.selected_package_batches
     }
@@ -2021,5 +2025,18 @@ mod tests {
         ));
         assert_eq!(cloned_batches.static_prepared_register_entry_imports(), &[register_import]);
         assert_eq!(cloned_batches.static_prepared_block_memory_entry_imports(), &[block_memory_import]);
+    }
+
+    #[test]
+    fn clone_shared_selected_package_batches_returns_selected_package_storage() {
+        let register_import = GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_0000, ArmExecutionMode::Thumb, 1);
+        let batches = RuntimeGbaEffectGraphPreparedEntryImportBatches::from_test_batches(vec![
+            RuntimeGbaEffectGraphPreparedEntryImportBatch::from_test_import_vectors(vec![register_import], Vec::new()),
+        ]);
+
+        let shared_selected_batches = batches.clone_shared_selected_package_batches();
+
+        assert!(Arc::ptr_eq(&shared_selected_batches, &batches.selected_package_batches));
+        assert_eq!(shared_selected_batches[0].static_prepared_register_entry_imports(), &[register_import]);
     }
 }

@@ -1,0 +1,28 @@
+Session focus:
+- Continue prepared-execution stabilization after the latest profile showed 2 Games in 1 regressing in prepared compare mode.
+- Investigated the previous smoke result where refined static publication installed only a tiny refined payload and replaced the large startup static prepared image.
+
+Changes:
+- Made refinement static publication additive over the exact startup static publication slice.
+- Captured startup publication imports once in the linked session, including the budget-capped selected package batch case.
+- Added owned publication helpers that append refined prepared entry batches after the baseline startup batches.
+- Added bulk memory plan batch append support so additive refined publications carry both base and refined plan imports.
+- Added tests for selected package batch sharing, bulk plan append order, and prepared entry batch append/reuse behavior.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p runtime-gba-session --lib`
+- `cargo test -p app-headless --lib`
+- `cargo run -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - 0-9\2 Game Pack! - Hot Wheels - Stunt Track Challenge + Hot Wheels - World Race (USA, Europe).gba" --scenario idle --duration-seconds 8 --gba-count 1 --step-collection performance-counters --prepared-execution compare --allow-visual-failures`
+- `cargo test --workspace`
+- `git diff --check`
+
+Outcome:
+- The 2 Games in 1 prepared compare no longer ends on the solid white prepared lane after refinement.
+- Prepared and disabled lanes both report `VisibleProgress`; compare reports `status_match=true`.
+- Refined static imports now report `entry_batches=109518` instead of replacing the startup image with only 3 refined batches.
+
+Remaining:
+- Prepared still differs from disabled by final frame hash and first nonblank timing, so deterministic parity still needs work.
+- The latest performance profile still shows prepared effects are not performance relevant yet: prepared instruction share is low, many runs are one instruction, and old-path/direct-safe execution still dominates.
+- Next useful work is to chase the `runtime_suppressed` / `execution_block_missing` hot PCs around `thumb:080001A0-080001A4` and improve prepared block usefulness rather than only preserving publication coverage.

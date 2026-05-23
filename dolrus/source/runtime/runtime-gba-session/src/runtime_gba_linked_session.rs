@@ -582,6 +582,7 @@ fn run_linked_session_worker(
         startup_static_candidate_block_memory_entry_count,
         startup_static_candidate_control_entry_count,
     );
+    let startup_static_publication_imports = startup_static_prepared_publication_imports(startup_analysis);
     diagnostics_accumulator.record_effect_graph_startup_static_import_plan(
         prepared_execution_mode.static_publication_enabled(),
         startup_static_candidate_register_entry_count,
@@ -798,6 +799,7 @@ fn run_linked_session_worker(
                         effect_graph_refinement_worker = Some(spawn_effect_graph_refinement_publication_worker(
                             startup_effect_graph_publication.clone(),
                             rom_load_plan.clone(),
+                            startup_static_publication_imports.clone(),
                             seed_addresses,
                         )?);
                         if miss_seed_window_ready {
@@ -930,6 +932,39 @@ fn startup_static_prepared_entry_publication_exceeds_budget(
         > STARTUP_STATIC_PREPARED_ENTRY_PUBLICATION_BUDGET
 }
 
+fn startup_static_prepared_publication_imports(analysis: &RuntimeGbaEffectGraphStartupAnalysis) -> RuntimeGbaEffectGraphPreparedPublicationImports {
+    let full_publication_exceeds_budget = startup_static_prepared_entry_publication_exceeds_budget(
+        analysis.static_prepared_register_entry_imports().len(),
+        analysis.static_prepared_block_memory_entry_imports().len(),
+        analysis.static_prepared_control_entry_imports().len(),
+    );
+    if !full_publication_exceeds_budget {
+        return RuntimeGbaEffectGraphPreparedPublicationImports::from_startup_analysis(analysis);
+    }
+
+    let selected_batches = analysis
+        .static_prepared_entry_imports()
+        .selected_package_batches();
+    let (selected_register_entry_count, selected_block_memory_entry_count, selected_control_entry_count) =
+        prepared_entry_import_batch_entry_counts(selected_batches);
+    if selected_batches.is_empty()
+        || startup_static_prepared_entry_publication_exceeds_budget(
+            selected_register_entry_count,
+            selected_block_memory_entry_count,
+            selected_control_entry_count,
+        )
+    {
+        return RuntimeGbaEffectGraphPreparedPublicationImports::from_startup_analysis_with_prepared_entry_imports(analysis, Arc::default());
+    }
+
+    RuntimeGbaEffectGraphPreparedPublicationImports::from_startup_analysis_with_prepared_entry_imports(
+        analysis,
+        analysis
+            .static_prepared_entry_imports()
+            .clone_shared_selected_package_batches(),
+    )
+}
+
 fn prepared_entry_import_batch_entry_counts(batches: &[crate::RuntimeGbaEffectGraphPreparedEntryImportBatch]) -> (usize, usize, usize) {
     batches.iter().fold((0usize, 0usize, 0usize), |counts, batch| {
         (
@@ -1045,6 +1080,7 @@ fn record_effect_graph_refinement_static_imports(
 fn spawn_effect_graph_refinement_publication_worker(
     startup_effect_graph_publication: RuntimeGbaEffectGraphStartupSummaryPublication,
     rom_load_plan: Arc<RuntimeGbaCachedRomLoadPlan>,
+    startup_static_publication_imports: RuntimeGbaEffectGraphPreparedPublicationImports,
     seed_addresses: RuntimeGbaEffectGraphSeedAddresses,
 ) -> Result<JoinHandle<RuntimeGbaEffectGraphRefinementPublicationWorkerOutcome>, String> {
     thread::Builder::new()
@@ -1064,7 +1100,10 @@ fn spawn_effect_graph_refinement_publication_worker(
                 build_runtime_gba_effect_graph_seeded_refined_startup_analysis_from_seed_addresses(rom_load_plan.visible_rom_bytes(), None, seed_addresses);
             let build_elapsed_nanoseconds = saturating_nanoseconds(build_started_at.elapsed());
             let seed_addresses = refined_analysis.seed_addresses();
-            let prepared_publication_imports = RuntimeGbaEffectGraphPreparedPublicationImports::from_startup_analysis(refined_analysis.startup_analysis());
+            let prepared_publication_imports = RuntimeGbaEffectGraphPreparedPublicationImports::from_refined_analysis_overlaying_base_publication(
+                refined_analysis.startup_analysis(),
+                startup_static_publication_imports,
+            );
             RuntimeGbaEffectGraphRefinementPublicationWorkerOutcome {
                 seed_address_count: seed_addresses.unique_seed_address_count(),
                 seeded_sample_count: seed_addresses.seeded_sample_count(),
