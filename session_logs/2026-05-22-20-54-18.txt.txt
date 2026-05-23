@@ -1,0 +1,16 @@
+Session focus:
+- Finished shrinking direct-safe single-memory runtime access to proof-shaped surfaces.
+
+Changes:
+- Made the direct-safe plan `load_surface` accessor test-only.
+- Reworked runtime flush-after-read detection to match load proofs directly from the plan surface.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine direct_safe`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- The remaining nullable surface arrays are in block-transfer plans and prepared block-memory paths, where the next cleanup should reduce duplicated load/store storage.
+- `profile.txt` remains untracked owner-provided input and was not committed.
