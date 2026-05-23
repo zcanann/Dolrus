@@ -304,6 +304,27 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpan {
         self.preproved_next_direct_safe_plan.as_ref()
     }
 
+    fn prepare_current_op(
+        &self,
+        machine: &mut GbaMachine,
+        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    ) -> Result<Option<GbaMachineArm7tdmiDirectSafeExecutableSpanOp<'_>>, DolrusError> {
+        if !self.can_continue_from(active_block_tail_cursor) {
+            return Ok(None);
+        }
+        let Some(direct_safe_item) = self.direct_safe_item() else {
+            return Ok(None);
+        };
+        GbaMachineArm7tdmiDirectSafeExecutableSpanOp::prepare(
+            machine,
+            active_block_tail_cursor,
+            direct_safe_item,
+            self.should_preprove_next_direct_safe_plan(),
+            self.preproved_next_direct_safe_plan(),
+        )
+        .map(Some)
+    }
+
     fn consume_first_plan_proof_trust(&mut self) -> bool {
         let first_plan_proof_is_trusted = self.first_plan_proof_is_trusted_until_effect;
         self.first_plan_proof_is_trusted_until_effect = false;
@@ -1089,19 +1110,9 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
         let Some(direct_safe_span) = self.direct_safe_span.as_ref() else {
             return Ok(GbaMachineArm7tdmiDirectSafeExecutableSpanStepAttempt::Unavailable);
         };
-        if !direct_safe_span.can_continue_from(active_block_tail_cursor) {
-            return Ok(GbaMachineArm7tdmiDirectSafeExecutableSpanStepAttempt::Unavailable);
-        }
-        let Some(direct_safe_item) = direct_safe_span.direct_safe_item() else {
+        let Some(span_op) = direct_safe_span.prepare_current_op(machine, active_block_tail_cursor)? else {
             return Ok(GbaMachineArm7tdmiDirectSafeExecutableSpanStepAttempt::Unavailable);
         };
-        let span_op = GbaMachineArm7tdmiDirectSafeExecutableSpanOp::prepare(
-            machine,
-            active_block_tail_cursor,
-            direct_safe_item,
-            direct_safe_span.should_preprove_next_direct_safe_plan(),
-            direct_safe_span.preproved_next_direct_safe_plan(),
-        )?;
         let Some(span_step) = span_op.execute_from_active_block_tail_cursor(machine, active_block_tail_cursor)? else {
             return Ok(GbaMachineArm7tdmiDirectSafeExecutableSpanStepAttempt::Blocked);
         };
@@ -1117,19 +1128,9 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
         let Some(direct_safe_span) = self.direct_safe_span.as_ref() else {
             return Ok(GbaMachineArm7tdmiDirectSafeExecutableSpanStepAttempt::Unavailable);
         };
-        if !direct_safe_span.can_continue_from(active_block_tail_cursor) {
-            return Ok(GbaMachineArm7tdmiDirectSafeExecutableSpanStepAttempt::Unavailable);
-        }
-        let Some(direct_safe_item) = direct_safe_span.direct_safe_item() else {
+        let Some(span_op) = direct_safe_span.prepare_current_op(machine, active_block_tail_cursor)? else {
             return Ok(GbaMachineArm7tdmiDirectSafeExecutableSpanStepAttempt::Unavailable);
         };
-        let span_op = GbaMachineArm7tdmiDirectSafeExecutableSpanOp::prepare(
-            machine,
-            active_block_tail_cursor,
-            direct_safe_item,
-            direct_safe_span.should_preprove_next_direct_safe_plan(),
-            direct_safe_span.preproved_next_direct_safe_plan(),
-        )?;
         let Some(span_step) = span_op.execute_from_trusted_active_block_tail_cursor(machine, active_block_tail_cursor)? else {
             return Ok(GbaMachineArm7tdmiDirectSafeExecutableSpanStepAttempt::Blocked);
         };
@@ -1318,7 +1319,11 @@ fn prove_direct_safe_executable_span_plan_for_trusted_cursor(
     let Some(direct_safe_plan) = machine.prove_direct_safe_arm7tdmi_block_memory_plan_for_trusted_cursor(active_block_tail_cursor)? else {
         return Ok(None);
     };
-    if !direct_safe_block_memory_plan_is_executable(&direct_safe_plan) {
+    if direct_safe_plan
+        .memory_plan_kind()
+        .direct_safe_single_memory_execution_mode()
+        .is_none()
+    {
         return Ok(None);
     }
     if !direct_safe_plan.proof_is_current(machine)? {
@@ -1404,13 +1409,6 @@ const fn work_ram_local_address(address: u32) -> Option<(u8, u32)> {
     } else {
         None
     }
-}
-
-const fn direct_safe_block_memory_plan_is_executable(direct_safe_plan: &GbaMachineArm7tdmiDirectSafeBlockMemoryPlan) -> bool {
-    direct_safe_plan
-        .memory_plan_kind()
-        .direct_safe_single_memory_execution_mode()
-        .is_some()
 }
 
 #[cfg(test)]

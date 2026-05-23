@@ -1,0 +1,17 @@
+Session focus:
+- Continued direct-safe active-tail span cleanup after the plan-kind classification checkpoint.
+
+Changes:
+- Collapsed checked and trusted direct-safe span step preparation through a single `prepare_current_op` helper.
+- Removed the stale direct-safe block-memory executability wrapper and used the plan-kind execution-mode fact directly.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine direct_safe`
+- `cargo test -p emulation-gba-machine active_tail`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- This keeps trusted and non-trusted span paths sharing the same current-op preparation without weakening proof checks.
+- `profile.txt` remains untracked owner-provided input and was not committed.
