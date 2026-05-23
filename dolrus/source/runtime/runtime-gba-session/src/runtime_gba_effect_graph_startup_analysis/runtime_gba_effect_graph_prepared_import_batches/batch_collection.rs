@@ -2,7 +2,7 @@ use super::control_imports::static_prepared_control_entry_import_from_branch_onl
 use super::memory_imports::{
     for_each_static_prepared_direct_memory_suffix_entry_import_from_dense_block, static_prepared_block_memory_entry_import_from_block,
 };
-use super::package_stats::RuntimeGbaEffectGraphPreparedPackageStats;
+use super::package_stats::{RuntimeGbaEffectGraphPreparedPackageCandidate, RuntimeGbaEffectGraphPreparedPackageStats};
 use super::register_imports::{
     for_each_static_prepared_register_suffix_entry_import_from_memory_block,
     for_each_static_prepared_register_suffix_entry_import_from_non_optimizable_register_block, static_prepared_register_entry_import_from_block,
@@ -115,21 +115,24 @@ impl RuntimeGbaEffectGraphPreparedEntryImportBatches {
             static_prepared_register_entry_imports: static_prepared_register_entry_imports.into(),
             static_prepared_block_memory_entry_imports: static_prepared_block_memory_entry_imports.into(),
             static_prepared_control_entry_imports: static_prepared_control_entry_imports.into(),
-            package_stats: raw_outputs.package_stats,
+            package_stats: RuntimeGbaEffectGraphPreparedPackageStats::from_candidates(&raw_outputs.package_candidates),
         }
     }
 
     #[cfg(test)]
     pub(crate) fn from_test_batches(mut batches: Vec<RuntimeGbaEffectGraphPreparedEntryImportBatch>) -> Self {
         batches.retain(|batch| !batch.is_empty());
-        let mut package_stats = RuntimeGbaEffectGraphPreparedPackageStats::default();
-        for batch in &batches {
-            package_stats.record_package(
-                batch.static_prepared_register_entry_imports(),
-                batch.static_prepared_block_memory_entry_imports(),
-                batch.static_prepared_control_entry_imports(),
-            );
-        }
+        let package_candidates: Vec<RuntimeGbaEffectGraphPreparedPackageCandidate> = batches
+            .iter()
+            .filter_map(|batch| {
+                RuntimeGbaEffectGraphPreparedPackageCandidate::from_import_slices(
+                    batch.static_prepared_register_entry_imports(),
+                    batch.static_prepared_block_memory_entry_imports(),
+                    batch.static_prepared_control_entry_imports(),
+                )
+            })
+            .collect();
+        let package_stats = RuntimeGbaEffectGraphPreparedPackageStats::from_candidates(&package_candidates);
         let static_prepared_register_entry_imports: Vec<GbaMachineArm7tdmiPreparedRegisterEntryImport> = batches
             .iter()
             .flat_map(RuntimeGbaEffectGraphPreparedEntryImportBatch::static_prepared_register_entry_imports)
@@ -186,7 +189,7 @@ pub(super) struct RuntimeGbaEffectGraphPreparedImportRawOutputs {
     register_entry_import_count: usize,
     block_memory_entry_import_count: usize,
     control_entry_import_count: usize,
-    package_stats: RuntimeGbaEffectGraphPreparedPackageStats,
+    package_candidates: Box<[RuntimeGbaEffectGraphPreparedPackageCandidate]>,
 }
 
 impl RuntimeGbaEffectGraphPreparedImportRawOutputs {
@@ -221,7 +224,7 @@ impl RuntimeGbaEffectGraphPreparedImportRawOutputs {
             register_entry_import_count: 0,
             block_memory_entry_import_count: 0,
             control_entry_import_count: 0,
-            package_stats: RuntimeGbaEffectGraphPreparedPackageStats::default(),
+            package_candidates: Vec::with_capacity(output_count),
         }
     }
 }
@@ -232,7 +235,7 @@ struct RuntimeGbaEffectGraphPreparedImportRawOutputBuilder {
     register_entry_import_count: usize,
     block_memory_entry_import_count: usize,
     control_entry_import_count: usize,
-    package_stats: RuntimeGbaEffectGraphPreparedPackageStats,
+    package_candidates: Vec<RuntimeGbaEffectGraphPreparedPackageCandidate>,
 }
 
 impl RuntimeGbaEffectGraphPreparedImportRawOutputBuilder {
@@ -258,7 +261,7 @@ impl RuntimeGbaEffectGraphPreparedImportRawOutputBuilder {
         self.control_entry_import_count = self
             .control_entry_import_count
             .saturating_add(raw_outputs.control_entry_import_count);
-        self.package_stats.add(raw_outputs.package_stats);
+        self.package_candidates.extend(raw_outputs.package_candidates);
         self.outputs.extend(raw_outputs.outputs);
     }
 
@@ -278,7 +281,7 @@ impl RuntimeGbaEffectGraphPreparedImportRawOutputBuilder {
         self.control_entry_import_count = self
             .control_entry_import_count
             .saturating_add(output.control_entry_import_count());
-        self.package_stats.add(output.package_stats());
+        self.package_candidates.extend(output.package_candidates());
         self.outputs.push(output);
     }
 
@@ -288,7 +291,7 @@ impl RuntimeGbaEffectGraphPreparedImportRawOutputBuilder {
             register_entry_import_count: self.register_entry_import_count,
             block_memory_entry_import_count: self.block_memory_entry_import_count,
             control_entry_import_count: self.control_entry_import_count,
-            package_stats: self.package_stats,
+            package_candidates: self.package_candidates.into_boxed_slice(),
         }
     }
 }
@@ -844,7 +847,7 @@ pub(super) struct RuntimeGbaEffectGraphPreparedImportOutput {
     static_prepared_register_entry_imports: Box<[GbaMachineArm7tdmiPreparedRegisterEntryImport]>,
     static_prepared_block_memory_entry_imports: Box<[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport]>,
     static_prepared_control_entry_imports: Box<[GbaMachineArm7tdmiPreparedControlEntryImport]>,
-    package_stats: RuntimeGbaEffectGraphPreparedPackageStats,
+    package_candidates: Box<[RuntimeGbaEffectGraphPreparedPackageCandidate]>,
 }
 
 impl RuntimeGbaEffectGraphPreparedImportOutput {
@@ -864,7 +867,7 @@ impl RuntimeGbaEffectGraphPreparedImportOutput {
             static_prepared_register_entry_imports,
             static_prepared_block_memory_entry_imports,
             static_prepared_control_entry_imports,
-            RuntimeGbaEffectGraphPreparedPackageStats::default(),
+            Vec::new(),
         )
     }
 
@@ -874,8 +877,7 @@ impl RuntimeGbaEffectGraphPreparedImportOutput {
         static_prepared_block_memory_entry_imports: Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport>,
         static_prepared_control_entry_imports: Vec<GbaMachineArm7tdmiPreparedControlEntryImport>,
     ) -> Self {
-        let mut package_stats = RuntimeGbaEffectGraphPreparedPackageStats::default();
-        package_stats.record_package(
+        let package_candidates = package_candidate_vector_from_import_slices(
             &static_prepared_register_entry_imports,
             &static_prepared_block_memory_entry_imports,
             &static_prepared_control_entry_imports,
@@ -884,7 +886,7 @@ impl RuntimeGbaEffectGraphPreparedImportOutput {
             static_prepared_register_entry_imports,
             static_prepared_block_memory_entry_imports,
             static_prepared_control_entry_imports,
-            package_stats,
+            package_candidates,
         )
     }
 
@@ -892,13 +894,13 @@ impl RuntimeGbaEffectGraphPreparedImportOutput {
         static_prepared_register_entry_imports: Vec<GbaMachineArm7tdmiPreparedRegisterEntryImport>,
         static_prepared_block_memory_entry_imports: Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport>,
         static_prepared_control_entry_imports: Vec<GbaMachineArm7tdmiPreparedControlEntryImport>,
-        package_stats: RuntimeGbaEffectGraphPreparedPackageStats,
+        package_candidates: Vec<RuntimeGbaEffectGraphPreparedPackageCandidate>,
     ) -> Self {
         Self {
             static_prepared_register_entry_imports: static_prepared_register_entry_imports.into_boxed_slice(),
             static_prepared_block_memory_entry_imports: static_prepared_block_memory_entry_imports.into_boxed_slice(),
             static_prepared_control_entry_imports: static_prepared_control_entry_imports.into_boxed_slice(),
-            package_stats,
+            package_candidates: package_candidates.into_boxed_slice(),
         }
     }
 
@@ -954,8 +956,8 @@ impl RuntimeGbaEffectGraphPreparedImportOutput {
         self.static_prepared_control_entry_imports.len()
     }
 
-    pub(super) const fn package_stats(&self) -> RuntimeGbaEffectGraphPreparedPackageStats {
-        self.package_stats
+    pub(super) fn package_candidates(&self) -> &[RuntimeGbaEffectGraphPreparedPackageCandidate] {
+        &self.package_candidates
     }
 
     #[cfg(test)]
@@ -978,7 +980,7 @@ struct RuntimeGbaEffectGraphPreparedImportOutputBuilder {
     block_memory_entry_import_capacity_hint: usize,
     static_prepared_control_entry_imports: Option<Vec<GbaMachineArm7tdmiPreparedControlEntryImport>>,
     control_entry_import_capacity_hint: usize,
-    package_stats: RuntimeGbaEffectGraphPreparedPackageStats,
+    package_candidates: Vec<RuntimeGbaEffectGraphPreparedPackageCandidate>,
 }
 
 const PREPARED_IMPORT_INITIAL_CAPACITY_LIMIT: usize = 16;
@@ -995,7 +997,7 @@ impl RuntimeGbaEffectGraphPreparedImportOutputBuilder {
             block_memory_entry_import_capacity_hint: block_memory_entry_import_capacity,
             static_prepared_control_entry_imports: None,
             control_entry_import_capacity_hint: register_entry_import_capacity,
-            package_stats: RuntimeGbaEffectGraphPreparedPackageStats::default(),
+            package_candidates: Vec::new(),
         }
     }
 
@@ -1003,7 +1005,7 @@ impl RuntimeGbaEffectGraphPreparedImportOutputBuilder {
         &mut self,
         output: RuntimeGbaEffectGraphPreparedImportOutput,
     ) {
-        self.package_stats.add(output.package_stats());
+        self.package_candidates.extend(output.package_candidates);
         for entry_import in output.static_prepared_register_entry_imports {
             self.push_register_entry_import(entry_import);
         }
@@ -1042,15 +1044,17 @@ impl RuntimeGbaEffectGraphPreparedImportOutputBuilder {
             .push(entry_import);
     }
 
-    fn finish_if_non_empty_with_package_stats(
-        self,
-        package_stats: RuntimeGbaEffectGraphPreparedPackageStats,
-    ) -> Option<RuntimeGbaEffectGraphPreparedImportOutput> {
-        let static_prepared_register_entry_imports = self.static_prepared_register_entry_imports.unwrap_or_default();
-        let static_prepared_block_memory_entry_imports = self
-            .static_prepared_block_memory_entry_imports
-            .unwrap_or_default();
-        let static_prepared_control_entry_imports = self.static_prepared_control_entry_imports.unwrap_or_default();
+    fn finish_if_non_empty(self) -> Option<RuntimeGbaEffectGraphPreparedImportOutput> {
+        let Self {
+            static_prepared_register_entry_imports,
+            static_prepared_block_memory_entry_imports,
+            static_prepared_control_entry_imports,
+            package_candidates,
+            ..
+        } = self;
+        let static_prepared_register_entry_imports = static_prepared_register_entry_imports.unwrap_or_default();
+        let static_prepared_block_memory_entry_imports = static_prepared_block_memory_entry_imports.unwrap_or_default();
+        let static_prepared_control_entry_imports = static_prepared_control_entry_imports.unwrap_or_default();
         if static_prepared_register_entry_imports.is_empty()
             && static_prepared_block_memory_entry_imports.is_empty()
             && static_prepared_control_entry_imports.is_empty()
@@ -1062,13 +1066,8 @@ impl RuntimeGbaEffectGraphPreparedImportOutputBuilder {
             static_prepared_register_entry_imports,
             static_prepared_block_memory_entry_imports,
             static_prepared_control_entry_imports,
-            package_stats,
+            package_candidates,
         ))
-    }
-
-    fn finish_if_non_empty(self) -> Option<RuntimeGbaEffectGraphPreparedImportOutput> {
-        let package_stats = self.package_stats;
-        self.finish_if_non_empty_with_package_stats(package_stats)
     }
 
     fn finish_as_single_package_if_non_empty(self) -> Option<RuntimeGbaEffectGraphPreparedImportOutput> {
@@ -1084,14 +1083,29 @@ impl RuntimeGbaEffectGraphPreparedImportOutputBuilder {
             .static_prepared_control_entry_imports
             .as_deref()
             .unwrap_or_default();
-        let mut package_stats = RuntimeGbaEffectGraphPreparedPackageStats::default();
-        package_stats.record_package(
+        let package_candidates = package_candidate_vector_from_import_slices(
             static_prepared_register_entry_imports,
             static_prepared_block_memory_entry_imports,
             static_prepared_control_entry_imports,
         );
-        self.finish_if_non_empty_with_package_stats(package_stats)
+        let mut output_builder = self;
+        output_builder.package_candidates = package_candidates;
+        output_builder.finish_if_non_empty()
     }
+}
+
+fn package_candidate_vector_from_import_slices(
+    static_prepared_register_entry_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
+    static_prepared_block_memory_entry_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
+    static_prepared_control_entry_imports: &[GbaMachineArm7tdmiPreparedControlEntryImport],
+) -> Vec<RuntimeGbaEffectGraphPreparedPackageCandidate> {
+    RuntimeGbaEffectGraphPreparedPackageCandidate::from_import_slices(
+        static_prepared_register_entry_imports,
+        static_prepared_block_memory_entry_imports,
+        static_prepared_control_entry_imports,
+    )
+    .into_iter()
+    .collect()
 }
 
 const fn initial_prepared_import_capacity(capacity_hint: usize) -> usize {
@@ -1147,7 +1161,7 @@ impl RuntimeGbaEffectGraphPreparedImportScratch {
                 .static_prepared_block_memory_entry_imports
                 .take_boxed_slice(),
             static_prepared_control_entry_imports: self.static_prepared_control_entry_imports.take_boxed_slice(),
-            package_stats: RuntimeGbaEffectGraphPreparedPackageStats::default(),
+            package_candidates: Box::default(),
         }
     }
 }
@@ -1510,6 +1524,14 @@ mod tests {
         assert_eq!(package_stats.import_instruction_count(), 6);
         assert_eq!(package_stats.memory_package_import_instruction_count(), 5);
         assert_eq!(package_stats.max_package_import_instruction_count(), 3);
+        assert_eq!(package_stats.selection_instruction_budget(), 262_144);
+        assert_eq!(package_stats.selected_package_count(), 2);
+        assert_eq!(package_stats.selected_memory_package_count(), 1);
+        assert_eq!(package_stats.selected_package_import_instruction_count(), 3);
+        assert_eq!(package_stats.selected_memory_package_import_instruction_count(), 2);
+        assert_eq!(package_stats.skipped_dependency_package_count(), 1);
+        assert_eq!(package_stats.skipped_budget_package_count(), 0);
+        assert_eq!(package_stats.skipped_budget_import_instruction_count(), 0);
     }
 
     #[test]
@@ -1528,6 +1550,31 @@ mod tests {
 
         assert_eq!(batches.static_prepared_block_memory_entry_imports(), &[loose_memory_import]);
         assert_eq!(batches.package_stats(), RuntimeGbaEffectGraphPreparedPackageStats::default());
+    }
+
+    #[test]
+    fn prepared_package_stats_prioritize_dependency_complete_memory_packages_with_budget() {
+        let candidates = [
+            RuntimeGbaEffectGraphPreparedPackageCandidate::from_test_parts(true, false, false, 100),
+            RuntimeGbaEffectGraphPreparedPackageCandidate::from_test_parts(true, true, false, 262_140),
+            RuntimeGbaEffectGraphPreparedPackageCandidate::from_test_parts(false, true, false, 1),
+            RuntimeGbaEffectGraphPreparedPackageCandidate::from_test_parts(false, false, true, 4),
+            RuntimeGbaEffectGraphPreparedPackageCandidate::from_test_parts(true, false, false, 8),
+        ];
+
+        let package_stats = RuntimeGbaEffectGraphPreparedPackageStats::from_candidates(&candidates);
+
+        assert_eq!(package_stats.package_count(), 5);
+        assert_eq!(package_stats.memory_package_count(), 2);
+        assert_eq!(package_stats.memory_package_with_local_register_producer_count(), 1);
+        assert_eq!(package_stats.memory_package_without_local_register_producer_count(), 1);
+        assert_eq!(package_stats.selected_package_count(), 2);
+        assert_eq!(package_stats.selected_memory_package_count(), 1);
+        assert_eq!(package_stats.selected_package_import_instruction_count(), 262_144);
+        assert_eq!(package_stats.selected_memory_package_import_instruction_count(), 262_140);
+        assert_eq!(package_stats.skipped_dependency_package_count(), 1);
+        assert_eq!(package_stats.skipped_budget_package_count(), 2);
+        assert_eq!(package_stats.skipped_budget_import_instruction_count(), 108);
     }
 
     #[test]

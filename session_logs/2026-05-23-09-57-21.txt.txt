@@ -1,0 +1,27 @@
+Session summary:
+- Continued the prepared-execution package work after the startup prepared package audit landed.
+- Replaced per-worker aggregate package stats with global package candidates carried through the prepared-import raw-output merge.
+- Added a deterministic diagnostics-only package selector with a 262,144 instruction budget:
+  - dependency-complete memory packages are considered first.
+  - memory packages without local register producers are skipped as dependency-incomplete.
+  - remaining register/control packages are selected only if they fit the remaining budget.
+  - over-budget skips carry both package count and rejected instruction cost.
+- Extended linked-session and app-headless diagnostics with selected package counts, selected instruction counts, skipped dependency counts, skipped budget counts, and skipped budget instruction cost.
+- Updated `docs/architecture/plans/prepared-execution.md` so completed selector diagnostics are no longer future work; the next durable step is feeding package selection into actual static publication inputs.
+
+Validation:
+- `cargo test -p runtime-gba-session prepared_package_stats --lib`
+- `cargo test -p runtime-gba-session prepared_entry_import_batches --lib`
+- `cargo test -p app-headless startup_prepared_package_stats_labels_include_local_producer_counts --lib`
+- `cargo test --workspace`
+- Short 2 Games in 1 smoke:
+  - ROM: `C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba`
+  - command: `cargo run --release -q -p app-headless -- gba-boot-smoke --rom ... --scenario z-start --duration-seconds 1 --gba-count 1 --step-collection performance-counters --prepared-execution prepared --frame-trace-limit 2 --allow-visual-failures`
+  - result: VisibleProgress, 37 frames, 19 unique frames, final hash `0x7621935CAF21F445`, final solid color `0x39CE`.
+  - startup package diagnostics: `packages=704121`, `memory_packages=180325`, `memory_with_local_register_producers=103404`, `memory_without_local_register_producers=76921`, `selection_budget_instrs=262144`, `selected=22210`, `selected_memory=22210`, `selected_instrs=262144`, `selected_memory_instrs=262144`, `skipped_dependency=76921`, `skipped_budget=604990`, `skipped_budget_instrs=2761003`.
+  - startup static publication remains disabled/zero: `entry_batches=0`, `register_entries=0`, `block_memory_entries=0`, `control_entries=0`.
+
+Next work:
+- Turn the selector from diagnostics into a package publication boundary, preserving the rule that memory effects publish only with their local register producers.
+- The selector currently proves there is enough dependency-complete memory-package work to fill a useful budget; the next risk is building/sharding the selected package payload without falling back to unrelated individual-entry sampling.
+- Keep checking 2 Games in 1 and 007 while doing this; publication must improve prepared coverage without bringing back the green fade/boot regressions.

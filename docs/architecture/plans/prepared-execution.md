@@ -298,6 +298,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Isolated single-instruction Thumb shift-immediate blocks can now publish as prepared register imports, with a BL-continuation guard so call payload halfwords are not imported as fake isolated shifts.
 - Lossy capped startup prepared-entry publication has been removed. Over-budget startup analyses now publish no partial static prepared payload instead of memory entries detached from their register producers.
 - Live refinement publication is disabled when startup static publication was skipped, preventing a small refined partial graph from reintroducing invalid mid-run prepared transitions.
+- Startup prepared-entry package diagnostics now carry global package candidates through the final merge and run a deterministic instruction-budgeted selector over the complete candidate set, with dependency-incomplete memory packages and over-budget packages counted separately.
 
 ## Boot Status
 
@@ -365,7 +366,7 @@ The README should stay a map, not the architecture itself. Durable prepared-exec
 
 ## Next Action Items
 
-The latest real-client profile keeps the queue out of startup. Startup prepared-entry selection, sparse combine, capacity-free handoff cleanup, and capped static publication are completed or retired work unless split boot timing proves a regression. The current critical path is foreground execution: active-tail/direct-safe work is still acting like the primary engine.
+The latest real-client profile keeps the queue out of startup. Startup prepared-entry selection diagnostics, sparse combine, capacity-free handoff cleanup, and capped static publication are completed or retired work unless split boot timing proves a regression. The current critical path is foreground execution: active-tail/direct-safe work is still acting like the primary engine.
 
 Prefer work that turns the hot active-tail/direct-safe lanes into dependency-complete prepared artifacts before collecting another broad profile. The 2 Games in 1 regression proved that publishing only a sampled subset of prepared entries is unsafe: memory effects must be published with their register producers, exit facts, and scheduler lease boundaries as one coherent package.
 
@@ -378,7 +379,8 @@ This should replace the removed capped startup-publication path. Over-budget ROM
 Acceptance:
 - a prepared package cannot publish a memory write without the local register ops that compute its address/value.
 - over-budget publication uses package selection or skips publication; it never samples unrelated individual entries.
-- package diagnostics expose skipped package counts, selected package instruction counts, and the hottest rejected package reasons.
+- package selection feeds actual static publication inputs rather than remaining a diagnostics-only audit.
+- package diagnostics keep exposing skipped dependency and budget counts, selected package instruction counts, and rejected package cost.
 - 2 Games in 1 keeps the correct RGB fade while prepared payload coverage rises above the current zero-payload fallback state.
 
 2. Move hot direct-safe block-transfer work onto prepared contracts.

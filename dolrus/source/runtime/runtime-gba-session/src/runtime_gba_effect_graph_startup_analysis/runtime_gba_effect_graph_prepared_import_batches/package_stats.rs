@@ -2,6 +2,81 @@ use emulation_gba_machine::{
     GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedControlEntryImport, GbaMachineArm7tdmiPreparedRegisterEntryImport,
 };
 
+const PREPARED_PACKAGE_SELECTION_INSTRUCTION_BUDGET: u64 = 256 * 1024;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct RuntimeGbaEffectGraphPreparedPackageCandidate {
+    has_register_imports: bool,
+    has_block_memory_imports: bool,
+    has_control_imports: bool,
+    instruction_count: u64,
+}
+
+impl RuntimeGbaEffectGraphPreparedPackageCandidate {
+    pub(super) fn from_import_slices(
+        static_prepared_register_entry_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
+        static_prepared_block_memory_entry_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
+        static_prepared_control_entry_imports: &[GbaMachineArm7tdmiPreparedControlEntryImport],
+    ) -> Option<Self> {
+        let has_register_imports = !static_prepared_register_entry_imports.is_empty();
+        let has_block_memory_imports = !static_prepared_block_memory_entry_imports.is_empty();
+        let has_control_imports = !static_prepared_control_entry_imports.is_empty();
+        if !has_register_imports && !has_block_memory_imports && !has_control_imports {
+            return None;
+        }
+
+        let instruction_count = static_prepared_register_entry_imports
+            .iter()
+            .map(|entry_import| u64::from(entry_import.op_count()))
+            .chain(
+                static_prepared_block_memory_entry_imports
+                    .iter()
+                    .map(|entry_import| u64::from(entry_import.op_count())),
+            )
+            .chain(
+                static_prepared_control_entry_imports
+                    .iter()
+                    .map(|entry_import| u64::from(entry_import.instruction_count())),
+            )
+            .max()
+            .unwrap_or(0);
+
+        Some(Self {
+            has_register_imports,
+            has_block_memory_imports,
+            has_control_imports,
+            instruction_count,
+        })
+    }
+
+    #[cfg(test)]
+    pub(super) const fn from_test_parts(
+        has_register_imports: bool,
+        has_block_memory_imports: bool,
+        has_control_imports: bool,
+        instruction_count: u64,
+    ) -> Self {
+        Self {
+            has_register_imports,
+            has_block_memory_imports,
+            has_control_imports,
+            instruction_count,
+        }
+    }
+
+    const fn has_local_register_producer(self) -> bool {
+        self.has_register_imports
+    }
+
+    const fn is_memory_package(self) -> bool {
+        self.has_block_memory_imports
+    }
+
+    const fn is_dependency_complete_memory_package(self) -> bool {
+        self.has_block_memory_imports && self.has_register_imports
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct RuntimeGbaEffectGraphPreparedPackageStats {
     package_count: usize,
@@ -13,6 +88,14 @@ pub struct RuntimeGbaEffectGraphPreparedPackageStats {
     import_instruction_count: u64,
     memory_package_import_instruction_count: u64,
     max_package_import_instruction_count: u64,
+    selection_instruction_budget: u64,
+    selected_package_count: usize,
+    selected_memory_package_count: usize,
+    selected_package_import_instruction_count: u64,
+    selected_memory_package_import_instruction_count: u64,
+    skipped_dependency_package_count: usize,
+    skipped_budget_package_count: usize,
+    skipped_budget_import_instruction_count: u64,
 }
 
 impl RuntimeGbaEffectGraphPreparedPackageStats {
@@ -52,49 +135,72 @@ impl RuntimeGbaEffectGraphPreparedPackageStats {
         self.max_package_import_instruction_count
     }
 
-    pub(super) fn record_package(
-        &mut self,
-        static_prepared_register_entry_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
-        static_prepared_block_memory_entry_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
-        static_prepared_control_entry_imports: &[GbaMachineArm7tdmiPreparedControlEntryImport],
-    ) {
-        let has_register_imports = !static_prepared_register_entry_imports.is_empty();
-        let has_block_memory_imports = !static_prepared_block_memory_entry_imports.is_empty();
-        let has_control_imports = !static_prepared_control_entry_imports.is_empty();
-        if !has_register_imports && !has_block_memory_imports && !has_control_imports {
-            return;
+    pub const fn selection_instruction_budget(self) -> u64 {
+        self.selection_instruction_budget
+    }
+
+    pub const fn selected_package_count(self) -> usize {
+        self.selected_package_count
+    }
+
+    pub const fn selected_memory_package_count(self) -> usize {
+        self.selected_memory_package_count
+    }
+
+    pub const fn selected_package_import_instruction_count(self) -> u64 {
+        self.selected_package_import_instruction_count
+    }
+
+    pub const fn selected_memory_package_import_instruction_count(self) -> u64 {
+        self.selected_memory_package_import_instruction_count
+    }
+
+    pub const fn skipped_dependency_package_count(self) -> usize {
+        self.skipped_dependency_package_count
+    }
+
+    pub const fn skipped_budget_package_count(self) -> usize {
+        self.skipped_budget_package_count
+    }
+
+    pub const fn skipped_budget_import_instruction_count(self) -> u64 {
+        self.skipped_budget_import_instruction_count
+    }
+
+    pub(super) fn from_candidates(candidates: &[RuntimeGbaEffectGraphPreparedPackageCandidate]) -> Self {
+        if candidates.is_empty() {
+            return Self::default();
         }
 
-        let package_instruction_count = static_prepared_register_entry_imports
-            .iter()
-            .map(|entry_import| u64::from(entry_import.op_count()))
-            .chain(
-                static_prepared_block_memory_entry_imports
-                    .iter()
-                    .map(|entry_import| u64::from(entry_import.op_count())),
-            )
-            .chain(
-                static_prepared_control_entry_imports
-                    .iter()
-                    .map(|entry_import| u64::from(entry_import.instruction_count())),
-            )
-            .max()
-            .unwrap_or(0);
+        let mut stats = Self {
+            selection_instruction_budget: PREPARED_PACKAGE_SELECTION_INSTRUCTION_BUDGET,
+            ..Self::default()
+        };
+        for candidate in candidates {
+            stats.record_candidate(*candidate);
+        }
+        stats.select_candidates(candidates);
+        stats
+    }
 
+    fn record_candidate(
+        &mut self,
+        candidate: RuntimeGbaEffectGraphPreparedPackageCandidate,
+    ) {
         self.package_count = self.package_count.saturating_add(1);
         self.import_instruction_count = self
             .import_instruction_count
-            .saturating_add(package_instruction_count);
+            .saturating_add(candidate.instruction_count);
         self.max_package_import_instruction_count = self
             .max_package_import_instruction_count
-            .max(package_instruction_count);
+            .max(candidate.instruction_count);
 
-        if has_block_memory_imports {
+        if candidate.has_block_memory_imports {
             self.memory_package_count = self.memory_package_count.saturating_add(1);
             self.memory_package_import_instruction_count = self
                 .memory_package_import_instruction_count
-                .saturating_add(package_instruction_count);
-            if has_register_imports {
+                .saturating_add(candidate.instruction_count);
+            if candidate.has_register_imports {
                 self.memory_package_with_local_register_producer_count = self
                     .memory_package_with_local_register_producer_count
                     .saturating_add(1);
@@ -103,41 +209,60 @@ impl RuntimeGbaEffectGraphPreparedPackageStats {
                     .memory_package_without_local_register_producer_count
                     .saturating_add(1);
             }
-        } else if has_register_imports && !has_control_imports {
+        } else if candidate.has_register_imports && !candidate.has_control_imports {
             self.register_only_package_count = self.register_only_package_count.saturating_add(1);
-        } else if has_control_imports && !has_register_imports {
+        } else if candidate.has_control_imports && !candidate.has_register_imports {
             self.control_only_package_count = self.control_only_package_count.saturating_add(1);
         }
     }
 
-    pub(super) fn add(
+    fn select_candidates(
         &mut self,
-        stats: Self,
+        candidates: &[RuntimeGbaEffectGraphPreparedPackageCandidate],
     ) {
-        self.package_count = self.package_count.saturating_add(stats.package_count);
-        self.register_only_package_count = self
-            .register_only_package_count
-            .saturating_add(stats.register_only_package_count);
-        self.memory_package_count = self
-            .memory_package_count
-            .saturating_add(stats.memory_package_count);
-        self.memory_package_with_local_register_producer_count = self
-            .memory_package_with_local_register_producer_count
-            .saturating_add(stats.memory_package_with_local_register_producer_count);
-        self.memory_package_without_local_register_producer_count = self
-            .memory_package_without_local_register_producer_count
-            .saturating_add(stats.memory_package_without_local_register_producer_count);
-        self.control_only_package_count = self
-            .control_only_package_count
-            .saturating_add(stats.control_only_package_count);
-        self.import_instruction_count = self
-            .import_instruction_count
-            .saturating_add(stats.import_instruction_count);
-        self.memory_package_import_instruction_count = self
-            .memory_package_import_instruction_count
-            .saturating_add(stats.memory_package_import_instruction_count);
-        self.max_package_import_instruction_count = self
-            .max_package_import_instruction_count
-            .max(stats.max_package_import_instruction_count);
+        for candidate in candidates {
+            if !candidate.is_dependency_complete_memory_package() {
+                continue;
+            }
+            self.select_candidate_or_skip_for_budget(*candidate);
+        }
+
+        for candidate in candidates {
+            if candidate.is_memory_package() {
+                if !candidate.has_local_register_producer() {
+                    self.skipped_dependency_package_count = self.skipped_dependency_package_count.saturating_add(1);
+                }
+                continue;
+            }
+            self.select_candidate_or_skip_for_budget(*candidate);
+        }
+    }
+
+    fn select_candidate_or_skip_for_budget(
+        &mut self,
+        candidate: RuntimeGbaEffectGraphPreparedPackageCandidate,
+    ) {
+        if self
+            .selected_package_import_instruction_count
+            .saturating_add(candidate.instruction_count)
+            > self.selection_instruction_budget
+        {
+            self.skipped_budget_package_count = self.skipped_budget_package_count.saturating_add(1);
+            self.skipped_budget_import_instruction_count = self
+                .skipped_budget_import_instruction_count
+                .saturating_add(candidate.instruction_count);
+            return;
+        }
+
+        self.selected_package_count = self.selected_package_count.saturating_add(1);
+        self.selected_package_import_instruction_count = self
+            .selected_package_import_instruction_count
+            .saturating_add(candidate.instruction_count);
+        if candidate.is_memory_package() {
+            self.selected_memory_package_count = self.selected_memory_package_count.saturating_add(1);
+            self.selected_memory_package_import_instruction_count = self
+                .selected_memory_package_import_instruction_count
+                .saturating_add(candidate.instruction_count);
+        }
     }
 }

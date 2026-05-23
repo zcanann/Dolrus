@@ -229,6 +229,14 @@ pub struct RuntimeGbaLinkedSessionDiagnosticsSnapshot {
     effect_graph_startup_prepared_package_import_instruction_count: u64,
     effect_graph_startup_prepared_memory_package_import_instruction_count: u64,
     effect_graph_startup_prepared_max_package_import_instruction_count: u64,
+    effect_graph_startup_prepared_selection_instruction_budget: u64,
+    effect_graph_startup_prepared_selected_package_count: usize,
+    effect_graph_startup_prepared_selected_memory_package_count: usize,
+    effect_graph_startup_prepared_selected_package_import_instruction_count: u64,
+    effect_graph_startup_prepared_selected_memory_package_import_instruction_count: u64,
+    effect_graph_startup_prepared_skipped_dependency_package_count: usize,
+    effect_graph_startup_prepared_skipped_budget_package_count: usize,
+    effect_graph_startup_prepared_skipped_budget_import_instruction_count: u64,
     effect_graph_startup_static_import_prepared_entry_batch_count: usize,
     effect_graph_startup_static_import_prepared_register_entry_import_count: usize,
     effect_graph_startup_static_import_prepared_block_memory_entry_import_count: usize,
@@ -673,6 +681,38 @@ impl RuntimeGbaLinkedSessionDiagnosticsSnapshot {
 
     pub const fn effect_graph_startup_prepared_max_package_import_instruction_count(&self) -> u64 {
         self.effect_graph_startup_prepared_max_package_import_instruction_count
+    }
+
+    pub const fn effect_graph_startup_prepared_selection_instruction_budget(&self) -> u64 {
+        self.effect_graph_startup_prepared_selection_instruction_budget
+    }
+
+    pub const fn effect_graph_startup_prepared_selected_package_count(&self) -> usize {
+        self.effect_graph_startup_prepared_selected_package_count
+    }
+
+    pub const fn effect_graph_startup_prepared_selected_memory_package_count(&self) -> usize {
+        self.effect_graph_startup_prepared_selected_memory_package_count
+    }
+
+    pub const fn effect_graph_startup_prepared_selected_package_import_instruction_count(&self) -> u64 {
+        self.effect_graph_startup_prepared_selected_package_import_instruction_count
+    }
+
+    pub const fn effect_graph_startup_prepared_selected_memory_package_import_instruction_count(&self) -> u64 {
+        self.effect_graph_startup_prepared_selected_memory_package_import_instruction_count
+    }
+
+    pub const fn effect_graph_startup_prepared_skipped_dependency_package_count(&self) -> usize {
+        self.effect_graph_startup_prepared_skipped_dependency_package_count
+    }
+
+    pub const fn effect_graph_startup_prepared_skipped_budget_package_count(&self) -> usize {
+        self.effect_graph_startup_prepared_skipped_budget_package_count
+    }
+
+    pub const fn effect_graph_startup_prepared_skipped_budget_import_instruction_count(&self) -> u64 {
+        self.effect_graph_startup_prepared_skipped_budget_import_instruction_count
     }
 
     pub const fn effect_graph_startup_static_import_prepared_entry_batch_count(&self) -> usize {
@@ -1452,6 +1492,22 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
             .effect_graph_startup_prepared_memory_package_import_instruction_count = stats.memory_package_import_instruction_count();
         self.snapshot
             .effect_graph_startup_prepared_max_package_import_instruction_count = stats.max_package_import_instruction_count();
+        self.snapshot
+            .effect_graph_startup_prepared_selection_instruction_budget = stats.selection_instruction_budget();
+        self.snapshot
+            .effect_graph_startup_prepared_selected_package_count = stats.selected_package_count();
+        self.snapshot
+            .effect_graph_startup_prepared_selected_memory_package_count = stats.selected_memory_package_count();
+        self.snapshot
+            .effect_graph_startup_prepared_selected_package_import_instruction_count = stats.selected_package_import_instruction_count();
+        self.snapshot
+            .effect_graph_startup_prepared_selected_memory_package_import_instruction_count = stats.selected_memory_package_import_instruction_count();
+        self.snapshot
+            .effect_graph_startup_prepared_skipped_dependency_package_count = stats.skipped_dependency_package_count();
+        self.snapshot
+            .effect_graph_startup_prepared_skipped_budget_package_count = stats.skipped_budget_package_count();
+        self.snapshot
+            .effect_graph_startup_prepared_skipped_budget_import_instruction_count = stats.skipped_budget_import_instruction_count();
     }
 
     pub(crate) fn record_effect_graph_startup_static_import_publication(
