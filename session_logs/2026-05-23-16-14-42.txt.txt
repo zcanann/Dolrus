@@ -1,0 +1,25 @@
+Session focus:
+- Continued the prepared ARM7TDMI execution work from the Hot Wheels A0 loop residue.
+- Traced the remaining one-op source at `thumb:080001A0` and found it came from active-tail cursor source selection, not from the published static prepared image.
+
+Changes made:
+- Tightened active-tail prepared-static lookup so a carried cursor handle can only be used when it is the indexed static-prepared handle for the requested address.
+- Updated active-tail forward capping before nearby prepared entries to resolve the candidate through the address/mode static index instead of reusing the active cursor's block handle.
+- Added a regression proving an active-tail cursor cannot borrow an unrelated prepared handle and expose it as a static prepared source for a different address.
+
+Results:
+- The Hot Wheels prepared compare smoke still reaches `VisibleProgress` with `status_match=true`.
+- The previous `runtime_suppressed:thumb:080001A0` counter is gone.
+- The remaining loop residue moved to `runtime_suppressed:thumb:080001A4`, the conditional branch terminal after the prepared A0 memory body.
+- The direct-safe compression gap still includes `thumb:080001A0`, so the next useful task is to make startup/static publication expose the A0 loop block earlier or make the A4 branch terminal stop poisoning the prepared loop path.
+
+Verification:
+- `cargo test -p emulation-gba-machine active_tail_static_prepared_lookup_ignores_unindexed_cursor_handle`
+- `cargo test -p emulation-gba-machine active_tail_direct_safe_run_caps_before_nearby_prepared_entry`
+- `cargo test -p emulation-gba-machine step_intercepts_carried_active_tail_with_prepared_tail_pop_program_counter_entry`
+- `cargo test -p emulation-gba-machine prepared_static_span_run_with_entry_source_guard_rejects_stale_entry_source`
+- Hot Wheels compare smoke for 8 seconds with prepared execution compare.
+- `cargo test --workspace`
+
+Next recommended step:
+- Inspect the A4 prepared fallback/suppression path for the `STMIA; SUBS; BNE` loop. The memory body is being prepared, but the terminal conditional branch is still being selected/suppressed as a separate unsupported prepared source in some windows.

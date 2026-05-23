@@ -7184,6 +7184,51 @@ fn active_tail_direct_safe_run_caps_before_nearby_prepared_entry() {
 }
 
 #[test]
+fn active_tail_static_prepared_lookup_ignores_unindexed_cursor_handle() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const PREPARED_ADDRESS: u32 = 0x0800_0100;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0x6001u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0x6041u16.to_le_bytes());
+    rom_bytes[4..6].copy_from_slice(&0x6081u16.to_le_bytes());
+    rom_bytes[6..8].copy_from_slice(&0x60C1u16.to_le_bytes());
+    rom_bytes[8..10].copy_from_slice(&0x6101u16.to_le_bytes());
+    rom_bytes[10..12].copy_from_slice(&0x6141u16.to_le_bytes());
+    rom_bytes[12..14].copy_from_slice(&0x6181u16.to_le_bytes());
+    rom_bytes[14..16].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    machine
+        .stage_arm7tdmi_rom_block_cache_for_execution_candidate_with_outcome(
+            GbaMachineArm7tdmiRomBlockWarmupCandidate::new(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 8).with_memory_effect_start(),
+        )
+        .unwrap();
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_kind(
+        PREPARED_ADDRESS,
+        ArmExecutionMode::Thumb,
+        GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+        1,
+    )]);
+    let prepared_execution_block_handle = machine.execution_block_handle_for_execution_address(PREPARED_ADDRESS, ArmExecutionMode::Thumb);
+    assert!(!prepared_execution_block_handle.is_dummy());
+    machine.clear_active_arm7tdmi_block_cursor();
+    let mut active_tail_cursor = machine
+        .activate_arm7tdmi_block_tail_cursor_for_execution(ArmExecutionMode::Thumb, ENTRY_ADDRESS)
+        .unwrap()
+        .expect("expected active tail cursor");
+    active_tail_cursor.active_block_cursor.header_handle = prepared_execution_block_handle;
+
+    let prepared_instruction_source = super::prepared_static_instruction_execution_source_for_active_tail_cursor(
+        &mut machine,
+        active_tail_cursor,
+        super::GbaMachineArm7tdmiPreparedStaticLookupRecording::Silent,
+    );
+
+    assert!(prepared_instruction_source.is_none());
+}
+
+#[test]
 fn step_uses_prepared_direct_memory_imported_from_direct_safe_warmup() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     const STORE_ADDRESS: u32 = 0x0200_2000;

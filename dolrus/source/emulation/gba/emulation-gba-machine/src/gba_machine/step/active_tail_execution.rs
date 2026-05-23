@@ -841,11 +841,10 @@ pub(super) fn active_tail_run_op_count_capped_before_prepared_entry(
         if let Some((instruction_address, execution_mode)) =
             active_block_tail_cursor.trusted_instruction_address_and_mode_after_op_count(op_count_before_prepared_entry)
         {
-            if let Some(prepared_instruction_source) = prepared_static_instruction_execution_source_for_address_mode_and_known_execution_block_handle(
+            if let Some(prepared_instruction_source) = prepared_static_instruction_execution_source_for_address_and_mode(
                 machine,
                 instruction_address,
                 execution_mode,
-                active_block_tail_cursor.execution_block_handle(),
                 GbaMachineArm7tdmiPreparedStaticLookupRecording::Silent,
             ) {
                 return (op_count_before_prepared_entry, Some(prepared_instruction_source));
