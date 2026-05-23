@@ -4274,6 +4274,12 @@ impl GbaMachine {
             .execution_block(execution_block_handle)
     }
 
+    pub(super) fn has_static_arm7tdmi_prepared_entries(&self) -> bool {
+        self.arm7tdmi_block_store
+            .executable_effect_blocks
+            .has_static_prepared_entries()
+    }
+
     fn static_prepared_execution_block_span_for_execution_address_and_handle(
         &self,
         instruction_address: u32,

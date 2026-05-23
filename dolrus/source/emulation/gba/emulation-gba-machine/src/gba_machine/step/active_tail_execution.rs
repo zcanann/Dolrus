@@ -818,7 +818,7 @@ pub(super) fn active_tail_run_op_count_capped_before_prepared_entry(
     active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
     run_op_count: u16,
 ) -> (u16, Option<GbaMachineArm7tdmiInstructionExecutionSource>) {
-    if run_op_count <= 1 {
+    if run_op_count <= 1 || !machine.has_static_arm7tdmi_prepared_entries() {
         return (run_op_count, None);
     }
 

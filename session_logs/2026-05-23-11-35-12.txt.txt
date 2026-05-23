@@ -1,0 +1,26 @@
+Session summary:
+- Read the latest `profile.txt`; the main desktop profile is still dominated by ARM7TDMI stepping, active-tail execution, and prepared-static probe/cap paths while selected prepared payload publication remains disabled for the over-budget startup package.
+- Added a prepared-static entry availability bit to `GbaMachineArm7tdmiExecutableEffectBlockTable` and imported prepared images.
+- Threaded a cheap `GbaMachine::has_static_arm7tdmi_prepared_entries()` query into silent prepared-static lookup sites.
+- `active_tail_run_op_count_capped_before_prepared_entry` now returns immediately when no prepared static entries exist, avoiding forward prepared-entry probes in the no-payload case.
+- Silent prepared-static lookup helpers now skip address/runtime-suppression/execution-block probing when no prepared entries are available; recorded hit/miss lookups keep their diagnostic behavior.
+
+Validation:
+- `cargo test -p emulation-gba-machine static_prepared_entry_availability_tracks_published_entries`
+- `cargo test -p emulation-gba-machine static_prepared_payload_import_records_control_entries_as_image_entries`
+- `cargo test -p emulation-gba-machine active_tail_direct_safe_run_caps_before_nearby_prepared_entry`
+- `cargo test --workspace`
+- `git diff --check`
+- 2 Games in 1, 1 second compare smoke:
+  - prepared lane: `EndedOnSolidWhiteFrame`
+  - disabled lane: `VisibleProgress`
+  - compare summary: `status_match=false`
+
+Notes:
+- The 2 Games compare mismatch is not fixed by this checkpoint. Prepared still builds no payloads because startup publication selects 262144 instructions but imports zero batches; the smoke mismatch remains the next correctness/perf target.
+- The latest profile still calls out `runtime_tax quiet_queries/frame` as very high in the no-payload prepared lane. This change removes avoidable silent prepared-entry probes from the active-tail runner, but recorded per-instruction diagnostics remain for now.
+
+Next work:
+- Re-run the latest profile after this checkpoint and confirm whether `active_tail_run_op_count_capped_before_prepared_entry` / silent prepared-static source lookup dropped.
+- Continue at the selected prepared package publication gap: selected packages include dynamic exits and no control entries, so publication still refuses to import payload batches.
+- Use compare mode as the behavior guard while enabling a small selected-package publication slice.

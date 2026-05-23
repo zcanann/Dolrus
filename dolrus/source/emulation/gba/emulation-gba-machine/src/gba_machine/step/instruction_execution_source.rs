@@ -30,6 +30,10 @@ impl GbaMachineArm7tdmiPreparedStaticLookupRecording {
     const fn records_miss(self) -> bool {
         matches!(self, Self::RecordHitAndMiss)
     }
+
+    const fn is_silent(self) -> bool {
+        matches!(self, Self::Silent)
+    }
 }
 
 impl GbaMachineArm7tdmiInstructionExecutionSource {
@@ -208,6 +212,9 @@ pub(super) fn prepared_static_instruction_execution_source_for_address_and_mode(
     execution_mode: ArmExecutionMode,
     lookup_recording: GbaMachineArm7tdmiPreparedStaticLookupRecording,
 ) -> Option<GbaMachineArm7tdmiInstructionExecutionSource> {
+    if lookup_recording.is_silent() && !machine.has_static_arm7tdmi_prepared_entries() {
+        return None;
+    }
     if !instruction_address_can_have_static_prepared_entry(instruction_address) {
         if lookup_recording.records_miss() {
             machine
@@ -256,6 +263,9 @@ pub(super) fn prepared_static_instruction_execution_source_for_address_mode_and_
     execution_block_handle: ArenaHandle,
     lookup_recording: GbaMachineArm7tdmiPreparedStaticLookupRecording,
 ) -> Option<GbaMachineArm7tdmiInstructionExecutionSource> {
+    if lookup_recording.is_silent() && !machine.has_static_arm7tdmi_prepared_entries() {
+        return None;
+    }
     if !instruction_address_can_have_static_prepared_entry(instruction_address) {
         if lookup_recording.records_miss() {
             machine
