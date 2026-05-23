@@ -1,0 +1,17 @@
+Session focus:
+- Removed a stale safe-IO span executability gate from direct-safe span plan selection.
+
+Changes:
+- Deleted `can_execute_in_span` methods that always returned `true` for safe-IO Thumb block-store, Thumb store, and ARM halfword-store plans.
+- Updated checked and trusted direct-safe span proof paths to treat successful plan construction as the executable-span acceptance point.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine safe_io`
+- `cargo test -p emulation-gba-machine direct_safe_executable_span`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- This removes no-op gate scaffolding from a hot selection path without changing proof or runtime behavior.
+- `profile.txt` remains untracked owner-provided input and was not committed.

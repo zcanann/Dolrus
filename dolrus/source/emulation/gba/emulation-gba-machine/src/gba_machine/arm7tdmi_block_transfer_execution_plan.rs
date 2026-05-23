@@ -205,10 +205,6 @@ impl GbaMachineArm7tdmiDirectSafeArmBlockTransferPlan {
 }
 
 impl GbaMachineArm7tdmiSafeIoThumbBlockStorePlan {
-    pub(super) const fn can_execute_in_span(&self) -> bool {
-        true
-    }
-
     pub(super) fn trusted_transfer_address(
         &self,
         transfer_index: u8,
@@ -234,10 +230,6 @@ impl GbaMachineArm7tdmiSafeIoThumbBlockStorePlan {
 }
 
 impl GbaMachineArm7tdmiSafeIoThumbStorePlan {
-    pub(super) const fn can_execute_in_span(&self) -> bool {
-        true
-    }
-
     pub(super) const fn requires_post_instruction_dma_service(&self) -> bool {
         self.requires_post_instruction_dma_service
     }
@@ -260,10 +252,6 @@ impl GbaMachineArm7tdmiSafeIoThumbStorePlan {
 }
 
 impl GbaMachineArm7tdmiSafeIoArmHalfwordStorePlan {
-    pub(super) const fn can_execute_in_span(&self) -> bool {
-        true
-    }
-
     pub(super) const fn memory_plan_kind(&self) -> GbaMachineArm7tdmiBlockMemoryPlanKind {
         self.memory_plan_kind
     }
