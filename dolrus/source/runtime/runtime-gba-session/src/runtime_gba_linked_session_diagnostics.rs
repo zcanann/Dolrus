@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::runtime_gba_linked_machine_stepper::RuntimeGbaLinkedMachineStepperDiagnostics;
-use crate::{RuntimeGbaEffectGraphStartupSummaryPublication, RuntimeGbaEffectGraphStartupSummarySource};
+use crate::{RuntimeGbaEffectGraphPreparedPackageStats, RuntimeGbaEffectGraphStartupSummaryPublication, RuntimeGbaEffectGraphStartupSummarySource};
 use emulation_arm_core::ArmExecutionMode;
 use emulation_common_effect_graph_representations::{EffectGraphSummaryRecord, EffectInstructionSet};
 use emulation_gba_machine::{
@@ -220,6 +220,15 @@ pub struct RuntimeGbaLinkedSessionDiagnosticsSnapshot {
     effect_graph_startup_prewarm_memory_tail_direct_safe_success_count: usize,
     effect_graph_startup_prewarm_memory_tail_direct_safe_instruction_count: u64,
     effect_graph_startup_prewarm_memory_tail_direct_safe_max_instruction_count: u16,
+    effect_graph_startup_prepared_package_count: usize,
+    effect_graph_startup_prepared_register_only_package_count: usize,
+    effect_graph_startup_prepared_memory_package_count: usize,
+    effect_graph_startup_prepared_memory_package_with_local_register_producer_count: usize,
+    effect_graph_startup_prepared_memory_package_without_local_register_producer_count: usize,
+    effect_graph_startup_prepared_control_only_package_count: usize,
+    effect_graph_startup_prepared_package_import_instruction_count: u64,
+    effect_graph_startup_prepared_memory_package_import_instruction_count: u64,
+    effect_graph_startup_prepared_max_package_import_instruction_count: u64,
     effect_graph_startup_static_import_prepared_entry_batch_count: usize,
     effect_graph_startup_static_import_prepared_register_entry_import_count: usize,
     effect_graph_startup_static_import_prepared_block_memory_entry_import_count: usize,
@@ -628,6 +637,42 @@ impl RuntimeGbaLinkedSessionDiagnosticsSnapshot {
 
     pub const fn effect_graph_startup_prewarm_memory_tail_direct_safe_max_instruction_count(&self) -> u16 {
         self.effect_graph_startup_prewarm_memory_tail_direct_safe_max_instruction_count
+    }
+
+    pub const fn effect_graph_startup_prepared_package_count(&self) -> usize {
+        self.effect_graph_startup_prepared_package_count
+    }
+
+    pub const fn effect_graph_startup_prepared_register_only_package_count(&self) -> usize {
+        self.effect_graph_startup_prepared_register_only_package_count
+    }
+
+    pub const fn effect_graph_startup_prepared_memory_package_count(&self) -> usize {
+        self.effect_graph_startup_prepared_memory_package_count
+    }
+
+    pub const fn effect_graph_startup_prepared_memory_package_with_local_register_producer_count(&self) -> usize {
+        self.effect_graph_startup_prepared_memory_package_with_local_register_producer_count
+    }
+
+    pub const fn effect_graph_startup_prepared_memory_package_without_local_register_producer_count(&self) -> usize {
+        self.effect_graph_startup_prepared_memory_package_without_local_register_producer_count
+    }
+
+    pub const fn effect_graph_startup_prepared_control_only_package_count(&self) -> usize {
+        self.effect_graph_startup_prepared_control_only_package_count
+    }
+
+    pub const fn effect_graph_startup_prepared_package_import_instruction_count(&self) -> u64 {
+        self.effect_graph_startup_prepared_package_import_instruction_count
+    }
+
+    pub const fn effect_graph_startup_prepared_memory_package_import_instruction_count(&self) -> u64 {
+        self.effect_graph_startup_prepared_memory_package_import_instruction_count
+    }
+
+    pub const fn effect_graph_startup_prepared_max_package_import_instruction_count(&self) -> u64 {
+        self.effect_graph_startup_prepared_max_package_import_instruction_count
     }
 
     pub const fn effect_graph_startup_static_import_prepared_entry_batch_count(&self) -> usize {
@@ -1385,6 +1430,28 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
             .saturating_add(1);
         self.snapshot.effect_graph_refinement_publication_pending = true;
         self.record_effect_graph_refinement_publication_seed_summary(seed_address_count, seeded_sample_count, ignored_sample_count);
+    }
+
+    pub(crate) fn record_effect_graph_startup_prepared_package_stats(
+        &mut self,
+        stats: RuntimeGbaEffectGraphPreparedPackageStats,
+    ) {
+        self.snapshot.effect_graph_startup_prepared_package_count = stats.package_count();
+        self.snapshot
+            .effect_graph_startup_prepared_register_only_package_count = stats.register_only_package_count();
+        self.snapshot.effect_graph_startup_prepared_memory_package_count = stats.memory_package_count();
+        self.snapshot
+            .effect_graph_startup_prepared_memory_package_with_local_register_producer_count = stats.memory_package_with_local_register_producer_count();
+        self.snapshot
+            .effect_graph_startup_prepared_memory_package_without_local_register_producer_count = stats.memory_package_without_local_register_producer_count();
+        self.snapshot
+            .effect_graph_startup_prepared_control_only_package_count = stats.control_only_package_count();
+        self.snapshot
+            .effect_graph_startup_prepared_package_import_instruction_count = stats.import_instruction_count();
+        self.snapshot
+            .effect_graph_startup_prepared_memory_package_import_instruction_count = stats.memory_package_import_instruction_count();
+        self.snapshot
+            .effect_graph_startup_prepared_max_package_import_instruction_count = stats.max_package_import_instruction_count();
     }
 
     pub(crate) fn record_effect_graph_startup_static_import_publication(

@@ -393,6 +393,21 @@ fn format_effect_graph_startup_static_import_timing(runtime_diagnostics: &BootSm
     )
 }
 
+fn format_effect_graph_startup_prepared_package_stats(runtime_diagnostics: &BootSmokeRuntimeDiagnostics) -> String {
+    format!(
+        "  perf: effect_graph startup_prepared_packages packages={} register_only={} memory_packages={} memory_with_local_register_producers={} memory_without_local_register_producers={} control_only={} package_import_instrs={} memory_package_import_instrs={} max_package_import_instrs={}",
+        runtime_diagnostics.effect_graph_startup_prepared_package_count,
+        runtime_diagnostics.effect_graph_startup_prepared_register_only_package_count,
+        runtime_diagnostics.effect_graph_startup_prepared_memory_package_count,
+        runtime_diagnostics.effect_graph_startup_prepared_memory_package_with_local_register_producer_count,
+        runtime_diagnostics.effect_graph_startup_prepared_memory_package_without_local_register_producer_count,
+        runtime_diagnostics.effect_graph_startup_prepared_control_only_package_count,
+        runtime_diagnostics.effect_graph_startup_prepared_package_import_instruction_count,
+        runtime_diagnostics.effect_graph_startup_prepared_memory_package_import_instruction_count,
+        runtime_diagnostics.effect_graph_startup_prepared_max_package_import_instruction_count,
+    )
+}
+
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize)]
 pub struct BootSmokeEffectGraphRefinementProjection {
     unique_seed_address_count: usize,
@@ -706,6 +721,15 @@ pub struct BootSmokeRuntimeDiagnostics {
     effect_graph_startup_prewarm_memory_tail_direct_safe_success_count: usize,
     effect_graph_startup_prewarm_memory_tail_direct_safe_instruction_count: u64,
     effect_graph_startup_prewarm_memory_tail_direct_safe_max_instruction_count: u16,
+    effect_graph_startup_prepared_package_count: usize,
+    effect_graph_startup_prepared_register_only_package_count: usize,
+    effect_graph_startup_prepared_memory_package_count: usize,
+    effect_graph_startup_prepared_memory_package_with_local_register_producer_count: usize,
+    effect_graph_startup_prepared_memory_package_without_local_register_producer_count: usize,
+    effect_graph_startup_prepared_control_only_package_count: usize,
+    effect_graph_startup_prepared_package_import_instruction_count: u64,
+    effect_graph_startup_prepared_memory_package_import_instruction_count: u64,
+    effect_graph_startup_prepared_max_package_import_instruction_count: u64,
     effect_graph_startup_static_import_prepared_entry_batch_count: usize,
     effect_graph_startup_static_import_prepared_register_entry_import_count: usize,
     effect_graph_startup_static_import_prepared_block_memory_entry_import_count: usize,
@@ -1568,6 +1592,18 @@ impl BootSmokeRuntimeDiagnostics {
                 .effect_graph_startup_prewarm_memory_tail_direct_safe_instruction_count(),
             effect_graph_startup_prewarm_memory_tail_direct_safe_max_instruction_count: snapshot
                 .effect_graph_startup_prewarm_memory_tail_direct_safe_max_instruction_count(),
+            effect_graph_startup_prepared_package_count: snapshot.effect_graph_startup_prepared_package_count(),
+            effect_graph_startup_prepared_register_only_package_count: snapshot.effect_graph_startup_prepared_register_only_package_count(),
+            effect_graph_startup_prepared_memory_package_count: snapshot.effect_graph_startup_prepared_memory_package_count(),
+            effect_graph_startup_prepared_memory_package_with_local_register_producer_count: snapshot
+                .effect_graph_startup_prepared_memory_package_with_local_register_producer_count(),
+            effect_graph_startup_prepared_memory_package_without_local_register_producer_count: snapshot
+                .effect_graph_startup_prepared_memory_package_without_local_register_producer_count(),
+            effect_graph_startup_prepared_control_only_package_count: snapshot.effect_graph_startup_prepared_control_only_package_count(),
+            effect_graph_startup_prepared_package_import_instruction_count: snapshot.effect_graph_startup_prepared_package_import_instruction_count(),
+            effect_graph_startup_prepared_memory_package_import_instruction_count: snapshot
+                .effect_graph_startup_prepared_memory_package_import_instruction_count(),
+            effect_graph_startup_prepared_max_package_import_instruction_count: snapshot.effect_graph_startup_prepared_max_package_import_instruction_count(),
             effect_graph_startup_static_import_prepared_entry_batch_count: snapshot.effect_graph_startup_static_import_prepared_entry_batch_count(),
             effect_graph_startup_static_import_prepared_register_entry_import_count: snapshot
                 .effect_graph_startup_static_import_prepared_register_entry_import_count(),
@@ -3011,6 +3047,7 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
         if let Some(build_stats) = &case_report.effect_graph_startup_build_phase_stats {
             println!("{}", format_effect_graph_startup_build_phase_timing(build_stats));
         }
+        println!("{}", format_effect_graph_startup_prepared_package_stats(runtime_diagnostics));
         println!("{}", format_effect_graph_startup_static_import_timing(runtime_diagnostics));
         println!(
             "  perf: effect_graph hot_summary_shapes=[{}]",
@@ -3759,8 +3796,8 @@ mod tests {
         BootSmokeRuntimeDiagnostics, BootSmokeScenario, BootSmokeStartupPhaseStats, BootSmokeStatus, BootSmokeStepCollection, DEFAULT_BOOT_SMOKE_GBA_COUNT,
         DEFAULT_TAP_PRESS_MILLISECONDS, DEFAULT_TAP_RELEASE_MILLISECONDS, GBA_RAW_WHITE_COLOR, apply_boot_smoke_rom_sampling,
         classify_boot_smoke_quiet_failure_bucket, classify_boot_smoke_status, format_decimal_ratio, format_effect_graph_startup_build_phase_timing,
-        format_effect_graph_startup_static_import_timing, format_percentage, format_runtime_startup_phase_timing, named_counter_count,
-        parse_boot_smoke_options, top_named_counter_summary, top_named_counter_summary_with_prefix,
+        format_effect_graph_startup_prepared_package_stats, format_effect_graph_startup_static_import_timing, format_percentage,
+        format_runtime_startup_phase_timing, named_counter_count, parse_boot_smoke_options, top_named_counter_summary, top_named_counter_summary_with_prefix,
     };
     use emulation_gba_input::GbaKey;
     use std::{path::PathBuf, time::Duration};
@@ -4138,6 +4175,27 @@ mod tests {
         assert_eq!(
             format_effect_graph_startup_static_import_timing(&runtime_diagnostics),
             "  perf: effect_graph startup_static_imports entry_batches=1 register_entries=2 block_memory_entries=3 control_entries=4 payload_build_shards=5 payload_import_batches=6 payload_arm=7 payload_thumb=8 payload_addr_range=0x08000000-0x08000004 payload_page_range=9-10 bulk_plan_import_ns=11 payload_build_ns=12 shared_image_build_ns=13 shared_image_install_ns=14 payload_publication_total_ns=15"
+        );
+    }
+
+    #[test]
+    fn startup_prepared_package_stats_labels_include_local_producer_counts() {
+        let runtime_diagnostics = BootSmokeRuntimeDiagnostics {
+            effect_graph_startup_prepared_package_count: 1,
+            effect_graph_startup_prepared_register_only_package_count: 2,
+            effect_graph_startup_prepared_memory_package_count: 3,
+            effect_graph_startup_prepared_memory_package_with_local_register_producer_count: 4,
+            effect_graph_startup_prepared_memory_package_without_local_register_producer_count: 5,
+            effect_graph_startup_prepared_control_only_package_count: 6,
+            effect_graph_startup_prepared_package_import_instruction_count: 7,
+            effect_graph_startup_prepared_memory_package_import_instruction_count: 8,
+            effect_graph_startup_prepared_max_package_import_instruction_count: 9,
+            ..BootSmokeRuntimeDiagnostics::default()
+        };
+
+        assert_eq!(
+            format_effect_graph_startup_prepared_package_stats(&runtime_diagnostics),
+            "  perf: effect_graph startup_prepared_packages packages=1 register_only=2 memory_packages=3 memory_with_local_register_producers=4 memory_without_local_register_producers=5 control_only=6 package_import_instrs=7 memory_package_import_instrs=8 max_package_import_instrs=9"
         );
     }
 

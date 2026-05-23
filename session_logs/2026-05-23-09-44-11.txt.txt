@@ -1,0 +1,34 @@
+Session: 2026-05-23 09:44:11
+
+Focus:
+- Continue prepared-execution work after the corrected 2 Games in 1 fade checkpoint.
+- Start replacing loose prepared-entry publication thinking with dependency/package-oriented diagnostics.
+
+Changes:
+- Added startup prepared package audit stats beside the existing prepared-entry import batches.
+  - Normal per-block prepared import collection now records candidate packages separately from loose entry shards.
+  - Package stats track total candidate packages, register-only packages, memory packages, memory packages with/without local register producers, control-only packages, estimated package instruction span, memory-package instruction span, and max package span.
+  - Loose grouped outputs such as Thumb-special import helpers intentionally do not claim package ownership until they carry real dependency boundaries.
+- Exposed package stats through `RuntimeGbaEffectGraphStartupAnalysis` and linked-session diagnostics snapshots.
+- Added a boot-smoke diagnostic line:
+  - `effect_graph startup_prepared_packages ...`
+  - This line is emitted even when static prepared publication is skipped for over-budget ROMs, so we can size package selection without re-enabling unsafe partial publication.
+- Kept the existing static prepared publication path unchanged; this is diagnostic/enabling work, not a publication reintroduction.
+
+Validation:
+- `cargo test -p runtime-gba-session prepared_entry_import` passed.
+- `cargo test --workspace` passed.
+- 2 Games in 1 short prepared boot smoke passed with visible progress:
+  - Command used `--prepared-execution prepared --step-collection performance-counters --duration-seconds 1`.
+  - New package line reported:
+    - packages=704121
+    - memory_packages=180325
+    - memory_with_local_register_producers=103404
+    - memory_without_local_register_producers=76921
+    - max_package_import_instrs=16969
+  - Static prepared publication still correctly reported entry_batches=0 for this over-budget ROM.
+
+Next:
+- Use the new package audit to build a deterministic budgeted package selector.
+- The selector must choose coherent package units, not unrelated individual register/memory/control imports.
+- First target should be package diagnostics for selected vs skipped packages and skipped reasons, then guarded publication only for selected dependency-complete packages.

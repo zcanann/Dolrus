@@ -30,7 +30,9 @@ use runtime_gba_effect_graph_bulk_memory_plan_import_batches::{
     RuntimeGbaEffectGraphBulkMemoryPlanImportBatches, effect_graph_bulk_memory_plan_imports_from_prepared_bundles,
 };
 use runtime_gba_effect_graph_flow_reports::{build_linear_audit_reports, build_seeded_audit_reports};
-pub use runtime_gba_effect_graph_prepared_import_batches::{RuntimeGbaEffectGraphPreparedEntryImportBatch, RuntimeGbaEffectGraphPreparedEntryImportBatches};
+pub use runtime_gba_effect_graph_prepared_import_batches::{
+    RuntimeGbaEffectGraphPreparedEntryImportBatch, RuntimeGbaEffectGraphPreparedEntryImportBatches, RuntimeGbaEffectGraphPreparedPackageStats,
+};
 use runtime_gba_effect_graph_prepared_import_batches::{static_prepared_entry_imports_from_reports, static_seeded_prepared_entry_imports_from_reports};
 pub(crate) use runtime_gba_effect_graph_prepared_publication_imports::{
     RuntimeGbaEffectGraphPreparedPublicationImportView, RuntimeGbaEffectGraphPreparedPublicationImports, RuntimeGbaEffectGraphStartupPreparedPublicationImports,
@@ -200,6 +202,10 @@ impl RuntimeGbaEffectGraphStartupAnalysis {
 
     pub fn static_prepared_entry_imports(&self) -> &RuntimeGbaEffectGraphPreparedEntryImportBatches {
         &self.static_prepared_entry_imports
+    }
+
+    pub const fn static_prepared_package_stats(&self) -> RuntimeGbaEffectGraphPreparedPackageStats {
+        self.static_prepared_entry_imports.package_stats()
     }
 
     pub fn usable_summary_for_entry(

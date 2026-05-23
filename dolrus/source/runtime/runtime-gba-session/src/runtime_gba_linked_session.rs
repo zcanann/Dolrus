@@ -559,6 +559,11 @@ fn run_linked_session_worker(
     let step_window_policy = RuntimeGbaLinkedSessionStepWindowPolicy::live_desktop(console_count);
     let mut accumulated_cycles = f64::from(GBA_VISIBLE_FRAME_CYCLE_COUNT);
     let mut diagnostics_accumulator = RuntimeGbaLinkedSessionDiagnosticsAccumulator::new(startup_effect_graph_publication.clone());
+    diagnostics_accumulator.record_effect_graph_startup_prepared_package_stats(
+        startup_effect_graph_publication
+            .current_analysis()
+            .static_prepared_package_stats(),
+    );
     let mut mixed_audio_samples = Vec::new();
     let mut last_step_instant = Instant::now();
     let mut last_pressed_keys_mask = GBA_KEY_MASK_NONE_PRESSED;
