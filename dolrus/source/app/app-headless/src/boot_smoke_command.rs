@@ -372,7 +372,14 @@ fn format_effect_graph_startup_build_phase_timing(build_stats: &BootSmokeEffectG
 
 fn format_effect_graph_startup_static_import_timing(runtime_diagnostics: &BootSmokeRuntimeDiagnostics) -> String {
     format!(
-        "  perf: effect_graph startup_static_imports entry_batches={} register_entries={} block_memory_entries={} control_entries={} payload_build_shards={} payload_import_batches={} payload_arm={} payload_thumb={} payload_addr_range={}-{} payload_page_range={}-{} bulk_plan_import_ns={} payload_build_ns={} shared_image_build_ns={} shared_image_install_ns={} payload_publication_total_ns={}",
+        "  perf: effect_graph startup_static_imports publication_enabled={} candidate_entries={} candidate_register_entries={} candidate_block_memory_entries={} candidate_control_entries={} publication_budget_entries={} skipped_budget={} entry_batches={} register_entries={} block_memory_entries={} control_entries={} payload_build_shards={} payload_import_batches={} payload_arm={} payload_thumb={} payload_addr_range={}-{} payload_page_range={}-{} bulk_plan_import_ns={} payload_build_ns={} shared_image_build_ns={} shared_image_install_ns={} payload_publication_total_ns={}",
+        runtime_diagnostics.effect_graph_startup_static_import_publication_enabled,
+        runtime_diagnostics.effect_graph_startup_static_import_candidate_entry_count,
+        runtime_diagnostics.effect_graph_startup_static_import_candidate_register_entry_count,
+        runtime_diagnostics.effect_graph_startup_static_import_candidate_block_memory_entry_count,
+        runtime_diagnostics.effect_graph_startup_static_import_candidate_control_entry_count,
+        runtime_diagnostics.effect_graph_startup_static_import_publication_budget_entry_count,
+        runtime_diagnostics.effect_graph_startup_static_import_publication_skipped_budget,
         runtime_diagnostics.effect_graph_startup_static_import_prepared_entry_batch_count,
         runtime_diagnostics.effect_graph_startup_static_import_prepared_register_entry_import_count,
         runtime_diagnostics.effect_graph_startup_static_import_prepared_block_memory_entry_import_count,
@@ -752,6 +759,13 @@ pub struct BootSmokeRuntimeDiagnostics {
     effect_graph_startup_prepared_skipped_dependency_package_count: usize,
     effect_graph_startup_prepared_skipped_budget_package_count: usize,
     effect_graph_startup_prepared_skipped_budget_import_instruction_count: u64,
+    effect_graph_startup_static_import_publication_enabled: bool,
+    effect_graph_startup_static_import_candidate_entry_count: usize,
+    effect_graph_startup_static_import_candidate_register_entry_count: usize,
+    effect_graph_startup_static_import_candidate_block_memory_entry_count: usize,
+    effect_graph_startup_static_import_candidate_control_entry_count: usize,
+    effect_graph_startup_static_import_publication_budget_entry_count: usize,
+    effect_graph_startup_static_import_publication_skipped_budget: bool,
     effect_graph_startup_static_import_prepared_entry_batch_count: usize,
     effect_graph_startup_static_import_prepared_register_entry_import_count: usize,
     effect_graph_startup_static_import_prepared_block_memory_entry_import_count: usize,
@@ -1640,6 +1654,14 @@ impl BootSmokeRuntimeDiagnostics {
             effect_graph_startup_prepared_skipped_budget_package_count: snapshot.effect_graph_startup_prepared_skipped_budget_package_count(),
             effect_graph_startup_prepared_skipped_budget_import_instruction_count: snapshot
                 .effect_graph_startup_prepared_skipped_budget_import_instruction_count(),
+            effect_graph_startup_static_import_publication_enabled: snapshot.effect_graph_startup_static_import_publication_enabled(),
+            effect_graph_startup_static_import_candidate_entry_count: snapshot.effect_graph_startup_static_import_candidate_entry_count(),
+            effect_graph_startup_static_import_candidate_register_entry_count: snapshot.effect_graph_startup_static_import_candidate_register_entry_count(),
+            effect_graph_startup_static_import_candidate_block_memory_entry_count: snapshot
+                .effect_graph_startup_static_import_candidate_block_memory_entry_count(),
+            effect_graph_startup_static_import_candidate_control_entry_count: snapshot.effect_graph_startup_static_import_candidate_control_entry_count(),
+            effect_graph_startup_static_import_publication_budget_entry_count: snapshot.effect_graph_startup_static_import_publication_budget_entry_count(),
+            effect_graph_startup_static_import_publication_skipped_budget: snapshot.effect_graph_startup_static_import_publication_skipped_budget(),
             effect_graph_startup_static_import_prepared_entry_batch_count: snapshot.effect_graph_startup_static_import_prepared_entry_batch_count(),
             effect_graph_startup_static_import_prepared_register_entry_import_count: snapshot
                 .effect_graph_startup_static_import_prepared_register_entry_import_count(),
@@ -4268,6 +4290,13 @@ mod tests {
     #[test]
     fn startup_static_import_timing_labels_include_bulk_plan_import() {
         let runtime_diagnostics = BootSmokeRuntimeDiagnostics {
+            effect_graph_startup_static_import_publication_enabled: true,
+            effect_graph_startup_static_import_candidate_entry_count: 10,
+            effect_graph_startup_static_import_candidate_register_entry_count: 2,
+            effect_graph_startup_static_import_candidate_block_memory_entry_count: 3,
+            effect_graph_startup_static_import_candidate_control_entry_count: 5,
+            effect_graph_startup_static_import_publication_budget_entry_count: 262_144,
+            effect_graph_startup_static_import_publication_skipped_budget: true,
             effect_graph_startup_static_import_prepared_entry_batch_count: 1,
             effect_graph_startup_static_import_prepared_register_entry_import_count: 2,
             effect_graph_startup_static_import_prepared_block_memory_entry_import_count: 3,
@@ -4290,7 +4319,7 @@ mod tests {
 
         assert_eq!(
             format_effect_graph_startup_static_import_timing(&runtime_diagnostics),
-            "  perf: effect_graph startup_static_imports entry_batches=1 register_entries=2 block_memory_entries=3 control_entries=4 payload_build_shards=5 payload_import_batches=6 payload_arm=7 payload_thumb=8 payload_addr_range=0x08000000-0x08000004 payload_page_range=9-10 bulk_plan_import_ns=11 payload_build_ns=12 shared_image_build_ns=13 shared_image_install_ns=14 payload_publication_total_ns=15"
+            "  perf: effect_graph startup_static_imports publication_enabled=true candidate_entries=10 candidate_register_entries=2 candidate_block_memory_entries=3 candidate_control_entries=5 publication_budget_entries=262144 skipped_budget=true entry_batches=1 register_entries=2 block_memory_entries=3 control_entries=4 payload_build_shards=5 payload_import_batches=6 payload_arm=7 payload_thumb=8 payload_addr_range=0x08000000-0x08000004 payload_page_range=9-10 bulk_plan_import_ns=11 payload_build_ns=12 shared_image_build_ns=13 shared_image_install_ns=14 payload_publication_total_ns=15"
         );
     }
 

@@ -240,6 +240,13 @@ pub struct RuntimeGbaLinkedSessionDiagnosticsSnapshot {
     effect_graph_startup_prepared_skipped_dependency_package_count: usize,
     effect_graph_startup_prepared_skipped_budget_package_count: usize,
     effect_graph_startup_prepared_skipped_budget_import_instruction_count: u64,
+    effect_graph_startup_static_import_publication_enabled: bool,
+    effect_graph_startup_static_import_candidate_entry_count: usize,
+    effect_graph_startup_static_import_candidate_register_entry_count: usize,
+    effect_graph_startup_static_import_candidate_block_memory_entry_count: usize,
+    effect_graph_startup_static_import_candidate_control_entry_count: usize,
+    effect_graph_startup_static_import_publication_budget_entry_count: usize,
+    effect_graph_startup_static_import_publication_skipped_budget: bool,
     effect_graph_startup_static_import_prepared_entry_batch_count: usize,
     effect_graph_startup_static_import_prepared_register_entry_import_count: usize,
     effect_graph_startup_static_import_prepared_block_memory_entry_import_count: usize,
@@ -728,6 +735,34 @@ impl RuntimeGbaLinkedSessionDiagnosticsSnapshot {
 
     pub const fn effect_graph_startup_prepared_skipped_budget_import_instruction_count(&self) -> u64 {
         self.effect_graph_startup_prepared_skipped_budget_import_instruction_count
+    }
+
+    pub const fn effect_graph_startup_static_import_publication_enabled(&self) -> bool {
+        self.effect_graph_startup_static_import_publication_enabled
+    }
+
+    pub const fn effect_graph_startup_static_import_candidate_entry_count(&self) -> usize {
+        self.effect_graph_startup_static_import_candidate_entry_count
+    }
+
+    pub const fn effect_graph_startup_static_import_candidate_register_entry_count(&self) -> usize {
+        self.effect_graph_startup_static_import_candidate_register_entry_count
+    }
+
+    pub const fn effect_graph_startup_static_import_candidate_block_memory_entry_count(&self) -> usize {
+        self.effect_graph_startup_static_import_candidate_block_memory_entry_count
+    }
+
+    pub const fn effect_graph_startup_static_import_candidate_control_entry_count(&self) -> usize {
+        self.effect_graph_startup_static_import_candidate_control_entry_count
+    }
+
+    pub const fn effect_graph_startup_static_import_publication_budget_entry_count(&self) -> usize {
+        self.effect_graph_startup_static_import_publication_budget_entry_count
+    }
+
+    pub const fn effect_graph_startup_static_import_publication_skipped_budget(&self) -> bool {
+        self.effect_graph_startup_static_import_publication_skipped_budget
     }
 
     pub const fn effect_graph_startup_static_import_prepared_entry_batch_count(&self) -> usize {
@@ -1529,6 +1564,33 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
             .effect_graph_startup_prepared_skipped_budget_package_count = stats.skipped_budget_package_count();
         self.snapshot
             .effect_graph_startup_prepared_skipped_budget_import_instruction_count = stats.skipped_budget_import_instruction_count();
+    }
+
+    pub(crate) fn record_effect_graph_startup_static_import_plan(
+        &mut self,
+        publication_enabled: bool,
+        candidate_register_entry_count: usize,
+        candidate_block_memory_entry_count: usize,
+        candidate_control_entry_count: usize,
+        publication_budget_entry_count: usize,
+        publication_skipped_budget: bool,
+    ) {
+        self.snapshot
+            .effect_graph_startup_static_import_publication_enabled = publication_enabled;
+        self.snapshot
+            .effect_graph_startup_static_import_candidate_register_entry_count = candidate_register_entry_count;
+        self.snapshot
+            .effect_graph_startup_static_import_candidate_block_memory_entry_count = candidate_block_memory_entry_count;
+        self.snapshot
+            .effect_graph_startup_static_import_candidate_control_entry_count = candidate_control_entry_count;
+        self.snapshot
+            .effect_graph_startup_static_import_candidate_entry_count = candidate_register_entry_count
+            .saturating_add(candidate_block_memory_entry_count)
+            .saturating_add(candidate_control_entry_count);
+        self.snapshot
+            .effect_graph_startup_static_import_publication_budget_entry_count = publication_budget_entry_count;
+        self.snapshot
+            .effect_graph_startup_static_import_publication_skipped_budget = publication_skipped_budget;
     }
 
     pub(crate) fn record_effect_graph_startup_static_import_publication(

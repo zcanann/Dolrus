@@ -564,6 +564,25 @@ fn run_linked_session_worker(
             .current_analysis()
             .static_prepared_package_stats(),
     );
+    let startup_analysis = startup_effect_graph_publication.current_analysis();
+    let startup_static_candidate_register_entry_count = startup_analysis.static_prepared_register_entry_imports().len();
+    let startup_static_candidate_block_memory_entry_count = startup_analysis
+        .static_prepared_block_memory_entry_imports()
+        .len();
+    let startup_static_candidate_control_entry_count = startup_analysis.static_prepared_control_entry_imports().len();
+    let startup_static_publication_skipped_budget = startup_static_prepared_entry_publication_exceeds_budget(
+        startup_static_candidate_register_entry_count,
+        startup_static_candidate_block_memory_entry_count,
+        startup_static_candidate_control_entry_count,
+    );
+    diagnostics_accumulator.record_effect_graph_startup_static_import_plan(
+        prepared_execution_mode.static_publication_enabled(),
+        startup_static_candidate_register_entry_count,
+        startup_static_candidate_block_memory_entry_count,
+        startup_static_candidate_control_entry_count,
+        STARTUP_STATIC_PREPARED_ENTRY_PUBLICATION_BUDGET,
+        prepared_execution_mode.static_publication_enabled() && startup_static_publication_skipped_budget,
+    );
     let mut mixed_audio_samples = Vec::new();
     let mut last_step_instant = Instant::now();
     let mut last_pressed_keys_mask = GBA_KEY_MASK_NONE_PRESSED;
@@ -574,7 +593,7 @@ fn run_linked_session_worker(
     let mut effect_graph_refinement_worker = None;
     let mut last_effect_graph_refinement_seed_addresses = None;
     let startup_static_import_stats = if prepared_execution_mode.static_publication_enabled() {
-        record_effect_graph_startup_static_imports(linked_session, startup_effect_graph_publication.current_analysis())?
+        record_effect_graph_startup_static_imports(linked_session, startup_analysis)?
     } else {
         emulation_session_orchestrator::GbaLinkedSessionStaticPreparedPayloadPublicationStats::default()
     };
