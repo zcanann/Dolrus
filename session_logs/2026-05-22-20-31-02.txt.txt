@@ -1,0 +1,17 @@
+Session focus:
+- Continued removing proof-adjacent recomputation from block-transfer fallback execution.
+
+Changes:
+- Added a trusted transfer-address accessor to the safe-IO Thumb block-store plan.
+- Updated safe-IO Thumb block-store execution to consume the plan-owned trusted address instead of rechecking transfer-address overflow after proof.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine safe_io_thumb`
+- `cargo test -p emulation-gba-machine thumb_block`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- The safe-IO plan builder still checks transfer addresses before accepting the plan.
+- `profile.txt` remains untracked owner-provided input and was not committed.

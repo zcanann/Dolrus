@@ -209,6 +209,13 @@ impl GbaMachineArm7tdmiSafeIoThumbBlockStorePlan {
         true
     }
 
+    pub(super) fn trusted_transfer_address(
+        &self,
+        transfer_index: u8,
+    ) -> u32 {
+        trusted_thumb_block_transfer_word_address(self.start_address, transfer_index)
+    }
+
     pub(super) const fn requires_post_instruction_dma_service(&self) -> bool {
         self.requires_post_instruction_dma_service
     }

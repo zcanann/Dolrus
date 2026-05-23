@@ -583,8 +583,7 @@ impl GbaMachine {
         let timing_surface = self.arm7tdmi_timing_surface;
 
         for transfer_index in 0..block_store_plan.register_walk_plan.register_count() {
-            let transfer_address = checked_thumb_block_transfer_word_address(block_store_plan.start_address, transfer_index)
-                .ok_or_else(|| DolrusError::new("gba machine safe IO Thumb block-store address overflowed after proof"))?;
+            let transfer_address = block_store_plan.trusted_transfer_address(transfer_index);
             let register_index = block_store_plan
                 .register_walk_plan
                 .register_index_at(transfer_index);
