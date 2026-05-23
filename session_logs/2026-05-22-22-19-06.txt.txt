@@ -1,0 +1,22 @@
+Session log: 2026-05-22 22:19:06
+
+Context
+- Continued the prepared-execution loop after carrying prepared sources across multi-op active-tail runs.
+- Stayed in the active-tail/prepared boundary because the latest profile still shows the runtime-safe active-tail loop and its effect-run metadata setup in the foreground hot path.
+- Left the owner-provided profile.txt untracked.
+
+Change
+- Replaced the active-tail loop's `Option::unwrap_or_else` effect-run metadata selection with a direct `match`.
+- The first iteration still reuses the effect-run metadata loaded before the loop, and later iterations still load from the active cursor as before.
+
+Why
+- The closure around the fallback metadata lookup appeared as its own profiled frame under the active-tail loop.
+- Flattening it removes that closure from the hot loop without changing the alias-aware address/mode lookup behavior that active-tail executable runs currently rely on.
+- A handle-only replacement for the address/mode lookup was tested and rejected because aliased ROM warmup entries depend on candidate-address run metadata.
+
+Verification
+- cargo fmt --all
+- cargo test -p emulation-gba-machine active_tail_direct_safe_run_caps_before_nearby_prepared_entry
+- cargo test -p emulation-gba-machine rom_block_warmup_candidate_marks_existing_aliased_block_from_candidate_address
+- cargo test --workspace
+- git diff --check

@@ -78,9 +78,10 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
             return Ok(Some(prepared_instruction_source));
         }
 
-        let effect_block_runs = pending_effect_block_runs
-            .take()
-            .unwrap_or_else(|| machine.executable_effect_block_runs_for_active_tail_cursor(active_block_tail_cursor));
+        let effect_block_runs = match pending_effect_block_runs.take() {
+            Some(effect_block_runs) => effect_block_runs,
+            None => machine.executable_effect_block_runs_for_active_tail_cursor(active_block_tail_cursor),
+        };
         let runtime_safe_run_cycle_budget = instruction_runtime_window.cycle_budget(*available_cycles);
         machine
             .arm7tdmi_performance_counters
