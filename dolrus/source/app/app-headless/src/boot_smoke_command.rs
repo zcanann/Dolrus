@@ -395,19 +395,22 @@ fn format_effect_graph_startup_static_import_timing(runtime_diagnostics: &BootSm
 
 fn format_effect_graph_startup_prepared_package_stats(runtime_diagnostics: &BootSmokeRuntimeDiagnostics) -> String {
     format!(
-        "  perf: effect_graph startup_prepared_packages packages={} register_only={} memory_packages={} memory_with_local_register_producers={} memory_without_local_register_producers={} control_only={} package_import_instrs={} memory_package_import_instrs={} max_package_import_instrs={} selection_budget_instrs={} selected={} selected_memory={} selected_instrs={} selected_memory_instrs={} skipped_dependency={} skipped_budget={} skipped_budget_instrs={}",
+        "  perf: effect_graph startup_prepared_packages packages={} register_only={} memory_packages={} memory_with_local_register_producers={} memory_without_local_register_producers={} control_only={} dynamic_exit={} package_import_instrs={} memory_package_import_instrs={} max_package_import_instrs={} selection_budget_instrs={} selected={} selected_memory={} selected_control={} selected_dynamic_exit={} selected_instrs={} selected_memory_instrs={} skipped_dependency={} skipped_budget={} skipped_budget_instrs={}",
         runtime_diagnostics.effect_graph_startup_prepared_package_count,
         runtime_diagnostics.effect_graph_startup_prepared_register_only_package_count,
         runtime_diagnostics.effect_graph_startup_prepared_memory_package_count,
         runtime_diagnostics.effect_graph_startup_prepared_memory_package_with_local_register_producer_count,
         runtime_diagnostics.effect_graph_startup_prepared_memory_package_without_local_register_producer_count,
         runtime_diagnostics.effect_graph_startup_prepared_control_only_package_count,
+        runtime_diagnostics.effect_graph_startup_prepared_dynamic_exit_package_count,
         runtime_diagnostics.effect_graph_startup_prepared_package_import_instruction_count,
         runtime_diagnostics.effect_graph_startup_prepared_memory_package_import_instruction_count,
         runtime_diagnostics.effect_graph_startup_prepared_max_package_import_instruction_count,
         runtime_diagnostics.effect_graph_startup_prepared_selection_instruction_budget,
         runtime_diagnostics.effect_graph_startup_prepared_selected_package_count,
         runtime_diagnostics.effect_graph_startup_prepared_selected_memory_package_count,
+        runtime_diagnostics.effect_graph_startup_prepared_selected_control_package_count,
+        runtime_diagnostics.effect_graph_startup_prepared_selected_dynamic_exit_package_count,
         runtime_diagnostics.effect_graph_startup_prepared_selected_package_import_instruction_count,
         runtime_diagnostics.effect_graph_startup_prepared_selected_memory_package_import_instruction_count,
         runtime_diagnostics.effect_graph_startup_prepared_skipped_dependency_package_count,
@@ -735,12 +738,15 @@ pub struct BootSmokeRuntimeDiagnostics {
     effect_graph_startup_prepared_memory_package_with_local_register_producer_count: usize,
     effect_graph_startup_prepared_memory_package_without_local_register_producer_count: usize,
     effect_graph_startup_prepared_control_only_package_count: usize,
+    effect_graph_startup_prepared_dynamic_exit_package_count: usize,
     effect_graph_startup_prepared_package_import_instruction_count: u64,
     effect_graph_startup_prepared_memory_package_import_instruction_count: u64,
     effect_graph_startup_prepared_max_package_import_instruction_count: u64,
     effect_graph_startup_prepared_selection_instruction_budget: u64,
     effect_graph_startup_prepared_selected_package_count: usize,
     effect_graph_startup_prepared_selected_memory_package_count: usize,
+    effect_graph_startup_prepared_selected_control_package_count: usize,
+    effect_graph_startup_prepared_selected_dynamic_exit_package_count: usize,
     effect_graph_startup_prepared_selected_package_import_instruction_count: u64,
     effect_graph_startup_prepared_selected_memory_package_import_instruction_count: u64,
     effect_graph_startup_prepared_skipped_dependency_package_count: usize,
@@ -1616,6 +1622,7 @@ impl BootSmokeRuntimeDiagnostics {
             effect_graph_startup_prepared_memory_package_without_local_register_producer_count: snapshot
                 .effect_graph_startup_prepared_memory_package_without_local_register_producer_count(),
             effect_graph_startup_prepared_control_only_package_count: snapshot.effect_graph_startup_prepared_control_only_package_count(),
+            effect_graph_startup_prepared_dynamic_exit_package_count: snapshot.effect_graph_startup_prepared_dynamic_exit_package_count(),
             effect_graph_startup_prepared_package_import_instruction_count: snapshot.effect_graph_startup_prepared_package_import_instruction_count(),
             effect_graph_startup_prepared_memory_package_import_instruction_count: snapshot
                 .effect_graph_startup_prepared_memory_package_import_instruction_count(),
@@ -1623,6 +1630,8 @@ impl BootSmokeRuntimeDiagnostics {
             effect_graph_startup_prepared_selection_instruction_budget: snapshot.effect_graph_startup_prepared_selection_instruction_budget(),
             effect_graph_startup_prepared_selected_package_count: snapshot.effect_graph_startup_prepared_selected_package_count(),
             effect_graph_startup_prepared_selected_memory_package_count: snapshot.effect_graph_startup_prepared_selected_memory_package_count(),
+            effect_graph_startup_prepared_selected_control_package_count: snapshot.effect_graph_startup_prepared_selected_control_package_count(),
+            effect_graph_startup_prepared_selected_dynamic_exit_package_count: snapshot.effect_graph_startup_prepared_selected_dynamic_exit_package_count(),
             effect_graph_startup_prepared_selected_package_import_instruction_count: snapshot
                 .effect_graph_startup_prepared_selected_package_import_instruction_count(),
             effect_graph_startup_prepared_selected_memory_package_import_instruction_count: snapshot
@@ -4214,23 +4223,26 @@ mod tests {
             effect_graph_startup_prepared_memory_package_with_local_register_producer_count: 4,
             effect_graph_startup_prepared_memory_package_without_local_register_producer_count: 5,
             effect_graph_startup_prepared_control_only_package_count: 6,
-            effect_graph_startup_prepared_package_import_instruction_count: 7,
-            effect_graph_startup_prepared_memory_package_import_instruction_count: 8,
-            effect_graph_startup_prepared_max_package_import_instruction_count: 9,
-            effect_graph_startup_prepared_selection_instruction_budget: 10,
-            effect_graph_startup_prepared_selected_package_count: 11,
-            effect_graph_startup_prepared_selected_memory_package_count: 12,
-            effect_graph_startup_prepared_selected_package_import_instruction_count: 13,
-            effect_graph_startup_prepared_selected_memory_package_import_instruction_count: 14,
-            effect_graph_startup_prepared_skipped_dependency_package_count: 15,
-            effect_graph_startup_prepared_skipped_budget_package_count: 16,
-            effect_graph_startup_prepared_skipped_budget_import_instruction_count: 17,
+            effect_graph_startup_prepared_dynamic_exit_package_count: 7,
+            effect_graph_startup_prepared_package_import_instruction_count: 8,
+            effect_graph_startup_prepared_memory_package_import_instruction_count: 9,
+            effect_graph_startup_prepared_max_package_import_instruction_count: 10,
+            effect_graph_startup_prepared_selection_instruction_budget: 11,
+            effect_graph_startup_prepared_selected_package_count: 12,
+            effect_graph_startup_prepared_selected_memory_package_count: 13,
+            effect_graph_startup_prepared_selected_control_package_count: 14,
+            effect_graph_startup_prepared_selected_dynamic_exit_package_count: 15,
+            effect_graph_startup_prepared_selected_package_import_instruction_count: 16,
+            effect_graph_startup_prepared_selected_memory_package_import_instruction_count: 17,
+            effect_graph_startup_prepared_skipped_dependency_package_count: 18,
+            effect_graph_startup_prepared_skipped_budget_package_count: 19,
+            effect_graph_startup_prepared_skipped_budget_import_instruction_count: 20,
             ..BootSmokeRuntimeDiagnostics::default()
         };
 
         assert_eq!(
             format_effect_graph_startup_prepared_package_stats(&runtime_diagnostics),
-            "  perf: effect_graph startup_prepared_packages packages=1 register_only=2 memory_packages=3 memory_with_local_register_producers=4 memory_without_local_register_producers=5 control_only=6 package_import_instrs=7 memory_package_import_instrs=8 max_package_import_instrs=9 selection_budget_instrs=10 selected=11 selected_memory=12 selected_instrs=13 selected_memory_instrs=14 skipped_dependency=15 skipped_budget=16 skipped_budget_instrs=17"
+            "  perf: effect_graph startup_prepared_packages packages=1 register_only=2 memory_packages=3 memory_with_local_register_producers=4 memory_without_local_register_producers=5 control_only=6 dynamic_exit=7 package_import_instrs=8 memory_package_import_instrs=9 max_package_import_instrs=10 selection_budget_instrs=11 selected=12 selected_memory=13 selected_control=14 selected_dynamic_exit=15 selected_instrs=16 selected_memory_instrs=17 skipped_dependency=18 skipped_budget=19 skipped_budget_instrs=20"
         );
     }
 

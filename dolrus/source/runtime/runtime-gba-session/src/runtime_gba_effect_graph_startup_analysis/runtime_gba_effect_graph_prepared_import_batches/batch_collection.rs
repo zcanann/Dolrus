@@ -1701,12 +1701,15 @@ mod tests {
         assert_eq!(package_stats.memory_package_with_local_register_producer_count(), 1);
         assert_eq!(package_stats.memory_package_without_local_register_producer_count(), 1);
         assert_eq!(package_stats.control_only_package_count(), 1);
+        assert_eq!(package_stats.dynamic_exit_package_count(), 1);
         assert_eq!(package_stats.import_instruction_count(), 6);
         assert_eq!(package_stats.memory_package_import_instruction_count(), 5);
         assert_eq!(package_stats.max_package_import_instruction_count(), 3);
         assert_eq!(package_stats.selection_instruction_budget(), 262_144);
         assert_eq!(package_stats.selected_package_count(), 2);
         assert_eq!(package_stats.selected_memory_package_count(), 1);
+        assert_eq!(package_stats.selected_control_package_count(), 1);
+        assert_eq!(package_stats.selected_dynamic_exit_package_count(), 1);
         assert_eq!(package_stats.selected_package_import_instruction_count(), 3);
         assert_eq!(package_stats.selected_memory_package_import_instruction_count(), 2);
         assert_eq!(package_stats.skipped_dependency_package_count(), 1);
@@ -1800,8 +1803,11 @@ mod tests {
         assert_eq!(package_stats.memory_package_count(), 2);
         assert_eq!(package_stats.memory_package_with_local_register_producer_count(), 1);
         assert_eq!(package_stats.memory_package_without_local_register_producer_count(), 1);
+        assert_eq!(package_stats.dynamic_exit_package_count(), 1);
         assert_eq!(package_stats.selected_package_count(), 2);
         assert_eq!(package_stats.selected_memory_package_count(), 1);
+        assert_eq!(package_stats.selected_control_package_count(), 1);
+        assert_eq!(package_stats.selected_dynamic_exit_package_count(), 1);
         assert_eq!(package_stats.selected_package_import_instruction_count(), 262_144);
         assert_eq!(package_stats.selected_memory_package_import_instruction_count(), 262_140);
         assert_eq!(package_stats.skipped_dependency_package_count(), 1);

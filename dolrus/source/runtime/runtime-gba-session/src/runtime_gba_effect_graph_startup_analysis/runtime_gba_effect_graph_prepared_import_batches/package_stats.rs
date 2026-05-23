@@ -9,6 +9,7 @@ pub(super) struct RuntimeGbaEffectGraphPreparedPackageCandidate {
     has_register_imports: bool,
     has_block_memory_imports: bool,
     has_control_imports: bool,
+    has_dynamic_exit: bool,
     instruction_count: u64,
 }
 
@@ -24,6 +25,15 @@ impl RuntimeGbaEffectGraphPreparedPackageCandidate {
         if !has_register_imports && !has_block_memory_imports && !has_control_imports {
             return None;
         }
+        let has_dynamic_exit = static_prepared_register_entry_imports
+            .iter()
+            .any(|entry_import| entry_import.exit_contract().has_dynamic_exit())
+            || static_prepared_block_memory_entry_imports
+                .iter()
+                .any(|entry_import| entry_import.exit_contract().has_dynamic_exit())
+            || static_prepared_control_entry_imports
+                .iter()
+                .any(|entry_import| entry_import.exit_contract().has_dynamic_exit());
 
         let instruction_count = static_prepared_register_entry_imports
             .iter()
@@ -45,6 +55,7 @@ impl RuntimeGbaEffectGraphPreparedPackageCandidate {
             has_register_imports,
             has_block_memory_imports,
             has_control_imports,
+            has_dynamic_exit,
             instruction_count,
         })
     }
@@ -60,6 +71,7 @@ impl RuntimeGbaEffectGraphPreparedPackageCandidate {
             has_register_imports,
             has_block_memory_imports,
             has_control_imports,
+            has_dynamic_exit: has_control_imports,
             instruction_count,
         }
     }
@@ -70,6 +82,14 @@ impl RuntimeGbaEffectGraphPreparedPackageCandidate {
 
     pub(super) const fn is_memory_package(self) -> bool {
         self.has_block_memory_imports
+    }
+
+    const fn has_control_imports(self) -> bool {
+        self.has_control_imports
+    }
+
+    const fn has_dynamic_exit(self) -> bool {
+        self.has_dynamic_exit
     }
 
     const fn has_local_register_producer(self) -> bool {
@@ -89,12 +109,15 @@ pub struct RuntimeGbaEffectGraphPreparedPackageStats {
     memory_package_with_local_register_producer_count: usize,
     memory_package_without_local_register_producer_count: usize,
     control_only_package_count: usize,
+    dynamic_exit_package_count: usize,
     import_instruction_count: u64,
     memory_package_import_instruction_count: u64,
     max_package_import_instruction_count: u64,
     selection_instruction_budget: u64,
     selected_package_count: usize,
     selected_memory_package_count: usize,
+    selected_control_package_count: usize,
+    selected_dynamic_exit_package_count: usize,
     selected_package_import_instruction_count: u64,
     selected_memory_package_import_instruction_count: u64,
     skipped_dependency_package_count: usize,
@@ -127,6 +150,10 @@ impl RuntimeGbaEffectGraphPreparedPackageStats {
         self.control_only_package_count
     }
 
+    pub const fn dynamic_exit_package_count(self) -> usize {
+        self.dynamic_exit_package_count
+    }
+
     pub const fn import_instruction_count(self) -> u64 {
         self.import_instruction_count
     }
@@ -149,6 +176,14 @@ impl RuntimeGbaEffectGraphPreparedPackageStats {
 
     pub const fn selected_memory_package_count(self) -> usize {
         self.selected_memory_package_count
+    }
+
+    pub const fn selected_control_package_count(self) -> usize {
+        self.selected_control_package_count
+    }
+
+    pub const fn selected_dynamic_exit_package_count(self) -> usize {
+        self.selected_dynamic_exit_package_count
     }
 
     pub const fn selected_package_import_instruction_count(self) -> u64 {
@@ -248,6 +283,9 @@ impl RuntimeGbaEffectGraphPreparedPackageStats {
         } else if candidate.has_control_imports && !candidate.has_register_imports {
             self.control_only_package_count = self.control_only_package_count.saturating_add(1);
         }
+        if candidate.has_dynamic_exit() {
+            self.dynamic_exit_package_count = self.dynamic_exit_package_count.saturating_add(1);
+        }
     }
 
     fn select_candidates(
@@ -297,6 +335,12 @@ impl RuntimeGbaEffectGraphPreparedPackageStats {
             self.selected_memory_package_import_instruction_count = self
                 .selected_memory_package_import_instruction_count
                 .saturating_add(candidate.instruction_count);
+        }
+        if candidate.has_control_imports() {
+            self.selected_control_package_count = self.selected_control_package_count.saturating_add(1);
+        }
+        if candidate.has_dynamic_exit() {
+            self.selected_dynamic_exit_package_count = self.selected_dynamic_exit_package_count.saturating_add(1);
         }
     }
 }

@@ -226,12 +226,15 @@ pub struct RuntimeGbaLinkedSessionDiagnosticsSnapshot {
     effect_graph_startup_prepared_memory_package_with_local_register_producer_count: usize,
     effect_graph_startup_prepared_memory_package_without_local_register_producer_count: usize,
     effect_graph_startup_prepared_control_only_package_count: usize,
+    effect_graph_startup_prepared_dynamic_exit_package_count: usize,
     effect_graph_startup_prepared_package_import_instruction_count: u64,
     effect_graph_startup_prepared_memory_package_import_instruction_count: u64,
     effect_graph_startup_prepared_max_package_import_instruction_count: u64,
     effect_graph_startup_prepared_selection_instruction_budget: u64,
     effect_graph_startup_prepared_selected_package_count: usize,
     effect_graph_startup_prepared_selected_memory_package_count: usize,
+    effect_graph_startup_prepared_selected_control_package_count: usize,
+    effect_graph_startup_prepared_selected_dynamic_exit_package_count: usize,
     effect_graph_startup_prepared_selected_package_import_instruction_count: u64,
     effect_graph_startup_prepared_selected_memory_package_import_instruction_count: u64,
     effect_graph_startup_prepared_skipped_dependency_package_count: usize,
@@ -671,6 +674,10 @@ impl RuntimeGbaLinkedSessionDiagnosticsSnapshot {
         self.effect_graph_startup_prepared_control_only_package_count
     }
 
+    pub const fn effect_graph_startup_prepared_dynamic_exit_package_count(&self) -> usize {
+        self.effect_graph_startup_prepared_dynamic_exit_package_count
+    }
+
     pub const fn effect_graph_startup_prepared_package_import_instruction_count(&self) -> u64 {
         self.effect_graph_startup_prepared_package_import_instruction_count
     }
@@ -693,6 +700,14 @@ impl RuntimeGbaLinkedSessionDiagnosticsSnapshot {
 
     pub const fn effect_graph_startup_prepared_selected_memory_package_count(&self) -> usize {
         self.effect_graph_startup_prepared_selected_memory_package_count
+    }
+
+    pub const fn effect_graph_startup_prepared_selected_control_package_count(&self) -> usize {
+        self.effect_graph_startup_prepared_selected_control_package_count
+    }
+
+    pub const fn effect_graph_startup_prepared_selected_dynamic_exit_package_count(&self) -> usize {
+        self.effect_graph_startup_prepared_selected_dynamic_exit_package_count
     }
 
     pub const fn effect_graph_startup_prepared_selected_package_import_instruction_count(&self) -> u64 {
@@ -1487,6 +1502,8 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
         self.snapshot
             .effect_graph_startup_prepared_control_only_package_count = stats.control_only_package_count();
         self.snapshot
+            .effect_graph_startup_prepared_dynamic_exit_package_count = stats.dynamic_exit_package_count();
+        self.snapshot
             .effect_graph_startup_prepared_package_import_instruction_count = stats.import_instruction_count();
         self.snapshot
             .effect_graph_startup_prepared_memory_package_import_instruction_count = stats.memory_package_import_instruction_count();
@@ -1498,6 +1515,10 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
             .effect_graph_startup_prepared_selected_package_count = stats.selected_package_count();
         self.snapshot
             .effect_graph_startup_prepared_selected_memory_package_count = stats.selected_memory_package_count();
+        self.snapshot
+            .effect_graph_startup_prepared_selected_control_package_count = stats.selected_control_package_count();
+        self.snapshot
+            .effect_graph_startup_prepared_selected_dynamic_exit_package_count = stats.selected_dynamic_exit_package_count();
         self.snapshot
             .effect_graph_startup_prepared_selected_package_import_instruction_count = stats.selected_package_import_instruction_count();
         self.snapshot

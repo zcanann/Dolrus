@@ -1,0 +1,25 @@
+Session summary:
+- Added prepared package diagnostics for dynamic-exit packages and selected control-package coverage.
+- Wired the new counters through runtime diagnostics and the headless boot-smoke `startup_prepared_packages` line.
+- Updated package-stat regression coverage so selected package accounting proves control and dynamic-exit packages survive selection accounting.
+
+Findings:
+- The 2 Games in 1 safe prepared smoke still reaches visible progress with over-budget static publication disabled.
+- Real ROM diagnostics now show the current selector is not completely exit-blind, but it is control-starved:
+  - `dynamic_exit=273465`
+  - `selected_dynamic_exit=9872`
+  - `selected_control=0`
+- This refines the previous discarded activation finding: selected memory/register publication failed with `control_entries=0`, and the production selector now confirms no control packages are selected under the memory-first 256 Ki instruction budget.
+
+Validation:
+- `cargo test -p runtime-gba-session prepared_package_stats --lib`
+- `cargo test -p runtime-gba-session prepared_entry_import_batches_carry_package_stats --lib`
+- `cargo test -p app-headless startup_prepared_package_stats_labels_include_local_producer_counts --lib`
+- 2 Games in 1, 1 second safe prepared smoke:
+  - result: `VisibleProgress`
+  - final hash `0x9676CA5C53A5ECC5`
+  - startup static publication remains disabled: `entry_batches=0`
+
+Next work:
+- Use the new counters while designing selected publication. A selected publication candidate should either reserve/attach control coverage or prove the selected memory dynamic exits are self-sufficient before enabling over-budget publication.
+- The next activation attempt should be A/B gated against single-instruction/prepared-safe execution so selected packages cannot silently regress boot state.
