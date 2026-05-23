@@ -1,0 +1,25 @@
+Session focus:
+- Continued the prepared ARM/Thumb execution work, specifically the Hot Wheels A0 Thumb store loop residue from the prior checkpoint.
+- Kept the work aligned with prepared-execution.md direction: analyzed code should publish raised prepared blocks, and stale one-op/register-style entries should not shadow stronger memory entries.
+
+Changes made:
+- Updated startup prepared import batch filtering so selected package batches are reconciled against the globally merged import set.
+- Added selected-package remapping for dominated block-memory imports, so a selected stale memory import is replaced by the globally strongest memory import for the same address/mode/kind.
+- Added cross-class dominance for register imports shadowed by a globally selected block-memory import at the same address/mode. This applies to both selected package batches and normal filtered batches, so refined/full publication batches do not carry a register entry when a stronger block-memory entry owns the same prepared entry point.
+- Added regressions covering:
+  - selected package batches remap a dominated one-op memory import to the globally selected two-op memory import.
+  - selected and normal filtered batches replace/drop a register entry dominated by a global block-memory entry.
+
+Verification:
+- `cargo test -p runtime-gba-session selected_package_batches_replace_register_imports_dominated_by_global_memory_imports`
+- `cargo test -p runtime-gba-session selected_package_batches_drop_globally_dominated_memory_imports`
+- `cargo test --workspace`
+- Hot Wheels prepared compare smoke still reaches VisibleProgress/status_match=true, but the A0 direct-safe/runtime-suppressed residue remains.
+
+Important unresolved clue:
+- Temporary probes showed startup selected publication has no A0 prepared entry.
+- Refined publication carries the desired A0 block-memory import as `(BlockMemory, op_count=2)`.
+- The foreground prepared path still sees and suppresses an op_count=1 source at `080001A0` before the refined A0 block can affect the counters. That source is not coming from the selected startup import slices or from refined register imports, so the next pass should trace the execution-block handle/source construction path that yields that op_count=1 prepared source.
+
+Next recommended step:
+- Instrument `prepared_static_instruction_execution_source_for_static_address_and_execution_block_handle` / execution block handle lookup for `080001A0` to identify which table/image/block handle contains the op_count=1 source, then remove that stale source path or make imported block-memory entries dominate it at lookup time.
