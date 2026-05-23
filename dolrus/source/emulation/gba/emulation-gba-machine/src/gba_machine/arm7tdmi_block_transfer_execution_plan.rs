@@ -195,6 +195,14 @@ impl GbaMachineArm7tdmiDirectSafeArmBlockTransferPlan {
             .flatten()
             .ok_or_else(|| DolrusError::new("gba machine direct-safe ARM block-transfer store plan was missing a cached store surface"))
     }
+
+    pub(super) fn trusted_transfer_address(
+        &self,
+        transfer_index: u8,
+    ) -> u32 {
+        self.start_address
+            .wrapping_add(u32::from(transfer_index).saturating_mul(Arm7tdmiMemoryAccessWidth::Word.byte_count()))
+    }
 }
 
 impl GbaMachineArm7tdmiSafeIoThumbBlockStorePlan {

@@ -250,8 +250,7 @@ impl GbaMachine {
             }
             GbaMachineArm7tdmiDirectSafeArmBlockTransferOperation::Store => {
                 for transfer_index in 0..block_transfer_plan.register_walk_plan.register_count() {
-                    let transfer_address = checked_block_transfer_word_address(block_transfer_plan.start_address, transfer_index)
-                        .ok_or_else(|| DolrusError::new("gba machine direct-safe ARM block-transfer address overflowed after proof"))?;
+                    let transfer_address = block_transfer_plan.trusted_transfer_address(transfer_index);
                     let store_surface = block_transfer_plan.store_surface_for_transfer(transfer_index)?;
                     let register_index = block_transfer_plan
                         .register_walk_plan

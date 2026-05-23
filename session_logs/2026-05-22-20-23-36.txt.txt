@@ -1,0 +1,18 @@
+Session focus:
+- Continued active-tail direct-safe cleanup around ARM block-transfer execution.
+
+Changes:
+- Added a trusted ARM block-transfer plan accessor for transfer addresses.
+- Updated direct-safe ARM block-transfer store execution to consume the plan-owned trusted transfer address instead of re-running checked address reconstruction after proof.
+- Kept overflow validation in the proof/build path where the plan is accepted.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine direct_safe_arm`
+- `cargo test -p emulation-gba-machine arm_block`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- This mirrors the Thumb block-transfer cleanup and keeps direct-safe block-transfer execution consuming prepared plan facts.
+- `profile.txt` remains untracked owner-provided input and was not committed.
