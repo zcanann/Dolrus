@@ -374,9 +374,26 @@ The README should stay a map, not the architecture itself. Durable prepared-exec
 
 The latest real-client profile keeps the queue out of startup. Startup prepared-entry selection diagnostics, sparse combine, capacity-free handoff cleanup, and capped static publication are completed or retired work unless split boot timing proves a regression. The current critical path is foreground execution: active-tail/direct-safe work is still acting like the primary engine.
 
+Fresh 2 Games in 1 profile signal:
+
+- prepared share is still only about 4.6% of retired ARM7TDMI instructions.
+- prepared spans are effectively one-entry dispatches: about 41k span runs for about 41k instructions, average 1.00 instruction/span.
+- hot prepared activation misses are dominated by runtime suppression around `thumb:080001A0`, `thumb:080001A2`, and `thumb:080001A4`.
+- the same hot loop remains visible as direct-safe Thumb block-transfer work, especially `thumb:080001A0`.
+- startup/refinement publication is no longer the immediate failure: full and refined static imports publish large images, but foreground prepared contracts do not yet displace the fallback lane.
+
 Prefer work that turns the hot active-tail/direct-safe lanes into dependency-complete prepared artifacts before collecting another broad profile. The 2 Games in 1 regression proved that publishing only a sampled subset of prepared entries is unsafe: memory effects must be published with their register producers, exit facts, and scheduler lease boundaries as one coherent package.
 
-1. Harden selected prepared package publication into true prepared block packages.
+1. Stop runtime suppression from hiding the hot prepared-loop opportunity.
+
+Runtime suppression is currently the highest-volume prepared activation miss. Before adding broad new backends, identify whether the hot `080001A0/A2/A4` suppression comes from unsupported prepared members, cycle-budget floors, runtime-flushing prepared steps, or an entry selection mismatch. Fix the source rather than raising thresholds blindly.
+
+Acceptance:
+- boot-smoke diagnostics can point from a suppressed hot PC back to the reject/suppress source.
+- the hot `thumb:080001A0` path either executes as a prepared contract or is deliberately not published as a prepared entry.
+- runtime suppression stops being the top prepared activation miss for 2 Games in 1, or the remaining suppression is tied to a documented hardware guard that must stay.
+
+2. Harden selected prepared package publication into true prepared block packages.
 
 The first selected package publication path is now enabled and boot-smoke-safe for the current 2 Games and 007 checks, but it is still not the target shape. Prepared blocks need to carry the register producers, memory effects, exit contract, and guard/lease data needed to execute a hot range under one coherent contract.
 
@@ -391,9 +408,9 @@ Acceptance:
 - over-budget publication uses package selection or skips publication; it never samples unrelated individual entries.
 - package selection keeps feeding actual static publication inputs without falling back to flat entry sampling.
 - package diagnostics keep exposing skipped dependency and budget counts, selected package instruction counts, and rejected package cost.
-- 2 Games in 1 keeps `VisibleProgress` parity with single-instruction compare while prepared payload coverage rises above the current zero-payload fallback state.
+- 2 Games in 1 keeps `VisibleProgress` parity with single-instruction compare while prepared payload coverage and average span length rise above the current one-op dispatch state.
 
-2. Move hot direct-safe block-transfer work onto prepared contracts.
+3. Move hot direct-safe block-transfer work onto prepared contracts.
 
 The latest profile still spends heavily in active-tail/direct-safe execution, direct-safe cursor spans, and direct-safe Thumb block transfer. If the same ROM/static facts already prove the transfer shape, the runtime path should execute it through published prepared contracts or a prepared bulk backend instead of proving and consuming it through active-tail cursor state.
 
@@ -402,7 +419,7 @@ Acceptance:
 - foreground execution chooses the prepared contract/backend by lookup and guard, without re-proving from decoded instruction facts.
 - direct-safe Thumb block-transfer CPU, direct-safe cursor-span CPU, and copy-adjacent samples fall in the next profile.
 
-3. Make prepared spans displace active-tail cursor spans.
+4. Make prepared spans displace active-tail cursor spans.
 
 Prepared-static span execution exists, but active-tail cursor-span execution is still the workhorse. Focus on package/span entry coverage, guard cost, reject reasons, and span length before adding new startup preparation features.
 
@@ -411,7 +428,7 @@ Acceptance:
 - average prepared span instruction count rises.
 - repeated cursor continuation, active-tail metadata lookup, current-PC/source guard work, and runtime-window service cost fall.
 
-4. Amortize runtime-window and boundary servicing under prepared leases.
+5. Amortize runtime-window and boundary servicing under prepared leases.
 
 The profile still shows runtime quiet-window and exact-boundary service as meaningful secondary costs. These should fall as prepared blocks/spans get larger, but if they remain hot, treat the problem as lease granularity rather than scheduler micro-polish.
 
@@ -420,7 +437,7 @@ Acceptance:
 - exact-boundary service cost falls or is explained by hardware events that must remain visible.
 - no new foreground scheduler probe lane is added without deleting an older lane.
 
-5. Keep refinement sampling proportional.
+6. Keep refinement sampling proportional.
 
 Effect-graph refinement sample recording is visible in the profile. Sampling is useful for choosing future prepared packages, but it must not become a permanent per-instruction tax when startup/refinement publication is disabled or when the active package queue is already known.
 
@@ -429,7 +446,7 @@ Acceptance:
 - sample recording is batched or counted by run where possible, not one tiny record per hot instruction.
 - counters still identify prepared coverage gaps before broad profile runs.
 
-6. Keep boot work regression-only.
+7. Keep boot work regression-only.
 
 Do not spend standalone sessions on selected raw-output filtering, sparse combine helpers, coordinator wrapper removal, or startup phase cosmetics unless split startup timing regresses or a fresh profile puts those names back above foreground execution.
 

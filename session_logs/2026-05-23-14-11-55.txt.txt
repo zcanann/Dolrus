@@ -1,0 +1,28 @@
+Session: 2026-05-23 14:11:55
+
+Focus
+- Continue after the 007 stale trusted-cursor crash fix.
+- Re-run the latest 2 Games in 1 prepared compare profile and align the prepared-execution plan with the current measured foreground bottleneck.
+
+Findings
+- 2 Games in 1 still reaches `VisibleProgress` in both prepared and disabled compare lanes.
+- Prepared execution remains performance-irrelevant in the current profile:
+  - prepared instruction share is about 4.6%.
+  - prepared spans average 1.00 instruction/span.
+  - runtime suppression dominates prepared activation misses at `thumb:080001A0`, `thumb:080001A2`, and `thumb:080001A4`.
+  - direct-safe Thumb block-transfer remains the hot fallback lane for the same loop.
+- Startup/refinement publication is not the immediate blocker now; large full/refined static images publish, but foreground contracts do not yet displace active-tail/direct-safe execution.
+
+Changes
+- Updated `docs/architecture/plans/prepared-execution.md` to remove stale framing around zero prepared payload coverage and prioritize the actual current issue: runtime suppression hiding the hot prepared-loop opportunity and one-op prepared spans failing to replace active-tail work.
+
+Validation
+- Re-ran 2 Games in 1 compare smoke with performance counters:
+  - prepared lane: `VisibleProgress`
+  - disabled lane: `VisibleProgress`
+  - `status_match=true`
+  - prepared final hash still differs from disabled, so deterministic parity remains open.
+- Documentation-only change after the smoke; no Rust code changed in this checkpoint.
+
+Next
+- Add diagnostics that connect runtime-suppressed hot PCs back to their original reject/suppress source, then fix the source for the `080001A0/A2/A4` loop instead of raising suppression thresholds blindly.
