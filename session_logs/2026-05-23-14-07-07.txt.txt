@@ -1,0 +1,31 @@
+Session: 2026-05-23 14:07:07
+
+Focus
+- Continue prepared-execution correctness work after the refined-publication checkpoint.
+- Investigate the 007 - Everything or Nothing prepared compare crash reported by the owner.
+
+Changes
+- Hardened `GbaMachine::peek_trusted_active_arm7tdmi_block_tail_run` so a carried trusted active-tail cursor is rejected when it no longer belongs to the machine's current active block cursor.
+- Added `trusted_register_only_run_rejects_stale_active_cursor` to lock the stale-cursor case down before trusted register-only runs can be executed from old active-block state.
+
+Why
+- The 007 prepared compare worker was panicking on the debug consistency assertion that checked run discovery against trusted run lookup.
+- In release, the same mismatch could have let a stale trusted cursor execute against the wrong active block. Rejecting the cursor keeps the prepared lane deterministic and aligned with the single-instruction lane instead of trusting old block state.
+
+Validation
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine trusted_register_only_run_rejects_stale_active_cursor`
+- `cargo test -p emulation-gba-machine --lib`
+- `cargo test -p runtime-gba-session --lib`
+- `cargo test -p app-headless --lib`
+- `cargo test --workspace`
+- `git diff --check`
+- 007 compare smoke now exits successfully instead of worker-panic:
+  - prepared lane: `EndedOnSolidWhiteFrame`
+  - disabled lane: `EndedOnSolidWhiteFrame`
+  - `status_match=true`
+  - final hash match: `0x9069F142270E7D45`
+
+Next
+- 007 still does not reach title and both lanes end on solid white, so the crash is gone but bootability remains regressed.
+- 2 Games in 1 still needs prepared-vs-disabled divergence and performance work around the hot Thumb loop near `0x080001A0`.

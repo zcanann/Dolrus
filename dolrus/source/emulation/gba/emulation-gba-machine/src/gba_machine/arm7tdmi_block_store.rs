@@ -3398,6 +3398,10 @@ impl GbaMachine {
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
         max_op_count: u16,
     ) -> Option<GbaMachineArm7tdmiActiveBlockTailRun> {
+        if self.arm7tdmi_active_block_cursor != active_block_tail_cursor.active_block_cursor() {
+            return None;
+        }
+
         #[cfg(debug_assertions)]
         {
             let checked_run = self.peek_active_arm7tdmi_block_tail_run(active_block_tail_cursor, max_op_count);

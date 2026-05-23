@@ -566,6 +566,28 @@ fn committed_rom_block_cache_aliases_can_enter_at_interior_instruction_addresses
 }
 
 #[test]
+fn trusted_register_only_run_rejects_stale_active_cursor() {
+    let mut rom_bytes = build_test_cartridge_rom();
+    rom_bytes[0..2].copy_from_slice(&0x1C00u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0x1C49u16.to_le_bytes());
+    rom_bytes[4..6].copy_from_slice(&0x1C92u16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+
+    let active_block_tail_cursor = machine
+        .activate_arm7tdmi_block_tail_cursor_for_execution(ArmExecutionMode::Thumb, 0x0800_0000)
+        .unwrap()
+        .expect("active tail cursor");
+    machine.arm7tdmi_active_block_cursor = Default::default();
+
+    assert!(
+        machine
+            .peek_trusted_active_arm7tdmi_block_tail_run(active_block_tail_cursor, 8)
+            .is_none()
+    );
+}
+
+#[test]
 fn rom_block_warmup_candidate_marks_existing_aliased_block_from_candidate_address() {
     let mut rom_bytes = build_test_cartridge_rom();
     for instruction_offset in (0..16).step_by(2) {
