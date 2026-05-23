@@ -732,7 +732,7 @@ fn run_linked_session_worker(
             if let Some(outcome) =
                 record_completed_effect_graph_refinement_publication_worker(&mut effect_graph_refinement_worker, &mut diagnostics_accumulator)
             {
-                record_effect_graph_refinement_static_imports(linked_session, outcome)?;
+                record_effect_graph_refinement_static_imports(linked_session, &mut diagnostics_accumulator, outcome)?;
             }
             diagnostics_accumulator.refresh_effect_graph_refinement_publication_state(effect_graph_refinement_worker.is_some());
             let diagnostics_snapshot = diagnostics_accumulator.snapshot();
@@ -825,7 +825,7 @@ fn run_linked_session_worker(
         if let Some(outcome) =
             record_effect_graph_refinement_publication_worker_join_result(effect_graph_refinement_worker.join(), &mut diagnostics_accumulator)
         {
-            record_effect_graph_refinement_static_imports(linked_session, outcome)?;
+            record_effect_graph_refinement_static_imports(linked_session, &mut diagnostics_accumulator, outcome)?;
         }
     }
 
@@ -1031,12 +1031,15 @@ fn record_effect_graph_refinement_publication_worker_join_result(
 
 fn record_effect_graph_refinement_static_imports(
     linked_session: &mut GbaLinkedSession,
+    diagnostics_accumulator: &mut RuntimeGbaLinkedSessionDiagnosticsAccumulator,
     outcome: RuntimeGbaEffectGraphRefinementPublicationWorkerOutcome,
 ) -> Result<(), String> {
     if !outcome.published {
         return Ok(());
     }
-    record_effect_graph_static_imports(linked_session, outcome.prepared_publication_imports.as_view(), "refined").map(|_| ())
+    let stats = record_effect_graph_static_imports(linked_session, outcome.prepared_publication_imports.as_view(), "refined")?;
+    diagnostics_accumulator.record_effect_graph_refinement_static_import_publication(stats);
+    Ok(())
 }
 
 fn spawn_effect_graph_refinement_publication_worker(

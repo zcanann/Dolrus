@@ -289,6 +289,23 @@ pub struct RuntimeGbaLinkedSessionDiagnosticsSnapshot {
     effect_graph_refinement_publication_prewarm_memory_tail_direct_safe_success_count: usize,
     effect_graph_refinement_publication_prewarm_memory_tail_direct_safe_instruction_count: u64,
     effect_graph_refinement_publication_prewarm_memory_tail_direct_safe_max_instruction_count: u16,
+    effect_graph_refinement_static_import_prepared_entry_batch_count: usize,
+    effect_graph_refinement_static_import_prepared_register_entry_import_count: usize,
+    effect_graph_refinement_static_import_prepared_block_memory_entry_import_count: usize,
+    effect_graph_refinement_static_import_prepared_control_entry_import_count: usize,
+    effect_graph_refinement_static_import_payload_build_shard_count: usize,
+    effect_graph_refinement_static_import_payload_import_batch_count: usize,
+    effect_graph_refinement_static_import_payload_import_arm_payload_count: usize,
+    effect_graph_refinement_static_import_payload_import_thumb_payload_count: usize,
+    effect_graph_refinement_static_import_payload_import_first_instruction_address: Option<u32>,
+    effect_graph_refinement_static_import_payload_import_last_instruction_address: Option<u32>,
+    effect_graph_refinement_static_import_payload_import_first_page_index: Option<usize>,
+    effect_graph_refinement_static_import_payload_import_last_page_index: Option<usize>,
+    effect_graph_refinement_static_import_bulk_memory_plan_import_elapsed_nanoseconds: u64,
+    effect_graph_refinement_static_import_payload_build_elapsed_nanoseconds: u64,
+    effect_graph_refinement_static_import_payload_image_build_elapsed_nanoseconds: u64,
+    effect_graph_refinement_static_import_payload_image_install_elapsed_nanoseconds: u64,
+    effect_graph_refinement_static_import_payload_import_elapsed_nanoseconds: u64,
     display_state_sample_count: u64,
     display_mode_sample_counts: [u64; GBA_DISPLAY_MODE_DIAGNOSTIC_BUCKET_COUNT],
     objects_enabled_sample_count: u64,
@@ -935,6 +952,74 @@ impl RuntimeGbaLinkedSessionDiagnosticsSnapshot {
 
     pub const fn effect_graph_refinement_publication_prewarm_memory_tail_direct_safe_max_instruction_count(&self) -> u16 {
         self.effect_graph_refinement_publication_prewarm_memory_tail_direct_safe_max_instruction_count
+    }
+
+    pub const fn effect_graph_refinement_static_import_prepared_entry_batch_count(&self) -> usize {
+        self.effect_graph_refinement_static_import_prepared_entry_batch_count
+    }
+
+    pub const fn effect_graph_refinement_static_import_prepared_register_entry_import_count(&self) -> usize {
+        self.effect_graph_refinement_static_import_prepared_register_entry_import_count
+    }
+
+    pub const fn effect_graph_refinement_static_import_prepared_block_memory_entry_import_count(&self) -> usize {
+        self.effect_graph_refinement_static_import_prepared_block_memory_entry_import_count
+    }
+
+    pub const fn effect_graph_refinement_static_import_prepared_control_entry_import_count(&self) -> usize {
+        self.effect_graph_refinement_static_import_prepared_control_entry_import_count
+    }
+
+    pub const fn effect_graph_refinement_static_import_payload_build_shard_count(&self) -> usize {
+        self.effect_graph_refinement_static_import_payload_build_shard_count
+    }
+
+    pub const fn effect_graph_refinement_static_import_payload_import_batch_count(&self) -> usize {
+        self.effect_graph_refinement_static_import_payload_import_batch_count
+    }
+
+    pub const fn effect_graph_refinement_static_import_payload_import_arm_payload_count(&self) -> usize {
+        self.effect_graph_refinement_static_import_payload_import_arm_payload_count
+    }
+
+    pub const fn effect_graph_refinement_static_import_payload_import_thumb_payload_count(&self) -> usize {
+        self.effect_graph_refinement_static_import_payload_import_thumb_payload_count
+    }
+
+    pub const fn effect_graph_refinement_static_import_payload_import_first_instruction_address(&self) -> Option<u32> {
+        self.effect_graph_refinement_static_import_payload_import_first_instruction_address
+    }
+
+    pub const fn effect_graph_refinement_static_import_payload_import_last_instruction_address(&self) -> Option<u32> {
+        self.effect_graph_refinement_static_import_payload_import_last_instruction_address
+    }
+
+    pub const fn effect_graph_refinement_static_import_payload_import_first_page_index(&self) -> Option<usize> {
+        self.effect_graph_refinement_static_import_payload_import_first_page_index
+    }
+
+    pub const fn effect_graph_refinement_static_import_payload_import_last_page_index(&self) -> Option<usize> {
+        self.effect_graph_refinement_static_import_payload_import_last_page_index
+    }
+
+    pub const fn effect_graph_refinement_static_import_bulk_memory_plan_import_elapsed_nanoseconds(&self) -> u64 {
+        self.effect_graph_refinement_static_import_bulk_memory_plan_import_elapsed_nanoseconds
+    }
+
+    pub const fn effect_graph_refinement_static_import_payload_build_elapsed_nanoseconds(&self) -> u64 {
+        self.effect_graph_refinement_static_import_payload_build_elapsed_nanoseconds
+    }
+
+    pub const fn effect_graph_refinement_static_import_payload_image_build_elapsed_nanoseconds(&self) -> u64 {
+        self.effect_graph_refinement_static_import_payload_image_build_elapsed_nanoseconds
+    }
+
+    pub const fn effect_graph_refinement_static_import_payload_image_install_elapsed_nanoseconds(&self) -> u64 {
+        self.effect_graph_refinement_static_import_payload_image_install_elapsed_nanoseconds
+    }
+
+    pub const fn effect_graph_refinement_static_import_payload_import_elapsed_nanoseconds(&self) -> u64 {
+        self.effect_graph_refinement_static_import_payload_import_elapsed_nanoseconds
     }
 
     pub const fn display_state_sample_count(&self) -> u64 {
@@ -1664,6 +1749,46 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
             .effect_graph_startup_static_import_payload_image_install_elapsed_nanoseconds = stats.payload_image_install_elapsed_nanoseconds();
         self.snapshot
             .effect_graph_startup_static_import_payload_import_elapsed_nanoseconds = stats.payload_import_elapsed_nanoseconds();
+    }
+
+    pub(crate) fn record_effect_graph_refinement_static_import_publication(
+        &mut self,
+        stats: GbaLinkedSessionStaticPreparedPayloadPublicationStats,
+    ) {
+        self.snapshot
+            .effect_graph_refinement_static_import_prepared_entry_batch_count = stats.prepared_entry_batch_count();
+        self.snapshot
+            .effect_graph_refinement_static_import_prepared_register_entry_import_count = stats.prepared_register_entry_import_count();
+        self.snapshot
+            .effect_graph_refinement_static_import_prepared_block_memory_entry_import_count = stats.prepared_block_memory_entry_import_count();
+        self.snapshot
+            .effect_graph_refinement_static_import_prepared_control_entry_import_count = stats.prepared_control_entry_import_count();
+        self.snapshot
+            .effect_graph_refinement_static_import_payload_build_shard_count = stats.payload_build_shard_count();
+        self.snapshot
+            .effect_graph_refinement_static_import_payload_import_batch_count = stats.payload_import_batch_count();
+        self.snapshot
+            .effect_graph_refinement_static_import_payload_import_arm_payload_count = stats.payload_import_arm_payload_count();
+        self.snapshot
+            .effect_graph_refinement_static_import_payload_import_thumb_payload_count = stats.payload_import_thumb_payload_count();
+        self.snapshot
+            .effect_graph_refinement_static_import_payload_import_first_instruction_address = stats.payload_import_first_instruction_address();
+        self.snapshot
+            .effect_graph_refinement_static_import_payload_import_last_instruction_address = stats.payload_import_last_instruction_address();
+        self.snapshot
+            .effect_graph_refinement_static_import_payload_import_first_page_index = stats.payload_import_first_page_index();
+        self.snapshot
+            .effect_graph_refinement_static_import_payload_import_last_page_index = stats.payload_import_last_page_index();
+        self.snapshot
+            .effect_graph_refinement_static_import_bulk_memory_plan_import_elapsed_nanoseconds = stats.bulk_memory_plan_import_elapsed_nanoseconds();
+        self.snapshot
+            .effect_graph_refinement_static_import_payload_build_elapsed_nanoseconds = stats.payload_build_elapsed_nanoseconds();
+        self.snapshot
+            .effect_graph_refinement_static_import_payload_image_build_elapsed_nanoseconds = stats.payload_image_build_elapsed_nanoseconds();
+        self.snapshot
+            .effect_graph_refinement_static_import_payload_image_install_elapsed_nanoseconds = stats.payload_image_install_elapsed_nanoseconds();
+        self.snapshot
+            .effect_graph_refinement_static_import_payload_import_elapsed_nanoseconds = stats.payload_import_elapsed_nanoseconds();
     }
 
     pub(crate) fn record_effect_graph_refinement_publication_complete(

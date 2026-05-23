@@ -423,6 +423,29 @@ fn format_effect_graph_startup_static_import_timing(runtime_diagnostics: &BootSm
     )
 }
 
+fn format_effect_graph_refinement_static_import_timing(runtime_diagnostics: &BootSmokeRuntimeDiagnostics) -> String {
+    format!(
+        "  perf: effect_graph refinement_static_imports entry_batches={} register_entries={} block_memory_entries={} control_entries={} payload_build_shards={} payload_import_batches={} payload_arm={} payload_thumb={} payload_addr_range={}-{} payload_page_range={}-{} bulk_plan_import_ns={} payload_build_ns={} shared_image_build_ns={} shared_image_install_ns={} payload_publication_total_ns={}",
+        runtime_diagnostics.effect_graph_refinement_static_import_prepared_entry_batch_count,
+        runtime_diagnostics.effect_graph_refinement_static_import_prepared_register_entry_import_count,
+        runtime_diagnostics.effect_graph_refinement_static_import_prepared_block_memory_entry_import_count,
+        runtime_diagnostics.effect_graph_refinement_static_import_prepared_control_entry_import_count,
+        runtime_diagnostics.effect_graph_refinement_static_import_payload_build_shard_count,
+        runtime_diagnostics.effect_graph_refinement_static_import_payload_import_batch_count,
+        runtime_diagnostics.effect_graph_refinement_static_import_payload_import_arm_payload_count,
+        runtime_diagnostics.effect_graph_refinement_static_import_payload_import_thumb_payload_count,
+        format_optional_u32_hex(runtime_diagnostics.effect_graph_refinement_static_import_payload_import_first_instruction_address),
+        format_optional_u32_hex(runtime_diagnostics.effect_graph_refinement_static_import_payload_import_last_instruction_address),
+        format_optional_usize(runtime_diagnostics.effect_graph_refinement_static_import_payload_import_first_page_index),
+        format_optional_usize(runtime_diagnostics.effect_graph_refinement_static_import_payload_import_last_page_index),
+        runtime_diagnostics.effect_graph_refinement_static_import_bulk_memory_plan_import_elapsed_nanoseconds,
+        runtime_diagnostics.effect_graph_refinement_static_import_payload_build_elapsed_nanoseconds,
+        runtime_diagnostics.effect_graph_refinement_static_import_payload_image_build_elapsed_nanoseconds,
+        runtime_diagnostics.effect_graph_refinement_static_import_payload_image_install_elapsed_nanoseconds,
+        runtime_diagnostics.effect_graph_refinement_static_import_payload_import_elapsed_nanoseconds,
+    )
+}
+
 fn format_effect_graph_startup_prepared_package_stats(runtime_diagnostics: &BootSmokeRuntimeDiagnostics) -> String {
     format!(
         "  perf: effect_graph startup_prepared_packages packages={} register_only={} memory_packages={} memory_with_local_register_producers={} memory_without_local_register_producers={} control_only={} dynamic_exit={} package_import_instrs={} memory_package_import_instrs={} max_package_import_instrs={} selection_budget_instrs={} selected={} selected_memory={} selected_control={} selected_dynamic_exit={} selected_instrs={} selected_memory_instrs={} skipped_dependency={} skipped_budget={} skipped_budget_instrs={}",
@@ -831,6 +854,23 @@ pub struct BootSmokeRuntimeDiagnostics {
     effect_graph_refinement_publication_prewarm_memory_tail_direct_safe_success_count: usize,
     effect_graph_refinement_publication_prewarm_memory_tail_direct_safe_instruction_count: u64,
     effect_graph_refinement_publication_prewarm_memory_tail_direct_safe_max_instruction_count: u16,
+    effect_graph_refinement_static_import_prepared_entry_batch_count: usize,
+    effect_graph_refinement_static_import_prepared_register_entry_import_count: usize,
+    effect_graph_refinement_static_import_prepared_block_memory_entry_import_count: usize,
+    effect_graph_refinement_static_import_prepared_control_entry_import_count: usize,
+    effect_graph_refinement_static_import_payload_build_shard_count: usize,
+    effect_graph_refinement_static_import_payload_import_batch_count: usize,
+    effect_graph_refinement_static_import_payload_import_arm_payload_count: usize,
+    effect_graph_refinement_static_import_payload_import_thumb_payload_count: usize,
+    effect_graph_refinement_static_import_payload_import_first_instruction_address: Option<u32>,
+    effect_graph_refinement_static_import_payload_import_last_instruction_address: Option<u32>,
+    effect_graph_refinement_static_import_payload_import_first_page_index: Option<usize>,
+    effect_graph_refinement_static_import_payload_import_last_page_index: Option<usize>,
+    effect_graph_refinement_static_import_bulk_memory_plan_import_elapsed_nanoseconds: u64,
+    effect_graph_refinement_static_import_payload_build_elapsed_nanoseconds: u64,
+    effect_graph_refinement_static_import_payload_image_build_elapsed_nanoseconds: u64,
+    effect_graph_refinement_static_import_payload_image_install_elapsed_nanoseconds: u64,
+    effect_graph_refinement_static_import_payload_import_elapsed_nanoseconds: u64,
     display_state_sample_count: u64,
     display_mode_sample_counts: Vec<BootSmokeNamedCounter>,
     objects_enabled_sample_count: u64,
@@ -1749,6 +1789,37 @@ impl BootSmokeRuntimeDiagnostics {
                 .effect_graph_refinement_publication_prewarm_memory_tail_direct_safe_instruction_count(),
             effect_graph_refinement_publication_prewarm_memory_tail_direct_safe_max_instruction_count: snapshot
                 .effect_graph_refinement_publication_prewarm_memory_tail_direct_safe_max_instruction_count(),
+            effect_graph_refinement_static_import_prepared_entry_batch_count: snapshot.effect_graph_refinement_static_import_prepared_entry_batch_count(),
+            effect_graph_refinement_static_import_prepared_register_entry_import_count: snapshot
+                .effect_graph_refinement_static_import_prepared_register_entry_import_count(),
+            effect_graph_refinement_static_import_prepared_block_memory_entry_import_count: snapshot
+                .effect_graph_refinement_static_import_prepared_block_memory_entry_import_count(),
+            effect_graph_refinement_static_import_prepared_control_entry_import_count: snapshot
+                .effect_graph_refinement_static_import_prepared_control_entry_import_count(),
+            effect_graph_refinement_static_import_payload_build_shard_count: snapshot.effect_graph_refinement_static_import_payload_build_shard_count(),
+            effect_graph_refinement_static_import_payload_import_batch_count: snapshot.effect_graph_refinement_static_import_payload_import_batch_count(),
+            effect_graph_refinement_static_import_payload_import_arm_payload_count: snapshot
+                .effect_graph_refinement_static_import_payload_import_arm_payload_count(),
+            effect_graph_refinement_static_import_payload_import_thumb_payload_count: snapshot
+                .effect_graph_refinement_static_import_payload_import_thumb_payload_count(),
+            effect_graph_refinement_static_import_payload_import_first_instruction_address: snapshot
+                .effect_graph_refinement_static_import_payload_import_first_instruction_address(),
+            effect_graph_refinement_static_import_payload_import_last_instruction_address: snapshot
+                .effect_graph_refinement_static_import_payload_import_last_instruction_address(),
+            effect_graph_refinement_static_import_payload_import_first_page_index: snapshot
+                .effect_graph_refinement_static_import_payload_import_first_page_index(),
+            effect_graph_refinement_static_import_payload_import_last_page_index: snapshot
+                .effect_graph_refinement_static_import_payload_import_last_page_index(),
+            effect_graph_refinement_static_import_bulk_memory_plan_import_elapsed_nanoseconds: snapshot
+                .effect_graph_refinement_static_import_bulk_memory_plan_import_elapsed_nanoseconds(),
+            effect_graph_refinement_static_import_payload_build_elapsed_nanoseconds: snapshot
+                .effect_graph_refinement_static_import_payload_build_elapsed_nanoseconds(),
+            effect_graph_refinement_static_import_payload_image_build_elapsed_nanoseconds: snapshot
+                .effect_graph_refinement_static_import_payload_image_build_elapsed_nanoseconds(),
+            effect_graph_refinement_static_import_payload_image_install_elapsed_nanoseconds: snapshot
+                .effect_graph_refinement_static_import_payload_image_install_elapsed_nanoseconds(),
+            effect_graph_refinement_static_import_payload_import_elapsed_nanoseconds: snapshot
+                .effect_graph_refinement_static_import_payload_import_elapsed_nanoseconds(),
             display_state_sample_count: snapshot.display_state_sample_count(),
             display_mode_sample_counts: named_counter_vec(&["0", "1", "2", "3", "4", "5", "6", "7"], snapshot.display_mode_sample_counts()),
             objects_enabled_sample_count: snapshot.objects_enabled_sample_count(),
@@ -3227,6 +3298,7 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             runtime_diagnostics.effect_graph_refinement_publication_prewarm_memory_tail_direct_safe_instruction_count,
             runtime_diagnostics.effect_graph_refinement_publication_prewarm_candidate_instruction_count,
         );
+        println!("{}", format_effect_graph_refinement_static_import_timing(runtime_diagnostics));
         println!(
             "  perf: arm7tdmi_counters={} prepared_entries=lookups:{},hits:{},activation_misses:{} activation_miss_reasons=[{}] activation_miss_pcs=[{}] prepared_exec={}/{}/max{} prepared_payload={}/{}/max{} table_init={}/{} fill={}/{} copy={}/{} block={}/{} vector_lanes={}/{}/{} bytes:{}/max{} prepared_fallbacks={} prepared_fallback_reasons=[{}] prepared_fallback_classes=[{}] prepared_fallback_pcs=[{}] generic={} generic_handlers=[{}] thumb_load_store_shapes=[{}] thumb_block_shapes=[{}] active_tail_generic={} runtime_safe_generic={} runtime_safe_stitches={} (register_run={}, instruction={}, direct_safe_instruction={}, generic_instruction={}) direct_safe_run_candidates={}/{}/max{} bulk_plan_probes={}/{} fill:{} copy:{} bytes:{}/max{} guards=pass:{},fail:{} guard_fails=[{}] exec_candidates={}/{}/max{} exec_prepared_fill={} exec_prepared_copy={} exec_fallbacks={} preproved_runtime_safe_cursors={}/{}/max{} preproved_runtime_safe_runs={}/{}/max{} preproved_direct_safe_cursors={}/{}/max{} proof_miss={} preproved_direct_safe_candidates={}/{}/max{} direct_safe_successors=prepared:{},hit:{},miss:{} direct_safe_span_runs={}/{}/max{} preproved_direct_safe_span_runs={}/{}/max{} stops=[{}] register_only={} register_only_runs={}/{} register_only_miss_handlers=[{}] register_only_tls_miss_shapes=[{}] register_only_tbdt_miss_shapes=[{}] direct_safe={} standard_preproved_tail={}/{}/max{} direct_safe_missing_handlers=[{}] direct_safe_tls_missing_shapes=[{}] direct_safe_tls_shape_reasons=[{}] direct_safe_tls_shape_regions=[{}] direct_safe_tls_io=[{}] direct_safe_tbdt_missing_shapes=[{}] direct_safe_tbdt_shape_reasons=[{}] direct_safe_tbdt_shape_regions=[{}] direct_safe_miss_reasons=[{}] direct_safe_miss_regions=[{}] direct_safe_miss_io=[{}] direct_safe_miss_io_offsets=[{}] direct_safe_miss_io_offsets_load=[{}] direct_safe_miss_io_offsets_store=[{}] direct_safe_store_fences=[{}] direct_safe_miss_widths=[{}] quiet_queries={} proven_flushes={}/{} generic_runtime={} generic_sources=no_proof:{},rejected_proof:{},post_dma:{},audio_unsafe:{} post_dma_proof=with:{},without:{} post_dma_dma_effective=[{}] post_dma_dma_aligned=[{}] post_dma_dma_alignment=[{}] post_dma_dma_pending=[{}] post_dma_dma_control=[{}] no_proof_handlers=[{}] no_proof_tls_shapes=[{}] no_proof_tls_shape_regions=[{}] no_proof_tls_io=[{}] no_proof_dma_effective=[{}] no_proof_dma_aligned=[{}] no_proof_dma_alignment=[{}] no_proof_dma_pending=[{}] no_proof_dma_control=[{}] rejected_proof_handlers=[{}] rejected_proof_reasons=[{}] rejected_proof_sources=[{}] exact_runtime={} scheduler_only={} live_reconcile={} live_sources=[{}] decode_cache={}/{} rom_decode_cache={}/{} shared_rom_decode_pages=hit:{},publish:{} block_cache={}/{} rom_block_cache={}/{} block_compile={}/{}/{} rom_block_compile={}/{}/{} tail_cursor={}/{} fallbacks=[{}]",
             runtime_diagnostics.arm7tdmi_performance_counters_enabled,
@@ -3941,8 +4013,9 @@ mod tests {
         BootSmokePreparedExecutionSelection, BootSmokeRuntimeDiagnostics, BootSmokeScenario, BootSmokeStartupPhaseStats, BootSmokeStatus,
         BootSmokeStepCollection, DEFAULT_BOOT_SMOKE_GBA_COUNT, DEFAULT_TAP_PRESS_MILLISECONDS, DEFAULT_TAP_RELEASE_MILLISECONDS, GBA_RAW_WHITE_COLOR,
         apply_boot_smoke_rom_sampling, classify_boot_smoke_quiet_failure_bucket, classify_boot_smoke_status, format_decimal_ratio,
-        format_effect_graph_startup_build_phase_timing, format_effect_graph_startup_prepared_package_stats, format_effect_graph_startup_static_import_timing,
-        format_percentage, format_runtime_startup_phase_timing, named_counter_count, parse_boot_smoke_options, prepared_execution_compare_summary_lines,
+        format_effect_graph_refinement_static_import_timing, format_effect_graph_startup_build_phase_timing,
+        format_effect_graph_startup_prepared_package_stats, format_effect_graph_startup_static_import_timing, format_percentage,
+        format_runtime_startup_phase_timing, named_counter_count, parse_boot_smoke_options, prepared_execution_compare_summary_lines,
         startup_error_boot_smoke_case_report, top_named_counter_summary, top_named_counter_summary_with_prefix,
     };
     use emulation_gba_input::GbaKey;
@@ -4404,6 +4477,35 @@ mod tests {
         assert_eq!(
             format_effect_graph_startup_static_import_timing(&runtime_diagnostics),
             "  perf: effect_graph startup_static_imports publication_enabled=true candidate_entries=10 candidate_register_entries=2 candidate_block_memory_entries=3 candidate_control_entries=5 selected_entries=8 selected_register_entries=1 selected_block_memory_entries=2 selected_control_entries=5 publication_budget_entries=262144 skipped_budget=true entry_batches=1 register_entries=2 block_memory_entries=3 control_entries=4 payload_build_shards=5 payload_import_batches=6 payload_arm=7 payload_thumb=8 payload_addr_range=0x08000000-0x08000004 payload_page_range=9-10 bulk_plan_import_ns=11 payload_build_ns=12 shared_image_build_ns=13 shared_image_install_ns=14 payload_publication_total_ns=15"
+        );
+    }
+
+    #[test]
+    fn refinement_static_import_timing_labels_include_payload_counts() {
+        let runtime_diagnostics = BootSmokeRuntimeDiagnostics {
+            effect_graph_refinement_static_import_prepared_entry_batch_count: 1,
+            effect_graph_refinement_static_import_prepared_register_entry_import_count: 2,
+            effect_graph_refinement_static_import_prepared_block_memory_entry_import_count: 3,
+            effect_graph_refinement_static_import_prepared_control_entry_import_count: 4,
+            effect_graph_refinement_static_import_payload_build_shard_count: 5,
+            effect_graph_refinement_static_import_payload_import_batch_count: 6,
+            effect_graph_refinement_static_import_payload_import_arm_payload_count: 7,
+            effect_graph_refinement_static_import_payload_import_thumb_payload_count: 8,
+            effect_graph_refinement_static_import_payload_import_first_instruction_address: Some(0x0800_0010),
+            effect_graph_refinement_static_import_payload_import_last_instruction_address: Some(0x0800_0020),
+            effect_graph_refinement_static_import_payload_import_first_page_index: Some(9),
+            effect_graph_refinement_static_import_payload_import_last_page_index: Some(10),
+            effect_graph_refinement_static_import_bulk_memory_plan_import_elapsed_nanoseconds: 11,
+            effect_graph_refinement_static_import_payload_build_elapsed_nanoseconds: 12,
+            effect_graph_refinement_static_import_payload_image_build_elapsed_nanoseconds: 13,
+            effect_graph_refinement_static_import_payload_image_install_elapsed_nanoseconds: 14,
+            effect_graph_refinement_static_import_payload_import_elapsed_nanoseconds: 15,
+            ..BootSmokeRuntimeDiagnostics::default()
+        };
+
+        assert_eq!(
+            format_effect_graph_refinement_static_import_timing(&runtime_diagnostics),
+            "  perf: effect_graph refinement_static_imports entry_batches=1 register_entries=2 block_memory_entries=3 control_entries=4 payload_build_shards=5 payload_import_batches=6 payload_arm=7 payload_thumb=8 payload_addr_range=0x08000010-0x08000020 payload_page_range=9-10 bulk_plan_import_ns=11 payload_build_ns=12 shared_image_build_ns=13 shared_image_install_ns=14 payload_publication_total_ns=15"
         );
     }
 

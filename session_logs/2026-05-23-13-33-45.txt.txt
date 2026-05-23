@@ -1,0 +1,32 @@
+Session checkpoint: refinement static import diagnostics
+
+Context read:
+- README.md current delivery priorities and prepared-execution direction.
+- docs/architecture/dependency-rules.md.
+- Most recent existing logs:
+  - session_logs/2026-05-23-12-59-28.txt.txt
+  - session_logs/2026-05-23-12-47-52.txt.txt
+- Latest profile.txt. The profile now points less at the old 087FF1CC unsupported path and more at active-tail direct-safe/block-transfer work, plus prepared-static lookup overhead.
+
+Work completed:
+- Added runtime diagnostics fields for refined effect-graph static import publication stats.
+- Recorded refined static import publication payload stats when a refinement worker publishes and imports prepared entries.
+- Exposed the refined static import stats through the headless boot-smoke runtime diagnostics serialization.
+- Printed a new boot-smoke line:
+  - perf: effect_graph refinement_static_imports ...
+- Added a unit test covering the new refinement static import reporting format.
+
+Why:
+- Startup static imports already exposed candidate/import/payload counts, but refined publications did not. That made it hard to tell whether hot live refinement seeds are becoming real installable prepared payloads.
+- This gives the next profile/smoke run the missing A/B visibility needed to decide whether remaining direct-safe hot paths are not being selected, not being payload-built, not being installed, or simply not being hit.
+
+Validation:
+- cargo fmt --all
+- cargo test -p runtime-gba-session --lib
+- cargo test -p app-headless --lib
+- cargo test --workspace
+- git diff --check
+
+Notes:
+- Left owner-provided untracked profile/runtime failure artifacts untouched.
+- Next useful step: run boot smoke with live-refinement/perf counters and inspect the new refinement_static_imports line. If payload_import_batches stays zero while refinement is published, continue tracing payload-build rejection for the selected hot memory/block-transfer imports. If payloads are nonzero but prepared execution remains low, trace prepared entry activation/fallback counters for those PCs.
