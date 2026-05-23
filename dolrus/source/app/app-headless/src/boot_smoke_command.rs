@@ -2175,6 +2175,9 @@ pub fn run_boot_smoke_command(arguments: impl IntoIterator<Item = String>) -> Re
     if let Some(json_output_path) = &options.json_output_path {
         write_json_report(json_output_path, &batch_report)?;
     }
+    if options.prepared_execution == BootSmokePreparedExecutionSelection::Compare {
+        print_prepared_execution_compare_summary(&batch_report.case_reports);
+    }
 
     if batch_report
         .case_reports
@@ -2669,6 +2672,50 @@ fn classify_boot_smoke_quiet_failure_bucket(
     }
 
     Some("quiet-unknown".to_string())
+}
+
+fn print_prepared_execution_compare_summary(case_reports: &[BootSmokeCaseReport]) {
+    for line in prepared_execution_compare_summary_lines(case_reports) {
+        println!("{line}");
+    }
+}
+
+fn prepared_execution_compare_summary_lines(case_reports: &[BootSmokeCaseReport]) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut prepared_report = None;
+    for case_report in case_reports {
+        match case_report.prepared_execution {
+            BootSmokePreparedExecutionLane::Prepared => prepared_report = Some(case_report),
+            BootSmokePreparedExecutionLane::Disabled => {
+                let Some(prepared_case_report) = prepared_report.take() else {
+                    continue;
+                };
+                if prepared_case_report.rom_path != case_report.rom_path || prepared_case_report.scenario != case_report.scenario {
+                    continue;
+                }
+                lines.push(prepared_execution_compare_summary_line(prepared_case_report, case_report));
+            }
+        }
+    }
+    lines
+}
+
+fn prepared_execution_compare_summary_line(
+    prepared_report: &BootSmokeCaseReport,
+    disabled_report: &BootSmokeCaseReport,
+) -> String {
+    format!(
+        "[PreparedCompare] {} [{}] status_match={} prepared_status={:?} disabled_status={:?} prepared_first_nonblank_ms={} disabled_first_nonblank_ms={} prepared_final_hash={} disabled_final_hash={}",
+        prepared_report.rom_path,
+        scenario_label(prepared_report.scenario),
+        prepared_report.final_status == disabled_report.final_status,
+        prepared_report.final_status,
+        disabled_report.final_status,
+        format_optional_u64_decimal(prepared_report.first_non_blank_frame_milliseconds),
+        format_optional_u64_decimal(disabled_report.first_non_blank_frame_milliseconds),
+        format_optional_u64_hex(prepared_report.final_frame_hash),
+        format_optional_u64_hex(disabled_report.final_frame_hash),
+    )
 }
 
 fn discover_gba_roms(rom_directory: &Path) -> Result<Vec<PathBuf>> {
@@ -3811,6 +3858,12 @@ fn format_optional_u64_hex(raw_value: Option<u64>) -> String {
         .unwrap_or_else(|| "-".to_string())
 }
 
+fn format_optional_u64_decimal(raw_value: Option<u64>) -> String {
+    raw_value
+        .map(|raw_value| raw_value.to_string())
+        .unwrap_or_else(|| "-".to_string())
+}
+
 fn format_optional_usize(raw_value: Option<usize>) -> String {
     raw_value
         .map(|raw_value| raw_value.to_string())
@@ -3828,12 +3881,13 @@ mod tests {
     use crate::boot_smoke_frame_analysis::BootSmokeFrameFingerprint;
 
     use super::{
-        BootSmokeEffectGraphBuildPhaseStats, BootSmokeNamedCounter, BootSmokeOptions, BootSmokePerformanceRelevanceKpis, BootSmokePreparedExecutionSelection,
-        BootSmokeRuntimeDiagnostics, BootSmokeScenario, BootSmokeStartupPhaseStats, BootSmokeStatus, BootSmokeStepCollection, DEFAULT_BOOT_SMOKE_GBA_COUNT,
-        DEFAULT_TAP_PRESS_MILLISECONDS, DEFAULT_TAP_RELEASE_MILLISECONDS, GBA_RAW_WHITE_COLOR, apply_boot_smoke_rom_sampling,
-        classify_boot_smoke_quiet_failure_bucket, classify_boot_smoke_status, format_decimal_ratio, format_effect_graph_startup_build_phase_timing,
-        format_effect_graph_startup_prepared_package_stats, format_effect_graph_startup_static_import_timing, format_percentage,
-        format_runtime_startup_phase_timing, named_counter_count, parse_boot_smoke_options, top_named_counter_summary, top_named_counter_summary_with_prefix,
+        BootSmokeEffectGraphBuildPhaseStats, BootSmokeNamedCounter, BootSmokeOptions, BootSmokePerformanceRelevanceKpis, BootSmokePreparedExecutionLane,
+        BootSmokePreparedExecutionSelection, BootSmokeRuntimeDiagnostics, BootSmokeScenario, BootSmokeStartupPhaseStats, BootSmokeStatus,
+        BootSmokeStepCollection, DEFAULT_BOOT_SMOKE_GBA_COUNT, DEFAULT_TAP_PRESS_MILLISECONDS, DEFAULT_TAP_RELEASE_MILLISECONDS, GBA_RAW_WHITE_COLOR,
+        apply_boot_smoke_rom_sampling, classify_boot_smoke_quiet_failure_bucket, classify_boot_smoke_status, format_decimal_ratio,
+        format_effect_graph_startup_build_phase_timing, format_effect_graph_startup_prepared_package_stats, format_effect_graph_startup_static_import_timing,
+        format_percentage, format_runtime_startup_phase_timing, named_counter_count, parse_boot_smoke_options, prepared_execution_compare_summary_lines,
+        startup_error_boot_smoke_case_report, top_named_counter_summary, top_named_counter_summary_with_prefix,
     };
     use emulation_gba_input::GbaKey;
     use std::{path::PathBuf, time::Duration};
@@ -3966,6 +4020,32 @@ mod tests {
         .expect("boot smoke prepared execution mode should parse");
 
         assert_eq!(options.prepared_execution, BootSmokePreparedExecutionSelection::Compare);
+    }
+
+    #[test]
+    fn prepared_execution_compare_summary_pairs_prepared_and_disabled_lanes() {
+        let rom_path = std::path::Path::new("game.gba");
+        let prepared_report = startup_error_boot_smoke_case_report(
+            rom_path,
+            BootSmokeScenario::TapAStartCombo,
+            BootSmokePreparedExecutionLane::Prepared,
+            BootSmokeStepCollection::PerformanceCounters,
+            "prepared failed".to_string(),
+        );
+        let disabled_report = startup_error_boot_smoke_case_report(
+            rom_path,
+            BootSmokeScenario::TapAStartCombo,
+            BootSmokePreparedExecutionLane::Disabled,
+            BootSmokeStepCollection::PerformanceCounters,
+            "disabled failed".to_string(),
+        );
+
+        assert_eq!(
+            prepared_execution_compare_summary_lines(&[prepared_report, disabled_report]),
+            vec![
+                "[PreparedCompare] game.gba [tap-a-start-combo] status_match=true prepared_status=StartupError disabled_status=StartupError prepared_first_nonblank_ms=- disabled_first_nonblank_ms=- prepared_final_hash=- disabled_final_hash=-".to_string(),
+            ]
+        );
     }
 
     #[test]

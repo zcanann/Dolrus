@@ -1,0 +1,20 @@
+Session summary:
+- Added a concise `[PreparedCompare]` summary line for `gba-boot-smoke --prepared-execution compare`.
+- The compare summary pairs prepared and disabled lanes for the same ROM/scenario and reports status match, per-lane statuses, first nonblank frame times, and final frame hashes.
+- This gives selected-package activation attempts a small A/B gate surface without requiring manual comparison of two full smoke blocks.
+
+Validation:
+- `cargo test -p app-headless prepared_execution_compare_summary_pairs_prepared_and_disabled_lanes --lib`
+- `cargo test --workspace`
+- 2 Games in 1, 1 second compare smoke:
+  - prepared lane: `VisibleProgress`
+  - disabled lane: `VisibleProgress`
+  - compare summary: `status_match=true`, prepared first nonblank `16 ms`, disabled first nonblank `16 ms`
+
+Notes:
+- Final hashes differ in the 1 second duration smoke because the prepared and disabled lanes execute different frame counts during the wall-clock window. Status and first-visible timing are the useful coarse gate for now.
+- Existing selected-package publication remains disabled while the package/control selection gap is unresolved.
+
+Next work:
+- Use compare mode as the guardrail for any experimental selected-package publication toggle.
+- Consider adding an instruction-count bounded compare scenario later if hash equality becomes useful for deterministic prepared-vs-disabled equivalence.
