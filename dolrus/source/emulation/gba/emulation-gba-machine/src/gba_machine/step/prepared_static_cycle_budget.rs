@@ -5,23 +5,20 @@ use crate::gba_machine::GbaMachine;
 use crate::gba_machine::arm7tdmi_effect_block::{GbaMachineArm7tdmiPreparedExecutionBlockSpanMember, GbaMachineArm7tdmiPreparedMemoryEffectPayload};
 use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticBlockEntrySource;
 
+const PREPARED_STATIC_DYNAMIC_EXIT_MIN_CYCLE_BUDGET: u32 = 16;
+
 pub(super) fn prepared_static_min_cycle_budget(
     machine: &GbaMachine,
     prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
 ) -> u32 {
     let execution_block_handle = prepared_static_source.execution_block_handle();
     let runtime_min_cycle_count = machine.prepared_static_runtime_min_cycle_count_for_source(prepared_static_source);
-    let prepared_memory_entry = machine
-        .execution_block_for_execution_block_handle(execution_block_handle)
-        .prepared_memory_entry();
+    let execution_block = machine.execution_block_for_execution_block_handle(execution_block_handle);
+    let prepared_memory_entry = execution_block.prepared_memory_entry();
+    let exit_contract = execution_block.prepared_static_entry_exit_contract();
     let remaining_op_count = prepared_memory_entry.op_count();
-    if remaining_op_count == 0 {
-        u32::from(
-            machine
-                .execution_block_for_execution_block_handle(execution_block_handle)
-                .prepared_static_entry_op_count(),
-        )
-        .max(runtime_min_cycle_count)
+    let min_cycle_budget = if remaining_op_count == 0 {
+        u32::from(execution_block.prepared_static_entry_op_count()).max(runtime_min_cycle_count)
     } else {
         let memory_entry_kind = prepared_memory_entry.kind();
         let payload = prepared_static_memory_payload_for_execution_block(machine, execution_block_handle);
@@ -38,7 +35,9 @@ pub(super) fn prepared_static_min_cycle_budget(
             .saturating_add(memory_cycle_floor)
             .max(direct_memory_first_op_cycle_floor)
             .max(runtime_min_cycle_count)
-    }
+    };
+
+    prepared_static_min_cycle_budget_with_exit_contract(min_cycle_budget, exit_contract)
 }
 
 pub(super) fn prepared_static_min_cycle_budget_for_span_member(
@@ -55,7 +54,7 @@ pub(super) fn prepared_static_min_cycle_budget_for_span_member(
     let remaining_op_count = span_member.op_count();
     let memory_entry_kind = span_member.memory_entry_kind();
     if memory_entry_kind.is_noop() {
-        return u32::from(remaining_op_count).max(runtime_min_cycle_count);
+        return prepared_static_min_cycle_budget_with_exit_contract(u32::from(remaining_op_count).max(runtime_min_cycle_count), span_member.exit_contract());
     }
 
     let layout = span_member.memory_effect_layout();
@@ -72,10 +71,11 @@ pub(super) fn prepared_static_min_cycle_budget_for_span_member(
             span_member.prepared_direct_memory_payload_handle(),
         )
         .unwrap_or(0);
-    u32::from(remaining_op_count)
+    let min_cycle_budget = u32::from(remaining_op_count)
         .saturating_add(memory_cycle_floor)
         .max(direct_memory_first_op_cycle_floor)
-        .max(runtime_min_cycle_count)
+        .max(runtime_min_cycle_count);
+    prepared_static_min_cycle_budget_with_exit_contract(min_cycle_budget, span_member.exit_contract())
 }
 
 pub(super) fn prepared_static_entry_op_count_for_execution_block_handle(
@@ -102,5 +102,16 @@ fn prepared_static_memory_layout_cycle_floor(layout: EffectGraphMemoryEffectLayo
         layout.transfer_count()
     } else {
         0
+    }
+}
+
+fn prepared_static_min_cycle_budget_with_exit_contract(
+    min_cycle_budget: u32,
+    exit_contract: emulation_common_effect_graph_representations::EffectGraphPreparedExitContract,
+) -> u32 {
+    if exit_contract.has_dynamic_exit() {
+        min_cycle_budget.max(PREPARED_STATIC_DYNAMIC_EXIT_MIN_CYCLE_BUDGET)
+    } else {
+        min_cycle_budget
     }
 }

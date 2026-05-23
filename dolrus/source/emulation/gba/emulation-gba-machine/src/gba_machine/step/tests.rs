@@ -508,6 +508,38 @@ fn prepared_static_min_cycle_budget_uses_runtime_feedback_floor() {
 }
 
 #[test]
+fn prepared_control_terminal_branch_min_cycle_budget_uses_dynamic_exit_floor() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0xD1FEu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    let payload_imports = machine.build_static_arm7tdmi_prepared_payload_imports(
+        &[],
+        &[],
+        &[
+            GbaMachineArm7tdmiPreparedControlEntryImport::new_terminal_branch(
+                ENTRY_ADDRESS,
+                ArmExecutionMode::Thumb,
+                1,
+                EffectGraphPreparedExitContract::conditional_branch(
+                    u64::from(ENTRY_ADDRESS),
+                    0xD1FE,
+                    u64::from(ENTRY_ADDRESS + 6),
+                    u64::from(ENTRY_ADDRESS + 4),
+                ),
+            ),
+        ],
+    );
+    machine.import_static_arm7tdmi_prepared_payloads(&payload_imports);
+
+    let prepared_static_source = prepared_static_block_entry_source_for_execution_address(&machine, ENTRY_ADDRESS, ArmExecutionMode::Thumb);
+
+    assert!(super::prepared_static_min_cycle_budget(&machine, prepared_static_source) > 9);
+}
+
+#[test]
 fn prepared_static_runtime_feedback_pages_are_lazy_until_runtime_feedback_is_recorded() {
     const REGISTER_ENTRY_ADDRESS: u32 = 0x0800_0000;
     const MEMORY_ENTRY_ADDRESS: u32 = 0x0800_1000;

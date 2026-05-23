@@ -1,0 +1,24 @@
+Session focus:
+- Continued from the active-tail stale-source checkpoint and chased the remaining Hot Wheels loop residue at `thumb:080001A4`.
+- Kept the change on the prepared execution hot path: avoid foreground attempts that cannot fit in the proven runtime window.
+
+Changes made:
+- Added a dynamic-exit minimum cycle budget floor for prepared static entries and span members.
+- The floor applies to control, register, and memory prepared entries with terminal/dynamic exits, preventing branch-terminal entries from being attempted with too-small quiet-window leases.
+- Added a regression for a one-instruction Thumb conditional branch control entry so its minimum budget reflects the pipeline refill cost instead of only its one-op instruction count.
+
+Results:
+- Hot Wheels prepared compare smoke still reaches `VisibleProgress` with `status_match=true`.
+- `arm7tdmi_prepared_runtime_suppression_reasons` is now `[none]`.
+- Prepared fallbacks are now `[none]`.
+- Prepared execution improved from roughly `4642/117535/max83` to `8866/120294/max83` in the 8-second smoke.
+- The remaining owner-meaningful gap is still startup/static publication around `thumb:080001A0`, which remains high in the direct-safe block-transfer compression gap.
+
+Verification:
+- `cargo test -p emulation-gba-machine prepared_control_terminal_branch_min_cycle_budget_uses_dynamic_exit_floor`
+- `cargo test -p emulation-gba-machine prepared_register_payload_executes_terminal_thumb_conditional_branch_exit`
+- Hot Wheels compare smoke for 8 seconds with prepared execution compare.
+- `cargo test --workspace`
+
+Next recommended step:
+- Investigate why the A0 `STMIA; SUBS; BNE` loop still appears heavily in direct-safe block-transfer compression despite no runtime suppression or prepared fallback. The likely next target is startup selected-package publication: the desired two-op block-memory import exists in refined publication, but the selected startup image still leaves A0 unindexed for part of the run.
