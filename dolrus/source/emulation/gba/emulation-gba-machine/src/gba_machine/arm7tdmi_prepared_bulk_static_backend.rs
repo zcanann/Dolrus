@@ -119,7 +119,7 @@ impl GbaMachine {
 
     pub(in crate::gba_machine) fn try_prepare_prepared_static_bulk_memory_span_member_run_after_span_entry_guard(
         &mut self,
-        run_contract: GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract,
+        run_contract: &GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract,
     ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticBulkMemoryRunContract>, DolrusError> {
         if run_contract.memory_entry_kind() != super::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory {
             return Ok(None);

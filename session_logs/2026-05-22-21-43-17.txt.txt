@@ -1,0 +1,27 @@
+Session log: 2026-05-22 21:43:17
+
+Context:
+- Continued the prepared execution loop after the dense span accumulator clear checkpoint.
+- Re-read README.md, docs/architecture/dependency-rules.md, prepared-execution.md, and the two newest session logs.
+- Chose another foreground prepared-span data-shape task because the plan still points at active-tail/direct-safe displacement and larger prepared retirements per foreground decision.
+
+Changes:
+- Changed prepared static span-member backend dispatch to borrow `GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract` instead of passing it by value.
+- Changed dense prepared bulk span-member preparation to borrow the same run contract at the bulk backend boundary.
+- Kept owned entry contracts only where execution helpers still need compact copied facts for existing lower-level APIs.
+
+Why:
+- Span-member run contracts now carry multiple handles, layout facts, exit facts, image-entry data, and a runtime lease; copying that through every member dispatch is stale hot-path ballast.
+- Borrowing the contract keeps the prepared foreground path oriented around one selected member contract while still allowing ZII handles and no-op dummy state to flow through existing readers.
+- This is a small step toward making prepared spans the normal execution unit instead of repeatedly copying per-member metadata while active-tail/direct-safe fallback remains hot.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine prepared_static_span_run_executes_adjacent_multi_op_entries_without_pc_relookup`
+- `cargo test -p emulation-gba-machine dense_memory_span`
+- `cargo test -p emulation-gba-machine prepared_static_span_member`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Left `profile.txt` untracked.

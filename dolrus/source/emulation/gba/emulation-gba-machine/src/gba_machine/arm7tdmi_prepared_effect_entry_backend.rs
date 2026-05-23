@@ -52,7 +52,7 @@ fn declined_prepared_memory_entry_fallback_reason(
 impl GbaMachine {
     pub(super) fn execute_prepared_static_span_member_run_after_span_entry_guard(
         &mut self,
-        run_contract: GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract,
+        run_contract: &GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
         match run_contract.backend_kind() {
             GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly => self.execute_prepared_static_register_only_span_member_run(run_contract),
@@ -63,7 +63,7 @@ impl GbaMachine {
 
     fn execute_prepared_static_control_span_member_run(
         &mut self,
-        run_contract: GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract,
+        run_contract: &GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
         let entry_contract = *run_contract.entry_contract();
         let instruction_address = entry_contract.instruction_address();
@@ -165,7 +165,7 @@ impl GbaMachine {
 
     fn execute_prepared_static_register_only_span_member_run(
         &mut self,
-        run_contract: GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract,
+        run_contract: &GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
         let entry_contract = run_contract.entry_contract();
         let instruction_address = entry_contract.instruction_address();
@@ -186,7 +186,7 @@ impl GbaMachine {
 
     fn execute_prepared_static_block_memory_span_member_run(
         &mut self,
-        run_contract: GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract,
+        run_contract: &GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
         let entry_contract = run_contract.entry_contract();
         let instruction_address = entry_contract.instruction_address();
@@ -394,7 +394,7 @@ impl GbaMachine {
 
 fn validate_prepared_static_span_member_run_contract(
     machine: &GbaMachine,
-    run_contract: GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract,
+    run_contract: &GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract,
     prepared_run_step: Option<GbaMachineArm7tdmiActiveBlockTailRunStep>,
 ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
     validate_prepared_static_entry_image_run_contract(
