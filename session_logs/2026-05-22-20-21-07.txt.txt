@@ -1,0 +1,18 @@
+Session focus:
+- Continued active-tail direct-safe cleanup around Thumb block-transfer execution.
+
+Changes:
+- Added a trusted Thumb block-transfer plan accessor for transfer addresses.
+- Updated direct-safe Thumb block-transfer store execution to consume the plan-owned trusted transfer address instead of re-running checked address reconstruction after proof.
+- Kept overflow validation in the proof/build path where the plan is accepted.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine direct_safe_thumb`
+- `cargo test -p emulation-gba-machine thumb_block`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- This is a narrow fallback-lane cleanup: direct-safe execution now consumes more of the plan as prepared fact data instead of rebuilding proof-adjacent state in the foreground loop.
+- `profile.txt` remains untracked owner-provided input and was not committed.
