@@ -1,0 +1,22 @@
+Session: 2026-05-23 09:17:42
+
+Focus:
+- Update `docs/architecture/plans/prepared-execution.md` after the latest profile and the previous 2 Games in 1 correctness checkpoint.
+
+Changes:
+- Moved the isolated Thumb shift import work, removal of lossy capped startup publication, and refinement-publication guard into the completed list.
+- Replaced the stale capped-publication/action queue with dependency-complete prepared block packages as the next priority.
+- Reprioritized existing work around the latest profile:
+  - active-tail/direct-safe execution remains the primary CPU cost.
+  - direct-safe Thumb block transfer and cursor span execution should move behind prepared contracts/backends.
+  - runtime-window and exact-boundary servicing should be amortized under larger prepared leases.
+  - refinement sampling should stay proportional and off when no publication path can consume it.
+- Kept boot/startup work explicitly regression-only.
+
+Validation:
+- `git diff --check` passed.
+- No Rust tests were run because this was a documentation-only plan update.
+
+Next:
+- Start with dependency-complete prepared package selection/publication, not another individual import special case.
+- Keep 2 Games in 1 and 007 as boot/correctness guards when prepared publication is reintroduced for over-budget ROMs.

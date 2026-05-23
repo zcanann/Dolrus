@@ -295,6 +295,9 @@ Remove these from future work queues unless a profile proves they regressed:
 - Active-tail direct-safe successor preproof now carries only one future successor instead of a nested terminal successor chain, cutting the deepest speculative proof/copy tier from the hot cursor-span fallback lane while prepared-static coverage remains the long-term target.
 - Direct-safe load/store proof freshness checks now borrow proof payloads, and ARM/Thumb block-transfer plans expose cached load proofs by reference so hot transfer execution/currentness checks stop copying proof facts per word.
 - Safe-IO span plan accessors now borrow their plan payloads for span eligibility, effect, memory-kind, and runtime-service checks instead of copying the plan structs for simple queries.
+- Isolated single-instruction Thumb shift-immediate blocks can now publish as prepared register imports, with a BL-continuation guard so call payload halfwords are not imported as fake isolated shifts.
+- Lossy capped startup prepared-entry publication has been removed. Over-budget startup analyses now publish no partial static prepared payload instead of memory entries detached from their register producers.
+- Live refinement publication is disabled when startup static publication was skipped, preventing a small refined partial graph from reintroducing invalid mid-run prepared transitions.
 
 ## Boot Status
 
@@ -362,40 +365,59 @@ The README should stay a map, not the architecture itself. Durable prepared-exec
 
 ## Next Action Items
 
-The latest real-client profile moved the queue out of startup. Startup prepared-entry selection, sparse combine, and capacity-free handoff cleanup are now completed work unless split boot timing proves a regression. The current critical path is foreground execution: active-tail/direct-safe work is still acting like the primary engine, while prepared-static dispatch is a much smaller share.
+The latest real-client profile keeps the queue out of startup. Startup prepared-entry selection, sparse combine, capacity-free handoff cleanup, and capped static publication are completed or retired work unless split boot timing proves a regression. The current critical path is foreground execution: active-tail/direct-safe work is still acting like the primary engine.
 
-Prefer work that makes prepared execution retire more instructions per foreground decision before collecting another broad profile.
+Prefer work that turns the hot active-tail/direct-safe lanes into dependency-complete prepared artifacts before collecting another broad profile. The 2 Games in 1 regression proved that publishing only a sampled subset of prepared entries is unsafe: memory effects must be published with their register producers, exit facts, and scheduler lease boundaries as one coherent package.
 
-1. Explain and reduce active-tail/direct-safe dominance.
+1. Build dependency-complete prepared block packages.
 
-The current profile is dominated by `execute_runtime_safe_active_block_tail_loop`, active-tail effect-block runs, direct-safe cursor span execution, and direct-safe Thumb block transfer. Treat that as the next problem statement: either these regions should become prepared-static spans/backends, or counters should explain exactly why they cannot.
+The immediate architecture gap is not another import special case. It is publication granularity. Prepared blocks need to carry the register producers, memory effects, exit contract, and guard/lease data needed to execute a hot range without sampling entries independently.
 
-The latest profile also proves that prepared-static foreground execution is still too small relative to active-tail/direct-safe work. New capping work prevents a fallback run from crossing a prepared entry within the currently trusted two-op cursor horizon; the remaining critical work is to make the prepared image cover the hot block-transfer/direct-memory shapes so the handoff is available at the current PC rather than only after fallback has already started.
+This should replace the removed capped startup-publication path. Over-budget ROMs may stay on fallback lanes until prepared block packages can be published atomically.
 
 Acceptance:
-- runtime prepared counters are captured beside the next profile: prepared span run count, average prepared instructions per foreground decision, active-tail/direct-safe instruction counts, reject counts, and the committed ARM/Thumb direct-safe block-transfer counts.
-- the next implementation target is chosen from a measured prepared miss/reject/coverage reason, not another startup handoff cleanup.
-- active-tail/direct-safe CPU share falls, or the plan records the specific coverage gap that keeps it high.
+- a prepared package cannot publish a memory write without the local register ops that compute its address/value.
+- over-budget publication uses package selection or skips publication; it never samples unrelated individual entries.
+- package diagnostics expose skipped package counts, selected package instruction counts, and the hottest rejected package reasons.
+- 2 Games in 1 keeps the correct RGB fade while prepared payload coverage rises above the current zero-payload fallback state.
 
 2. Move hot direct-safe block-transfer work onto prepared contracts.
 
-Direct-safe Thumb block transfer remains critical even after the current/trusted proof paths were reduced to one cursor validation and one decode per attempt. If the same ROM/static facts already prove the transfer shape, the runtime path should execute it through published prepared contracts or a prepared bulk backend instead of proving and consuming it through active-tail cursor state.
+The latest profile still spends heavily in active-tail/direct-safe execution, direct-safe cursor spans, and direct-safe Thumb block transfer. If the same ROM/static facts already prove the transfer shape, the runtime path should execute it through published prepared contracts or a prepared bulk backend instead of proving and consuming it through active-tail cursor state.
 
 Acceptance:
 - prepared publication can represent the hot block-transfer contract needed by the foreground path.
 - foreground execution chooses the prepared contract/backend by lookup and guard, without re-proving from decoded instruction facts.
-- direct-safe Thumb block-transfer CPU and `vcruntime`/copy-adjacent samples fall in the next profile.
+- direct-safe Thumb block-transfer CPU, direct-safe cursor-span CPU, and copy-adjacent samples fall in the next profile.
 
-3. Make prepared-static spans win more often.
+3. Make prepared spans displace active-tail cursor spans.
 
-Prepared-static span execution exists, but the profile shows it is not yet retiring enough of the workload. Focus on span entry coverage, guard cost, reject reasons, and span length before adding new startup preparation features.
+Prepared-static span execution exists, but active-tail cursor-span execution is still the workhorse. Focus on package/span entry coverage, guard cost, reject reasons, and span length before adding new startup preparation features.
 
 Acceptance:
 - prepared-static miss and reject reasons identify the highest-volume reason spans do not run.
 - average prepared span instruction count rises.
-- repeated current-PC/source guard work and runtime-window service cost fall.
+- repeated cursor continuation, active-tail metadata lookup, current-PC/source guard work, and runtime-window service cost fall.
 
-4. Keep boot work regression-only.
+4. Amortize runtime-window and boundary servicing under prepared leases.
+
+The profile still shows runtime quiet-window and exact-boundary service as meaningful secondary costs. These should fall as prepared blocks/spans get larger, but if they remain hot, treat the problem as lease granularity rather than scheduler micro-polish.
+
+Acceptance:
+- runtime quiet queries per frame fall with larger prepared leases.
+- exact-boundary service cost falls or is explained by hardware events that must remain visible.
+- no new foreground scheduler probe lane is added without deleting an older lane.
+
+5. Keep refinement sampling proportional.
+
+Effect-graph refinement sample recording is visible in the profile. Sampling is useful for choosing future prepared packages, but it must not become a permanent per-instruction tax when startup/refinement publication is disabled or when the active package queue is already known.
+
+Acceptance:
+- refinement sampling is off when no publication path can consume it.
+- sample recording is batched or counted by run where possible, not one tiny record per hot instruction.
+- counters still identify prepared coverage gaps before broad profile runs.
+
+6. Keep boot work regression-only.
 
 Do not spend standalone sessions on selected raw-output filtering, sparse combine helpers, coordinator wrapper removal, or startup phase cosmetics unless split startup timing regresses or a fresh profile puts those names back above foreground execution.
 
@@ -405,7 +427,16 @@ Acceptance:
 
 ## Priority Order
 
-1. Make prepared dispatch displace active-tail/direct-safe execution.
+1. Reintroduce over-budget prepared publication only with dependency-complete packages.
+
+The removed capped publication path was unsafe because it sampled individual prepared entries. The replacement must select coherent prepared packages: register producers, memory effects, exit facts, and lease constraints travel together.
+
+Acceptance:
+- no package publishes a consumer without its required local producers.
+- package selection is deterministic and budgeted by package cost/benefit, not flat entry count alone.
+- over-budget ROMs can publish useful prepared work without regressing 2 Games in 1's fade or 007's boot path.
+
+2. Make prepared dispatch displace active-tail/direct-safe execution.
 
 Prepared execution should be selected by lookup, guarded once, and retired under one lease. Span execution should trust published adjacent fallthrough handles while still respecting descriptor limits, scheduler deadlines, invalidation, and fallback conditions.
 
@@ -416,7 +447,7 @@ Acceptance:
 - runtime quiet queries and exact-boundary services fall.
 - a fresh runtime profile identifies remaining prepared miss/reject causes instead of startup import costs.
 
-2. Turn hot direct-safe memory sequences into prepared backends.
+3. Turn hot direct-safe memory sequences into prepared backends.
 
 Direct-safe and active-tail lanes are useful discovery/fallback paths, but they should not keep owning repeated hot ROM/static sequences once the prepared image has enough facts to publish a contract. Start with the hot Thumb block-transfer and direct-safe RAM/ROM load/store sequences visible in the profile.
 
@@ -426,7 +457,7 @@ Acceptance:
 - payload bytes rise together with wall-time improvement or old-path reduction.
 - backend execution does not perform proof or analysis by looking backward into instruction facts.
 
-3. Grow serial prepared spans.
+4. Grow serial prepared spans.
 
 Use compact span descriptors over contiguous prepared handles. Contiguity is a cache/layout win; contracts and footprints decide safety. Start serial, keep deterministic commit machine-owned, and use one lease for profitable prefixes.
 
@@ -435,7 +466,7 @@ Acceptance:
 - old-path instruction count falls.
 - runtime-window service cost falls because prepared run size rises.
 
-4. Make prepared storage boring.
+5. Make prepared storage boring.
 
 Prepared image storage should be coarse, pre-reserved, and immutable after publication. Static ROM prepared images should be shareable across same-ROM machines; machine-owned state should hold mutable runtime feedback, invalidation/refinement state, and writable-region prepared artifacts. Imports may grow storage at publication/import boundaries; steady-state execution must not.
 
@@ -446,7 +477,7 @@ Acceptance:
 - mutable runtime feedback is not stored inside the shared image.
 - arena/vector growth disappears from steady-state execution profiles.
 
-5. Lower remaining hot contracts into bulk backends.
+6. Lower remaining hot contracts into bulk backends.
 
 Once entry/span overhead is cheap enough, use already-published contracts to run broader boring kernels:
 - fill/memset.
@@ -459,7 +490,7 @@ Acceptance:
 - lower only contracts already proven profitable by runtime counters or profiles.
 - backend work does not distract from active-tail/direct-safe displacement.
 
-6. Add parallel spans only after serial spans are profitable.
+7. Add parallel spans only after serial spans are profitable.
 
 Parallel execution requires footprint/barrier proofs, deterministic machine-owned commit, and chunk sizes large enough to beat scheduling overhead.
 
