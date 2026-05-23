@@ -1,14 +1,23 @@
 use super::exit_contracts::static_prepared_entry_fallthrough_program_counter;
 use crate::runtime_gba_effect_graph_startup_analysis::runtime_gba_arm7tdmi_instruction_classification::classify_thumb_instruction;
+use crate::runtime_gba_effect_graph_startup_analysis::runtime_gba_arm7tdmi_instruction_classification::thumb_conditional_branch_target;
 use crate::runtime_gba_effect_graph_startup_analysis::{
     THUMB_HIGH_REGISTER_BRANCH_EXCHANGE_BITS, THUMB_HIGH_REGISTER_CLASS_BITS, THUMB_HIGH_REGISTER_CLASS_MASK, THUMB_HIGH_REGISTER_DESTINATION_HIGH_BIT,
-    THUMB_HIGH_REGISTER_OPERATION_MASK,
+    THUMB_HIGH_REGISTER_OPERATION_MASK, THUMB_STORE_MULTIPLE_OPCODE_BITS,
 };
 use emulation_arm_core::ArmExecutionMode;
 use emulation_common_effect_graph_representations::{
     EffectGraphMemoryEffectKind, EffectGraphMemoryEffectLayout, EffectGraphPreparedExitContract, EffectGraphPreparedMemoryEntryKind,
 };
 use emulation_gba_machine::GbaMachineArm7tdmiPreparedBlockMemoryEntryImport;
+
+const THUMB_SUBTRACT_IMMEDIATE_OPCODE_MASK: u16 = 0xF800;
+const THUMB_SUBTRACT_IMMEDIATE_OPCODE_BITS: u16 = 0x3800;
+const THUMB_CONDITIONAL_BRANCH_OPCODE_MASK: u16 = 0xF000;
+const THUMB_CONDITIONAL_BRANCH_OPCODE_BITS: u16 = 0xD000;
+const THUMB_CONDITIONAL_BRANCH_CONDITION_MASK: u16 = 0x0F00;
+const THUMB_CONDITIONAL_BRANCH_NE_CONDITION_BITS: u16 = 0x0100;
+const THUMB_STORE_LOOP_OP_COUNT: u16 = 2;
 
 pub(super) fn static_thumb_block_transfer_entry_import(
     address: u64,
@@ -68,6 +77,60 @@ pub(super) fn static_thumb_block_transfer_entry_import(
     ))
 }
 
+pub(super) fn static_thumb_store_multiple_loop_entry_import(
+    base_address: u64,
+    rom_bytes: &[u8],
+    byte_offset: usize,
+    end_byte_offset: usize,
+) -> Option<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport> {
+    if byte_offset.saturating_add(6) > end_byte_offset || byte_offset.saturating_add(6) > rom_bytes.len() {
+        return None;
+    }
+    let store_opcode = thumb_opcode_bits_at_local_offset(rom_bytes, byte_offset, end_byte_offset)?;
+    if store_opcode & 0xF800 != THUMB_STORE_MULTIPLE_OPCODE_BITS {
+        return None;
+    }
+    let subtract_opcode = thumb_opcode_bits_at_local_offset(rom_bytes, byte_offset.saturating_add(2), end_byte_offset)?;
+    let branch_opcode = thumb_opcode_bits_at_local_offset(rom_bytes, byte_offset.saturating_add(4), end_byte_offset)?;
+    let (loop_register_index, subtract_immediate) = thumb_subtract_immediate_effect(subtract_opcode)?;
+    if !thumb_branch_ne_opcode(branch_opcode) {
+        return None;
+    }
+
+    let instruction_address = u32::try_from(base_address.checked_add(byte_offset as u64)?).ok()?;
+    let one_op_import = static_thumb_block_transfer_entry_import(u64::from(instruction_address), store_opcode, None)?;
+    let memory_effect_layout = one_op_import.memory_effect_layout();
+    if !memory_effect_layout.is_block_effect() || !memory_effect_layout.is_write_effect() {
+        return None;
+    }
+    if u64::from(subtract_immediate) != memory_effect_layout.transfer_byte_count() {
+        return None;
+    }
+    let base_register_index = memory_effect_layout.destination_base_register_index()?;
+    if loop_register_index == base_register_index || memory_effect_layout.data_register_mask() & (1u16 << loop_register_index) != 0 {
+        return None;
+    }
+
+    let branch_instruction_address = base_address.checked_add(byte_offset.checked_add(4)? as u64)?;
+    let branch_target_address = thumb_conditional_branch_target(branch_instruction_address, branch_opcode);
+    if branch_target_address != u64::from(instruction_address) {
+        return None;
+    }
+    Some(GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout_and_exit_contract(
+        instruction_address,
+        ArmExecutionMode::Thumb,
+        EffectGraphPreparedMemoryEntryKind::BlockMemory,
+        THUMB_STORE_LOOP_OP_COUNT,
+        memory_effect_layout,
+        EffectGraphPreparedExitContract::conditional_branch(
+            branch_instruction_address,
+            u32::from(branch_opcode),
+            branch_instruction_address.checked_add(4)?,
+            branch_target_address.checked_add(4)?,
+        ),
+    ))
+}
+
 pub(super) fn thumb_opcode_bits_at_local_offset(
     rom_bytes: &[u8],
     byte_offset: usize,
@@ -114,4 +177,16 @@ fn thumb_block_transfer_shape_can_import_as_prepared(
         }
         _ => false,
     }
+}
+
+const fn thumb_subtract_immediate_effect(opcode_bits: u16) -> Option<(u8, u8)> {
+    if opcode_bits & THUMB_SUBTRACT_IMMEDIATE_OPCODE_MASK != THUMB_SUBTRACT_IMMEDIATE_OPCODE_BITS {
+        return None;
+    }
+    Some((((opcode_bits >> 8) & 0x7) as u8, (opcode_bits & 0x00FF) as u8))
+}
+
+const fn thumb_branch_ne_opcode(opcode_bits: u16) -> bool {
+    opcode_bits & THUMB_CONDITIONAL_BRANCH_OPCODE_MASK == THUMB_CONDITIONAL_BRANCH_OPCODE_BITS
+        && opcode_bits & THUMB_CONDITIONAL_BRANCH_CONDITION_MASK == THUMB_CONDITIONAL_BRANCH_NE_CONDITION_BITS
 }

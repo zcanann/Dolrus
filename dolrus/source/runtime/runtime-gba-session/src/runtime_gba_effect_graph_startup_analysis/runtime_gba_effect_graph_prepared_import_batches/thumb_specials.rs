@@ -1,5 +1,7 @@
 use super::batch_collection::{RuntimeGbaEffectGraphPreparedImportOutput, RuntimeGbaEffectGraphPreparedImportRawOutputs};
-use super::thumb_block_transfers::{static_thumb_block_transfer_entry_import, thumb_opcode_bits_at_local_offset};
+use super::thumb_block_transfers::{
+    static_thumb_block_transfer_entry_import, static_thumb_store_multiple_loop_entry_import, thumb_opcode_bits_at_local_offset,
+};
 use super::thumb_copy_pairs::{static_thumb_single_register_block_copy_entry_import, thumb_opcode_can_start_single_register_block_copy};
 use crate::runtime_gba_effect_graph_startup_analysis::runtime_gba_effect_graph_startup_instruction_facts::{
     RuntimeGbaEffectGraphAnalysisRange, RuntimeGbaEffectGraphAnalysisRangeScratch, collect_linear_instruction_ranges_into_scratch, local_offset_for_seed,
@@ -53,7 +55,9 @@ fn collect_static_thumb_special_block_memory_entry_imports_from_range(
     while byte_offset.saturating_add(2) <= range.end_byte_offset() {
         let opcode = u16::from_le_bytes([rom_bytes[byte_offset], rom_bytes[byte_offset + 1]]);
         let terminal_opcode = thumb_opcode_bits_at_local_offset(rom_bytes, byte_offset.saturating_add(2), range.end_byte_offset());
-        if let Some(entry_import) = static_thumb_block_transfer_entry_import(base_address + byte_offset as u64, opcode, terminal_opcode) {
+        if let Some(entry_import) = static_thumb_store_multiple_loop_entry_import(base_address, rom_bytes, byte_offset, range.end_byte_offset()) {
+            imports.push(entry_import);
+        } else if let Some(entry_import) = static_thumb_block_transfer_entry_import(base_address + byte_offset as u64, opcode, terminal_opcode) {
             imports.push(entry_import);
         }
         if byte_offset.saturating_add(4) <= range.end_byte_offset() && thumb_opcode_can_start_single_register_block_copy(opcode) {
@@ -150,7 +154,9 @@ fn collect_static_thumb_seeded_block_transfer_window_entry_imports(
     while byte_offset.saturating_add(2) <= scan_end_byte_offset {
         let opcode = u16::from_le_bytes([rom_bytes[byte_offset], rom_bytes[byte_offset + 1]]);
         let terminal_opcode = thumb_opcode_bits_at_local_offset(rom_bytes, byte_offset.saturating_add(2), aligned_byte_count);
-        if let Some(entry_import) = static_thumb_block_transfer_entry_import(base_address + byte_offset as u64, opcode, terminal_opcode) {
+        if let Some(entry_import) = static_thumb_store_multiple_loop_entry_import(base_address, rom_bytes, byte_offset, aligned_byte_count) {
+            imports.push(entry_import);
+        } else if let Some(entry_import) = static_thumb_block_transfer_entry_import(base_address + byte_offset as u64, opcode, terminal_opcode) {
             imports.push(entry_import);
         }
         byte_offset = byte_offset.saturating_add(2);
@@ -161,7 +167,9 @@ fn collect_static_thumb_seeded_block_transfer_window_entry_imports(
 mod tests {
     use super::collect_static_thumb_seeded_special_block_memory_entry_imports;
     use crate::runtime_gba_effect_graph_startup_analysis::GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS;
-    use emulation_common_effect_graph_representations::{EffectGraphExecutableRegion, EffectGraphExecutableRegionMutability, EffectGraphNormalizedRegion};
+    use emulation_common_effect_graph_representations::{
+        EffectGraphExecutableRegion, EffectGraphExecutableRegionMutability, EffectGraphNormalizedRegion, EffectGraphPreparedExitKind,
+    };
 
     #[test]
     fn seeded_thumb_special_imports_group_parallel_seed_chunks() {
@@ -226,5 +234,51 @@ mod tests {
         assert_eq!(imports.len(), 2);
         assert_eq!(imports[0].instruction_address(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS as u32 + 4);
         assert_eq!(imports[1].instruction_address(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS as u32 + 8);
+    }
+
+    #[test]
+    fn seeded_thumb_special_imports_store_multiple_subtract_branch_loop() {
+        let mut rom_bytes = vec![0u8; 8];
+        rom_bytes[0..2].copy_from_slice(&0xC004u16.to_le_bytes());
+        rom_bytes[2..4].copy_from_slice(&0x3904u16.to_le_bytes());
+        rom_bytes[4..6].copy_from_slice(&0xD1FCu16.to_le_bytes());
+        rom_bytes[6..8].copy_from_slice(&0x4770u16.to_le_bytes());
+        let rom_region = EffectGraphExecutableRegion::new(
+            EffectGraphNormalizedRegion::new(GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS, rom_bytes.len() as u64),
+            &rom_bytes,
+            EffectGraphExecutableRegionMutability::Immutable,
+            0,
+        );
+
+        let outputs = collect_static_thumb_seeded_special_block_memory_entry_imports(rom_region, &[GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS]);
+        let imports: Vec<_> = outputs
+            .outputs()
+            .iter()
+            .flat_map(|output| {
+                output
+                    .static_prepared_block_memory_entry_imports()
+                    .iter()
+                    .copied()
+            })
+            .collect();
+
+        assert_eq!(imports.len(), 1);
+        let entry_import = imports[0];
+        assert_eq!(entry_import.instruction_address(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS as u32);
+        assert_eq!(entry_import.op_count(), 2);
+        assert_eq!(
+            entry_import
+                .memory_effect_layout()
+                .destination_base_register_index(),
+            Some(0)
+        );
+        assert_eq!(entry_import.memory_effect_layout().data_register_mask(), 1u16 << 2);
+        assert_eq!(entry_import.memory_effect_layout().transfer_byte_count(), 4);
+        let exit_contract = entry_import.exit_contract();
+        assert_eq!(exit_contract.kind(), EffectGraphPreparedExitKind::ConditionalBranch);
+        assert_eq!(exit_contract.terminal_instruction_address(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 4);
+        assert_eq!(exit_contract.terminal_opcode_bits(), 0xD1FC);
+        assert_eq!(exit_contract.fallthrough_program_counter(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 8);
+        assert_eq!(exit_contract.taken_program_counter(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 4);
     }
 }
