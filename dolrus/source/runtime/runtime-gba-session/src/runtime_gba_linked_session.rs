@@ -570,6 +570,23 @@ fn run_linked_session_worker(
         .static_prepared_block_memory_entry_imports()
         .len();
     let startup_static_candidate_control_entry_count = startup_analysis.static_prepared_control_entry_imports().len();
+    let mut startup_static_selected_register_entry_count = 0usize;
+    let mut startup_static_selected_block_memory_entry_count = 0usize;
+    let mut startup_static_selected_control_entry_count = 0usize;
+    for selected_batch in startup_analysis
+        .static_prepared_entry_imports()
+        .selected_package_batches()
+    {
+        startup_static_selected_register_entry_count =
+            startup_static_selected_register_entry_count.saturating_add(selected_batch.static_prepared_register_entry_imports().len());
+        startup_static_selected_block_memory_entry_count = startup_static_selected_block_memory_entry_count.saturating_add(
+            selected_batch
+                .static_prepared_block_memory_entry_imports()
+                .len(),
+        );
+        startup_static_selected_control_entry_count =
+            startup_static_selected_control_entry_count.saturating_add(selected_batch.static_prepared_control_entry_imports().len());
+    }
     let startup_static_publication_skipped_budget = startup_static_prepared_entry_publication_exceeds_budget(
         startup_static_candidate_register_entry_count,
         startup_static_candidate_block_memory_entry_count,
@@ -580,6 +597,9 @@ fn run_linked_session_worker(
         startup_static_candidate_register_entry_count,
         startup_static_candidate_block_memory_entry_count,
         startup_static_candidate_control_entry_count,
+        startup_static_selected_register_entry_count,
+        startup_static_selected_block_memory_entry_count,
+        startup_static_selected_control_entry_count,
         STARTUP_STATIC_PREPARED_ENTRY_PUBLICATION_BUDGET,
         prepared_execution_mode.static_publication_enabled() && startup_static_publication_skipped_budget,
     );

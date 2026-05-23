@@ -245,6 +245,10 @@ pub struct RuntimeGbaLinkedSessionDiagnosticsSnapshot {
     effect_graph_startup_static_import_candidate_register_entry_count: usize,
     effect_graph_startup_static_import_candidate_block_memory_entry_count: usize,
     effect_graph_startup_static_import_candidate_control_entry_count: usize,
+    effect_graph_startup_static_import_selected_entry_count: usize,
+    effect_graph_startup_static_import_selected_register_entry_count: usize,
+    effect_graph_startup_static_import_selected_block_memory_entry_count: usize,
+    effect_graph_startup_static_import_selected_control_entry_count: usize,
     effect_graph_startup_static_import_publication_budget_entry_count: usize,
     effect_graph_startup_static_import_publication_skipped_budget: bool,
     effect_graph_startup_static_import_prepared_entry_batch_count: usize,
@@ -755,6 +759,22 @@ impl RuntimeGbaLinkedSessionDiagnosticsSnapshot {
 
     pub const fn effect_graph_startup_static_import_candidate_control_entry_count(&self) -> usize {
         self.effect_graph_startup_static_import_candidate_control_entry_count
+    }
+
+    pub const fn effect_graph_startup_static_import_selected_entry_count(&self) -> usize {
+        self.effect_graph_startup_static_import_selected_entry_count
+    }
+
+    pub const fn effect_graph_startup_static_import_selected_register_entry_count(&self) -> usize {
+        self.effect_graph_startup_static_import_selected_register_entry_count
+    }
+
+    pub const fn effect_graph_startup_static_import_selected_block_memory_entry_count(&self) -> usize {
+        self.effect_graph_startup_static_import_selected_block_memory_entry_count
+    }
+
+    pub const fn effect_graph_startup_static_import_selected_control_entry_count(&self) -> usize {
+        self.effect_graph_startup_static_import_selected_control_entry_count
     }
 
     pub const fn effect_graph_startup_static_import_publication_budget_entry_count(&self) -> usize {
@@ -1572,6 +1592,9 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
         candidate_register_entry_count: usize,
         candidate_block_memory_entry_count: usize,
         candidate_control_entry_count: usize,
+        selected_register_entry_count: usize,
+        selected_block_memory_entry_count: usize,
+        selected_control_entry_count: usize,
         publication_budget_entry_count: usize,
         publication_skipped_budget: bool,
     ) {
@@ -1587,6 +1610,16 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
             .effect_graph_startup_static_import_candidate_entry_count = candidate_register_entry_count
             .saturating_add(candidate_block_memory_entry_count)
             .saturating_add(candidate_control_entry_count);
+        self.snapshot
+            .effect_graph_startup_static_import_selected_register_entry_count = selected_register_entry_count;
+        self.snapshot
+            .effect_graph_startup_static_import_selected_block_memory_entry_count = selected_block_memory_entry_count;
+        self.snapshot
+            .effect_graph_startup_static_import_selected_control_entry_count = selected_control_entry_count;
+        self.snapshot
+            .effect_graph_startup_static_import_selected_entry_count = selected_register_entry_count
+            .saturating_add(selected_block_memory_entry_count)
+            .saturating_add(selected_control_entry_count);
         self.snapshot
             .effect_graph_startup_static_import_publication_budget_entry_count = publication_budget_entry_count;
         self.snapshot

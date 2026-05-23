@@ -1,0 +1,29 @@
+Session log 2026-05-23 12:12:09
+
+Context
+- Continued from the startup publication budget-gate diagnostics.
+- The previous checkpoint proved full raw startup candidates exceed the publication entry budget, but it still did not show whether the selected package set itself fits the same entry-budget shape.
+
+Changes
+- Added selected startup static import entry counts:
+  - selected total entries
+  - selected register entries
+  - selected block-memory entries
+  - selected control entries
+- Threaded these through linked-session diagnostics, headless boot-smoke JSON/runtime diagnostics, and the printed `startup_static_imports` perf line.
+
+Validation
+- `cargo fmt`
+- `cargo test -p app-headless startup_static_import_timing_labels_include_bulk_plan_import`
+- Targeted 2 Games in 1 prepared smoke:
+  - command: `cargo run -q -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario z-start --duration-seconds 1 --gba-count 1 --step-collection performance-counters --prepared-execution prepared --frame-trace-limit 2 --allow-visual-failures`
+  - confirmed raw candidates: `candidate_entries=1901821`
+  - confirmed selected entries: `selected_entries=191173`
+  - confirmed publication budget: `publication_budget_entries=262144`
+  - publication still skipped by the old raw-candidate budget gate, with zero published entries.
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes
+- This confirms selected-package publication is entry-budget feasible for the 2 Games in 1 repro: the selector produces 36,205 register entries, 9,423 block-memory entries, and 145,545 control entries.
+- Next step should be a guarded selected-publication path with targeted tests around selected control entries plus selected memory dependencies, then a short prepared-compare smoke before leaving it enabled.
