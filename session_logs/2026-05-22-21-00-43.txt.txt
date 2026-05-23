@@ -1,0 +1,18 @@
+Session focus:
+- Carried proof-shaped block-transfer payloads into prepared ARM block-memory execution.
+
+Changes:
+- Replaced the prepared ARM block-transfer local load/store pair with one direct-safe surface set.
+- Updated prepared ARM block-transfer execution to dispatch from the materialized payload shape.
+- Removed one duplicated stack payload from the prepared block-transfer path.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine direct_safe`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- A prepared-specific test filter for this exact path did not match any test names, so coverage came from the broad direct-safe suite and full workspace run.
+- Per-transfer nullable slots remain in block-transfer materialization; a future cleanup can make those dense once a no-op/dummy proof representation exists.
+- `profile.txt` remains untracked owner-provided input and was not committed.

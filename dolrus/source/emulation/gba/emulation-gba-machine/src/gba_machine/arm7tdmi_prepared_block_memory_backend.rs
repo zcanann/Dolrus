@@ -12,6 +12,7 @@ use super::arm7tdmi_block_transfer_address::{
     checked_block_transfer_word_address, checked_thumb_block_transfer_word_address, direct_safe_arm_block_transfer_start_address,
     direct_safe_arm_block_transfer_writeback_value, trusted_block_transfer_word_address, trusted_thumb_block_transfer_word_address,
 };
+use super::arm7tdmi_block_transfer_execution_plan::GbaMachineArm7tdmiDirectSafeBlockTransferSurfaceSet;
 use super::arm7tdmi_block_transfer_surface_set::{
     empty_direct_safe_arm_block_transfer_load_proofs, empty_direct_safe_arm_block_transfer_store_surfaces,
     empty_direct_safe_thumb_block_transfer_store_surfaces,
@@ -614,9 +615,8 @@ impl GbaMachine {
         };
         let aligned_start_address = Arm7tdmiMemoryAccessWidth::Word.aligned_address(start_address);
 
-        let mut load_proofs = empty_direct_safe_arm_block_transfer_load_proofs();
-        let mut store_surfaces = empty_direct_safe_arm_block_transfer_store_surfaces();
-        if memory_effect_layout.is_read_effect() {
+        let surface_set = if memory_effect_layout.is_read_effect() {
+            let mut load_proofs = empty_direct_safe_arm_block_transfer_load_proofs();
             for transfer_index in 0..transfer_word_count {
                 let Some(transfer_address) = checked_block_transfer_word_address(aligned_start_address, transfer_index) else {
                     return Ok(None);
@@ -626,7 +626,9 @@ impl GbaMachine {
                 };
                 load_proofs[usize::from(transfer_index)] = Some(load_proof);
             }
+            GbaMachineArm7tdmiDirectSafeBlockTransferSurfaceSet::Load(load_proofs)
         } else {
+            let mut store_surfaces = empty_direct_safe_arm_block_transfer_store_surfaces();
             for transfer_index in 0..transfer_word_count {
                 let Some(transfer_address) = checked_block_transfer_word_address(aligned_start_address, transfer_index) else {
                     return Ok(None);
@@ -636,7 +638,8 @@ impl GbaMachine {
                 };
                 store_surfaces[usize::from(transfer_index)] = Some(store_surface);
             }
-        }
+            GbaMachineArm7tdmiDirectSafeBlockTransferSurfaceSet::Store(store_surfaces)
+        };
 
         if !self.arm7tdmi_instruction_runtime_state.is_idle() {
             self.arm7tdmi_instruction_runtime_state.reset();
@@ -685,27 +688,30 @@ impl GbaMachine {
             return Ok(None);
         }
 
-        if memory_effect_layout.is_read_effect() {
-            for transfer_index in 0..transfer_word_count {
-                let load_proof = load_proofs[usize::from(transfer_index)]
-                    .ok_or_else(|| DolrusError::new("gba machine prepared ARM block-transfer proof was missing during execution"))?;
-                let loaded_value = self
-                    .memory_map
-                    .load_direct_safe_word(load_proof.load_surface())?;
-                let register_index = register_walk_plan.register_index_at(transfer_index);
-                self.arm7tdmi_register_file
-                    .write_register(register_index, loaded_value)?;
+        match &surface_set {
+            GbaMachineArm7tdmiDirectSafeBlockTransferSurfaceSet::Load(load_proofs) => {
+                for transfer_index in 0..transfer_word_count {
+                    let load_proof = load_proofs[usize::from(transfer_index)]
+                        .ok_or_else(|| DolrusError::new("gba machine prepared ARM block-transfer proof was missing during execution"))?;
+                    let loaded_value = self
+                        .memory_map
+                        .load_direct_safe_word(load_proof.load_surface())?;
+                    let register_index = register_walk_plan.register_index_at(transfer_index);
+                    self.arm7tdmi_register_file
+                        .write_register(register_index, loaded_value)?;
+                }
             }
-        } else {
-            for transfer_index in 0..transfer_word_count {
-                let transfer_address = trusted_block_transfer_word_address(aligned_start_address, transfer_index);
-                let store_surface = store_surfaces[usize::from(transfer_index)]
-                    .ok_or_else(|| DolrusError::new("gba machine prepared ARM block-transfer store surface was missing during execution"))?;
-                let register_index = register_walk_plan.register_index_at(transfer_index);
-                let stored_value = direct_safe_arm_store_value(register_index, self.arm7tdmi_register_file.read_register(register_index)?);
-                self.invalidate_arm7tdmi_decode_cache_for_work_ram_write(transfer_address, Arm7tdmiMemoryAccessWidth::Word);
-                self.memory_map
-                    .store_direct_safe_word(store_surface, stored_value)?;
+            GbaMachineArm7tdmiDirectSafeBlockTransferSurfaceSet::Store(store_surfaces) => {
+                for transfer_index in 0..transfer_word_count {
+                    let transfer_address = trusted_block_transfer_word_address(aligned_start_address, transfer_index);
+                    let store_surface = store_surfaces[usize::from(transfer_index)]
+                        .ok_or_else(|| DolrusError::new("gba machine prepared ARM block-transfer store surface was missing during execution"))?;
+                    let register_index = register_walk_plan.register_index_at(transfer_index);
+                    let stored_value = direct_safe_arm_store_value(register_index, self.arm7tdmi_register_file.read_register(register_index)?);
+                    self.invalidate_arm7tdmi_decode_cache_for_work_ram_write(transfer_address, Arm7tdmiMemoryAccessWidth::Word);
+                    self.memory_map
+                        .store_direct_safe_word(store_surface, stored_value)?;
+                }
             }
         }
         if memory_effect_layout.block_transfer_writes_back() {
