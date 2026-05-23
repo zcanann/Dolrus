@@ -376,6 +376,8 @@ The immediate architecture gap is not another import special case. It is publica
 
 This should replace the removed capped startup-publication path. Over-budget ROMs may stay on fallback lanes until prepared block packages can be published atomically.
 
+Do not select packages from final `RuntimeGbaEffectGraphPreparedEntryImportBatches::batches()`: those are filtered publication shards after global merge/dedup, not package units. Package-owned import slices must survive from extraction through the selection boundary before any final publication-shard regrouping happens.
+
 Acceptance:
 - a prepared package cannot publish a memory write without the local register ops that compute its address/value.
 - over-budget publication uses package selection or skips publication; it never samples unrelated individual entries.

@@ -1,0 +1,16 @@
+Session summary:
+- Followed the package selector diagnostics checkpoint by prototyping selected startup publication.
+- The prototype proved an important boundary issue and was not kept:
+  - `RuntimeGbaEffectGraphPreparedEntryImportBatches::batches()` are final publication shards after global merge/dedup.
+  - They are not package units.
+  - Selecting those final batches by reconstructed package cost can drag unrelated register/control imports along with selected memory work, reintroducing the same unsafe individual-entry/publication-shard sampling shape that caused prior 2 Games in 1 regressions.
+- Documented this in `docs/architecture/plans/prepared-execution.md`.
+
+Evidence from the discarded local prototype:
+- A 6-second 2 Games in 1 compare run reached visible progress with selected publication, but publication stats showed the shape was wrong: selected diagnostics reported `selected=22210 selected_memory=22210 selected_instrs=262144`, while the published startup static import path imported `entry_batches=1092 register_entries=1267916 block_memory_entries=180588 control_entries=145545`.
+- That mismatch demonstrates the selected boundary was selecting large regrouped shards, not coherent package-owned import slices.
+
+Next work:
+- Preserve package-owned import slices before the final global merge/dedup publication batches.
+- Selection should consume those package records directly, then regroup only selected packages into publication shards.
+- Keep the current diagnostics as the oracle for selected/skipped package counts until the publication input shape matches it.
