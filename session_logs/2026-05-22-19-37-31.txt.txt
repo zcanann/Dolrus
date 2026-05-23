@@ -1,0 +1,19 @@
+Session focus:
+- Continued reducing prepared-entry handoff overhead in the ARM7TDMI step loop.
+
+Changes:
+- Added a cursor-aware prepared lookup helper for the instruction loop.
+- After executing an instruction that carries a next active-tail cursor, the loop now probes prepared static entries through that carried cursor when possible.
+- This preserves the existing lookup recording behavior while avoiding the generic current-PC/address-to-block lookup on active-tail handoff paths.
+- Gated the old no-recording current-PC prepared lookup helper to tests only, since production now routes through the cursor-aware helper.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine prepared_static`
+- `cargo test -p emulation-gba-machine active_tail`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- `profile.txt` remains untracked owner-provided input and was not committed.
+- The next likely target is prepared-static foreground continuation after span runs, especially places where span metadata could carry the next source instead of asking the current PC again.
