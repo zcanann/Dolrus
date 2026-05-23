@@ -1,0 +1,30 @@
+Session summary:
+- Tried the guarded selected over-budget startup publication activation after the selector was changed to include control packages.
+- The activation used `selected_package_batches()` when full startup prepared entry publication exceeded the global budget.
+- The activation was backed out before commit because the 2 Games compare smoke failed the behavior gate.
+
+Discarded activation evidence:
+- 2 Games in 1, 1 second compare smoke with selected publication active:
+  - prepared lane: `EndedOnSolidWhiteFrame`
+  - disabled lane: `VisibleProgress`
+  - compare summary: `status_match=false`
+  - prepared first nonblank: `375 ms`
+  - disabled first nonblank: `48 ms`
+- Selected publication did now import payload-shaped work:
+  - `entry_batches=154965`
+  - `register_entries=36205`
+  - `block_memory_entries=9423`
+  - `control_entries=145545`
+  - `payload_import_batches=146745`
+  - `payload_arm=61356`
+  - `payload_thumb=85428`
+  - `payload_publication_total_ns=299194900`
+
+Notes:
+- The selector fix is still useful and remains committed separately: selected control coverage now exists.
+- The activation failure means control coverage alone is not enough. The prepared payloads are being imported, but the prepared lane does not execute useful payloads during the short boot window and still lands on the solid-white failure.
+
+Next work:
+- Investigate why selected imported payloads do not become useful prepared execution in the early 2 Games boot path.
+- Focus on the early PCs from the smoke (`087FF254`, `087FF258`, `087FF26E`, `087FF256`, `087FF26C`) and determine whether they are outside selected/imported payload coverage or rejected at activation/runtime.
+- Add diagnostics that connect selected/imported payload ranges to prepared lookup misses, rather than only reporting aggregate import counts.
