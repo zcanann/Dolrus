@@ -1268,6 +1268,25 @@ impl GbaMachineArm7tdmiBlockMemoryPlanKind {
                 | Self::ThumbBlockDataTransfer
         )
     }
+
+    pub(super) const fn direct_safe_single_memory_execution_mode(self) -> Option<ArmExecutionMode> {
+        match self {
+            Self::ArmSingleLoadImmediate
+            | Self::ArmSingleLoadRegisterOffset
+            | Self::ArmSingleStoreImmediate
+            | Self::ArmSingleStoreRegisterOffset
+            | Self::ArmHalfwordSignedLoadImmediate
+            | Self::ArmHalfwordSignedLoadRegisterOffset
+            | Self::ArmHalfwordStoreImmediate
+            | Self::ArmHalfwordStoreRegisterOffset => Some(ArmExecutionMode::Arm),
+            Self::ThumbLiteralLoad
+            | Self::ThumbLoadImmediateOffset
+            | Self::ThumbLoadRegisterOffset
+            | Self::ThumbStoreImmediateOffset
+            | Self::ThumbStoreRegisterOffset => Some(ArmExecutionMode::Thumb),
+            Self::None | Self::ArmBlockDataTransfer | Self::ThumbBlockDataTransfer => None,
+        }
+    }
 }
 
 #[derive(Debug, Default)]

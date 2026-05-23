@@ -1,0 +1,18 @@
+Session focus:
+- Consolidated direct-safe single-memory plan classification so foreground execution and span proof use one source of truth.
+
+Changes:
+- Added `GbaMachineArm7tdmiBlockMemoryPlanKind::direct_safe_single_memory_execution_mode`.
+- Replaced duplicate direct-safe single-memory kind matches in the direct-safe memory executor.
+- Replaced the duplicate executable BlockMemory span eligibility match with the plan-kind classification.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine direct_safe`
+- `cargo test -p emulation-gba-machine active_tail`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- This keeps direct-safe execution-mode facts attached to the analyzed plan kind rather than repeated in foreground consumers.
+- `profile.txt` remains untracked owner-provided input and was not committed.

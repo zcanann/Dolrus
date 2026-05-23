@@ -1407,22 +1407,10 @@ const fn work_ram_local_address(address: u32) -> Option<(u8, u32)> {
 }
 
 const fn direct_safe_block_memory_plan_is_executable(direct_safe_plan: &GbaMachineArm7tdmiDirectSafeBlockMemoryPlan) -> bool {
-    matches!(
-        direct_safe_plan.memory_plan_kind(),
-        GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadImmediate
-            | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadRegisterOffset
-            | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleStoreImmediate
-            | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleStoreRegisterOffset
-            | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadImmediate
-            | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadRegisterOffset
-            | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordStoreImmediate
-            | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordStoreRegisterOffset
-            | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLiteralLoad
-            | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset
-            | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadRegisterOffset
-            | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreImmediateOffset
-            | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreRegisterOffset
-    )
+    direct_safe_plan
+        .memory_plan_kind()
+        .direct_safe_single_memory_execution_mode()
+        .is_some()
 }
 
 #[cfg(test)]

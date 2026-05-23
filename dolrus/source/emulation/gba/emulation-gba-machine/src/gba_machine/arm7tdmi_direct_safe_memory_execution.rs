@@ -78,7 +78,11 @@ impl GbaMachine {
             }
             return Ok(None);
         };
-        if !direct_safe_memory_plan_kind_is_single_memory(direct_safe_plan.memory_plan_kind()) {
+        if direct_safe_plan
+            .memory_plan_kind()
+            .direct_safe_single_memory_execution_mode()
+            .is_none()
+        {
             self.arm7tdmi_performance_counters
                 .record_fallback_reason(GbaMachineArm7tdmiBlockFallbackReason::DirectSafeMemoryPlanUnsupported);
             return Ok(None);
@@ -117,7 +121,11 @@ impl GbaMachine {
         let Some(direct_safe_plan) = self.prove_direct_safe_arm7tdmi_block_memory_plan_for_cached_instruction(cached_decoded_instruction)? else {
             return Ok(None);
         };
-        if !direct_safe_memory_plan_kind_is_single_memory(direct_safe_plan.memory_plan_kind()) {
+        if direct_safe_plan
+            .memory_plan_kind()
+            .direct_safe_single_memory_execution_mode()
+            .is_none()
+        {
             return Ok(None);
         }
         if !direct_safe_plan.proof_is_current(self)? {
@@ -155,24 +163,11 @@ impl GbaMachine {
         direct_safe_plan: &GbaMachineArm7tdmiDirectSafeBlockMemoryPlan,
     ) -> Result<GbaMachineArm7tdmiActiveBlockTailInstructionStep, DolrusError> {
         let instruction_access_width = instruction_fetch_timing_plan.access_width();
-        let expected_execution_mode = match direct_safe_plan.memory_plan_kind() {
-            GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadImmediate | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadRegisterOffset => {
-                ArmExecutionMode::Arm
-            }
-            GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleStoreImmediate | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleStoreRegisterOffset => {
-                ArmExecutionMode::Arm
-            }
-            GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadImmediate
-            | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadRegisterOffset => ArmExecutionMode::Arm,
-            GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordStoreImmediate | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordStoreRegisterOffset => {
-                ArmExecutionMode::Arm
-            }
-            GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLiteralLoad
-            | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset
-            | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadRegisterOffset
-            | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreImmediateOffset
-            | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreRegisterOffset => ArmExecutionMode::Thumb,
-            _ => return Err(DolrusError::new("gba machine proven direct-safe memory plan kind was not executable")),
+        let Some(expected_execution_mode) = direct_safe_plan
+            .memory_plan_kind()
+            .direct_safe_single_memory_execution_mode()
+        else {
+            return Err(DolrusError::new("gba machine proven direct-safe memory plan kind was not executable"));
         };
         if execution_mode != expected_execution_mode {
             return Err(DolrusError::new("gba machine direct-safe memory plan execution mode mismatch"));
@@ -374,23 +369,4 @@ impl GbaMachine {
             Ok(GbaMachineArm7tdmiActiveBlockTailInstructionStep::new(instruction_step, next_tail_cursor))
         }
     }
-}
-
-const fn direct_safe_memory_plan_kind_is_single_memory(memory_plan_kind: GbaMachineArm7tdmiBlockMemoryPlanKind) -> bool {
-    matches!(
-        memory_plan_kind,
-        GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadImmediate
-            | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadRegisterOffset
-            | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleStoreImmediate
-            | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleStoreRegisterOffset
-            | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadImmediate
-            | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadRegisterOffset
-            | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordStoreImmediate
-            | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordStoreRegisterOffset
-            | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLiteralLoad
-            | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset
-            | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadRegisterOffset
-            | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreImmediateOffset
-            | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreRegisterOffset
-    )
 }
