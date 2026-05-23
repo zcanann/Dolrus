@@ -279,7 +279,7 @@ mod tests {
         assert_eq!(exit_contract.kind(), EffectGraphPreparedExitKind::ConditionalBranch);
         assert_eq!(exit_contract.terminal_instruction_address(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 4);
         assert_eq!(exit_contract.terminal_opcode_bits(), 0xD1FC);
-        assert_eq!(exit_contract.fallthrough_program_counter(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 8);
+        assert_eq!(exit_contract.fallthrough_program_counter(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 10);
         assert_eq!(exit_contract.taken_program_counter(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 4);
     }
 

@@ -1,0 +1,36 @@
+Session checkpoint: Thumb store-multiple loop fallthrough contract
+
+Goal context:
+- Continue moving prepared execution toward analyzed ARM/Thumb code becoming prepared instruction blocks.
+- Preserve ZII/hot-path constraints and avoid stale architecture or extra package shape churn.
+
+What changed:
+- Corrected the static Thumb store-multiple/subtract/branch loop exit contract fallthrough PC.
+- The terminal conditional branch now uses the Thumb branch fallthrough instruction address plus the architectural pipeline bias, so the loop at base emits fallthrough base + 10 instead of base + 8.
+- Kept the special loop import as one self-contained block-memory package with a conditional exit.
+
+Important experiment and decision:
+- Tried bundling the loop tail SUBS/BNE as register/control entries in the same package as the A0 STMIA loop import.
+- Focused tests passed, but Hot Wheels compare smoke regressed badly:
+  - A2/A4 activation misses disappeared.
+  - A0 direct-safe residue ballooned to roughly 65925.
+  - Prepared block payload collapsed to roughly 2218 bytes.
+- Backed out the bundled tail-entry approach. It makes package selection spend budget on tiny tail entries and prevents the dominant block-memory loop from being selected/running efficiently.
+- Lesson: do not add adjacent tail entries to these packages until package selection can preserve the high-value block-memory run. The long-term path is better package selection / prepared block construction, not padding packages with tail PCs.
+
+Validation:
+- cargo test -p runtime-gba-session seeded_thumb_special_imports_store_multiple_subtract_branch_loop
+- cargo test -p runtime-gba-session static_thumb_special_imports_package_store_multiple_loops_for_selection
+- cargo test -p runtime-gba-session startup_analysis_imports_thumb_store_multiple_subtract_branch_loop
+- Hot Wheels prepared compare smoke:
+  - status_match=true
+  - selected_block_memory_entries=7602
+  - prepared_fallbacks=0
+  - arm7tdmi_prepared_runtime_suppression_reasons=[none]
+  - direct_safe_block_transfer_compression_gap thumb:080001A0=8972
+  - prepared_block_bytes=242792
+- cargo test --workspace
+
+Next useful work:
+- Keep improving package selection toward complete prepared blocks without allowing small tail entries to starve dominant memory packages.
+- Investigate whether the remaining A2/A4 misses should be handled by dynamic block continuation, a richer prepared-block descriptor, or selection that treats loop body/tail as one scheduling unit without lowering A0 priority.

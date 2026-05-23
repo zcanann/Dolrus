@@ -116,18 +116,30 @@ pub(super) fn static_thumb_store_multiple_loop_entry_import(
     if branch_target_address != u64::from(instruction_address) {
         return None;
     }
+    let exit_contract = static_thumb_store_multiple_loop_exit_contract(branch_instruction_address, branch_opcode, branch_target_address)?;
     Some(GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout_and_exit_contract(
         instruction_address,
         ArmExecutionMode::Thumb,
         EffectGraphPreparedMemoryEntryKind::BlockMemory,
         THUMB_STORE_LOOP_OP_COUNT,
         memory_effect_layout,
-        EffectGraphPreparedExitContract::conditional_branch(
-            branch_instruction_address,
-            u32::from(branch_opcode),
-            branch_instruction_address.checked_add(4)?,
-            branch_target_address.checked_add(4)?,
-        ),
+        exit_contract,
+    ))
+}
+
+fn static_thumb_store_multiple_loop_exit_contract(
+    branch_instruction_address: u64,
+    branch_opcode: u16,
+    branch_target_address: u64,
+) -> Option<EffectGraphPreparedExitContract> {
+    let pipeline_bias = u64::from(ArmExecutionMode::Thumb.instruction_width_bytes()).checked_mul(2)?;
+    Some(EffectGraphPreparedExitContract::conditional_branch(
+        branch_instruction_address,
+        u32::from(branch_opcode),
+        branch_instruction_address
+            .checked_add(u64::from(ArmExecutionMode::Thumb.instruction_width_bytes()))?
+            .checked_add(pipeline_bias)?,
+        branch_target_address.checked_add(pipeline_bias)?,
     ))
 }
 
