@@ -307,6 +307,7 @@ impl GbaMachineArm7tdmiDirectSafeBlockMemoryPlan {
         )
     }
 
+    #[cfg(test)]
     pub(super) const fn load_surface(&self) -> Option<GbaMemoryMapDirectSafeLoadSurface> {
         match &self.surface {
             GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Load(proof) => Some(proof.load_surface()),
@@ -315,14 +316,20 @@ impl GbaMachineArm7tdmiDirectSafeBlockMemoryPlan {
     }
 
     pub(super) const fn requires_runtime_flush_after_read(&self) -> bool {
-        matches!(
-            self.load_surface(),
-            Some(GbaMemoryMapDirectSafeLoadSurface::IoDispstatHalfword | GbaMemoryMapDirectSafeLoadSurface::IoVcountHalfword)
-        ) || matches!(
-            self.load_surface(),
-            Some(GbaMemoryMapDirectSafeLoadSurface::IoByte { local_address })
-                if direct_safe_io_byte_read_requires_runtime_flush_after_read(local_address)
-        )
+        match &self.surface {
+            GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Load(proof) => {
+                let load_surface = proof.load_surface();
+                matches!(
+                    load_surface,
+                    GbaMemoryMapDirectSafeLoadSurface::IoDispstatHalfword | GbaMemoryMapDirectSafeLoadSurface::IoVcountHalfword
+                ) || matches!(
+                    load_surface,
+                    GbaMemoryMapDirectSafeLoadSurface::IoByte { local_address }
+                        if direct_safe_io_byte_read_requires_runtime_flush_after_read(local_address)
+                )
+            }
+            GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Store(_) => false,
+        }
     }
 
     #[cfg(test)]

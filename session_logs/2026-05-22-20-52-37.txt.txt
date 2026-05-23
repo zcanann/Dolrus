@@ -1,0 +1,17 @@
+Session focus:
+- Continued removing nullable direct-safe memory plan surfaces from runtime execution paths.
+
+Changes:
+- Scoped the direct-safe plan `load_surface` accessor to tests.
+- Reworked runtime flush detection to match the plan-owned proof surface directly.
+- Kept store-surface and load-surface option accessors as test inspection helpers only.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine direct_safe`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Runtime direct-safe memory execution now follows proof-shaped surfaces instead of asking the plan for optional load/store surfaces.
+- `profile.txt` remains untracked owner-provided input and was not committed.
