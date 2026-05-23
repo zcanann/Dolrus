@@ -1,0 +1,29 @@
+Session log 2026-05-23 11:57:17
+
+Context
+- Continued from the latest profile.txt and recent prepared-execution checkpoints.
+- The latest profile still showed the active-tail runtime-safe loop dominating runtime, with visible time under prepared-static lookup and cap helpers even though the current safe boot path publishes zero static prepared entries.
+- Recent selected-package work proved the startup analyzer can select large memory/control prepared payloads, but enabling over-budget publication still regressed 2 Games in 1, so this session stayed focused on removing no-entry overhead without changing behavior.
+
+Changes
+- Hoisted `has_static_arm7tdmi_prepared_entries()` into the active-tail runtime-safe loop.
+- Skipped silent prepared-static cursor lookups entirely when the imported image/table has no static prepared entries.
+- Threaded that boolean through active-tail observed/effect-block dispatch so direct-memory and register-tape runs avoid `active_tail_run_op_count_capped_before_prepared_entry` when no prepared entries can exist.
+- Applied the same guard to the carried-cursor next-source path.
+
+Validation
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine active_tail_direct_safe_run_caps_before_nearby_prepared_entry`
+- 2 Games in 1 prepared-compare smoke stayed in the known state:
+  - prepared lane: `EndedOnSolidWhiteFrame`
+  - disabled lane: `VisibleProgress`
+  - `status_match=false`
+  - selected diagnostics still reported the full selected package set
+  - startup static import publication remained zero
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes
+- This deliberately does not re-enable selected over-budget publication. The last activation attempt proved behavior still diverges, so the long-term path is to diagnose publication/lookup coverage before turning it back on.
+- Next useful profile check: confirm `active_tail_run_op_count_capped_before_prepared_entry` and prepared-static active-tail lookup disappear or fall sharply while no static entries are published.
+- Next architectural task: add diagnostics that connect selected/imported payload ranges to runtime prepared lookup misses and early boot PCs, so the 2 Games in 1 and 007 regressions can be chased from evidence instead of guesswork.
