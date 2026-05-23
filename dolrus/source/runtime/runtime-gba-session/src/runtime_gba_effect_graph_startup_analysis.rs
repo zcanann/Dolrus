@@ -1488,6 +1488,35 @@ mod tests {
     }
 
     #[test]
+    fn startup_analysis_imports_small_arm_store_multiple_block_memory_entry() {
+        let mut rom_bytes = vec![0u8; 8];
+        rom_bytes[0..4].copy_from_slice(&0xE8A1_0005u32.to_le_bytes());
+        rom_bytes[4..8].copy_from_slice(&0xEAFF_FFFEu32.to_le_bytes());
+
+        let analysis = build_runtime_gba_effect_graph_startup_analysis(&rom_bytes, Some(rom_bytes.len()));
+        let imports = analysis.static_prepared_block_memory_entry_imports();
+
+        assert_eq!(imports.len(), 1);
+        assert_eq!(imports[0].instruction_address(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS as u32);
+        assert_eq!(imports[0].execution_mode(), ArmExecutionMode::Arm);
+        assert_eq!(imports[0].kind(), EffectGraphPreparedMemoryEntryKind::BlockMemory);
+        assert_eq!(imports[0].op_count(), 1);
+        let layout = imports[0].memory_effect_layout();
+        assert!(layout.is_write_effect());
+        assert!(!layout.is_read_effect());
+        assert_eq!(layout.source_base_register_index(), Some(1));
+        assert_eq!(layout.destination_base_register_index(), Some(1));
+        assert_eq!(layout.data_register_mask(), (1u16 << 0) | (1u16 << 2));
+        assert_eq!(layout.ordered_data_register_index(0), Some(0));
+        assert_eq!(layout.ordered_data_register_index(1), Some(2));
+        assert_eq!(layout.access_byte_width(), 4);
+        assert_eq!(layout.transfer_count(), 2);
+        assert!(layout.block_transfer_increments_address());
+        assert!(!layout.block_transfer_pre_indexes());
+        assert!(layout.block_transfer_writes_back());
+    }
+
+    #[test]
     fn startup_analysis_imports_arm_load_multiple_base_in_list_without_writeback() {
         let mut rom_bytes = vec![0u8; 8];
         rom_bytes[0..4].copy_from_slice(&0xE890_000Fu32.to_le_bytes());

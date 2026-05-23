@@ -1,0 +1,35 @@
+Session: 2026-05-23 12:47:52
+
+Goal
+- Continue moving direct-safe block-transfer foreground work into prepared contracts/packages.
+- Use the latest `profile.txt`, which still points at active-tail/direct-safe memory paths as the foreground cost center.
+
+Changes
+- Removed the stale 16-byte minimum for ARM `BlockMemoryCandidate` startup prepared imports.
+  - Small ARM LDM/STM shapes are already supported by the prepared block-memory backend, so startup analysis can now publish them instead of leaving them only for direct-safe runtime execution.
+- Added an ARM condition guard for prepared ARM block-memory publication.
+  - This prevents cross-mode startup analysis from treating arbitrary Thumb byte pairs as tiny conditional ARM block transfers.
+  - It also keeps prepared static block-memory entries scoped to unconditional ARM opcodes, which matches the current prepared static execution contract.
+- Added `startup_analysis_imports_small_arm_store_multiple_block_memory_entry` to lock a 2-register `STMIA` import as prepared block memory.
+
+Validation
+- `cargo test -p runtime-gba-session startup_analysis_imports_small_arm_store_multiple_block_memory_entry`
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_accepts_hot_arm`
+- `cargo test -p runtime-gba-session startup_analysis_imports_arm_load_multiple_base_in_list_without_writeback`
+- `cargo test --workspace`
+- `git diff --check`
+- `cargo run -q -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario z-start --duration-seconds 2 --gba-count 1 --step-collection performance-counters --prepared-execution compare --frame-trace-limit 2 --allow-visual-failures`
+  - `PreparedCompare status_match=true`
+  - prepared: `VisibleProgress`, disabled: `VisibleProgress`
+  - prepared payload bytes still `0`; old path remains heavy.
+- `cargo run -q -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - 0-9\007 - Everything or Nothing (USA, Europe) (En,Fr,De).gba" --scenario idle --duration-seconds 1 --gba-count 1 --step-collection performance-counters --prepared-execution compare --frame-trace-limit 2 --allow-visual-failures --stop-after-worker-errors 1`
+  - `PreparedCompare status_match=true`
+  - prepared: `EndedOnSolidWhiteFrame`, disabled: `EndedOnSolidWhiteFrame`
+
+Notes
+- 2 Games compare still status-matches, but the prepared and disabled final hashes differed in this short run while both remained visible-progress. Treat that as smoke-quality signal, not a proof of exact visual parity.
+- The larger bottleneck remains that selected prepared publication creates many instruction entries but little useful prepared effect payload traffic in these short owner-ROM paths.
+
+Next
+- Move from raw import volume toward dependency-complete prepared packages that actually execute block/dense memory payloads in hot paths.
+- Investigate why selected memory packages are plentiful but prepared block payload bytes remain zero in 2 Games and block bytes remain zero in the short 007 smoke.

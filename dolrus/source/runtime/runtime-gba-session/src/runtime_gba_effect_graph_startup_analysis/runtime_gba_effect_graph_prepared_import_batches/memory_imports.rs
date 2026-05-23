@@ -28,7 +28,7 @@ pub(super) fn static_prepared_block_memory_entry_import_from_block(
     let instruction_width = execution_mode.instruction_width_bytes() as u64;
     let instruction_count_from_entry = static_prepared_memory_effect_instruction_count_from_entry(block, instruction_address, instruction_width)?;
     let is_block_memory_candidate = block.memory_effect_pattern() == EffectGraphMemoryEffectPattern::BlockMemoryCandidate;
-    if is_block_memory_candidate && block.memory_effect_layout().transfer_byte_count() < 16 {
+    if is_block_memory_candidate && !arm_block_memory_candidate_has_importable_condition(rom_region, block, execution_mode) {
         return None;
     }
     if is_block_memory_candidate && block.memory_effect_instruction_count() != 1 {
@@ -76,6 +76,23 @@ pub(super) fn static_prepared_block_memory_entry_import_from_block(
         block.memory_effect_layout(),
         exit_contract,
     ))
+}
+
+fn arm_block_memory_candidate_has_importable_condition(
+    rom_region: EffectGraphExecutableRegion<'_>,
+    block: &EffectGraphBlock,
+    execution_mode: ArmExecutionMode,
+) -> bool {
+    const ARM_ALWAYS_CONDITION: u32 = 0xE;
+    if execution_mode != ArmExecutionMode::Arm {
+        return true;
+    }
+    let Some(instruction_address) = block.first_block_memory_effect_address() else {
+        return false;
+    };
+    arm_opcode_bits_at_address(rom_region, instruction_address)
+        .map(|opcode_bits| opcode_bits >> 28 == ARM_ALWAYS_CONDITION)
+        .unwrap_or(false)
 }
 
 fn dense_memory_candidate_has_back_edge_to_memory_body(block: &EffectGraphBlock) -> bool {
