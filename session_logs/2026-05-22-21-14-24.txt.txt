@@ -1,0 +1,28 @@
+Session log: 2026-05-22 21:14:24
+
+Context:
+- Continued the prepared-execution push from the latest profile and recent commits.
+- The profile still showed active-tail/direct-safe paths dominating, with prepared static execution present but much smaller.
+- Prepared span execution and lookup/suppression were visible in the profile, so I focused on foreground prepared-span contract overhead rather than startup/import churn.
+
+Changes:
+- Updated the serial prepared static span member runner to call the prepared entry contract validator instead of bypassing it with a raw current execution source match.
+- This lets `TrustedSpanFallthrough` actually do its job after the span entry source guard has run.
+- The change removes redundant current-PC/source matching inside the prepared span member loop while keeping the guarded entry model intact.
+
+Why:
+- `execute_prepared_static_execution_block_span_run_after_entry_source_guard` is explicitly the foreground path after the entry source has already been proven.
+- Each span member contract already carries whether it needs current execution validation or can trust span fallthrough.
+- Calling `matches_current_execution_source` directly ignored that contract shape and kept stale per-member guard work in the prepared hot path.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine prepared_static_span_run_executes_adjacent_single_op_entries_without_pc_relookup`
+- `cargo test -p emulation-gba-machine prepared_static_span_run_executes_adjacent_multi_op_entries_without_pc_relookup`
+- `cargo test -p emulation-gba-machine span_member_contracts_validate_entry_until_span_entry_guard_has_run`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Left `profile.txt` untracked, as it is owner-provided current profiling input.
+- I intentionally did not widen active-tail cursor forwarding this session; previous attempts need a stronger current-header identity proof before that becomes safe.

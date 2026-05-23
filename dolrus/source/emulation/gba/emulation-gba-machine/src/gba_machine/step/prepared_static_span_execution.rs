@@ -987,7 +987,7 @@ fn execute_prepared_static_execution_block_span_member_run(
     let run_contract = span_run_contract.span_member_run_contract_after_span_entry_guard(span_member, remaining_cycle_budget);
     if !run_contract
         .entry_contract()
-        .matches_current_execution_source(machine)?
+        .validate_current_execution(machine)?
     {
         return Ok(None);
     }
