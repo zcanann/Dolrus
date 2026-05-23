@@ -1,0 +1,19 @@
+Session focus:
+- Continued prepared-execution hot-path work in the active-tail/register-only fallback lane.
+
+Changes:
+- Preserved trusted post-run cursor information on trusted register-only active-tail runs for short runs.
+- Trusted 1-op and 2-op register-only runs now carry their successor cursor or trusted block-end result directly in the run contract.
+- Updated the register-only block-store test to assert the new trusted block-end handoff instead of the old untrusted handoff.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine active_tail`
+- `cargo test -p emulation-gba-machine register_only`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Investigated carrying execution-region proof into active-tail cursors after the previous unsafe widening experiment. A proof token alone is not enough yet because ROM lane reset semantics and stale cursor/header shape divergence need a stronger current-header identity story.
+- This checkpoint keeps the durable part: use already-carried successor facts to avoid unnecessary post-run cursor reconstruction for trusted short register-only runs.
+- `profile.txt` remains untracked owner-provided input and was not committed.

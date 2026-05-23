@@ -1319,7 +1319,7 @@ fn trusted_register_only_run_uses_carried_tail_cursor_metadata() {
     assert!(
         trusted_run
             .trusted_next_tail_cursor_after_full_run()
-            .is_untrusted()
+            .is_block_end()
     );
     assert_eq!(trusted_run.execution_mode(), ArmExecutionMode::Arm);
     assert_eq!(trusted_run.handler_kind(), DecodedHandlerKind::ArmDataProcessingImmediate);
