@@ -1,0 +1,26 @@
+Session summary:
+- Continued the prepared package publication-boundary work.
+- Added compact package import descriptors to prepared-import raw outputs. These descriptors preserve each package's register, block-memory, and control import ranges before the final global merge/dedup publication shard pass.
+- Added `RuntimeGbaEffectGraphPreparedEntryImportBatches::selected_package_batches()` so startup analysis now carries the deterministic selector's package-owned batches separately from final publication shards.
+- Kept over-budget static publication disabled; this session only preserved the correct selected package boundary for the next publication step.
+- Added regression coverage proving selected package batches preserve package units:
+  - dependency-complete memory packages are selected first.
+  - dependency-incomplete memory packages are omitted.
+  - loose non-package imports are omitted.
+  - register-only package work is selected after memory-package work when budget remains.
+- Updated `docs/architecture/plans/prepared-execution.md` to mark package-owned selected batch preservation as completed.
+
+Validation:
+- `cargo test -p runtime-gba-session selected_package_batches --lib`
+- `cargo test -p runtime-gba-session prepared_package_stats --lib`
+- `cargo test -p runtime-gba-session prepared_entry_import_batches --lib`
+- `cargo test --workspace`
+- Short 2 Games in 1 smoke:
+  - command: `cargo run --release -q -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario z-start --duration-seconds 1 --gba-count 1 --step-collection performance-counters --prepared-execution prepared --frame-trace-limit 2 --allow-visual-failures`
+  - result: `VisibleProgress`, 35 frames, final hash `0x554096DDBCF4FC45`, final solid color `0x3DEF`.
+  - selector diagnostics unchanged: `selected=22210`, `selected_memory=22210`, `selected_instrs=262144`, `skipped_dependency=76921`, `skipped_budget=604990`.
+  - startup static publication remains intentionally disabled for the over-budget ROM: `entry_batches=0`.
+
+Next work:
+- Feed `selected_package_batches()` into a selected-package publication view, then compare the published import counts against selector diagnostics before enabling it for the 2 Games in 1/007 smoke path.
+- Publication must consume selected package batches, not final `batches()` publication shards.

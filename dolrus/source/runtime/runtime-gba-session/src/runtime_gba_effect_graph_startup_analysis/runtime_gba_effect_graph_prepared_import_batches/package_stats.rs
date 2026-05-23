@@ -64,15 +64,19 @@ impl RuntimeGbaEffectGraphPreparedPackageCandidate {
         }
     }
 
+    pub(super) const fn instruction_count(self) -> u64 {
+        self.instruction_count
+    }
+
+    pub(super) const fn is_memory_package(self) -> bool {
+        self.has_block_memory_imports
+    }
+
     const fn has_local_register_producer(self) -> bool {
         self.has_register_imports
     }
 
-    const fn is_memory_package(self) -> bool {
-        self.has_block_memory_imports
-    }
-
-    const fn is_dependency_complete_memory_package(self) -> bool {
+    pub(super) const fn is_dependency_complete_memory_package(self) -> bool {
         self.has_block_memory_imports && self.has_register_imports
     }
 }
@@ -183,6 +187,36 @@ impl RuntimeGbaEffectGraphPreparedPackageStats {
         stats
     }
 
+    pub(super) fn selected_candidate_indices(candidates: &[RuntimeGbaEffectGraphPreparedPackageCandidate]) -> Box<[usize]> {
+        if candidates.is_empty() {
+            return Box::default();
+        }
+
+        let mut selected_indices = Vec::new();
+        let mut selected_instruction_count = 0_u64;
+        for (candidate_index, candidate) in candidates.iter().copied().enumerate() {
+            if !candidate.is_dependency_complete_memory_package() {
+                continue;
+            }
+            if selected_package_fits_budget(candidate, selected_instruction_count) {
+                selected_instruction_count = selected_instruction_count.saturating_add(candidate.instruction_count());
+                selected_indices.push(candidate_index);
+            }
+        }
+
+        for (candidate_index, candidate) in candidates.iter().copied().enumerate() {
+            if candidate.is_memory_package() {
+                continue;
+            }
+            if selected_package_fits_budget(candidate, selected_instruction_count) {
+                selected_instruction_count = selected_instruction_count.saturating_add(candidate.instruction_count());
+                selected_indices.push(candidate_index);
+            }
+        }
+
+        selected_indices.into_boxed_slice()
+    }
+
     fn record_candidate(
         &mut self,
         candidate: RuntimeGbaEffectGraphPreparedPackageCandidate,
@@ -265,4 +299,11 @@ impl RuntimeGbaEffectGraphPreparedPackageStats {
                 .saturating_add(candidate.instruction_count);
         }
     }
+}
+
+fn selected_package_fits_budget(
+    candidate: RuntimeGbaEffectGraphPreparedPackageCandidate,
+    selected_instruction_count: u64,
+) -> bool {
+    selected_instruction_count.saturating_add(candidate.instruction_count()) <= PREPARED_PACKAGE_SELECTION_INSTRUCTION_BUDGET
 }

@@ -299,6 +299,7 @@ Remove these from future work queues unless a profile proves they regressed:
 - Lossy capped startup prepared-entry publication has been removed. Over-budget startup analyses now publish no partial static prepared payload instead of memory entries detached from their register producers.
 - Live refinement publication is disabled when startup static publication was skipped, preventing a small refined partial graph from reintroducing invalid mid-run prepared transitions.
 - Startup prepared-entry package diagnostics now carry global package candidates through the final merge and run a deterministic instruction-budgeted selector over the complete candidate set, with dependency-incomplete memory packages and over-budget packages counted separately.
+- Startup prepared-entry raw outputs now preserve package-owned import slices through compact per-output descriptors, and startup analysis stores the budget-selected package batches separately from final publication shards.
 
 ## Boot Status
 
