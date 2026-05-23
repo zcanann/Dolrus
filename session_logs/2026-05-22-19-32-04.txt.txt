@@ -1,0 +1,19 @@
+Session focus:
+- Continued the prepared-execution cleanup/perf pass from the latest profile, with attention on the active-tail-to-prepared handoff path.
+
+Changes:
+- Made `GbaMachineArm7tdmiActiveBlockTailCursor::trusted_next_tail_cursor_after_op_count` available to production code rather than test-only.
+- Updated `active_tail_run_op_count_capped_before_prepared_entry` to use trusted carried next-tail cursors for nearby prepared-entry probes.
+- This lets the capper reuse the cursor's known execution block handle through `prepared_static_instruction_execution_source_for_active_tail_cursor` for the first trusted forward positions, avoiding the heavier address-to-block lookup on the common handoff path.
+- Kept the existing linear address fallback for untrusted forward positions.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine active_tail_direct_safe_run_caps_before_nearby_prepared_entry`
+- `cargo test -p emulation-gba-machine prepared_static`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- `profile.txt` remains untracked owner-provided input and was not committed.
+- Next good target remains the active-tail/prepared foreground boundary: look for other places where a carried cursor or prepared span member can replace PC/address relookup.

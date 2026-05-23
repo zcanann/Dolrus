@@ -1,7 +1,7 @@
 use crate::gba_machine_arm7tdmi_performance_counters::GbaMachineArm7tdmiPreparedEffectBlockEntryClass;
 use emulation_common_effect_graph_representations::EffectGraphBulkMemoryPlan;
 
-use super::super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
+use super::super::arm7tdmi_active_block_tail::{GbaMachineArm7tdmiActiveBlockTailCursorAdvance, GbaMachineArm7tdmiActiveBlockTailRunStep};
 use super::super::arm7tdmi_bulk_memory_plan_execution::GbaMachineArm7tdmiBulkMemoryPlanExecutionResult;
 use super::super::arm7tdmi_bulk_memory_plan_guard::GbaMachineArm7tdmiBulkMemoryPlanGuardResult;
 use super::super::arm7tdmi_effect_block::GbaMachineArm7tdmiActiveTailExecutableEffectBlockRuns;
@@ -813,6 +813,23 @@ pub(super) fn active_tail_run_op_count_capped_before_prepared_entry(
     }
 
     for op_count_before_prepared_entry in 1..=run_op_count.min(ACTIVE_TAIL_PREPARED_STATIC_FORWARD_LOOKUP_OP_COUNT) {
+        match active_block_tail_cursor.trusted_next_tail_cursor_after_op_count(op_count_before_prepared_entry) {
+            GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Cursor(next_tail_cursor) => {
+                if let Some(prepared_instruction_source) = prepared_static_instruction_execution_source_for_active_tail_cursor(
+                    machine,
+                    next_tail_cursor,
+                    GbaMachineArm7tdmiPreparedStaticLookupRecording::Silent,
+                ) {
+                    return (op_count_before_prepared_entry, Some(prepared_instruction_source));
+                }
+                continue;
+            }
+            GbaMachineArm7tdmiActiveBlockTailCursorAdvance::BlockEnd => {
+                return (run_op_count, None);
+            }
+            GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Untrusted => {}
+        }
+
         let Some((instruction_address, execution_mode)) =
             active_tail_run_instruction_address_and_mode_after_op_count(active_block_tail_cursor, op_count_before_prepared_entry, run_op_count)
         else {
