@@ -28,7 +28,6 @@ pub(super) fn instruction_source_can_carry_runtime_quiet_window(
             instruction_is_runtime_prebatchable_candidate(cached_decoded_instruction)
                 || instruction_is_branch_runtime_proof_candidate(cached_decoded_instruction)
                 || instruction_is_thumb_register_control_transfer_runtime_proof_candidate(cached_decoded_instruction)
-                || instruction_is_read_only_memory_runtime_proof_candidate(cached_decoded_instruction)
         }
     }
 }
@@ -70,22 +69,6 @@ pub(super) fn instruction_is_thumb_register_control_transfer_runtime_proof_candi
     }
 
     decoded_instruction.handler_kind == DecodedHandlerKind::ThumbRegisterOperation && decoded_instruction.flags.writes_program_counter_candidate()
-}
-
-pub(super) fn instruction_is_read_only_memory_runtime_proof_candidate(cached_decoded_instruction: Option<CachedDecodedInstruction>) -> bool {
-    let Some(decoded_instruction) = cached_decoded_instruction else {
-        return false;
-    };
-    if decoded_instruction.flags.hle_software_interrupt_candidate()
-        || decoded_instruction.flags.slow_path_required()
-        || decoded_instruction.flags.writes_program_counter_candidate()
-    {
-        return false;
-    }
-
-    decoded_instruction
-        .flags
-        .read_only_memory_runtime_proof_candidate()
 }
 
 pub(super) fn instruction_completes_no_bios_irq_handler_return(instruction_step: &GbaMachineArm7tdmiInstructionStep) -> bool {

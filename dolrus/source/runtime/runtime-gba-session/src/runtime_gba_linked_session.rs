@@ -64,6 +64,7 @@ const GBA_EXECUTION_DIAGNOSTICS_ENV_VAR: &str = "DOLRUS_GBA_EXEC_DIAGNOSTICS";
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RuntimeGbaLinkedSessionPreparedExecutionMode {
     Enabled,
+    EnabledWithoutStaticPublication,
     Disabled,
 }
 
@@ -77,7 +78,7 @@ impl RuntimeGbaLinkedSessionPreparedExecutionMode {
         requested_step_collection: GbaMachineStepCollection,
     ) -> GbaMachineStepCollection {
         match self {
-            Self::Enabled => requested_step_collection,
+            Self::Enabled | Self::EnabledWithoutStaticPublication => requested_step_collection,
             Self::Disabled => GbaMachineStepCollection::SingleInstruction,
         }
     }

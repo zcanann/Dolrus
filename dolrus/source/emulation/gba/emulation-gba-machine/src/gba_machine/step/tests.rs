@@ -417,6 +417,45 @@ fn prepared_effect_block_source_is_suppressed_after_runtime_rejects_and_reopened
 }
 
 #[test]
+fn prepared_control_entry_diagnostic_decline_does_not_suppress_future_entry_selection() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0xE000u16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(true);
+    let payload_imports = machine.build_static_arm7tdmi_prepared_payload_imports(
+        &[],
+        &[],
+        &[
+            GbaMachineArm7tdmiPreparedControlEntryImport::new_terminal_branch(
+                ENTRY_ADDRESS,
+                ArmExecutionMode::Thumb,
+                1,
+                EffectGraphPreparedExitContract::unconditional_branch(u64::from(ENTRY_ADDRESS), 0xE000, u64::from(ENTRY_ADDRESS + 4)),
+            ),
+        ],
+    );
+    machine.import_static_arm7tdmi_prepared_payloads(&payload_imports);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+
+    for _ in 0..8 {
+        let prepared_static_source = prepared_static_block_entry_source_for_current_execution_without_recording_lookup(&mut machine);
+        assert!(
+            execute_prepared_static_span_run_for_source(&mut machine, prepared_static_source, 16)
+                .unwrap()
+                .is_none()
+        );
+    }
+
+    assert!(
+        super::prepared_static_instruction_execution_source_for_current_execution_without_recording_lookup(&mut machine)
+            .unwrap()
+            .is_some()
+    );
+}
+
+#[test]
 fn prepared_static_min_cycle_budget_uses_runtime_feedback_floor() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     let mut machine = GbaMachine::new().unwrap();
@@ -7448,7 +7487,7 @@ fn branch_sources_can_carry_runtime_proofs_without_batching_or_skipping_dma() {
 }
 
 #[test]
-fn thumb_load_sources_can_carry_runtime_proofs_without_batching_or_skipping_dma() {
+fn thumb_load_sources_do_not_carry_runtime_proofs() {
     let mut machine = GbaMachine::new().unwrap();
     let instruction_address = 0x0200_1000;
     let thumb_halfword_load = 0x89D1;
@@ -7460,7 +7499,7 @@ fn thumb_load_sources_can_carry_runtime_proofs_without_batching_or_skipping_dma(
         .unwrap();
     let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::Standard;
 
-    assert!(instruction_source_can_carry_runtime_quiet_window(
+    assert!(!instruction_source_can_carry_runtime_quiet_window(
         instruction_source,
         cached_decoded_instruction
     ));
@@ -7933,7 +7972,7 @@ fn thumb_dma_setup_word_store_sources_can_carry_runtime_proofs_with_dma_setup_fe
 }
 
 #[test]
-fn arm_load_sources_can_carry_runtime_proofs_without_batching_or_skipping_dma() {
+fn arm_load_sources_do_not_carry_runtime_proofs() {
     let mut machine = GbaMachine::new().unwrap();
     let instruction_address = 0x0200_1000;
     let arm_word_load = 0xE590_1000;
@@ -7945,7 +7984,7 @@ fn arm_load_sources_can_carry_runtime_proofs_without_batching_or_skipping_dma() 
         .unwrap();
     let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::Standard;
 
-    assert!(instruction_source_can_carry_runtime_quiet_window(
+    assert!(!instruction_source_can_carry_runtime_quiet_window(
         instruction_source,
         cached_decoded_instruction
     ));
@@ -8124,7 +8163,7 @@ fn arm_program_counter_load_sources_do_not_carry_runtime_proofs() {
 }
 
 #[test]
-fn arm_halfword_load_sources_can_carry_runtime_proofs_without_batching_or_skipping_dma() {
+fn arm_halfword_load_sources_do_not_carry_runtime_proofs() {
     let mut machine = GbaMachine::new().unwrap();
     let instruction_address = 0x0200_1000;
     let arm_halfword_load = 0xE1D0_10F0;
@@ -8136,7 +8175,7 @@ fn arm_halfword_load_sources_can_carry_runtime_proofs_without_batching_or_skippi
         .unwrap();
     let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::Standard;
 
-    assert!(instruction_source_can_carry_runtime_quiet_window(
+    assert!(!instruction_source_can_carry_runtime_quiet_window(
         instruction_source,
         cached_decoded_instruction
     ));
@@ -8145,7 +8184,7 @@ fn arm_halfword_load_sources_can_carry_runtime_proofs_without_batching_or_skippi
 }
 
 #[test]
-fn arm_block_load_sources_can_carry_runtime_proofs_without_batching_or_skipping_dma() {
+fn arm_block_load_sources_do_not_carry_runtime_proofs() {
     let mut machine = GbaMachine::new().unwrap();
     let instruction_address = 0x0200_1000;
     let arm_load_multiple = 0xE890_0006;
@@ -8157,7 +8196,7 @@ fn arm_block_load_sources_can_carry_runtime_proofs_without_batching_or_skipping_
         .unwrap();
     let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::Standard;
 
-    assert!(instruction_source_can_carry_runtime_quiet_window(
+    assert!(!instruction_source_can_carry_runtime_quiet_window(
         instruction_source,
         cached_decoded_instruction
     ));
@@ -8214,7 +8253,7 @@ fn arm_block_store_sources_keep_mmio_stores_on_generic_runtime_path() {
 }
 
 #[test]
-fn thumb_block_load_sources_can_carry_runtime_proofs_without_batching_or_skipping_dma() {
+fn thumb_block_load_sources_do_not_carry_runtime_proofs() {
     let mut machine = GbaMachine::new().unwrap();
     let instruction_address = 0x0200_1000;
     let thumb_pop_no_program_counter = 0xBC10;
@@ -8226,7 +8265,7 @@ fn thumb_block_load_sources_can_carry_runtime_proofs_without_batching_or_skippin
         .unwrap();
     let instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::Standard;
 
-    assert!(instruction_source_can_carry_runtime_quiet_window(
+    assert!(!instruction_source_can_carry_runtime_quiet_window(
         instruction_source,
         cached_decoded_instruction
     ));

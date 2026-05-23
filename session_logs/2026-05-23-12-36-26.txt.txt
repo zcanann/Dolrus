@@ -1,0 +1,42 @@
+Session: 2026-05-23 12:36:26
+
+Goal
+- Continue moving toward prepared execution from analyzed ARM code while pruning stale execution shortcuts that undermine correctness.
+
+Changes
+- Removed generic read-only load runtime quiet proofs from the ARM7TDMI step path.
+  - Loads can observe changing IO/hardware state, so treating all load opcodes as quiet-window safe was too broad.
+  - Kept branch/control-transfer quiet proofs and address-proven store proofs.
+  - Removed the stale decoded-instruction read-only proof flag and updated proof tests.
+- Kept diagnostic-mode prepared control declines from poisoning runtime suppression.
+  - Diagnostics can intentionally decline prepared control entries; that should not permanently suppress future prepared entry selection.
+  - Added a regression test for repeated diagnostic declines.
+- Added headless boot-smoke A/B modes:
+  - `--prepared-execution prepared-no-static`
+  - `--prepared-execution compare-no-static`
+  - These run the prepared-capable step collection with startup static prepared publication disabled, useful for separating prepared publication bugs from old active-tail/runtime batching bugs.
+
+Validation
+- `cargo test -p emulation-gba-machine prepared_control_entry_diagnostic_decline_does_not_suppress_future_entry_selection`
+- `cargo test -p emulation-gba-machine runtime_proofs`
+- `cargo test -p app-headless no_static`
+- `cargo run -q -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario z-start --duration-seconds 2 --gba-count 1 --step-collection performance-counters --prepared-execution compare-no-static --frame-trace-limit 2 --allow-visual-failures`
+  - prepared-no-static: `VisibleProgress`
+  - disabled: `VisibleProgress`
+  - status_match=true
+- `cargo run -q -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario z-start --duration-seconds 2 --gba-count 1 --step-collection performance-counters --prepared-execution compare --frame-trace-limit 2 --allow-visual-failures`
+  - prepared: `VisibleProgress`
+  - disabled: `VisibleProgress`
+  - status_match=true
+  - final hashes matched in this run.
+- `cargo run -q -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - 0-9\007 - Everything or Nothing (USA, Europe) (En,Fr,De).gba" --scenario idle --duration-seconds 1 --gba-count 1 --step-collection performance-counters --prepared-execution compare --frame-trace-limit 2 --allow-visual-failures --stop-after-worker-errors 1`
+  - prepared: `EndedOnSolidWhiteFrame`
+  - disabled: `EndedOnSolidWhiteFrame`
+  - status_match=true
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes
+- The 2 Games boot-loop/color-fade regression was not caused only by startup prepared publication. `compare-no-static` showed the old active-tail/direct-safe/runtime batching path could diverge even with zero prepared payloads and zero prepared runs.
+- Removing generic load quiet proofs restored 2 Games `VisibleProgress` in both no-static and full prepared-publication compare runs.
+- Prepared payload relevance is still poor for these short smokes. 2 Games had many prepared instruction hits but no prepared payload bytes; 007 still has small copy payload traffic. Next useful work is to keep replacing old active-tail/direct-safe shortcuts with prepared packages that carry explicit memory/hardware guards.

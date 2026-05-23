@@ -89,7 +89,6 @@ impl GbaMachine {
             return Ok(None);
         }
         if self.execution_diagnostics_enabled() {
-            self.record_prepared_static_entry_runtime_reject_until_suppressed_for_entry_contract(&entry_contract);
             self.arm7tdmi_performance_counters
                 .record_prepared_effect_block_entry_fallback_reason_with_class(
                     GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::UnsupportedInstruction,

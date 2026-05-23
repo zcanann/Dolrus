@@ -175,16 +175,20 @@ impl BootSmokeStepCollection {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum BootSmokePreparedExecutionSelection {
     Prepared,
+    PreparedNoStatic,
     Disabled,
     Compare,
+    CompareNoStatic,
 }
 
 impl BootSmokePreparedExecutionSelection {
     fn from_str(value: &str) -> Result<Self> {
         match value {
             "prepared" | "enabled" | "on" => Ok(Self::Prepared),
+            "prepared-no-static" | "prepared-no-static-publication" | "no-static" => Ok(Self::PreparedNoStatic),
             "disabled" | "off" | "scalar" | "single-instruction" => Ok(Self::Disabled),
             "compare" | "a-b" | "ab" => Ok(Self::Compare),
+            "compare-no-static" | "a-b-no-static" | "ab-no-static" => Ok(Self::CompareNoStatic),
             _ => bail!("Unsupported prepared execution mode: {value}"),
         }
     }
@@ -192,12 +196,21 @@ impl BootSmokePreparedExecutionSelection {
     const fn lanes(self) -> &'static [BootSmokePreparedExecutionLane] {
         match self {
             Self::Prepared => &[BootSmokePreparedExecutionLane::Prepared],
+            Self::PreparedNoStatic => &[BootSmokePreparedExecutionLane::PreparedNoStatic],
             Self::Disabled => &[BootSmokePreparedExecutionLane::Disabled],
             Self::Compare => &[
                 BootSmokePreparedExecutionLane::Prepared,
                 BootSmokePreparedExecutionLane::Disabled,
             ],
+            Self::CompareNoStatic => &[
+                BootSmokePreparedExecutionLane::PreparedNoStatic,
+                BootSmokePreparedExecutionLane::Disabled,
+            ],
         }
+    }
+
+    const fn prints_compare_summary(self) -> bool {
+        matches!(self, Self::Compare | Self::CompareNoStatic)
     }
 }
 
@@ -205,6 +218,7 @@ impl BootSmokePreparedExecutionSelection {
 #[serde(rename_all = "kebab-case")]
 pub enum BootSmokePreparedExecutionLane {
     Prepared,
+    PreparedNoStatic,
     Disabled,
 }
 
@@ -212,8 +226,13 @@ impl BootSmokePreparedExecutionLane {
     const fn runtime_mode(self) -> RuntimeGbaLinkedSessionPreparedExecutionMode {
         match self {
             Self::Prepared => RuntimeGbaLinkedSessionPreparedExecutionMode::Enabled,
+            Self::PreparedNoStatic => RuntimeGbaLinkedSessionPreparedExecutionMode::EnabledWithoutStaticPublication,
             Self::Disabled => RuntimeGbaLinkedSessionPreparedExecutionMode::Disabled,
         }
+    }
+
+    const fn is_prepared_lane(self) -> bool {
+        matches!(self, Self::Prepared | Self::PreparedNoStatic)
     }
 }
 
@@ -2210,7 +2229,7 @@ pub fn run_boot_smoke_command(arguments: impl IntoIterator<Item = String>) -> Re
     if let Some(json_output_path) = &options.json_output_path {
         write_json_report(json_output_path, &batch_report)?;
     }
-    if options.prepared_execution == BootSmokePreparedExecutionSelection::Compare {
+    if options.prepared_execution.prints_compare_summary() {
         print_prepared_execution_compare_summary(&batch_report.case_reports);
     }
 
@@ -2235,7 +2254,7 @@ pub fn run_boot_smoke_command(arguments: impl IntoIterator<Item = String>) -> Re
 }
 
 pub fn usage_text() -> &'static str {
-    "Usage: app-headless gba-boot-smoke [--rom <path>]... [--rom-dir <directory>] [--scenario idle|tap-a|tap-a-start|tap-a-start-combo|advance|z-start]... [--duration-seconds <seconds>] [--gba-count <1-4>] [--step-collection diagnostics|live|live-refinement|performance-counters] [--prepared-execution prepared|disabled|compare] [--poll-ms <milliseconds>] [--frame-trace-limit <count>] [--sample-count <count>] [--sample-offset <count>] [--sample-seed <integer>] [--stop-after-failures <count>] [--stop-after-worker-errors <count>] [--allow-visual-failures] [--tap-press-ms <milliseconds>] [--tap-release-ms <milliseconds>] [--json-out <path>]"
+    "Usage: app-headless gba-boot-smoke [--rom <path>]... [--rom-dir <directory>] [--scenario idle|tap-a|tap-a-start|tap-a-start-combo|advance|z-start]... [--duration-seconds <seconds>] [--gba-count <1-4>] [--step-collection diagnostics|live|live-refinement|performance-counters] [--prepared-execution prepared|prepared-no-static|disabled|compare|compare-no-static] [--poll-ms <milliseconds>] [--frame-trace-limit <count>] [--sample-count <count>] [--sample-offset <count>] [--sample-seed <integer>] [--stop-after-failures <count>] [--stop-after-worker-errors <count>] [--allow-visual-failures] [--tap-press-ms <milliseconds>] [--tap-release-ms <milliseconds>] [--json-out <path>]"
 }
 
 fn parse_boot_smoke_options(arguments: impl IntoIterator<Item = String>) -> Result<BootSmokeOptions> {
@@ -2719,17 +2738,18 @@ fn prepared_execution_compare_summary_lines(case_reports: &[BootSmokeCaseReport]
     let mut lines = Vec::new();
     let mut prepared_report = None;
     for case_report in case_reports {
-        match case_report.prepared_execution {
-            BootSmokePreparedExecutionLane::Prepared => prepared_report = Some(case_report),
-            BootSmokePreparedExecutionLane::Disabled => {
-                let Some(prepared_case_report) = prepared_report.take() else {
-                    continue;
-                };
-                if prepared_case_report.rom_path != case_report.rom_path || prepared_case_report.scenario != case_report.scenario {
-                    continue;
-                }
-                lines.push(prepared_execution_compare_summary_line(prepared_case_report, case_report));
+        if case_report.prepared_execution.is_prepared_lane() {
+            prepared_report = Some(case_report);
+            continue;
+        }
+        if case_report.prepared_execution == BootSmokePreparedExecutionLane::Disabled {
+            let Some(prepared_case_report) = prepared_report.take() else {
+                continue;
+            };
+            if prepared_case_report.rom_path != case_report.rom_path || prepared_case_report.scenario != case_report.scenario {
+                continue;
             }
+            lines.push(prepared_execution_compare_summary_line(prepared_case_report, case_report));
         }
     }
     lines
@@ -3865,6 +3885,7 @@ fn step_collection_label(step_collection: BootSmokeStepCollection) -> &'static s
 fn prepared_execution_label(prepared_execution: BootSmokePreparedExecutionLane) -> &'static str {
     match prepared_execution {
         BootSmokePreparedExecutionLane::Prepared => "prepared",
+        BootSmokePreparedExecutionLane::PreparedNoStatic => "prepared-no-static",
         BootSmokePreparedExecutionLane::Disabled => "disabled",
     }
 }
@@ -4058,12 +4079,58 @@ mod tests {
     }
 
     #[test]
+    fn parse_boot_smoke_options_accepts_prepared_execution_compare_no_static() {
+        let options = parse_boot_smoke_options([
+            "--rom".to_string(),
+            "test.gba".to_string(),
+            "--prepared-execution".to_string(),
+            "compare-no-static".to_string(),
+        ])
+        .expect("boot smoke prepared execution no-static compare mode should parse");
+
+        assert_eq!(options.prepared_execution, BootSmokePreparedExecutionSelection::CompareNoStatic);
+        assert_eq!(
+            options.prepared_execution.lanes(),
+            &[
+                BootSmokePreparedExecutionLane::PreparedNoStatic,
+                BootSmokePreparedExecutionLane::Disabled
+            ]
+        );
+    }
+
+    #[test]
     fn prepared_execution_compare_summary_pairs_prepared_and_disabled_lanes() {
         let rom_path = std::path::Path::new("game.gba");
         let prepared_report = startup_error_boot_smoke_case_report(
             rom_path,
             BootSmokeScenario::TapAStartCombo,
             BootSmokePreparedExecutionLane::Prepared,
+            BootSmokeStepCollection::PerformanceCounters,
+            "prepared failed".to_string(),
+        );
+        let disabled_report = startup_error_boot_smoke_case_report(
+            rom_path,
+            BootSmokeScenario::TapAStartCombo,
+            BootSmokePreparedExecutionLane::Disabled,
+            BootSmokeStepCollection::PerformanceCounters,
+            "disabled failed".to_string(),
+        );
+
+        assert_eq!(
+            prepared_execution_compare_summary_lines(&[prepared_report, disabled_report]),
+            vec![
+                "[PreparedCompare] game.gba [tap-a-start-combo] status_match=true prepared_status=StartupError disabled_status=StartupError prepared_first_nonblank_ms=- disabled_first_nonblank_ms=- prepared_final_hash=- disabled_final_hash=-".to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn prepared_execution_compare_summary_pairs_no_static_prepared_and_disabled_lanes() {
+        let rom_path = std::path::Path::new("game.gba");
+        let prepared_report = startup_error_boot_smoke_case_report(
+            rom_path,
+            BootSmokeScenario::TapAStartCombo,
+            BootSmokePreparedExecutionLane::PreparedNoStatic,
             BootSmokeStepCollection::PerformanceCounters,
             "prepared failed".to_string(),
         );
