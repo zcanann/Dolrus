@@ -995,12 +995,6 @@ fn execute_prepared_static_execution_block_span_member_run(
     remaining_cycle_budget: u32,
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberRun>, DolrusError> {
     let run_contract = span_run_contract.span_member_run_contract_after_span_entry_guard(span_member, remaining_cycle_budget);
-    if !run_contract
-        .entry_contract()
-        .validate_current_execution(machine)?
-    {
-        return Ok(None);
-    }
     Ok(machine
         .execute_prepared_static_span_member_run_after_span_entry_guard(&run_contract)?
         .map(|prepared_run_step| GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberRun {

@@ -1,0 +1,26 @@
+Session log: 2026-05-22 21:55:02
+
+Context
+- Continued the prepared-execution push toward building prepared instruction blocks from analyzed ARM code.
+- Read the current architecture direction and latest session logs before choosing work.
+- The current profile still shows active-tail/direct-safe execution dominating, while prepared static span member dispatch remains visible enough that repeated guard/probe work is worth shaving when the contract model already proves it away.
+- Left the owner-provided profile.txt untracked.
+
+Change
+- Removed the redundant per-member entry validation from execute_prepared_static_execution_block_span_member_run.
+- The caller execute_prepared_static_execution_block_span_run_with_entry_guard already validates the span entry when required.
+- The member helper constructs a span_member_run_contract_after_span_entry_guard, whose entry contract is TrustedSpanFallthrough, so repeating validate_current_execution at this layer only adds hot-path ceremony.
+- Backend entry validation remains in execute_prepared_static_span_member_run_after_span_entry_guard for direct/test callers, and it resolves to a no-op for trusted fallthrough contracts.
+
+Why
+- This keeps the contract boundary cleaner: validate at span entry, then run members under the trusted fallthrough contract.
+- It moves the prepared span path a little closer to the long-term goal of prepared block execution with fewer per-instruction/per-member probes.
+- The change honors the prepared-execution plan direction without adding short-term special cases.
+
+Verification
+- cargo fmt --all
+- cargo test -p emulation-gba-machine prepared_static_span_run_with_entry_source_guard_rejects_stale_entry_source
+- cargo test -p emulation-gba-machine prepared_static_span_run_executes_adjacent_multi_op_entries_without_pc_relookup
+- cargo test -p emulation-gba-machine dense_memory_span
+- cargo test --workspace
+- git diff --check
