@@ -11,7 +11,7 @@ use super::arm7tdmi_active_block_tail::{GbaMachineArm7tdmiActiveBlockTailCursor,
 use super::arm7tdmi_block_transfer_address::{
     checked_block_transfer_word_address, direct_safe_arm_block_transfer_start_address, direct_safe_arm_block_transfer_writeback_value,
 };
-use super::arm7tdmi_block_transfer_execution_plan::{GbaMachineArm7tdmiDirectSafeArmBlockTransferOperation, GbaMachineArm7tdmiDirectSafeArmBlockTransferPlan};
+use super::arm7tdmi_block_transfer_execution_plan::{GbaMachineArm7tdmiDirectSafeArmBlockTransferPlan, GbaMachineArm7tdmiDirectSafeBlockTransferSurfaceSet};
 use super::arm7tdmi_block_transfer_surface_set::{empty_direct_safe_arm_block_transfer_load_proofs, empty_direct_safe_arm_block_transfer_store_surfaces};
 use super::arm7tdmi_decode_cache::{CachedDecodedInstruction, DecodedHandlerKind};
 use super::arm7tdmi_instruction_addressing::advance_program_counter_for_sequential_execution;
@@ -207,8 +207,8 @@ impl GbaMachine {
         self.refresh_arm7tdmi_timing_surface_from_register_bank_if_needed()?;
         let timing_surface = self.arm7tdmi_timing_surface;
 
-        let (timing_outcome, execution_outcome, next_tail_cursor) = match block_transfer_plan.operation {
-            GbaMachineArm7tdmiDirectSafeArmBlockTransferOperation::Load => {
+        let (timing_outcome, execution_outcome, next_tail_cursor) = match &block_transfer_plan.surface_set {
+            GbaMachineArm7tdmiDirectSafeBlockTransferSurfaceSet::Load(_) => {
                 for transfer_index in 0..block_transfer_plan.register_walk_plan.register_count() {
                     let load_proof = block_transfer_plan.load_proof_for_transfer(transfer_index)?;
                     let loaded_value = self
@@ -248,7 +248,7 @@ impl GbaMachine {
 
                 (timing_outcome, execution_outcome, next_tail_cursor)
             }
-            GbaMachineArm7tdmiDirectSafeArmBlockTransferOperation::Store => {
+            GbaMachineArm7tdmiDirectSafeBlockTransferSurfaceSet::Store(_) => {
                 for transfer_index in 0..block_transfer_plan.register_walk_plan.register_count() {
                     let transfer_address = block_transfer_plan.trusted_transfer_address(transfer_index);
                     let store_surface = block_transfer_plan.store_surface_for_transfer(transfer_index)?;
@@ -396,12 +396,10 @@ impl GbaMachine {
         Ok(Some(GbaMachineArm7tdmiDirectSafeArmBlockTransferPlan {
             base_register_index,
             base_writeback,
-            load_proofs,
-            operation: GbaMachineArm7tdmiDirectSafeArmBlockTransferOperation::Load,
             register_list,
             register_walk_plan,
             start_address,
-            store_surfaces: empty_direct_safe_arm_block_transfer_store_surfaces(),
+            surface_set: GbaMachineArm7tdmiDirectSafeBlockTransferSurfaceSet::Load(load_proofs),
             transfer_word_count: register_walk_plan.register_count(),
         }))
     }
@@ -489,12 +487,10 @@ impl GbaMachine {
         Ok(Some(GbaMachineArm7tdmiDirectSafeArmBlockTransferPlan {
             base_register_index,
             base_writeback,
-            load_proofs: empty_direct_safe_arm_block_transfer_load_proofs(),
-            operation: GbaMachineArm7tdmiDirectSafeArmBlockTransferOperation::Store,
             register_list,
             register_walk_plan,
             start_address,
-            store_surfaces,
+            surface_set: GbaMachineArm7tdmiDirectSafeBlockTransferSurfaceSet::Store(store_surfaces),
             transfer_word_count: register_walk_plan.register_count(),
         }))
     }
@@ -503,7 +499,7 @@ impl GbaMachine {
         &self,
         block_transfer_plan: &GbaMachineArm7tdmiDirectSafeArmBlockTransferPlan,
     ) -> Result<bool, DolrusError> {
-        if !matches!(block_transfer_plan.operation, GbaMachineArm7tdmiDirectSafeArmBlockTransferOperation::Load) {
+        if !block_transfer_plan.is_load() {
             return Ok(true);
         }
 

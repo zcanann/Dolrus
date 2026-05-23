@@ -1,0 +1,20 @@
+Session focus:
+- Reduced stale load/store duplication in direct-safe block-transfer plans.
+
+Changes:
+- Replaced separate operation/load-proof/store-surface fields with one proof-shaped block-transfer surface set.
+- Updated ARM and Thumb direct-safe block-transfer execution to dispatch from the payload shape.
+- Kept transfer-level accessors on the plan so execution code still consumes validated plan surfaces through one boundary.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine direct_safe_thumb_block_transfer`
+- `cargo test -p emulation-gba-machine direct_safe_arm_block_transfer`
+- `cargo test -p emulation-gba-machine direct_safe`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Block-transfer plans now carry either load proofs or store surfaces, not both.
+- Per-transfer nullable slots remain as the next cleanup target for block-transfer plan materialization.
+- `profile.txt` remains untracked owner-provided input and was not committed.

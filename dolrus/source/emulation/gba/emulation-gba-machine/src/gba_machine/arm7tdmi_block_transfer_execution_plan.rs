@@ -17,20 +17,23 @@ use super::arm7tdmi_execution_region_facts::GbaMachineDirectSafeLoadProof;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan {
     pub(super) base_writeback: Arm7tdmiThumbBlockDataTransferBaseWriteback,
-    pub(super) load_proofs: [Option<GbaMachineDirectSafeLoadProof>; THUMB_BLOCK_TRANSFER_MAX_REGISTER_COUNT],
-    pub(super) operation: GbaMachineArm7tdmiDirectSafeThumbBlockTransferOperation,
     pub(super) register_list: u16,
     pub(super) register_walk_plan: Arm7tdmiThumbBlockDataTransferRegisterWalkPlan,
     pub(super) start_address: u32,
-    pub(super) store_surfaces: [Option<GbaMemoryMapDirectSafeStoreSurface>; THUMB_BLOCK_TRANSFER_MAX_REGISTER_COUNT],
+    pub(super) surface_set: GbaMachineArm7tdmiDirectSafeThumbBlockTransferSurfaceSet,
     pub(super) transfer_word_count: u8,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) enum GbaMachineArm7tdmiDirectSafeThumbBlockTransferOperation {
-    Load,
-    Store,
+pub(super) enum GbaMachineArm7tdmiDirectSafeBlockTransferSurfaceSet<const REGISTER_COUNT: usize> {
+    Load([Option<GbaMachineDirectSafeLoadProof>; REGISTER_COUNT]),
+    Store([Option<GbaMemoryMapDirectSafeStoreSurface>; REGISTER_COUNT]),
 }
+
+pub(super) type GbaMachineArm7tdmiDirectSafeThumbBlockTransferSurfaceSet =
+    GbaMachineArm7tdmiDirectSafeBlockTransferSurfaceSet<THUMB_BLOCK_TRANSFER_MAX_REGISTER_COUNT>;
+pub(super) type GbaMachineArm7tdmiDirectSafeArmBlockTransferSurfaceSet =
+    GbaMachineArm7tdmiDirectSafeBlockTransferSurfaceSet<ARM_BLOCK_TRANSFER_MAX_REGISTER_COUNT>;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiSafeIoThumbBlockStorePlan {
@@ -47,19 +50,11 @@ pub(super) struct GbaMachineArm7tdmiSafeIoThumbBlockStorePlan {
 pub(super) struct GbaMachineArm7tdmiDirectSafeArmBlockTransferPlan {
     pub(super) base_register_index: usize,
     pub(super) base_writeback: Option<Arm7tdmiArmBlockDataTransferBaseWriteback>,
-    pub(super) load_proofs: [Option<GbaMachineDirectSafeLoadProof>; ARM_BLOCK_TRANSFER_MAX_REGISTER_COUNT],
-    pub(super) operation: GbaMachineArm7tdmiDirectSafeArmBlockTransferOperation,
     pub(super) register_list: u16,
     pub(super) register_walk_plan: Arm7tdmiArmBlockDataTransferRegisterWalkPlan,
     pub(super) start_address: u32,
-    pub(super) store_surfaces: [Option<GbaMemoryMapDirectSafeStoreSurface>; ARM_BLOCK_TRANSFER_MAX_REGISTER_COUNT],
+    pub(super) surface_set: GbaMachineArm7tdmiDirectSafeArmBlockTransferSurfaceSet,
     pub(super) transfer_word_count: u8,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) enum GbaMachineArm7tdmiDirectSafeArmBlockTransferOperation {
-    Load,
-    Store,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -93,10 +88,7 @@ pub(super) struct GbaMachineArm7tdmiSafeIoThumbStorePlan {
 
 impl GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan {
     pub(super) const fn effect(&self) -> GbaMachineArm7tdmiDirectSafeBlockMemoryEffect {
-        let effect_kind = match self.operation {
-            GbaMachineArm7tdmiDirectSafeThumbBlockTransferOperation::Load => GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Load,
-            GbaMachineArm7tdmiDirectSafeThumbBlockTransferOperation::Store => GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Store,
-        };
+        let effect_kind = self.surface_set.effect_kind();
         GbaMachineArm7tdmiDirectSafeBlockMemoryEffect::new(
             GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbBlockDataTransfer,
             effect_kind,
@@ -111,31 +103,45 @@ impl GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan {
     const fn written_register_mask(&self) -> u16 {
         let base_and_pc_mask = direct_safe_thumb_block_transfer_register_mask(self.base_writeback.register_index)
             | direct_safe_thumb_block_transfer_register_mask(ARM_PROGRAM_COUNTER_REGISTER_INDEX);
-        match self.operation {
-            GbaMachineArm7tdmiDirectSafeThumbBlockTransferOperation::Load => base_and_pc_mask | self.register_list,
-            GbaMachineArm7tdmiDirectSafeThumbBlockTransferOperation::Store => base_and_pc_mask,
+        match self.surface_set {
+            GbaMachineArm7tdmiDirectSafeBlockTransferSurfaceSet::Load(_) => base_and_pc_mask | self.register_list,
+            GbaMachineArm7tdmiDirectSafeBlockTransferSurfaceSet::Store(_) => base_and_pc_mask,
         }
+    }
+
+    pub(super) const fn is_load(&self) -> bool {
+        self.surface_set.is_load()
     }
 
     pub(super) fn load_proof_for_transfer(
         &self,
         transfer_index: u8,
     ) -> Result<&GbaMachineDirectSafeLoadProof, DolrusError> {
-        self.load_proofs
-            .get(usize::from(transfer_index))
-            .and_then(Option::as_ref)
-            .ok_or_else(|| DolrusError::new("gba machine direct-safe Thumb block-transfer load plan was missing a cached load proof"))
+        match &self.surface_set {
+            GbaMachineArm7tdmiDirectSafeBlockTransferSurfaceSet::Load(load_proofs) => load_proofs
+                .get(usize::from(transfer_index))
+                .and_then(Option::as_ref)
+                .ok_or_else(|| DolrusError::new("gba machine direct-safe Thumb block-transfer load plan was missing a cached load proof")),
+            GbaMachineArm7tdmiDirectSafeBlockTransferSurfaceSet::Store(_) => Err(DolrusError::new(
+                "gba machine direct-safe Thumb block-transfer store plan was asked for a load proof",
+            )),
+        }
     }
 
     pub(super) fn store_surface_for_transfer(
         &self,
         transfer_index: u8,
     ) -> Result<GbaMemoryMapDirectSafeStoreSurface, DolrusError> {
-        self.store_surfaces
-            .get(usize::from(transfer_index))
-            .copied()
-            .flatten()
-            .ok_or_else(|| DolrusError::new("gba machine direct-safe Thumb block-transfer store plan was missing a cached store surface"))
+        match &self.surface_set {
+            GbaMachineArm7tdmiDirectSafeBlockTransferSurfaceSet::Load(_) => Err(DolrusError::new(
+                "gba machine direct-safe Thumb block-transfer load plan was asked for a store surface",
+            )),
+            GbaMachineArm7tdmiDirectSafeBlockTransferSurfaceSet::Store(store_surfaces) => store_surfaces
+                .get(usize::from(transfer_index))
+                .copied()
+                .flatten()
+                .ok_or_else(|| DolrusError::new("gba machine direct-safe Thumb block-transfer store plan was missing a cached store surface")),
+        }
     }
 
     pub(super) fn trusted_transfer_address(
@@ -148,10 +154,7 @@ impl GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan {
 
 impl GbaMachineArm7tdmiDirectSafeArmBlockTransferPlan {
     pub(super) const fn effect(&self) -> GbaMachineArm7tdmiDirectSafeBlockMemoryEffect {
-        let effect_kind = match self.operation {
-            GbaMachineArm7tdmiDirectSafeArmBlockTransferOperation::Load => GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Load,
-            GbaMachineArm7tdmiDirectSafeArmBlockTransferOperation::Store => GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Store,
-        };
+        let effect_kind = self.surface_set.effect_kind();
         GbaMachineArm7tdmiDirectSafeBlockMemoryEffect::new(
             GbaMachineArm7tdmiBlockMemoryPlanKind::ArmBlockDataTransfer,
             effect_kind,
@@ -169,31 +172,45 @@ impl GbaMachineArm7tdmiDirectSafeArmBlockTransferPlan {
             Some(base_writeback) => direct_safe_block_transfer_register_mask(base_writeback.register_index),
             None => 0,
         };
-        match self.operation {
-            GbaMachineArm7tdmiDirectSafeArmBlockTransferOperation::Load => pc_mask | base_writeback_mask | self.register_list,
-            GbaMachineArm7tdmiDirectSafeArmBlockTransferOperation::Store => pc_mask | base_writeback_mask,
+        match self.surface_set {
+            GbaMachineArm7tdmiDirectSafeBlockTransferSurfaceSet::Load(_) => pc_mask | base_writeback_mask | self.register_list,
+            GbaMachineArm7tdmiDirectSafeBlockTransferSurfaceSet::Store(_) => pc_mask | base_writeback_mask,
         }
+    }
+
+    pub(super) const fn is_load(&self) -> bool {
+        self.surface_set.is_load()
     }
 
     pub(super) fn load_proof_for_transfer(
         &self,
         transfer_index: u8,
     ) -> Result<&GbaMachineDirectSafeLoadProof, DolrusError> {
-        self.load_proofs
-            .get(usize::from(transfer_index))
-            .and_then(Option::as_ref)
-            .ok_or_else(|| DolrusError::new("gba machine direct-safe ARM block-transfer load plan was missing a cached load proof"))
+        match &self.surface_set {
+            GbaMachineArm7tdmiDirectSafeBlockTransferSurfaceSet::Load(load_proofs) => load_proofs
+                .get(usize::from(transfer_index))
+                .and_then(Option::as_ref)
+                .ok_or_else(|| DolrusError::new("gba machine direct-safe ARM block-transfer load plan was missing a cached load proof")),
+            GbaMachineArm7tdmiDirectSafeBlockTransferSurfaceSet::Store(_) => Err(DolrusError::new(
+                "gba machine direct-safe ARM block-transfer store plan was asked for a load proof",
+            )),
+        }
     }
 
     pub(super) fn store_surface_for_transfer(
         &self,
         transfer_index: u8,
     ) -> Result<GbaMemoryMapDirectSafeStoreSurface, DolrusError> {
-        self.store_surfaces
-            .get(usize::from(transfer_index))
-            .copied()
-            .flatten()
-            .ok_or_else(|| DolrusError::new("gba machine direct-safe ARM block-transfer store plan was missing a cached store surface"))
+        match &self.surface_set {
+            GbaMachineArm7tdmiDirectSafeBlockTransferSurfaceSet::Load(_) => Err(DolrusError::new(
+                "gba machine direct-safe ARM block-transfer load plan was asked for a store surface",
+            )),
+            GbaMachineArm7tdmiDirectSafeBlockTransferSurfaceSet::Store(store_surfaces) => store_surfaces
+                .get(usize::from(transfer_index))
+                .copied()
+                .flatten()
+                .ok_or_else(|| DolrusError::new("gba machine direct-safe ARM block-transfer store plan was missing a cached store surface")),
+        }
     }
 
     pub(super) fn trusted_transfer_address(
@@ -201,6 +218,19 @@ impl GbaMachineArm7tdmiDirectSafeArmBlockTransferPlan {
         transfer_index: u8,
     ) -> u32 {
         trusted_block_transfer_word_address(self.start_address, transfer_index)
+    }
+}
+
+impl<const REGISTER_COUNT: usize> GbaMachineArm7tdmiDirectSafeBlockTransferSurfaceSet<REGISTER_COUNT> {
+    const fn effect_kind(&self) -> GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind {
+        match self {
+            Self::Load(_) => GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Load,
+            Self::Store(_) => GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Store,
+        }
+    }
+
+    const fn is_load(&self) -> bool {
+        matches!(self, Self::Load(_))
     }
 }
 
