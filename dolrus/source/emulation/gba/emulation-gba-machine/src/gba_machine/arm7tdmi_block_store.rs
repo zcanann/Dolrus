@@ -4420,7 +4420,7 @@ impl GbaMachine {
             prepared_static_source.execution_mode(),
             max_cycle_count,
             GbaMachineArm7tdmiPreparedRuntimeSuppressionSource::new(
-                GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::CycleBudget,
+                GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::PreparedBackendDeclined,
                 GbaMachineArm7tdmiPreparedEffectBlockEntryClass::Unknown,
             ),
         );

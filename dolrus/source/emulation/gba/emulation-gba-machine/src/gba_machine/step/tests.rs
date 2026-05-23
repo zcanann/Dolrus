@@ -415,7 +415,8 @@ fn prepared_effect_block_source_is_suppressed_after_runtime_rejects_and_reopened
     );
     let counters = machine.arm7tdmi_performance_counters();
     assert_eq!(
-        counters.prepared_effect_block_entry_runtime_suppression_reason_counts()[GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::CycleBudget.index()],
+        counters.prepared_effect_block_entry_runtime_suppression_reason_counts()
+            [GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::PreparedBackendDeclined.index()],
         1
     );
 

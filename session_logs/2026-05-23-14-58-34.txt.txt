@@ -1,0 +1,29 @@
+Session: 2026-05-23 14:58:34
+
+Goal
+- Continue the prepared-execution work toward prepared instruction blocks raised from analyzed ARM/Thumb code.
+- Keep diagnostics honest enough to choose the next high-value backend task.
+
+Changes
+- Corrected the generic prepared static runtime reject source from `cycle_budget` to `prepared_backend_declined`.
+- Updated the regression around repeated prepared entry runtime rejects to assert the corrected suppression reason.
+
+Why
+- The hot 2 Games in 1 loop was reporting the dominant runtime suppression as `cycle_budget`, but the reject was recorded only after the static runtime window had already met the minimum cycle budget.
+- That path means the prepared span/backend returned no executable step, so the useful next diagnostic bucket is backend decline rather than budget insufficiency.
+
+Verification
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine prepared_effect_block_source_is_suppressed_after_runtime_rejects_and_reopened_after_success`
+- `cargo test -p app-headless --lib`
+- `cargo test -p emulation-gba-machine --lib`
+- `cargo test --workspace`
+- `git diff --check` (only line-ending normalization warnings)
+- 2 Games in 1 compare smoke:
+  - Prepared and disabled lanes both reached `VisibleProgress`.
+  - `status_match=true`.
+  - Prepared final hash still differs from disabled final hash.
+  - Runtime suppression now reports `prepared_backend_declined=143992,unsupported_instruction=2460`.
+
+Next
+- Inspect why `try_execute_prepared_static_foreground_run` and the static span/backend path return `None` for the hot `thumb:080001A0/080001A2/080001A4` loop even when the prepared static cycle budget meets the floor.
