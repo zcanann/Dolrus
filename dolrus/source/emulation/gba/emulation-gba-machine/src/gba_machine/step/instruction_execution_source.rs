@@ -59,21 +59,68 @@ pub(super) fn arm7tdmi_instruction_execution_source_for_current_execution(
     machine: &mut GbaMachine
 ) -> Result<GbaMachineArm7tdmiInstructionExecutionSource, DolrusError> {
     let standard_execution_source = machine.standard_arm7tdmi_execution_source_for_current_execution()?;
-    if let Some(prepared_source) = prepared_static_instruction_execution_source_for_address_and_mode(
+    if standard_execution_source.execution_mode() == ArmExecutionMode::Arm {
+        if let Some(prepared_source) = prepared_static_instruction_execution_source_for_address_and_mode(
+            machine,
+            standard_execution_source.instruction_address(),
+            standard_execution_source.execution_mode(),
+            GbaMachineArm7tdmiPreparedStaticLookupRecording::RecordHitAndMiss,
+        ) {
+            return Ok(prepared_source);
+        }
+
+        let Some(active_block_tail_cursor) = machine.active_or_activated_arm7tdmi_block_tail_cursor_for_standard_execution_source(standard_execution_source)?
+        else {
+            return Ok(GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(standard_execution_source));
+        };
+
+        return Ok(active_block_tail_execution_source_from_cursor(active_block_tail_cursor));
+    }
+
+    if let Some(active_block_tail_cursor) = machine.active_or_activated_arm7tdmi_block_tail_cursor_for_standard_execution_source(standard_execution_source)? {
+        if machine.prepared_static_entry_is_runtime_suppressed_for_execution_address(
+            active_block_tail_cursor.instruction_address(),
+            active_block_tail_cursor.execution_mode(),
+        ) {
+            machine
+                .arm7tdmi_performance_counters
+                .record_prepared_effect_block_entry_lookup(0);
+            machine
+                .arm7tdmi_performance_counters
+                .record_prepared_effect_block_entry_activation_miss(
+                    GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason::RuntimeSuppressed,
+                    active_block_tail_cursor.execution_mode(),
+                    active_block_tail_cursor.instruction_address(),
+                );
+            return Ok(active_block_tail_execution_source_from_cursor(active_block_tail_cursor));
+        }
+        if let Some(prepared_source) = prepared_static_instruction_execution_source_for_active_tail_cursor(
+            machine,
+            active_block_tail_cursor,
+            GbaMachineArm7tdmiPreparedStaticLookupRecording::Silent,
+        ) {
+            record_prepared_static_instruction_execution_source_lookup(machine, prepared_source);
+            return Ok(prepared_source);
+        }
+        if let Some(prepared_source) = prepared_static_instruction_execution_source_for_address_and_mode(
+            machine,
+            standard_execution_source.instruction_address(),
+            standard_execution_source.execution_mode(),
+            GbaMachineArm7tdmiPreparedStaticLookupRecording::RecordHitAndMiss,
+        ) {
+            return Ok(prepared_source);
+        }
+
+        return Ok(active_block_tail_execution_source_from_cursor(active_block_tail_cursor));
+    }
+
+    Ok(prepared_static_instruction_execution_source_for_address_and_mode(
         machine,
         standard_execution_source.instruction_address(),
         standard_execution_source.execution_mode(),
         GbaMachineArm7tdmiPreparedStaticLookupRecording::RecordHitAndMiss,
-    ) {
-        return Ok(prepared_source);
-    }
-
-    let Some(active_block_tail_cursor) = machine.active_or_activated_arm7tdmi_block_tail_cursor_for_standard_execution_source(standard_execution_source)?
-    else {
-        return Ok(GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(standard_execution_source));
-    };
-
-    Ok(active_block_tail_execution_source_from_cursor(active_block_tail_cursor))
+    )
+    .unwrap_or(GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(standard_execution_source)))
 }
 
 #[cfg(test)]

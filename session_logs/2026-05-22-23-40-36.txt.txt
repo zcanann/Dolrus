@@ -1,0 +1,36 @@
+Session: 2026-05-22 23:40:36
+
+Goal
+- Continue the prepared-execution work after the dense-loop crash checkpoint.
+- Improve real ROM progress for the current scuffed GBA samples without reintroducing unsafe ARM prepared behavior.
+
+Changes
+- Reworked current-instruction source selection for Thumb execution:
+  - Activate/use the active-tail cursor first.
+  - Probe prepared static entries by the known active-tail execution block handle before falling back to the address-keyed prepared map.
+  - Skip repeated prepared entry probing when the current Thumb active-tail PC is already runtime-suppressed.
+- Kept ARM execution on the previous prepared-first path after a test run showed active-first ARM boot code could veer 007 into a bad non-static PC path.
+
+Diagnostics
+- 2 Games in 1, 12s performance compare:
+  - Before this lookup work in the previous checkpoint, prepared typically reached about 22 frames and stuck near `0x7FFE`.
+  - Thumb active-first/suppression skip run reached 41 frames and final solid `0x7FEC`.
+  - Final Thumb-only guarded run reached 29 frames and final solid `0x7FF2`; startup publication timing was noisier in this run, but it still made more fade progress than the original stuck case.
+  - Disabled remains much faster, around 71 frames in the same 12s compare.
+- 007, 8s performance compare:
+  - The unsafe all-mode active-first experiment regressed into a bad PC around `0x047803C8`; that version was not kept.
+  - Thumb-only guarded version stayed sane: prepared ended on white at PC `0x0804063E` Thumb, with no worker crash.
+  - Prepared still does not reach title/progress; disabled also stays white in this shorter performance run.
+
+Verification
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine prepared_effect_block_source`
+- `cargo test --workspace`
+- 2 Games in 1 performance compare wrote `target/2games-perf-compare-trace-after-thumb-active-first-lookup.json`.
+- 007 performance compare wrote `target/007-perf-compare-trace-after-thumb-active-first-lookup.json`.
+
+Next
+- Keep attacking prepared-mode starvation:
+  - Runtime-suppressed Thumb PCs still dominate hot lookup churn.
+  - 2 Games in 1 hot refined shapes around `087FF256`, `087FF258`, `087FF26E`, and `087FF270` are `not_executable`, causing many one-instruction prepared runs with no payload.
+  - 007 still spends most useful progress outside prepared payload; ARM path needs correctness-first treatment before any active-first or dense-loop optimization.
