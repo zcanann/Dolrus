@@ -2175,7 +2175,6 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
 
 #[derive(Debug, Default, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedExecutionBlockSpan {
-    first_handle: ArenaHandle,
     count: u16,
     descriptor: GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor,
     inline_members: [GbaMachineArm7tdmiPreparedExecutionBlockSpanMember; GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_INLINE_MEMBER_COUNT],
@@ -2373,7 +2372,6 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor {
         self.first_handle.is_dummy() || self.block_count == 0 || self.op_count == 0 || self.descriptor_instruction_count == 0
     }
 
-    #[cfg(test)]
     pub(super) const fn first_handle(self) -> ArenaHandle {
         self.first_handle
     }
@@ -2498,9 +2496,6 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpan {
         let Some(descriptor) = self.descriptor.with_appended_member(member) else {
             return false;
         };
-        if self.count == 0 {
-            self.first_handle = handle;
-        }
         *inline_member = member;
         self.count = self.count.saturating_add(1);
         self.descriptor = descriptor;
@@ -2508,7 +2503,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpan {
     }
 
     pub(super) const fn first_handle(&self) -> ArenaHandle {
-        self.first_handle
+        self.descriptor.first_handle()
     }
 
     pub(super) const fn count(&self) -> u16 {
@@ -2516,7 +2511,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpan {
     }
 
     pub(super) const fn is_empty(&self) -> bool {
-        self.first_handle.is_dummy() || self.count == 0
+        self.descriptor.is_empty() || self.count == 0
     }
 
     pub(super) const fn descriptor(&self) -> GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor {

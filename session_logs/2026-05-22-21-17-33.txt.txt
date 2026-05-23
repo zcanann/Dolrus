@@ -1,0 +1,28 @@
+Session log: 2026-05-22 21:17:33
+
+Context:
+- Continued immediately after the trusted prepared span fallthrough checkpoint.
+- Looked at hot prepared span construction/copy costs from the profile.
+- Focused on low-risk prepared block data shape cleanup that serves the foreground prepared execution path.
+
+Changes:
+- Removed the duplicate `first_handle` field from `GbaMachineArm7tdmiPreparedExecutionBlockSpan`.
+- The span descriptor already stores the first handle, so the span now derives `first_handle()` and emptiness from the descriptor.
+- Made the descriptor's `first_handle()` accessor available outside tests because it is now the single source of truth.
+
+Why:
+- Prepared spans move through the foreground run contract path; keeping duplicate identity fields increases span size and creates another stale-state surface.
+- This is a small step toward tighter prepared artifacts: fewer duplicated fields, fewer hot copies, and one canonical identity value.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine prepared_block_span`
+- `cargo test -p emulation-gba-machine static_rom_prepared_execution_block_span`
+- `cargo test -p emulation-gba-machine prepared_static_span_run_executes_adjacent_single_op_entries_without_pc_relookup`
+- `cargo test -p emulation-gba-machine prepared_static_span_run_executes_adjacent_multi_op_entries_without_pc_relookup`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Left `profile.txt` untracked.
+- One mistyped cargo test filter was rerun with the intended filters before verification completed.
