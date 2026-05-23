@@ -1,5 +1,7 @@
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum GbaMachineStepCollection {
+    /// Execute one ARM7TDMI instruction at a time while collecting only live outputs.
+    SingleInstruction,
     /// Collect only outputs required by live playback and host integration.
     RuntimeEssentials,
     /// Collect live outputs plus low-overhead samples for off-thread prepared refinement.
@@ -14,6 +16,10 @@ pub enum GbaMachineStepCollection {
 impl GbaMachineStepCollection {
     pub const fn live_playback() -> Self {
         Self::RuntimeEssentials
+    }
+
+    pub const fn single_instruction() -> Self {
+        Self::SingleInstruction
     }
 
     pub const fn live_playback_with_refinement() -> Self {
@@ -59,6 +65,18 @@ impl GbaMachineStepCollection {
     pub const fn collect_runtime_boundary_diagnostics(self) -> bool {
         matches!(self, Self::Full)
     }
+
+    pub const fn prepared_execution_enabled(self) -> bool {
+        !matches!(self, Self::SingleInstruction)
+    }
+
+    pub const fn active_block_execution_enabled(self) -> bool {
+        !matches!(self, Self::SingleInstruction)
+    }
+
+    pub const fn runtime_prebatching_enabled(self) -> bool {
+        !matches!(self, Self::SingleInstruction)
+    }
 }
 
 #[cfg(test)]
@@ -78,6 +96,24 @@ mod tests {
         assert!(!collection.collect_arm7tdmi_performance_counters());
         assert!(!collection.collect_dma_service_diagnostics());
         assert!(!collection.collect_runtime_boundary_diagnostics());
+    }
+
+    #[test]
+    fn single_instruction_collection_disables_prepared_execution_lanes() {
+        let collection = GbaMachineStepCollection::single_instruction();
+
+        assert_eq!(collection, GbaMachineStepCollection::SingleInstruction);
+        assert!(!collection.collect_public_timer_step_outcome());
+        assert!(!collection.collect_public_ppu_step_outcome());
+        assert!(!collection.collect_public_step_diagnostics());
+        assert!(!collection.collect_effect_graph_refinement_samples());
+        assert!(!collection.collect_step_outcome_effect_graph_refinement_samples());
+        assert!(!collection.collect_arm7tdmi_performance_counters());
+        assert!(!collection.collect_dma_service_diagnostics());
+        assert!(!collection.collect_runtime_boundary_diagnostics());
+        assert!(!collection.prepared_execution_enabled());
+        assert!(!collection.active_block_execution_enabled());
+        assert!(!collection.runtime_prebatching_enabled());
     }
 
     #[test]

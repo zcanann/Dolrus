@@ -62,6 +62,34 @@ pub type RuntimeGbaLinkedSessionAudioCallback = Arc<dyn Fn(&[GbaAudioStereoSampl
 static NEXT_SESSION_ID: AtomicU64 = AtomicU64::new(1);
 const GBA_EXECUTION_DIAGNOSTICS_ENV_VAR: &str = "DOLRUS_GBA_EXEC_DIAGNOSTICS";
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RuntimeGbaLinkedSessionPreparedExecutionMode {
+    Enabled,
+    Disabled,
+}
+
+impl RuntimeGbaLinkedSessionPreparedExecutionMode {
+    pub const fn static_publication_enabled(self) -> bool {
+        matches!(self, Self::Enabled)
+    }
+
+    pub const fn effective_step_collection(
+        self,
+        requested_step_collection: GbaMachineStepCollection,
+    ) -> GbaMachineStepCollection {
+        match self {
+            Self::Enabled => requested_step_collection,
+            Self::Disabled => GbaMachineStepCollection::SingleInstruction,
+        }
+    }
+}
+
+impl Default for RuntimeGbaLinkedSessionPreparedExecutionMode {
+    fn default() -> Self {
+        Self::Enabled
+    }
+}
+
 struct RuntimeGbaLinkedConsoleFrameSlots {
     published_frames: [Arc<RuntimeGbaLinkedSessionPublishedFrame>; FRAME_BUFFER_SLOT_COUNT],
     published_frame_slot_index: usize,
@@ -105,6 +133,7 @@ struct RuntimeGbaEffectGraphRefinementPublicationWorkerOutcome {
 pub struct RuntimeGbaLinkedSession {
     primary_rom_path: PathBuf,
     rom_load_plan: Arc<RuntimeGbaCachedRomLoadPlan>,
+    prepared_execution_mode: RuntimeGbaLinkedSessionPreparedExecutionMode,
     startup_effect_graph_publication: RuntimeGbaEffectGraphStartupSummaryPublication,
     startup_phase_stats: RuntimeGbaLinkedSessionStartupPhaseStats,
     raw_frame_state: Arc<RwLock<RuntimeGbaLinkedSessionRawFrameState>>,
@@ -172,11 +201,46 @@ impl RuntimeGbaLinkedSession {
         Self::load_repeated_rom_path_with_step_collection_and_audio_callback(rom_path, machine_count, request_repaint, step_collection, None)
     }
 
+    pub fn load_repeated_rom_path_with_step_collection_and_prepared_execution_mode(
+        rom_path: &Path,
+        machine_count: usize,
+        request_repaint: Arc<dyn Fn() + Send + Sync>,
+        step_collection: GbaMachineStepCollection,
+        prepared_execution_mode: RuntimeGbaLinkedSessionPreparedExecutionMode,
+    ) -> Result<Self, DolrusError> {
+        Self::load_repeated_rom_path_with_step_collection_prepared_execution_mode_and_audio_callback(
+            rom_path,
+            machine_count,
+            request_repaint,
+            step_collection,
+            prepared_execution_mode,
+            None,
+        )
+    }
+
     pub fn load_repeated_rom_path_with_step_collection_and_audio_callback(
         rom_path: &Path,
         machine_count: usize,
         request_repaint: Arc<dyn Fn() + Send + Sync>,
         step_collection: GbaMachineStepCollection,
+        audio_callback: Option<RuntimeGbaLinkedSessionAudioCallback>,
+    ) -> Result<Self, DolrusError> {
+        Self::load_repeated_rom_path_with_step_collection_prepared_execution_mode_and_audio_callback(
+            rom_path,
+            machine_count,
+            request_repaint,
+            step_collection,
+            RuntimeGbaLinkedSessionPreparedExecutionMode::Enabled,
+            audio_callback,
+        )
+    }
+
+    pub fn load_repeated_rom_path_with_step_collection_prepared_execution_mode_and_audio_callback(
+        rom_path: &Path,
+        machine_count: usize,
+        request_repaint: Arc<dyn Fn() + Send + Sync>,
+        step_collection: GbaMachineStepCollection,
+        prepared_execution_mode: RuntimeGbaLinkedSessionPreparedExecutionMode,
         audio_callback: Option<RuntimeGbaLinkedSessionAudioCallback>,
     ) -> Result<Self, DolrusError> {
         let startup_started_at = Instant::now();
@@ -211,7 +275,9 @@ impl RuntimeGbaLinkedSession {
             Arc::new(GbaMachineArm7tdmiSharedRomDecodeCache::new()),
             Arc::new(GbaMachineArm7tdmiSharedRomBlockCache::new()),
             execution_diagnostics_requested(),
-            step_collection.collect_arm7tdmi_performance_counters(),
+            prepared_execution_mode
+                .effective_step_collection(step_collection)
+                .collect_arm7tdmi_performance_counters(),
         )?;
         let runtime_configuration_elapsed_nanoseconds = saturating_nanoseconds(runtime_configuration_started_at.elapsed());
 
@@ -248,6 +314,7 @@ impl RuntimeGbaLinkedSession {
             pressed_keys_mask.clone(),
             stop_requested.clone(),
             step_collection,
+            prepared_execution_mode,
             audio_callback,
         )?);
         let worker_spawn_elapsed_nanoseconds = saturating_nanoseconds(worker_spawn_started_at.elapsed());
@@ -264,6 +331,7 @@ impl RuntimeGbaLinkedSession {
         Ok(Self {
             primary_rom_path: rom_path.to_path_buf(),
             rom_load_plan,
+            prepared_execution_mode,
             startup_effect_graph_publication,
             startup_phase_stats,
             raw_frame_state,
@@ -312,6 +380,10 @@ impl RuntimeGbaLinkedSession {
         &self,
         diagnostics_snapshot: &RuntimeGbaLinkedSessionDiagnosticsSnapshot,
     ) -> Option<RuntimeGbaEffectGraphRefinementProjection> {
+        if !self.prepared_execution_mode.static_publication_enabled() {
+            return None;
+        }
+
         let seed_addresses = self.effect_graph_refinement_seed_addresses_from_diagnostics_snapshot(diagnostics_snapshot);
         if seed_addresses.unique_seed_address_count() == 0 {
             return None;
@@ -427,6 +499,7 @@ fn spawn_linked_session_worker(
     pressed_keys_mask: Arc<AtomicU16>,
     stop_requested: Arc<AtomicBool>,
     step_collection: GbaMachineStepCollection,
+    prepared_execution_mode: RuntimeGbaLinkedSessionPreparedExecutionMode,
     audio_callback: Option<RuntimeGbaLinkedSessionAudioCallback>,
 ) -> Result<JoinHandle<()>, DolrusError> {
     thread::Builder::new()
@@ -443,6 +516,7 @@ fn spawn_linked_session_worker(
                     &pressed_keys_mask,
                     &stop_requested,
                     step_collection,
+                    prepared_execution_mode,
                     audio_callback.as_ref(),
                 )
             }));
@@ -479,6 +553,7 @@ fn run_linked_session_worker(
     pressed_keys_mask: &Arc<AtomicU16>,
     stop_requested: &Arc<AtomicBool>,
     step_collection: GbaMachineStepCollection,
+    prepared_execution_mode: RuntimeGbaLinkedSessionPreparedExecutionMode,
     audio_callback: Option<&RuntimeGbaLinkedSessionAudioCallback>,
 ) -> Result<(), String> {
     let console_count = linked_session.topology_summary().console_handles().len();
@@ -489,12 +564,18 @@ fn run_linked_session_worker(
     let mut last_step_instant = Instant::now();
     let mut last_pressed_keys_mask = GBA_KEY_MASK_NONE_PRESSED;
     let mut step_outcome = GbaLinkedSessionStepOutcome::default();
-    let collect_public_step_diagnostics = step_collection.collect_public_step_diagnostics();
-    let collect_effect_graph_refinement_samples = step_collection.collect_effect_graph_refinement_samples();
-    let collect_arm7tdmi_performance_counters = step_collection.collect_arm7tdmi_performance_counters();
+    let effective_step_collection = prepared_execution_mode.effective_step_collection(step_collection);
+    let collect_public_step_diagnostics = effective_step_collection.collect_public_step_diagnostics();
+    let collect_effect_graph_refinement_samples =
+        effective_step_collection.collect_effect_graph_refinement_samples() && prepared_execution_mode.static_publication_enabled();
+    let collect_arm7tdmi_performance_counters = effective_step_collection.collect_arm7tdmi_performance_counters();
     let mut effect_graph_refinement_worker = None;
     let mut last_effect_graph_refinement_seed_addresses = None;
-    let startup_static_import_stats = record_effect_graph_startup_static_imports(linked_session, startup_effect_graph_publication.current_analysis())?;
+    let startup_static_import_stats = if prepared_execution_mode.static_publication_enabled() {
+        record_effect_graph_startup_static_imports(linked_session, startup_effect_graph_publication.current_analysis())?
+    } else {
+        emulation_session_orchestrator::GbaLinkedSessionStaticPreparedPayloadPublicationStats::default()
+    };
     diagnostics_accumulator.record_effect_graph_startup_static_import_publication(startup_static_import_stats);
     let mut machine_stepper =
         RuntimeGbaLinkedMachineStepper::new(console_count).map_err(|error| format!("Failed to create live linked GBA machine stepper: {}", error.message()))?;
@@ -549,7 +630,7 @@ fn run_linked_session_worker(
             remaining_elapsed_cycles -= step_cycle_count;
 
             linked_session
-                .step_into_with_machine_stepper_and_collection(step_cycle_count, &mut step_outcome, &mut machine_stepper, step_collection)
+                .step_into_with_machine_stepper_and_collection(step_cycle_count, &mut step_outcome, &mut machine_stepper, effective_step_collection)
                 .map_err(|error| format!("Live linked GBA session stepping failed: {}", error.message()))?;
             if collect_public_step_diagnostics {
                 diagnostics_accumulator.record_linked_stepper(machine_stepper.drain_diagnostics());

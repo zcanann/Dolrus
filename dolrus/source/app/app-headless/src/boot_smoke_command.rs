@@ -17,7 +17,7 @@ use emulation_gba_machine::{
 use runtime_gba_session::{
     RuntimeGbaEffectGraphBuildPhaseStats, RuntimeGbaEffectGraphRefinementProjection, RuntimeGbaEffectGraphStartupSummarySample,
     RuntimeGbaEffectGraphStartupSummaryShapeSample, RuntimeGbaEffectGraphStartupSummarySource, RuntimeGbaLinkedSession,
-    RuntimeGbaLinkedSessionDiagnosticsSnapshot, RuntimeGbaLinkedSessionStartupPhaseStats,
+    RuntimeGbaLinkedSessionDiagnosticsSnapshot, RuntimeGbaLinkedSessionPreparedExecutionMode, RuntimeGbaLinkedSessionStartupPhaseStats,
 };
 use serde::Serialize;
 use std::{
@@ -127,6 +127,7 @@ pub struct BootSmokeOptions {
     gba_count: usize,
     json_output_path: Option<PathBuf>,
     poll_interval: Duration,
+    prepared_execution: BootSmokePreparedExecutionSelection,
     rom_directory: Option<PathBuf>,
     rom_paths: Vec<PathBuf>,
     sample_count: Option<usize>,
@@ -170,6 +171,51 @@ impl BootSmokeStepCollection {
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum BootSmokePreparedExecutionSelection {
+    Prepared,
+    Disabled,
+    Compare,
+}
+
+impl BootSmokePreparedExecutionSelection {
+    fn from_str(value: &str) -> Result<Self> {
+        match value {
+            "prepared" | "enabled" | "on" => Ok(Self::Prepared),
+            "disabled" | "off" | "scalar" | "single-instruction" => Ok(Self::Disabled),
+            "compare" | "a-b" | "ab" => Ok(Self::Compare),
+            _ => bail!("Unsupported prepared execution mode: {value}"),
+        }
+    }
+
+    const fn lanes(self) -> &'static [BootSmokePreparedExecutionLane] {
+        match self {
+            Self::Prepared => &[BootSmokePreparedExecutionLane::Prepared],
+            Self::Disabled => &[BootSmokePreparedExecutionLane::Disabled],
+            Self::Compare => &[
+                BootSmokePreparedExecutionLane::Prepared,
+                BootSmokePreparedExecutionLane::Disabled,
+            ],
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum BootSmokePreparedExecutionLane {
+    Prepared,
+    Disabled,
+}
+
+impl BootSmokePreparedExecutionLane {
+    const fn runtime_mode(self) -> RuntimeGbaLinkedSessionPreparedExecutionMode {
+        match self {
+            Self::Prepared => RuntimeGbaLinkedSessionPreparedExecutionMode::Enabled,
+            Self::Disabled => RuntimeGbaLinkedSessionPreparedExecutionMode::Disabled,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum BootSmokeStatus {
@@ -205,6 +251,7 @@ pub struct BootSmokeCaseReport {
     max_non_black_pixel_count: u32,
     rom_path: String,
     scenario: BootSmokeScenario,
+    prepared_execution: BootSmokePreparedExecutionLane,
     step_collection: BootSmokeStepCollection,
     unique_frame_fingerprint_count: usize,
     unique_non_blank_frame_fingerprint_count: usize,
@@ -1994,27 +2041,29 @@ pub fn run_boot_smoke_command(arguments: impl IntoIterator<Item = String>) -> Re
     let mut worker_error_count = 0usize;
     'rom_loop: for rom_path in &rom_paths {
         for &scenario in &options.scenarios {
-            let case_report = run_boot_smoke_case(rom_path, scenario, &options)?;
-            print_case_report(&case_report);
-            if !case_report.final_status.is_success() {
-                failure_count = failure_count.saturating_add(1);
-            }
-            if case_report.worker_error_message.is_some() {
-                worker_error_count = worker_error_count.saturating_add(1);
-            }
-            case_reports.push(case_report);
-
-            if let Some(stop_after_worker_errors) = options.stop_after_worker_errors {
-                if worker_error_count >= stop_after_worker_errors {
-                    println!("Stopping after {worker_error_count} worker error(s).");
-                    break 'rom_loop;
+            for &prepared_execution in options.prepared_execution.lanes() {
+                let case_report = run_boot_smoke_case(rom_path, scenario, prepared_execution, &options)?;
+                print_case_report(&case_report);
+                if !case_report.final_status.is_success() {
+                    failure_count = failure_count.saturating_add(1);
                 }
-            }
+                if case_report.worker_error_message.is_some() {
+                    worker_error_count = worker_error_count.saturating_add(1);
+                }
+                case_reports.push(case_report);
 
-            if let Some(stop_after_failures) = options.stop_after_failures {
-                if failure_count >= stop_after_failures {
-                    println!("Stopping after {failure_count} boot smoke failure(s).");
-                    break 'rom_loop;
+                if let Some(stop_after_worker_errors) = options.stop_after_worker_errors {
+                    if worker_error_count >= stop_after_worker_errors {
+                        println!("Stopping after {worker_error_count} worker error(s).");
+                        break 'rom_loop;
+                    }
+                }
+
+                if let Some(stop_after_failures) = options.stop_after_failures {
+                    if failure_count >= stop_after_failures {
+                        println!("Stopping after {failure_count} boot smoke failure(s).");
+                        break 'rom_loop;
+                    }
                 }
             }
         }
@@ -2046,7 +2095,7 @@ pub fn run_boot_smoke_command(arguments: impl IntoIterator<Item = String>) -> Re
 }
 
 pub fn usage_text() -> &'static str {
-    "Usage: app-headless gba-boot-smoke [--rom <path>]... [--rom-dir <directory>] [--scenario idle|tap-a|tap-a-start|tap-a-start-combo|advance|z-start]... [--duration-seconds <seconds>] [--gba-count <1-4>] [--step-collection diagnostics|live|live-refinement|performance-counters] [--poll-ms <milliseconds>] [--sample-count <count>] [--sample-offset <count>] [--sample-seed <integer>] [--stop-after-failures <count>] [--stop-after-worker-errors <count>] [--allow-visual-failures] [--tap-press-ms <milliseconds>] [--tap-release-ms <milliseconds>] [--json-out <path>]"
+    "Usage: app-headless gba-boot-smoke [--rom <path>]... [--rom-dir <directory>] [--scenario idle|tap-a|tap-a-start|tap-a-start-combo|advance|z-start]... [--duration-seconds <seconds>] [--gba-count <1-4>] [--step-collection diagnostics|live|live-refinement|performance-counters] [--prepared-execution prepared|disabled|compare] [--poll-ms <milliseconds>] [--sample-count <count>] [--sample-offset <count>] [--sample-seed <integer>] [--stop-after-failures <count>] [--stop-after-worker-errors <count>] [--allow-visual-failures] [--tap-press-ms <milliseconds>] [--tap-release-ms <milliseconds>] [--json-out <path>]"
 }
 
 fn parse_boot_smoke_options(arguments: impl IntoIterator<Item = String>) -> Result<BootSmokeOptions> {
@@ -2055,6 +2104,7 @@ fn parse_boot_smoke_options(arguments: impl IntoIterator<Item = String>) -> Resu
     let mut gba_count = DEFAULT_BOOT_SMOKE_GBA_COUNT;
     let mut json_output_path = None;
     let mut poll_interval = Duration::from_millis(DEFAULT_POLL_MILLISECONDS);
+    let mut prepared_execution = BootSmokePreparedExecutionSelection::Prepared;
     let mut rom_directory = None;
     let mut rom_paths = Vec::new();
     let mut sample_count = None;
@@ -2111,6 +2161,12 @@ fn parse_boot_smoke_options(arguments: impl IntoIterator<Item = String>) -> Resu
                     .next()
                     .context("Missing value after --step-collection.")?;
                 step_collection = BootSmokeStepCollection::from_str(&collection)?;
+            }
+            "--prepared-execution" | "--prepared-mode" => {
+                let mode = arguments
+                    .next()
+                    .context("Missing value after --prepared-execution.")?;
+                prepared_execution = BootSmokePreparedExecutionSelection::from_str(&mode)?;
             }
             "--sample-count" => {
                 let count = arguments
@@ -2183,6 +2239,7 @@ fn parse_boot_smoke_options(arguments: impl IntoIterator<Item = String>) -> Resu
         gba_count,
         json_output_path,
         poll_interval,
+        prepared_execution,
         rom_directory,
         rom_paths,
         sample_count,
@@ -2200,19 +2257,22 @@ fn parse_boot_smoke_options(arguments: impl IntoIterator<Item = String>) -> Resu
 fn run_boot_smoke_case(
     rom_path: &Path,
     scenario: BootSmokeScenario,
+    prepared_execution: BootSmokePreparedExecutionLane,
     options: &BootSmokeOptions,
 ) -> Result<BootSmokeCaseReport> {
-    let mut session = match RuntimeGbaLinkedSession::load_repeated_rom_path_with_step_collection(
+    let mut session = match RuntimeGbaLinkedSession::load_repeated_rom_path_with_step_collection_and_prepared_execution_mode(
         rom_path,
         options.gba_count,
         Arc::new(|| {}),
         options.step_collection.gba_machine_step_collection(),
+        prepared_execution.runtime_mode(),
     ) {
         Ok(session) => session,
         Err(error) => {
             return Ok(startup_error_boot_smoke_case_report(
                 rom_path,
                 scenario,
+                prepared_execution,
                 options.step_collection,
                 format!("Failed to start headless GBA session for {}: {}", rom_path.display(), error.message()),
             ));
@@ -2324,6 +2384,7 @@ fn run_boot_smoke_case(
         max_non_black_pixel_count,
         rom_path: rom_path.display().to_string(),
         scenario,
+        prepared_execution,
         step_collection: options.step_collection,
         unique_frame_fingerprint_count: unique_frame_fingerprints.len(),
         unique_non_blank_frame_fingerprint_count: unique_non_blank_frame_fingerprints.len(),
@@ -2340,6 +2401,7 @@ fn run_boot_smoke_case(
 fn startup_error_boot_smoke_case_report(
     rom_path: &Path,
     scenario: BootSmokeScenario,
+    prepared_execution: BootSmokePreparedExecutionLane,
     step_collection: BootSmokeStepCollection,
     startup_error_message: String,
 ) -> BootSmokeCaseReport {
@@ -2358,6 +2420,7 @@ fn startup_error_boot_smoke_case_report(
         max_non_black_pixel_count: 0,
         rom_path: rom_path.display().to_string(),
         scenario,
+        prepared_execution,
         step_collection,
         unique_frame_fingerprint_count: 0,
         unique_non_blank_frame_fingerprint_count: 0,
@@ -2585,10 +2648,11 @@ fn write_json_report(
 
 fn print_case_report(case_report: &BootSmokeCaseReport) {
     println!(
-        "[{:?}] {} [{}] collection={} frames={} unique={} nonblank_unique={} first_frame_ms={} first_nonblank_ms={} final_scanlines={} final_nonblack_pixels={} final_solid_color={} max_scanlines={} max_nonblack_pixels={} quiet_bucket={}",
+        "[{:?}] {} [{}] prepared={} collection={} frames={} unique={} nonblank_unique={} first_frame_ms={} first_nonblank_ms={} final_scanlines={} final_nonblack_pixels={} final_solid_color={} max_scanlines={} max_nonblack_pixels={} quiet_bucket={}",
         case_report.final_status,
         case_report.rom_path,
         scenario_label(case_report.scenario),
+        prepared_execution_label(case_report.prepared_execution),
         step_collection_label(case_report.step_collection),
         case_report.frame_serial_updates_observed,
         case_report.unique_frame_fingerprint_count,
@@ -3596,6 +3660,13 @@ fn step_collection_label(step_collection: BootSmokeStepCollection) -> &'static s
     }
 }
 
+fn prepared_execution_label(prepared_execution: BootSmokePreparedExecutionLane) -> &'static str {
+    match prepared_execution {
+        BootSmokePreparedExecutionLane::Prepared => "prepared",
+        BootSmokePreparedExecutionLane::Disabled => "disabled",
+    }
+}
+
 fn format_optional_raw_color(raw_color: Option<u16>) -> String {
     raw_color
         .map(|raw_color| format!("0x{raw_color:04X}"))
@@ -3631,12 +3702,12 @@ mod tests {
     use crate::boot_smoke_frame_analysis::BootSmokeFrameFingerprint;
 
     use super::{
-        BootSmokeEffectGraphBuildPhaseStats, BootSmokeNamedCounter, BootSmokeOptions, BootSmokePerformanceRelevanceKpis, BootSmokeRuntimeDiagnostics,
-        BootSmokeScenario, BootSmokeStartupPhaseStats, BootSmokeStatus, BootSmokeStepCollection, DEFAULT_BOOT_SMOKE_GBA_COUNT, DEFAULT_TAP_PRESS_MILLISECONDS,
-        DEFAULT_TAP_RELEASE_MILLISECONDS, GBA_RAW_WHITE_COLOR, apply_boot_smoke_rom_sampling, classify_boot_smoke_quiet_failure_bucket,
-        classify_boot_smoke_status, format_decimal_ratio, format_effect_graph_startup_build_phase_timing, format_effect_graph_startup_static_import_timing,
-        format_percentage, format_runtime_startup_phase_timing, named_counter_count, parse_boot_smoke_options, top_named_counter_summary,
-        top_named_counter_summary_with_prefix,
+        BootSmokeEffectGraphBuildPhaseStats, BootSmokeNamedCounter, BootSmokeOptions, BootSmokePerformanceRelevanceKpis, BootSmokePreparedExecutionSelection,
+        BootSmokeRuntimeDiagnostics, BootSmokeScenario, BootSmokeStartupPhaseStats, BootSmokeStatus, BootSmokeStepCollection, DEFAULT_BOOT_SMOKE_GBA_COUNT,
+        DEFAULT_TAP_PRESS_MILLISECONDS, DEFAULT_TAP_RELEASE_MILLISECONDS, GBA_RAW_WHITE_COLOR, apply_boot_smoke_rom_sampling,
+        classify_boot_smoke_quiet_failure_bucket, classify_boot_smoke_status, format_decimal_ratio, format_effect_graph_startup_build_phase_timing,
+        format_effect_graph_startup_static_import_timing, format_percentage, format_runtime_startup_phase_timing, named_counter_count,
+        parse_boot_smoke_options, top_named_counter_summary, top_named_counter_summary_with_prefix,
     };
     use emulation_gba_input::GbaKey;
     use std::{path::PathBuf, time::Duration};
@@ -3649,6 +3720,7 @@ mod tests {
         assert_eq!(options.rom_paths.len(), 1);
         assert_eq!(options.gba_count, DEFAULT_BOOT_SMOKE_GBA_COUNT);
         assert_eq!(options.step_collection, BootSmokeStepCollection::Diagnostics);
+        assert_eq!(options.prepared_execution, BootSmokePreparedExecutionSelection::Prepared);
     }
 
     #[test]
@@ -3741,6 +3813,19 @@ mod tests {
         .expect("boot smoke performance-counter step collection should parse");
 
         assert_eq!(options.step_collection, BootSmokeStepCollection::PerformanceCounters);
+    }
+
+    #[test]
+    fn parse_boot_smoke_options_accepts_prepared_execution_compare() {
+        let options = parse_boot_smoke_options([
+            "--rom".to_string(),
+            "test.gba".to_string(),
+            "--prepared-execution".to_string(),
+            "compare".to_string(),
+        ])
+        .expect("boot smoke prepared execution mode should parse");
+
+        assert_eq!(options.prepared_execution, BootSmokePreparedExecutionSelection::Compare);
     }
 
     #[test]
@@ -4231,6 +4316,7 @@ mod tests {
             gba_count: DEFAULT_BOOT_SMOKE_GBA_COUNT,
             json_output_path: None,
             poll_interval: Duration::from_millis(16),
+            prepared_execution: BootSmokePreparedExecutionSelection::Prepared,
             rom_directory: None,
             rom_paths: vec![PathBuf::from("test.gba")],
             sample_count: None,

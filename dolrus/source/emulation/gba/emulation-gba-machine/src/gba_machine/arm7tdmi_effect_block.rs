@@ -4395,7 +4395,17 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             return GbaMachineArm7tdmiPreparedExecutionBlockSpan::default();
         }
         if !Self::prepared_static_entry_exit_contract_is_fallthrough(instruction_address, execution_mode, first_op_count, first_candidate.exit_contract) {
-            return GbaMachineArm7tdmiPreparedExecutionBlockSpan::from_first_member(first_member);
+            if first_member.backend_kind() == GbaMachineArm7tdmiPreparedExecutionBackendKind::Control
+                || Self::prepared_static_entry_exit_contract_is_dynamic_terminal(
+                    instruction_address,
+                    execution_mode,
+                    first_op_count,
+                    first_candidate.exit_contract,
+                )
+            {
+                return GbaMachineArm7tdmiPreparedExecutionBlockSpan::from_first_member(first_member);
+            }
+            return GbaMachineArm7tdmiPreparedExecutionBlockSpan::default();
         }
 
         let mut span = GbaMachineArm7tdmiPreparedExecutionBlockSpan::from_first_member(first_member);
@@ -4573,8 +4583,8 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             return false;
         }
 
-        exit_contract.terminal_instruction_address()
-            == u64::from(instruction_address).saturating_add(u64::from(op_count).saturating_mul(u64::from(execution_mode.instruction_width_bytes())))
+        let _ = (instruction_address, execution_mode, op_count);
+        true
     }
 
     pub(super) fn execution_block(

@@ -1,0 +1,39 @@
+Checkpoint: added prepared-vs-single-instruction boot smoke comparison and cleared the 007 prepared hard crash.
+
+Context read:
+- README.md near-term GBA/prepared-execution priorities.
+- docs/architecture/dependency-rules.md prepared hot-path and ZII rules.
+- Latest logs 2026-05-22-22-39-43 and 2026-05-22-22-19-06.
+- Runtime failure dump for 007 showed a prepared direct-memory/static-exit mismatch around ARM boot code.
+
+Changes:
+- Added RuntimeGbaLinkedSessionPreparedExecutionMode, defaulting existing runtime callers to prepared execution.
+- Added app-headless gba-boot-smoke --prepared-execution prepared|disabled|compare.
+- Reports now include a prepared execution lane label; compare runs each ROM/scenario through prepared and disabled lanes.
+- Disabled lane maps to a new GbaMachineStepCollection::SingleInstruction, which suppresses static prepared lookup, active block tails, and runtime prebatching for a scalar baseline.
+- Fixed carried active-tail full-run cursor advancement so thin trusted lookahead reconciles against the block slab instead of falsely ending the block.
+- Tightened prepared span construction so malformed non-dynamic static fallthrough contracts do not enter prepared execution. Control/dynamic terminal entries remain admitted.
+
+ROM checks:
+- 007 - Everything or Nothing (U) (M3), live compare, 4 GBAs, 5 seconds:
+  - Before fixes: prepared lane worker error / hard crash.
+  - After fixes: prepared and disabled lanes both ran without worker error; both ended on solid white after visible frames.
+- 2 Games in 1 - Brother Bear & The Lion King (E) (M8), live compare, 4 GBAs, 8 seconds:
+  - Prepared and disabled lanes both showed VisibleProgress.
+  - A/B signal remains: prepared produced fewer frame updates and a different final solid color than disabled, matching the owner-visible regression area to keep investigating.
+
+Verification:
+- cargo test -p emulation-gba-machine single_instruction_collection_disables_prepared_execution_lanes
+- cargo test -p app-headless parse_boot_smoke_options_accepts_prepared_execution_compare
+- cargo test -p emulation-gba-machine prepared_block_memory_entry_accepts_hot_thumb_store_multiple_shape
+- cargo test -p emulation-gba-machine static_rom_prepared_execution_block_spans_stop_at_dynamic_exits
+- cargo test -p emulation-gba-machine static_prepared_payload_import_records_control_entries_as_image_entries
+- cargo test -p emulation-gba-machine prepared_control_payload_executes_arm_terminal_branch_entry
+- cargo run -p app-headless -- gba-boot-smoke --rom 007... --scenario idle --gba-count 4 --duration-seconds 5 --step-collection live --poll-ms 16 --allow-visual-failures --prepared-execution compare --json-out target/007-live-compare.json
+- cargo run -p app-headless -- gba-boot-smoke --rom 2 Games in 1... --scenario idle --gba-count 4 --duration-seconds 8 --step-collection live --poll-ms 16 --allow-visual-failures --prepared-execution compare --json-out target/2games-live-compare.json
+- cargo test --workspace
+- git diff --check
+
+Notes:
+- profile.txt and existing runtime_failure dumps were left untracked as prior/user/generated artifacts.
+- Next useful loop: use the compare JSON/fingerprints to narrow why prepared differs from single-instruction on the 2-games fade/color path.

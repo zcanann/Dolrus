@@ -823,27 +823,35 @@ fn execute_arm7tdmi_instruction_budget(
             }
         }
 
-        let mut current_instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(machine)?;
+        let mut current_instruction_source = if step_collection.prepared_execution_enabled() || step_collection.active_block_execution_enabled() {
+            arm7tdmi_instruction_execution_source_for_current_execution(machine)?
+        } else {
+            GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(machine.standard_arm7tdmi_execution_source_for_current_execution()?)
+        };
         let mut batched_instruction_runtime_cycle_count = 0;
         let mut batched_instruction_runtime_quiet_window = GbaMachineLocalQuietWindowProof::default();
         let mut batched_prepared_static_runtime_cycle_count = 0;
         let mut prepared_static_runtime_quiet_window = GbaMachineLocalQuietWindowProof::default();
         loop {
-            let prepared_static_foreground_run_outcome = try_execute_prepared_static_foreground_run(
-                machine,
-                machine_step_outcome,
-                &mut arm7tdmi_step_summary,
-                &mut runtime_boundary_accumulator,
-                GbaMachinePreparedStaticForegroundRunState {
-                    current_instruction_source: &mut current_instruction_source,
-                    available_cycles: &mut available_cycles,
-                    batched_instruction_runtime_cycle_count,
-                    batched_instruction_runtime_quiet_window: &mut batched_instruction_runtime_quiet_window,
-                    batched_prepared_static_runtime_cycle_count: &mut batched_prepared_static_runtime_cycle_count,
-                    prepared_static_runtime_quiet_window: &mut prepared_static_runtime_quiet_window,
-                },
-                step_collection,
-            )?;
+            let prepared_static_foreground_run_outcome = if step_collection.prepared_execution_enabled() {
+                try_execute_prepared_static_foreground_run(
+                    machine,
+                    machine_step_outcome,
+                    &mut arm7tdmi_step_summary,
+                    &mut runtime_boundary_accumulator,
+                    GbaMachinePreparedStaticForegroundRunState {
+                        current_instruction_source: &mut current_instruction_source,
+                        available_cycles: &mut available_cycles,
+                        batched_instruction_runtime_cycle_count,
+                        batched_instruction_runtime_quiet_window: &mut batched_instruction_runtime_quiet_window,
+                        batched_prepared_static_runtime_cycle_count: &mut batched_prepared_static_runtime_cycle_count,
+                        prepared_static_runtime_quiet_window: &mut prepared_static_runtime_quiet_window,
+                    },
+                    step_collection,
+                )?
+            } else {
+                GbaMachinePreparedStaticForegroundRunOutcome::FallThroughToScalar
+            };
             match prepared_static_foreground_run_outcome {
                 GbaMachinePreparedStaticForegroundRunOutcome::FallThroughToScalar => {}
                 GbaMachinePreparedStaticForegroundRunOutcome::ContinueInstructionLoop => continue,
@@ -863,7 +871,8 @@ fn execute_arm7tdmi_instruction_budget(
                 | GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { cursor, .. } => Some(cursor.decoded_instruction()),
             };
             let mut cached_decoded_instruction_hint = cached_decoded_instruction;
-            let runtime_prebatchable_candidate = instruction_source_is_runtime_prebatchable(current_instruction_source, cached_decoded_instruction);
+            let runtime_prebatchable_candidate = step_collection.runtime_prebatching_enabled()
+                && instruction_source_is_runtime_prebatchable(current_instruction_source, cached_decoded_instruction);
             let runtime_quiet_window_candidate = instruction_source_can_carry_runtime_quiet_window(current_instruction_source, cached_decoded_instruction)
                 || instruction_source_can_carry_runtime_quiet_window_with_direct_safe_store(machine, current_instruction_source, cached_decoded_instruction)?
                 || instruction_source_can_carry_runtime_quiet_window_with_safe_io_store(machine, current_instruction_source, cached_decoded_instruction)?;
@@ -1128,7 +1137,9 @@ fn execute_arm7tdmi_instruction_budget(
                 break;
             }
 
-            let prepared_instruction_source = if instruction_runtime_window.has_batched_cycles() {
+            let prepared_instruction_source = if !step_collection.prepared_execution_enabled() {
+                None
+            } else if instruction_runtime_window.has_batched_cycles() {
                 if let Some(prepared_instruction_source) = prepared_static_instruction_execution_source_for_current_execution_or_carried_cursor(
                     machine,
                     carried_next_tail_cursor.flatten(),
@@ -1168,7 +1179,9 @@ fn execute_arm7tdmi_instruction_budget(
                 continue;
             }
 
-            if let Some(next_tail_cursor) = carried_next_tail_cursor {
+            if step_collection.active_block_execution_enabled()
+                && let Some(next_tail_cursor) = carried_next_tail_cursor
+            {
                 let Some(next_instruction_source) = next_active_block_tail_execution_source_from_carried_cursor(
                     machine,
                     next_tail_cursor,
@@ -1185,7 +1198,9 @@ fn execute_arm7tdmi_instruction_budget(
                 continue;
             }
 
-            if let GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { remaining_op_count, .. } = current_instruction_source {
+            if step_collection.active_block_execution_enabled()
+                && let GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { remaining_op_count, .. } = current_instruction_source
+            {
                 if remaining_op_count > 1 {
                     let Some(next_cursor) = machine.active_arm7tdmi_block_tail_cursor_for_current_execution()? else {
                         instruction_runtime_window.flush_with_proven_quiet_window(
@@ -1203,6 +1218,17 @@ fn execute_arm7tdmi_instruction_budget(
                     };
                     continue;
                 }
+            }
+
+            if !step_collection.active_block_execution_enabled() {
+                instruction_runtime_window.flush_with_proven_quiet_window(
+                    machine,
+                    machine_step_outcome,
+                    &mut arm7tdmi_step_summary,
+                    &mut runtime_boundary_accumulator,
+                    step_collection,
+                )?;
+                break;
             }
 
             let Some(active_block_tail_cursor) = machine.active_arm7tdmi_block_tail_cursor_for_sequential_fallthrough(&instruction_step) else {
