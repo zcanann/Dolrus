@@ -1,0 +1,16 @@
+Session: 2026-05-23 12:38:18
+
+Goal
+- Keep the prepared-execution plan aligned with the latest profile and the just-landed 2 Games/007 validation.
+
+Changes
+- Updated `docs/architecture/plans/prepared-execution.md`.
+  - Moved selected startup publication, no-static compare lanes, diagnostic control-decline feedback behavior, and generic load quiet-proof removal into Recently Completed.
+  - Removed stale wording that said selected over-budget publication failed and must not be enabled.
+  - Reframed the top priority as hardening selected publication into true dependency-complete prepared block packages rather than reintroducing publication from scratch.
+
+Validation
+- `git diff --check`
+
+Next
+- Move hot direct-safe block-transfer work into prepared contracts/packages so active-tail/direct-safe stops owning the foreground profile.

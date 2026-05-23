@@ -258,6 +258,11 @@ Remove these from future work queues unless a profile proves they regressed:
 - Startup static-import diagnostics now split bulk-memory plan import timing from payload build, shared image build, shared image install, and total payload publication timing.
 - Linked-session static payload publication now uses ordered-survivor naming for optional payload batch-group drains, matching the startup-analysis coordinator language.
 - Static payload-build scheduling now carries payload-entry shard chunks directly into Rayon workers instead of flattening all discovered shards into one vector and rechunking before payload construction.
+- Startup prepared package selection now feeds actual static publication inputs when full raw publication exceeds the entry budget, while preserving selected register, memory, and control entry counts in diagnostics.
+- Boot-smoke supports `prepared-no-static` and `compare-no-static` A/B lanes, allowing prepared-capable step collection to run with startup static prepared publication disabled for isolating publication regressions from active-tail/runtime-batching regressions.
+- Diagnostic-mode prepared control-entry declines no longer poison runtime suppression feedback.
+- Generic read-only load runtime quiet proofs have been removed. Loads are not assumed eventless merely because the opcode is read-only; memory-read acceleration must come through explicit prepared/direct-memory guards.
+- 2 Games in 1 now reaches `VisibleProgress` in both `compare-no-static` and full prepared-publication compare smokes, and 007 remains status-matched in prepared compare.
 - Startup prepared-entry raw optional-output constructors now consume frozen boxed optional-output slices, keeping the parallel worker-output handoff capacity-free before raw-output counting.
 - Startup instruction-fact output batches now enter the coordinator as a frozen boxed outer slice and carry ARM/Thumb batch counts for bounded split vectors before parallel append.
 - Startup prepared-entry serial raw-output constructors now also consume frozen boxed output slices, so serial and parallel import collection share the same capacity-free counting boundary.
@@ -371,22 +376,22 @@ The latest real-client profile keeps the queue out of startup. Startup prepared-
 
 Prefer work that turns the hot active-tail/direct-safe lanes into dependency-complete prepared artifacts before collecting another broad profile. The 2 Games in 1 regression proved that publishing only a sampled subset of prepared entries is unsafe: memory effects must be published with their register producers, exit facts, and scheduler lease boundaries as one coherent package.
 
-1. Build dependency-complete prepared block packages.
+1. Harden selected prepared package publication into true prepared block packages.
 
-The immediate architecture gap is not another import special case. It is publication granularity. Prepared blocks need to carry the register producers, memory effects, exit contract, and guard/lease data needed to execute a hot range without sampling entries independently.
+The first selected package publication path is now enabled and boot-smoke-safe for the current 2 Games and 007 checks, but it is still not the target shape. Prepared blocks need to carry the register producers, memory effects, exit contract, and guard/lease data needed to execute a hot range under one coherent contract.
 
-This should replace the removed capped startup-publication path. Over-budget ROMs may stay on fallback lanes until prepared block packages can be published atomically.
+Over-budget ROMs may publish selected work, but selection must stay package-shaped. Do not regress back to sampling unrelated individual entries just because the selected path has a green smoke.
 
 Do not select packages from final `RuntimeGbaEffectGraphPreparedEntryImportBatches::batches()`: those are filtered publication shards after global merge/dedup, not package units. Package-owned import slices must survive from extraction through the selection boundary before any final publication-shard regrouping happens.
 
-Current selected package batches preserve register and memory import ownership, but they are not yet complete prepared block packages: the attempted direct publication path produced selected memory/register batches with no control entries and failed the 2 Games in 1 bootable-state smoke. The next publication step must attach or derive the package exit/control contract before enabling over-budget selected publication.
+Current selected package batches preserve register, memory, and control publication counts and can feed startup publication, but they are not yet complete prepared block packages. The next package step is to make package ownership durable through execution: local producers, memory effects, terminal/control facts, invalidation facts, and lease limits should be consumed as one prepared artifact rather than as adjacent entries that the foreground still probes one at a time.
 
 Acceptance:
 - a prepared package cannot publish a memory write without the local register ops that compute its address/value.
 - over-budget publication uses package selection or skips publication; it never samples unrelated individual entries.
-- package selection feeds actual static publication inputs rather than remaining a diagnostics-only audit.
+- package selection keeps feeding actual static publication inputs without falling back to flat entry sampling.
 - package diagnostics keep exposing skipped dependency and budget counts, selected package instruction counts, and rejected package cost.
-- 2 Games in 1 keeps the correct RGB fade while prepared payload coverage rises above the current zero-payload fallback state.
+- 2 Games in 1 keeps `VisibleProgress` parity with single-instruction compare while prepared payload coverage rises above the current zero-payload fallback state.
 
 2. Move hot direct-safe block-transfer work onto prepared contracts.
 
@@ -434,14 +439,14 @@ Acceptance:
 
 ## Priority Order
 
-1. Reintroduce over-budget prepared publication only with dependency-complete packages.
+1. Harden over-budget prepared publication around dependency-complete packages.
 
-The removed capped publication path was unsafe because it sampled individual prepared entries. The replacement must select coherent prepared packages: register producers, memory effects, exit facts, and lease constraints travel together.
+The old capped publication path was unsafe because it sampled individual prepared entries. The replacement now publishes selected work, but it must keep converging on coherent prepared packages: register producers, memory effects, exit facts, and lease constraints travel together.
 
 Acceptance:
 - no package publishes a consumer without its required local producers.
 - package selection is deterministic and budgeted by package cost/benefit, not flat entry count alone.
-- over-budget ROMs can publish useful prepared work without regressing 2 Games in 1's fade or 007's boot path.
+- over-budget ROMs keep publishing useful prepared work without regressing 2 Games in 1's fade/progress or 007's boot path.
 
 2. Make prepared dispatch displace active-tail/direct-safe execution.
 
