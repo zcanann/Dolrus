@@ -1,0 +1,24 @@
+Context:
+- Continued from the active-tail prepared lookup cleanup.
+- Looked for stale foreground/prepared import scaffolding around recent Thumb block-transfer work.
+
+Work completed:
+- Removed the test-only ROM warmup path that synthesized prepared Thumb block-transfer entries from cached block ops.
+- Deleted the private test-only Thumb block-transfer prepared-import helper and its local eligibility/register-slot helpers.
+- Kept direct-memory warmup support intact for tests that still need cached block metadata and direct-safe prepared import fixtures.
+
+Why:
+- Prepared Thumb block-memory ownership now belongs to startup/refined analysis publication, not cached-block warmup.
+- Keeping a second test-only importer in the machine file risks stale behavior and false confidence while the production architecture moves toward analyzed prepared instruction blocks.
+- Foreground/current-source lookup remains covered by no-lazy-import tests.
+
+Verification:
+- cargo fmt --all
+- cargo test -p emulation-gba-machine arm7tdmi_block_store
+- cargo test -p emulation-gba-machine prepared_source_does_not_lazily_import_thumb
+- cargo test --workspace
+- git diff --check
+
+Notes:
+- profile.txt remains untracked owner-provided profiling context.
+- Next useful work is to keep pruning cached-block warmup prepared-entry scaffolding or move more fixture coverage to explicit prepared imports/startup analysis paths.
