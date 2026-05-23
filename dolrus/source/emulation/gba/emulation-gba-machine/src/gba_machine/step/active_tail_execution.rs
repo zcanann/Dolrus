@@ -134,9 +134,6 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
             }
         };
         if let Some(runtime_safe_tail_run_step) = runtime_safe_tail_run_step {
-            if runtime_safe_tail_run_step.executed_instruction_count() != 1 {
-                pending_prepared_instruction_source = None;
-            }
             if step_collection.collect_step_outcome_effect_graph_refinement_samples() {
                 machine_step_outcome.record_effect_graph_refinement_sequential_samples(
                     active_block_tail_cursor.instruction_address(),
@@ -175,6 +172,8 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
             let run_requires_runtime_flush_after_read = runtime_safe_tail_run_step.requires_runtime_flush_after_read();
             let run_requires_post_instruction_dma_service = runtime_safe_tail_run_step.requires_post_instruction_dma_service();
             let mut run_next_tail_cursor = runtime_safe_tail_run_step.next_tail_cursor();
+            pending_prepared_instruction_source =
+                prepared_static_instruction_execution_source_after_active_tail_run(pending_prepared_instruction_source, run_next_tail_cursor);
             arm7tdmi_step_summary.executed_instruction_count = arm7tdmi_step_summary
                 .executed_instruction_count
                 .checked_add(runtime_safe_tail_run_step.executed_instruction_count())
@@ -801,6 +800,16 @@ fn prepared_static_instruction_execution_source_for_active_tail_cursor_or_pendin
         active_block_tail_cursor,
         GbaMachineArm7tdmiPreparedStaticLookupRecording::Silent,
     )
+}
+
+fn prepared_static_instruction_execution_source_after_active_tail_run(
+    prepared_instruction_source: Option<GbaMachineArm7tdmiInstructionExecutionSource>,
+    next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
+) -> Option<GbaMachineArm7tdmiInstructionExecutionSource> {
+    let prepared_instruction_source = prepared_instruction_source?;
+    let next_tail_cursor = next_tail_cursor?;
+    prepared_static_instruction_execution_source_matches_active_tail_cursor(prepared_instruction_source, next_tail_cursor)
+        .then_some(prepared_instruction_source)
 }
 
 pub(super) fn active_tail_run_op_count_capped_before_prepared_entry(

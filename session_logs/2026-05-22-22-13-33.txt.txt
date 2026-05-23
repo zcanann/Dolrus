@@ -1,0 +1,23 @@
+Session log: 2026-05-22 22:13:33
+
+Context
+- Continued the prepared-execution loop after the prepared runtime feedback page fast path.
+- Re-read README.md, docs/architecture/dependency-rules.md, the two latest session logs, and the active prepared-execution plan.
+- The latest profile still shows active-tail/direct-safe execution dominating foreground CPU, with the active-tail prepared-entry cap visible in the trace.
+- Left the owner-provided profile.txt untracked.
+
+Change
+- Updated runtime-safe active-tail execution to keep a prepared-static source found by the forward cap when the run's produced next cursor actually matches that source.
+- Removed the old instruction-count-only discard rule that threw away carried prepared sources for multi-op active-tail runs.
+- Added a small helper that applies the existing prepared-source/cursor match contract before carrying the source forward.
+
+Why
+- Active-tail capping already paid to find a nearby prepared entry so the fallback lane would not run across it.
+- When the capped run retires multiple instructions and lands on that prepared PC, throwing away the carried source forces the next loop/flush boundary to repeat the same prepared lookup.
+- Matching against the actual next cursor keeps the handoff precise while avoiding duplicate foreground prepared-entry work.
+
+Verification
+- cargo fmt --all
+- cargo test -p emulation-gba-machine active_tail_direct_safe_run_caps_before_nearby_prepared_entry
+- cargo test --workspace
+- git diff --check
