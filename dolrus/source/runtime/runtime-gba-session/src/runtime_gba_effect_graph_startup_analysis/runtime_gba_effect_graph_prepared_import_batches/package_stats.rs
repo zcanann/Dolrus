@@ -230,6 +230,16 @@ impl RuntimeGbaEffectGraphPreparedPackageStats {
         let mut selected_indices = Vec::new();
         let mut selected_instruction_count = 0_u64;
         for (candidate_index, candidate) in candidates.iter().copied().enumerate() {
+            if candidate.is_memory_package() || !candidate.has_control_imports() {
+                continue;
+            }
+            if selected_package_fits_budget(candidate, selected_instruction_count) {
+                selected_instruction_count = selected_instruction_count.saturating_add(candidate.instruction_count());
+                selected_indices.push(candidate_index);
+            }
+        }
+
+        for (candidate_index, candidate) in candidates.iter().copied().enumerate() {
             if !candidate.is_dependency_complete_memory_package() {
                 continue;
             }
@@ -240,7 +250,7 @@ impl RuntimeGbaEffectGraphPreparedPackageStats {
         }
 
         for (candidate_index, candidate) in candidates.iter().copied().enumerate() {
-            if candidate.is_memory_package() {
+            if candidate.is_memory_package() || candidate.has_control_imports() {
                 continue;
             }
             if selected_package_fits_budget(candidate, selected_instruction_count) {
@@ -293,17 +303,24 @@ impl RuntimeGbaEffectGraphPreparedPackageStats {
         candidates: &[RuntimeGbaEffectGraphPreparedPackageCandidate],
     ) {
         for candidate in candidates {
-            if !candidate.is_dependency_complete_memory_package() {
+            if candidate.is_memory_package() || !candidate.has_control_imports() {
                 continue;
             }
             self.select_candidate_or_skip_for_budget(*candidate);
         }
 
         for candidate in candidates {
-            if candidate.is_memory_package() {
-                if !candidate.has_local_register_producer() {
+            if !candidate.is_dependency_complete_memory_package() {
+                if candidate.is_memory_package() && !candidate.has_local_register_producer() {
                     self.skipped_dependency_package_count = self.skipped_dependency_package_count.saturating_add(1);
                 }
+                continue;
+            }
+            self.select_candidate_or_skip_for_budget(*candidate);
+        }
+
+        for candidate in candidates {
+            if candidate.is_memory_package() || candidate.has_control_imports() {
                 continue;
             }
             self.select_candidate_or_skip_for_budget(*candidate);

@@ -1718,6 +1718,44 @@ mod tests {
     }
 
     #[test]
+    fn prepared_package_selection_reserves_control_before_memory_fills_budget() {
+        let control_import = test_control_entry_import(0x0800_9000, 8);
+        let memory_packages = (0..4)
+            .map(|package_index| {
+                let instruction_address = 0x0800_0000 + package_index * 0x100;
+                RuntimeGbaEffectGraphPreparedEntryImportBatch::from_test_import_vectors_with_control(
+                    vec![GbaMachineArm7tdmiPreparedRegisterEntryImport::new(
+                        instruction_address,
+                        ArmExecutionMode::Thumb,
+                        u16::MAX,
+                    )],
+                    vec![GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new(
+                        instruction_address,
+                        ArmExecutionMode::Thumb,
+                        u16::MAX,
+                    )],
+                    Vec::new(),
+                )
+            })
+            .chain(std::iter::once(
+                RuntimeGbaEffectGraphPreparedEntryImportBatch::from_test_import_vectors_with_control(Vec::new(), Vec::new(), vec![control_import]),
+            ))
+            .collect::<Vec<_>>();
+
+        let batches = RuntimeGbaEffectGraphPreparedEntryImportBatches::from_test_batches(memory_packages);
+        let package_stats = batches.package_stats();
+
+        assert_eq!(package_stats.selected_control_package_count(), 1);
+        assert_eq!(package_stats.selected_memory_package_count(), 3);
+        assert_eq!(package_stats.selected_package_count(), 4);
+        assert_eq!(package_stats.selected_package_import_instruction_count(), 196_613);
+        assert_eq!(package_stats.skipped_budget_package_count(), 1);
+        assert_eq!(package_stats.skipped_budget_import_instruction_count(), u64::from(u16::MAX));
+        assert_eq!(batches.selected_package_batches().len(), 4);
+        assert_eq!(batches.selected_package_batches()[0].static_prepared_control_entry_imports(), &[control_import]);
+    }
+
+    #[test]
     fn loose_prepared_entry_import_outputs_do_not_claim_package_stats() {
         let loose_memory_import = GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new(0x0800_1000, ArmExecutionMode::Thumb, 3);
 

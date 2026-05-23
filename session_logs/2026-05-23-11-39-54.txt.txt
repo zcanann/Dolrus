@@ -1,0 +1,26 @@
+Session summary:
+- Changed prepared package selection to reserve semantic control coverage before memory packages can consume the full startup selection budget.
+- Selection now runs in three passes:
+  - control-bearing non-memory packages
+  - dependency-complete memory packages
+  - remaining non-memory packages
+- Added regression coverage proving a memory-heavy candidate set cannot starve a control package out of the selected package boundary.
+
+Validation:
+- `cargo test -p runtime-gba-session prepared_package_selection_reserves_control_before_memory_fills_budget`
+- `cargo test -p runtime-gba-session prepared_entry_import_batches_carry_package_stats`
+- `cargo test --workspace`
+- `git diff --check`
+- 2 Games in 1, 1 second prepared diagnostics:
+  - `selected_control` moved from the previous `0` to `145545`
+  - `selected_memory` is now `9420`
+  - `selected_instrs=262144`
+  - startup static publication is still disabled: `entry_batches=0`
+
+Notes:
+- This does not activate selected over-budget publication yet. It fixes the selected package boundary so the next activation attempt no longer starts from a control-starved package set.
+- The 2 Games 1 second prepared lane still ends on a solid white frame in the current wall-clock smoke; that remains a correctness guard for the activation step.
+
+Next work:
+- Try selected over-budget publication using `selected_package_batches()` now that control packages are present.
+- Run prepared-vs-disabled compare mode immediately after activation and back out if 2 Games regresses relative to disabled/safe behavior.
