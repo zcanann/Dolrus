@@ -1,0 +1,18 @@
+Session focus:
+- Removed redundant direct-safe block-transfer payload lookups from hot transfer loops.
+
+Changes:
+- Bound load proof and store surface arrays directly from the block-transfer surface-set match arms.
+- Deleted now-unused store-surface transfer accessor methods from ARM and Thumb direct-safe block-transfer plans.
+- Kept load-proof accessors only for proof-current validation paths outside the execution match.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine direct_safe`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Direct-safe block-transfer execution no longer rechecks the load/store surface-set variant on each transfer.
+- Per-transfer `Option` slots remain until the proof arrays can gain an explicit dense/no-op representation.
+- `profile.txt` remains untracked owner-provided input and was not committed.

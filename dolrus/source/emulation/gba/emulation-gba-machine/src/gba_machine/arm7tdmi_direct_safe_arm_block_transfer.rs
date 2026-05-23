@@ -208,9 +208,10 @@ impl GbaMachine {
         let timing_surface = self.arm7tdmi_timing_surface;
 
         let (timing_outcome, execution_outcome, next_tail_cursor) = match &block_transfer_plan.surface_set {
-            GbaMachineArm7tdmiDirectSafeBlockTransferSurfaceSet::Load(_) => {
+            GbaMachineArm7tdmiDirectSafeBlockTransferSurfaceSet::Load(load_proofs) => {
                 for transfer_index in 0..block_transfer_plan.register_walk_plan.register_count() {
-                    let load_proof = block_transfer_plan.load_proof_for_transfer(transfer_index)?;
+                    let load_proof = load_proofs[usize::from(transfer_index)]
+                        .ok_or_else(|| DolrusError::new("gba machine direct-safe ARM block-transfer load plan was missing a cached load proof"))?;
                     let loaded_value = self
                         .memory_map
                         .load_direct_safe_word(load_proof.load_surface())?;
@@ -248,10 +249,11 @@ impl GbaMachine {
 
                 (timing_outcome, execution_outcome, next_tail_cursor)
             }
-            GbaMachineArm7tdmiDirectSafeBlockTransferSurfaceSet::Store(_) => {
+            GbaMachineArm7tdmiDirectSafeBlockTransferSurfaceSet::Store(store_surfaces) => {
                 for transfer_index in 0..block_transfer_plan.register_walk_plan.register_count() {
                     let transfer_address = block_transfer_plan.trusted_transfer_address(transfer_index);
-                    let store_surface = block_transfer_plan.store_surface_for_transfer(transfer_index)?;
+                    let store_surface = store_surfaces[usize::from(transfer_index)]
+                        .ok_or_else(|| DolrusError::new("gba machine direct-safe ARM block-transfer store plan was missing a cached store surface"))?;
                     let register_index = block_transfer_plan
                         .register_walk_plan
                         .register_index_at(transfer_index);

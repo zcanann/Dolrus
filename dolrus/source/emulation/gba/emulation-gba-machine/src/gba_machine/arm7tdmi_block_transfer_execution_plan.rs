@@ -128,22 +128,6 @@ impl GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan {
         }
     }
 
-    pub(super) fn store_surface_for_transfer(
-        &self,
-        transfer_index: u8,
-    ) -> Result<GbaMemoryMapDirectSafeStoreSurface, DolrusError> {
-        match &self.surface_set {
-            GbaMachineArm7tdmiDirectSafeBlockTransferSurfaceSet::Load(_) => Err(DolrusError::new(
-                "gba machine direct-safe Thumb block-transfer load plan was asked for a store surface",
-            )),
-            GbaMachineArm7tdmiDirectSafeBlockTransferSurfaceSet::Store(store_surfaces) => store_surfaces
-                .get(usize::from(transfer_index))
-                .copied()
-                .flatten()
-                .ok_or_else(|| DolrusError::new("gba machine direct-safe Thumb block-transfer store plan was missing a cached store surface")),
-        }
-    }
-
     pub(super) fn trusted_transfer_address(
         &self,
         transfer_index: u8,
@@ -194,22 +178,6 @@ impl GbaMachineArm7tdmiDirectSafeArmBlockTransferPlan {
             GbaMachineArm7tdmiDirectSafeBlockTransferSurfaceSet::Store(_) => Err(DolrusError::new(
                 "gba machine direct-safe ARM block-transfer store plan was asked for a load proof",
             )),
-        }
-    }
-
-    pub(super) fn store_surface_for_transfer(
-        &self,
-        transfer_index: u8,
-    ) -> Result<GbaMemoryMapDirectSafeStoreSurface, DolrusError> {
-        match &self.surface_set {
-            GbaMachineArm7tdmiDirectSafeBlockTransferSurfaceSet::Load(_) => Err(DolrusError::new(
-                "gba machine direct-safe ARM block-transfer load plan was asked for a store surface",
-            )),
-            GbaMachineArm7tdmiDirectSafeBlockTransferSurfaceSet::Store(store_surfaces) => store_surfaces
-                .get(usize::from(transfer_index))
-                .copied()
-                .flatten()
-                .ok_or_else(|| DolrusError::new("gba machine direct-safe ARM block-transfer store plan was missing a cached store surface")),
         }
     }
 
