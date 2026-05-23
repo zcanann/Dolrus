@@ -352,7 +352,11 @@ impl GbaMachine {
                     {
                         return Ok(Some(prepared_run_step));
                     }
-                    match self.try_execute_prepared_static_thumb_store_multiple_layout_effect_block_entry_run(run_contract, memory_effect_layout)? {
+                    match self.try_execute_prepared_static_thumb_store_multiple_layout_effect_block_entry_run(
+                        run_contract,
+                        memory_effect_layout,
+                        exit_contract,
+                    )? {
                         GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Executed(prepared_run_step) => return Ok(Some(prepared_run_step)),
                         GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Rejected(reason) => {
                             self.arm7tdmi_performance_counters

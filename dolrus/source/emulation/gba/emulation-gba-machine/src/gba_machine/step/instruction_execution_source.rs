@@ -198,6 +198,20 @@ pub(super) fn prepared_static_instruction_execution_source_for_active_tail_curso
     active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
     lookup_recording: GbaMachineArm7tdmiPreparedStaticLookupRecording,
 ) -> Option<GbaMachineArm7tdmiInstructionExecutionSource> {
+    let indexed_execution_block_handle =
+        machine.execution_block_handle_for_execution_address(active_block_tail_cursor.instruction_address(), active_block_tail_cursor.execution_mode());
+    if !indexed_execution_block_handle.is_dummy() && indexed_execution_block_handle != active_block_tail_cursor.execution_block_handle() {
+        if let Some(prepared_source) = prepared_static_instruction_execution_source_for_static_address_and_execution_block_handle(
+            machine,
+            active_block_tail_cursor.instruction_address(),
+            active_block_tail_cursor.execution_mode(),
+            indexed_execution_block_handle,
+            lookup_recording,
+        ) {
+            return Some(prepared_source);
+        }
+    }
+
     prepared_static_instruction_execution_source_for_address_mode_and_known_execution_block_handle(
         machine,
         active_block_tail_cursor.instruction_address(),

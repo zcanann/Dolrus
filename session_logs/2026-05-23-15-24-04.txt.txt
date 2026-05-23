@@ -1,0 +1,30 @@
+Session focus:
+- Continued the prepared-execution path toward useful prepared ARM7TDMI blocks, with Hot Wheels' hot Thumb STM loop at 080001A0 as the live target.
+
+Changes:
+- Extended the prepared Thumb store-multiple block-memory backend so a prepared entry can execute a repeated STM body with one subtract-immediate loop-control op and a prepared conditional branch exit.
+- Passed the prepared exit contract through the block-memory dispatch into the Thumb store-multiple backend.
+- Changed active-tail prepared lookup so a current static address-indexed prepared handle wins over an older active-tail cursor handle at the same PC. This avoids stale/control-like active-tail handles shadowing newly published static block-memory entries.
+- Moved the hot Thumb store-multiple tests onto the prepared payload import path, matching runtime publication more closely.
+- Added a regression for executing a hot Thumb STM/SUB/BNE loop as one prepared block-memory run.
+
+Findings:
+- A forced audit of Hot Wheels at thumb:080001A0 showed a one-op static BlockMemory import exists for the STM, but runtime was often entering through an active-tail cursor handle whose span member was Control/None instead of the static BlockMemory handle.
+- After preferring the static indexed handle, the prepared lane began executing the A0-style block-memory payload instead of leaving it almost entirely to direct-safe Thumb block transfer execution.
+
+Verification:
+- cargo fmt --all
+- cargo test -p emulation-gba-machine prepared_block_memory_entry_
+- cargo test -p emulation-gba-machine prepared_static_span_run
+- cargo test -p emulation-gba-machine --lib
+- cargo test --workspace
+- git diff --check
+- Hot Wheels boot smoke compare:
+  - command: cargo run -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\1 USA - 0-9\2 Game Pack! - Hot Wheels - Stunt Track Challenge + Hot Wheels - World Race (USA, Europe).gba" --scenario idle --duration-seconds 8 --gba-count 1 --step-collection performance-counters --prepared-execution compare --allow-visual-failures
+  - result: prepared and disabled lanes both VisibleProgress, status_match=true
+  - prepared block payload: 168,916 bytes across 42,229 block-memory runs
+  - direct-safe Thumb block-transfer gap at A0 dropped substantially compared with the pre-fix smoke, though prepared and disabled final frame hashes still differ as they did before this checkpoint.
+
+Next useful work:
+- Reduce the remaining early A0 runtime suppression by avoiding stale active-tail/control prepared attempts before static/refined publication lands, or by reopening the specific stale source more aggressively after the static block-memory entry succeeds.
+- Start raising the A0 STM/SUB/BNE pattern from analysis as a multi-instruction prepared block rather than relying only on the one-op STM import plus scalar loop-control path.
