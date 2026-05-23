@@ -776,8 +776,9 @@ fn flush_prepared_static_dense_bulk_memory_span_fill_run_accumulator(
         ));
     };
 
-    let mut member_run_cycle_counts = [0u32; GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT_USIZE];
-    if fill_run_accumulator.should_fuse() {
+    let should_fuse = fill_run_accumulator.should_fuse();
+    let member_run_cycle_counts = if should_fuse {
+        let mut member_run_cycle_counts = [0u32; GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT_USIZE];
         let mut timing_cursor = machine.prepared_static_bulk_fill_timing_cursor_from_current_machine()?;
         for member_index in 0..usize::from(fill_run_accumulator.member_count) {
             let Some(member_run_contract) = fill_run_accumulator.member_run_contract(member_index) else {
@@ -802,7 +803,10 @@ fn flush_prepared_static_dense_bulk_memory_span_fill_run_accumulator(
             fill_run_accumulator.clear();
             return Ok(None);
         };
-    }
+        Some(member_run_cycle_counts)
+    } else {
+        None
+    };
 
     for member_index in 0..usize::from(fill_run_accumulator.member_count) {
         let Some(member_run_contract) = fill_run_accumulator.member_run_contract(member_index) else {
@@ -811,7 +815,7 @@ fn flush_prepared_static_dense_bulk_memory_span_fill_run_accumulator(
             ));
         };
         let op_count = member_run_contract.span_member.op_count();
-        let member_run = if fill_run_accumulator.should_fuse() {
+        let member_run = if let Some(member_run_cycle_counts) = member_run_cycle_counts.as_ref() {
             GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberRun {
                 entry_contract: *member_run_contract.span_member_run_contract.entry_contract(),
                 prepared_run_step: GbaMachineArm7tdmiActiveBlockTailRunStep::new(
@@ -854,8 +858,9 @@ fn flush_prepared_static_dense_bulk_memory_span_copy_run_accumulator(
         ));
     };
 
-    let mut member_run_cycle_counts = [0u32; GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT_USIZE];
-    if copy_run_accumulator.should_fuse() {
+    let should_fuse = copy_run_accumulator.should_fuse();
+    let member_run_cycle_counts = if should_fuse {
+        let mut member_run_cycle_counts = [0u32; GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT_USIZE];
         let mut timing_cursor = machine.prepared_static_bulk_fill_timing_cursor_from_current_machine()?;
         for member_index in 0..usize::from(copy_run_accumulator.member_count) {
             let Some(member_run_contract) = copy_run_accumulator.member_run_contract(member_index) else {
@@ -880,7 +885,10 @@ fn flush_prepared_static_dense_bulk_memory_span_copy_run_accumulator(
             copy_run_accumulator.clear();
             return Ok(None);
         };
-    }
+        Some(member_run_cycle_counts)
+    } else {
+        None
+    };
 
     for member_index in 0..usize::from(copy_run_accumulator.member_count) {
         let Some(member_run_contract) = copy_run_accumulator.member_run_contract(member_index) else {
@@ -889,7 +897,7 @@ fn flush_prepared_static_dense_bulk_memory_span_copy_run_accumulator(
             ));
         };
         let op_count = member_run_contract.span_member.op_count();
-        let member_run = if copy_run_accumulator.should_fuse() {
+        let member_run = if let Some(member_run_cycle_counts) = member_run_cycle_counts.as_ref() {
             GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberRun {
                 entry_contract: *member_run_contract.span_member_run_contract.entry_contract(),
                 prepared_run_step: GbaMachineArm7tdmiActiveBlockTailRunStep::new(

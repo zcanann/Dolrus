@@ -1,0 +1,22 @@
+Session log: 2026-05-22 21:59:41
+
+Context
+- Continued immediately after trusting the prepared span member fallthrough guard.
+- The latest profile still points at foreground active-tail/direct-safe dominance, while prepared static spans need to retire more useful work per foreground decision.
+- Stayed in the prepared static span execution path because it is the current prepared-owned executor and still appears in the profile.
+- Left the owner-provided profile.txt untracked.
+
+Change
+- Updated dense prepared span fill/copy accumulator flushing so the temporary 16-slot member cycle-count scratch array is created only for fused multi-member runs.
+- Made the fusion decision explicit once per flush and reused the captured cycle counts only through the fused branch.
+- Single-member dense span flushes now fall straight through to normal member execution without zeroing unused scratch storage.
+
+Why
+- Dense prepared spans should keep the common non-fused path lean while preserving the fused path that retires multiple prepared members as one bulk memory payload.
+- This keeps hot-path prepared span work aligned with ZII/no-allocation goals and avoids spending stack setup on data that only fused execution needs.
+
+Verification
+- cargo fmt --all
+- cargo test -p emulation-gba-machine dense_memory_span
+- cargo test --workspace
+- git diff --check
