@@ -59,6 +59,28 @@ impl GbaMachineArm7tdmiInstructionExecutionSource {
     }
 }
 
+fn record_runtime_suppressed_prepared_static_activation_miss(
+    machine: &mut GbaMachine,
+    execution_mode: ArmExecutionMode,
+    instruction_address: u32,
+) {
+    machine
+        .arm7tdmi_performance_counters
+        .record_prepared_effect_block_entry_lookup(0);
+    machine
+        .arm7tdmi_performance_counters
+        .record_prepared_effect_block_entry_activation_miss(
+            GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason::RuntimeSuppressed,
+            execution_mode,
+            instruction_address,
+        );
+    if let Some(suppression_source) = machine.prepared_static_runtime_suppression_source_for_execution_address(instruction_address, execution_mode) {
+        machine
+            .arm7tdmi_performance_counters
+            .record_prepared_effect_block_entry_runtime_suppression_source(suppression_source, execution_mode, instruction_address);
+    }
+}
+
 pub(super) fn arm7tdmi_instruction_execution_source_for_current_execution(
     machine: &mut GbaMachine
 ) -> Result<GbaMachineArm7tdmiInstructionExecutionSource, DolrusError> {
@@ -86,16 +108,11 @@ pub(super) fn arm7tdmi_instruction_execution_source_for_current_execution(
             active_block_tail_cursor.instruction_address(),
             active_block_tail_cursor.execution_mode(),
         ) {
-            machine
-                .arm7tdmi_performance_counters
-                .record_prepared_effect_block_entry_lookup(0);
-            machine
-                .arm7tdmi_performance_counters
-                .record_prepared_effect_block_entry_activation_miss(
-                    GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason::RuntimeSuppressed,
-                    active_block_tail_cursor.execution_mode(),
-                    active_block_tail_cursor.instruction_address(),
-                );
+            record_runtime_suppressed_prepared_static_activation_miss(
+                machine,
+                active_block_tail_cursor.execution_mode(),
+                active_block_tail_cursor.instruction_address(),
+            );
             return Ok(active_block_tail_execution_source_from_cursor(active_block_tail_cursor));
         }
         if let Some(prepared_source) = prepared_static_instruction_execution_source_for_active_tail_cursor(
@@ -232,16 +249,7 @@ pub(super) fn prepared_static_instruction_execution_source_for_address_and_mode(
     }
     if machine.prepared_static_entry_is_runtime_suppressed_for_execution_address(instruction_address, execution_mode) {
         if lookup_recording.records_miss() {
-            machine
-                .arm7tdmi_performance_counters
-                .record_prepared_effect_block_entry_lookup(0);
-            machine
-                .arm7tdmi_performance_counters
-                .record_prepared_effect_block_entry_activation_miss(
-                    GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason::RuntimeSuppressed,
-                    execution_mode,
-                    instruction_address,
-                );
+            record_runtime_suppressed_prepared_static_activation_miss(machine, execution_mode, instruction_address);
         }
         return None;
     }
@@ -283,16 +291,7 @@ pub(super) fn prepared_static_instruction_execution_source_for_address_mode_and_
     }
     if machine.prepared_static_entry_is_runtime_suppressed_for_execution_address(instruction_address, execution_mode) {
         if lookup_recording.records_miss() {
-            machine
-                .arm7tdmi_performance_counters
-                .record_prepared_effect_block_entry_lookup(0);
-            machine
-                .arm7tdmi_performance_counters
-                .record_prepared_effect_block_entry_activation_miss(
-                    GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason::RuntimeSuppressed,
-                    execution_mode,
-                    instruction_address,
-                );
+            record_runtime_suppressed_prepared_static_activation_miss(machine, execution_mode, instruction_address);
         }
         return None;
     }

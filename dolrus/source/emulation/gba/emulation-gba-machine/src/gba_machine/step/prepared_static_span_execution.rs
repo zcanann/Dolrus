@@ -14,9 +14,16 @@ use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::{
     GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice, GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
     GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract,
 };
+use crate::gba_machine_arm7tdmi_performance_counters::{
+    GbaMachineArm7tdmiPreparedEffectBlockEntryClass, GbaMachineArm7tdmiPreparedRuntimeSuppressionReason, GbaMachineArm7tdmiPreparedRuntimeSuppressionSource,
+};
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
 
 const GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT_USIZE: usize = GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT as usize;
+const RUNTIME_BOUNDARY_FLUSH_SUPPRESSION_SOURCE: GbaMachineArm7tdmiPreparedRuntimeSuppressionSource = GbaMachineArm7tdmiPreparedRuntimeSuppressionSource::new(
+    GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::RuntimeBoundaryFlush,
+    GbaMachineArm7tdmiPreparedEffectBlockEntryClass::Unknown,
+);
 
 fn prepared_static_execution_block_span_for_source(
     machine: &GbaMachine,
@@ -460,7 +467,10 @@ impl<'span> GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor<'span
             .prepared_run_step
             .suppresses_prepared_static_entry_after_run()
         {
-            machine.record_prepared_static_entry_runtime_reject_until_suppressed_for_entry_contract(&member_run.entry_contract);
+            machine.record_prepared_static_entry_runtime_reject_until_suppressed_with_source_for_entry_contract(
+                &member_run.entry_contract,
+                RUNTIME_BOUNDARY_FLUSH_SUPPRESSION_SOURCE,
+            );
         } else {
             machine.record_prepared_static_entry_runtime_success_for_entry_contract(&member_run.entry_contract, run_cycle_count);
         }
@@ -496,7 +506,10 @@ impl<'span> GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor<'span
             .prepared_run_step
             .suppresses_prepared_static_entry_after_run()
         {
-            machine.record_prepared_static_entry_runtime_reject_until_suppressed_for_entry_contract(&member_run.entry_contract);
+            machine.record_prepared_static_entry_runtime_reject_until_suppressed_with_source_for_entry_contract(
+                &member_run.entry_contract,
+                RUNTIME_BOUNDARY_FLUSH_SUPPRESSION_SOURCE,
+            );
         } else {
             machine.record_prepared_static_entry_runtime_success_for_entry_contract(&member_run.entry_contract, run_cycle_count);
         }

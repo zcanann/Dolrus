@@ -57,6 +57,9 @@ use super::arm7tdmi_rom_block_warmup::GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COU
 #[cfg(test)]
 use super::arm7tdmi_rom_block_warmup::{GbaMachineArm7tdmiRomBlockWarmupCandidate, GbaMachineArm7tdmiRomBlockWarmupOutcome};
 use super::arm7tdmi_timing::{GbaMachineArm7tdmiAccessRegion, GbaMachineArm7tdmiInstructionFetchTimingPlan};
+use crate::gba_machine_arm7tdmi_performance_counters::{
+    GbaMachineArm7tdmiPreparedEffectBlockEntryClass, GbaMachineArm7tdmiPreparedRuntimeSuppressionReason, GbaMachineArm7tdmiPreparedRuntimeSuppressionSource,
+};
 
 const GBA_ARM7TDMI_INITIAL_ROM_BLOCK_RESERVE_BYTE_COUNT: u32 = 0x0001_0000;
 const GBA_ARM7TDMI_NO_BLOCK_OP_OFFSET: u16 = u16::MAX;
@@ -4340,6 +4343,16 @@ impl GbaMachine {
             .prepared_static_entry_is_runtime_suppressed(instruction_address, execution_mode)
     }
 
+    pub(super) fn prepared_static_runtime_suppression_source_for_execution_address(
+        &self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) -> Option<GbaMachineArm7tdmiPreparedRuntimeSuppressionSource> {
+        self.arm7tdmi_block_store
+            .executable_effect_blocks
+            .prepared_static_runtime_suppression_source(instruction_address, execution_mode)
+    }
+
     fn prepared_static_runtime_min_cycle_count_for_execution_address(
         &self,
         instruction_address: u32,
@@ -4387,13 +4400,14 @@ impl GbaMachine {
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
         max_cycle_count: u32,
+        suppression_source: GbaMachineArm7tdmiPreparedRuntimeSuppressionSource,
     ) {
         if max_cycle_count < 64 {
             return;
         }
         self.arm7tdmi_block_store
             .executable_effect_blocks
-            .record_prepared_static_entry_runtime_reject(instruction_address, execution_mode);
+            .record_prepared_static_entry_runtime_reject(instruction_address, execution_mode, suppression_source);
     }
 
     pub(super) fn record_prepared_static_entry_runtime_reject_for_source(
@@ -4405,17 +4419,23 @@ impl GbaMachine {
             prepared_static_source.instruction_address(),
             prepared_static_source.execution_mode(),
             max_cycle_count,
+            GbaMachineArm7tdmiPreparedRuntimeSuppressionSource::new(
+                GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::CycleBudget,
+                GbaMachineArm7tdmiPreparedEffectBlockEntryClass::Unknown,
+            ),
         );
     }
 
-    pub(super) fn record_prepared_static_entry_runtime_reject_for_entry_contract(
+    pub(super) fn record_prepared_static_entry_runtime_reject_with_source_for_entry_contract(
         &mut self,
         entry_contract: &GbaMachineArm7tdmiPreparedStaticEntryContract,
+        suppression_source: GbaMachineArm7tdmiPreparedRuntimeSuppressionSource,
     ) {
         self.record_prepared_static_entry_runtime_reject_for_execution_address(
             entry_contract.instruction_address(),
             entry_contract.execution_mode(),
             entry_contract.max_cycle_count(),
+            suppression_source,
         );
     }
 
@@ -4423,19 +4443,22 @@ impl GbaMachine {
         &mut self,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
+        suppression_source: GbaMachineArm7tdmiPreparedRuntimeSuppressionSource,
     ) {
         self.arm7tdmi_block_store
             .executable_effect_blocks
-            .record_prepared_static_entry_runtime_reject_until_suppressed(instruction_address, execution_mode);
+            .record_prepared_static_entry_runtime_reject_until_suppressed(instruction_address, execution_mode, suppression_source);
     }
 
-    pub(super) fn record_prepared_static_entry_runtime_reject_until_suppressed_for_entry_contract(
+    pub(super) fn record_prepared_static_entry_runtime_reject_until_suppressed_with_source_for_entry_contract(
         &mut self,
         entry_contract: &GbaMachineArm7tdmiPreparedStaticEntryContract,
+        suppression_source: GbaMachineArm7tdmiPreparedRuntimeSuppressionSource,
     ) {
         self.record_prepared_static_entry_runtime_reject_until_suppressed_for_execution_address(
             entry_contract.instruction_address(),
             entry_contract.execution_mode(),
+            suppression_source,
         );
     }
 

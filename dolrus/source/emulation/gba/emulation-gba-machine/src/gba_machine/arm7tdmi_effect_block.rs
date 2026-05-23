@@ -11,6 +11,10 @@ use emulation_common_effect_graph_representations::{
 use std::sync::Arc;
 
 use crate::gba_machine::arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedExecutionBackendKind;
+use crate::gba_machine_arm7tdmi_performance_counters::{
+    GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ENTRY_CLASS_COUNT, GbaMachineArm7tdmiPreparedEffectBlockEntryClass,
+    GbaMachineArm7tdmiPreparedRuntimeSuppressionReason, GbaMachineArm7tdmiPreparedRuntimeSuppressionSource,
+};
 
 pub(super) const GBA_ARM7TDMI_STATIC_EXECUTABLE_REGION_GENERATION: u32 = 0;
 const GBA_ARM7TDMI_STATIC_ROM_BASE_ADDRESS: u32 = 0x0800_0000;
@@ -25,6 +29,7 @@ pub const GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT: usize = GBA_ARM7TDMI
 type GbaMachineArm7tdmiExecutionBlockHandlePage = Box<[ArenaHandle]>;
 type GbaMachineArm7tdmiPreparedPayloadHandlePage = Box<[ArenaHandle]>;
 type GbaMachineArm7tdmiPreparedStaticRuntimeRejectPage = Box<[u8]>;
+type GbaMachineArm7tdmiPreparedStaticRuntimeSuppressionSourcePage = Box<[u8]>;
 type GbaMachineArm7tdmiPreparedStaticSuccessMinCyclePage = Box<[u16]>;
 type GbaMachineArm7tdmiPreparedEntryPageSlot = (usize, usize);
 
@@ -93,8 +98,40 @@ fn new_prepared_static_runtime_reject_page() -> GbaMachineArm7tdmiPreparedStatic
     vec![0; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT].into_boxed_slice()
 }
 
+fn new_prepared_static_runtime_suppression_source_page() -> GbaMachineArm7tdmiPreparedStaticRuntimeSuppressionSourcePage {
+    vec![0; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT].into_boxed_slice()
+}
+
 fn new_prepared_static_success_min_cycle_page() -> GbaMachineArm7tdmiPreparedStaticSuccessMinCyclePage {
     vec![0; GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT].into_boxed_slice()
+}
+
+fn encode_prepared_static_runtime_suppression_source(source: GbaMachineArm7tdmiPreparedRuntimeSuppressionSource) -> u8 {
+    let encoded_index = source
+        .reason()
+        .index()
+        .saturating_mul(GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ENTRY_CLASS_COUNT)
+        .saturating_add(source.entry_class().index())
+        .saturating_add(1);
+    u8::try_from(encoded_index).unwrap_or(u8::MAX)
+}
+
+fn decode_prepared_static_runtime_suppression_source(encoded_source: u8) -> Option<GbaMachineArm7tdmiPreparedRuntimeSuppressionSource> {
+    if encoded_source == 0 {
+        return None;
+    }
+    let source_index = usize::from(encoded_source.saturating_sub(1));
+    let reason_index = source_index / GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ENTRY_CLASS_COUNT;
+    let entry_class_index = source_index % GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ENTRY_CLASS_COUNT;
+    let reason = GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::ALL
+        .get(reason_index)
+        .copied()
+        .unwrap_or(GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::Unknown);
+    let entry_class = GbaMachineArm7tdmiPreparedEffectBlockEntryClass::ALL
+        .get(entry_class_index)
+        .copied()
+        .unwrap_or(GbaMachineArm7tdmiPreparedEffectBlockEntryClass::Unknown);
+    Some(GbaMachineArm7tdmiPreparedRuntimeSuppressionSource::new(reason, entry_class))
 }
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -3034,6 +3071,8 @@ fn ensure_prepared_page<T>(
 struct GbaMachineArm7tdmiPreparedStaticRuntimeFeedbackTable {
     arm_reject_pages: Vec<Option<GbaMachineArm7tdmiPreparedStaticRuntimeRejectPage>>,
     thumb_reject_pages: Vec<Option<GbaMachineArm7tdmiPreparedStaticRuntimeRejectPage>>,
+    arm_suppression_source_pages: Vec<Option<GbaMachineArm7tdmiPreparedStaticRuntimeSuppressionSourcePage>>,
+    thumb_suppression_source_pages: Vec<Option<GbaMachineArm7tdmiPreparedStaticRuntimeSuppressionSourcePage>>,
     arm_success_min_cycle_pages: Vec<Option<GbaMachineArm7tdmiPreparedStaticSuccessMinCyclePage>>,
     thumb_success_min_cycle_pages: Vec<Option<GbaMachineArm7tdmiPreparedStaticSuccessMinCyclePage>>,
     arm_runtime_cycle_floor_pages: Vec<Option<GbaMachineArm7tdmiPreparedStaticSuccessMinCyclePage>>,
@@ -3044,6 +3083,8 @@ impl GbaMachineArm7tdmiPreparedStaticRuntimeFeedbackTable {
     fn clear(&mut self) {
         self.arm_reject_pages.clear();
         self.thumb_reject_pages.clear();
+        self.arm_suppression_source_pages.clear();
+        self.thumb_suppression_source_pages.clear();
         self.arm_success_min_cycle_pages.clear();
         self.thumb_success_min_cycle_pages.clear();
         self.arm_runtime_cycle_floor_pages.clear();
@@ -3067,6 +3108,24 @@ impl GbaMachineArm7tdmiPreparedStaticRuntimeFeedbackTable {
             .and_then(Option::as_ref)
             .map(|page| page[slot_index] >= GBA_ARM7TDMI_PREPARED_STATIC_RUNTIME_REJECT_THRESHOLD)
             .unwrap_or(false)
+    }
+
+    fn runtime_suppression_source(
+        &self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) -> Option<GbaMachineArm7tdmiPreparedRuntimeSuppressionSource> {
+        let suppression_source_pages = self.suppression_source_pages(execution_mode);
+        if suppression_source_pages.is_empty() {
+            return None;
+        }
+        let Some((page_index, slot_index)) = prepared_register_entry_page_slot(instruction_address, execution_mode) else {
+            return None;
+        };
+        suppression_source_pages
+            .get(page_index)
+            .and_then(Option::as_ref)
+            .and_then(|page| decode_prepared_static_runtime_suppression_source(page[slot_index]))
     }
 
     fn success_min_cycle_count(
@@ -3145,32 +3204,43 @@ impl GbaMachineArm7tdmiPreparedStaticRuntimeFeedbackTable {
         &mut self,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
+        suppression_source: GbaMachineArm7tdmiPreparedRuntimeSuppressionSource,
     ) {
         let Some((page_index, slot_index)) = prepared_register_entry_page_slot(instruction_address, execution_mode) else {
             return;
         };
-        let pages = self.reject_pages_mut(execution_mode);
-        ensure_prepared_page(pages, page_index, new_prepared_static_runtime_reject_page);
-        let page = pages[page_index]
-            .as_mut()
-            .expect("runtime reject page exists after ensure");
-        page[slot_index] = page[slot_index].saturating_add(1);
+        let is_suppressed = {
+            let pages = self.reject_pages_mut(execution_mode);
+            ensure_prepared_page(pages, page_index, new_prepared_static_runtime_reject_page);
+            let page = pages[page_index]
+                .as_mut()
+                .expect("runtime reject page exists after ensure");
+            page[slot_index] = page[slot_index].saturating_add(1);
+            page[slot_index] >= GBA_ARM7TDMI_PREPARED_STATIC_RUNTIME_REJECT_THRESHOLD
+        };
+        if is_suppressed {
+            self.record_runtime_suppression_source(page_index, slot_index, execution_mode, suppression_source);
+        }
     }
 
     fn record_runtime_reject_until_suppressed(
         &mut self,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
+        suppression_source: GbaMachineArm7tdmiPreparedRuntimeSuppressionSource,
     ) {
         let Some((page_index, slot_index)) = prepared_register_entry_page_slot(instruction_address, execution_mode) else {
             return;
         };
-        let pages = self.reject_pages_mut(execution_mode);
-        ensure_prepared_page(pages, page_index, new_prepared_static_runtime_reject_page);
-        let page = pages[page_index]
-            .as_mut()
-            .expect("runtime reject page exists after ensure");
-        page[slot_index] = GBA_ARM7TDMI_PREPARED_STATIC_RUNTIME_REJECT_THRESHOLD;
+        {
+            let pages = self.reject_pages_mut(execution_mode);
+            ensure_prepared_page(pages, page_index, new_prepared_static_runtime_reject_page);
+            let page = pages[page_index]
+                .as_mut()
+                .expect("runtime reject page exists after ensure");
+            page[slot_index] = GBA_ARM7TDMI_PREPARED_STATIC_RUNTIME_REJECT_THRESHOLD;
+        }
+        self.record_runtime_suppression_source(page_index, slot_index, execution_mode, suppression_source);
     }
 
     fn record_runtime_success(
@@ -3184,6 +3254,13 @@ impl GbaMachineArm7tdmiPreparedStaticRuntimeFeedbackTable {
         };
         if let Some(page) = self
             .reject_pages_mut(execution_mode)
+            .get_mut(page_index)
+            .and_then(Option::as_mut)
+        {
+            page[slot_index] = 0;
+        }
+        if let Some(page) = self
+            .suppression_source_pages_mut(execution_mode)
             .get_mut(page_index)
             .and_then(Option::as_mut)
         {
@@ -3225,6 +3302,22 @@ impl GbaMachineArm7tdmiPreparedStaticRuntimeFeedbackTable {
         page[slot_index] = page[slot_index].max(clamped_cycle_count);
     }
 
+    fn record_runtime_suppression_source(
+        &mut self,
+        page_index: usize,
+        slot_index: usize,
+        execution_mode: ArmExecutionMode,
+        suppression_source: GbaMachineArm7tdmiPreparedRuntimeSuppressionSource,
+    ) {
+        let encoded_source = encode_prepared_static_runtime_suppression_source(suppression_source);
+        let pages = self.suppression_source_pages_mut(execution_mode);
+        ensure_prepared_page(pages, page_index, new_prepared_static_runtime_suppression_source_page);
+        let page = pages[page_index]
+            .as_mut()
+            .expect("runtime suppression source page exists after ensure");
+        page[slot_index] = encoded_source;
+    }
+
     fn reject_pages(
         &self,
         execution_mode: ArmExecutionMode,
@@ -3242,6 +3335,26 @@ impl GbaMachineArm7tdmiPreparedStaticRuntimeFeedbackTable {
         match execution_mode {
             ArmExecutionMode::Arm => &mut self.arm_reject_pages,
             ArmExecutionMode::Thumb => &mut self.thumb_reject_pages,
+        }
+    }
+
+    fn suppression_source_pages(
+        &self,
+        execution_mode: ArmExecutionMode,
+    ) -> &[Option<GbaMachineArm7tdmiPreparedStaticRuntimeSuppressionSourcePage>] {
+        match execution_mode {
+            ArmExecutionMode::Arm => &self.arm_suppression_source_pages,
+            ArmExecutionMode::Thumb => &self.thumb_suppression_source_pages,
+        }
+    }
+
+    fn suppression_source_pages_mut(
+        &mut self,
+        execution_mode: ArmExecutionMode,
+    ) -> &mut Vec<Option<GbaMachineArm7tdmiPreparedStaticRuntimeSuppressionSourcePage>> {
+        match execution_mode {
+            ArmExecutionMode::Arm => &mut self.arm_suppression_source_pages,
+            ArmExecutionMode::Thumb => &mut self.thumb_suppression_source_pages,
         }
     }
 
@@ -5142,6 +5255,15 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             .entry_is_runtime_suppressed(instruction_address, execution_mode)
     }
 
+    pub(super) fn prepared_static_runtime_suppression_source(
+        &self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) -> Option<GbaMachineArm7tdmiPreparedRuntimeSuppressionSource> {
+        self.prepared_static_runtime_feedback
+            .runtime_suppression_source(instruction_address, execution_mode)
+    }
+
     pub(super) fn prepared_static_runtime_min_cycle_count(
         &self,
         instruction_address: u32,
@@ -5165,18 +5287,20 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         &mut self,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
+        suppression_source: GbaMachineArm7tdmiPreparedRuntimeSuppressionSource,
     ) {
         self.prepared_static_runtime_feedback
-            .record_runtime_reject(instruction_address, execution_mode);
+            .record_runtime_reject(instruction_address, execution_mode, suppression_source);
     }
 
     pub(super) fn record_prepared_static_entry_runtime_reject_until_suppressed(
         &mut self,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
+        suppression_source: GbaMachineArm7tdmiPreparedRuntimeSuppressionSource,
     ) {
         self.prepared_static_runtime_feedback
-            .record_runtime_reject_until_suppressed(instruction_address, execution_mode);
+            .record_runtime_reject_until_suppressed(instruction_address, execution_mode, suppression_source);
     }
 
     pub(super) fn record_prepared_static_entry_runtime_success(

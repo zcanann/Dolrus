@@ -22,6 +22,7 @@ pub const GBA_MACHINE_ARM7TDMI_PREPARED_BLOCK_MEMORY_RUNTIME_GUARD_REASON_COUNT:
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_DIRECT_MEMORY_RUNTIME_GUARD_REASON_COUNT: usize = 10;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_COUNT: usize = 7;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_REASON_COUNT: usize = 4;
+pub const GBA_MACHINE_ARM7TDMI_PREPARED_RUNTIME_SUPPRESSION_REASON_COUNT: usize = 8;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_PC_SAMPLE_COUNT: usize = 4;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_THUMB_PC_SAMPLE_FLAG: u32 = 0x8000_0000;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_CLASS_COUNT: usize =
@@ -145,6 +146,100 @@ pub enum GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason {
     RuntimeSuppressed,
     ExecutionBlockMissing,
     PreparedEntryEmpty,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum GbaMachineArm7tdmiPreparedRuntimeSuppressionReason {
+    Unknown,
+    EmptyRun,
+    SourceMismatch,
+    PreparedBackendDeclined,
+    CycleBudget,
+    RuntimeGuard,
+    UnsupportedInstruction,
+    RuntimeBoundaryFlush,
+}
+
+impl GbaMachineArm7tdmiPreparedRuntimeSuppressionReason {
+    pub const ALL: [Self; GBA_MACHINE_ARM7TDMI_PREPARED_RUNTIME_SUPPRESSION_REASON_COUNT] = [
+        Self::Unknown,
+        Self::EmptyRun,
+        Self::SourceMismatch,
+        Self::PreparedBackendDeclined,
+        Self::CycleBudget,
+        Self::RuntimeGuard,
+        Self::UnsupportedInstruction,
+        Self::RuntimeBoundaryFlush,
+    ];
+
+    pub(crate) const fn index(self) -> usize {
+        match self {
+            Self::Unknown => 0,
+            Self::EmptyRun => 1,
+            Self::SourceMismatch => 2,
+            Self::PreparedBackendDeclined => 3,
+            Self::CycleBudget => 4,
+            Self::RuntimeGuard => 5,
+            Self::UnsupportedInstruction => 6,
+            Self::RuntimeBoundaryFlush => 7,
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Unknown => "unknown",
+            Self::EmptyRun => "empty_run",
+            Self::SourceMismatch => "source_mismatch",
+            Self::PreparedBackendDeclined => "prepared_backend_declined",
+            Self::CycleBudget => "cycle_budget",
+            Self::RuntimeGuard => "runtime_guard",
+            Self::UnsupportedInstruction => "unsupported_instruction",
+            Self::RuntimeBoundaryFlush => "runtime_boundary_flush",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct GbaMachineArm7tdmiPreparedRuntimeSuppressionSource {
+    reason: GbaMachineArm7tdmiPreparedRuntimeSuppressionReason,
+    entry_class: GbaMachineArm7tdmiPreparedEffectBlockEntryClass,
+}
+
+impl GbaMachineArm7tdmiPreparedRuntimeSuppressionSource {
+    pub const fn new(
+        reason: GbaMachineArm7tdmiPreparedRuntimeSuppressionReason,
+        entry_class: GbaMachineArm7tdmiPreparedEffectBlockEntryClass,
+    ) -> Self {
+        Self { reason, entry_class }
+    }
+
+    pub(crate) const fn from_fallback(
+        reason: GbaMachineArm7tdmiPreparedEffectBlockFallbackReason,
+        entry_class: GbaMachineArm7tdmiPreparedEffectBlockEntryClass,
+    ) -> Self {
+        let reason = match reason {
+            GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::EmptyRun => GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::EmptyRun,
+            GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::PendingDma => GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::Unknown,
+            GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::SourceMismatch => GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::SourceMismatch,
+            GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::PreparedBackendDeclined => {
+                GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::PreparedBackendDeclined
+            }
+            GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::CycleBudget => GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::CycleBudget,
+            GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::RuntimeGuard => GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::RuntimeGuard,
+            GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::UnsupportedInstruction => {
+                GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::UnsupportedInstruction
+            }
+        };
+        Self::new(reason, entry_class)
+    }
+
+    pub const fn reason(self) -> GbaMachineArm7tdmiPreparedRuntimeSuppressionReason {
+        self.reason
+    }
+
+    pub const fn entry_class(self) -> GbaMachineArm7tdmiPreparedEffectBlockEntryClass {
+        self.entry_class
+    }
 }
 
 impl GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason {
@@ -306,6 +401,17 @@ pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_REASON_LABE
     GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason::RuntimeSuppressed.label(),
     GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason::ExecutionBlockMissing.label(),
     GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason::PreparedEntryEmpty.label(),
+];
+
+pub const GBA_MACHINE_ARM7TDMI_PREPARED_RUNTIME_SUPPRESSION_REASON_LABELS: [&str; GBA_MACHINE_ARM7TDMI_PREPARED_RUNTIME_SUPPRESSION_REASON_COUNT] = [
+    GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::Unknown.label(),
+    GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::EmptyRun.label(),
+    GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::SourceMismatch.label(),
+    GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::PreparedBackendDeclined.label(),
+    GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::CycleBudget.label(),
+    GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::RuntimeGuard.label(),
+    GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::UnsupportedInstruction.label(),
+    GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::RuntimeBoundaryFlush.label(),
 ];
 
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_BLOCK_MEMORY_RUNTIME_GUARD_REASON_LABELS: [&str;
@@ -1620,6 +1726,7 @@ pub struct GbaMachineArm7tdmiPerformanceCounters {
         GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_REASON_COUNT],
     prepared_effect_block_entry_activation_miss_reason_pc_counts: [[u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_PC_SAMPLE_COUNT];
         GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_REASON_COUNT],
+    prepared_effect_block_entry_runtime_suppression_reason_counts: [u32; GBA_MACHINE_ARM7TDMI_PREPARED_RUNTIME_SUPPRESSION_REASON_COUNT],
     prepared_effect_block_entry_execution_count: u64,
     prepared_effect_block_entry_execution_instruction_count: u64,
     prepared_effect_block_entry_execution_max_instruction_count: u64,
@@ -1894,6 +2001,12 @@ impl GbaMachineArm7tdmiPerformanceCounters {
     ) -> &[[u64; GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_PC_SAMPLE_COUNT];
          GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_REASON_COUNT] {
         &self.prepared_effect_block_entry_activation_miss_reason_pc_counts
+    }
+
+    pub const fn prepared_effect_block_entry_runtime_suppression_reason_counts(
+        &self
+    ) -> &[u32; GBA_MACHINE_ARM7TDMI_PREPARED_RUNTIME_SUPPRESSION_REASON_COUNT] {
+        &self.prepared_effect_block_entry_runtime_suppression_reason_counts
     }
 
     pub const fn prepared_effect_block_entry_execution_count(self) -> u64 {
@@ -2968,6 +3081,20 @@ impl GbaMachineArm7tdmiPerformanceCounters {
                 &mut self.prepared_effect_block_entry_activation_miss_reason_pc_counts[reason],
                 instruction_address,
             );
+        }
+    }
+
+    #[inline]
+    pub(crate) fn record_prepared_effect_block_entry_runtime_suppression_source(
+        &mut self,
+        source: GbaMachineArm7tdmiPreparedRuntimeSuppressionSource,
+        _execution_mode: ArmExecutionMode,
+        _instruction_address: u32,
+    ) {
+        if self.enabled {
+            let reason_index = source.reason().index();
+            self.prepared_effect_block_entry_runtime_suppression_reason_counts[reason_index] =
+                self.prepared_effect_block_entry_runtime_suppression_reason_counts[reason_index].saturating_add(1);
         }
     }
 

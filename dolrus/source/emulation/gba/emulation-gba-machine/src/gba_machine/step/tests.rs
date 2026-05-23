@@ -27,7 +27,8 @@ use emulation_gba_timers::GbaTimerId;
 use crate::gba_machine_arm7tdmi_performance_counters::{
     GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_THUMB_PC_SAMPLE_FLAG, GbaMachineArm7tdmiPreparedBlockMemoryRuntimeGuardReason,
     GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason, GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason,
-    GbaMachineArm7tdmiPreparedEffectBlockEntryClass, GbaMachineArm7tdmiPreparedEffectBlockFallbackReason, GbaMachineArm7tdmiRejectedProofRuntimeFlushReason,
+    GbaMachineArm7tdmiPreparedEffectBlockEntryClass, GbaMachineArm7tdmiPreparedEffectBlockFallbackReason, GbaMachineArm7tdmiPreparedRuntimeSuppressionReason,
+    GbaMachineArm7tdmiRejectedProofRuntimeFlushReason,
 };
 
 use super::super::{
@@ -401,10 +402,21 @@ fn prepared_effect_block_source_is_suppressed_after_runtime_rejects_and_reopened
     for _ in 0..8 {
         machine.record_prepared_static_entry_runtime_reject_for_source(prepared_static_source, 64);
     }
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
     assert!(
-        super::prepared_static_instruction_execution_source_for_current_execution_without_recording_lookup(&mut machine)
-            .unwrap()
-            .is_none()
+        super::prepared_static_instruction_execution_source_for_address_and_mode(
+            &mut machine,
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            super::GbaMachineArm7tdmiPreparedStaticLookupRecording::RecordHitAndMiss,
+        )
+        .is_none()
+    );
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(
+        counters.prepared_effect_block_entry_runtime_suppression_reason_counts()[GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::CycleBudget.index()],
+        1
     );
 
     let entry_contract = prepared_static_entry_contract_for_source(&machine, prepared_static_source, 64);

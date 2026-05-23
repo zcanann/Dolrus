@@ -1,0 +1,44 @@
+Session: 2026-05-23 14:53:14
+
+Focus
+- Continue from the prepared-execution foreground profile where runtime suppression hid the hot `thumb:080001A0/A2/A4` prepared entries.
+- Add diagnostics that connect suppressed prepared activation misses back to the runtime reject source instead of leaving them as an opaque `runtime_suppressed` bucket.
+
+Changes
+- Added runtime suppression source metadata to the static prepared runtime feedback table.
+- Runtime reject paths now record a compact suppression source reason when they suppress a prepared entry:
+  - empty run.
+  - source mismatch.
+  - prepared backend declined.
+  - cycle budget.
+  - runtime guard.
+  - unsupported instruction.
+  - runtime boundary flush.
+- Runtime suppression activation misses now report the stored suppression source reason into performance counters.
+- Boot smoke output now prints `arm7tdmi_prepared_runtime_suppression_reasons`.
+- Kept the public counter compact so `GbaMachine` stays under the stack-size guard.
+- Added regression coverage proving repeated runtime rejects suppress an entry, report `cycle_budget`, and reopen after a success.
+
+Validation
+- `cargo fmt --all`
+- `cargo test -p app-headless --lib`
+- `cargo test -p emulation-gba-machine prepared_effect_block_source_is_suppressed_after_runtime_rejects_and_reopened_after_success`
+- `cargo test -p emulation-gba-machine gba_machine_keeps_large_frame_buffers_off_the_stack`
+- `cargo test -p emulation-gba-machine --lib`
+- `git diff --check`
+- `cargo test --workspace`
+- 2 Games in 1 compare smoke:
+  - prepared lane: `VisibleProgress`
+  - disabled lane: `VisibleProgress`
+  - `status_match=true`
+  - prepared final hash still differs from disabled.
+  - new runtime suppression reason line reported `cycle_budget=143932,unsupported_instruction=2429`.
+
+Findings
+- The hot runtime-suppressed population is no longer opaque: most suppressed prepared activations are cycle-budget sourced, not broad unsupported-backend sourced.
+- Hot suppressed PCs remain `thumb:080001A0`, `thumb:080001A2`, and `thumb:080001A4`.
+- Prepared spans are still effectively one-entry runs, and prepared execution remains performance-irrelevant in this smoke.
+
+Next
+- Chase why the hot prepared entries are becoming cycle-budget suppressed. The likely next cut is around `try_execute_prepared_static_foreground_run`: it records a runtime reject for a prepared source when the runtime window says the entry has enough minimum budget but the span/backend still declines.
+- The fix should distinguish true budget insufficiency from backend decline/source mismatch, then stop suppressing hot entries that could be reattempted profitably after the window opens.

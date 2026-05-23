@@ -6,13 +6,14 @@ use emulation_gba_machine::{
     GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_IO_HALFWORD_ADDRESS_COUNT, GBA_MACHINE_ARM7TDMI_PREPARED_BLOCK_MEMORY_RUNTIME_GUARD_REASON_LABELS,
     GBA_MACHINE_ARM7TDMI_PREPARED_DIRECT_MEMORY_RUNTIME_GUARD_REASON_LABELS, GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_REASON_LABELS,
     GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ENTRY_CLASS_LABELS, GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_LABELS,
-    GbaMachineArm7tdmiBlockFallbackReason, GbaMachineArm7tdmiBulkMemoryPlanGuardFailReason, GbaMachineArm7tdmiDirectSafeMemoryPlanMissAccessWidth,
-    GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason, GbaMachineArm7tdmiDirectSafeMemoryPlanMissStoreFenceClass, GbaMachineArm7tdmiDirectSafeSpanRunStopReason,
-    GbaMachineArm7tdmiPerformanceHandlerKind, GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionRejectReason,
-    GbaMachineArm7tdmiRejectedProofRuntimeFlushReason, GbaMachineArm7tdmiRejectedProofRuntimeFlushSource, GbaMachineArm7tdmiRuntimeBoundaryLiveReconcileSource,
-    GbaMachineArm7tdmiThumbBlockDataTransferShape, GbaMachineArm7tdmiThumbLoadStoreDmaAlignmentBucket, GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket,
-    GbaMachineArm7tdmiThumbLoadStoreDmaPendingBucket, GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket, GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket,
-    GbaMachineArm7tdmiThumbLoadStoreShape, GbaMachineStepCollection,
+    GBA_MACHINE_ARM7TDMI_PREPARED_RUNTIME_SUPPRESSION_REASON_LABELS, GbaMachineArm7tdmiBlockFallbackReason, GbaMachineArm7tdmiBulkMemoryPlanGuardFailReason,
+    GbaMachineArm7tdmiDirectSafeMemoryPlanMissAccessWidth, GbaMachineArm7tdmiDirectSafeMemoryPlanMissReason,
+    GbaMachineArm7tdmiDirectSafeMemoryPlanMissStoreFenceClass, GbaMachineArm7tdmiDirectSafeSpanRunStopReason, GbaMachineArm7tdmiPerformanceHandlerKind,
+    GbaMachineArm7tdmiPreparedEffectGroupSerialBulkExecutionRejectReason, GbaMachineArm7tdmiRejectedProofRuntimeFlushReason,
+    GbaMachineArm7tdmiRejectedProofRuntimeFlushSource, GbaMachineArm7tdmiRuntimeBoundaryLiveReconcileSource, GbaMachineArm7tdmiThumbBlockDataTransferShape,
+    GbaMachineArm7tdmiThumbLoadStoreDmaAlignmentBucket, GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket, GbaMachineArm7tdmiThumbLoadStoreDmaPendingBucket,
+    GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket, GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket, GbaMachineArm7tdmiThumbLoadStoreShape,
+    GbaMachineStepCollection,
 };
 use runtime_gba_session::{
     RuntimeGbaEffectGraphBuildPhaseStats, RuntimeGbaEffectGraphRefinementProjection, RuntimeGbaEffectGraphStartupSummarySample,
@@ -559,6 +560,7 @@ pub struct BootSmokeRuntimeDiagnostics {
     arm7tdmi_prepared_effect_block_entry_activation_miss_count: u64,
     arm7tdmi_prepared_effect_block_entry_activation_miss_reason_counts: Vec<BootSmokeNamedCounter>,
     arm7tdmi_prepared_effect_block_entry_activation_miss_reason_pc_counts: Vec<BootSmokeNamedCounter>,
+    arm7tdmi_prepared_effect_block_entry_runtime_suppression_reason_counts: Vec<BootSmokeNamedCounter>,
     arm7tdmi_prepared_effect_block_entry_execution_count: u64,
     arm7tdmi_prepared_effect_block_entry_execution_instruction_count: u64,
     arm7tdmi_prepared_effect_block_entry_execution_max_instruction_count: u64,
@@ -1198,6 +1200,10 @@ impl BootSmokeRuntimeDiagnostics {
                 &GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_REASON_LABELS,
                 arm7tdmi_performance_counters.prepared_effect_block_entry_activation_miss_reason_pc_addresses(),
                 arm7tdmi_performance_counters.prepared_effect_block_entry_activation_miss_reason_pc_counts(),
+            ),
+            arm7tdmi_prepared_effect_block_entry_runtime_suppression_reason_counts: named_counter_vec_u32(
+                &GBA_MACHINE_ARM7TDMI_PREPARED_RUNTIME_SUPPRESSION_REASON_LABELS,
+                arm7tdmi_performance_counters.prepared_effect_block_entry_runtime_suppression_reason_counts(),
             ),
             arm7tdmi_prepared_effect_block_entry_execution_count: arm7tdmi_performance_counters.prepared_effect_block_entry_execution_count(),
             arm7tdmi_prepared_effect_block_entry_execution_instruction_count: arm7tdmi_performance_counters
@@ -1905,6 +1911,21 @@ fn named_counter_vec(
         .map(|(label, count)| BootSmokeNamedCounter {
             label: label.to_string(),
             count,
+        })
+        .collect()
+}
+
+fn named_counter_vec_u32(
+    labels: &[&str],
+    counts: &[u32],
+) -> Vec<BootSmokeNamedCounter> {
+    labels
+        .iter()
+        .copied()
+        .zip(counts.iter().copied())
+        .map(|(label, count)| BootSmokeNamedCounter {
+            label: label.to_string(),
+            count: u64::from(count),
         })
         .collect()
 }
@@ -3531,6 +3552,10 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
         println!(
             "  perf: arm7tdmi_prepared_fallback_reason_classes=[{}]",
             top_named_counter_summary(&runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_fallback_reason_class_counts, 8),
+        );
+        println!(
+            "  perf: arm7tdmi_prepared_runtime_suppression_reasons=[{}]",
+            top_named_counter_summary(&runtime_diagnostics.arm7tdmi_prepared_effect_block_entry_runtime_suppression_reason_counts, 8,),
         );
         println!(
             "  perf: arm7tdmi_prepared_fallback_reason_class_pcs=[{}]",
