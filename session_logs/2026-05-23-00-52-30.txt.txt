@@ -1,0 +1,30 @@
+Session: 2026-05-23 00:52:30
+
+Focus:
+- Continue prepared-execution work while chasing the 2 Games in 1 boot fade regression.
+- Preserve correctness over lossy prepared publication.
+
+Changes:
+- Allowed isolated single-instruction Thumb shift-immediate blocks to become static prepared register imports.
+  - This covers fade-loop producer instructions like `lsl r2,r1,#10` and `lsl r4,r1,#5`.
+  - Guarded against importing the halfword immediately after a Thumb BL prefix as a fake isolated shift.
+- Removed the lossy capped startup prepared-entry publication path.
+  - The old cap published an incomplete prepared graph. For 2 Games in 1 it could publish memory effects without the register producers needed to compute the written color, causing the fade to go green/low-channel-only.
+  - Over-budget startup analyses now publish no static prepared payload instead of a partial one.
+- Disabled live refinement publication when startup static publication was skipped.
+  - A refined partial graph was able to reintroduce an invalid prepared transition mid-fade, so over-budget runs stay on the non-prepared path until we have dependency-complete prepared block packaging.
+- Removed the now-stale capped-publication batching helpers and tests.
+
+Validation:
+- `cargo test -p runtime-gba-session` passed.
+- `cargo test --workspace` passed.
+- 2 Games in 1 A/B smoke:
+  - Command: `cargo run --release -q -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario z-start --duration-seconds 8 --gba-count 1 --step-collection performance-counters --prepared-execution compare --frame-trace-limit 40 --allow-visual-failures --json-out ..\target\2games-compare-after-overbudget-disables-prepared-publication.json`
+  - Prepared side now publishes `startup_static_imports entry_batches=0` and `prepared_instr_share=0.00%` for this over-budget ROM.
+  - Prepared frame trace follows the correct RGB fade: `0x7FFF -> 0x7BDE -> 0x77BD -> ... -> 0x0000`.
+  - Disabled side also reaches black.
+
+Remaining risk / next work:
+- Prepared side still reports `quiet_bucket=cpu-no-instruction-progress` after reaching black, while disabled reports `ended-quiet-after-visible-progress`.
+- This checkpoint intentionally trades prepared speed for correctness on over-budget ROMs. Next architectural step is dependency-complete prepared instruction block packaging so we can publish memory effects and their register producers atomically instead of sampling individual entries.
+- 007 remains to be re-tested after this correctness checkpoint.

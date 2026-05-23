@@ -17,7 +17,6 @@ use crate::{
     },
 };
 use common_errors::DolrusError;
-use emulation_arm_core::ArmExecutionMode;
 use emulation_common_effect_graph_representations::EffectInstructionSet;
 use emulation_gba_audio::GbaAudioStereoSample;
 use emulation_gba_machine::{
@@ -566,8 +565,6 @@ fn run_linked_session_worker(
     let mut step_outcome = GbaLinkedSessionStepOutcome::default();
     let effective_step_collection = prepared_execution_mode.effective_step_collection(step_collection);
     let collect_public_step_diagnostics = effective_step_collection.collect_public_step_diagnostics();
-    let collect_effect_graph_refinement_samples =
-        effective_step_collection.collect_effect_graph_refinement_samples() && prepared_execution_mode.static_publication_enabled();
     let collect_arm7tdmi_performance_counters = effective_step_collection.collect_arm7tdmi_performance_counters();
     let mut effect_graph_refinement_worker = None;
     let mut last_effect_graph_refinement_seed_addresses = None;
@@ -576,6 +573,9 @@ fn run_linked_session_worker(
     } else {
         emulation_session_orchestrator::GbaLinkedSessionStaticPreparedPayloadPublicationStats::default()
     };
+    let collect_effect_graph_refinement_samples = effective_step_collection.collect_effect_graph_refinement_samples()
+        && prepared_execution_mode.static_publication_enabled()
+        && startup_static_import_stats.prepared_entry_batch_count() != 0;
     diagnostics_accumulator.record_effect_graph_startup_static_import_publication(startup_static_import_stats);
     let mut machine_stepper =
         RuntimeGbaLinkedMachineStepper::new(console_count).map_err(|error| format!("Failed to create live linked GBA machine stepper: {}", error.message()))?;
@@ -848,22 +848,7 @@ fn record_effect_graph_startup_static_imports(
         analysis.static_prepared_block_memory_entry_imports().len(),
         analysis.static_prepared_control_entry_imports().len(),
     ) {
-        let capped_entry_imports = capped_prepared_entry_import_batches(
-            analysis.static_prepared_register_entry_imports(),
-            analysis.static_prepared_block_memory_entry_imports(),
-            analysis.static_prepared_control_entry_imports(),
-            STARTUP_STATIC_PREPARED_ENTRY_PUBLICATION_BUDGET,
-        );
-        let capped_entry_import_slices = capped_entry_imports
-            .iter()
-            .map(RuntimeGbaLinkedSessionCappedPreparedEntryImportBatch::as_slices);
-        return record_effect_graph_static_import_slices(
-            linked_session,
-            analysis.bulk_memory_plan_imports().batches(),
-            analysis.bulk_memory_plan_imports().summary(),
-            capped_entry_import_slices,
-            "startup capped",
-        );
+        return Ok(emulation_session_orchestrator::GbaLinkedSessionStaticPreparedPayloadPublicationStats::default());
     }
 
     let publication_imports = RuntimeGbaEffectGraphStartupPreparedPublicationImports::from_startup_analysis(analysis);
@@ -879,175 +864,6 @@ fn startup_static_prepared_entry_publication_exceeds_budget(
         .saturating_add(block_memory_entry_count)
         .saturating_add(control_entry_count)
         > STARTUP_STATIC_PREPARED_ENTRY_PUBLICATION_BUDGET
-}
-
-#[derive(Debug, Default)]
-struct RuntimeGbaLinkedSessionCappedPreparedEntryImportBatch {
-    static_prepared_register_entry_imports: Box<[GbaMachineArm7tdmiPreparedRegisterEntryImport]>,
-    static_prepared_block_memory_entry_imports: Box<[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport]>,
-    static_prepared_control_entry_imports: Box<[GbaMachineArm7tdmiPreparedControlEntryImport]>,
-}
-
-impl RuntimeGbaLinkedSessionCappedPreparedEntryImportBatch {
-    fn from_import_vectors(
-        static_prepared_register_entry_imports: Vec<GbaMachineArm7tdmiPreparedRegisterEntryImport>,
-        static_prepared_block_memory_entry_imports: Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport>,
-        static_prepared_control_entry_imports: Vec<GbaMachineArm7tdmiPreparedControlEntryImport>,
-    ) -> Self {
-        Self {
-            static_prepared_register_entry_imports: static_prepared_register_entry_imports.into_boxed_slice(),
-            static_prepared_block_memory_entry_imports: static_prepared_block_memory_entry_imports.into_boxed_slice(),
-            static_prepared_control_entry_imports: static_prepared_control_entry_imports.into_boxed_slice(),
-        }
-    }
-
-    fn as_slices(
-        &self
-    ) -> (
-        &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
-        &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
-        &[GbaMachineArm7tdmiPreparedControlEntryImport],
-    ) {
-        (
-            &self.static_prepared_register_entry_imports,
-            &self.static_prepared_block_memory_entry_imports,
-            &self.static_prepared_control_entry_imports,
-        )
-    }
-}
-
-fn capped_prepared_entry_import_batches(
-    register_imports: &[GbaMachineArm7tdmiPreparedRegisterEntryImport],
-    block_memory_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
-    control_imports: &[GbaMachineArm7tdmiPreparedControlEntryImport],
-    max_entry_count: usize,
-) -> Vec<RuntimeGbaLinkedSessionCappedPreparedEntryImportBatch> {
-    let mut capped_batches = Vec::new();
-    let block_memory_entry_budget = max_entry_count / 2;
-    let (mut thumb_block_memory_entry_budget, mut arm_block_memory_entry_budget) =
-        capped_prepared_block_memory_entry_mode_budgets(block_memory_imports, block_memory_entry_budget);
-    append_capped_prepared_block_memory_entry_import_batch_for_mode(
-        block_memory_imports,
-        ArmExecutionMode::Thumb,
-        &mut thumb_block_memory_entry_budget,
-        &mut capped_batches,
-    );
-    append_capped_prepared_block_memory_entry_import_batch_for_mode(
-        block_memory_imports,
-        ArmExecutionMode::Arm,
-        &mut arm_block_memory_entry_budget,
-        &mut capped_batches,
-    );
-
-    let remaining_entry_count = max_entry_count.saturating_sub(
-        capped_batches
-            .iter()
-            .map(|batch| batch.static_prepared_block_memory_entry_imports.len())
-            .sum::<usize>(),
-    );
-    let selected_register_count = register_imports.len().min(remaining_entry_count);
-    if selected_register_count != 0 {
-        capped_batches.push(RuntimeGbaLinkedSessionCappedPreparedEntryImportBatch::from_import_vectors(
-            register_imports[..selected_register_count].to_vec(),
-            Vec::new(),
-            Vec::new(),
-        ));
-    }
-    let remaining_entry_count = max_entry_count.saturating_sub(capped_prepared_entry_import_count(&capped_batches));
-    let selected_control_count = control_imports.len().min(remaining_entry_count);
-    if selected_control_count != 0 {
-        capped_batches.push(RuntimeGbaLinkedSessionCappedPreparedEntryImportBatch::from_import_vectors(
-            Vec::new(),
-            Vec::new(),
-            control_imports[..selected_control_count].to_vec(),
-        ));
-    }
-    capped_batches
-}
-
-fn capped_prepared_entry_import_count(capped_batches: &[RuntimeGbaLinkedSessionCappedPreparedEntryImportBatch]) -> usize {
-    capped_batches
-        .iter()
-        .map(|batch| {
-            batch
-                .static_prepared_register_entry_imports
-                .len()
-                .saturating_add(batch.static_prepared_block_memory_entry_imports.len())
-                .saturating_add(batch.static_prepared_control_entry_imports.len())
-        })
-        .sum()
-}
-
-fn capped_prepared_block_memory_entry_mode_budgets(
-    block_memory_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
-    block_memory_entry_budget: usize,
-) -> (usize, usize) {
-    if block_memory_entry_budget == 0 {
-        return (0, 0);
-    }
-
-    let (available_thumb_count, available_arm_count) = prepared_block_memory_entry_mode_counts(block_memory_imports);
-    if available_thumb_count == 0 {
-        return (0, block_memory_entry_budget.min(available_arm_count));
-    }
-    if available_arm_count == 0 {
-        return (block_memory_entry_budget.min(available_thumb_count), 0);
-    }
-
-    let mut thumb_budget = (block_memory_entry_budget.saturating_add(1) / 2).min(available_thumb_count);
-    let mut arm_budget = block_memory_entry_budget
-        .saturating_sub(thumb_budget)
-        .min(available_arm_count);
-    let unused_budget = block_memory_entry_budget.saturating_sub(thumb_budget.saturating_add(arm_budget));
-    if unused_budget != 0 {
-        let additional_thumb_budget = available_thumb_count
-            .saturating_sub(thumb_budget)
-            .min(unused_budget);
-        thumb_budget = thumb_budget.saturating_add(additional_thumb_budget);
-        arm_budget = arm_budget.saturating_add(
-            available_arm_count
-                .saturating_sub(arm_budget)
-                .min(unused_budget.saturating_sub(additional_thumb_budget)),
-        );
-    }
-    (thumb_budget, arm_budget)
-}
-
-fn prepared_block_memory_entry_mode_counts(block_memory_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport]) -> (usize, usize) {
-    let mut thumb_count = 0usize;
-    let mut arm_count = 0usize;
-    for entry_import in block_memory_imports {
-        match entry_import.execution_mode() {
-            ArmExecutionMode::Arm => arm_count = arm_count.saturating_add(1),
-            ArmExecutionMode::Thumb => thumb_count = thumb_count.saturating_add(1),
-        }
-    }
-    (thumb_count, arm_count)
-}
-
-fn append_capped_prepared_block_memory_entry_import_batch_for_mode(
-    block_memory_imports: &[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
-    execution_mode: ArmExecutionMode,
-    remaining_entry_count: &mut usize,
-    capped_batches: &mut Vec<RuntimeGbaLinkedSessionCappedPreparedEntryImportBatch>,
-) {
-    let mut selected_imports = Vec::with_capacity((*remaining_entry_count).min(block_memory_imports.len()));
-    for entry_import in block_memory_imports.iter().copied() {
-        if *remaining_entry_count == 0 {
-            break;
-        }
-        if entry_import.execution_mode() == execution_mode {
-            selected_imports.push(entry_import);
-            *remaining_entry_count = (*remaining_entry_count).saturating_sub(1);
-        }
-    }
-    if !selected_imports.is_empty() {
-        capped_batches.push(RuntimeGbaLinkedSessionCappedPreparedEntryImportBatch::from_import_vectors(
-            Vec::new(),
-            selected_imports,
-            Vec::new(),
-        ));
-    }
 }
 
 fn record_effect_graph_static_imports(
@@ -1334,17 +1150,14 @@ fn find_writable_published_frame_slot_index<Frame>(
 #[cfg(test)]
 mod tests {
     use super::{
-        capped_prepared_entry_import_batches, effect_graph_refinement_seed_addresses_are_refined_published,
-        effect_graph_refinement_seed_addresses_match_last_publication, find_writable_published_frame_slot_index,
-        startup_static_prepared_entry_publication_exceeds_budget,
+        effect_graph_refinement_seed_addresses_are_refined_published, effect_graph_refinement_seed_addresses_match_last_publication,
+        find_writable_published_frame_slot_index, startup_static_prepared_entry_publication_exceeds_budget,
     };
     use crate::{
         RuntimeGbaEffectGraphSeedAddresses, RuntimeGbaEffectGraphStartupSummaryPublication, build_runtime_gba_effect_graph_startup_analysis,
         build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses,
     };
-    use emulation_arm_core::ArmExecutionMode;
     use emulation_common_effect_graph_representations::EffectInstructionSet;
-    use emulation_gba_machine::{GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedRegisterEntryImport};
     use std::sync::Arc;
 
     #[test]
@@ -1446,64 +1259,5 @@ mod tests {
         assert!(!startup_static_prepared_entry_publication_exceeds_budget(128, 64, 16));
         assert!(startup_static_prepared_entry_publication_exceeds_budget(256 * 1024, 1, 0));
         assert!(startup_static_prepared_entry_publication_exceeds_budget(usize::MAX, 1, 1));
-    }
-
-    #[test]
-    fn capped_prepared_entry_import_batches_prioritize_block_memory_entries() {
-        let first_register_import = GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_0000, ArmExecutionMode::Thumb, 1);
-        let first_block_memory_import = GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new(0x0800_0002, ArmExecutionMode::Thumb, 1);
-        let second_register_import = GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_1000, ArmExecutionMode::Arm, 2);
-        let second_block_memory_import = GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new(0x0800_1004, ArmExecutionMode::Arm, 1);
-        let register_imports = [first_register_import, second_register_import];
-        let block_memory_imports = [first_block_memory_import, second_block_memory_import];
-
-        let capped_batches = capped_prepared_entry_import_batches(&register_imports, &block_memory_imports, &[], 3);
-
-        assert_eq!(capped_batches.len(), 2);
-        assert!(capped_batches[0].as_slices().0.is_empty());
-        assert_eq!(capped_batches[0].as_slices().1, &[first_block_memory_import]);
-        assert!(capped_batches[0].as_slices().2.is_empty());
-        assert_eq!(capped_batches[1].as_slices().0, &[first_register_import, second_register_import]);
-        assert!(capped_batches[1].as_slices().1.is_empty());
-        assert!(capped_batches[1].as_slices().2.is_empty());
-    }
-
-    #[test]
-    fn capped_prepared_entry_import_batches_balance_block_memory_modes() {
-        let first_arm_block_memory_import = GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new(0x0800_0000, ArmExecutionMode::Arm, 1);
-        let second_arm_block_memory_import = GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new(0x0800_0004, ArmExecutionMode::Arm, 1);
-        let first_thumb_block_memory_import = GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new(0x0800_1000, ArmExecutionMode::Thumb, 1);
-        let second_thumb_block_memory_import = GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new(0x0800_1002, ArmExecutionMode::Thumb, 1);
-        let register_import = GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_2000, ArmExecutionMode::Thumb, 1);
-        let register_imports = [register_import];
-        let block_memory_imports = [
-            first_arm_block_memory_import,
-            second_arm_block_memory_import,
-            first_thumb_block_memory_import,
-            second_thumb_block_memory_import,
-        ];
-
-        let capped_batches = capped_prepared_entry_import_batches(&register_imports, &block_memory_imports, &[], 4);
-
-        assert_eq!(capped_batches.len(), 3);
-        assert!(capped_batches[0].as_slices().0.is_empty());
-        assert_eq!(capped_batches[0].as_slices().1, &[first_thumb_block_memory_import]);
-        assert!(capped_batches[0].as_slices().2.is_empty());
-        assert!(capped_batches[1].as_slices().0.is_empty());
-        assert_eq!(capped_batches[1].as_slices().1, &[first_arm_block_memory_import]);
-        assert!(capped_batches[1].as_slices().2.is_empty());
-        assert_eq!(capped_batches[2].as_slices().0, &[register_import]);
-        assert!(capped_batches[2].as_slices().1.is_empty());
-        assert!(capped_batches[2].as_slices().2.is_empty());
-    }
-
-    #[test]
-    fn capped_prepared_entry_import_batches_returns_no_batches_for_zero_budget() {
-        let register_import = GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_0000, ArmExecutionMode::Thumb, 1);
-        let register_imports = [register_import];
-
-        let capped_batches = capped_prepared_entry_import_batches(&register_imports, &[], &[], 0);
-
-        assert!(capped_batches.is_empty());
     }
 }

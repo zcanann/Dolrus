@@ -12,7 +12,11 @@ pub(super) fn static_prepared_register_entry_import_from_block(
     block: &EffectGraphBlock,
     execution_mode: emulation_arm_core::ArmExecutionMode,
 ) -> Option<GbaMachineArm7tdmiPreparedRegisterEntryImport> {
-    if block.has_memory_effect() || (!block.is_straight_line_optimizable_candidate() && block.outgoing_edges().is_empty()) {
+    if block.has_memory_effect()
+        || (!block.is_straight_line_optimizable_candidate()
+            && block.outgoing_edges().is_empty()
+            && !isolated_single_thumb_shift_immediate_block_is_static_preparable(rom_region, block, execution_mode))
+    {
         return None;
     }
     let instruction_address = u32::try_from(block.start_address()).ok()?;
@@ -35,6 +39,35 @@ pub(super) fn for_each_static_prepared_register_suffix_entry_import_from_memory_
     visit: impl FnMut(GbaMachineArm7tdmiPreparedRegisterEntryImport),
 ) {
     visit_static_prepared_register_suffix_entry_imports_from_memory_block(rom_region, block, execution_mode, visit);
+}
+
+fn isolated_single_thumb_shift_immediate_block_is_static_preparable(
+    rom_region: EffectGraphExecutableRegion<'_>,
+    block: &EffectGraphBlock,
+    execution_mode: emulation_arm_core::ArmExecutionMode,
+) -> bool {
+    if execution_mode != emulation_arm_core::ArmExecutionMode::Thumb || block.instruction_count() != 1 || !block.outgoing_edges().is_empty() {
+        return false;
+    }
+
+    if block
+        .start_address()
+        .checked_sub(2)
+        .and_then(|previous_address| thumb_opcode_bits_at_address(rom_region, previous_address))
+        .is_some_and(thumb_branch_with_link_prefix_opcode_is_static_continuation_owner)
+    {
+        return false;
+    }
+
+    thumb_opcode_bits_at_address(rom_region, block.start_address()).is_some_and(thumb_shift_immediate_opcode_is_static_preparable)
+}
+
+const fn thumb_shift_immediate_opcode_is_static_preparable(opcode_bits: u16) -> bool {
+    opcode_bits & 0xE000 == 0x0000 && opcode_bits & 0x1800 != 0x1800
+}
+
+const fn thumb_branch_with_link_prefix_opcode_is_static_continuation_owner(opcode_bits: u16) -> bool {
+    opcode_bits & 0xF800 == 0xF000
 }
 
 pub(super) fn static_prepared_register_prefix_entry_import_from_memory_block(

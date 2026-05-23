@@ -794,7 +794,15 @@ mod tests {
     fn startup_analysis_partitions_full_rom_into_analysis_ranges() {
         let rom_bytes = vec![0u8; GBA_EFFECT_GRAPH_ANALYSIS_RANGE_TARGET_BYTES * 2 + 4];
 
-        let analysis = build_runtime_gba_effect_graph_startup_analysis(&rom_bytes, Some(rom_bytes.len()));
+        let analysis = build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses(
+            &rom_bytes,
+            Some(rom_bytes.len()),
+            &[],
+            &[
+                GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS,
+                GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 2,
+            ],
+        );
 
         assert_eq!(analysis.build_range_stats().arm_range_count(), 3);
         assert_eq!(analysis.build_range_stats().thumb_range_count(), 3);
@@ -1298,6 +1306,28 @@ mod tests {
         let exit_contract = imports[0].exit_contract();
         assert_eq!(exit_contract.kind(), EffectGraphPreparedExitKind::StaticFallthrough);
         assert_eq!(exit_contract.fallthrough_program_counter(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 16);
+    }
+
+    #[test]
+    fn startup_analysis_imports_isolated_thumb_shift_immediate_register_entry() {
+        let mut rom_bytes = vec![0u8; 6];
+        rom_bytes[0..2].copy_from_slice(&0x028Au16.to_le_bytes());
+        rom_bytes[2..4].copy_from_slice(&0x014Cu16.to_le_bytes());
+        rom_bytes[4..6].copy_from_slice(&0xE7FDu16.to_le_bytes());
+
+        let analysis = build_runtime_gba_effect_graph_startup_analysis(&rom_bytes, Some(rom_bytes.len()));
+        let register_imports = analysis.static_prepared_register_entry_imports();
+
+        let first_shift = register_imports
+            .iter()
+            .copied()
+            .find(|entry_import| {
+                entry_import.instruction_address() == GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS as u32 && entry_import.execution_mode() == ArmExecutionMode::Thumb
+            })
+            .expect("isolated Thumb shift-immediate should import as a prepared register entry");
+        assert_eq!(first_shift.op_count(), 1);
+        assert_eq!(first_shift.exit_contract().kind(), EffectGraphPreparedExitKind::StaticFallthrough);
+        assert_eq!(first_shift.exit_contract().fallthrough_program_counter(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 6);
     }
 
     #[test]
