@@ -1,0 +1,37 @@
+Session checkpoint: compare smoke hash-match visibility
+
+Goal context:
+- Continue moving prepared execution toward larger prepared ARM/Thumb blocks while keeping correctness visible.
+- Avoid local prepared-loop changes that improve a micro-test but regress real compare smoke behavior.
+
+What changed:
+- Added an explicit `hash_match=` field to the headless `[PreparedCompare]` summary line.
+- Kept `status_match=` as-is, but made final-frame equality visible without manually comparing printed hash values.
+- Added coverage for the important case where prepared and disabled lanes both reach `VisibleProgress` but produce different final frame hashes.
+
+Rejected experiment:
+- Tried replacing the hardcoded 32-cycle Thumb dynamic block-loop continuation floor with the just-observed complete iteration cost.
+- Micro coverage showed the hot Thumb STMIA/SUBS/BNE loop could run two complete iterations in a 50-cycle window instead of one.
+- Hot Wheels compare smoke rejected the idea:
+  - `hash_match=false`
+  - A0 direct-safe residue regressed to about 20307.
+  - Prepared block payload fell to about 197328 bytes.
+- Backed the experiment out. The next dynamic-loop improvement needs a broader scheduling/lease model, not a local continuation shortcut.
+
+Validation:
+- cargo test -p app-headless prepared_execution_compare_summary_reports_hash_mismatch_separately_from_status
+- cargo test -p app-headless prepared_execution_compare_summary
+- Hot Wheels prepared compare smoke on the restored baseline:
+  - status_match=true
+  - hash_match=false
+  - selected_block_memory_entries=7602
+  - prepared_fallbacks=0
+  - arm7tdmi_prepared_runtime_suppression_reasons=[none]
+  - direct_safe_block_transfer_compression_gap thumb:080001A0=8972
+  - prepared_block_bytes=242732
+- cargo test --workspace
+
+Next useful work:
+- Treat `hash_match=false` as a first-class correctness signal in future prepared-execution experiments.
+- Investigate whether the prepared/disabled hash divergence is nondeterministic timing/input drift in the smoke harness or a true prepared execution semantic difference.
+- Keep A2/A4 misses in view, but avoid standalone or bundled tail entries until package selection and runtime-window scheduling can preserve the high-value A0 block-memory run.

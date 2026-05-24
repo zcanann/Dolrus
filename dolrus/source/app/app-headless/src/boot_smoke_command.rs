@@ -2852,10 +2852,11 @@ fn prepared_execution_compare_summary_line(
     disabled_report: &BootSmokeCaseReport,
 ) -> String {
     format!(
-        "[PreparedCompare] {} [{}] status_match={} prepared_status={:?} disabled_status={:?} prepared_first_nonblank_ms={} disabled_first_nonblank_ms={} prepared_final_hash={} disabled_final_hash={}",
+        "[PreparedCompare] {} [{}] status_match={} hash_match={} prepared_status={:?} disabled_status={:?} prepared_first_nonblank_ms={} disabled_first_nonblank_ms={} prepared_final_hash={} disabled_final_hash={}",
         prepared_report.rom_path,
         scenario_label(prepared_report.scenario),
         prepared_report.final_status == disabled_report.final_status,
+        prepared_report.final_frame_hash == disabled_report.final_frame_hash,
         prepared_report.final_status,
         disabled_report.final_status,
         format_optional_u64_decimal(prepared_report.first_non_blank_frame_milliseconds),
@@ -4217,7 +4218,7 @@ mod tests {
         assert_eq!(
             prepared_execution_compare_summary_lines(&[prepared_report, disabled_report]),
             vec![
-                "[PreparedCompare] game.gba [tap-a-start-combo] status_match=true prepared_status=StartupError disabled_status=StartupError prepared_first_nonblank_ms=- disabled_first_nonblank_ms=- prepared_final_hash=- disabled_final_hash=-".to_string(),
+                "[PreparedCompare] game.gba [tap-a-start-combo] status_match=true hash_match=true prepared_status=StartupError disabled_status=StartupError prepared_first_nonblank_ms=- disabled_first_nonblank_ms=- prepared_final_hash=- disabled_final_hash=-".to_string(),
             ]
         );
     }
@@ -4243,7 +4244,37 @@ mod tests {
         assert_eq!(
             prepared_execution_compare_summary_lines(&[prepared_report, disabled_report]),
             vec![
-                "[PreparedCompare] game.gba [tap-a-start-combo] status_match=true prepared_status=StartupError disabled_status=StartupError prepared_first_nonblank_ms=- disabled_first_nonblank_ms=- prepared_final_hash=- disabled_final_hash=-".to_string(),
+                "[PreparedCompare] game.gba [tap-a-start-combo] status_match=true hash_match=true prepared_status=StartupError disabled_status=StartupError prepared_first_nonblank_ms=- disabled_first_nonblank_ms=- prepared_final_hash=- disabled_final_hash=-".to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn prepared_execution_compare_summary_reports_hash_mismatch_separately_from_status() {
+        let rom_path = std::path::Path::new("game.gba");
+        let mut prepared_report = startup_error_boot_smoke_case_report(
+            rom_path,
+            BootSmokeScenario::Idle,
+            BootSmokePreparedExecutionLane::Prepared,
+            BootSmokeStepCollection::PerformanceCounters,
+            "prepared failed".to_string(),
+        );
+        let mut disabled_report = startup_error_boot_smoke_case_report(
+            rom_path,
+            BootSmokeScenario::Idle,
+            BootSmokePreparedExecutionLane::Disabled,
+            BootSmokeStepCollection::PerformanceCounters,
+            "disabled failed".to_string(),
+        );
+        prepared_report.final_status = BootSmokeStatus::VisibleProgress;
+        prepared_report.final_frame_hash = Some(0x1234);
+        disabled_report.final_status = BootSmokeStatus::VisibleProgress;
+        disabled_report.final_frame_hash = Some(0x5678);
+
+        assert_eq!(
+            prepared_execution_compare_summary_lines(&[prepared_report, disabled_report]),
+            vec![
+                "[PreparedCompare] game.gba [idle] status_match=true hash_match=false prepared_status=VisibleProgress disabled_status=VisibleProgress prepared_first_nonblank_ms=- disabled_first_nonblank_ms=- prepared_final_hash=0x0000000000001234 disabled_final_hash=0x0000000000005678".to_string(),
             ]
         );
     }
