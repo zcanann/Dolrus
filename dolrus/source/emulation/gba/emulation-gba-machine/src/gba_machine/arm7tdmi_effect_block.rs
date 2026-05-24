@@ -2098,30 +2098,32 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanHead {
 
 impl Default for GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
     fn default() -> Self {
-        Self {
-            execution_block_handle: ArenaHandle::dummy(),
-            prepared_register_payload_handle: ArenaHandle::dummy(),
-            prepared_direct_memory_payload_handle: ArenaHandle::dummy(),
-            prepared_memory_payload_handle: ArenaHandle::dummy(),
-            prepared_bulk_memory_plan_handle: ArenaHandle::dummy(),
-            backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly,
-            memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind::None,
-            memory_effect_layout: EffectGraphMemoryEffectLayout::none(),
-            exit_contract: EffectGraphPreparedExitContract::none(),
-            block_op_offset: 0,
-            instruction_address: 0,
-            execution_mode: ArmExecutionMode::Arm,
-            op_count: 0,
-            descriptor_instruction_count: 0,
-            prepared_execution_exit_kind: GbaMachineArm7tdmiPreparedExecutionExitKind::StaticFallthrough,
-            allows_trusted_static_exit: false,
-            static_min_cycle_budget_floor: 0,
-            static_exit_program_counter: 0,
-        }
+        Self::DUMMY
     }
 }
 
 impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
+    const DUMMY: Self = Self {
+        execution_block_handle: ArenaHandle::dummy(),
+        prepared_register_payload_handle: ArenaHandle::dummy(),
+        prepared_direct_memory_payload_handle: ArenaHandle::dummy(),
+        prepared_memory_payload_handle: ArenaHandle::dummy(),
+        prepared_bulk_memory_plan_handle: ArenaHandle::dummy(),
+        backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly,
+        memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind::None,
+        memory_effect_layout: EffectGraphMemoryEffectLayout::none(),
+        exit_contract: EffectGraphPreparedExitContract::none(),
+        block_op_offset: 0,
+        instruction_address: 0,
+        execution_mode: ArmExecutionMode::Arm,
+        op_count: 0,
+        descriptor_instruction_count: 0,
+        prepared_execution_exit_kind: GbaMachineArm7tdmiPreparedExecutionExitKind::StaticFallthrough,
+        allows_trusted_static_exit: false,
+        static_min_cycle_budget_floor: 0,
+        static_exit_program_counter: 0,
+    };
+
     const fn new(
         execution_block_handle: ArenaHandle,
         prepared_register_payload_handle: ArenaHandle,
@@ -2268,7 +2270,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
     }
 }
 
-#[derive(Debug, Default, Eq, PartialEq)]
+#[derive(Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedExecutionBlockSpan {
     count: u16,
     descriptor: GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor,
@@ -2569,9 +2571,19 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpan {
     }
 
     fn from_first_member(first_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember) -> Self {
-        let mut span = Self::default();
-        span.push_member(first_member);
-        span
+        if first_member.is_dummy() {
+            return Self::default();
+        }
+        let Some(descriptor) = GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor::default().with_appended_member(first_member) else {
+            return Self::default();
+        };
+        let mut inline_members = [GbaMachineArm7tdmiPreparedExecutionBlockSpanMember::DUMMY; GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_INLINE_MEMBER_COUNT];
+        inline_members[0] = first_member;
+        Self {
+            count: 1,
+            descriptor,
+            inline_members,
+        }
     }
 
     fn push_member(
@@ -2633,6 +2645,16 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpan {
             .get(handle_offset as usize)
             .copied()
             .unwrap_or_default()
+    }
+}
+
+impl Default for GbaMachineArm7tdmiPreparedExecutionBlockSpan {
+    fn default() -> Self {
+        Self {
+            count: 0,
+            descriptor: GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor::default(),
+            inline_members: [GbaMachineArm7tdmiPreparedExecutionBlockSpanMember::DUMMY; GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_INLINE_MEMBER_COUNT],
+        }
     }
 }
 

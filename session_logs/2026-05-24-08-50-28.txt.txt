@@ -1,0 +1,23 @@
+Session log: 2026-05-24 08:50:28
+
+Goal
+- Continue driving prepared ARM execution toward hot-path prepared blocks by trimming avoidable work in prepared static span construction.
+
+Context
+- The refreshed profile still showed prepared static span construction and `GbaMachineArm7tdmiPreparedExecutionBlockSpan::from_first_member` as visible costs.
+- The common single-member prepared span path was constructing a default span and then pushing the first member through the general append path.
+
+Changes
+- Added a const ZII dummy value for `GbaMachineArm7tdmiPreparedExecutionBlockSpanMember`.
+- Replaced the derived span default with an explicit default that fills inline members from the const dummy member.
+- Reworked `GbaMachineArm7tdmiPreparedExecutionBlockSpan::from_first_member` to construct the descriptor and inline member array directly, avoiding the general `push_member` path for the hot single-member case.
+
+Validation
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine static_rom_prepared_execution_block_span -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes
+- This preserves zero-is-initialization behavior while reducing repeated default-member construction in a profile-visible prepared span path.
+- Existing untracked capture/profile/runtime-failure diagnostics were left untouched.
