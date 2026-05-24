@@ -314,7 +314,7 @@ fn prepared_effect_block_source_records_non_static_activation_miss() {
 }
 
 #[test]
-fn prepared_effect_block_source_suppresses_repeated_shared_image_execution_block_misses() {
+fn prepared_effect_block_source_does_not_suppress_shared_image_execution_block_misses() {
     let source_machine = GbaMachine::new().unwrap();
     let payload_imports = source_machine.build_static_arm7tdmi_prepared_payload_imports(
         &[GbaMachineArm7tdmiPreparedRegisterEntryImport::new(
@@ -366,17 +366,17 @@ fn prepared_effect_block_source_suppresses_repeated_shared_image_execution_block
     assert_eq!(
         counters.prepared_effect_block_entry_activation_miss_reason_counts()
             [GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason::ExecutionBlockMissing.index()],
-        1
+        2
     );
     assert_eq!(
         counters.prepared_effect_block_entry_activation_miss_reason_counts()
             [GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason::RuntimeSuppressed.index()],
-        1
+        0
     );
     assert_eq!(
         counters.prepared_effect_block_entry_runtime_suppression_reason_counts()
             [GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::ExecutionBlockMissing.index()],
-        1
+        0
     );
 }
 

@@ -1,0 +1,27 @@
+Session start:
+- Continued after carrying prepared span successor facts in the span head.
+- Re-read the refreshed profile and performance captures. Prepared execution is meaningful, but the counters showed almost every prepared activation miss was `runtime_suppressed`, sourced from `execution_block_missing` at a tiny set of hot ROM PCs.
+- Treated that as stale miss-poisoning rather than a backend profitability problem.
+
+Changes:
+- Removed runtime suppression for missing shared-image prepared execution blocks.
+- Kept lookup miss accounting for missing execution blocks, but stopped writing those misses into the prepared runtime reject/suppression table.
+- Removed the now-unused `GbaMachine::has_shared_static_arm7tdmi_prepared_image` wrapper.
+- Updated the prepared source test to assert repeated shared-image execution-block misses remain ordinary misses rather than becoming runtime-suppressed.
+
+Validation:
+- `cargo fmt`
+- `cargo fmt --check`
+- `cargo test -p emulation-gba-machine prepared_effect_block_source -- --nocapture`
+- `cargo check -p emulation-gba-machine --release`
+- `cargo test --workspace`
+- `git diff --check`
+
+Result:
+- A transient or refinement-era missing prepared handle can no longer poison a hot ROM PC and block later prepared coverage.
+- The runtime suppression table is reserved for real runtime/backend rejection, not absence of a currently published prepared entry.
+
+Next:
+- Reprofile the hard ROM and confirm `execution_block_missing` runtime suppression collapses.
+- If prepared hits rise at the previously suppressed PCs, continue growing package/span ownership around those hot paths.
+- If misses simply become repeated ordinary misses, add a generation-aware miss cache rather than using runtime rejection state.
