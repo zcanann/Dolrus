@@ -119,6 +119,7 @@ pub(super) struct GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract {
     exit_contract: EffectGraphPreparedExitContract,
     #[cfg(any(test, debug_assertions))]
     execution_image_entry: GbaMachineArm7tdmiPreparedExecutionImageEntry,
+    #[cfg(any(test, debug_assertions))]
     runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
 }
 
@@ -142,6 +143,8 @@ impl GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract {
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
     ) -> Self {
         let backend_kind = span_member.backend_kind();
+        #[cfg(not(any(test, debug_assertions)))]
+        let _ = runtime_window_lease;
         Self {
             prepared_register_payload_handle: span_member.prepared_register_payload_handle(),
             prepared_direct_memory_payload_handle: span_member.prepared_direct_memory_payload_handle(),
@@ -159,6 +162,7 @@ impl GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract {
                 span_member.descriptor_instruction_count(),
                 span_member.prepared_execution_exit_kind(),
             ),
+            #[cfg(any(test, debug_assertions))]
             runtime_window_lease,
         }
     }

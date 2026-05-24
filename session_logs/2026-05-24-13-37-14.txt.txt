@@ -1,0 +1,24 @@
+Session start:
+- Continued immediately after compiling prepared validation image entries out of release builds.
+- Re-read the refreshed profile and captures; the foreground prepared span-member path remains hot, so the next cleanup stayed inside the same contract shape.
+
+Changes:
+- Compiled the span-member runtime-window lease field out of release builds.
+- Kept the lease in debug/test builds where it is still used by validation to catch cycle-budget overruns.
+- Left the span-run contract lease intact because span execution still uses it to budget the cursor and remaining members.
+
+Validation:
+- `cargo fmt --check`
+- `cargo check -p emulation-gba-machine --release`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Result:
+- Release span-member run contracts now carry only execution data and no validation-only runtime-window lease.
+- This is another small reduction in hot-path prepared metadata before the larger package-owned artifact work.
+
+Next:
+- Reprofile after the release contract shrink.
+- Continue moving prepared span/package execution toward owned package artifacts that retire several members at once.
+- Investigate why refreshed captures still report zero prepared payload bytes despite prepared static import payload counts.
