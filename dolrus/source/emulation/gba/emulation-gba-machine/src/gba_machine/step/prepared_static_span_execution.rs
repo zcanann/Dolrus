@@ -32,6 +32,17 @@ pub(super) fn prepared_static_execution_block_span_for_source(
     machine.static_prepared_execution_block_span_for_source(prepared_static_source, GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT)
 }
 
+pub(super) fn prepared_static_single_execution_block_span_member_for_source(
+    machine: &GbaMachine,
+    prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
+) -> Option<GbaMachineArm7tdmiPreparedExecutionBlockSpanMember> {
+    let span_member = machine.static_prepared_execution_block_single_member_for_source(prepared_static_source);
+    if span_member.is_dummy() || machine.static_prepared_execution_block_member_can_extend_span(span_member) {
+        return None;
+    }
+    Some(span_member)
+}
+
 pub(super) fn prepared_static_execution_block_span_run_contract_for_span(
     span: GbaMachineArm7tdmiPreparedExecutionBlockSpan,
     runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
@@ -558,6 +569,38 @@ pub(super) fn execute_prepared_static_execution_block_span_run_after_entry_sourc
     span_run_contract: &GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunStep>, DolrusError> {
     execute_prepared_static_execution_block_span_run_with_entry_guard(machine, span_run_contract, false)
+}
+
+pub(super) fn execute_prepared_static_single_execution_block_span_member_run_after_entry_source_guard(
+    machine: &mut GbaMachine,
+    span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
+    runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
+) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunStep>, DolrusError> {
+    if span_member.is_dummy() || span_member.block_op_offset() != 0 || !runtime_window_lease.has_cycle_budget() {
+        return Ok(None);
+    }
+
+    let op_count = span_member.op_count();
+    if op_count == 0 {
+        return Ok(None);
+    }
+
+    let run_contract = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract::trusted_single_member_run_contract(span_member, runtime_window_lease);
+    let Some(prepared_run_step) = machine.execute_prepared_static_span_member_run_after_span_entry_guard(&run_contract)? else {
+        return Ok(None);
+    };
+    let member_run = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberRun {
+        entry_contract: *run_contract.entry_contract(),
+        prepared_run_step,
+        trusted_static_exit: trusted_static_exit_for_span_member_run_contract(&run_contract),
+    };
+    let mut span_run_facts = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunFacts::default();
+    record_prepared_static_execution_block_span_member_run_facts(machine, &mut span_run_facts, &member_run, op_count)?;
+    if !span_run_facts.has_executed() {
+        return Ok(None);
+    }
+    span_run_facts.record_performance_counters(machine);
+    Ok(Some(span_run_facts.into_run_step()))
 }
 
 fn execute_prepared_static_execution_block_span_run_with_entry_guard(

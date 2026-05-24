@@ -4640,6 +4640,64 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         span
     }
 
+    pub(super) fn static_prepared_execution_block_single_member_for_source(
+        &self,
+        prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
+    ) -> GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
+        let instruction_address = prepared_static_source.instruction_address();
+        let execution_mode = prepared_static_source.execution_mode();
+        let first_candidate =
+            self.prepared_static_entry_span_candidate_for_handle(prepared_static_source.execution_block_handle(), instruction_address, execution_mode, 0);
+        let first_member = first_candidate.member;
+        let first_op_count = first_member.op_count();
+        if first_op_count == 0 {
+            return GbaMachineArm7tdmiPreparedExecutionBlockSpanMember::default();
+        }
+        if Self::prepared_static_entry_exit_contract_is_fallthrough(instruction_address, execution_mode, first_op_count, first_candidate.exit_contract) {
+            return first_member;
+        }
+        if first_member.backend_kind() == GbaMachineArm7tdmiPreparedExecutionBackendKind::Control
+            || Self::prepared_static_entry_exit_contract_is_dynamic_terminal(instruction_address, execution_mode, first_op_count, first_candidate.exit_contract)
+        {
+            return first_member;
+        }
+        GbaMachineArm7tdmiPreparedExecutionBlockSpanMember::default()
+    }
+
+    pub(super) fn static_prepared_execution_block_member_can_extend_span(
+        &self,
+        span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
+    ) -> bool {
+        if span_member.is_dummy()
+            || !Self::prepared_static_entry_exit_contract_is_fallthrough(
+                span_member.instruction_address(),
+                span_member.execution_mode(),
+                span_member.op_count(),
+                span_member.exit_contract(),
+            )
+        {
+            return false;
+        }
+
+        let Some((page_index, slot_index)) = prepared_register_entry_page_slot(span_member.instruction_address(), span_member.execution_mode()) else {
+            return false;
+        };
+        let Some(page) = self
+            .static_run_pages(span_member.execution_mode())
+            .get(page_index)
+            .and_then(Option::as_ref)
+        else {
+            return false;
+        };
+        let next_slot_index = slot_index.saturating_add(span_member.op_count() as usize);
+        let Some(next_handle) = page.get(next_slot_index).copied() else {
+            return false;
+        };
+        self.execution_block(next_handle)
+            .prepared_static_entry_op_count()
+            != 0
+    }
+
     fn prepared_static_entry_span_candidate_for_handle(
         &self,
         execution_block_handle: ArenaHandle,

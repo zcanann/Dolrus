@@ -203,8 +203,18 @@ pub(super) fn try_execute_prepared_static_foreground_run(
         return Ok(GbaMachinePreparedStaticForegroundRunOutcome::FallThroughToScalar);
     };
 
-    let prepared_static_span = prepared_static_execution_block_span_for_source(machine, prepared_static_source);
-    let prepared_static_span_entry_member = prepared_static_span.member_at_offset(0);
+    let prepared_static_single_span_member = prepared_static_single_execution_block_span_member_for_source(machine, prepared_static_source);
+    let prepared_static_span = if prepared_static_single_span_member.is_some() {
+        None
+    } else {
+        Some(prepared_static_execution_block_span_for_source(machine, prepared_static_source))
+    };
+    let prepared_static_span_entry_member = prepared_static_single_span_member.unwrap_or_else(|| {
+        prepared_static_span
+            .as_ref()
+            .map(|span| span.member_at_offset(0))
+            .unwrap_or_default()
+    });
     if prepared_static_span_entry_member.is_dummy() {
         return Ok(GbaMachinePreparedStaticForegroundRunOutcome::FallThroughToScalar);
     }
@@ -226,10 +236,19 @@ pub(super) fn try_execute_prepared_static_foreground_run(
     let prepared_static_runtime_window_lease = GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(prepared_static_cycle_budget);
     let prepared_run_step = if prepared_static_cycle_budget < prepared_static_min_cycle_budget {
         None
-    } else if let Some(span_run_contract) =
-        prepared_static_execution_block_span_run_contract_for_span(prepared_static_span, prepared_static_runtime_window_lease)
-    {
-        execute_prepared_static_execution_block_span_run_after_entry_source_guard(machine, &span_run_contract)?
+    } else if let Some(prepared_static_single_span_member) = prepared_static_single_span_member {
+        execute_prepared_static_single_execution_block_span_member_run_after_entry_source_guard(
+            machine,
+            prepared_static_single_span_member,
+            prepared_static_runtime_window_lease,
+        )?
+    } else if let Some(prepared_static_span) = prepared_static_span {
+        if let Some(span_run_contract) = prepared_static_execution_block_span_run_contract_for_span(prepared_static_span, prepared_static_runtime_window_lease)
+        {
+            execute_prepared_static_execution_block_span_run_after_entry_source_guard(machine, &span_run_contract)?
+        } else {
+            None
+        }
     } else {
         None
     };

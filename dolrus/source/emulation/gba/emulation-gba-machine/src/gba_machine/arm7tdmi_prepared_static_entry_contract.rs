@@ -257,6 +257,22 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
         GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract::new(span_member, entry_contract, runtime_window_lease)
     }
 
+    pub(super) fn trusted_single_member_run_contract(
+        span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
+        runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
+    ) -> GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract {
+        let remaining_cycle_budget = runtime_window_lease.cycle_budget();
+        let entry_contract = GbaMachineArm7tdmiPreparedStaticEntryContract::new(
+            span_member.instruction_address(),
+            span_member.execution_mode(),
+            remaining_cycle_budget,
+            span_member.op_count(),
+            span_member.static_exit_program_counter(),
+        )
+        .with_entry_source_validation(GbaMachineArm7tdmiPreparedStaticEntrySourceValidation::TrustedSpanFallthrough);
+        GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract::new(span_member, entry_contract, runtime_window_lease)
+    }
+
     const fn entry_source_validation_for_member(
         span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember
     ) -> GbaMachineArm7tdmiPreparedStaticEntrySourceValidation {

@@ -27,6 +27,7 @@ Do not requeue these unless a fresh profile proves regression. Older blow-by-blo
 - Startup/shared-image publication is no longer the main queue: same-ROM linked machines share an `Arc`-backed static image, publication preserves shard/package boundaries, capacity-free handoffs are established, and lossy capped partial publication has been removed.
 - Static prepared storage is consolidated around execution-block-owned handles and ZII dummy-handle reads; foreground execution must not materialize shared images, mutate static prepared tables, or treat dummy handles as successful work.
 - Prepared span dispatch now owns widened inline span descriptors, borrows contracts/readers through validation and backend paths, treats empty spans and dummy blocks as misses, and budgets from the span member that will actually run.
+- The dominant single-member prepared-span case has a direct foreground route: terminal or no-successor prepared sources can execute from their source member without materializing a full inline span, while linear-successor candidates still use the full span builder.
 - Active-tail/direct-safe bridge cleanup has already removed duplicate lookup probes, shallow successor proof churn, common span copies, and per-word block-transfer proof rederivation. Further fallback-lane work should delete or displace the lane, not polish it.
 - Selected startup package work already preserves package-owned register, memory, and control slices and avoids sampled individual entries. The remaining package problem is execution ownership, not raw-output filtering.
 - Four-GBA live stepping already uses machine-level threads: helper workers step machines 1..N while the coordinator steps machine 0. The open question is not whether threads exist, but whether sync windows, serial cutoffs, diagnostics, and per-machine imbalance are wasting them.
@@ -101,13 +102,13 @@ The latest `profile.txt` re-anchors the plan around foreground execution and lin
 
 Fresh profile signal:
 
-- `execute_arm7tdmi_instruction_budget` still owns about 86.83% of the sampled client CPU.
-- `execute_runtime_safe_active_block_tail_loop` is the largest foreground lane at about 36.84%, with active-tail observed/effect block runs at about 27.36% and 24.66%.
-- `try_execute_prepared_static_foreground_run` is now meaningful at about 27.67%, and prepared span/member execution reaches about 15.12% / 13.71%.
-- Prepared block-memory execution is hot enough to be real: `execute_prepared_static_block_memory_span_member_run` is about 7.66%, the block-memory entry contract runner is about 6.48%, and the Thumb single-register block-copy runner is about 3.69%.
-- Direct-safe fallback is still too large: cursor span execution is about 13.69%, current trusted direct-safe span steps about 9.16%, direct-safe ARM7TDMI memory plans about 3.94%, and Thumb block transfer about 2.70%.
-- Runtime quiet-window and exact-boundary service remain secondary costs, with the proven-quiet service path about 7.70% and exact-boundary service around 5.54% / 5.06%.
-- Linked-session stepping is already threaded, but the plan now needs proof that four machines stay parallel: serial batches, worker dispatch/wait time, coordinator step time, and per-worker step time must be checked before declaring this solved.
+- `execute_arm7tdmi_instruction_budget` still owns about 84.98% of the sampled client CPU.
+- Four-GBA live stepping is active: `runtime_gba_linked_machine_stepper::run_machine_step_worker` is about 64.72%. The remaining question is utilization quality across step windows, not whether worker threads exist.
+- `execute_runtime_safe_active_block_tail_loop` is the largest foreground lane at about 38.51%, with active-tail observed/effect block runs at about 27.80% and 25.06%.
+- `try_execute_prepared_static_foreground_run` is now meaningful at about 25.74%. The prepared single-span fast path itself is hot at about 11.59%, prepared span member execution about 9.74%, and span/source materialization about 4.44%.
+- Prepared block-memory execution is hot enough to be real: `execute_prepared_static_block_memory_span_member_run` is about 5.80%, and the block-memory entry contract runner is about 4.72%.
+- Direct-safe fallback is still too large: cursor span execution is about 12.69%, current trusted direct-safe span steps about 8.67%, direct-safe ARM7TDMI memory plans about 4.90%, and active-tail cursor metadata remains visible.
+- Runtime quiet-window and exact-boundary service remain secondary costs, with the proven-quiet service path about 6.23% and exact-boundary service around 4.12% / 3.75%.
 - Startup package/import collection names are below the foreground execution lanes. Treat boot work as regression-only unless split timing proves otherwise.
 
 Prefer changes that make prepared artifacts own full hot runs while preserving deterministic linked stepping. Prepared leases should be large enough to reduce per-instruction overhead, but they must still stop at link/TAS/hardware boundaries that need cross-machine synchronization.

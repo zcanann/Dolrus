@@ -1,0 +1,38 @@
+Dolrus session log - 2026-05-23 20:20:58
+
+Focus
+- Continued from the refreshed profile after the single prepared-span fast path became a visible hotspot.
+- Targeted foreground span materialization cost while preserving the long-term prepared-artifact architecture.
+
+Change
+- Added a direct source-to-single-member route for prepared static execution entries that cannot profitably extend into a multi-member span.
+- The direct route uses the prepared source handle to build the first span member and bypasses full `GbaMachineArm7tdmiPreparedExecutionBlockSpan` materialization when:
+  - the entry is terminal/control/dynamic-terminal eligible, or
+  - the entry is fallthrough but has no prepared successor slot in the same static run page.
+- Linear successor candidates still use the full span builder, preserving existing span fusion and dense-memory backend selection.
+- Added a trusted single-member run-contract constructor that reuses the existing prepared static entry-contract machinery.
+- Updated `docs/architecture/plans/prepared-execution.md` with the refreshed profile signal and recorded the single-member direct route as completed work.
+
+Why
+- The latest profile shows `execute_prepared_static_single_execution_block_span_run`, span member execution, and span/source construction as meaningful foreground costs.
+- Prepared spans currently average about one member, so hot no-successor entries should not pay to initialize a full inline span array before executing the same one member.
+- This is a stopgap hot-path cleanup while the larger objective remains dependency-complete prepared packages/spans that retire more work per lookup.
+
+Validation
+- cmd /c cargo test -p emulation-gba-machine prepared_static_execution_block_span
+- cmd /c cargo test -p emulation-gba-machine prepared_static_span
+- cmd /c cargo fmt --all
+- cmd /c cargo test --workspace
+- cmd /c cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 3 --gba-count 4 --step-collection performance-counters --prepared-execution prepared --allow-visual-failures --json-out "..\captures\linked-stepper-2games-direct-single-member.json"
+
+Diagnostic notes
+- The 4-GBA prepared smoke reached visible output with final hash 0x99E38A114FD4C645.
+- Short-run directional counters improved versus the prior same-hash single-span smoke: old_path_instr/frame 18997.12, runtime_quiet_queries/frame 8875.37, exact_runtime_boundaries/frame 1782.12.
+- Prepared payload bytes/runs remain zero; this change reduces current dispatch overhead but does not solve package execution ownership.
+- Prepared spans remain tiny: avg_instr_per_span=1.01, avg_blocks_per_span=1.00.
+- Hot refined one-op not_executable summaries still dominate 087FF26E and 087FF256 while baseline candidates contain larger executable shapes nearby.
+
+Next
+- Move the hot 087FF254/087FF26E loop pocket toward dependency-complete prepared packages so payload bytes/runs become nonzero and direct-safe fallback falls.
+- Refined import overlay should stop letting one-op not_executable shapes displace larger executable baseline/package shapes when the refined shape does not provide a real prepared backend.
+- Keep checking linked-stepper diagnostics for real 4-GBA utilization, but prioritize prepared package ownership while foreground execution remains the main CPU mountain.
