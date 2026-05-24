@@ -117,10 +117,10 @@ impl GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract {
             memory_entry_kind: span_member.memory_entry_kind(),
             memory_effect_layout: span_member.memory_effect_layout(),
             exit_contract: span_member.exit_contract(),
-            execution_image_entry: prepared_static_execution_image_entry_for_descriptor(
+            execution_image_entry: entry_contract.prepared_execution_image_entry_with_descriptor_instruction_count(
                 span_member.backend_kind(),
-                entry_contract,
                 span_member.descriptor_instruction_count(),
+                span_member.prepared_execution_exit_kind(),
             ),
             runtime_window_lease,
         }
@@ -282,19 +282,6 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
             GbaMachineArm7tdmiPreparedStaticEntrySourceValidation::TrustedSpanFallthrough
         }
     }
-}
-
-const fn prepared_static_execution_image_entry_for_descriptor(
-    backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
-    entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
-    descriptor_instruction_count: u16,
-) -> GbaMachineArm7tdmiPreparedExecutionImageEntry {
-    let descriptor_exit_kind = if descriptor_instruction_count > entry_contract.op_count() {
-        GbaMachineArm7tdmiPreparedExecutionExitKind::StaticBranch
-    } else {
-        GbaMachineArm7tdmiPreparedExecutionExitKind::StaticFallthrough
-    };
-    entry_contract.prepared_execution_image_entry_with_descriptor_instruction_count(backend_kind, descriptor_instruction_count, descriptor_exit_kind)
 }
 
 impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice {

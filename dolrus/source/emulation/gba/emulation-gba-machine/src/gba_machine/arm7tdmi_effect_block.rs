@@ -1,5 +1,5 @@
 use common_types::{Arena, ArenaHandle};
-use emulation_arm_core::ArmExecutionMode;
+use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
 use emulation_arm_interpreter::{
     ArmDataProcessingImmediateEffect, ArmDataProcessingRegisterEffect, ThumbAddressOperationEffect, ThumbDataProcessingEffect, ThumbRegisterOperationEffect,
 };
@@ -10,6 +10,7 @@ use emulation_common_effect_graph_representations::{
 };
 use std::sync::Arc;
 
+use crate::gba_machine::arm7tdmi_prepared_execution_exit::GbaMachineArm7tdmiPreparedExecutionExitKind;
 use crate::gba_machine::arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedExecutionBackendKind;
 use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticBlockEntrySource;
 use crate::gba_machine_arm7tdmi_performance_counters::{
@@ -2056,6 +2057,8 @@ pub(super) struct GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
     execution_mode: ArmExecutionMode,
     op_count: u16,
     descriptor_instruction_count: u16,
+    prepared_execution_exit_kind: GbaMachineArm7tdmiPreparedExecutionExitKind,
+    allows_trusted_static_exit: bool,
     static_min_cycle_budget_floor: u32,
     static_exit_program_counter: u32,
 }
@@ -2110,6 +2113,8 @@ impl Default for GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
             execution_mode: ArmExecutionMode::Arm,
             op_count: 0,
             descriptor_instruction_count: 0,
+            prepared_execution_exit_kind: GbaMachineArm7tdmiPreparedExecutionExitKind::StaticFallthrough,
+            allows_trusted_static_exit: false,
             static_min_cycle_budget_floor: 0,
             static_exit_program_counter: 0,
         }
@@ -2132,6 +2137,8 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
         execution_mode: ArmExecutionMode,
         op_count: u16,
         descriptor_instruction_count: u16,
+        prepared_execution_exit_kind: GbaMachineArm7tdmiPreparedExecutionExitKind,
+        allows_trusted_static_exit: bool,
         static_min_cycle_budget_floor: u32,
         static_exit_program_counter: u32,
     ) -> Self {
@@ -2150,6 +2157,8 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
             execution_mode,
             op_count,
             descriptor_instruction_count,
+            prepared_execution_exit_kind,
+            allows_trusted_static_exit,
             static_min_cycle_budget_floor,
             static_exit_program_counter,
         }
@@ -2175,6 +2184,8 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
             ArmExecutionMode::Arm,
             1,
             1,
+            GbaMachineArm7tdmiPreparedExecutionExitKind::StaticFallthrough,
+            true,
             1,
             0,
         )
@@ -2238,6 +2249,14 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
 
     pub(super) const fn descriptor_instruction_count(&self) -> u16 {
         self.descriptor_instruction_count
+    }
+
+    pub(super) const fn prepared_execution_exit_kind(&self) -> GbaMachineArm7tdmiPreparedExecutionExitKind {
+        self.prepared_execution_exit_kind
+    }
+
+    pub(super) const fn allows_trusted_static_exit(&self) -> bool {
+        self.allows_trusted_static_exit
     }
 
     pub(super) const fn static_min_cycle_budget_floor(&self) -> u32 {
@@ -4758,6 +4777,8 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         let memory_effect_layout = execution_block.prepared_static_entry_memory_effect_layout();
         let exit_contract = execution_block.prepared_static_entry_exit_contract();
         let descriptor_instruction_count = Self::prepared_static_entry_descriptor_instruction_count_for_exit_contract(backend_kind, exit_contract, op_count);
+        let prepared_execution_exit_kind = Self::prepared_static_entry_prepared_execution_exit_kind(op_count, descriptor_instruction_count);
+        let allows_trusted_static_exit = Self::prepared_static_entry_allows_trusted_static_exit(memory_effect_layout, exit_contract);
         let static_min_cycle_budget_floor = Self::prepared_static_entry_static_min_cycle_budget_floor(memory_entry_kind, memory_effect_layout, op_count);
         let static_exit_program_counter =
             Self::prepared_static_entry_static_exit_program_counter_for_exit_contract(exit_contract, instruction_address, execution_mode, op_count);
@@ -4776,6 +4797,8 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             execution_mode,
             op_count,
             descriptor_instruction_count,
+            prepared_execution_exit_kind,
+            allows_trusted_static_exit,
             static_min_cycle_budget_floor,
             static_exit_program_counter,
         );
@@ -4807,6 +4830,27 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         } else {
             op_count
         }
+    }
+
+    const fn prepared_static_entry_prepared_execution_exit_kind(
+        op_count: u16,
+        descriptor_instruction_count: u16,
+    ) -> GbaMachineArm7tdmiPreparedExecutionExitKind {
+        if descriptor_instruction_count > op_count {
+            GbaMachineArm7tdmiPreparedExecutionExitKind::StaticBranch
+        } else {
+            GbaMachineArm7tdmiPreparedExecutionExitKind::StaticFallthrough
+        }
+    }
+
+    fn prepared_static_entry_allows_trusted_static_exit(
+        memory_effect_layout: EffectGraphMemoryEffectLayout,
+        exit_contract: EffectGraphPreparedExitContract,
+    ) -> bool {
+        if memory_effect_layout.is_read_effect() && memory_effect_layout.data_register_mask() & (1u16 << ARM_PROGRAM_COUNTER_REGISTER_INDEX) != 0 {
+            return false;
+        }
+        exit_contract.is_noop() || exit_contract.is_static_fallthrough()
     }
 
     fn prepared_static_entry_static_min_cycle_budget_floor(
@@ -6579,6 +6623,11 @@ mod tests {
         assert_eq!(register_member.execution_mode(), ArmExecutionMode::Thumb);
         assert_eq!(register_member.op_count(), 1);
         assert_eq!(register_member.descriptor_instruction_count(), 1);
+        assert_eq!(
+            register_member.prepared_execution_exit_kind(),
+            GbaMachineArm7tdmiPreparedExecutionExitKind::StaticFallthrough
+        );
+        assert!(register_member.allows_trusted_static_exit());
         assert_eq!(register_member.static_min_cycle_budget_floor(), 1);
         assert_eq!(register_member.static_exit_program_counter(), 0x0800_000E);
         assert_eq!(block_memory_member.backend_kind(), GbaMachineArm7tdmiPreparedExecutionBackendKind::BlockMemory);
@@ -6587,6 +6636,11 @@ mod tests {
         assert_eq!(block_memory_member.execution_mode(), ArmExecutionMode::Thumb);
         assert_eq!(block_memory_member.op_count(), 2);
         assert_eq!(block_memory_member.descriptor_instruction_count(), 2);
+        assert_eq!(
+            block_memory_member.prepared_execution_exit_kind(),
+            GbaMachineArm7tdmiPreparedExecutionExitKind::StaticFallthrough
+        );
+        assert!(block_memory_member.allows_trusted_static_exit());
         assert_eq!(block_memory_member.static_min_cycle_budget_floor(), 4);
         assert_eq!(block_memory_member.static_exit_program_counter(), 0x0800_0012);
     }

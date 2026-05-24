@@ -19,7 +19,7 @@ use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::{
 use crate::gba_machine_arm7tdmi_performance_counters::{
     GbaMachineArm7tdmiPreparedEffectBlockEntryClass, GbaMachineArm7tdmiPreparedRuntimeSuppressionReason, GbaMachineArm7tdmiPreparedRuntimeSuppressionSource,
 };
-use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
+use emulation_arm_core::ArmExecutionMode;
 
 const GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT_USIZE: usize = GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT as usize;
 const RUNTIME_BOUNDARY_FLUSH_SUPPRESSION_SOURCE: GbaMachineArm7tdmiPreparedRuntimeSuppressionSource = GbaMachineArm7tdmiPreparedRuntimeSuppressionSource::new(
@@ -599,7 +599,7 @@ pub(super) fn execute_prepared_static_single_execution_block_span_member_run_aft
     let member_run = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberRun {
         entry_contract: *run_contract.entry_contract(),
         prepared_run_step,
-        trusted_static_exit: trusted_static_exit_for_span_member_run_contract(&run_contract),
+        trusted_static_exit: trusted_static_exit_for_span_member(span_member),
     };
     let mut span_run_facts = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunFacts::default();
     record_prepared_static_execution_block_span_member_run_facts(machine, &mut span_run_facts, &member_run, op_count)?;
@@ -906,7 +906,7 @@ fn flush_prepared_static_dense_bulk_memory_span_fill_run_accumulator(
                         .executed_instruction_count(),
                     None,
                 ),
-                trusted_static_exit: trusted_static_exit_for_span_member_run_contract(&member_run_contract.span_member_run_contract),
+                trusted_static_exit: trusted_static_exit_for_span_member(member_run_contract.span_member),
             }
         } else {
             let Some(member_run) = execute_prepared_static_dense_bulk_memory_execution_block_span_member_run_contract(machine, member_run_contract)? else {
@@ -988,7 +988,7 @@ fn flush_prepared_static_dense_bulk_memory_span_copy_run_accumulator(
                         .executed_instruction_count(),
                     None,
                 ),
-                trusted_static_exit: trusted_static_exit_for_span_member_run_contract(&member_run_contract.span_member_run_contract),
+                trusted_static_exit: trusted_static_exit_for_span_member(member_run_contract.span_member),
             }
         } else {
             let Some(member_run) = execute_prepared_static_dense_bulk_memory_execution_block_span_member_run_contract(machine, member_run_contract)? else {
@@ -1073,7 +1073,7 @@ fn execute_prepared_static_dense_bulk_memory_execution_block_span_member_run_con
     Ok(Some(GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberRun {
         entry_contract: *run_contract.span_member_run_contract.entry_contract(),
         prepared_run_step,
-        trusted_static_exit: trusted_static_exit_for_span_member_run_contract(&run_contract.span_member_run_contract),
+        trusted_static_exit: trusted_static_exit_for_span_member(run_contract.span_member),
     }))
 }
 
@@ -1089,24 +1089,18 @@ fn execute_prepared_static_execution_block_span_member_run(
         .map(|prepared_run_step| GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberRun {
             entry_contract: *run_contract.entry_contract(),
             prepared_run_step,
-            trusted_static_exit: trusted_static_exit_for_span_member_run_contract(&run_contract),
+            trusted_static_exit: trusted_static_exit_for_span_member(span_member),
         }))
 }
 
-fn trusted_static_exit_for_span_member_run_contract(
-    run_contract: &GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract
+fn trusted_static_exit_for_span_member(
+    span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember
 ) -> Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanTrustedExit> {
-    let memory_effect_layout = run_contract.memory_effect_layout();
-    if memory_effect_layout.is_read_effect() && memory_effect_layout.data_register_mask() & (1u16 << ARM_PROGRAM_COUNTER_REGISTER_INDEX) != 0 {
+    if !span_member.allows_trusted_static_exit() {
         return None;
     }
-    let exit_contract = run_contract.exit_contract();
-    if !exit_contract.is_noop() && !exit_contract.is_static_fallthrough() {
-        return None;
-    }
-    let entry_contract = run_contract.entry_contract();
     Some(GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanTrustedExit::new(
-        entry_contract.static_exit_program_counter(),
-        entry_contract.execution_mode(),
+        span_member.static_exit_program_counter(),
+        span_member.execution_mode(),
     ))
 }

@@ -1,0 +1,25 @@
+Session checkpoint: packed prepared member exit facts.
+
+Context:
+- Continued the prepared-execution loop from the span-head and static cycle-floor checkpoints.
+- The next low-risk foreground cleanup was to move remaining static run-contract facts out of per-member execution and into the prepared span member.
+
+Changes:
+- Added packed prepared span member fields for:
+  - `prepared_execution_exit_kind`
+  - `allows_trusted_static_exit`
+- Materialized those facts when building a prepared span member from analyzed entry data.
+- Removed the per-run descriptor-exit-kind helper from `arm7tdmi_prepared_static_entry_contract.rs`; run contracts now consume the member's packed exit kind.
+- Replaced trusted-exit recomputation from member run contracts with a direct check of the member's packed trusted-static-exit flag.
+- Extended the prepared span-member execution-facts test to cover the packed exit kind and trusted-exit eligibility.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine static_rom_prepared_execution_block_span -- --nocapture`
+- `cargo test -p emulation-gba-machine span_member_contracts -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Untracked profile/capture/runtime-failure diagnostics remain intentionally uncommitted.
+- The next prepared hot-path target should continue moving immutable member/package facts out of foreground contract construction, or push larger package/span ownership where direct-safe fallback is still covering hot sequences.
