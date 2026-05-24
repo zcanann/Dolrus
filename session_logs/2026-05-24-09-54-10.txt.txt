@@ -1,0 +1,22 @@
+Session checkpoint: 2026-05-24 09:54:10
+
+Goal
+- Continue moving prepared execution toward packed analyzed ARM/Thumb instruction blocks.
+- Keep hot-path work aligned with ZII and generational arena handles: zero handles remain no-op defaults and should not force needless arena traffic.
+
+Completed
+- Removed eager prepared memory/direct-memory payload reads from prepared block-memory span member dispatch.
+- Changed `execute_prepared_static_block_memory_effect_block_entry_contract_run` to receive payload handles and defer arena access until after empty-run and pending-DMA rejection.
+- Skipped dummy-handle arena reads entirely for prepared memory and direct-memory payloads.
+- Kept fallback accounting behavior by carrying only the payload op counts needed to distinguish runtime guard, prepared backend declined, and unsupported fallback reasons.
+- Avoided invoking the composed direct-memory backend when the direct payload handle is dummy or resolves to zero ops.
+
+Validation
+- `cargo test -p emulation-gba-machine prepared_static_span -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_backend_route -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes
+- User diagnostics and refreshed `profile.txt` remain untracked and untouched.
+- Next good seam: continue replacing payload-derived runtime decisions in prepared entry dispatch with span-member facts, especially wherever source mismatch checks still force a payload read for routes that can be proven from packed import-time facts.
