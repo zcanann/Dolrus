@@ -3377,32 +3377,27 @@ impl GbaMachineArm7tdmiPreparedStaticRuntimeFeedbackTable {
             .and_then(|page| decode_prepared_static_runtime_suppression_source(page[slot_index]))
     }
 
-    fn success_min_cycle_count(
-        &self,
-        instruction_address: u32,
-        execution_mode: ArmExecutionMode,
-    ) -> u32 {
-        let success_min_cycle_pages = self.success_min_cycle_pages(execution_mode);
-        if success_min_cycle_pages.is_empty() {
-            return 0;
-        }
-        let Some((page_index, slot_index)) = prepared_register_entry_page_slot(instruction_address, execution_mode) else {
-            return 0;
-        };
-        success_min_cycle_pages
-            .get(page_index)
-            .and_then(Option::as_ref)
-            .map(|page| u32::from(page[slot_index]))
-            .unwrap_or(0)
-    }
-
     fn runtime_min_cycle_count(
         &self,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
     ) -> u32 {
-        self.success_min_cycle_count(instruction_address, execution_mode)
-            .max(self.runtime_cycle_floor(instruction_address, execution_mode))
+        let Some((page_index, slot_index)) = prepared_register_entry_page_slot(instruction_address, execution_mode) else {
+            return 0;
+        };
+        let success_min_cycle_count = self
+            .success_min_cycle_pages(execution_mode)
+            .get(page_index)
+            .and_then(Option::as_ref)
+            .map(|page| u32::from(page[slot_index]))
+            .unwrap_or(0);
+        let runtime_cycle_floor = self
+            .runtime_cycle_floor_pages(execution_mode)
+            .get(page_index)
+            .and_then(Option::as_ref)
+            .map(|page| u32::from(page[slot_index]))
+            .unwrap_or(0);
+        success_min_cycle_count.max(runtime_cycle_floor)
     }
 
     #[cfg(test)]
@@ -3428,25 +3423,6 @@ impl GbaMachineArm7tdmiPreparedStaticRuntimeFeedbackTable {
                 .get(page_index)
                 .and_then(Option::as_ref)
                 .is_some()
-    }
-
-    fn runtime_cycle_floor(
-        &self,
-        instruction_address: u32,
-        execution_mode: ArmExecutionMode,
-    ) -> u32 {
-        let runtime_cycle_floor_pages = self.runtime_cycle_floor_pages(execution_mode);
-        if runtime_cycle_floor_pages.is_empty() {
-            return 0;
-        }
-        let Some((page_index, slot_index)) = prepared_register_entry_page_slot(instruction_address, execution_mode) else {
-            return 0;
-        };
-        runtime_cycle_floor_pages
-            .get(page_index)
-            .and_then(Option::as_ref)
-            .map(|page| u32::from(page[slot_index]))
-            .unwrap_or(0)
     }
 
     fn record_runtime_reject(

@@ -1,0 +1,22 @@
+Session: 2026-05-24 12:36:19
+
+Goal
+- Trim prepared static cycle-budget feedback lookup overhead and delete stale helper readers.
+
+Changes
+- Reworked `runtime_min_cycle_count` to compute the prepared runtime feedback page slot once and read success/floor pages directly.
+- Removed the now-unused standalone success-min-cycle and runtime-cycle-floor readers.
+- Preserved ZII behavior: missing pages, invalid slots, and absent feedback still resolve to a zero runtime floor.
+
+Validation
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Result
+- The hot prepared min-cycle path no longer redoes address-to-page-slot decoding for the two runtime feedback components.
+- Dead feedback helper code was deleted instead of kept as stale API surface.
+
+Next
+- Continue consolidating prepared runtime feedback and span-member contract work around single-pass descriptor reads.
+- Re-profile after several route/feedback cleanups to decide whether the next larger win is span ownership or block-memory package ownership.
