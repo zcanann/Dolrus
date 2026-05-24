@@ -4513,9 +4513,6 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         if max_count == 0 {
             return GbaMachineArm7tdmiPreparedExecutionBlockSpan::default();
         }
-        if !self.execution_block_arena().is_valid_handle(first_handle) {
-            return GbaMachineArm7tdmiPreparedExecutionBlockSpan::default();
-        }
         let first_candidate = self.prepared_static_entry_span_candidate_for_handle(first_handle, instruction_address, execution_mode, 0);
         let first_member = first_candidate.member;
         let first_op_count = first_member.op_count();
@@ -4555,9 +4552,6 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             }
 
             let next_handle = page[next_slot_index];
-            if !self.execution_block_arena().is_valid_handle(next_handle) {
-                break;
-            }
             let next_instruction_address = instruction_address.wrapping_add(u32::from(span_op_count) * u32::from(execution_mode.instruction_width_bytes()));
             let next_candidate = self.prepared_static_entry_span_candidate_for_handle(next_handle, next_instruction_address, execution_mode, span_op_count);
             let next_member = next_candidate.member;
@@ -6235,6 +6229,15 @@ mod tests {
         assert_eq!(skipped_slot_handle, ArenaHandle::dummy());
         assert_eq!(capped_span.count(), 1);
         assert!(dummy_span.is_empty());
+    }
+
+    #[test]
+    fn static_rom_prepared_execution_block_spans_treat_stale_handles_as_dummy() {
+        let table = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
+        let stale_handle = ArenaHandle::new(99, 99);
+        let span = table.static_prepared_execution_block_span_from_handle(0x0800_0008, ArmExecutionMode::Thumb, stale_handle, 8);
+
+        assert!(span.is_empty());
     }
 
     #[test]

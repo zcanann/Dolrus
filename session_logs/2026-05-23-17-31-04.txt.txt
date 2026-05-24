@@ -1,0 +1,29 @@
+Session checkpoint: let prepared span lookup use ZII arena reads
+
+Goal context:
+- Continue the prepared-execution loop using the latest profile.txt as the anchor.
+- Reduce foreground overhead in prepared static span construction without changing publication or backend execution.
+- Honor ZII: zero/stale handles should naturally read as default dummy values rather than requiring defensive hot-path scaffolding.
+
+What changed:
+- Removed explicit execution-block arena validity checks from prepared static execution block span construction.
+- Span construction now reads execution blocks through the existing arena `get`, where dummy/stale handles return the default no-op execution block.
+- Added coverage that a non-zero stale handle produces an empty prepared span.
+
+Why this task:
+- The profile showed prepared_static_execution_block_span_for_source, static_prepared_execution_block_span_from_handle, and execution_block reads on the active prepared path.
+- The removed checks duplicated the arena's generational validation immediately before a ZII read.
+- Larger capability advanced: prepared execution hot-path efficiency and cleaner ZII handle discipline.
+
+Validation:
+- cargo test -p emulation-gba-machine static_rom_prepared_execution_block_spans
+- cargo test --workspace
+
+Notes:
+- profile.txt and runtime failure reports remained untracked owner/runtime artifacts.
+- git diff --check only reported the normal line-ending warning for the touched Rust file.
+
+Next useful work:
+- Re-profile app-desktop to see whether prepared span lookup or active-tail probe costs moved.
+- Continue looking for foreground prepared lookup/probe duplication before changing dynamic scheduling heuristics.
+- Avoid another local dynamic-loop cycle-floor tweak until hash_match=false is understood.
