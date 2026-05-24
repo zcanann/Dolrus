@@ -1,0 +1,29 @@
+Session checkpoint: preserve seed-split direct memory imports
+
+Context
+- Continuing the prepared-execution path toward analyzed ARM/Thumb blocks raised into prepared instruction blocks.
+- The refreshed profile still shows the instruction-budget path dominated by prepared/static execution and active-tail direct-safe memory fallback. The hard 4-GBA smoke exposed hot direct-safe Thumb PCs at 087FF254 and 087FF26C.
+
+What changed
+- Fixed startup direct-memory import counting for generic-memory blocks with outgoing edges.
+- The old import code always removed the last instruction from generic-memory blocks with successors, assuming the last instruction was a terminal branch/control op.
+- Seed refinement can split a Thumb poll-loop body so a one-instruction memory fragment has an outgoing fallthrough edge. In that case the old logic subtracted the only memory instruction and dropped the import entirely.
+- The import path now decodes the actual terminal instruction and only subtracts it when that terminal instruction is not a memory effect.
+- Added a regression for the hot Thumb shape `LDRH r0, [r3] / CMP r0, #0xA1 / BNE ...`, seeded at the compare instruction, proving the single-op memory fragment still imports as a direct-memory prepared entry.
+
+Measured result
+- Focused 5s hard ROM smoke after the fix remained visible-progress and showed no clean top-line improvement:
+  - prepared_instr_share: 31.06%
+  - direct_safe/frame: 13101.00
+  - hot direct_safe_pcs remained dominated by thumb:087FF254 and thumb:087FF26C.
+- This is still a correctness/enabling fix: the hot seed-split memory op can now be represented as a direct-memory import, but package selection/ownership still does not reliably make that prepared entry win at runtime.
+
+Validation
+- `cargo test -p runtime-gba-session runtime_gba_effect_graph_startup_analysis -- --nocapture`
+- `cargo fmt --check`
+- `git diff --check`
+- `cargo test --workspace`
+
+Next
+- Move from diagnostics/importability to ownership: make hot seeded direct-memory packages win selection/publication without flooding the prepared-entry budget.
+- Specifically distinguish whether hot entries like `087FF26C` are now being generated but dropped by package selection, published but shadowed by another package, or published but bypassed by active-tail/direct-safe routing.

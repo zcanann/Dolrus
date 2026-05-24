@@ -1497,6 +1497,40 @@ mod tests {
     }
 
     #[test]
+    fn startup_analysis_imports_seed_split_single_op_direct_memory_entry() {
+        let mut rom_bytes = vec![0u8; 6];
+        rom_bytes[0..2].copy_from_slice(&0x8818u16.to_le_bytes());
+        rom_bytes[2..4].copy_from_slice(&0x28A1u16.to_le_bytes());
+        rom_bytes[4..6].copy_from_slice(&0xD1FCu16.to_le_bytes());
+
+        let analysis = build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses(
+            &rom_bytes,
+            Some(rom_bytes.len()),
+            &[],
+            &[GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 2],
+        );
+        let import = analysis
+            .static_prepared_block_memory_entry_imports()
+            .iter()
+            .copied()
+            .find(|entry_import| {
+                entry_import.instruction_address() == GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS as u32
+                    && entry_import.execution_mode() == ArmExecutionMode::Thumb
+                    && entry_import.kind() == EffectGraphPreparedMemoryEntryKind::DirectMemory
+            })
+            .expect("seed-split one-op memory fragment should still import as direct memory");
+
+        assert_eq!(import.op_count(), 1);
+        let layout = import.memory_effect_layout();
+        assert!(layout.is_read_effect());
+        assert!(!layout.is_write_effect());
+        assert_eq!(layout.source_base_register_index(), Some(3));
+        assert_eq!(layout.data_register_index(), Some(0));
+        assert_eq!(layout.access_byte_width(), 2);
+        assert_eq!(layout.source_start_offset(), 0);
+    }
+
+    #[test]
     fn startup_analysis_imports_static_prepared_arm_direct_memory_entry() {
         let mut rom_bytes = vec![0u8; 8];
         rom_bytes[0..4].copy_from_slice(&0xE592_1004u32.to_le_bytes());

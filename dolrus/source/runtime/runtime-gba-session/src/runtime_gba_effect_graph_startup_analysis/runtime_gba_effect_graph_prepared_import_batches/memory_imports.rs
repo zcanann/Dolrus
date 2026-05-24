@@ -26,7 +26,8 @@ pub(super) fn static_prepared_block_memory_entry_import_from_block(
     }
     let instruction_address = static_prepared_memory_effect_entry_address(block)?;
     let instruction_width = execution_mode.instruction_width_bytes() as u64;
-    let instruction_count_from_entry = static_prepared_memory_effect_instruction_count_from_entry(block, instruction_address, instruction_width)?;
+    let instruction_count_from_entry =
+        static_prepared_memory_effect_instruction_count_from_entry(rom_region, block, instruction_address, execution_mode, instruction_width)?;
     let is_block_memory_candidate = block.memory_effect_pattern() == EffectGraphMemoryEffectPattern::BlockMemoryCandidate;
     if is_block_memory_candidate && !arm_block_memory_candidate_has_importable_condition(rom_region, block, execution_mode) {
         return None;
@@ -171,8 +172,10 @@ fn static_prepared_memory_effect_entry_address(block: &EffectGraphBlock) -> Opti
 }
 
 fn static_prepared_memory_effect_instruction_count_from_entry(
+    rom_region: EffectGraphExecutableRegion<'_>,
     block: &EffectGraphBlock,
     instruction_address: u32,
+    execution_mode: ArmExecutionMode,
     instruction_width: u64,
 ) -> Option<usize> {
     let mut instruction_count_from_entry = usize::try_from(
@@ -183,10 +186,13 @@ fn static_prepared_memory_effect_instruction_count_from_entry(
     )
     .ok()?;
     if block.memory_effect_pattern() == EffectGraphMemoryEffectPattern::GenericMemoryEffect && !block.outgoing_edges().is_empty() {
-        instruction_count_from_entry = instruction_count_from_entry.checked_sub(1)?;
-        let prepared_end_address = u64::from(instruction_address).saturating_add((instruction_count_from_entry as u64).saturating_mul(instruction_width));
-        if block.first_memory_effect_address()? >= prepared_end_address {
-            return None;
+        let terminal_instruction_address = block.end_address_exclusive().checked_sub(instruction_width)?;
+        if !instruction_has_memory_effect(rom_region, terminal_instruction_address, execution_mode) {
+            instruction_count_from_entry = instruction_count_from_entry.checked_sub(1)?;
+            let prepared_end_address = u64::from(instruction_address).saturating_add((instruction_count_from_entry as u64).saturating_mul(instruction_width));
+            if block.first_memory_effect_address()? >= prepared_end_address {
+                return None;
+            }
         }
     }
     (instruction_count_from_entry != 0).then_some(instruction_count_from_entry)
