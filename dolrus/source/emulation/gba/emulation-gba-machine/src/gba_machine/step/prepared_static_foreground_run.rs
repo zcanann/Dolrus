@@ -205,11 +205,10 @@ pub(super) fn try_execute_prepared_static_foreground_run(
 
     let prepared_static_span = prepared_static_execution_block_span_for_source(machine, prepared_static_source);
     let prepared_static_span_entry_member = prepared_static_span.member_at_offset(0);
-    let prepared_static_min_cycle_budget = if prepared_static_span_entry_member.is_dummy() {
-        prepared_static_min_cycle_budget(machine, prepared_static_source)
-    } else {
-        prepared_static_min_cycle_budget_for_span_member(machine, prepared_static_span_entry_member)
-    };
+    if prepared_static_span_entry_member.is_dummy() {
+        return Ok(GbaMachinePreparedStaticForegroundRunOutcome::FallThroughToScalar);
+    }
+    let prepared_static_min_cycle_budget = prepared_static_min_cycle_budget_for_span_member(machine, prepared_static_span_entry_member);
     if *state.available_cycles < prepared_static_min_cycle_budget {
         return Ok(GbaMachinePreparedStaticForegroundRunOutcome::FallThroughToScalar);
     }

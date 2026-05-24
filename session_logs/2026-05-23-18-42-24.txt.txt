@@ -1,0 +1,14 @@
+Continued prepared execution cleanup from the latest profile anchor.
+
+Changed the foreground prepared-static run path so an empty/dummy prepared span is treated as a prepared miss immediately. The runtime no longer falls back to recomputing a source-based min-cycle budget for a prepared artifact that has no executable span member; it now budgets from the prepared span member that will actually run.
+
+Pushed the stale source-budget plumbing out of production: the source-based prepared static min-cycle helper, its memory-payload lookup helper, and the direct-memory first-op source floor helper are now test-only. The production path keeps the span-member budget path and the execution-block op-count accessor that is still used by instruction source reporting.
+
+This keeps the hot prepared-static foreground path pointed at the prepared block package/span model instead of re-reading old source metadata on a miss, matching the long-term direction where prepared artifacts are the runtime contract.
+
+Verification:
+- `cargo test -p emulation-gba-machine prepared_static`
+- `cargo test --workspace` from `dolrus/` via native Windows `cmd`
+
+Notes:
+- A WSL `cargo test --workspace` attempt hit a rustc nightly ICE while rendering app-desktop warnings, then the warnings-suppressed retry exposed Unix path semantics in a Windows-path common-filesystem test. Native Windows cargo passed the required workspace verification.

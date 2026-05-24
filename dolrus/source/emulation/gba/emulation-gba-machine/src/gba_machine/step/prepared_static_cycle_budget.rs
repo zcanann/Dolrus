@@ -2,11 +2,14 @@ use common_types::ArenaHandle;
 use emulation_common_effect_graph_representations::EffectGraphMemoryEffectLayout;
 
 use crate::gba_machine::GbaMachine;
-use crate::gba_machine::arm7tdmi_effect_block::{GbaMachineArm7tdmiPreparedExecutionBlockSpanMember, GbaMachineArm7tdmiPreparedMemoryEffectPayload};
+use crate::gba_machine::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedExecutionBlockSpanMember;
+#[cfg(test)]
+use crate::gba_machine::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedMemoryEffectPayload;
 use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticBlockEntrySource;
 
 const PREPARED_STATIC_DYNAMIC_EXIT_MIN_CYCLE_BUDGET: u32 = 32;
 
+#[cfg(test)]
 pub(super) fn prepared_static_min_cycle_budget(
     machine: &GbaMachine,
     prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
@@ -87,6 +90,7 @@ pub(super) fn prepared_static_entry_op_count_for_execution_block_handle(
         .prepared_static_entry_op_count()
 }
 
+#[cfg(test)]
 fn prepared_static_memory_payload_for_execution_block(
     machine: &GbaMachine,
     execution_block_handle: ArenaHandle,

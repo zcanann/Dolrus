@@ -19,9 +19,10 @@ use super::arm7tdmi_active_block_tail::{GbaMachineArm7tdmiActiveBlockTailRunStep
 use super::arm7tdmi_direct_safe_load_value::{direct_safe_arm_halfword_signed_load_value, direct_safe_thumb_register_offset_load_value};
 use super::arm7tdmi_dma_store_target::{dma_halfword_store_target, dma_word_store_target};
 use super::arm7tdmi_effect_block::{
-    GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload, GbaMachineArm7tdmiPreparedMemoryEffectPayload, GbaMachineArm7tdmiPreparedMemoryEntryKind,
-    GbaMachineArm7tdmiPreparedRegisterEffectOp,
+    GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload, GbaMachineArm7tdmiPreparedMemoryEntryKind, GbaMachineArm7tdmiPreparedRegisterEffectOp,
 };
+#[cfg(test)]
+use super::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedMemoryEffectPayload;
 use super::arm7tdmi_instruction_addressing::advance_program_counter_for_sequential_execution;
 use super::arm7tdmi_prepared_static_entry_contract::{GbaMachineArm7tdmiPreparedStaticBlockEntrySource, GbaMachineArm7tdmiPreparedStaticEntryContract};
 use super::arm7tdmi_safe_io_store::{
@@ -554,6 +555,7 @@ impl GbaMachine {
         self.record_prepared_static_entry_runtime_cycle_floor_for_entry_contract(run_contract, cycle_count);
     }
 
+    #[cfg(test)]
     pub(super) fn prepared_static_direct_memory_first_op_cycle_floor_for_source(
         &self,
         prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
