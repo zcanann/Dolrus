@@ -6,8 +6,8 @@ use emulation_common_effect_graph_representations::{EffectGraphMemoryEffectLayou
 use super::GbaMachine;
 use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
 use super::arm7tdmi_effect_block::{
-    GbaMachineArm7tdmiPreparedExecutionBlockSpan, GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor, GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
-    GbaMachineArm7tdmiPreparedMemoryEntryKind,
+    GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute, GbaMachineArm7tdmiPreparedExecutionBlockSpan, GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor,
+    GbaMachineArm7tdmiPreparedExecutionBlockSpanMember, GbaMachineArm7tdmiPreparedMemoryEntryKind,
 };
 use super::arm7tdmi_instruction_addressing::{instruction_address_for_execution, static_instruction_address_for_op, static_instruction_fetch_timing_plan};
 use super::arm7tdmi_prepared_execution_exit::GbaMachineArm7tdmiPreparedExecutionExitKind;
@@ -85,6 +85,7 @@ pub(super) struct GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract {
     prepared_bulk_memory_plan_handle: ArenaHandle,
     memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
     memory_effect_layout: EffectGraphMemoryEffectLayout,
+    block_memory_backend_route: GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute,
     exit_contract: EffectGraphPreparedExitContract,
     execution_image_entry: GbaMachineArm7tdmiPreparedExecutionImageEntry,
     runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
@@ -116,6 +117,7 @@ impl GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract {
             prepared_bulk_memory_plan_handle: span_member.prepared_bulk_memory_plan_handle(),
             memory_entry_kind: span_member.memory_entry_kind(),
             memory_effect_layout: span_member.memory_effect_layout(),
+            block_memory_backend_route: span_member.block_memory_backend_route(),
             exit_contract: span_member.exit_contract(),
             execution_image_entry: entry_contract.prepared_execution_image_entry_with_descriptor_instruction_count(
                 span_member.backend_kind(),
@@ -152,6 +154,10 @@ impl GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract {
 
     pub(super) const fn memory_effect_layout(&self) -> EffectGraphMemoryEffectLayout {
         self.memory_effect_layout
+    }
+
+    pub(super) const fn block_memory_backend_route(&self) -> GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute {
+        self.block_memory_backend_route
     }
 
     pub(super) const fn exit_contract(&self) -> EffectGraphPreparedExitContract {

@@ -1,0 +1,25 @@
+Checkpoint: packed block-memory backend route facts into prepared span members.
+
+Context:
+- Continued from the refreshed foreground profile after packing direct-memory first-op timing facts.
+- The active profile still points at prepared span/member execution and fallback displacement, so this pass kept moving analyzed shape facts into prepared artifacts.
+
+Changes:
+- Added `GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute` as a prepared span-member fact.
+- Built the route during static span-member construction from execution mode, memory entry kind, and analyzed memory layout.
+- Carried the route through `GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract`.
+- Updated block-memory prepared execution to consume the packed route instead of re-deriving the backend probe order from the layout on every run.
+- Kept route classifier coverage and added span-member route assertions.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine prepared_block_memory_backend_route -- --nocapture`
+- `cargo test -p emulation-gba-machine static_rom_prepared_execution_block_span_members_carry_execution_facts -- --nocapture`
+- `cargo test -p emulation-gba-machine static_rom_prepared_execution_block_span_members_pack_direct_memory_first_op_facts -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_static_span -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next:
+- Keep reducing prepared member run-contract reconstruction and payload/layout rediscovery.
+- The strongest next candidates are carrying more execution-image/run-contract facts directly from span members, or caching the prepared span head at lookup so foreground execution does not materialize source and span head separately.

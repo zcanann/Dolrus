@@ -1,13 +1,12 @@
 use common_errors::DolrusError;
 use common_types::ArenaHandle;
 use emulation_arm_core::ArmExecutionMode;
-use emulation_common_effect_graph_representations::EffectGraphMemoryEffectLayout;
 
 use super::GbaMachine;
 use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
 use super::arm7tdmi_effect_block::{
-    GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload, GbaMachineArm7tdmiPreparedMemoryEffectPayload, GbaMachineArm7tdmiPreparedMemoryEntryKind,
-    GbaMachineArm7tdmiPreparedRegisterEffectPayload,
+    GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute, GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload, GbaMachineArm7tdmiPreparedMemoryEffectPayload,
+    GbaMachineArm7tdmiPreparedMemoryEntryKind, GbaMachineArm7tdmiPreparedRegisterEffectPayload,
 };
 use super::arm7tdmi_prepared_block_memory_backend::GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt;
 use super::arm7tdmi_prepared_dense_memory_backend::GbaMachineArm7tdmiPreparedTableInitRunAttempt;
@@ -33,41 +32,6 @@ fn prepared_memory_layout_is_copy_payload(memory_effect_layout: emulation_common
         && memory_effect_layout.is_read_effect()
         && memory_effect_layout.is_write_effect()
         && memory_effect_layout.transfer_byte_count() >= 16
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute {
-    ThumbSingleRegisterCopy,
-    ArmBlockTransfer,
-    ThumbStoreMultiple,
-    ThumbLoadMultiple,
-    ProbeOrder,
-}
-
-const fn prepared_block_memory_backend_route(
-    execution_mode: ArmExecutionMode,
-    memory_effect_layout: EffectGraphMemoryEffectLayout,
-) -> GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute {
-    if !memory_effect_layout.is_known() {
-        return GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::ProbeOrder;
-    }
-    if !memory_effect_layout.is_block_effect() && memory_effect_layout.is_read_effect() && memory_effect_layout.is_write_effect() {
-        return GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::ThumbSingleRegisterCopy;
-    }
-    if !memory_effect_layout.is_block_effect() {
-        return GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::ProbeOrder;
-    }
-
-    match execution_mode {
-        ArmExecutionMode::Arm => GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::ArmBlockTransfer,
-        ArmExecutionMode::Thumb if memory_effect_layout.is_write_effect() && !memory_effect_layout.is_read_effect() => {
-            GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::ThumbStoreMultiple
-        }
-        ArmExecutionMode::Thumb if memory_effect_layout.is_read_effect() && !memory_effect_layout.is_write_effect() => {
-            GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::ThumbLoadMultiple
-        }
-        ArmExecutionMode::Thumb => GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::ProbeOrder,
-    }
 }
 
 fn declined_prepared_memory_entry_fallback_reason(
@@ -241,6 +205,7 @@ impl GbaMachine {
         let instruction_address = entry_contract.instruction_address();
         let memory_entry_kind = run_contract.memory_entry_kind();
         let memory_effect_layout = run_contract.memory_effect_layout();
+        let block_memory_backend_route = run_contract.block_memory_backend_route();
         let exit_contract = run_contract.exit_contract();
         if memory_entry_kind == GbaMachineArm7tdmiPreparedMemoryEntryKind::None {
             let fallback_reason = GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::SourceMismatch;
@@ -260,6 +225,7 @@ impl GbaMachine {
             *entry_contract,
             memory_entry_kind,
             memory_effect_layout,
+            block_memory_backend_route,
             exit_contract,
             run_contract.prepared_bulk_memory_plan_handle(),
             prepared_memory_payload,
@@ -313,6 +279,7 @@ impl GbaMachine {
         run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
         memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
         memory_effect_layout: emulation_common_effect_graph_representations::EffectGraphMemoryEffectLayout,
+        block_memory_backend_route: GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute,
         exit_contract: emulation_common_effect_graph_representations::EffectGraphPreparedExitContract,
         prepared_bulk_memory_plan_handle: ArenaHandle,
         prepared_memory_payload: GbaMachineArm7tdmiPreparedMemoryEffectPayload,
@@ -370,7 +337,7 @@ impl GbaMachine {
                     }
                 }
                 GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory => {
-                    let backend_route = prepared_block_memory_backend_route(run_contract.execution_mode(), memory_effect_layout);
+                    let backend_route = block_memory_backend_route;
                     if matches!(
                         backend_route,
                         GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::ThumbSingleRegisterCopy
@@ -520,6 +487,7 @@ fn validate_prepared_static_entry_image_run_contract(
 #[cfg(test)]
 mod tests {
     use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ArmExecutionMode};
+    use emulation_common_effect_graph_representations::EffectGraphMemoryEffectLayout;
 
     use super::super::arm7tdmi_prepared_execution_exit::GbaMachineArm7tdmiPreparedExecutionExitKind;
     use super::super::arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedExecutionBackendKind;
@@ -602,12 +570,17 @@ mod tests {
     #[test]
     fn prepared_block_memory_backend_route_uses_layout_to_skip_probe_order() {
         assert_eq!(
-            prepared_block_memory_backend_route(ArmExecutionMode::Thumb, EffectGraphMemoryEffectLayout::copy(3, 1, 0, 4, 4, 0, 0)),
+            GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::for_entry(
+                ArmExecutionMode::Thumb,
+                GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
+                EffectGraphMemoryEffectLayout::copy(3, 1, 0, 4, 4, 0, 0),
+            ),
             GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::ThumbSingleRegisterCopy
         );
         assert_eq!(
-            prepared_block_memory_backend_route(
+            GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::for_entry(
                 ArmExecutionMode::Arm,
+                GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
                 EffectGraphMemoryEffectLayout::block_memory_with_kind(
                     emulation_common_effect_graph_representations::EffectGraphMemoryEffectKind::BlockRead,
                     13,
@@ -620,8 +593,9 @@ mod tests {
             GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::ArmBlockTransfer
         );
         assert_eq!(
-            prepared_block_memory_backend_route(
+            GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::for_entry(
                 ArmExecutionMode::Thumb,
+                GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
                 EffectGraphMemoryEffectLayout::block_memory_with_kind(
                     emulation_common_effect_graph_representations::EffectGraphMemoryEffectKind::BlockWrite,
                     13,
@@ -634,8 +608,9 @@ mod tests {
             GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::ThumbStoreMultiple
         );
         assert_eq!(
-            prepared_block_memory_backend_route(
+            GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::for_entry(
                 ArmExecutionMode::Thumb,
+                GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
                 EffectGraphMemoryEffectLayout::block_memory_with_kind(
                     emulation_common_effect_graph_representations::EffectGraphMemoryEffectKind::BlockRead,
                     13,
@@ -648,7 +623,11 @@ mod tests {
             GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::ThumbLoadMultiple
         );
         assert_eq!(
-            prepared_block_memory_backend_route(ArmExecutionMode::Thumb, EffectGraphMemoryEffectLayout::none()),
+            GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::for_entry(
+                ArmExecutionMode::Thumb,
+                GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
+                EffectGraphMemoryEffectLayout::none(),
+            ),
             GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::ProbeOrder
         );
     }

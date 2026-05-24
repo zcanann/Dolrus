@@ -2052,6 +2052,7 @@ pub(super) struct GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
     backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
     memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
     memory_effect_layout: EffectGraphMemoryEffectLayout,
+    block_memory_backend_route: GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute,
     exit_contract: EffectGraphPreparedExitContract,
     block_op_offset: u16,
     instruction_address: u32,
@@ -2063,6 +2064,45 @@ pub(super) struct GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
     static_min_cycle_budget_floor: u32,
     direct_memory_first_op_cycle_floor: GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloor,
     static_exit_program_counter: u32,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) enum GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute {
+    #[default]
+    None,
+    ThumbSingleRegisterCopy,
+    ArmBlockTransfer,
+    ThumbStoreMultiple,
+    ThumbLoadMultiple,
+    ProbeOrder,
+}
+
+impl GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute {
+    pub(super) fn for_entry(
+        execution_mode: ArmExecutionMode,
+        memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
+        memory_effect_layout: EffectGraphMemoryEffectLayout,
+    ) -> Self {
+        if memory_entry_kind != GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory {
+            return Self::None;
+        }
+        if !memory_effect_layout.is_known() {
+            return Self::ProbeOrder;
+        }
+        if !memory_effect_layout.is_block_effect() && memory_effect_layout.is_read_effect() && memory_effect_layout.is_write_effect() {
+            return Self::ThumbSingleRegisterCopy;
+        }
+        if !memory_effect_layout.is_block_effect() {
+            return Self::ProbeOrder;
+        }
+
+        match execution_mode {
+            ArmExecutionMode::Arm => Self::ArmBlockTransfer,
+            ArmExecutionMode::Thumb if memory_effect_layout.is_write_effect() && !memory_effect_layout.is_read_effect() => Self::ThumbStoreMultiple,
+            ArmExecutionMode::Thumb if memory_effect_layout.is_read_effect() && !memory_effect_layout.is_write_effect() => Self::ThumbLoadMultiple,
+            ArmExecutionMode::Thumb => Self::ProbeOrder,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -2185,6 +2225,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
         backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly,
         memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind::None,
         memory_effect_layout: EffectGraphMemoryEffectLayout::none(),
+        block_memory_backend_route: GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::None,
         exit_contract: EffectGraphPreparedExitContract::none(),
         block_op_offset: 0,
         instruction_address: 0,
@@ -2207,6 +2248,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
         backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
         memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
         memory_effect_layout: EffectGraphMemoryEffectLayout,
+        block_memory_backend_route: GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute,
         exit_contract: EffectGraphPreparedExitContract,
         block_op_offset: u16,
         instruction_address: u32,
@@ -2228,6 +2270,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
             backend_kind,
             memory_entry_kind,
             memory_effect_layout,
+            block_memory_backend_route,
             exit_contract,
             block_op_offset,
             instruction_address,
@@ -2256,6 +2299,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
             GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly,
             GbaMachineArm7tdmiPreparedMemoryEntryKind::None,
             EffectGraphMemoryEffectLayout::none(),
+            GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::None,
             EffectGraphPreparedExitContract::none(),
             handle_offset,
             0,
@@ -2304,6 +2348,10 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
 
     pub(super) const fn memory_effect_layout(&self) -> EffectGraphMemoryEffectLayout {
         self.memory_effect_layout
+    }
+
+    pub(super) const fn block_memory_backend_route(&self) -> GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute {
+        self.block_memory_backend_route
     }
 
     pub(super) const fn exit_contract(&self) -> EffectGraphPreparedExitContract {
@@ -4878,6 +4926,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         };
         let memory_entry_kind = execution_block.prepared_memory_entry().kind();
         let memory_effect_layout = execution_block.prepared_static_entry_memory_effect_layout();
+        let block_memory_backend_route = GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::for_entry(execution_mode, memory_entry_kind, memory_effect_layout);
         let exit_contract = execution_block.prepared_static_entry_exit_contract();
         let descriptor_instruction_count = Self::prepared_static_entry_descriptor_instruction_count_for_exit_contract(backend_kind, exit_contract, op_count);
         let prepared_execution_exit_kind = Self::prepared_static_entry_prepared_execution_exit_kind(op_count, descriptor_instruction_count);
@@ -4900,6 +4949,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             backend_kind,
             memory_entry_kind,
             memory_effect_layout,
+            block_memory_backend_route,
             exit_contract,
             block_op_offset,
             instruction_address,
@@ -6813,6 +6863,10 @@ mod tests {
         assert_eq!(block_memory_member.op_count(), 2);
         assert_eq!(block_memory_member.descriptor_instruction_count(), 2);
         assert_eq!(
+            block_memory_member.block_memory_backend_route(),
+            GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::ProbeOrder
+        );
+        assert_eq!(
             block_memory_member.prepared_execution_exit_kind(),
             GbaMachineArm7tdmiPreparedExecutionExitKind::StaticFallthrough
         );
@@ -6849,6 +6903,10 @@ mod tests {
         let first_op_cycle_floor = span_member.direct_memory_first_op_cycle_floor();
 
         assert_eq!(span.count(), 1);
+        assert_eq!(
+            span_member.block_memory_backend_route(),
+            GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::None
+        );
         assert_eq!(first_op_cycle_floor.kind(), GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloorKind::Store);
         assert_eq!(first_op_cycle_floor.base_register_index(), 2);
         assert_eq!(first_op_cycle_floor.start_offset(), 0);
