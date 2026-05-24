@@ -34,6 +34,7 @@ Do not requeue these unless a fresh profile proves regression. Older blow-by-blo
 - Active-tail/direct-safe bridge cleanup has already removed duplicate lookup probes, shallow successor proof churn, common span copies, and per-word block-transfer proof rederivation. Further fallback-lane work should delete or displace the lane, not polish it.
 - Selected startup package work already preserves package-owned register, memory, and control slices and avoids sampled individual entries. The remaining package problem is execution ownership, not raw-output filtering.
 - Four-GBA live stepping already uses machine-level threads: helper workers step machines 1..N while the coordinator steps machine 0. The open question is not whether threads exist, but whether sync windows, serial cutoffs, diagnostics, and per-machine imbalance are wasting them.
+- Prepared direct-memory, register-payload, Thumb store-multiple, Thumb single-register copy, and Thumb load-multiple self-loop shapes can now repeat complete same-entry dynamic-exit iterations under the existing runtime-window lease. Do not requeue per-backend same-entry repetition for those shapes unless a fresh profile shows a regression or a missed variant.
 
 ## Boot Status
 
@@ -113,6 +114,7 @@ Fresh profile signal:
 - Direct-safe fallback is still too large: cursor span execution is about 12.69%, current trusted direct-safe span steps about 8.67%, direct-safe ARM7TDMI memory plans about 4.90%, and active-tail cursor metadata remains visible.
 - Runtime quiet-window and exact-boundary service remain secondary costs, with the proven-quiet service path about 6.23% and exact-boundary service around 4.12% / 3.75%.
 - Startup package/import collection names are below the foreground execution lanes. Treat boot work as regression-only unless split timing proves otherwise.
+- Recent same-entry loop repetition work increased prepared instruction share on the hard ROM, but the latest smoke still shows prepared block-memory payloads at zero for that ROM. The next hard-ROM win is more likely prepared span/package ownership around hot direct-memory/register PCs than another isolated block-memory loop variant.
 
 Prefer changes that make prepared artifacts own full hot runs while preserving deterministic linked stepping. Prepared leases should be large enough to reduce per-instruction overhead, but they must still stop at link/TAS/hardware boundaries that need cross-machine synchronization.
 
