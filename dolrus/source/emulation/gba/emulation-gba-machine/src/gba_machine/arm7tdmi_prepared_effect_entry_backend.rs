@@ -304,8 +304,9 @@ impl GbaMachine {
         if !matches!(memory_entry_kind, GbaMachineArm7tdmiPreparedMemoryEntryKind::None) {
             match memory_entry_kind {
                 GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory => {
-                    if let Some(prepared_run_step) =
-                        self.try_execute_prepared_static_direct_memory_layout_effect_block_entry_run(run_contract, memory_effect_layout, exit_contract)?
+                    if direct_memory_payload_route.allows_layout_entry_probe()
+                        && let Some(prepared_run_step) =
+                            self.try_execute_prepared_static_direct_memory_layout_effect_block_entry_run(run_contract, memory_effect_layout, exit_contract)?
                     {
                         return Ok(Some(prepared_run_step));
                     }

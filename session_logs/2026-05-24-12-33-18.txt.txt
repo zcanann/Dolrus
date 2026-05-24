@@ -1,0 +1,24 @@
+Session: 2026-05-24 12:33:18
+
+Goal
+- Remove a losing prepared direct-memory backend probe from the hot block-memory entry runner.
+
+Changes
+- Added `allows_layout_entry_probe` to the direct-memory payload route descriptor.
+- Used the carried direct-memory route to skip the single-layout direct-memory backend for `OpcodeDirect` entries.
+- Preserved layout probing for layout-only `None` entries and `LayoutSingleMemoryOp` entries, where the single-op layout backend can still win before falling through to the composed payload backend.
+
+Validation
+- `cargo test -p emulation-gba-machine prepared_direct_memory -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Result
+- Direct-memory execution now honors the prepared route before probing the layout backend, removing a stale runtime probe for opcode-direct shapes.
+- The change keeps ZII route behavior: `None` remains safe and can still use the layout-only path without requiring a payload handle.
+
+Next
+- Continue deleting stale probe-order work in prepared entry execution where span-carried routes are already decisive.
+- Look for block-memory route cases where `ProbeOrder` can be replaced by a concrete route during span construction without making span members wider.

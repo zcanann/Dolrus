@@ -2114,6 +2114,10 @@ pub(super) enum GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute {
 }
 
 impl GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute {
+    pub(super) const fn allows_layout_entry_probe(self) -> bool {
+        !matches!(self, Self::OpcodeDirect)
+    }
+
     fn for_entry(
         memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
         memory_effect_layout: EffectGraphMemoryEffectLayout,
