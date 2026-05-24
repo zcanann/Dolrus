@@ -76,6 +76,44 @@ pub(super) fn prepared_static_min_cycle_budget_for_span_member(
     min_cycle_budget
 }
 
+pub(super) fn prepared_static_span_member_fits_cycle_budget(
+    machine: &GbaMachine,
+    span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
+    cycle_budget: u32,
+) -> bool {
+    let static_min_cycle_budget_floor = span_member.static_min_cycle_budget_floor();
+    if cycle_budget < static_min_cycle_budget_floor {
+        return false;
+    }
+
+    let prepared_static_source = GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new(
+        span_member.instruction_address(),
+        span_member.execution_mode(),
+        span_member.execution_block_handle(),
+        span_member.op_count(),
+    );
+    let runtime_min_cycle_count = machine.prepared_static_runtime_min_cycle_count_for_source(prepared_static_source);
+    if cycle_budget < runtime_min_cycle_count {
+        return false;
+    }
+
+    let memory_entry_kind = span_member.memory_entry_kind();
+    if memory_entry_kind.is_noop() {
+        return true;
+    }
+
+    let Some(direct_memory_first_op_cycle_floor) = machine.prepared_static_direct_memory_first_op_cycle_floor_for_span_member(
+        prepared_static_source,
+        memory_entry_kind,
+        span_member.memory_effect_layout(),
+        span_member.prepared_direct_memory_payload_handle(),
+    ) else {
+        return true;
+    };
+
+    cycle_budget >= direct_memory_first_op_cycle_floor
+}
+
 pub(super) fn prepared_static_entry_op_count_for_execution_block_handle(
     machine: &GbaMachine,
     execution_block_handle: ArenaHandle,

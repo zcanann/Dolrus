@@ -1,0 +1,24 @@
+Session log: 2026-05-24 09:02:53
+
+Goal
+- Continue reducing foreground work in prepared static span execution using the latest profile.
+
+Context
+- The refreshed profile still showed `prepared_static_min_cycle_budget_for_span_member` under the serial prepared-span member loop.
+- Multi-member span continuation only needs a yes/no budget fit, not a fully materialized minimum budget.
+
+Changes
+- Added `prepared_static_span_member_fits_cycle_budget`.
+- The helper short-circuits against the packed static cycle floor first, then runtime feedback, and only computes the direct-memory first-op cycle floor when the cheaper checks still fit.
+- Rewired `GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor::next_member` to use the boolean fit helper for continuation checks.
+
+Validation
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine prepared_static_span -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_static_min_cycle_budget -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes
+- This keeps the foreground entry minimum-budget API intact while making the hot multi-member continuation path avoid unnecessary floor construction.
+- Existing untracked capture/profile/runtime-failure diagnostics were left untouched.
