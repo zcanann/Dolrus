@@ -1,0 +1,36 @@
+Session: 2026-05-24 16:47:40
+
+Goal
+- Continue the prepared block work from analyzed ARM code, favoring long-term block execution speed over stale per-instruction or foreground recomputation paths.
+- Preserve ZII behavior: dummy arena handles and dummy cached facts remain no-op values.
+
+Work completed
+- Cached prepared execution block span-member facts directly on `GbaMachineArm7tdmiExecutionBlock`.
+- Populated the cache when recording prepared block-memory, register-only, and control entries.
+- Threaded execution mode through prepared payload attach/record paths so the cache can precompute mode-sensitive backend routing.
+- Moved `prepared_static_entry_span_candidate_for_handle` onto cached member facts for the normal path, with the old derivation retained only as a compatibility fallback for dummy/partial entries.
+- Cached the derived facts that previously had to be recomputed while building spans:
+  - backend kind
+  - memory entry kind/layout
+  - block-memory backend route
+  - direct-memory payload route
+  - exit contract and descriptor length
+  - prepared exit kind
+  - trusted-static-exit eligibility
+  - minimum static cycle floor
+  - direct-memory first-op cycle floor
+
+Why this matters
+- The foreground span builder should now avoid reclassifying each member's prepared backend/exit/memory facts when spans are assembled.
+- This keeps the prepared-block model moving toward "pre-analyze once, execute contiguous blocks cheaply" instead of paying little scalar taxes every time we try to run a prepared span.
+
+Validation
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine span_members -- --nocapture`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+
+Next work
+- Continue removing span-run foreground work: handles and per-member metadata should already be in the execution block or prepared span, not re-looked-up during execution.
+- Reprofile the linked 2-GBA path and check whether span candidate/member construction counters moved down after this cache.
+- If profile still points at span member assembly, consider caching static exit program counter and/or instruction fetch timing where address/mode make that profitable without duplicating large data.
