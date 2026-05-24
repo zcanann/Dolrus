@@ -380,6 +380,8 @@ pub struct GbaMachineStepOutcome {
     audio_produced_stereo_samples: ScratchVec<GbaAudioStereoSample>,
     completed_frame_handoff_count: u32,
     dma_service_diagnostics: GbaMachineDmaServiceDiagnostics,
+    effect_graph_refinement_recent_sample_index: u8,
+    effect_graph_refinement_sample_count: u8,
     effect_graph_refinement_samples: [GbaMachineEffectGraphRefinementSample; GBA_MACHINE_EFFECT_GRAPH_REFINEMENT_SAMPLE_COUNT],
     executed_arm7tdmi_instruction_count: u32,
     hblank_dma_activation_count: u32,
@@ -402,6 +404,8 @@ impl GbaMachineStepOutcome {
         self.audio_produced_stereo_samples.reset();
         self.completed_frame_handoff_count = 0;
         self.dma_service_diagnostics = GbaMachineDmaServiceDiagnostics::default();
+        self.effect_graph_refinement_recent_sample_index = 0;
+        self.effect_graph_refinement_sample_count = 0;
         self.effect_graph_refinement_samples = [GbaMachineEffectGraphRefinementSample::default(); GBA_MACHINE_EFFECT_GRAPH_REFINEMENT_SAMPLE_COUNT];
         self.executed_arm7tdmi_instruction_count = 0;
         self.hblank_dma_activation_count = 0;
@@ -627,27 +631,49 @@ impl GbaMachineStepOutcome {
             return;
         }
 
-        for sample in &mut self.effect_graph_refinement_samples {
-            if !sample.is_empty() && sample.instruction_address == instruction_address && sample.execution_mode == execution_mode {
+        let used_sample_count = usize::from(self.effect_graph_refinement_sample_count).min(GBA_MACHINE_EFFECT_GRAPH_REFINEMENT_SAMPLE_COUNT);
+        let recent_sample_index = usize::from(self.effect_graph_refinement_recent_sample_index);
+        if recent_sample_index < used_sample_count {
+            let recent_sample = &mut self.effect_graph_refinement_samples[recent_sample_index];
+            if recent_sample.instruction_address == instruction_address && recent_sample.execution_mode == execution_mode {
+                recent_sample.count = recent_sample.count.saturating_add(count);
+                return;
+            }
+        }
+
+        let mut replacement_sample_index = 0;
+        let mut replacement_sample_count = u32::MAX;
+        for sample_index in 0..used_sample_count {
+            let sample = &mut self.effect_graph_refinement_samples[sample_index];
+            if sample.instruction_address == instruction_address && sample.execution_mode == execution_mode {
                 sample.count = sample.count.saturating_add(count);
+                self.effect_graph_refinement_recent_sample_index = sample_index as u8;
                 return;
+            }
+            if sample.count < replacement_sample_count {
+                replacement_sample_count = sample.count;
+                replacement_sample_index = sample_index;
             }
         }
 
-        for sample in &mut self.effect_graph_refinement_samples {
-            if sample.is_empty() {
-                *sample = GbaMachineEffectGraphRefinementSample::new(instruction_address, execution_mode, count);
-                return;
-            }
-        }
+        let sample_index = if used_sample_count < GBA_MACHINE_EFFECT_GRAPH_REFINEMENT_SAMPLE_COUNT {
+            self.effect_graph_refinement_sample_count = self.effect_graph_refinement_sample_count.saturating_add(1);
+            used_sample_count
+        } else {
+            replacement_sample_index
+        };
+        self.effect_graph_refinement_recent_sample_index = sample_index as u8;
+        self.effect_graph_refinement_samples[sample_index] = GbaMachineEffectGraphRefinementSample::new(instruction_address, execution_mode, count);
+    }
 
-        if let Some(replacement_sample) = self
-            .effect_graph_refinement_samples
-            .iter_mut()
-            .min_by_key(|sample| sample.count)
-        {
-            *replacement_sample = GbaMachineEffectGraphRefinementSample::new(instruction_address, execution_mode, count);
-        }
+    #[cfg(test)]
+    fn effect_graph_refinement_sample_count_for_tests(&self) -> u8 {
+        self.effect_graph_refinement_sample_count
+    }
+
+    #[cfg(test)]
+    fn effect_graph_refinement_recent_sample_index_for_tests(&self) -> u8 {
+        self.effect_graph_refinement_recent_sample_index
     }
 
     pub(crate) fn record_effect_graph_refinement_sequential_samples(
@@ -780,9 +806,13 @@ mod tests {
         assert_eq!(samples[0], GbaMachineEffectGraphRefinementSample::new(0x0800_0010, ArmExecutionMode::Thumb, 5));
         assert_eq!(samples[1], GbaMachineEffectGraphRefinementSample::new(0x0800_0020, ArmExecutionMode::Arm, 1));
         assert!(samples[2].is_empty());
+        assert_eq!(outcome.effect_graph_refinement_sample_count_for_tests(), 2);
+        assert_eq!(outcome.effect_graph_refinement_recent_sample_index_for_tests(), 1);
 
         outcome.reset();
 
+        assert_eq!(outcome.effect_graph_refinement_sample_count_for_tests(), 0);
+        assert_eq!(outcome.effect_graph_refinement_recent_sample_index_for_tests(), 0);
         assert!(
             outcome
                 .effect_graph_refinement_samples()

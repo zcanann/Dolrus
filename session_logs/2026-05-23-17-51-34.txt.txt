@@ -1,0 +1,20 @@
+Optimized live refinement sample recording.
+
+Context:
+- The latest profile still had foreground ARM execution dominated by runtime-safe active-tail execution, prepared static lookup, and live refinement sampling.
+- Desktop RuntimeRefinement is intentional because it feeds off-thread prepared publication, so I kept the learning path enabled and reduced its per-sample overhead instead of disabling it.
+
+Changes:
+- Added zero-initialized sample occupancy metadata to `GbaMachineStepOutcome`.
+- `record_effect_graph_refinement_sample_count` now checks the most recent sample slot first, scans only occupied slots, appends while the fixed buffer has room, and replaces the lowest-count occupied slot once full.
+- Preserved the fixed 32-sample no-allocation shape used by runtime diagnostics/refinement publication.
+- Extended sampler tests to assert reset clears the new ZII metadata.
+
+Verification:
+- `cargo test -p emulation-gba-machine effect_graph_refinement`
+- `cargo test -p emulation-gba-machine active_tail_direct_safe_run_caps_before_nearby_prepared_entry`
+- `cargo test --workspace`
+
+Next:
+- Re-profile desktop live playback after the active-tail table scan and sampler recorder changes.
+- Continue reducing foreground prepared lookup/active-tail overhead before adding broader prepared artifact shapes.
