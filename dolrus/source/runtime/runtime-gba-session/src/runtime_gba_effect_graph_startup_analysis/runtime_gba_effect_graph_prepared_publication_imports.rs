@@ -43,16 +43,24 @@ impl RuntimeGbaEffectGraphPreparedPublicationImports {
         }
     }
 
-    pub(crate) fn from_refined_analysis_overlaying_base_publication(
+    pub(crate) fn from_refined_analysis_overlaying_base_publication_with_seeded_baseline_packages(
         refined_analysis: &RuntimeGbaEffectGraphStartupAnalysis,
+        baseline_analysis: &RuntimeGbaEffectGraphStartupAnalysis,
         base_publication_imports: Self,
+        arm_seed_addresses: &[u64],
+        thumb_seed_addresses: &[u64],
     ) -> Self {
+        let baseline_seed_batches = baseline_analysis
+            .static_prepared_entry_imports()
+            .clone_shared_batches_containing_seed_addresses(arm_seed_addresses, thumb_seed_addresses);
+        let base_and_seed_prepared_entry_imports =
+            appended_prepared_entry_import_batches(base_publication_imports.prepared_entry_imports, &baseline_seed_batches);
         Self {
             bulk_memory_plan_imports: base_publication_imports
                 .bulk_memory_plan_imports
                 .appended_with(refined_analysis.bulk_memory_plan_imports()),
             prepared_entry_imports: appended_prepared_entry_import_batches(
-                base_publication_imports.prepared_entry_imports,
+                base_and_seed_prepared_entry_imports,
                 refined_analysis.static_prepared_entry_imports().batches(),
             ),
         }

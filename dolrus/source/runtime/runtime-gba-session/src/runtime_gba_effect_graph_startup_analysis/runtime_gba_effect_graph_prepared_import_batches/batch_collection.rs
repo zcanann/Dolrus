@@ -181,6 +181,22 @@ impl RuntimeGbaEffectGraphPreparedEntryImportBatches {
         &self.selected_package_batches
     }
 
+    pub(crate) fn clone_shared_batches_containing_seed_addresses(
+        &self,
+        arm_seed_addresses: &[u64],
+        thumb_seed_addresses: &[u64],
+    ) -> Arc<[RuntimeGbaEffectGraphPreparedEntryImportBatch]> {
+        if arm_seed_addresses.is_empty() && thumb_seed_addresses.is_empty() {
+            return Arc::default();
+        }
+
+        self.batches
+            .iter()
+            .filter(|batch| prepared_entry_import_batch_contains_seed_address(batch, arm_seed_addresses, thumb_seed_addresses))
+            .cloned()
+            .collect()
+    }
+
     pub fn static_prepared_register_entry_imports(&self) -> &[GbaMachineArm7tdmiPreparedRegisterEntryImport] {
         &self.static_prepared_register_entry_imports
     }
@@ -1480,6 +1496,88 @@ const fn initial_prepared_import_capacity(capacity_hint: usize) -> usize {
     }
 }
 
+fn prepared_entry_import_batch_contains_seed_address(
+    batch: &RuntimeGbaEffectGraphPreparedEntryImportBatch,
+    arm_seed_addresses: &[u64],
+    thumb_seed_addresses: &[u64],
+) -> bool {
+    batch
+        .static_prepared_register_entry_imports()
+        .iter()
+        .copied()
+        .any(|entry_import| {
+            prepared_entry_import_contains_seed_address(
+                entry_import.instruction_address(),
+                entry_import.execution_mode(),
+                entry_import.op_count(),
+                arm_seed_addresses,
+                thumb_seed_addresses,
+            )
+        })
+        || batch
+            .static_prepared_block_memory_entry_imports()
+            .iter()
+            .copied()
+            .any(|entry_import| {
+                prepared_entry_import_contains_seed_address(
+                    entry_import.instruction_address(),
+                    entry_import.execution_mode(),
+                    entry_import.op_count(),
+                    arm_seed_addresses,
+                    thumb_seed_addresses,
+                )
+            })
+        || batch
+            .static_prepared_control_entry_imports()
+            .iter()
+            .copied()
+            .any(|entry_import| {
+                prepared_entry_import_contains_seed_address(
+                    entry_import.instruction_address(),
+                    entry_import.execution_mode(),
+                    entry_import.instruction_count(),
+                    arm_seed_addresses,
+                    thumb_seed_addresses,
+                )
+            })
+}
+
+fn prepared_entry_import_contains_seed_address(
+    instruction_address: u32,
+    execution_mode: emulation_arm_core::ArmExecutionMode,
+    op_count: u16,
+    arm_seed_addresses: &[u64],
+    thumb_seed_addresses: &[u64],
+) -> bool {
+    if op_count == 0 {
+        return false;
+    }
+    let seed_addresses = match execution_mode {
+        emulation_arm_core::ArmExecutionMode::Arm => arm_seed_addresses,
+        emulation_arm_core::ArmExecutionMode::Thumb => thumb_seed_addresses,
+    };
+    sorted_seed_addresses_intersect_instruction_range(
+        seed_addresses,
+        u64::from(instruction_address),
+        u64::from(execution_mode.instruction_width_bytes()).saturating_mul(u64::from(op_count)),
+    )
+}
+
+fn sorted_seed_addresses_intersect_instruction_range(
+    seed_addresses: &[u64],
+    start_address: u64,
+    byte_count: u64,
+) -> bool {
+    if seed_addresses.is_empty() || byte_count == 0 {
+        return false;
+    }
+    let end_address = start_address.saturating_add(byte_count);
+    let first_candidate_index = seed_addresses.partition_point(|seed_address| *seed_address < start_address);
+    seed_addresses
+        .get(first_candidate_index)
+        .is_some_and(|seed_address| *seed_address < end_address)
+}
+
 #[derive(Debug, Default)]
 pub(in crate::runtime_gba_effect_graph_startup_analysis) struct RuntimeGbaEffectGraphPreparedImportScratch {
     static_prepared_register_entry_imports: ScratchVec<GbaMachineArm7tdmiPreparedRegisterEntryImport>,
@@ -2272,5 +2370,23 @@ mod tests {
 
         assert!(Arc::ptr_eq(&shared_selected_batches, &batches.selected_package_batches));
         assert_eq!(shared_selected_batches[0].static_prepared_register_entry_imports(), &[register_import]);
+    }
+
+    #[test]
+    fn cloned_seed_batches_keep_packages_containing_runtime_seed_addresses() {
+        let thumb_register_import = GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_1000, ArmExecutionMode::Thumb, 3);
+        let thumb_memory_import = GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new(0x0800_2000, ArmExecutionMode::Thumb, 2);
+        let arm_control_import = test_control_entry_import(0x0800_3000, 2);
+        let batches = RuntimeGbaEffectGraphPreparedEntryImportBatches::from_test_batches(vec![
+            RuntimeGbaEffectGraphPreparedEntryImportBatch::from_test_import_vectors(vec![thumb_register_import], Vec::new()),
+            RuntimeGbaEffectGraphPreparedEntryImportBatch::from_test_import_vectors(Vec::new(), vec![thumb_memory_import]),
+            RuntimeGbaEffectGraphPreparedEntryImportBatch::from_test_import_vectors_with_control(Vec::new(), Vec::new(), vec![arm_control_import]),
+        ]);
+
+        let seeded_batches = batches.clone_shared_batches_containing_seed_addresses(&[0x0800_3004], &[0x0800_1002]);
+
+        assert_eq!(seeded_batches.len(), 2);
+        assert_eq!(seeded_batches[0].static_prepared_register_entry_imports(), &[thumb_register_import]);
+        assert_eq!(seeded_batches[1].static_prepared_control_entry_imports(), &[arm_control_import]);
     }
 }

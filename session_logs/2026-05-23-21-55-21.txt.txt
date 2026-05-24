@@ -1,0 +1,40 @@
+Session focus:
+- Continued prepared-execution work after making baseline executable summaries visible through refined summary shadows.
+- Followed the next choke point from summary publication into prepared package publication and shared-image installation.
+
+What changed:
+- Refined prepared publication now carries baseline prepared-entry batches that contain the hot refinement seed addresses.
+- Added a baseline accessor on the startup summary publication so the refinement worker can pull seed-containing baseline packages without depending on foreground lookup paths.
+- Added range matching for prepared-entry batches so a seed inside a multi-op prepared entry pulls in the whole package.
+- Removed the stale two-argument refined publication overlay helper after the new seeded-baseline overlay replaced it.
+
+Why:
+- Startup publication is budget-filtered and can drop useful baseline packages.
+- Refined analysis can produce non-executable short shadows for the same hot PCs, so appending only refined imports still leaves the real executable baseline package absent from the shared prepared image.
+- The new bridge keeps the startup budget conservative while allowing runtime evidence to promote the specific baseline package that contains a hot seed address.
+
+Validation:
+- Ran `cargo fmt --all`.
+- Ran `cargo test -p runtime-gba-session runtime_gba_effect_graph`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- Ran 4-GBA prepared smoke:
+  - command: `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 3 --gba-count 4 --step-collection performance-counters --prepared-execution prepared --allow-visual-failures --json-out "..\captures\linked-stepper-2games-seeded-baseline-packages.json"`
+  - visible progress: 10 frames, 5 unique nonblank frames
+  - final hash: 0xAA097659E23C9045
+  - prepared entry hits: 186585
+  - prepared runs: 121461
+  - prepared instructions: 209233
+  - prepared instruction share: 54.18%
+  - prepared static spans: 92531 runs, 209233 instructions
+  - prepared payload remains 0 bytes / 0 runs
+
+Result:
+- The previous execution_block_missing-only failure moved forward into real prepared entry activation and prepared span execution.
+- The remaining hot blocker is direct-memory backend support: hot entries at thumb:087FF254 and thumb:087FF260 are now found, but the backend declines them as unsupported direct-memory prepared entries.
+
+Next work:
+- Target the composed direct-memory backend for the hot Thumb poll-loop shape:
+  - 087FF254: `LDRH r0, [r3]`
+  - 087FF256: `CMP r0, #0xA1`
+  - 087FF258: `BNE 087FF254`
+- The likely gap is direct-memory payload construction/execution for this compact `load/compare/conditional-back-branch` shape, not summary lookup or shared-image publication.

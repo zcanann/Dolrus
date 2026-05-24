@@ -1103,10 +1103,14 @@ fn spawn_effect_graph_refinement_publication_worker(
                 build_runtime_gba_effect_graph_seeded_refined_startup_analysis_from_seed_addresses(rom_load_plan.visible_rom_bytes(), None, seed_addresses);
             let build_elapsed_nanoseconds = saturating_nanoseconds(build_started_at.elapsed());
             let seed_addresses = refined_analysis.seed_addresses();
-            let prepared_publication_imports = RuntimeGbaEffectGraphPreparedPublicationImports::from_refined_analysis_overlaying_base_publication(
-                refined_analysis.startup_analysis(),
-                startup_static_publication_imports,
-            );
+            let prepared_publication_imports =
+                RuntimeGbaEffectGraphPreparedPublicationImports::from_refined_analysis_overlaying_base_publication_with_seeded_baseline_packages(
+                    refined_analysis.startup_analysis(),
+                    startup_effect_graph_publication.baseline_analysis(),
+                    startup_static_publication_imports,
+                    seed_addresses.arm_seed_block_start_addresses(),
+                    seed_addresses.thumb_seed_block_start_addresses(),
+                );
             RuntimeGbaEffectGraphRefinementPublicationWorkerOutcome {
                 seed_address_count: seed_addresses.unique_seed_address_count(),
                 seeded_sample_count: seed_addresses.seeded_sample_count(),

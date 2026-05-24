@@ -67,6 +67,10 @@ impl RuntimeGbaEffectGraphStartupSummaryPublication {
             .unwrap_or(&self.inner.baseline_analysis)
     }
 
+    pub fn baseline_analysis(&self) -> &RuntimeGbaEffectGraphStartupAnalysis {
+        &self.inner.baseline_analysis
+    }
+
     pub fn publish_refined_analysis(
         &self,
         refined_analysis: RuntimeGbaEffectGraphStartupAnalysis,
