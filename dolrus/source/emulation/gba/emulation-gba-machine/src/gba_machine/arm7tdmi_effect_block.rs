@@ -4999,21 +4999,25 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         let memory_entry_kind = execution_block.prepared_memory_entry().kind();
         let memory_effect_layout = execution_block.prepared_static_entry_memory_effect_layout();
         let block_memory_backend_route = GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::for_entry(execution_mode, memory_entry_kind, memory_effect_layout);
-        let direct_memory_payload = if memory_entry_kind == GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory {
-            self.prepared_direct_memory_effect_payload_for_handle(execution_block.prepared_direct_memory_payload_handle())
+        let (direct_memory_payload_route, direct_memory_first_op_cycle_floor) = if memory_entry_kind == GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory
+        {
+            let direct_memory_payload = self.prepared_direct_memory_effect_payload_for_handle(execution_block.prepared_direct_memory_payload_handle());
+            (
+                GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute::for_entry(memory_entry_kind, memory_effect_layout, direct_memory_payload),
+                Self::prepared_static_entry_direct_memory_first_op_cycle_floor(memory_entry_kind, memory_effect_layout, direct_memory_payload),
+            )
         } else {
-            GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default()
+            (
+                GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute::None,
+                GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloor::default(),
+            )
         };
-        let direct_memory_payload_route =
-            GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute::for_entry(memory_entry_kind, memory_effect_layout, direct_memory_payload);
         let exit_contract = execution_block.prepared_static_entry_exit_contract();
         let descriptor_instruction_count = Self::prepared_static_entry_descriptor_instruction_count_for_exit_contract(backend_kind, exit_contract, op_count);
         let prepared_execution_exit_kind = Self::prepared_static_entry_prepared_execution_exit_kind(op_count, descriptor_instruction_count);
         let allows_trusted_static_exit = Self::prepared_static_entry_allows_trusted_static_exit(memory_effect_layout, exit_contract);
         let static_min_cycle_budget_floor =
             Self::prepared_static_entry_static_min_cycle_budget_floor(memory_entry_kind, memory_effect_layout, exit_contract, op_count);
-        let direct_memory_first_op_cycle_floor =
-            Self::prepared_static_entry_direct_memory_first_op_cycle_floor(memory_entry_kind, memory_effect_layout, direct_memory_payload);
         let instruction_fetch_timing_plan = static_instruction_fetch_timing_plan(instruction_address, execution_mode);
         let static_exit_program_counter =
             Self::prepared_static_entry_static_exit_program_counter_for_exit_contract(exit_contract, instruction_address, execution_mode, op_count);

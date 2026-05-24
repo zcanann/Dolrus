@@ -1,0 +1,17 @@
+Session log 2026-05-24 16:29:17
+
+Goal
+- Continue trimming prepared candidate/member construction overhead after short prepared runs were scalarized.
+
+Implemented
+- Removed default direct-memory payload fabrication from prepared span candidate construction for non-direct-memory entries.
+- Candidate construction now fetches direct-memory payload facts, route, and first-op runtime cycle floor only when the entry is actually DirectMemory.
+- Register, control, and block-memory entries now use the no-direct route/floor directly instead of passing a dummy payload through direct-memory classifiers.
+
+Validation
+- cargo test -p emulation-gba-machine span_members -- --nocapture: passed, 2 passed.
+- cargo test -p emulation-gba-machine: passed, 1795 passed.
+- cargo test --workspace: passed.
+
+Next
+- Cache more prepared member metadata during import/publication so prepared_static_entry_span_candidate_for_handle stops rebuilding backend route, descriptor, trusted-exit, cycle-floor, and exit facts in the foreground.
