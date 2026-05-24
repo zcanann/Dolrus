@@ -25,23 +25,18 @@ const RUNTIME_BOUNDARY_FLUSH_SUPPRESSION_SOURCE: GbaMachineArm7tdmiPreparedRunti
     GbaMachineArm7tdmiPreparedEffectBlockEntryClass::Unknown,
 );
 
-fn prepared_static_execution_block_span_for_source(
+pub(super) fn prepared_static_execution_block_span_for_source(
     machine: &GbaMachine,
     prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
 ) -> GbaMachineArm7tdmiPreparedExecutionBlockSpan {
     machine.static_prepared_execution_block_span_for_source(prepared_static_source, GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT)
 }
 
-pub(super) fn prepared_static_execution_block_span_run_contract_for_source(
-    machine: &GbaMachine,
-    prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
+pub(super) fn prepared_static_execution_block_span_run_contract_for_span(
+    span: GbaMachineArm7tdmiPreparedExecutionBlockSpan,
     runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
 ) -> Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract> {
-    if !runtime_window_lease.has_cycle_budget() {
-        return None;
-    }
-    let span = prepared_static_execution_block_span_for_source(machine, prepared_static_source);
-    if span.first_handle().is_dummy() || span.is_empty() {
+    if !runtime_window_lease.has_cycle_budget() || span.first_handle().is_dummy() || span.is_empty() {
         return None;
     }
     let span_run_contract = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract::new(span, runtime_window_lease);
@@ -49,6 +44,16 @@ pub(super) fn prepared_static_execution_block_span_run_contract_for_source(
         return None;
     }
     Some(span_run_contract)
+}
+
+#[cfg(test)]
+pub(super) fn prepared_static_execution_block_span_run_contract_for_source(
+    machine: &GbaMachine,
+    prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
+    runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
+) -> Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract> {
+    let span = prepared_static_execution_block_span_for_source(machine, prepared_static_source);
+    prepared_static_execution_block_span_run_contract_for_span(span, runtime_window_lease)
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]

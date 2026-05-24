@@ -1,0 +1,20 @@
+Reused prepared spans across the foreground budget gate.
+
+Context:
+- The profile showed `try_execute_prepared_static_foreground_run`, prepared span execution, and `prepared_static_min_cycle_budget` still on the foreground path.
+- The prepared foreground path was reading first-entry static metadata to compute the minimum cycle budget, then immediately rebuilding a prepared execution span that reread the same first-entry metadata.
+
+Changes:
+- The foreground prepared-static path now builds the prepared execution span once.
+- The first member of that span feeds the minimum-cycle budget calculation when available.
+- The same span is then moved into the run-contract builder after the runtime-window lease is known.
+- Kept the old source-to-contract helper test-only so production uses the span-carrying path while existing tests stay compact.
+
+Verification:
+- `cargo test -p emulation-gba-machine prepared_static_min_cycle_budget`
+- `cargo test -p emulation-gba-machine prepared_static`
+- `cargo test --workspace`
+
+Next:
+- Re-profile after the active-tail cap scan, sampler recorder, and prepared-span reuse changes.
+- Continue trimming foreground prepared-static dispatch, especially remaining per-member budget and direct-memory first-op timing work.
