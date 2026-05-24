@@ -4494,13 +4494,20 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         if static_run_pages.is_empty() {
             return None;
         }
+        let reject_pages = self
+            .prepared_static_runtime_feedback
+            .reject_pages(execution_mode);
 
         for op_count_before_entry in first_op_count..=max_op_count {
             let instruction_address = base_instruction_address.checked_add(u32::from(op_count_before_entry).checked_mul(instruction_width)?)?;
             let Some((page_index, slot_index)) = prepared_register_entry_page_slot(instruction_address, execution_mode) else {
                 continue;
             };
-            if self.prepared_static_entry_is_runtime_suppressed(instruction_address, execution_mode) {
+            if reject_pages
+                .get(page_index)
+                .and_then(Option::as_ref)
+                .is_some_and(|page| page[slot_index] >= GBA_ARM7TDMI_PREPARED_STATIC_RUNTIME_REJECT_THRESHOLD)
+            {
                 continue;
             }
             let Some(execution_block_handle) = static_run_pages

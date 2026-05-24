@@ -1,0 +1,26 @@
+Session checkpoint: use page-local suppression reads in active-tail prepared scan
+
+Goal context:
+- Continue the prepared-execution cleanup loop after moving linear active-tail cap scanning into the prepared table.
+- Keep reducing foreground lookup/probe overhead without changing dynamic-exit scheduling while hash_match=false remains unresolved.
+
+What changed:
+- The linear static prepared-entry scan now borrows the runtime reject pages once and checks suppression from the same page/slot coordinates already computed for static run lookup.
+- Removed the per-offset call back into prepared_static_entry_is_runtime_suppressed inside the scan.
+
+Why this task:
+- The previous table helper moved the linear scan into prepared table ownership but still performed a small repeated address/mode lookup for runtime suppression.
+- This keeps scan data access page-local and better matches the intended packed prepared-entry image shape.
+- Larger capability advanced: prepared execution hot-path structure and ZII/table-oriented lookup discipline.
+
+Validation:
+- cargo test -p emulation-gba-machine active_tail_direct_safe_run_caps_before_nearby_prepared_entry
+- cargo test -p emulation-gba-machine prepared_static_runtime_feedback_pages_are_lazy_until_runtime_feedback_is_recorded
+- cargo test --workspace
+
+Notes:
+- profile.txt and runtime failure reports remain untracked owner/runtime artifacts.
+
+Next useful work:
+- Re-profile after this sequence; the pre-change profile is now stale for active-tail prepared lookup cost.
+- If active-tail cap scanning is still visible, consider storing next-prepared slot metadata or widening the table scan into same-page span math.
