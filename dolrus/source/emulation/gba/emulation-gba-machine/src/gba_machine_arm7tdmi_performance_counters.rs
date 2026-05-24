@@ -22,7 +22,7 @@ pub const GBA_MACHINE_ARM7TDMI_PREPARED_BLOCK_MEMORY_RUNTIME_GUARD_REASON_COUNT:
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_DIRECT_MEMORY_RUNTIME_GUARD_REASON_COUNT: usize = 10;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_COUNT: usize = 7;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_REASON_COUNT: usize = 4;
-pub const GBA_MACHINE_ARM7TDMI_PREPARED_RUNTIME_SUPPRESSION_REASON_COUNT: usize = 8;
+pub const GBA_MACHINE_ARM7TDMI_PREPARED_RUNTIME_SUPPRESSION_REASON_COUNT: usize = 9;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_PC_SAMPLE_COUNT: usize = 4;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_THUMB_PC_SAMPLE_FLAG: u32 = 0x8000_0000;
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_FALLBACK_REASON_CLASS_COUNT: usize =
@@ -158,6 +158,7 @@ pub enum GbaMachineArm7tdmiPreparedRuntimeSuppressionReason {
     RuntimeGuard,
     UnsupportedInstruction,
     RuntimeBoundaryFlush,
+    ExecutionBlockMissing,
 }
 
 impl GbaMachineArm7tdmiPreparedRuntimeSuppressionReason {
@@ -170,6 +171,7 @@ impl GbaMachineArm7tdmiPreparedRuntimeSuppressionReason {
         Self::RuntimeGuard,
         Self::UnsupportedInstruction,
         Self::RuntimeBoundaryFlush,
+        Self::ExecutionBlockMissing,
     ];
 
     pub(crate) const fn index(self) -> usize {
@@ -182,6 +184,7 @@ impl GbaMachineArm7tdmiPreparedRuntimeSuppressionReason {
             Self::RuntimeGuard => 5,
             Self::UnsupportedInstruction => 6,
             Self::RuntimeBoundaryFlush => 7,
+            Self::ExecutionBlockMissing => 8,
         }
     }
 
@@ -195,6 +198,7 @@ impl GbaMachineArm7tdmiPreparedRuntimeSuppressionReason {
             Self::RuntimeGuard => "runtime_guard",
             Self::UnsupportedInstruction => "unsupported_instruction",
             Self::RuntimeBoundaryFlush => "runtime_boundary_flush",
+            Self::ExecutionBlockMissing => "execution_block_missing",
         }
     }
 }
@@ -412,6 +416,7 @@ pub const GBA_MACHINE_ARM7TDMI_PREPARED_RUNTIME_SUPPRESSION_REASON_LABELS: [&str
     GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::RuntimeGuard.label(),
     GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::UnsupportedInstruction.label(),
     GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::RuntimeBoundaryFlush.label(),
+    GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::ExecutionBlockMissing.label(),
 ];
 
 pub const GBA_MACHINE_ARM7TDMI_PREPARED_BLOCK_MEMORY_RUNTIME_GUARD_REASON_LABELS: [&str;

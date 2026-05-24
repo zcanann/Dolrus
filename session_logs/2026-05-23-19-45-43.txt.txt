@@ -1,0 +1,34 @@
+Dolrus session log - 2026-05-23 19:45:43
+
+Focus
+- Continued the prepared-execution performance work after checkpoint f3e7f08d.
+- Targeted the repeated execution_block_missing overhead visible in the updated profile and 4-GBA diagnostics.
+
+Changes
+- Added an execution_block_missing prepared runtime suppression reason/counter.
+- Added a block-store helper to detect when a shared static ARM7TDMI prepared image is installed.
+- When a shared static prepared image returns a dummy execution block handle for a PC, record the miss once and suppress repeated runtime lookups for that PC/mode.
+- Kept suppression conservative: it only applies with an installed shared static prepared image. Local mutable warmup/import paths can still discover new entries without stale suppression.
+- Added a focused test proving the first shared-image missing execution block records execution_block_missing and the second lookup routes through runtime_suppressed.
+
+Validation
+- cmd /c cargo test -p emulation-gba-machine prepared_effect_block_source_suppresses_repeated_shared_image_execution_block_misses
+- cmd /c cargo test -p emulation-gba-machine prepared_effect_block_source_records_non_static_activation_miss
+- cmd /c cargo test -p emulation-gba-machine prepared_effect_block_source
+- cmd /c cargo test -p emulation-gba-machine prepared_block_memory_backend_route_uses_layout_to_skip_probe_order
+- cmd /c cargo fmt --all
+- cmd /c cargo test --workspace
+- cmd /c cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 3 --gba-count 4 --step-collection diagnostics --prepared-execution prepared --allow-visual-failures --json-out "..\captures\linked-stepper-2games-miss-suppression-diagnostics.json"
+
+Diagnostic notes
+- 4-GBA stepper remained parallel: serial batches 0, parallel batches 345, parallel machines 1380, worker dispatches 1035.
+- Prepared payload bytes/runs are still 0, so the next main performance target remains making hot prepared entries execute real payloads instead of one-instruction unknown runs or suppressed misses.
+- After this change, repeated shared-image missing execution blocks are visible as runtime suppression:
+  arm7tdmi_prepared_runtime_suppression_reasons=[execution_block_missing=221059]
+- Activation misses still show the first misses:
+  activation_miss_reasons=[runtime_suppressed=221059,execution_block_missing=283]
+
+Next
+- Use the remaining hot PCs as the next prepared-publication target, especially the hot Thumb ROM area around 087FF254/087FF26C.
+- Move from "suppressed miss tax" toward real prepared payload execution for memory/register/static spans.
+- Keep pruning stale execution paths that do not serve analyzed ARM code -> prepared instruction blocks.

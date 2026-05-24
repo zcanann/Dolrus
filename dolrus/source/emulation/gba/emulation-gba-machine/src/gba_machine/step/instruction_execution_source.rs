@@ -359,6 +359,9 @@ fn prepared_static_instruction_execution_source_for_static_address_and_execution
                     instruction_address,
                 );
         }
+        if machine.has_shared_static_arm7tdmi_prepared_image() {
+            machine.record_missing_prepared_static_entry_runtime_suppression_for_execution_address(instruction_address, execution_mode);
+        }
         return None;
     }
     let prepared_entry_op_count = prepared_static_entry_op_count_for_execution_block_handle(machine, execution_block_handle);

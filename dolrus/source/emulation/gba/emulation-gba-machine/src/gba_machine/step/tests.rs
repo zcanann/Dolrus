@@ -39,7 +39,8 @@ use super::super::{
     arm7tdmi_decode_cache::DecodedHandlerKind,
     arm7tdmi_effect_block::{
         GbaMachineArm7tdmiExecutableEffectBlockRun, GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport, GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload,
-        GbaMachineArm7tdmiPreparedPayloadImports, GbaMachineArm7tdmiPreparedRegisterEffectOp, GbaMachineArm7tdmiPreparedRegisterEffectPayload,
+        GbaMachineArm7tdmiPreparedPayloadImportBatchGroup, GbaMachineArm7tdmiPreparedPayloadImports, GbaMachineArm7tdmiPreparedRegisterEffectOp,
+        GbaMachineArm7tdmiPreparedRegisterEffectPayload,
     },
     arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState,
     arm7tdmi_prepared_runtime_window_lease::{GbaMachineArm7tdmiPreparedRuntimeWindowLease, GbaMachineArm7tdmiPreparedRuntimeWindowLeaseStopKind},
@@ -299,6 +300,73 @@ fn prepared_effect_block_source_records_non_static_activation_miss() {
     assert_eq!(
         counters.prepared_effect_block_entry_activation_miss_reason_pc_counts()
             [GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason::NonStaticAddress.index()][0],
+        1
+    );
+}
+
+#[test]
+fn prepared_effect_block_source_suppresses_repeated_shared_image_execution_block_misses() {
+    let source_machine = GbaMachine::new().unwrap();
+    let payload_imports = source_machine.build_static_arm7tdmi_prepared_payload_imports(
+        &[GbaMachineArm7tdmiPreparedRegisterEntryImport::new(
+            0x0800_0000,
+            ArmExecutionMode::Thumb,
+            1,
+        )],
+        &[],
+        &[],
+    );
+    let payload_import_summary = payload_imports.summary();
+    let imported_image = GbaMachine::build_static_arm7tdmi_imported_prepared_image_from_payload_batch_groups_with_identity(
+        [GbaMachineArm7tdmiPreparedPayloadImportBatchGroup::new(
+            vec![payload_imports],
+            1,
+        )],
+        payload_import_summary,
+        source_machine.static_arm7tdmi_prepared_image_identity(),
+    );
+
+    let mut machine = GbaMachine::new().unwrap();
+    assert!(machine.install_static_arm7tdmi_imported_prepared_image(imported_image));
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    assert!(
+        super::prepared_static_instruction_execution_source_for_address_and_mode(
+            &mut machine,
+            0x0800_0002,
+            ArmExecutionMode::Thumb,
+            super::GbaMachineArm7tdmiPreparedStaticLookupRecording::RecordHitAndMiss,
+        )
+        .is_none()
+    );
+    assert!(
+        super::prepared_static_instruction_execution_source_for_address_and_mode(
+            &mut machine,
+            0x0800_0002,
+            ArmExecutionMode::Thumb,
+            super::GbaMachineArm7tdmiPreparedStaticLookupRecording::RecordHitAndMiss,
+        )
+        .is_none()
+    );
+
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_entry_lookup_count(), 2);
+    assert_eq!(counters.prepared_effect_block_entry_hit_count(), 0);
+    assert_eq!(counters.prepared_effect_block_entry_activation_miss_count(), 2);
+    assert_eq!(
+        counters.prepared_effect_block_entry_activation_miss_reason_counts()
+            [GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason::ExecutionBlockMissing.index()],
+        1
+    );
+    assert_eq!(
+        counters.prepared_effect_block_entry_activation_miss_reason_counts()
+            [GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason::RuntimeSuppressed.index()],
+        1
+    );
+    assert_eq!(
+        counters.prepared_effect_block_entry_runtime_suppression_reason_counts()
+            [GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::ExecutionBlockMissing.index()],
         1
     );
 }
