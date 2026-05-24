@@ -1,0 +1,21 @@
+Session log 2026-05-24 15:52:06
+
+Goal
+- Rework the prepared-execution plan after the refreshed profile showed the current effect/span/member architecture losing badly to its own foreground overhead.
+
+Context
+- Read README.md, docs/architecture/dependency-rules.md, the current prepared-execution plan, and the two latest session logs.
+- Re-anchored on profile.txt: prepared foreground execution is hot, but the cost is dominated by prepared-source lookup, span-head recovery, entry-candidate/member machinery, runtime-boundary service, and continued scalar/direct-safe fallback.
+
+Implemented
+- Rewrote docs/architecture/plans/prepared-execution.md around fused execution blocks as the only valid prepared foreground artifact.
+- Removed the old completed-work narrative and stale action items that still treated prepared spans/members/packages as peer hot-path goals.
+- Added an explicit kill list for bad work: foreground span-head recovery, entry-candidate construction, per-member dispatch, tiny prepared runs, backend probe lanes, fallback polish, and repeated boundary rediscovery.
+- Added a target data model for execution blocks: entry/generation/proof facts, timing/lease data, packed effect payloads, register/memory facts, event/fence schedules, exits, successor handles, backend route, and fallback conditions.
+- Updated priorities and measurement gates to require fewer scalar/fallback instructions, more prepared instructions retired per decision, cold/removed span-candidate-member construction, and zero hot-path allocation/mutation.
+
+Validation
+- Docs-only change; Rust tests were not run.
+
+Next
+- Begin deleting or bypassing foreground span/candidate/member machinery. The next code task should make successful prepared execution consume an execution-block handle directly, with import-time data carrying the facts currently recovered through source/span/member chains.

@@ -1,233 +1,243 @@
 # Prepared Execution Plan
 
-Status: active CPU performance recovery plan.
+Status: active CPU performance recovery and architecture correction plan.
 
-This is the only active execution plan under `docs/architecture/plans/`. Keep it durable: architecture intent belongs here, session detail belongs in `session_logs/`, and profile snapshots belong outside the plan.
+This is the only active execution plan under `docs/architecture/plans/`. Keep it durable: architecture intent belongs here, session detail belongs in `session_logs/`, and raw profile snapshots belong outside the plan.
 
-Durable prepared-execution architecture lives in `docs/architecture/gba-effect-execution-architecture.md`.
+Durable prepared-execution architecture lives in `docs/architecture/gba-effect-execution-architecture.md`. Dependency and hot-path rules live in `docs/architecture/dependency-rules.md`.
 
-## Target Shape
+## Reorientation
 
-Foreground execution should be boring:
+Prepared execution was intended to run analyzed guest code as larger prepared units, not to wrap instruction emulation in another dispatch layer. The refreshed profile shows that the current foreground path is spending too much time on prepared-source lookup, span-head recovery, candidate/member construction, member dispatch, runtime-boundary service, and scalar fallback. That is the failure mode this plan now targets.
+
+The architecture bet remains valid only if an execution block is the final hot-path product:
 
 ```text
 pc/mode/generation
-  -> prepared lookup
-  -> cheap guard/lease
-  -> execute prepared artifact
-  -> commit or fall back
+  -> prepared execution-block handle
+  -> one guard/lease check
+  -> run one fused segment
+  -> commit cycles/effects
+  -> continue by cached successor handle or fall back
 ```
 
-The fast path consumes already-published prepared artifacts. It does not analyze, import, lower, allocate, or rebuild confidence one tiny instruction at a time.
+Anything shaped like the following is old architecture and should be removed from successful foreground execution:
 
-## Recently Completed
+```text
+pc/mode
+  -> lookup prepared source
+  -> recover span head
+  -> build/check candidate
+  -> dispatch member
+  -> dispatch backend/effect-block entry
+  -> service rediscovered boundaries
+  -> repeat
+```
 
-Do not requeue these unless a fresh profile proves regression. Older blow-by-blow history belongs in `session_logs/`.
+Prepared execution is not considered successful because a prepared member ran. It is successful when it retires materially more guest work per foreground decision than scalar execution, with less total host overhead.
 
-- Startup/shared-image publication is no longer the main queue: same-ROM linked machines share an `Arc`-backed static image, publication preserves shard/package boundaries, capacity-free handoffs are established, and lossy capped partial publication has been removed.
-- Static prepared storage is consolidated around execution-block-owned handles and ZII dummy-handle reads; foreground execution must not materialize shared images, mutate static prepared tables, or treat dummy handles as successful work.
-- Prepared span dispatch now owns widened inline span descriptors, borrows contracts/readers through validation and backend paths, treats empty spans and dummy blocks as misses, and budgets from the span member that will actually run.
-- The dominant single-member prepared-span case has a direct foreground route: terminal or no-successor prepared sources can execute from their source member without materializing a full inline span, while linear-successor candidates still use the full span builder.
-- Static prepared package selection now spends the publication budget on dynamic/self-contained and dependency-complete memory packages before control-only packages, so memory package ownership is no longer starved by control metadata.
-- Static prepared package selection distinguishes backend-owned block/dense memory from direct-memory layout packages. Block/dense packages get a bounded first claim on the memory budget, then direct-memory packages fill the hot coverage, avoiding the cold one-instruction block-entry flood that starves useful prepared execution.
-- Performance-counter smoke runs now report linked-stepper utilization without enabling heavier public diagnostics: serial/parallel batch counts, machine step counts, worker dispatches, dispatch/coordinator/wait/worker timings, fastest/slowest machine timing, and machine-step imbalance are visible in the active CPU profiling mode.
-- Active-tail/direct-safe bridge cleanup has already removed duplicate lookup probes, shallow successor proof churn, common span copies, and per-word block-transfer proof rederivation. Further fallback-lane work should delete or displace the lane, not polish it.
-- Selected startup package work already preserves package-owned register, memory, and control slices and avoids sampled individual entries. The remaining package problem is execution ownership, not raw-output filtering.
-- Four-GBA live stepping already uses machine-level threads: helper workers step machines 1..N while the coordinator steps machine 0. The open question is not whether threads exist, but whether sync windows, serial cutoffs, diagnostics, and per-machine imbalance are wasting them.
-- Prepared direct-memory, register-payload, Thumb store-multiple, Thumb single-register copy, and Thumb load-multiple self-loop shapes can now repeat complete same-entry dynamic-exit iterations under the existing runtime-window lease. Do not requeue per-backend same-entry repetition for those shapes unless a fresh profile shows a regression or a missed variant.
+## Non-Negotiable Hot Path
 
-## Boot Status
+Successful prepared execution must:
 
-Boot/startup is no longer the primary performance mountain. Real-client four-GBA startup now builds one shared static prepared image for same-ROM machines, overlaps repeated-ROM load/setup with cached startup analysis, shares immutable prepared storage through `Arc`, keeps runtime feedback machine-local, and boots the current hard target ROM quickly even in debug.
+- perform no analysis, import, lowering, sorting, deduplication, formatting, heap allocation, arena growth, or shared-image mutation.
+- read immutable prepared data through ZII handles; zero/dummy handles return no-op defaults and are never counted as hits.
+- execute a fused block or return a miss. It must not build span heads, candidates, contracts, payloads, or proof chains in the foreground.
+- guard once for the block's proof domain, runtime lease, executable generation, and required memory/device facts.
+- carry static successor handles when fallthrough/branch targets are known and valid, avoiding repeated PC/mode lookup after every short run.
+- split at hardware-visible boundaries only when the boundary must be visible for correctness, TAS determinism, link synchronization, IRQ/DMA/timer service, self-modifying code, or MMIO/device behavior.
+- leave direct-safe, active-tail, and scalar execution as fallbacks only. They are not peer fast paths.
 
-Treat remaining boot work as bounded cleanup unless a fresh profile proves a regression. The useful boot residuals are:
+Foreground code may read runtime feedback and decoded caches for fallback rescue, but it must not mutate or clone the installed static prepared image.
 
-- keep shard boundaries visible at coordinator handoffs; do not introduce new global vectors simply to make a Rayon island easy to collect.
-- use the split boot phase timing to target cleanup instead of guessing; extend diagnostics only when a fresh profile leaves a meaningful boot stage opaque.
-- clean or delete stale direct mutable import paths, scratch-only wrappers, or one-off batch scaffolding that no longer matches shared-image publication.
+## Kill List
 
-## Hot-Path Rules
+These are bad work products unless they are being deleted, converted into import-time data, or used only by fallback rescue:
 
-- No prepared imports from foreground instruction stepping.
-- No analysis, lowering, sorting, dedup, formatting, heap allocation, or arena growth in successful prepared execution.
-- No clone-on-write mutation of prepared images during execution.
-- No `Arc::make_mut` or shared prepared-table mutation in `GbaMachine` execution.
-- Runtime-discovered conservative block metadata may populate decoded block caches, but it must not mutate or clone the installed shared static prepared image.
-- No foreground probe lane without a deletion path for the older lane it replaces.
-- Direct-safe and interpreter execution are fallbacks, not permanent peer fast paths.
-- ZII remains the handle model: zero/dummy handles resolve to no-op defaults, are safe to operate on, and are not successes.
+- Foreground span-head recovery from execution-block handles.
+- Foreground prepared-entry candidate construction.
+- Foreground prepared span/member assembly.
+- Per-member source/current-PC guard work inside a supposedly prepared run.
+- Tiny prepared runs that retire one to three instructions and then re-enter lookup.
+- Backend-specific foreground probe lanes that do not delete an older fallback lane.
+- Active-tail/direct-safe metadata polish that merely makes fallback cheaper without handing ownership to fused blocks.
+- Repeated runtime-boundary discovery inside a stable prepared segment.
+- Direct-memory/register/block-memory one-off special cases that increase dispatch depth instead of becoming block backends.
+- Publication work that prioritizes raw entry count over profitable fused block coverage.
 
-## Parallel Data Shape
+Code in these categories should be removed when touched. If deletion exposes a missing prepared-block fact, add that fact to the import-time execution-block representation instead of rebuilding it in the foreground.
 
-Prepared analysis and publication should be structured like a wide data pipeline, not like a serial pipeline with Rayon sprinkled between global vectors.
+## Target Data Model
 
-The durable shape is:
+The prepared image should publish execution blocks, not isolated effect entries.
+
+An execution block owns:
+
+- entry PC, instruction set, executable generation, and proof-domain key.
+- instruction count, static cycle envelope, first fetch plan, and minimum lease requirement.
+- packed instruction/effect facts needed by the chosen backend.
+- register read/write masks and condition-code facts.
+- memory footprint summary, invalidation facts, and event/fence schedule.
+- exit kind, static exit PC, dynamic-exit descriptors, and cached successor block handles when known.
+- backend route and payload handle into packed arenas.
+- fallback condition records for cases that invalidate the block.
+
+Effect blocks, span members, contracts, and instruction facts may still exist as offline analysis or import-time intermediates. They are not the foreground execution artifact.
+
+The ZII rule applies across the model: handle zero resolves to a default dummy block, dummy payload, dummy successor, or no-op backend. The hot path can operate on those defaults safely, but dummy reads are misses rather than useful prepared work.
+
+## Pipeline Shape
+
+Prepared analysis and publication should stay shard-shaped:
 
 ```text
 source bytes / decoded facts
-  -> Vec<analysis shard>
-  -> Vec<prepared shard>
-  -> publish/import shards
+  -> analysis shards
+  -> flow/control regions
+  -> behavior/effect summaries
+  -> fused execution-block candidates
+  -> profitability and boundary filtering
+  -> prepared block shards
   -> immutable prepared image + machine-local runtime feedback
 ```
 
 Rules:
 
-- Preserve natural shard boundaries as first-class data: ROM/BIOS/EWRAM ranges, ARM versus Thumb streams, page ranges, basic-block groups, and contiguous prepared-handle spans.
-- Prefer `Vec<Shard>` or `Vec<Vec<T>>` over repeatedly flattening into one global `Vec<T>`. The outer vector is the scheduling unit; the inner vector is cache-local worker-owned output.
-- Workers should produce local shard output, local stats, and local dedup/sort state. Avoid shared pushes, mutex-protected collectors, atomics in per-instruction loops, and global sort/dedup between every phase.
-- Flatten only at a real ABI edge. If the next phase can consume shards, make it consume shards. If a final import table requires global order, merge once at publication/import boundaries.
-- Carry compact shard metadata with the data: address range, instruction set, generation, page range, first/last execution address, local counts, and any proof-domain key needed by the next stage.
-- Use `par_iter`, `par_iter_mut`, `into_par_iter`, or `par_chunks` across coarse shards. Nested Rayon is acceptable only when the outer shard count is too small and the inner work is large enough to amortize scheduling.
-- Pre-reserve per-shard and destination capacity from counts gathered in the previous phase. Publication/import may allocate; successful foreground prepared execution must not.
-- Linked-session startup now builds and imports one static prepared image, then installs one `Arc`-backed immutable static prepared image into matching linked machines. Runtime feedback and staging state remain machine-local. Sharing is guarded by visible-ROM byte identity and static executable-region generation metadata.
+- Preserve natural shard boundaries: ROM/BIOS/EWRAM ranges, ARM versus Thumb streams, page ranges, basic-block groups, and contiguous prepared-handle spans.
+- Prefer `Vec<Shard>` or `Vec<Vec<T>>` over repeated flattening into one global vector.
+- Workers should produce local shard output, local stats, and local dedup/sort state.
+- Flatten only at a real ABI/import edge.
+- Carry compact shard metadata with data: address range, instruction set, generation, page range, proof-domain key, first/last execution address, and local counts.
+- Pre-reserve per-shard and destination capacity from earlier counts.
+- Publication/import may allocate; successful foreground prepared execution must not.
 
-The Squalr-style pattern to emulate is: keep region/filter batches nested, parallelize the outer batch list, let each worker own a meaningful chunk, and flatten only for final consumption.
+## Current Performance Diagnosis
 
-## Source Shape
+The refreshed profile re-anchors the plan around foreground execution failure, not startup. The important signal is structural:
 
-Prepared-execution code should be shaped like the data pipeline it implements. A monolithic startup-analysis source file is architecture debt because it hides phase boundaries and makes accidental flattening look normal.
+- prepared foreground execution is hot, but much of its cost is lookup, span/candidate/member machinery, and runtime service.
+- scalar cached instruction execution remains large, proving prepared coverage is not displacing the interpreter enough.
+- direct-safe and active-tail fallback remain too prominent, proving fallback lanes are still acting like peer engines.
+- runtime-boundary service is still visible because prepared runs are too small or boundaries are being rediscovered too often.
+- four-GBA machine-level threading exists; scheduler work is secondary until prepared execution stops wasting foreground CPU.
 
-Use files and modules that map to durable phase lanes:
+Do not respond to this profile by shaving another tiny helper unless that helper is being removed from the hot path. The next wins come from changing the unit of execution.
 
-- startup orchestration: ROM/static-region setup, timing stats, and phase wiring only.
-- range and instruction-fact collection: range partitioning, seeded windows, per-range fact shards, and instruction decoding.
-- flow and summary publication: audit construction, summary bundle construction, and published-plan-set assembly.
-- prepared import extraction: register entries, memory entries, Thumb special cases, bulk memory plans, sorting/dedup, and shard metadata.
-- runtime publication/refinement glue: session-owned publication, cache lookup, and live refinement inputs.
+## Action Plan
 
-Each lane should expose shard-shaped values or scratch-backed sinks. Cross-lane helpers should be temporary and explicit; if two lanes need the same helper, either move it to the lowest sensible lane module or promote it into a common prepared-execution pipeline crate.
-
-The README should stay a map, not the architecture itself. Durable prepared-execution rules belong in architecture docs and this plan; README should point to them and keep only the short product, build, and current-status orientation.
-
-## Next Action Items
-
-The latest `profile.txt` re-anchors the plan around foreground execution and linked-machine utilization. Startup/refinement work is present but secondary; the hot path is still the competition between prepared spans and active-tail/direct-safe fallback, plus the question of whether four GBA machines stay busy across deterministic step windows.
-
-Fresh profile signal:
-
-- `execute_arm7tdmi_instruction_budget` still owns about 84.98% of the sampled client CPU.
-- Four-GBA live stepping is active: `runtime_gba_linked_machine_stepper::run_machine_step_worker` is about 64.72%. The remaining question is utilization quality across step windows, not whether worker threads exist.
-- `execute_runtime_safe_active_block_tail_loop` is the largest foreground lane at about 38.51%, with active-tail observed/effect block runs at about 27.80% and 25.06%.
-- `try_execute_prepared_static_foreground_run` is now meaningful at about 25.74%. The prepared single-span fast path itself is hot at about 11.59%, prepared span member execution about 9.74%, and span/source materialization about 4.44%.
-- Prepared block-memory execution is hot enough to be real: `execute_prepared_static_block_memory_span_member_run` is about 5.80%, and the block-memory entry contract runner is about 4.72%.
-- Direct-safe fallback is still too large: cursor span execution is about 12.69%, current trusted direct-safe span steps about 8.67%, direct-safe ARM7TDMI memory plans about 4.90%, and active-tail cursor metadata remains visible.
-- Runtime quiet-window and exact-boundary service remain secondary costs, with the proven-quiet service path about 6.23% and exact-boundary service around 4.12% / 3.75%.
-- Startup package/import collection names are below the foreground execution lanes. Treat boot work as regression-only unless split timing proves otherwise.
-- Recent same-entry loop repetition work increased prepared instruction share on the hard ROM, but the latest smoke still shows prepared block-memory payloads at zero for that ROM. The next hard-ROM win is more likely prepared span/package ownership around hot direct-memory/register PCs than another isolated block-memory loop variant.
-
-Prefer changes that make prepared artifacts own full hot runs while preserving deterministic linked stepping. Prepared leases should be large enough to reduce per-instruction overhead, but they must still stop at link/TAS/hardware boundaries that need cross-machine synchronization.
-
-1. Act on four-GBA stepper imbalance only when it beats prepared-execution losses.
-
-The runtime spawns one worker per secondary machine and steps machine 0 on the coordinator, with serial fallback for tiny windows. Active performance-counter runs now expose whether real live windows are parallel, how much time dispatch/result-wait consume, and whether one machine dominates the window. Use those fields to justify scheduler/window changes, but do not let them distract from prepared artifact ownership while old-path instruction volume and one-instruction prepared spans dominate.
+1. Define execution blocks as the only prepared foreground artifact.
 
 Acceptance:
-- diagnostics report serial vs parallel step batch counts, machine counts, dispatch time, coordinator step time, worker step time, and result wait time for the active profile.
-- if serial batches dominate because windows are <=256 cycles, widen only where deterministic link/TAS/hardware boundaries allow it.
-- if result wait dominates, identify whether one machine is slower, whether diagnostics/refinement are primary-machine biased, or whether frame/audio publication is stalling the coordinator.
-- linked stepping remains deterministic: global clock/TAS/link-visible synchronization points are preserved.
+- a foreground prepared hit receives an execution-block handle and either runs the block or misses.
+- span-head recovery and prepared-entry candidate construction are absent from the successful prepared hot path.
+- block metadata contains the facts currently recovered through member/candidate/source chains.
 
-2. Make prepared block-memory packages execute as one owned artifact.
-
-Prepared block-memory is now hot enough to optimize directly, but it must not become another special-case dispatch chain. The package should carry local register producers, memory effects, terminal/control facts, invalidation facts, timing, and lease limits as one unit.
-
-Recent selection work proved that blindly ranking every block/dense import before direct memory is harmful: it can publish cold one-instruction block entries, produce only token payload runs, and starve hot direct-memory prepared coverage. Keep backend-owned memory selection bounded until runtime feedback or package-local profitability can prove the entries are worth a larger share.
+2. Move span/member/effect-block work behind import-time fusion.
 
 Acceptance:
-- a memory package cannot publish or execute a memory effect without the local producers that compute its address/value.
-- foreground execution chooses the package by prepared lookup and guard, without re-proving from decoded instruction facts or active-tail cursor state.
-- the next profile shows direct-safe cursor-span, direct-safe memory-plan, and direct-safe Thumb block-transfer samples falling for covered sequences.
+- effect summaries and span members are consumed while building blocks, not while executing successful prepared runs.
+- block payload arenas are packed by backend/access pattern.
+- dummy handles return dummy no-op payloads without null scaffolding.
 
-3. Make prepared spans retire packages, not adjacent single entries.
-
-Prepared span execution exists and has been made cheaper, but the profile still shows fallback spans as a peer engine. Grow the prepared decision from `lookup one entry, run one member` toward `lookup package/span, guard once, retire profitable prefix`.
+3. Cache successor handles in block data.
 
 Acceptance:
-- average prepared instructions per foreground decision rises in diagnostics.
-- span contracts carry enough descriptor data that per-member current-PC/source guard work is not repeated for every tiny member.
-- active-tail cursor continuation and block-store cursor metadata samples fall because prepared spans take ownership earlier.
+- static fallthrough and statically known branch exits can continue by successor handle when guards/generation still hold.
+- prepared execution does not re-enter PC/mode lookup after every tiny member run.
+- invalid or unknown successors degrade to normal lookup/fallback without unsafe assumptions.
 
-4. Delete fallback-lane work by handing off to prepared artifacts.
-
-Active-tail capping and duplicate-probe cleanup are done. Do not keep spending sessions on fallback-lane proof/copy polish unless it directly removes a fallback path after prepared coverage lands.
+4. Raise the profitability floor.
 
 Acceptance:
-- active-tail runs stop before known prepared package/span entries without adding another probe lane.
-- direct-safe proof functions disappear from hot covered sequences instead of merely becoming cheaper.
-- any new foreground probe replaces an older one and is documented as a deletion path.
+- diagnostics report prepared instructions retired per prepared foreground decision.
+- one-to-three-instruction prepared runs are fused, rejected, or routed to scalar fallback.
+- a prepared shape that cannot beat scalar on the active smoke is disabled or deleted for that shape.
 
-5. Move runtime-window and boundary service under prepared leases.
-
-Runtime quiet-window and exact-boundary servicing should fall as prepared runs get larger. If they remain hot after package/span ownership improves, treat the issue as lease granularity, not scheduler micro-polish.
+5. Convert runtime boundaries into block split points or schedules.
 
 Acceptance:
-- runtime quiet queries per frame fall with larger prepared leases.
-- exact-boundary service cost falls or is tied to documented hardware events that must stay visible.
-- no new scheduler lane is added without deleting an older lane.
+- exact hardware-visible events are either explicit block exits or scheduled fences inside block data.
+- stable memory/register-only regions do not repeatedly rediscover the same boundary in the foreground.
+- quiet-window queries per retired guest instruction fall as block size rises.
 
-6. Keep startup/refinement cleanup regression-only.
-
-The plan should not drift back into startup polish while foreground execution dominates. Continue deleting stale wrappers when touching the area, but do not start sessions on coordinator cosmetics, sparse combine helpers, or capacity cleanup without a fresh boot regression.
+6. Delete fallback lanes as coverage lands.
 
 Acceptance:
-- startup diagnostics remain enough to catch regressions.
-- package-owned shard shape is preserved when startup code changes.
-- broad profiles are collected only after a foreground ownership change, not as a substitute for the next change.
+- active-tail and direct-safe paths stop before known prepared block entries without adding duplicate probes.
+- direct-safe proof/cursor functions disappear from covered hot sequences instead of only becoming cheaper.
+- every new foreground probe documents which older probe it removes.
+
+7. Keep linked-machine scheduling deterministic and secondary.
+
+Acceptance:
+- four-GBA workers continue to step machines under global clock/link/TAS synchronization.
+- scheduler/window changes are justified only by diagnostics showing serial batches, dispatch/result-wait, or imbalance dominating after prepared-block waste falls.
+- deterministic link-visible boundaries are preserved.
+
+8. Keep startup/refinement work regression-only.
+
+Acceptance:
+- startup remains shard-shaped and shared-image publication stays immutable after install.
+- no session starts with startup polish unless a fresh profile proves startup is the current blocker.
+- refinement produces future execution-block candidates, not more foreground reconstruction.
 
 ## Priority Order
 
-1. Prepared packages execute as artifacts.
+1. Kill foreground span/candidate/member execution machinery.
 
-Dependency-complete package ownership is the main line: producers, memory effects, exit facts, invalidation facts, timing, and lease constraints travel together from selection through foreground execution.
+The highest priority is removing successful prepared execution's dependence on span-head recovery, entry-candidate construction, and per-member dispatch.
 
-2. Prepared spans displace active-tail/direct-safe execution.
+2. Publish fused execution blocks.
 
-Prepared execution should be selected by lookup, guarded once, and retired under one lease. Fallback spans are discovery and rescue paths, not a permanent peer fast path.
+Execution blocks must own producers, effects, exits, fences, timing, guard facts, backend payloads, and successor handles as one prepared artifact.
 
-3. Stepper wait/imbalance cleanup when proven material.
+3. Raise prepared run length and profitability.
 
-Machine-level workers already exist and active performance-counter runs report utilization. Touch step-window sizing or scheduler coordination only when the active profile shows serial batches, dispatch, result wait, or imbalance dominating over prepared/fallback CPU losses.
+Prepared execution should retire enough guest work per decision to amortize guard/lease and dispatch cost. Tiny prepared runs are failures unless they are unavoidable hardware boundaries.
 
-4. Hot block-memory and copy sequences lower into prepared backends.
+4. Delete direct-safe and active-tail peer-engine behavior.
 
-Use already-published contracts for block-transfer, copy, fill, and table-init style kernels only when runtime counters or profiles prove the sequence is hot and dependency-complete.
+Fallback remains necessary, but covered hot code should not keep flowing through cursor/proof engines once a prepared block exists.
 
-5. Runtime service is amortized by prepared leases.
+5. Amortize runtime service through leases and fences.
 
-Quiet-window and exact-boundary costs should shrink because prepared runs are larger. Keep scheduler work tied to leases and hardware-visible events.
+Boundary service should shrink because blocks are larger and boundaries are pre-modeled.
 
-6. Prepared storage stays boring.
+6. Use four-GBA threading diagnostics only after foreground waste falls.
 
-Imports may allocate and reserve at publication boundaries. Successful foreground prepared execution must not allocate, grow arenas, mutate shared static images, or clone-on-write static prepared storage.
+Machine-level threading already exists. It becomes the next major lever only when prepared execution no longer dominates wasted CPU.
 
-7. Parallel spans wait until serial spans are profitable.
+7. Keep storage and publication boring.
 
-Parallel execution needs footprint/barrier proofs, deterministic machine-owned commit, and chunk sizes large enough to beat scheduling overhead. Do not add it while serial prepared spans still lose to fallback lanes.
+Use packed arenas, generational handles, ZII dummy defaults, immutable shared images, and machine-local runtime feedback. No hot-path allocation.
 
 ## Non-Goals
 
 Do not spend standalone sessions on:
-- one more prepared special-case import.
-- active-tail successor carry depth.
-- prefix metadata that only helps cursor execution.
-- runtime scheduler micro-polish outside block/span leases.
-- cosmetic Rayon conversions that flatten back into a global vector before the next phase.
-- counter-only work.
-- new tiny arenas or payload-specific storage without a capacity and locality reason.
+
+- more one-off prepared import variants.
+- making active-tail/direct-safe prettier.
+- another foreground probe lane.
+- counter-only work without a deletion or fusion target.
+- scheduler micro-polish while prepared execution is structurally losing.
+- cosmetic Rayon conversions that flatten back into global vectors.
+- tiny payload arenas without a locality/capacity reason.
+- host-side JIT/codegen before fused interpreted blocks prove the model.
 
 ## Measurement Gate
 
-Keep a CPU performance change only when at least one durable metric moves:
+Keep a CPU-performance change only when at least one durable metric moves:
+
 - wall-clock speed improves.
-- old-path instructions per frame fall.
+- old-path/scalar instructions per frame fall.
 - active-tail/direct-safe share falls.
-- four-GBA parallel step batches dominate eligible live windows, or serial windows are tied to documented deterministic boundaries.
-- linked-stepper result-wait and dispatch overhead fall as a share of step time.
-- runtime quiet queries per frame fall.
-- exact-boundary service cost falls.
+- prepared instructions retired per prepared foreground decision rises.
+- foreground span-head/candidate/member construction disappears or becomes cold.
+- runtime quiet queries per retired guest instruction fall.
+- exact-boundary service cost falls or is tied to documented hardware-visible events.
+- four-GBA result-wait/dispatch overhead falls after prepared waste is no longer dominant.
 - foreground prepared imports remain zero.
 - foreground prepared-image COW/clone/drop remains zero.
-- steady-state arena/vector growth disappears.
+- steady-state arena/vector growth remains zero.
 
-Use fresh profiles and smoke runs as evidence. Do not encode profile snapshots in this plan.
+Profiles and smoke captures are evidence, not architecture. Do not preserve a slower prepared path because it is intellectually tidy. If it does not move execution toward fused blocks that beat scalar, delete it.
