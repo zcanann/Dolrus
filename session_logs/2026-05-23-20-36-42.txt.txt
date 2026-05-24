@@ -1,0 +1,38 @@
+Dolrus session log - 2026-05-23 20:36:42
+
+Focus
+- Continued from the memory-package priority checkpoint.
+- Investigated why selected prepared memory packages still produced zero prepared payload bytes/runs.
+
+Change
+- Split prepared package selection between:
+  - backend-owned block/dense memory imports, and
+  - direct-memory layout imports.
+- Added a bounded first claim for dependency-complete backend-owned block/dense memory packages before direct-memory packages.
+- Kept direct-memory packages as the main hot coverage tier after the bounded block/dense foothold.
+- Documented the selection finding in `docs/architecture/plans/prepared-execution.md`.
+
+Why
+- A naive "block/dense before all direct memory" experiment proved the backend path could execute: payload became nonzero with block=2 runs / 24 bytes.
+- That naive ordering was a bad long-term shape because it published a flood of cold one-instruction block entries, starved useful direct-memory coverage, and only reached 2 frames in the 3 second 4-GBA smoke.
+- The bounded selector preserves the architectural distinction without repeating the cold-entry flood.
+
+Validation
+- cmd /c cargo test -p runtime-gba-session prepared_package
+- cmd /c cargo fmt --all
+- cmd /c cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 3 --gba-count 4 --step-collection performance-counters --prepared-execution prepared --allow-visual-failures --json-out "..\captures\linked-stepper-2games-backend-memory-priority.json"
+- cmd /c cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 3 --gba-count 4 --step-collection performance-counters --prepared-execution prepared --allow-visual-failures --json-out "..\captures\linked-stepper-2games-bounded-backend-memory-priority.json"
+- cmd /c cargo test --workspace
+
+Diagnostic notes
+- Naive backend-owned-first smoke reached only 2 frames, ended on a solid white frame, and showed prepared_payload=2 runs / 24 bytes. That proves the block payload backend can be reached, but it was noise and starved the hot path.
+- Bounded backend-owned selection restored visible progress: 19 frames, 10 unique nonblank frames, final hash 0x83D63AB6D41ED3C5.
+- Bounded run kept prepared coverage healthy: prepared_instr_share=59.03%, old_path_instr/frame=16881.89, direct_safe/frame=2216.47, runtime_quiet_queries/frame=4830.52.
+- Bounded run still had prepared_payload=0, so the true package-artifact goal remains open.
+- Startup selection under the bounded policy: selected_memory=34572 packages, selected_block_memory_entries=34749, selected_register_entries=67427, selected_control=0.
+- Residual direct-safe Thumb block transfers are tiny but visible: thumb_instr=2, thumb_bytes=24, pcs thumb:087FF1CC and thumb:087FF1D0. These are a better next target than broad cold backend publication.
+
+Next
+- Make hot or observed Thumb block-transfer direct-safe work publish/execute as prepared block-memory payload without selecting cold one-instruction block entries across the ROM.
+- Prefer runtime-feedback or package-local profitability over larger static block/dense budget increases.
+- Continue moving prepared spans from adjacent single entries toward package-owned execution that carries producers, memory effects, exits, invalidation facts, timing, and lease limits together.
