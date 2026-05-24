@@ -33,7 +33,7 @@ use super::arm7tdmi_safe_io_store::{
 };
 use super::arm7tdmi_store_value::direct_safe_arm_store_value;
 use super::arm7tdmi_timing::{
-    GbaMachineArm7tdmiAccessRegion, GbaMachineArm7tdmiFetchKind, GbaMachineArm7tdmiInstructionFetchTimingPlan, GbaMachineArm7tdmiInstructionTimingOutcome,
+    GbaMachineArm7tdmiFetchKind, GbaMachineArm7tdmiInstructionFetchTimingPlan, GbaMachineArm7tdmiInstructionTimingOutcome,
     direct_safe_load_materialized_instruction_timing_outcome, direct_safe_store_materialized_instruction_timing_outcome,
     register_only_materialized_instruction_timing_outcome,
 };
@@ -844,10 +844,7 @@ impl GbaMachine {
                 let op_index =
                     u16::try_from(op_offset).map_err(|_| DolrusError::new("gba machine prepared composed direct-memory register op offset exceeded u16"))?;
                 let current_instruction_address = run_contract.instruction_address_for_op_index(op_index)?;
-                let instruction_fetch_timing_plan = GbaMachineArm7tdmiInstructionFetchTimingPlan::new(
-                    GbaMachineArm7tdmiAccessRegion::from_address(current_instruction_address),
-                    run_contract.execution_mode(),
-                );
+                let instruction_fetch_timing_plan = run_contract.instruction_fetch_timing_plan_for_op_index(op_index)?;
                 let fetch_kind = if op_offset == 0 {
                     first_op_fetch_kind
                 } else {
@@ -1543,10 +1540,7 @@ impl GbaMachine {
             for op_offset in 0..usize::from(direct_memory_payload.op_count()) {
                 let op_index = u16::try_from(op_offset).map_err(|_| DolrusError::new("gba machine prepared opcode direct-memory op offset exceeded u16"))?;
                 let current_instruction_address = run_contract.instruction_address_for_op_index(op_index)?;
-                let instruction_fetch_timing_plan = GbaMachineArm7tdmiInstructionFetchTimingPlan::new(
-                    GbaMachineArm7tdmiAccessRegion::from_address(current_instruction_address),
-                    run_contract.execution_mode(),
-                );
+                let instruction_fetch_timing_plan = run_contract.instruction_fetch_timing_plan_for_op_index(op_index)?;
                 let fetch_kind = if op_offset == 0 {
                     first_op_fetch_kind
                 } else {

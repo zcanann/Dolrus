@@ -1,0 +1,16 @@
+Session log 2026-05-24 15:21:17
+
+Goal
+- Continue prepared-execution hot-path cleanup after caching entry fetch plans.
+
+Implemented
+- Routed the composed direct-memory and opcode direct-memory prepared loops through GbaMachineArm7tdmiPreparedStaticEntryContract::instruction_fetch_timing_plan_for_op_index.
+- This makes op-index 0 use the cached entry fetch plan added in the prior checkpoint instead of reconstructing GbaMachineArm7tdmiInstructionFetchTimingPlan manually.
+- Removed the now-unused access-region import from the prepared direct-memory backend.
+
+Validation
+- cargo test -p emulation-gba-machine prepared_direct_memory_entry_executes_varied_thumb_pointer_chase_with_known_layout -- --nocapture: passed.
+- cargo test --workspace: passed.
+
+Next
+- Keep attacking prepared direct-memory and runtime-boundary churn. The major remaining cost is not plan construction alone; read/store runtime fences still force early exits and exact-boundary servicing.
