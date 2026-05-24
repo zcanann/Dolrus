@@ -664,6 +664,7 @@ pub struct BootSmokeRuntimeDiagnostics {
     arm7tdmi_register_only_cached_block_run_count: u64,
     arm7tdmi_register_only_cached_block_run_instruction_count: u64,
     arm7tdmi_direct_safe_memory_plan_instruction_count: u64,
+    arm7tdmi_direct_safe_memory_plan_pc_counts: Vec<BootSmokeNamedCounter>,
     arm7tdmi_direct_safe_arm_block_transfer_instruction_count: u64,
     arm7tdmi_direct_safe_arm_block_transfer_byte_count: u64,
     arm7tdmi_direct_safe_arm_block_transfer_pc_counts: Vec<BootSmokeNamedCounter>,
@@ -1436,6 +1437,10 @@ impl BootSmokeRuntimeDiagnostics {
             arm7tdmi_register_only_cached_block_run_count: arm7tdmi_performance_counters.register_only_cached_block_run_count(),
             arm7tdmi_register_only_cached_block_run_instruction_count: arm7tdmi_performance_counters.register_only_cached_block_run_instruction_count(),
             arm7tdmi_direct_safe_memory_plan_instruction_count: arm7tdmi_performance_counters.direct_safe_memory_plan_instruction_count(),
+            arm7tdmi_direct_safe_memory_plan_pc_counts: encoded_arm_thumb_pc_sample_counter_vec(
+                &arm7tdmi_performance_counters.direct_safe_memory_plan_pc_addresses(),
+                &arm7tdmi_performance_counters.direct_safe_memory_plan_pc_counts(),
+            ),
             arm7tdmi_direct_safe_arm_block_transfer_instruction_count: arm7tdmi_performance_counters.direct_safe_arm_block_transfer_instruction_count(),
             arm7tdmi_direct_safe_arm_block_transfer_byte_count: arm7tdmi_performance_counters.direct_safe_arm_block_transfer_byte_count(),
             arm7tdmi_direct_safe_arm_block_transfer_pc_counts: pc_sample_counter_vec(
@@ -1960,6 +1965,30 @@ fn pc_sample_counter_vec<const SAMPLE_COUNT: usize>(
         .map(|(address, count)| BootSmokeNamedCounter {
             label: format!("{mode_label}:{address:08X}"),
             count,
+        })
+        .collect()
+}
+
+fn encoded_arm_thumb_pc_sample_counter_vec<const SAMPLE_COUNT: usize>(
+    addresses: &[u32; SAMPLE_COUNT],
+    counts: &[u64; SAMPLE_COUNT],
+) -> Vec<BootSmokeNamedCounter> {
+    addresses
+        .iter()
+        .copied()
+        .zip(counts.iter().copied())
+        .filter(|(_, count)| *count != 0)
+        .map(|(encoded_address, count)| {
+            let mode_label = if encoded_address & ARM7TDMI_ACTIVATION_MISS_THUMB_PC_SAMPLE_FLAG == 0 {
+                "arm"
+            } else {
+                "thumb"
+            };
+            let address = encoded_address & !ARM7TDMI_ACTIVATION_MISS_THUMB_PC_SAMPLE_FLAG;
+            BootSmokeNamedCounter {
+                label: format!("{mode_label}:{address:08X}"),
+                count,
+            }
         })
         .collect()
 }
@@ -3228,7 +3257,8 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             ),
         );
         println!(
-            "  perf: direct_safe_block_transfers arm_instr={} arm_bytes={} thumb_instr={} thumb_bytes={} thumb_share_of_direct_safe={}",
+            "  perf: direct_safe_block_transfers direct_safe_pcs=[{}] arm_instr={} arm_bytes={} thumb_instr={} thumb_bytes={} thumb_share_of_direct_safe={}",
+            top_named_counter_summary(&runtime_diagnostics.arm7tdmi_direct_safe_memory_plan_pc_counts, 8),
             runtime_diagnostics.arm7tdmi_direct_safe_arm_block_transfer_instruction_count,
             runtime_diagnostics.arm7tdmi_direct_safe_arm_block_transfer_byte_count,
             runtime_diagnostics.arm7tdmi_direct_safe_thumb_block_transfer_instruction_count,
@@ -3726,7 +3756,8 @@ fn print_case_report(case_report: &BootSmokeCaseReport) {
             ),
         );
         println!(
-            "  perf: direct_safe_block_transfer_compression_gap arm_instr={} arm_bytes={} arm_pcs=[{}] thumb_instr={} thumb_bytes={} thumb_pcs=[{}] thumb_share_of_direct_safe={} prepared_block_bytes={} prepared_block_runs={}",
+            "  perf: direct_safe_block_transfer_compression_gap direct_safe_pcs=[{}] arm_instr={} arm_bytes={} arm_pcs=[{}] thumb_instr={} thumb_bytes={} thumb_pcs=[{}] thumb_share_of_direct_safe={} prepared_block_bytes={} prepared_block_runs={}",
+            top_named_counter_summary(&runtime_diagnostics.arm7tdmi_direct_safe_memory_plan_pc_counts, 8),
             runtime_diagnostics.arm7tdmi_direct_safe_arm_block_transfer_instruction_count,
             runtime_diagnostics.arm7tdmi_direct_safe_arm_block_transfer_byte_count,
             top_named_counter_summary(&runtime_diagnostics.arm7tdmi_direct_safe_arm_block_transfer_pc_counts, 8),

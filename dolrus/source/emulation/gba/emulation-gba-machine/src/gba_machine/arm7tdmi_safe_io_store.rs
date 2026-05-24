@@ -237,7 +237,7 @@ impl GbaMachine {
                 .saturating_add(1);
         }
         self.arm7tdmi_performance_counters
-            .record_direct_safe_memory_plan_instruction();
+            .record_direct_safe_memory_plan_instruction(instruction_address, execution_mode);
 
         if !self.arm7tdmi_instruction_runtime_state.is_idle() {
             self.arm7tdmi_instruction_runtime_state.reset();
@@ -429,7 +429,7 @@ impl GbaMachine {
         next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
     ) -> Result<GbaMachineArm7tdmiActiveBlockTailInstructionStep, DolrusError> {
         self.arm7tdmi_performance_counters
-            .record_direct_safe_memory_plan_instruction();
+            .record_direct_safe_memory_plan_instruction(instruction_address, execution_mode);
 
         if !self.arm7tdmi_instruction_runtime_state.is_idle() {
             self.arm7tdmi_instruction_runtime_state.reset();
@@ -564,7 +564,7 @@ impl GbaMachine {
                 .saturating_add(1);
         }
         self.arm7tdmi_performance_counters
-            .record_direct_safe_memory_plan_instruction();
+            .record_direct_safe_memory_plan_instruction(instruction_address, execution_mode);
 
         if !self.arm7tdmi_instruction_runtime_state.is_idle() {
             self.arm7tdmi_instruction_runtime_state.reset();

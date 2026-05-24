@@ -12,6 +12,7 @@ pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_SPAN_RUN_STOP_REASON_COUNT: usize = 8
 pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ACCESS_WIDTH_COUNT: usize = 4;
 pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_ADDRESS_REGION_COUNT: usize = 16;
 pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_IO_HALFWORD_ADDRESS_COUNT: usize = 512;
+pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_PC_SAMPLE_COUNT: usize = 8;
 pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_BLOCK_TRANSFER_PC_SAMPLE_COUNT: usize = 8;
 pub const GBA_MACHINE_ARM7TDMI_GENERIC_RUNTIME_FLUSH_NO_PROOF_THUMB_BLOCK_PC_SAMPLE_COUNT: usize = 8;
 pub const GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_MISS_REASON_COUNT: usize = 8;
@@ -1845,6 +1846,8 @@ pub struct GbaMachineArm7tdmiPerformanceCounters {
     register_only_cached_block_run_count: u64,
     register_only_cached_block_run_instruction_count: u64,
     direct_safe_memory_plan_instruction_count: u64,
+    direct_safe_memory_plan_pc_addresses: [u32; GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_PC_SAMPLE_COUNT],
+    direct_safe_memory_plan_pc_counts: [u64; GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_PC_SAMPLE_COUNT],
     direct_safe_arm_block_transfer_instruction_count: u64,
     direct_safe_arm_block_transfer_byte_count: u64,
     direct_safe_arm_block_transfer_pc_addresses: [u32; GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_BLOCK_TRANSFER_PC_SAMPLE_COUNT],
@@ -2434,6 +2437,14 @@ impl GbaMachineArm7tdmiPerformanceCounters {
 
     pub const fn direct_safe_memory_plan_instruction_count(self) -> u64 {
         self.direct_safe_memory_plan_instruction_count
+    }
+
+    pub const fn direct_safe_memory_plan_pc_addresses(self) -> [u32; GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_PC_SAMPLE_COUNT] {
+        self.direct_safe_memory_plan_pc_addresses
+    }
+
+    pub const fn direct_safe_memory_plan_pc_counts(self) -> [u64; GBA_MACHINE_ARM7TDMI_DIRECT_SAFE_MEMORY_PLAN_PC_SAMPLE_COUNT] {
+        self.direct_safe_memory_plan_pc_counts
     }
 
     pub const fn direct_safe_arm_block_transfer_instruction_count(self) -> u64 {
@@ -3695,9 +3706,18 @@ impl GbaMachineArm7tdmiPerformanceCounters {
     }
 
     #[inline]
-    pub(crate) fn record_direct_safe_memory_plan_instruction(&mut self) {
+    pub(crate) fn record_direct_safe_memory_plan_instruction(
+        &mut self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) {
         if self.enabled {
             self.direct_safe_memory_plan_instruction_count = self.direct_safe_memory_plan_instruction_count.saturating_add(1);
+            record_address_sample(
+                &mut self.direct_safe_memory_plan_pc_addresses,
+                &mut self.direct_safe_memory_plan_pc_counts,
+                activation_miss_pc_sample_address(instruction_address, execution_mode),
+            );
         }
     }
 
@@ -4574,6 +4594,7 @@ mod tests {
         GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket, GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket, GbaMachineArm7tdmiThumbLoadStoreShape,
     };
     use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
+    use emulation_arm_core::ArmExecutionMode;
     use emulation_common_effect_graph_representations::EffectGraphBulkMemoryPlan;
 
     #[test]
@@ -5045,13 +5066,15 @@ mod tests {
         let mut counters = GbaMachineArm7tdmiPerformanceCounters::default();
         counters.set_enabled(true);
 
-        counters.record_direct_safe_memory_plan_instruction();
+        counters.record_direct_safe_memory_plan_instruction(0x0800_0040, ArmExecutionMode::Thumb);
         counters.record_direct_safe_arm_block_transfer_instruction(0x0800_0100, 3);
         counters.record_direct_safe_thumb_block_transfer_instruction(0x0800_0200, 5);
         counters.record_direct_safe_thumb_block_transfer_instruction(0x0800_0200, 2);
         counters.record_direct_safe_thumb_block_transfer_instruction(0x0800_0300, 1);
 
         assert_eq!(counters.direct_safe_memory_plan_instruction_count(), 1);
+        assert_eq!(counters.direct_safe_memory_plan_pc_addresses()[0], 0x8800_0040);
+        assert_eq!(counters.direct_safe_memory_plan_pc_counts()[0], 1);
         assert_eq!(counters.direct_safe_arm_block_transfer_instruction_count(), 1);
         assert_eq!(counters.direct_safe_arm_block_transfer_byte_count(), 12);
         assert_eq!(counters.direct_safe_arm_block_transfer_pc_addresses()[0], 0x0800_0100);
@@ -5067,6 +5090,7 @@ mod tests {
 
         assert!(counters.enabled());
         assert_eq!(counters.direct_safe_memory_plan_instruction_count(), 0);
+        assert_eq!(counters.direct_safe_memory_plan_pc_counts()[0], 0);
         assert_eq!(counters.direct_safe_arm_block_transfer_instruction_count(), 0);
         assert_eq!(counters.direct_safe_arm_block_transfer_byte_count(), 0);
         assert_eq!(counters.direct_safe_arm_block_transfer_pc_counts()[0], 0);

@@ -1,0 +1,34 @@
+Session start:
+- Continued after widening hot baseline summary-shape seeding to three instructions.
+- Re-anchored on the latest smoke data: prepared activation misses flatten after refinement, but direct-safe/register-only old-path instruction volume continues to grow.
+- Followed the direct-safe fallback lane because it is still one of the large foreground costs blocking prepared instruction blocks from owning hot ARM7TDMI code.
+
+Changes:
+- Added a fixed-size direct-safe memory-plan PC sample to `GbaMachineArm7tdmiPerformanceCounters`.
+- Threaded the instruction address and ARM/Thumb mode through every direct-safe memory-plan counter call site.
+- Exposed the new PC sample in `app-headless` JSON diagnostics and in the performance-counter console summary.
+- Kept the emulation-path diagnostic ZII/arena friendly: the machine path only updates fixed arrays and uses the existing encoded Thumb-PC bit, with formatting deferred to app-headless reporting.
+
+Validation:
+- `cargo test -p app-headless performance_relevance_kpis_call_out_noise_payload -- --nocapture`
+- `cargo test -p emulation-gba-machine direct_safe_block_transfer_counters_reset_while_preserving_enabled_flag -- --nocapture`
+- `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 2 --gba-count 4 --step-collection performance-counters --prepared-execution prepared --allow-visual-failures --json-out "..\captures\linked-stepper-2games-direct-safe-pc-diagnostics.json"`
+- `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 5 --gba-count 4 --step-collection performance-counters --prepared-execution prepared --allow-visual-failures --json-out "..\captures\linked-stepper-2games-direct-safe-pc-diagnostics-5s.json"`
+- `cargo fmt --check`
+- `cargo test --workspace`
+- `git diff --check`
+
+Result:
+- The 5-second four-GBA hard-ROM diagnostic now reports the direct-safe fallback PCs directly:
+  - `thumb:087FF254=53192`
+  - `thumb:087FF26C=36338`
+  - `thumb:087FF28A=381`
+  - `thumb:087FF278=161`
+  - `thumb:087FF260=79`
+- The same run still has meaningful prepared execution (`prepared_instr_share=30.87%`, `prepared_static_execution_block_spans runs=26903 instr=82049/max78`), but direct-safe remains high (`direct_safe=90193`) and payload execution remains zero.
+- The direct-safe sample points back to the known hot ROM pocket around `087FF254/087FF26C`: the next win is prepared package/span ownership there, not further active-tail polish.
+
+Next:
+- Use the new direct-safe PC sample to stop the hot `087FF254/087FF26C` loop pocket from repeatedly falling into direct-safe fallback.
+- Prefer a prepared ownership change over more fallback-lane tuning: prepared spans/packages should retire the load/compare/branch and adjacent register tail under one lease where guards allow it.
+- If another diagnostic is needed, split direct-safe PC samples by startup/refined generation or active-tail vs standard cached source so steady-state fallback is separated from pre-refinement debt.

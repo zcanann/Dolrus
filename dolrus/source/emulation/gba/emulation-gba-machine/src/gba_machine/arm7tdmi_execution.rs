@@ -540,7 +540,7 @@ impl GbaMachine {
             )?
         {
             self.arm7tdmi_performance_counters
-                .record_direct_safe_memory_plan_instruction();
+                .record_direct_safe_memory_plan_instruction(current_instruction_address, current_execution_mode);
             return Ok((instruction_step, cached_decoded_instruction));
         }
         if !diagnostics_enabled

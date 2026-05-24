@@ -207,7 +207,7 @@ impl GbaMachine {
                 .saturating_add(1);
         }
         self.arm7tdmi_performance_counters
-            .record_direct_safe_memory_plan_instruction();
+            .record_direct_safe_memory_plan_instruction(instruction_address, execution_mode);
         self.arm7tdmi_performance_counters
             .record_direct_safe_thumb_block_transfer_instruction(instruction_address, block_transfer_plan.transfer_word_count);
 

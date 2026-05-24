@@ -70,7 +70,7 @@ impl GbaMachine {
                 .saturating_add(1);
         }
         self.arm7tdmi_performance_counters
-            .record_direct_safe_memory_plan_instruction();
+            .record_direct_safe_memory_plan_instruction(instruction_address, execution_mode);
 
         self.execute_condition_failed_arm_memory_plan_from_cached_instruction(
             consumed_tail_cursor.decoded_instruction(),
