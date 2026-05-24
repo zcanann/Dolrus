@@ -1,0 +1,23 @@
+Session: 2026-05-24 10:49:15
+
+Goal
+- Keep span construction aligned with packed prepared facts and avoid cold payload reads for non-direct entries.
+
+Changes
+- Gated direct-memory payload reads in `prepared_static_entry_span_candidate_for_handle`.
+- Register-only and block-memory span members now use a default direct-memory payload when deriving direct-only facts.
+- Direct-memory entries still read the payload once to derive payload route and first-op timing floor.
+
+Validation
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Result
+- Span candidate construction avoids unnecessary direct payload arena access for non-direct prepared entries.
+- This trims a small cost from the profiled span-head construction path while preserving ZII behavior through the default direct payload.
+
+Next
+- Continue targeting span-head construction and prepared span-member run overhead.
+- Look for other per-member fact derivations that can short-circuit by entry kind before touching payload arenas or runtime maps.

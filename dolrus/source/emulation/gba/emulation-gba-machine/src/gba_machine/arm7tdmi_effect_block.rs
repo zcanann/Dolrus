@@ -4967,7 +4967,11 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         let memory_entry_kind = execution_block.prepared_memory_entry().kind();
         let memory_effect_layout = execution_block.prepared_static_entry_memory_effect_layout();
         let block_memory_backend_route = GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::for_entry(execution_mode, memory_entry_kind, memory_effect_layout);
-        let direct_memory_payload = self.prepared_direct_memory_effect_payload_for_handle(execution_block.prepared_direct_memory_payload_handle());
+        let direct_memory_payload = if memory_entry_kind == GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory {
+            self.prepared_direct_memory_effect_payload_for_handle(execution_block.prepared_direct_memory_payload_handle())
+        } else {
+            GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default()
+        };
         let direct_memory_payload_route =
             GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute::for_entry(memory_entry_kind, memory_effect_layout, direct_memory_payload);
         let exit_contract = execution_block.prepared_static_entry_exit_contract();
