@@ -1,0 +1,22 @@
+Session log: 2026-05-24 08:46:17
+
+Goal
+- Continue moving the ARM prepared-execution path toward analyzed-code prepared blocks, pruning stale helpers and keeping tests aligned with production ownership flow.
+
+Context
+- Previous checkpoint packed per-span-member exit facts into prepared span members so run contracts can consume already-owned facts instead of recomputing from static images.
+- While looking for the next stale edge, `prepared_static_execution_block_span_for_source` stood out as a test-only source-shaped helper that bypassed the production head-to-span helper stack.
+
+Changes
+- Removed the test-only `prepared_static_execution_block_span_for_source` helper from `prepared_static_span_execution.rs`.
+- Rewired `prepared_static_execution_block_span_run_contract_for_source` to explicitly build a span head through `prepared_static_execution_block_span_head_for_source`, then resolve the owned span through `prepared_static_execution_block_span_for_head`.
+- This keeps the source entry test path on the same prepared span ownership flow used by production callers and removes one more stale source-to-span shortcut.
+
+Validation
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine prepared_static_span -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes
+- Existing untracked capture/profile/runtime-failure diagnostics were left untouched.

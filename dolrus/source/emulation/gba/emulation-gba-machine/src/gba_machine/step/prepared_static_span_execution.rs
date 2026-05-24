@@ -27,15 +27,6 @@ const RUNTIME_BOUNDARY_FLUSH_SUPPRESSION_SOURCE: GbaMachineArm7tdmiPreparedRunti
     GbaMachineArm7tdmiPreparedEffectBlockEntryClass::Unknown,
 );
 
-#[cfg(test)]
-pub(super) fn prepared_static_execution_block_span_for_source(
-    machine: &GbaMachine,
-    prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
-) -> GbaMachineArm7tdmiPreparedExecutionBlockSpan {
-    let span_head = machine.static_prepared_execution_block_span_head_for_source(prepared_static_source);
-    machine.static_prepared_execution_block_span_for_head(span_head, GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT)
-}
-
 pub(super) fn prepared_static_execution_block_span_head_for_source(
     machine: &GbaMachine,
     prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
@@ -70,7 +61,8 @@ pub(super) fn prepared_static_execution_block_span_run_contract_for_source(
     prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
     runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
 ) -> Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract> {
-    let span = prepared_static_execution_block_span_for_source(machine, prepared_static_source);
+    let span_head = prepared_static_execution_block_span_head_for_source(machine, prepared_static_source);
+    let span = prepared_static_execution_block_span_for_head(machine, span_head);
     prepared_static_execution_block_span_run_contract_for_span(span, runtime_window_lease)
 }
 
