@@ -1,14 +1,8 @@
 #[cfg(test)]
 use common_types::ArenaHandle;
-#[cfg(test)]
-use emulation_common_effect_graph_representations::EffectGraphMemoryEffectLayout;
 
 use crate::gba_machine::GbaMachine;
-#[cfg(test)]
-use crate::gba_machine::arm7tdmi_effect_block::GBA_ARM7TDMI_PREPARED_STATIC_DYNAMIC_EXIT_MIN_CYCLE_BUDGET;
 use crate::gba_machine::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedExecutionBlockSpanMember;
-#[cfg(test)]
-use crate::gba_machine::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedMemoryEffectPayload;
 #[cfg(test)]
 use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticBlockEntrySource;
 
@@ -17,33 +11,17 @@ pub(super) fn prepared_static_min_cycle_budget(
     machine: &GbaMachine,
     prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
 ) -> u32 {
-    let execution_block_handle = prepared_static_source.execution_block_handle();
-    let runtime_min_cycle_count = machine.prepared_static_runtime_min_cycle_count_for_source(prepared_static_source);
-    let execution_block = machine.execution_block_for_execution_block_handle(execution_block_handle);
-    let prepared_memory_entry = execution_block.prepared_memory_entry();
-    let exit_contract = execution_block.prepared_static_entry_exit_contract();
-    let remaining_op_count = prepared_memory_entry.op_count();
-    let min_cycle_budget = if remaining_op_count == 0 {
-        u32::from(execution_block.prepared_static_entry_op_count()).max(runtime_min_cycle_count)
+    let execution_block_handle = if prepared_static_source.execution_block_handle().is_dummy() {
+        machine.execution_block_handle_for_execution_address(prepared_static_source.instruction_address(), prepared_static_source.execution_mode())
     } else {
-        let memory_entry_kind = prepared_memory_entry.kind();
-        let payload = prepared_static_memory_payload_for_execution_block(machine, execution_block_handle);
-        let layout = payload.memory_effect_layout();
-        let memory_cycle_floor = if payload.kind() == memory_entry_kind && layout.is_known() {
-            prepared_static_memory_layout_cycle_floor(layout)
-        } else {
-            0
-        };
-        let direct_memory_first_op_cycle_floor = machine
-            .prepared_static_direct_memory_first_op_cycle_floor_for_source(prepared_static_source, memory_entry_kind, payload)
-            .unwrap_or(0);
-        u32::from(remaining_op_count)
-            .saturating_add(memory_cycle_floor)
-            .max(direct_memory_first_op_cycle_floor)
-            .max(runtime_min_cycle_count)
+        prepared_static_source.execution_block_handle()
     };
-
-    prepared_static_min_cycle_budget_with_exit_contract(min_cycle_budget, exit_contract)
+    let span_head = machine.static_prepared_execution_block_span_head_for_execution_block_handle(
+        prepared_static_source.instruction_address(),
+        prepared_static_source.execution_mode(),
+        execution_block_handle,
+    );
+    prepared_static_min_cycle_budget_for_span_member(machine, span_head.member())
 }
 
 pub(super) fn prepared_static_min_cycle_budget_for_span_member(
@@ -113,36 +91,4 @@ pub(super) fn prepared_static_entry_op_count_for_execution_block_handle(
     machine
         .execution_block_for_execution_block_handle(execution_block_handle)
         .prepared_static_entry_op_count()
-}
-
-#[cfg(test)]
-fn prepared_static_memory_payload_for_execution_block(
-    machine: &GbaMachine,
-    execution_block_handle: ArenaHandle,
-) -> GbaMachineArm7tdmiPreparedMemoryEffectPayload {
-    let execution_block = machine.execution_block_for_execution_block_handle(execution_block_handle);
-    machine.prepared_memory_effect_payload_for_payload_handle(execution_block.prepared_memory_payload_handle())
-}
-
-#[cfg(test)]
-fn prepared_static_memory_layout_cycle_floor(layout: EffectGraphMemoryEffectLayout) -> u32 {
-    if !layout.is_block_effect() && layout.is_read_effect() && layout.is_write_effect() {
-        layout.transfer_count().saturating_mul(8)
-    } else if layout.is_block_effect() || layout.is_read_effect() || layout.is_write_effect() {
-        layout.transfer_count()
-    } else {
-        0
-    }
-}
-
-#[cfg(test)]
-fn prepared_static_min_cycle_budget_with_exit_contract(
-    min_cycle_budget: u32,
-    exit_contract: emulation_common_effect_graph_representations::EffectGraphPreparedExitContract,
-) -> u32 {
-    if exit_contract.has_dynamic_exit() {
-        min_cycle_budget.max(GBA_ARM7TDMI_PREPARED_STATIC_DYNAMIC_EXIT_MIN_CYCLE_BUDGET)
-    } else {
-        min_cycle_budget
-    }
 }

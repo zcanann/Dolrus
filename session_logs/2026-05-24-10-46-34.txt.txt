@@ -1,0 +1,26 @@
+Session: 2026-05-24 10:46:34
+
+Goal
+- Keep prepared execution moving toward span-carried facts and away from stale payload reconstruction.
+
+Changes
+- Collapsed the test-only prepared static min-cycle helper onto `GbaMachineArm7tdmiPreparedExecutionBlockSpanMember` facts.
+- Removed the legacy direct-memory first-op cycle floor reconstruction path that reopened memory/direct payloads from a source.
+- Removed the now-unused generic memory payload wrapper from `GbaMachine`.
+- Removed a dead test-only runtime minimum cycle helper exposed by that cleanup.
+- Preserved dummy-handle test compatibility by resolving a source address to its current execution block handle before building the span member fact view.
+
+Validation
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_direct_memory -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Result
+- Prepared cycle budget tests now exercise the same span fact route as production.
+- Removed old architecture code that recomputed direct-memory timing floors from payload arenas after span facts already existed.
+
+Next
+- Continue searching for source/lookup helpers that reconstruct facts already carried in `GbaMachineArm7tdmiPreparedExecutionBlockSpanMember`.
+- Keep production hot-path payload reads only where actual execution payload contents are needed.

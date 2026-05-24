@@ -37,6 +37,8 @@ use super::arm7tdmi_decode_cache::{
     CachedDecodedInstruction, DecodedArmBlockDataTransferOpcode, DecodedHandlerKind, DecodedInstructionFlags, DecodedMemoryKind,
     DecodedThumbBlockDataTransferOpcode, DecodedTimingKind, GbaMachineArm7tdmiDecodeCache,
 };
+#[cfg(test)]
+use super::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedMemoryEntry;
 use super::arm7tdmi_effect_block::{
     GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT, GBA_ARM7TDMI_PREPARED_REGISTER_PAYLOAD_MAX_OP_COUNT,
     GbaMachineArm7tdmiActiveTailExecutableEffectBlockRuns, GbaMachineArm7tdmiExecutableEffectBlockRun, GbaMachineArm7tdmiExecutableEffectBlockTable,
@@ -48,8 +50,6 @@ use super::arm7tdmi_effect_block::{
     GbaMachineArm7tdmiPreparedRegisterEffectOp, GbaMachineArm7tdmiPreparedRegisterEffectPayload, GbaMachineArm7tdmiPreparedRegisterEntryImport,
     GbaMachineArm7tdmiPreparedRegisterPayloadImport, GbaMachineArm7tdmiStaticPreparedImageIdentity, prepared_register_entry_page_slot,
 };
-#[cfg(test)]
-use super::arm7tdmi_effect_block::{GbaMachineArm7tdmiPreparedMemoryEffectPayload, GbaMachineArm7tdmiPreparedMemoryEntry};
 use super::arm7tdmi_prepared_static_entry_contract::{GbaMachineArm7tdmiPreparedStaticBlockEntrySource, GbaMachineArm7tdmiPreparedStaticEntryContract};
 #[cfg(test)]
 use super::arm7tdmi_preproved_run::mark_preproved_memory_tail_direct_safe_run_op_counts;
@@ -4388,17 +4388,6 @@ impl GbaMachine {
     }
 
     #[cfg(test)]
-    pub(super) fn prepared_static_runtime_min_cycle_count_for_source(
-        &self,
-        prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
-    ) -> u32 {
-        self.prepared_static_runtime_min_cycle_count_for_execution_address(
-            prepared_static_source.instruction_address(),
-            prepared_static_source.execution_mode(),
-        )
-    }
-
-    #[cfg(test)]
     fn prepared_static_runtime_feedback_pages_are_materialized_for_execution_address(
         &self,
         instruction_address: u32,
@@ -4546,16 +4535,6 @@ impl GbaMachine {
             entry_contract.execution_mode(),
             cycle_count,
         );
-    }
-
-    #[cfg(test)]
-    pub(super) fn prepared_memory_effect_payload_for_payload_handle(
-        &self,
-        payload_handle: ArenaHandle,
-    ) -> GbaMachineArm7tdmiPreparedMemoryEffectPayload {
-        self.arm7tdmi_block_store
-            .executable_effect_blocks
-            .prepared_memory_effect_payload_for_handle(payload_handle)
     }
 
     #[cfg(test)]
