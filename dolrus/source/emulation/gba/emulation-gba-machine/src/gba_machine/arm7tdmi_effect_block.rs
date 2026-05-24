@@ -2189,6 +2189,7 @@ pub(super) struct GbaMachineArm7tdmiPreparedExecutionBlockSpanHead {
 }
 
 impl GbaMachineArm7tdmiPreparedExecutionBlockSpanHead {
+    #[cfg(test)]
     pub(super) const fn dummy() -> Self {
         Self {
             member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember::DUMMY,
@@ -4782,6 +4783,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         self.static_prepared_execution_block_span_from_head(span_head, max_count)
     }
 
+    #[cfg(test)]
     pub(super) fn static_prepared_execution_block_span_head_for_source(
         &self,
         prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,

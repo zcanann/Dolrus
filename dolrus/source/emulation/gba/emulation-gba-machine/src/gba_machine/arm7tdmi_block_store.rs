@@ -4306,6 +4306,7 @@ impl GbaMachine {
             .first_linear_static_prepared_entry_source_in_op_range(base_instruction_address, execution_mode, first_op_count, max_op_count)
     }
 
+    #[cfg(test)]
     pub(super) fn static_prepared_execution_block_span_head_for_source(
         &self,
         prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
@@ -4377,7 +4378,7 @@ impl GbaMachine {
             .prepared_static_runtime_suppression_source(instruction_address, execution_mode)
     }
 
-    fn prepared_static_runtime_min_cycle_count_for_execution_address(
+    pub(super) fn prepared_static_runtime_min_cycle_count_for_execution_address(
         &self,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
@@ -4387,6 +4388,7 @@ impl GbaMachine {
             .prepared_static_runtime_min_cycle_count(instruction_address, execution_mode)
     }
 
+    #[cfg(test)]
     pub(super) fn prepared_static_runtime_min_cycle_count_for_source(
         &self,
         prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,

@@ -1,0 +1,21 @@
+Session checkpoint: 2026-05-24 10:01:45
+
+Goal
+- Continue converting prepared execution to run from packed analyzed facts instead of rebuilding or relooking-up state on the hot path.
+
+Completed
+- Made the prepared foreground runner consume the span head carried by `GbaMachineArm7tdmiPreparedStaticBlockEntrySource` directly.
+- Moved the old span-head source fallback lookup behind `cfg(test)` so production no longer repairs thin legacy sources by doing a handle-based span lookup.
+- Stopped constructing dummy prepared sources inside span-member cycle-budget checks.
+- Changed direct-memory first-op cycle-floor checks to take instruction address and execution mode directly from the packed span member.
+- Moved source-only compatibility constructors/helpers behind `cfg(test)` where they now only serve legacy unit tests.
+
+Validation
+- `cargo test -p emulation-gba-machine prepared_static_span -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_static_min_cycle_budget -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes
+- This should remove production samples under `prepared_static_execution_block_span_head_for_source` and reduce cycle-budget helper overhead from temporary source construction.
+- User profile/capture/runtime failure artifacts remain untracked and untouched.

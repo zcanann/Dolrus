@@ -11,10 +11,11 @@ use crate::gba_machine::arm7tdmi_prepared_bulk_execution::{
     GbaMachineArm7tdmiPreparedStaticBulkMemoryRunContract,
 };
 use crate::gba_machine::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
+#[cfg(test)]
+use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticBlockEntrySource;
 use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::{
-    GbaMachineArm7tdmiPreparedStaticBlockEntrySource, GbaMachineArm7tdmiPreparedStaticEntryContract,
-    GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice, GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
-    GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract,
+    GbaMachineArm7tdmiPreparedStaticEntryContract, GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice,
+    GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract, GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract,
 };
 use crate::gba_machine_arm7tdmi_performance_counters::{
     GbaMachineArm7tdmiPreparedEffectBlockEntryClass, GbaMachineArm7tdmiPreparedRuntimeSuppressionReason, GbaMachineArm7tdmiPreparedRuntimeSuppressionSource,
@@ -27,6 +28,7 @@ const RUNTIME_BOUNDARY_FLUSH_SUPPRESSION_SOURCE: GbaMachineArm7tdmiPreparedRunti
     GbaMachineArm7tdmiPreparedEffectBlockEntryClass::Unknown,
 );
 
+#[cfg(test)]
 pub(super) fn prepared_static_execution_block_span_head_for_source(
     machine: &GbaMachine,
     prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,

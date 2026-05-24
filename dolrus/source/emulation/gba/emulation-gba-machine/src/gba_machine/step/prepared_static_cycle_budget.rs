@@ -9,6 +9,7 @@ use crate::gba_machine::arm7tdmi_effect_block::GBA_ARM7TDMI_PREPARED_STATIC_DYNA
 use crate::gba_machine::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedExecutionBlockSpanMember;
 #[cfg(test)]
 use crate::gba_machine::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedMemoryEffectPayload;
+#[cfg(test)]
 use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticBlockEntrySource;
 
 #[cfg(test)]
@@ -49,13 +50,9 @@ pub(super) fn prepared_static_min_cycle_budget_for_span_member(
     machine: &GbaMachine,
     span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
 ) -> u32 {
-    let prepared_static_source = GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new(
-        span_member.instruction_address(),
-        span_member.execution_mode(),
-        span_member.execution_block_handle(),
-        span_member.op_count(),
-    );
-    let runtime_min_cycle_count = machine.prepared_static_runtime_min_cycle_count_for_source(prepared_static_source);
+    let instruction_address = span_member.instruction_address();
+    let execution_mode = span_member.execution_mode();
+    let runtime_min_cycle_count = machine.prepared_static_runtime_min_cycle_count_for_execution_address(instruction_address, execution_mode);
     let memory_entry_kind = span_member.memory_entry_kind();
     let static_min_cycle_budget_floor = span_member.static_min_cycle_budget_floor();
     if memory_entry_kind.is_noop() {
@@ -63,7 +60,11 @@ pub(super) fn prepared_static_min_cycle_budget_for_span_member(
     }
 
     let direct_memory_first_op_cycle_floor = machine
-        .prepared_static_direct_memory_first_op_cycle_floor_for_span_member(prepared_static_source, span_member.direct_memory_first_op_cycle_floor())
+        .prepared_static_direct_memory_first_op_cycle_floor_for_span_member(
+            instruction_address,
+            execution_mode,
+            span_member.direct_memory_first_op_cycle_floor(),
+        )
         .unwrap_or(0);
     let min_cycle_budget = static_min_cycle_budget_floor
         .max(direct_memory_first_op_cycle_floor)
@@ -81,13 +82,9 @@ pub(super) fn prepared_static_span_member_fits_cycle_budget(
         return false;
     }
 
-    let prepared_static_source = GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new(
-        span_member.instruction_address(),
-        span_member.execution_mode(),
-        span_member.execution_block_handle(),
-        span_member.op_count(),
-    );
-    let runtime_min_cycle_count = machine.prepared_static_runtime_min_cycle_count_for_source(prepared_static_source);
+    let instruction_address = span_member.instruction_address();
+    let execution_mode = span_member.execution_mode();
+    let runtime_min_cycle_count = machine.prepared_static_runtime_min_cycle_count_for_execution_address(instruction_address, execution_mode);
     if cycle_budget < runtime_min_cycle_count {
         return false;
     }
@@ -97,9 +94,11 @@ pub(super) fn prepared_static_span_member_fits_cycle_budget(
         return true;
     }
 
-    let Some(direct_memory_first_op_cycle_floor) =
-        machine.prepared_static_direct_memory_first_op_cycle_floor_for_span_member(prepared_static_source, span_member.direct_memory_first_op_cycle_floor())
-    else {
+    let Some(direct_memory_first_op_cycle_floor) = machine.prepared_static_direct_memory_first_op_cycle_floor_for_span_member(
+        instruction_address,
+        execution_mode,
+        span_member.direct_memory_first_op_cycle_floor(),
+    ) else {
         return true;
     };
 

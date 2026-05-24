@@ -38,6 +38,7 @@ impl Default for GbaMachineArm7tdmiPreparedStaticBlockEntrySource {
 }
 
 impl GbaMachineArm7tdmiPreparedStaticBlockEntrySource {
+    #[cfg(test)]
     pub(super) const fn new(
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
@@ -76,6 +77,7 @@ impl GbaMachineArm7tdmiPreparedStaticBlockEntrySource {
         self.execution_mode
     }
 
+    #[cfg(test)]
     pub(super) const fn execution_block_handle(&self) -> ArenaHandle {
         self.execution_block_handle
     }

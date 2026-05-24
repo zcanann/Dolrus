@@ -27,7 +27,9 @@ use super::arm7tdmi_effect_block::{
     GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloorKind, GbaMachineArm7tdmiPreparedRegisterEffectOp,
 };
 use super::arm7tdmi_instruction_addressing::advance_program_counter_for_sequential_execution;
-use super::arm7tdmi_prepared_static_entry_contract::{GbaMachineArm7tdmiPreparedStaticBlockEntrySource, GbaMachineArm7tdmiPreparedStaticEntryContract};
+#[cfg(test)]
+use super::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticBlockEntrySource;
+use super::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticEntryContract;
 use super::arm7tdmi_safe_io_store::{
     audio_byte_store_can_execute_in_active_tail, audio_halfword_store_can_execute_in_active_tail, audio_word_store_can_execute_in_active_tail,
     interrupt_control_halfword_store_can_execute_in_active_tail, ppu_halfword_store_can_execute_in_active_tail, ppu_word_store_can_execute_in_active_tail,
@@ -589,14 +591,13 @@ impl GbaMachine {
 
     pub(super) fn prepared_static_direct_memory_first_op_cycle_floor_for_span_member(
         &self,
-        prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
         first_op_cycle_floor: GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloor,
     ) -> Option<u32> {
         if first_op_cycle_floor.kind() == GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloorKind::None {
             return None;
         }
-        let instruction_address = prepared_static_source.instruction_address();
-        let execution_mode = prepared_static_source.execution_mode();
         let instruction_fetch_timing_plan =
             GbaMachineArm7tdmiInstructionFetchTimingPlan::new(GbaMachineArm7tdmiAccessRegion::from_address(instruction_address), execution_mode);
         let fetch_kind = if self.arm7tdmi_next_instruction_fetch_is_sequential {
