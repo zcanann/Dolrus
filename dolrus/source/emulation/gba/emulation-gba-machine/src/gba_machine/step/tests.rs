@@ -5405,6 +5405,95 @@ fn prepared_block_memory_entry_accepts_hot_thumb_load_multiple_layout_shape() {
 }
 
 #[test]
+fn prepared_block_memory_thumb_load_multiple_self_loop_repeats_under_budget() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const LOAD_ADDRESS: u32 = 0x0200_2000;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0xCB03u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0xD1FDu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout_and_exit_contract(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
+            1,
+            EffectGraphMemoryEffectLayout::block_memory_with_kind_and_addressing(
+                EffectGraphMemoryEffectKind::BlockRead,
+                3,
+                (1u16 << 0) | (1u16 << 1),
+                1 << 4,
+                4,
+                2,
+                true,
+                false,
+                true,
+            ),
+            EffectGraphPreparedExitContract::conditional_branch(
+                u64::from(ENTRY_ADDRESS + 2),
+                0xD1FD,
+                u64::from(ENTRY_ADDRESS + 8),
+                u64::from(ENTRY_ADDRESS + 4),
+            ),
+        ),
+    ]);
+    machine.set_execution_diagnostics_enabled(false);
+    for word_index in 0..64 {
+        write_word(&mut machine, LOAD_ADDRESS + word_index * 4, 0xA000_0000u32.wrapping_add(word_index));
+    }
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            let mut program_status_register = register_file.program_status_register();
+            program_status_register.set_zero(false);
+            register_file.apply_cpsr(program_status_register)?;
+            register_file.write_register(3, LOAD_ADDRESS)
+        })
+        .unwrap();
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let prepared_run_step = execute_prepared_static_span_run_for_current_execution(&mut machine, 512)
+        .unwrap()
+        .expect("expected prepared Thumb load-multiple self-loop to execute repeatedly");
+
+    assert!(prepared_run_step.executed_instruction_count() > 2);
+    assert_eq!(prepared_run_step.executed_instruction_count() % 2, 0);
+    let executed_iteration_count = prepared_run_step.executed_instruction_count() / 2;
+    assert_eq!(
+        machine.arm7tdmi_register_file().read_register(0).unwrap(),
+        0xA000_0000u32.wrapping_add((executed_iteration_count - 1) * 2)
+    );
+    assert_eq!(
+        machine.arm7tdmi_register_file().read_register(1).unwrap(),
+        0xA000_0000u32.wrapping_add((executed_iteration_count - 1) * 2 + 1)
+    );
+    assert_eq!(
+        machine.arm7tdmi_register_file().read_register(3).unwrap(),
+        LOAD_ADDRESS + executed_iteration_count * 8
+    );
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        ENTRY_ADDRESS + 4
+    );
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_entry_execution_count(), 1);
+    assert_eq!(
+        counters.prepared_effect_block_entry_execution_instruction_count(),
+        prepared_run_step.executed_instruction_count() as u64
+    );
+    assert_eq!(
+        counters.prepared_effect_block_payload_block_transfer_byte_count(),
+        u64::from(executed_iteration_count) * 8
+    );
+    assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
+}
+
+#[test]
 fn prepared_block_memory_thumb_load_multiple_cycle_budget_reject_records_runtime_cycle_floor() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     const LOAD_ADDRESS: u32 = 0x0200_2000;

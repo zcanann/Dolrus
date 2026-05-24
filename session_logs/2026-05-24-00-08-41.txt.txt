@@ -1,0 +1,34 @@
+Session: 2026-05-24 00:08:41
+
+Goal
+- Continue prepared-execution ownership work after direct-memory and register-payload self-loop repetition.
+- Keep the hot path moving toward prepared artifacts that retire full loop/package bodies under runtime-window leases.
+
+Changes
+- Extended prepared Thumb load-multiple block-memory execution so same-entry dynamic terminal branches can repeat inside one prepared run while the lease has continuation budget.
+- Re-proves direct-safe load regions per repeated iteration, updates load base/writeback state between iterations, and switches repeated first-load timing to sequential fetch timing.
+- Preserves the existing PC-load path as a one-shot control transfer path.
+- Records prepared block-transfer payload bytes across all repeated load iterations instead of only the first iteration.
+- Added a regression for `LDMIA r3!, {r0,r1}; BNE self` proving multiple complete load/branch iterations retire in one prepared block-memory run.
+
+Validation
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine prepared_block_memory_thumb_load_multiple -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory -- --nocapture`
+- `cargo test --workspace`
+
+4-GBA Smoke
+- Command: `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 3 --gba-count 4 --step-collection performance-counters --prepared-execution prepared --allow-visual-failures --json-out "..\captures\linked-stepper-2games-thumb-load-loop.json"`
+- Visible progress: 16 frames, 8 unique nonblank.
+- Final hash: `0xCD8F4D48FC3FE045`.
+- Prepared instructions: 189,908 across 111,044 prepared runs.
+- Prepared instruction share: 35.17%.
+- Prepared spans: 63,117 runs / 189,908 instructions, max span 78, average 3.00 instructions/span.
+- Old path remains high at 21,877.12 instructions/frame; register_only is 11,146.25/frame; direct_safe is 10,717.18/frame.
+- The hard ROM did not materially exercise prepared block-memory payloads in this run: prepared block bytes/runs remained zero and the direct-safe block-transfer gap was only 2 Thumb instructions / 24 bytes.
+- No unsupported prepared PCs, no direct-memory guards, and no block-memory guards.
+- Remaining prepared fallback: one `cycle_budget:register_payload:thumb:087FF262`.
+
+Notes
+- This is an architectural coverage step for block-memory package ownership rather than a measured win on the current hard ROM.
+- The fresh profile/smoke still points at prepared span/package ownership around hot direct-memory/register paths and active-tail/direct-safe displacement as the next profitable work.
