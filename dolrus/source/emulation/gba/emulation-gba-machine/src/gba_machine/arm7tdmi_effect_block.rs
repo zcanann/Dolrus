@@ -2013,7 +2013,9 @@ impl GbaMachineArm7tdmiExecutionBlock {
         exit_contract: EffectGraphPreparedExitContract,
     ) {
         self.prepared_control_instruction_count = instruction_count;
-        self.prepared_exit_contract = exit_contract;
+        if !self.has_prepared_memory_entry() && !self.has_prepared_register_entry() {
+            self.prepared_exit_contract = exit_contract;
+        }
     }
 
     fn record_prepared_direct_memory_payload_handle(
@@ -7802,6 +7804,47 @@ mod tests {
                 .memory_op_count(),
             1
         );
+    }
+
+    #[test]
+    fn static_prepared_control_import_does_not_poison_memory_entry_exit_contract() {
+        let mut table = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
+        let instruction_address = 0x0800_0000;
+        let memory_layout = EffectGraphMemoryEffectLayout::direct_read(2, 0, 4, 0);
+        let memory_entry_import = GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout(
+            instruction_address,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+            2,
+            memory_layout,
+        );
+        let memory_exit_contract = memory_entry_import.exit_contract();
+        let control_exit_contract =
+            EffectGraphPreparedExitContract::unconditional_branch(u64::from(instruction_address), 0xE7FE, u64::from(instruction_address));
+        let control_entry_import =
+            GbaMachineArm7tdmiPreparedControlEntryImport::new_terminal_branch(instruction_address, ArmExecutionMode::Thumb, 1, control_exit_contract);
+        let payload_imports = GbaMachineArm7tdmiPreparedPayloadImports::from_payload_import_vectors(
+            Vec::new(),
+            vec![GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport::new(
+                memory_entry_import,
+                GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::default(),
+            )],
+            vec![GbaMachineArm7tdmiPreparedControlPayloadImport::new(
+                control_entry_import,
+            )],
+        );
+
+        table.reserve_static_prepared_payload_import_capacity(&payload_imports);
+        table.import_static_prepared_payloads_after_capacity_reserve(&payload_imports);
+        let execution_block = table.static_runs(instruction_address, ArmExecutionMode::Thumb);
+
+        assert_eq!(
+            execution_block.prepared_memory_entry().kind(),
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory
+        );
+        assert!(execution_block.has_prepared_control_entry());
+        assert_eq!(execution_block.prepared_static_entry_op_count(), 2);
+        assert_eq!(execution_block.prepared_static_entry_exit_contract(), memory_exit_contract);
     }
 
     #[test]

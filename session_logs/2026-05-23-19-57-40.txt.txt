@@ -1,0 +1,32 @@
+Dolrus session log - 2026-05-23 19:57:40
+
+Focus
+- Continued after d33e0669 into refined/static prepared publication behavior.
+- Investigated why prepared share can be high while spans remain tiny and real payload bytes stay zero.
+
+Change
+- Tightened `GbaMachineArm7tdmiExecutionBlock` prepared-exit ownership.
+- Control imports may still record control metadata on an execution block, but they no longer overwrite the shared prepared exit contract when a memory or register prepared artifact already owns that block.
+- Added a regression test proving a same-PC control import cannot poison a direct-memory entry's static fallthrough exit contract.
+
+Why
+- Refined publication appends imports after baseline publication.
+- `ExecutionBlock` still stores one prepared exit contract while backend selection prioritizes memory, then register, then control.
+- The previous control attach path could replace the exit contract for a memory/register-owned block even though runtime would still execute the memory/register backend. That is a stale architecture leak and can fragment or mis-describe prepared-owned packages.
+
+Validation
+- cmd /c cargo test -p emulation-gba-machine static_prepared_control_import_does_not_poison_memory_entry_exit_contract
+- cmd /c cargo test -p emulation-gba-machine static_prepared_payload_import
+- cmd /c cargo fmt --all
+- cmd /c cargo test --workspace
+- cmd /c cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 3 --gba-count 4 --step-collection performance-counters --prepared-execution prepared --allow-visual-failures --json-out "..\captures\linked-stepper-2games-exit-contract-owner.json"
+
+Diagnostic notes
+- The 3-second performance-counter smoke reached 14 frames, final hash 0xAC7EBA974FB97C45, with visible output still stable/nonblank.
+- Prepared payload bytes/runs remain zero; this commit is ownership correctness and hot-path cleanup, not the package-lowering finish line.
+- Prepared span compression remains tiny: avg_instr_per_span=1.01, avg_blocks_per_span=1.00.
+- Hot refined one-op not_executable summaries still dominate 087FF26E and 087FF256; baseline still has larger straight-line candidates in the same pocket.
+
+Next
+- Refined import overlay needs to prefer larger executable baseline/package shapes over one-op refined not_executable shapes when they overlap and the refined shape does not create a real prepared backend.
+- Continue moving the hot 087FF254/087FF26E loop pocket toward dependency-complete prepared packages instead of isolated control/direct-memory rows.
