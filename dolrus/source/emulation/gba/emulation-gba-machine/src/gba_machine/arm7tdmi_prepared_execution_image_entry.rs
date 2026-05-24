@@ -1,6 +1,9 @@
+#[cfg(any(test, debug_assertions))]
 use super::arm7tdmi_prepared_execution_exit::GbaMachineArm7tdmiPreparedExecutionExitKind;
+#[cfg(any(test, debug_assertions))]
 use super::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticEntryContract;
 
+#[cfg(any(test, debug_assertions))]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct GbaMachineArm7tdmiPreparedExecutionImageEntry {
     backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
@@ -9,6 +12,7 @@ pub(crate) struct GbaMachineArm7tdmiPreparedExecutionImageEntry {
     exit_kind: GbaMachineArm7tdmiPreparedExecutionExitKind,
 }
 
+#[cfg(any(test, debug_assertions))]
 impl GbaMachineArm7tdmiPreparedExecutionImageEntry {
     pub(super) const fn from_static_entry_contract_with_descriptor_instruction_count(
         backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
@@ -29,11 +33,13 @@ impl GbaMachineArm7tdmiPreparedExecutionImageEntry {
         }
     }
 
-    pub(crate) const fn backend_kind(&self) -> GbaMachineArm7tdmiPreparedExecutionBackendKind {
+    #[cfg(test)]
+    const fn backend_kind(&self) -> GbaMachineArm7tdmiPreparedExecutionBackendKind {
         self.backend_kind
     }
 
-    pub(super) const fn entry_contract(&self) -> &GbaMachineArm7tdmiPreparedStaticEntryContract {
+    #[cfg(test)]
+    const fn entry_contract(&self) -> &GbaMachineArm7tdmiPreparedStaticEntryContract {
         &self.entry_contract
     }
 

@@ -87,6 +87,7 @@ impl GbaMachineArm7tdmiPreparedRuntimeWindowLease {
         }
     }
 
+    #[cfg(any(test, debug_assertions))]
     pub(crate) const fn allows_cycle_count(
         &self,
         cycle_count: u32,

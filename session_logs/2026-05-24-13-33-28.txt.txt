@@ -1,0 +1,25 @@
+Session start:
+- Continued the prepared-execution performance lane after reading the README, dependency rules, prepared-execution plan, recent session logs, and refreshed profile.
+- The immediate follow-up from the previous checkpoint was clear: release builds already trust prepared span-member contracts, but the release contract still carried validation image data built only for invariant checking.
+
+Changes:
+- Moved `GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract` to store the static entry contract and backend kind directly.
+- Compiled `GbaMachineArm7tdmiPreparedExecutionImageEntry` out of non-test, non-debug release builds.
+- Compiled the span-member validation image accessor, exit-kind accessor, runtime-window `allows_cycle_count`, and image-entry builder out of release builds.
+- Kept debug/test validation intact: debug/test builds still validate runtime-window cycle budgets, descriptor instruction counts, and static fallthrough exits.
+- Kept the release validator as a direct trust path that returns the prepared run step without constructing or consulting validation-only image state.
+
+Validation:
+- `cargo fmt --check`
+- `cargo check -p emulation-gba-machine --release`
+- `cargo test --workspace`
+- `git diff --check`
+
+Result:
+- Release prepared span-member execution no longer stores or constructs the validation image entry for successful hot-path runs.
+- This continues the long-term prepared-artifact direction by shrinking runtime metadata to execution-owned facts while preserving invariant coverage where it belongs.
+
+Next:
+- Reprofile after this release-shape cleanup.
+- Move remaining span/package facts toward pre-resolved owned prepared artifacts.
+- Continue making prepared spans retire whole packages instead of adjacent single entries.

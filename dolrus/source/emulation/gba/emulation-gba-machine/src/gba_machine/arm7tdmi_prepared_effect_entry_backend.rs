@@ -440,6 +440,13 @@ fn validate_prepared_static_span_member_run_contract(
     run_contract: &GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract,
     prepared_run_step: Option<GbaMachineArm7tdmiActiveBlockTailRunStep>,
 ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
+    #[cfg(not(any(test, debug_assertions)))]
+    {
+        let _ = (machine, run_contract);
+        return Ok(prepared_run_step);
+    }
+
+    #[cfg(any(test, debug_assertions))]
     validate_prepared_static_entry_image_run_contract(
         machine,
         run_contract.entry_contract(),
@@ -450,6 +457,7 @@ fn validate_prepared_static_span_member_run_contract(
     )
 }
 
+#[cfg(any(test, debug_assertions))]
 fn validate_prepared_static_entry_image_run_contract(
     machine: &GbaMachine,
     entry_contract: &GbaMachineArm7tdmiPreparedStaticEntryContract,
@@ -458,32 +466,23 @@ fn validate_prepared_static_entry_image_run_contract(
     context: &'static str,
     prepared_run_step: Option<GbaMachineArm7tdmiActiveBlockTailRunStep>,
 ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
-    #[cfg(not(any(test, debug_assertions)))]
-    {
-        let _ = (machine, entry_contract, execution_image_entry, runtime_window_lease, context);
-        return Ok(prepared_run_step);
+    let Some(prepared_run_step) = prepared_run_step else {
+        return Ok(None);
+    };
+
+    if !runtime_window_lease.allows_cycle_count(prepared_run_step.cycle_count()) {
+        return Err(DolrusError::new(format!("gba machine {context} exceeded its runtime-window lease")));
     }
 
-    #[cfg(any(test, debug_assertions))]
-    {
-        let Some(prepared_run_step) = prepared_run_step else {
-            return Ok(None);
-        };
-
-        if !runtime_window_lease.allows_cycle_count(prepared_run_step.cycle_count()) {
-            return Err(DolrusError::new(format!("gba machine {context} exceeded its runtime-window lease")));
-        }
-
-        if !execution_image_entry.allows_executed_instruction_count(prepared_run_step.executed_instruction_count()) {
-            return Err(DolrusError::new(format!("gba machine {context} exceeded its descriptor instruction count")));
-        }
-
-        if execution_image_entry.requires_static_fallthrough_exit_validation(prepared_run_step.executed_instruction_count()) {
-            entry_contract.validate_static_exit(machine, context)?;
-        }
-
-        Ok(Some(prepared_run_step))
+    if !execution_image_entry.allows_executed_instruction_count(prepared_run_step.executed_instruction_count()) {
+        return Err(DolrusError::new(format!("gba machine {context} exceeded its descriptor instruction count")));
     }
+
+    if execution_image_entry.requires_static_fallthrough_exit_validation(prepared_run_step.executed_instruction_count()) {
+        entry_contract.validate_static_exit(machine, context)?;
+    }
+
+    Ok(Some(prepared_run_step))
 }
 
 #[cfg(test)]

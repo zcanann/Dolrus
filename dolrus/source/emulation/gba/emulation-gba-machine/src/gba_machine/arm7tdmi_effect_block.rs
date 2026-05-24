@@ -2441,6 +2441,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
         self.descriptor_instruction_count
     }
 
+    #[cfg(any(test, debug_assertions))]
     pub(super) const fn prepared_execution_exit_kind(&self) -> GbaMachineArm7tdmiPreparedExecutionExitKind {
         self.prepared_execution_exit_kind
     }

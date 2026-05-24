@@ -11,8 +11,11 @@ use super::arm7tdmi_effect_block::{
     GbaMachineArm7tdmiPreparedExecutionBlockSpanMember, GbaMachineArm7tdmiPreparedMemoryEntryKind,
 };
 use super::arm7tdmi_instruction_addressing::{instruction_address_for_execution, static_instruction_address_for_op, static_instruction_fetch_timing_plan};
+#[cfg(any(test, debug_assertions))]
 use super::arm7tdmi_prepared_execution_exit::GbaMachineArm7tdmiPreparedExecutionExitKind;
-use super::arm7tdmi_prepared_execution_image_entry::{GbaMachineArm7tdmiPreparedExecutionBackendKind, GbaMachineArm7tdmiPreparedExecutionImageEntry};
+use super::arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedExecutionBackendKind;
+#[cfg(any(test, debug_assertions))]
+use super::arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedExecutionImageEntry;
 use super::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
 use super::arm7tdmi_standard_execution_source::GbaMachineArm7tdmiStandardExecutionSource;
 use super::arm7tdmi_timing::GbaMachineArm7tdmiInstructionFetchTimingPlan;
@@ -107,11 +110,14 @@ pub(super) struct GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract {
     prepared_register_payload_handle: ArenaHandle,
     prepared_direct_memory_payload_handle: ArenaHandle,
     prepared_bulk_memory_plan_handle: ArenaHandle,
+    entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
+    backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
     memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
     memory_effect_layout: EffectGraphMemoryEffectLayout,
     block_memory_backend_route: GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute,
     direct_memory_payload_route: GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute,
     exit_contract: EffectGraphPreparedExitContract,
+    #[cfg(any(test, debug_assertions))]
     execution_image_entry: GbaMachineArm7tdmiPreparedExecutionImageEntry,
     runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
 }
@@ -135,17 +141,21 @@ impl GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract {
         entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
     ) -> Self {
+        let backend_kind = span_member.backend_kind();
         Self {
             prepared_register_payload_handle: span_member.prepared_register_payload_handle(),
             prepared_direct_memory_payload_handle: span_member.prepared_direct_memory_payload_handle(),
             prepared_bulk_memory_plan_handle: span_member.prepared_bulk_memory_plan_handle(),
+            entry_contract,
+            backend_kind,
             memory_entry_kind: span_member.memory_entry_kind(),
             memory_effect_layout: span_member.memory_effect_layout(),
             block_memory_backend_route: span_member.block_memory_backend_route(),
             direct_memory_payload_route: span_member.direct_memory_payload_route(),
             exit_contract: span_member.exit_contract(),
+            #[cfg(any(test, debug_assertions))]
             execution_image_entry: entry_contract.prepared_execution_image_entry_with_descriptor_instruction_count(
-                span_member.backend_kind(),
+                backend_kind,
                 span_member.descriptor_instruction_count(),
                 span_member.prepared_execution_exit_kind(),
             ),
@@ -154,7 +164,7 @@ impl GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract {
     }
 
     pub(super) const fn backend_kind(&self) -> GbaMachineArm7tdmiPreparedExecutionBackendKind {
-        self.execution_image_entry.backend_kind()
+        self.backend_kind
     }
 
     pub(super) const fn prepared_register_payload_handle(&self) -> ArenaHandle {
@@ -190,13 +200,15 @@ impl GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract {
     }
 
     pub(super) const fn entry_contract(&self) -> &GbaMachineArm7tdmiPreparedStaticEntryContract {
-        self.execution_image_entry.entry_contract()
+        &self.entry_contract
     }
 
+    #[cfg(any(test, debug_assertions))]
     pub(super) const fn execution_image_entry(&self) -> &GbaMachineArm7tdmiPreparedExecutionImageEntry {
         &self.execution_image_entry
     }
 
+    #[cfg(any(test, debug_assertions))]
     pub(super) const fn runtime_window_lease(&self) -> &GbaMachineArm7tdmiPreparedRuntimeWindowLease {
         &self.runtime_window_lease
     }
@@ -397,6 +409,7 @@ impl GbaMachineArm7tdmiPreparedStaticEntryContract {
             .requires_current_execution_source_validation()
     }
 
+    #[cfg(any(test, debug_assertions))]
     pub(super) const fn prepared_execution_image_entry_with_descriptor_instruction_count(
         &self,
         backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
