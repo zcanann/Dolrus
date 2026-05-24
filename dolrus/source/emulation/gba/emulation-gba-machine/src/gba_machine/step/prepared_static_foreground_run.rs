@@ -214,10 +214,11 @@ pub(super) fn try_execute_prepared_static_foreground_run(
     if prepared_static_span_entry_member.is_dummy() {
         return Ok(GbaMachinePreparedStaticForegroundRunOutcome::FallThroughToScalar);
     }
-    let prepared_static_min_cycle_budget = prepared_static_min_cycle_budget_for_span_member(machine, prepared_static_span_entry_member);
-    if *state.available_cycles < prepared_static_min_cycle_budget {
+    let Some(prepared_static_min_cycle_budget) =
+        prepared_static_min_cycle_budget_for_span_member_within_cycle_budget(machine, prepared_static_span_entry_member, *state.available_cycles)
+    else {
         return Ok(GbaMachinePreparedStaticForegroundRunOutcome::FallThroughToScalar);
-    }
+    };
 
     let mut prepared_static_runtime_window =
         GbaMachineInstructionRuntimeWindow::new(state.batched_prepared_static_runtime_cycle_count, 0, state.prepared_static_runtime_quiet_window);

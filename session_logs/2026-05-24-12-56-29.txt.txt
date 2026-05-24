@@ -1,0 +1,29 @@
+Goal:
+- Continue moving prepared ARM execution toward faster block/span execution by trimming hot foreground-entry budget work.
+
+Context:
+- Latest profile still shows prepared foreground routing and prepared span execution dominating the linked-session run.
+- The foreground route was always computing the full prepared static min-cycle budget for a candidate span entry before knowing whether cheap static/runtime floors already exceeded the available cycle budget.
+- That full computation can include direct-memory first-op runtime floor work, which is unnecessary when the entry is going to fall through to scalar immediately.
+
+Changes:
+- Added a fitting helper for prepared static span-member min-cycle budgets that takes the available cycle budget.
+- The helper checks static and runtime min-cycle floors first and returns no fit immediately when those cheap floors exceed the available cycles.
+- Direct-memory first-op runtime floor calculation now happens only after those cheap floors fit.
+- Updated foreground prepared execution to use the fitting helper before accepting a prepared span-entry candidate.
+- Kept the old unconditional min-budget helper test-only so existing tests can continue asserting the complete floor behavior without leaving unused production code behind.
+
+Validation:
+- `cargo fmt --check`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_direct_memory -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Result:
+- Prepared foreground entries can now reject impossible cycle budgets without paying the direct-memory first-op floor cost.
+- Valid prepared entries still compute the same complete min-cycle floor before execution.
+
+Next:
+- Continue collapsing repeated prepared foreground/span-member reads and moving package/span ownership toward the prepared-execution plan.
+- Reprofile after a few more route and feedback-table cleanups to see whether active-tail, span-member execution, or block-memory package paths become the next largest target.
