@@ -3,7 +3,9 @@ use common_errors::DolrusError;
 use super::GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT;
 use crate::gba_machine::GbaMachine;
 use crate::gba_machine::arm7tdmi_active_block_tail::{GbaMachineArm7tdmiActiveBlockTailRunStep, GbaMachineArm7tdmiRunAudioMmioReplayStep};
-use crate::gba_machine::arm7tdmi_effect_block::{GbaMachineArm7tdmiPreparedExecutionBlockSpan, GbaMachineArm7tdmiPreparedExecutionBlockSpanMember};
+use crate::gba_machine::arm7tdmi_effect_block::{
+    GbaMachineArm7tdmiPreparedExecutionBlockSpan, GbaMachineArm7tdmiPreparedExecutionBlockSpanHead, GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
+};
 use crate::gba_machine::arm7tdmi_prepared_bulk_execution::{
     GbaMachineArm7tdmiPreparedStaticBulkCopyRunContract, GbaMachineArm7tdmiPreparedStaticBulkFillRunContract,
     GbaMachineArm7tdmiPreparedStaticBulkMemoryRunContract,
@@ -25,22 +27,27 @@ const RUNTIME_BOUNDARY_FLUSH_SUPPRESSION_SOURCE: GbaMachineArm7tdmiPreparedRunti
     GbaMachineArm7tdmiPreparedEffectBlockEntryClass::Unknown,
 );
 
+#[cfg(test)]
 pub(super) fn prepared_static_execution_block_span_for_source(
     machine: &GbaMachine,
     prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
 ) -> GbaMachineArm7tdmiPreparedExecutionBlockSpan {
-    machine.static_prepared_execution_block_span_for_source(prepared_static_source, GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT)
+    let span_head = machine.static_prepared_execution_block_span_head_for_source(prepared_static_source);
+    machine.static_prepared_execution_block_span_for_head(span_head, GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT)
 }
 
-pub(super) fn prepared_static_single_execution_block_span_member_for_source(
+pub(super) fn prepared_static_execution_block_span_head_for_source(
     machine: &GbaMachine,
     prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
-) -> Option<GbaMachineArm7tdmiPreparedExecutionBlockSpanMember> {
-    let span_member = machine.static_prepared_execution_block_single_member_for_source(prepared_static_source);
-    if span_member.is_dummy() || machine.static_prepared_execution_block_member_can_extend_span(span_member) {
-        return None;
-    }
-    Some(span_member)
+) -> GbaMachineArm7tdmiPreparedExecutionBlockSpanHead {
+    machine.static_prepared_execution_block_span_head_for_source(prepared_static_source)
+}
+
+pub(super) fn prepared_static_execution_block_span_for_head(
+    machine: &GbaMachine,
+    span_head: GbaMachineArm7tdmiPreparedExecutionBlockSpanHead,
+) -> GbaMachineArm7tdmiPreparedExecutionBlockSpan {
+    machine.static_prepared_execution_block_span_for_head(span_head, GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT)
 }
 
 pub(super) fn prepared_static_execution_block_span_run_contract_for_span(

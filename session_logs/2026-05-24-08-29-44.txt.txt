@@ -1,0 +1,27 @@
+Session checkpoint: prepared span head reuse.
+
+Context:
+- Continued the prepared-execution loop after reading README.md, dependency rules, recent session logs, prepared-execution.md, and the refreshed profile.txt.
+- Current profile still points at the prepared foreground/span path as a major share of ARM execution time, with materialization and first-member probing visible enough to justify hot-path cleanup.
+
+Changes:
+- Added `GbaMachineArm7tdmiPreparedExecutionBlockSpanHead`, a default/ZII-safe prepared span head containing the first span member and whether that member can extend into a multi-block span.
+- Refactored static prepared span construction so the first member is probed once, then reused to either:
+  - run a single prepared member directly, or
+  - inflate a full span from the already-probed head.
+- Updated prepared foreground dispatch to delay full span construction until after the minimum cycle-budget gate and only when the span head can extend.
+- Removed stale single-member/can-extend wrapper APIs that duplicated the head probe.
+- Kept legacy span-from-handle entry points test-only where they are still useful for coverage.
+- Added focused tests for reusable span heads:
+  - extending two adjacent prepared entries into a span
+  - preserving an isolated prepared entry as a single-member span
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine static_rom_prepared_execution_block_span -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Untracked diagnostic artifacts remain intentionally uncommitted: `profile.txt`, `captures/*.json`, and runtime failure logs.
+- Next good target remains prepared package/span ownership around the hot direct-memory/register PCs from the refreshed profile, especially reducing remaining span/run-contract bookkeeping in the foreground loop.

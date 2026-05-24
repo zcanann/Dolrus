@@ -44,7 +44,7 @@ use super::arm7tdmi_effect_block::{
     GbaMachineArm7tdmiActiveTailExecutableEffectBlockRuns, GbaMachineArm7tdmiExecutableEffectBlockRun, GbaMachineArm7tdmiExecutableEffectBlockTable,
     GbaMachineArm7tdmiExecutionBlock, GbaMachineArm7tdmiImportedStaticPreparedImage, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport,
     GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport, GbaMachineArm7tdmiPreparedControlEntryImport, GbaMachineArm7tdmiPreparedControlPayloadImport,
-    GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload, GbaMachineArm7tdmiPreparedExecutionBlockSpan, GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
+    GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload, GbaMachineArm7tdmiPreparedExecutionBlockSpan, GbaMachineArm7tdmiPreparedExecutionBlockSpanHead,
     GbaMachineArm7tdmiPreparedMemoryEffectPayload, GbaMachineArm7tdmiPreparedMemoryEntryKind, GbaMachineArm7tdmiPreparedPayloadImportBatchGroup,
     GbaMachineArm7tdmiPreparedPayloadImportBuilder, GbaMachineArm7tdmiPreparedPayloadImportShardLayout, GbaMachineArm7tdmiPreparedPayloadImportSummary,
     GbaMachineArm7tdmiPreparedPayloadImports, GbaMachineArm7tdmiPreparedRegisterEffectOp, GbaMachineArm7tdmiPreparedRegisterEffectPayload,
@@ -4306,47 +4306,23 @@ impl GbaMachine {
             .first_linear_static_prepared_entry_source_in_op_range(base_instruction_address, execution_mode, first_op_count, max_op_count)
     }
 
-    fn static_prepared_execution_block_span_for_execution_address_and_handle(
+    pub(super) fn static_prepared_execution_block_span_head_for_source(
         &self,
-        instruction_address: u32,
-        execution_mode: ArmExecutionMode,
-        execution_block_handle: ArenaHandle,
+        prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
+    ) -> GbaMachineArm7tdmiPreparedExecutionBlockSpanHead {
+        self.arm7tdmi_block_store
+            .executable_effect_blocks
+            .static_prepared_execution_block_span_head_for_source(prepared_static_source)
+    }
+
+    pub(super) fn static_prepared_execution_block_span_for_head(
+        &self,
+        span_head: GbaMachineArm7tdmiPreparedExecutionBlockSpanHead,
         max_count: u16,
     ) -> GbaMachineArm7tdmiPreparedExecutionBlockSpan {
         self.arm7tdmi_block_store
             .executable_effect_blocks
-            .static_prepared_execution_block_span_from_handle(instruction_address, execution_mode, execution_block_handle, max_count)
-    }
-
-    pub(super) fn static_prepared_execution_block_span_for_source(
-        &self,
-        prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
-        max_count: u16,
-    ) -> GbaMachineArm7tdmiPreparedExecutionBlockSpan {
-        self.static_prepared_execution_block_span_for_execution_address_and_handle(
-            prepared_static_source.instruction_address(),
-            prepared_static_source.execution_mode(),
-            prepared_static_source.execution_block_handle(),
-            max_count,
-        )
-    }
-
-    pub(super) fn static_prepared_execution_block_single_member_for_source(
-        &self,
-        prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
-    ) -> GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
-        self.arm7tdmi_block_store
-            .executable_effect_blocks
-            .static_prepared_execution_block_single_member_for_source(prepared_static_source)
-    }
-
-    pub(super) fn static_prepared_execution_block_member_can_extend_span(
-        &self,
-        span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
-    ) -> bool {
-        self.arm7tdmi_block_store
-            .executable_effect_blocks
-            .static_prepared_execution_block_member_can_extend_span(span_member)
+            .static_prepared_execution_block_span_from_head(span_head, max_count)
     }
 
     #[cfg(test)]
