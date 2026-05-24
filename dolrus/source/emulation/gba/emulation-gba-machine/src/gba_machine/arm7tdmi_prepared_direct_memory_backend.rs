@@ -20,8 +20,11 @@ use super::arm7tdmi_direct_safe_load_value::{direct_safe_arm_halfword_signed_loa
 use super::arm7tdmi_dma_store_target::{dma_halfword_store_target, dma_word_store_target};
 #[cfg(test)]
 use super::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedMemoryEffectPayload;
+#[cfg(test)]
+use super::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedMemoryEntryKind;
 use super::arm7tdmi_effect_block::{
-    GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload, GbaMachineArm7tdmiPreparedMemoryEntryKind, GbaMachineArm7tdmiPreparedRegisterEffectOp,
+    GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload, GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloor,
+    GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloorKind, GbaMachineArm7tdmiPreparedRegisterEffectOp,
 };
 use super::arm7tdmi_instruction_addressing::advance_program_counter_for_sequential_execution;
 use super::arm7tdmi_prepared_static_entry_contract::{GbaMachineArm7tdmiPreparedStaticBlockEntrySource, GbaMachineArm7tdmiPreparedStaticEntryContract};
@@ -576,7 +579,7 @@ impl GbaMachine {
         }
         let layout = memory_payload.memory_effect_layout();
         let execution_block = self.execution_block_for_execution_block_handle(execution_block_handle);
-        self.prepared_static_direct_memory_first_op_cycle_floor_for_span_member(
+        self.prepared_static_direct_memory_first_op_cycle_floor_for_span_member_legacy(
             prepared_static_source,
             memory_entry_kind,
             layout,
@@ -585,6 +588,84 @@ impl GbaMachine {
     }
 
     pub(super) fn prepared_static_direct_memory_first_op_cycle_floor_for_span_member(
+        &self,
+        prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
+        first_op_cycle_floor: GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloor,
+    ) -> Option<u32> {
+        if first_op_cycle_floor.kind() == GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloorKind::None {
+            return None;
+        }
+        let instruction_address = prepared_static_source.instruction_address();
+        let execution_mode = prepared_static_source.execution_mode();
+        let instruction_fetch_timing_plan =
+            GbaMachineArm7tdmiInstructionFetchTimingPlan::new(GbaMachineArm7tdmiAccessRegion::from_address(instruction_address), execution_mode);
+        let fetch_kind = if self.arm7tdmi_next_instruction_fetch_is_sequential {
+            GbaMachineArm7tdmiFetchKind::Sequential
+        } else {
+            GbaMachineArm7tdmiFetchKind::NonSequential
+        };
+        match first_op_cycle_floor.kind() {
+            GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloorKind::None => None,
+            GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloorKind::RegisterPrefix => {
+                let timing_outcome = register_only_materialized_instruction_timing_outcome(
+                    fetch_kind,
+                    instruction_address,
+                    instruction_fetch_timing_plan,
+                    self.arm7tdmi_game_pak_prefetch_state,
+                    self.arm7tdmi_timing_surface,
+                    0,
+                )
+                .ok()?;
+                Some(timing_outcome.total_cycle_count())
+            }
+            GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloorKind::Load | GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloorKind::Store => {
+                let access_width = match first_op_cycle_floor.access_byte_width() {
+                    1 => Arm7tdmiMemoryAccessWidth::Byte,
+                    2 => Arm7tdmiMemoryAccessWidth::Halfword,
+                    4 => Arm7tdmiMemoryAccessWidth::Word,
+                    _ => return None,
+                };
+                let data_address = self
+                    .arm7tdmi_register_file()
+                    .read_register(usize::from(first_op_cycle_floor.base_register_index()))
+                    .ok()?
+                    .wrapping_add(first_op_cycle_floor.start_offset());
+                if data_address != access_width.aligned_address(data_address) {
+                    return None;
+                }
+                let instruction_access_width = instruction_fetch_timing_plan.access_width();
+                let timing_outcome = if first_op_cycle_floor.kind() == GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloorKind::Load {
+                    direct_safe_load_materialized_instruction_timing_outcome(
+                        fetch_kind,
+                        instruction_address,
+                        instruction_fetch_timing_plan,
+                        instruction_access_width,
+                        data_address,
+                        access_width,
+                        self.arm7tdmi_game_pak_prefetch_state,
+                        self.arm7tdmi_timing_surface,
+                    )
+                    .ok()?
+                } else {
+                    direct_safe_store_materialized_instruction_timing_outcome(
+                        fetch_kind,
+                        instruction_address,
+                        instruction_fetch_timing_plan,
+                        instruction_access_width,
+                        data_address,
+                        access_width,
+                        self.arm7tdmi_game_pak_prefetch_state,
+                        self.arm7tdmi_timing_surface,
+                    )
+                    .ok()?
+                };
+                Some(timing_outcome.total_cycle_count())
+            }
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn prepared_static_direct_memory_first_op_cycle_floor_for_span_member_legacy(
         &self,
         prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
         memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,

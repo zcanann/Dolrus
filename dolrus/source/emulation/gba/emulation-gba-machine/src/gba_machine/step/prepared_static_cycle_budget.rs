@@ -61,14 +61,8 @@ pub(super) fn prepared_static_min_cycle_budget_for_span_member(
         return static_min_cycle_budget_floor.max(runtime_min_cycle_count);
     }
 
-    let layout = span_member.memory_effect_layout();
     let direct_memory_first_op_cycle_floor = machine
-        .prepared_static_direct_memory_first_op_cycle_floor_for_span_member(
-            prepared_static_source,
-            memory_entry_kind,
-            layout,
-            span_member.prepared_direct_memory_payload_handle(),
-        )
+        .prepared_static_direct_memory_first_op_cycle_floor_for_span_member(prepared_static_source, span_member.direct_memory_first_op_cycle_floor())
         .unwrap_or(0);
     let min_cycle_budget = static_min_cycle_budget_floor
         .max(direct_memory_first_op_cycle_floor)
@@ -102,12 +96,9 @@ pub(super) fn prepared_static_span_member_fits_cycle_budget(
         return true;
     }
 
-    let Some(direct_memory_first_op_cycle_floor) = machine.prepared_static_direct_memory_first_op_cycle_floor_for_span_member(
-        prepared_static_source,
-        memory_entry_kind,
-        span_member.memory_effect_layout(),
-        span_member.prepared_direct_memory_payload_handle(),
-    ) else {
+    let Some(direct_memory_first_op_cycle_floor) =
+        machine.prepared_static_direct_memory_first_op_cycle_floor_for_span_member(prepared_static_source, span_member.direct_memory_first_op_cycle_floor())
+    else {
         return true;
     };
 

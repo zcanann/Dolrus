@@ -2061,7 +2061,79 @@ pub(super) struct GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
     prepared_execution_exit_kind: GbaMachineArm7tdmiPreparedExecutionExitKind,
     allows_trusted_static_exit: bool,
     static_min_cycle_budget_floor: u32,
+    direct_memory_first_op_cycle_floor: GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloor,
     static_exit_program_counter: u32,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) enum GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloorKind {
+    #[default]
+    None,
+    RegisterPrefix,
+    Load,
+    Store,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloor {
+    kind: GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloorKind,
+    base_register_index: u8,
+    start_offset: u32,
+    access_byte_width: u8,
+}
+
+impl Default for GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloor {
+    fn default() -> Self {
+        Self::NONE
+    }
+}
+
+impl GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloor {
+    const NONE: Self = Self {
+        kind: GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloorKind::None,
+        base_register_index: 0,
+        start_offset: 0,
+        access_byte_width: 0,
+    };
+
+    const fn register_prefix() -> Self {
+        Self {
+            kind: GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloorKind::RegisterPrefix,
+            base_register_index: 0,
+            start_offset: 0,
+            access_byte_width: 0,
+        }
+    }
+
+    const fn memory_access(
+        kind: GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloorKind,
+        base_register_index: u8,
+        start_offset: u32,
+        access_byte_width: u8,
+    ) -> Self {
+        Self {
+            kind,
+            base_register_index,
+            start_offset,
+            access_byte_width,
+        }
+    }
+
+    pub(super) const fn kind(self) -> GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloorKind {
+        self.kind
+    }
+
+    pub(super) const fn base_register_index(self) -> u8 {
+        self.base_register_index
+    }
+
+    pub(super) const fn start_offset(self) -> u32 {
+        self.start_offset
+    }
+
+    pub(super) const fn access_byte_width(self) -> u8 {
+        self.access_byte_width
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -2122,6 +2194,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
         prepared_execution_exit_kind: GbaMachineArm7tdmiPreparedExecutionExitKind::StaticFallthrough,
         allows_trusted_static_exit: false,
         static_min_cycle_budget_floor: 0,
+        direct_memory_first_op_cycle_floor: GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloor::NONE,
         static_exit_program_counter: 0,
     };
 
@@ -2143,6 +2216,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
         prepared_execution_exit_kind: GbaMachineArm7tdmiPreparedExecutionExitKind,
         allows_trusted_static_exit: bool,
         static_min_cycle_budget_floor: u32,
+        direct_memory_first_op_cycle_floor: GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloor,
         static_exit_program_counter: u32,
     ) -> Self {
         Self {
@@ -2163,6 +2237,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
             prepared_execution_exit_kind,
             allows_trusted_static_exit,
             static_min_cycle_budget_floor,
+            direct_memory_first_op_cycle_floor,
             static_exit_program_counter,
         }
     }
@@ -2190,6 +2265,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
             GbaMachineArm7tdmiPreparedExecutionExitKind::StaticFallthrough,
             true,
             1,
+            GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloor::NONE,
             0,
         )
     }
@@ -2264,6 +2340,10 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
 
     pub(super) const fn static_min_cycle_budget_floor(&self) -> u32 {
         self.static_min_cycle_budget_floor
+    }
+
+    pub(super) const fn direct_memory_first_op_cycle_floor(&self) -> GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloor {
+        self.direct_memory_first_op_cycle_floor
     }
 
     pub(super) const fn static_exit_program_counter(&self) -> u32 {
@@ -4804,6 +4884,11 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         let allows_trusted_static_exit = Self::prepared_static_entry_allows_trusted_static_exit(memory_effect_layout, exit_contract);
         let static_min_cycle_budget_floor =
             Self::prepared_static_entry_static_min_cycle_budget_floor(memory_entry_kind, memory_effect_layout, exit_contract, op_count);
+        let direct_memory_first_op_cycle_floor = Self::prepared_static_entry_direct_memory_first_op_cycle_floor(
+            memory_entry_kind,
+            memory_effect_layout,
+            self.prepared_direct_memory_effect_payload_for_handle(execution_block.prepared_direct_memory_payload_handle()),
+        );
         let static_exit_program_counter =
             Self::prepared_static_entry_static_exit_program_counter_for_exit_contract(exit_contract, instruction_address, execution_mode, op_count);
         let member = GbaMachineArm7tdmiPreparedExecutionBlockSpanMember::new(
@@ -4824,6 +4909,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             prepared_execution_exit_kind,
             allows_trusted_static_exit,
             static_min_cycle_budget_floor,
+            direct_memory_first_op_cycle_floor,
             static_exit_program_counter,
         );
         GbaMachineArm7tdmiPreparedExecutionBlockSpanCandidate { member, exit_contract }
@@ -4904,6 +4990,65 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         } else {
             0
         }
+    }
+
+    fn prepared_static_entry_direct_memory_first_op_cycle_floor(
+        memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
+        memory_effect_layout: EffectGraphMemoryEffectLayout,
+        direct_memory_payload: GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload,
+    ) -> GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloor {
+        if memory_entry_kind != GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory
+            || !memory_effect_layout.is_known()
+            || memory_effect_layout.is_block_effect()
+            || direct_memory_payload.op_count() == 0
+            || direct_memory_payload.memory_op_count() != 1
+        {
+            return GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloor::default();
+        }
+
+        if !direct_memory_payload.is_memory_op_offset(0) {
+            return GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloor::register_prefix();
+        }
+
+        if memory_effect_layout.transfer_count() != 1 || memory_effect_layout.is_read_effect() == memory_effect_layout.is_write_effect() {
+            return GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloor::default();
+        }
+
+        let Some(data_register_index) = memory_effect_layout.data_register_index() else {
+            return GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloor::default();
+        };
+        if data_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX as u8 {
+            return GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloor::default();
+        }
+        let access_byte_width = memory_effect_layout.access_byte_width();
+        if access_byte_width != 1 && access_byte_width != 2 && access_byte_width != 4 {
+            return GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloor::default();
+        }
+
+        if memory_effect_layout.is_read_effect() {
+            let Some(base_register_index) = memory_effect_layout.source_base_register_index() else {
+                return GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloor::default();
+            };
+            return GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloor::memory_access(
+                GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloorKind::Load,
+                base_register_index,
+                memory_effect_layout.source_start_offset(),
+                access_byte_width,
+            );
+        }
+
+        let Some(base_register_index) = memory_effect_layout.destination_base_register_index() else {
+            return GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloor::default();
+        };
+        if base_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX as u8 {
+            return GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloor::default();
+        }
+        GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloor::memory_access(
+            GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloorKind::Store,
+            base_register_index,
+            memory_effect_layout.destination_start_offset(),
+            access_byte_width,
+        )
     }
 
     fn prepared_static_entry_static_exit_program_counter_for_exit_contract(
@@ -6673,7 +6818,41 @@ mod tests {
         );
         assert!(block_memory_member.allows_trusted_static_exit());
         assert_eq!(block_memory_member.static_min_cycle_budget_floor(), 4);
+        assert_eq!(
+            block_memory_member.direct_memory_first_op_cycle_floor().kind(),
+            GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloorKind::None
+        );
         assert_eq!(block_memory_member.static_exit_program_counter(), 0x0800_0012);
+    }
+
+    #[test]
+    fn static_rom_prepared_execution_block_span_members_pack_direct_memory_first_op_facts() {
+        let mut table = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
+        let direct_memory_payload = GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::new_with_opcode_direct_requirement(
+            1,
+            1,
+            GbaMachineArm7tdmiPreparedRegisterEffectPayload::default(),
+            false,
+        );
+
+        table.record_static_prepared_direct_memory_effect_payload(0x0800_0008, ArmExecutionMode::Thumb, direct_memory_payload);
+        table.record_static_prepared_memory_entry_with_layout(
+            0x0800_0008,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+            1,
+            EffectGraphMemoryEffectLayout::direct_write(2, 1, 4, 0),
+        );
+
+        let span = table.static_prepared_execution_block_span(0x0800_0008, ArmExecutionMode::Thumb, 8);
+        let span_member = span.member_at_offset(0);
+        let first_op_cycle_floor = span_member.direct_memory_first_op_cycle_floor();
+
+        assert_eq!(span.count(), 1);
+        assert_eq!(first_op_cycle_floor.kind(), GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloorKind::Store);
+        assert_eq!(first_op_cycle_floor.base_register_index(), 2);
+        assert_eq!(first_op_cycle_floor.start_offset(), 0);
+        assert_eq!(first_op_cycle_floor.access_byte_width(), 4);
     }
 
     #[test]

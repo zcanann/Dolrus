@@ -1,0 +1,24 @@
+Checkpoint: packed direct-memory first-op timing facts into prepared span members.
+
+Context:
+- Continued the prepared-execution work after the latest profile refresh, keeping the focus on moving runtime span execution away from payload/layout rediscovery.
+- Left the refreshed `profile.txt`, capture JSON files, and runtime failure logs untracked for the owner to inspect separately.
+
+Changes:
+- Added `GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloor` and kind facts to prepared execution block span members.
+- Built those facts during static prepared span construction when a direct-memory member has a single memory op, including register-prefix, load, and store cases.
+- Updated prepared static cycle budgeting to consume the packed span fact instead of fetching the direct-memory payload and rechecking the layout shape.
+- Kept the old payload/layout first-op timing helper behind `cfg(test)` for source-oriented tests while the production path now uses the packed fact.
+- Added coverage proving static span members carry direct-memory first-op store facts.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine static_rom_prepared_execution_block_span -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_static_min_cycle_budget -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_static_span -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next:
+- Continue removing runtime payload/layout lookups from prepared span hot paths.
+- Favor packing more span-member facts for direct-memory eligibility, exit budgeting, and trusted static exit execution.
