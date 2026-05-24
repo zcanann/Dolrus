@@ -860,6 +860,21 @@ pub(super) fn active_tail_run_op_count_capped_before_prepared_entry(
     }
 
     let max_forward_lookup_op_count = run_op_count.min(ACTIVE_TAIL_PREPARED_STATIC_FORWARD_LOOKUP_OP_COUNT);
+    if active_tail_forward_prepared_lookup_can_use_linear_page_scan(active_block_tail_cursor, max_forward_lookup_op_count) {
+        if let Some((op_count_before_prepared_entry, prepared_static_source)) = machine.first_linear_static_arm7tdmi_prepared_entry_source_in_op_range(
+            active_block_tail_cursor.instruction_address(),
+            active_block_tail_cursor.execution_mode(),
+            1,
+            max_forward_lookup_op_count,
+        ) {
+            return (
+                op_count_before_prepared_entry,
+                Some(GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(prepared_static_source)),
+            );
+        }
+        return (run_op_count, None);
+    }
+
     for op_count_before_prepared_entry in 1..=max_forward_lookup_op_count.min(2) {
         if let Some((instruction_address, execution_mode)) =
             active_block_tail_cursor.trusted_instruction_address_and_mode_after_op_count(op_count_before_prepared_entry)
@@ -897,6 +912,39 @@ pub(super) fn active_tail_run_op_count_capped_before_prepared_entry(
     }
 
     (run_op_count, None)
+}
+
+fn active_tail_forward_prepared_lookup_can_use_linear_page_scan(
+    active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    max_forward_lookup_op_count: u16,
+) -> bool {
+    let checked_trusted_op_count = max_forward_lookup_op_count.min(2);
+    if checked_trusted_op_count == 0 {
+        return false;
+    }
+    let instruction_width = active_block_tail_cursor
+        .execution_mode()
+        .instruction_width_bytes();
+    for op_count in 1..=checked_trusted_op_count {
+        let Some((trusted_instruction_address, trusted_execution_mode)) =
+            active_block_tail_cursor.trusted_instruction_address_and_mode_after_op_count(op_count)
+        else {
+            continue;
+        };
+        let Some(byte_offset) = u32::from(op_count).checked_mul(instruction_width) else {
+            return false;
+        };
+        let Some(linear_instruction_address) = active_block_tail_cursor
+            .instruction_address()
+            .checked_add(byte_offset)
+        else {
+            return false;
+        };
+        if trusted_execution_mode != active_block_tail_cursor.execution_mode() || trusted_instruction_address != linear_instruction_address {
+            return false;
+        }
+    }
+    true
 }
 
 fn active_tail_run_instruction_address_and_mode_after_op_count(

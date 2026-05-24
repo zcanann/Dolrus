@@ -1,0 +1,10 @@
+Continued foreground prepared-execution cleanup after the empty-span checkpoint.
+
+Active-tail run capping now uses the page-local prepared-entry scan for the full forward window when the cursor has no trusted non-linear successor in the first two ops. This removes the common-case pair of heavier per-address prepared lookup probes before falling into the same linear page scan, while preserving the existing exact successor path when the cursor proves a non-linear op 1 or op 2.
+
+This is still fallback-lane work, but it directly reduces active-tail/direct-safe overhead around the prepared handoff point and keeps the path pointed at prepared entries instead of repeated foreground probe machinery.
+
+Verification:
+- `cargo test -p emulation-gba-machine active_tail_direct_safe_run_caps_before_nearby_prepared_entry`
+- `cargo test -p emulation-gba-machine prepared_static`
+- `cargo test --workspace` from `dolrus/` via native Windows `cmd`
