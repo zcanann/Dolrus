@@ -2056,6 +2056,7 @@ pub(super) struct GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
     execution_mode: ArmExecutionMode,
     op_count: u16,
     descriptor_instruction_count: u16,
+    static_min_cycle_budget_floor: u32,
     static_exit_program_counter: u32,
 }
 
@@ -2109,6 +2110,7 @@ impl Default for GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
             execution_mode: ArmExecutionMode::Arm,
             op_count: 0,
             descriptor_instruction_count: 0,
+            static_min_cycle_budget_floor: 0,
             static_exit_program_counter: 0,
         }
     }
@@ -2130,6 +2132,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
         execution_mode: ArmExecutionMode,
         op_count: u16,
         descriptor_instruction_count: u16,
+        static_min_cycle_budget_floor: u32,
         static_exit_program_counter: u32,
     ) -> Self {
         Self {
@@ -2147,6 +2150,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
             execution_mode,
             op_count,
             descriptor_instruction_count,
+            static_min_cycle_budget_floor,
             static_exit_program_counter,
         }
     }
@@ -2169,6 +2173,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
             handle_offset,
             0,
             ArmExecutionMode::Arm,
+            1,
             1,
             1,
             0,
@@ -2233,6 +2238,10 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
 
     pub(super) const fn descriptor_instruction_count(&self) -> u16 {
         self.descriptor_instruction_count
+    }
+
+    pub(super) const fn static_min_cycle_budget_floor(&self) -> u32 {
+        self.static_min_cycle_budget_floor
     }
 
     pub(super) const fn static_exit_program_counter(&self) -> u32 {
@@ -4749,6 +4758,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         let memory_effect_layout = execution_block.prepared_static_entry_memory_effect_layout();
         let exit_contract = execution_block.prepared_static_entry_exit_contract();
         let descriptor_instruction_count = Self::prepared_static_entry_descriptor_instruction_count_for_exit_contract(backend_kind, exit_contract, op_count);
+        let static_min_cycle_budget_floor = Self::prepared_static_entry_static_min_cycle_budget_floor(memory_entry_kind, memory_effect_layout, op_count);
         let static_exit_program_counter =
             Self::prepared_static_entry_static_exit_program_counter_for_exit_contract(exit_contract, instruction_address, execution_mode, op_count);
         let member = GbaMachineArm7tdmiPreparedExecutionBlockSpanMember::new(
@@ -4766,6 +4776,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             execution_mode,
             op_count,
             descriptor_instruction_count,
+            static_min_cycle_budget_floor,
             static_exit_program_counter,
         );
         GbaMachineArm7tdmiPreparedExecutionBlockSpanCandidate { member, exit_contract }
@@ -4795,6 +4806,28 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             op_count.saturating_add(1)
         } else {
             op_count
+        }
+    }
+
+    fn prepared_static_entry_static_min_cycle_budget_floor(
+        memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
+        memory_effect_layout: EffectGraphMemoryEffectLayout,
+        op_count: u16,
+    ) -> u32 {
+        if memory_entry_kind.is_noop() {
+            return u32::from(op_count);
+        }
+
+        u32::from(op_count).saturating_add(Self::prepared_static_memory_layout_cycle_floor(memory_effect_layout))
+    }
+
+    fn prepared_static_memory_layout_cycle_floor(layout: EffectGraphMemoryEffectLayout) -> u32 {
+        if !layout.is_block_effect() && layout.is_read_effect() && layout.is_write_effect() {
+            layout.transfer_count().saturating_mul(8)
+        } else if layout.is_block_effect() || layout.is_read_effect() || layout.is_write_effect() {
+            layout.transfer_count()
+        } else {
+            0
         }
     }
 
@@ -6546,6 +6579,7 @@ mod tests {
         assert_eq!(register_member.execution_mode(), ArmExecutionMode::Thumb);
         assert_eq!(register_member.op_count(), 1);
         assert_eq!(register_member.descriptor_instruction_count(), 1);
+        assert_eq!(register_member.static_min_cycle_budget_floor(), 1);
         assert_eq!(register_member.static_exit_program_counter(), 0x0800_000E);
         assert_eq!(block_memory_member.backend_kind(), GbaMachineArm7tdmiPreparedExecutionBackendKind::BlockMemory);
         assert_eq!(block_memory_member.block_op_offset(), 1);
@@ -6553,6 +6587,7 @@ mod tests {
         assert_eq!(block_memory_member.execution_mode(), ArmExecutionMode::Thumb);
         assert_eq!(block_memory_member.op_count(), 2);
         assert_eq!(block_memory_member.descriptor_instruction_count(), 2);
+        assert_eq!(block_memory_member.static_min_cycle_budget_floor(), 4);
         assert_eq!(block_memory_member.static_exit_program_counter(), 0x0800_0012);
     }
 

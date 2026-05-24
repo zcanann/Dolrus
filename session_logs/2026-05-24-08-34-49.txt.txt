@@ -1,0 +1,25 @@
+Session checkpoint: prepared member static cycle-budget floors.
+
+Context:
+- Continued from the prior prepared span-head checkpoint.
+- The refreshed profile still showed `prepared_static_min_cycle_budget_for_span_member` in the foreground/span path, so the next target was removing repeated derivation of static layout facts from the hot budget gate.
+
+Changes:
+- Added `static_min_cycle_budget_floor` to `GbaMachineArm7tdmiPreparedExecutionBlockSpanMember`.
+- Materialize the static floor while building the prepared span member from analyzed entry facts:
+  - register/control entries carry their op-count floor
+  - memory entries include the static memory-layout transfer floor
+- Updated `prepared_static_min_cycle_budget_for_span_member` to reuse the packed floor, then layer on only runtime feedback and the direct-memory first-op dynamic floor.
+- Kept the older source-based budget helper test-only and kept its layout-floor helper test-only.
+- Extended the existing span-member execution-facts test to assert the packed floor for register and block-memory members.
+
+Verification:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine static_rom_prepared_execution_block_span -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_static_min_cycle_budget -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Untracked diagnostic artifacts remain intentionally uncommitted.
+- Next likely hot-path work is to keep reducing span/member run-contract construction costs or move more prepared member facts into packed entry data where they are purely static.
