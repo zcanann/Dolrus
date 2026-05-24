@@ -364,10 +364,11 @@ fn prepared_static_instruction_execution_source_for_static_address_and_execution
         }
         return None;
     }
-    let prepared_entry_op_count = prepared_static_entry_op_count_for_execution_block_handle(machine, execution_block_handle);
-    if prepared_entry_op_count != 0 {
+    let span_head = machine.static_prepared_execution_block_span_head_for_execution_block_handle(instruction_address, execution_mode, execution_block_handle);
+    if !span_head.is_dummy() {
+        let prepared_entry_op_count = span_head.member().op_count();
         let prepared_static_source =
-            GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new(instruction_address, execution_mode, execution_block_handle, prepared_entry_op_count);
+            GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new_with_span_head(instruction_address, execution_mode, execution_block_handle, span_head);
         if lookup_recording.records_hit() {
             machine
                 .arm7tdmi_performance_counters

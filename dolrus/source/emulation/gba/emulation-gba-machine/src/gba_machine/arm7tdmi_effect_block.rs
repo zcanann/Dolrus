@@ -2189,6 +2189,13 @@ pub(super) struct GbaMachineArm7tdmiPreparedExecutionBlockSpanHead {
 }
 
 impl GbaMachineArm7tdmiPreparedExecutionBlockSpanHead {
+    pub(super) const fn dummy() -> Self {
+        Self {
+            member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember::DUMMY,
+            can_extend_span: false,
+        }
+    }
+
     const fn new(
         member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
         can_extend_span: bool,
@@ -4725,15 +4732,13 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             else {
                 continue;
             };
-            let prepared_entry_op_count = self
-                .execution_block(execution_block_handle)
-                .prepared_static_entry_op_count();
-            if prepared_entry_op_count == 0 {
+            let span_head = self.static_prepared_execution_block_span_head_from_handle(instruction_address, execution_mode, execution_block_handle);
+            if span_head.is_dummy() {
                 continue;
             }
             return Some((
                 op_count_before_entry,
-                GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new(instruction_address, execution_mode, execution_block_handle, prepared_entry_op_count),
+                GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new_with_span_head(instruction_address, execution_mode, execution_block_handle, span_head),
             ));
         }
 
@@ -4781,6 +4786,10 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         &self,
         prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
     ) -> GbaMachineArm7tdmiPreparedExecutionBlockSpanHead {
+        let span_head = prepared_static_source.span_head();
+        if !span_head.is_dummy() {
+            return span_head;
+        }
         self.static_prepared_execution_block_span_head_from_handle(
             prepared_static_source.instruction_address(),
             prepared_static_source.execution_mode(),
@@ -4788,7 +4797,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         )
     }
 
-    fn static_prepared_execution_block_span_head_from_handle(
+    pub(super) fn static_prepared_execution_block_span_head_from_handle(
         &self,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,

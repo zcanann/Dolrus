@@ -1,3 +1,4 @@
+#[cfg(test)]
 use common_types::ArenaHandle;
 #[cfg(test)]
 use emulation_common_effect_graph_representations::EffectGraphMemoryEffectLayout;
@@ -105,6 +106,7 @@ pub(super) fn prepared_static_span_member_fits_cycle_budget(
     cycle_budget >= direct_memory_first_op_cycle_floor
 }
 
+#[cfg(test)]
 pub(super) fn prepared_static_entry_op_count_for_execution_block_handle(
     machine: &GbaMachine,
     execution_block_handle: ArenaHandle,

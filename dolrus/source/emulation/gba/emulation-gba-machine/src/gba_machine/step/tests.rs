@@ -213,6 +213,15 @@ fn prepared_effect_block_source_is_selected_by_current_pc() {
     assert_eq!(prepared_static_source.execution_mode(), ArmExecutionMode::Thumb);
     assert!(!prepared_static_source.execution_block_handle().is_dummy());
     assert_eq!(prepared_static_source.op_count(), 2);
+    assert!(!prepared_static_source.span_head().is_dummy());
+    assert_eq!(
+        prepared_static_source
+            .span_head()
+            .member()
+            .instruction_address(),
+        ENTRY_ADDRESS
+    );
+    assert_eq!(prepared_static_source.span_head().member().op_count(), 2);
     let counters = machine.arm7tdmi_performance_counters();
     assert_eq!(counters.prepared_effect_block_entry_lookup_count(), 1);
     assert_eq!(counters.prepared_effect_block_entry_hit_count(), 1);

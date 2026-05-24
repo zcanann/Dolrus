@@ -1,0 +1,25 @@
+Checkpoint: carried prepared span heads through static lookup sources.
+
+Context:
+- Continued the prepared-execution foreground cleanup after packing direct-memory timing facts and block-memory backend routes.
+- The refreshed profile showed separate prepared source/head/candidate materialization costs, so this pass removes a repeated span-head rebuild from the successful lookup path.
+
+Changes:
+- Added a carried `GbaMachineArm7tdmiPreparedExecutionBlockSpanHead` to `GbaMachineArm7tdmiPreparedStaticBlockEntrySource`.
+- Added a const dummy span-head constructor so zero/default sources remain ZII-friendly.
+- Updated prepared static lookup to construct the span head once and store it in the source.
+- Updated span-head lookup by source to consume the carried head when present, while preserving fallback behavior for test-built or legacy thin sources.
+- Updated first-linear prepared source discovery to return a source carrying its prepared span head.
+- Moved the old execution-block op-count helper and import behind `cfg(test)`.
+- Added coverage that a PC-keyed prepared source carries a non-dummy span head.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine prepared_effect_block_source_is_selected_by_current_pc -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_static_span -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Next:
+- Continue collapsing prepared member/run-contract reconstruction so foreground execution consumes already-packed span facts.
+- Good next targets are execution-image validation shape and remaining payload/layout reads in member dispatch.

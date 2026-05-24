@@ -7,7 +7,7 @@ use super::GbaMachine;
 use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
 use super::arm7tdmi_effect_block::{
     GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute, GbaMachineArm7tdmiPreparedExecutionBlockSpan, GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor,
-    GbaMachineArm7tdmiPreparedExecutionBlockSpanMember, GbaMachineArm7tdmiPreparedMemoryEntryKind,
+    GbaMachineArm7tdmiPreparedExecutionBlockSpanHead, GbaMachineArm7tdmiPreparedExecutionBlockSpanMember, GbaMachineArm7tdmiPreparedMemoryEntryKind,
 };
 use super::arm7tdmi_instruction_addressing::{instruction_address_for_execution, static_instruction_address_for_op, static_instruction_fetch_timing_plan};
 use super::arm7tdmi_prepared_execution_exit::GbaMachineArm7tdmiPreparedExecutionExitKind;
@@ -22,6 +22,7 @@ pub(super) struct GbaMachineArm7tdmiPreparedStaticBlockEntrySource {
     execution_mode: ArmExecutionMode,
     execution_block_handle: ArenaHandle,
     op_count: u16,
+    span_head: GbaMachineArm7tdmiPreparedExecutionBlockSpanHead,
 }
 
 impl Default for GbaMachineArm7tdmiPreparedStaticBlockEntrySource {
@@ -31,6 +32,7 @@ impl Default for GbaMachineArm7tdmiPreparedStaticBlockEntrySource {
             execution_mode: ArmExecutionMode::Arm,
             execution_block_handle: ArenaHandle::dummy(),
             op_count: 0,
+            span_head: GbaMachineArm7tdmiPreparedExecutionBlockSpanHead::default(),
         }
     }
 }
@@ -47,6 +49,22 @@ impl GbaMachineArm7tdmiPreparedStaticBlockEntrySource {
             execution_mode,
             execution_block_handle,
             op_count,
+            span_head: GbaMachineArm7tdmiPreparedExecutionBlockSpanHead::dummy(),
+        }
+    }
+
+    pub(super) const fn new_with_span_head(
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        execution_block_handle: ArenaHandle,
+        span_head: GbaMachineArm7tdmiPreparedExecutionBlockSpanHead,
+    ) -> Self {
+        Self {
+            instruction_address,
+            execution_mode,
+            execution_block_handle,
+            op_count: span_head.member().op_count(),
+            span_head,
         }
     }
 
@@ -64,6 +82,10 @@ impl GbaMachineArm7tdmiPreparedStaticBlockEntrySource {
 
     pub(super) const fn op_count(&self) -> u16 {
         self.op_count
+    }
+
+    pub(super) const fn span_head(&self) -> GbaMachineArm7tdmiPreparedExecutionBlockSpanHead {
+        self.span_head
     }
 }
 

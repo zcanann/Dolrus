@@ -4315,6 +4315,17 @@ impl GbaMachine {
             .static_prepared_execution_block_span_head_for_source(prepared_static_source)
     }
 
+    pub(super) fn static_prepared_execution_block_span_head_for_execution_block_handle(
+        &self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        execution_block_handle: ArenaHandle,
+    ) -> GbaMachineArm7tdmiPreparedExecutionBlockSpanHead {
+        self.arm7tdmi_block_store
+            .executable_effect_blocks
+            .static_prepared_execution_block_span_head_from_handle(instruction_address, execution_mode, execution_block_handle)
+    }
+
     pub(super) fn static_prepared_execution_block_span_for_head(
         &self,
         span_head: GbaMachineArm7tdmiPreparedExecutionBlockSpanHead,
