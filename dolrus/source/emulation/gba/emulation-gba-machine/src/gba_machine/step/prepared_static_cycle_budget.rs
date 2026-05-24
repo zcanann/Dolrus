@@ -3,12 +3,12 @@ use common_types::ArenaHandle;
 use emulation_common_effect_graph_representations::EffectGraphMemoryEffectLayout;
 
 use crate::gba_machine::GbaMachine;
+#[cfg(test)]
+use crate::gba_machine::arm7tdmi_effect_block::GBA_ARM7TDMI_PREPARED_STATIC_DYNAMIC_EXIT_MIN_CYCLE_BUDGET;
 use crate::gba_machine::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedExecutionBlockSpanMember;
 #[cfg(test)]
 use crate::gba_machine::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedMemoryEffectPayload;
 use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticBlockEntrySource;
-
-const PREPARED_STATIC_DYNAMIC_EXIT_MIN_CYCLE_BUDGET: u32 = 32;
 
 #[cfg(test)]
 pub(super) fn prepared_static_min_cycle_budget(
@@ -58,7 +58,7 @@ pub(super) fn prepared_static_min_cycle_budget_for_span_member(
     let memory_entry_kind = span_member.memory_entry_kind();
     let static_min_cycle_budget_floor = span_member.static_min_cycle_budget_floor();
     if memory_entry_kind.is_noop() {
-        return prepared_static_min_cycle_budget_with_exit_contract(static_min_cycle_budget_floor.max(runtime_min_cycle_count), span_member.exit_contract());
+        return static_min_cycle_budget_floor.max(runtime_min_cycle_count);
     }
 
     let layout = span_member.memory_effect_layout();
@@ -73,7 +73,7 @@ pub(super) fn prepared_static_min_cycle_budget_for_span_member(
     let min_cycle_budget = static_min_cycle_budget_floor
         .max(direct_memory_first_op_cycle_floor)
         .max(runtime_min_cycle_count);
-    prepared_static_min_cycle_budget_with_exit_contract(min_cycle_budget, span_member.exit_contract())
+    min_cycle_budget
 }
 
 pub(super) fn prepared_static_entry_op_count_for_execution_block_handle(
@@ -105,12 +105,13 @@ fn prepared_static_memory_layout_cycle_floor(layout: EffectGraphMemoryEffectLayo
     }
 }
 
+#[cfg(test)]
 fn prepared_static_min_cycle_budget_with_exit_contract(
     min_cycle_budget: u32,
     exit_contract: emulation_common_effect_graph_representations::EffectGraphPreparedExitContract,
 ) -> u32 {
     if exit_contract.has_dynamic_exit() {
-        min_cycle_budget.max(PREPARED_STATIC_DYNAMIC_EXIT_MIN_CYCLE_BUDGET)
+        min_cycle_budget.max(GBA_ARM7TDMI_PREPARED_STATIC_DYNAMIC_EXIT_MIN_CYCLE_BUDGET)
     } else {
         min_cycle_budget
     }

@@ -19,6 +19,7 @@ use crate::gba_machine_arm7tdmi_performance_counters::{
 };
 
 pub(super) const GBA_ARM7TDMI_STATIC_EXECUTABLE_REGION_GENERATION: u32 = 0;
+pub(super) const GBA_ARM7TDMI_PREPARED_STATIC_DYNAMIC_EXIT_MIN_CYCLE_BUDGET: u32 = 32;
 const GBA_ARM7TDMI_STATIC_ROM_BASE_ADDRESS: u32 = 0x0800_0000;
 const GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_BYTE_COUNT: usize = 4096;
 pub(super) const GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT: usize = GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_BYTE_COUNT / 2;
@@ -4801,7 +4802,8 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         let descriptor_instruction_count = Self::prepared_static_entry_descriptor_instruction_count_for_exit_contract(backend_kind, exit_contract, op_count);
         let prepared_execution_exit_kind = Self::prepared_static_entry_prepared_execution_exit_kind(op_count, descriptor_instruction_count);
         let allows_trusted_static_exit = Self::prepared_static_entry_allows_trusted_static_exit(memory_effect_layout, exit_contract);
-        let static_min_cycle_budget_floor = Self::prepared_static_entry_static_min_cycle_budget_floor(memory_entry_kind, memory_effect_layout, op_count);
+        let static_min_cycle_budget_floor =
+            Self::prepared_static_entry_static_min_cycle_budget_floor(memory_entry_kind, memory_effect_layout, exit_contract, op_count);
         let static_exit_program_counter =
             Self::prepared_static_entry_static_exit_program_counter_for_exit_contract(exit_contract, instruction_address, execution_mode, op_count);
         let member = GbaMachineArm7tdmiPreparedExecutionBlockSpanMember::new(
@@ -4878,13 +4880,20 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
     fn prepared_static_entry_static_min_cycle_budget_floor(
         memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
         memory_effect_layout: EffectGraphMemoryEffectLayout,
+        exit_contract: EffectGraphPreparedExitContract,
         op_count: u16,
     ) -> u32 {
-        if memory_entry_kind.is_noop() {
-            return u32::from(op_count);
-        }
+        let min_cycle_budget = if memory_entry_kind.is_noop() {
+            u32::from(op_count)
+        } else {
+            u32::from(op_count).saturating_add(Self::prepared_static_memory_layout_cycle_floor(memory_effect_layout))
+        };
 
-        u32::from(op_count).saturating_add(Self::prepared_static_memory_layout_cycle_floor(memory_effect_layout))
+        if exit_contract.has_dynamic_exit() {
+            min_cycle_budget.max(GBA_ARM7TDMI_PREPARED_STATIC_DYNAMIC_EXIT_MIN_CYCLE_BUDGET)
+        } else {
+            min_cycle_budget
+        }
     }
 
     fn prepared_static_memory_layout_cycle_floor(layout: EffectGraphMemoryEffectLayout) -> u32 {

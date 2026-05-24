@@ -1,0 +1,25 @@
+Session log: 2026-05-24 08:55:05
+
+Goal
+- Continue packing prepared execution facts into span members so hot prepared-static execution can consume analyzed block facts directly.
+
+Context
+- `prepared_static_min_cycle_budget_for_span_member` was still applying the fixed dynamic-exit minimum by re-reading the span member exit contract.
+- Span members already carry `static_min_cycle_budget_floor`, so dynamic-exit padding belongs in that prepared fact rather than in the runtime budget path.
+
+Changes
+- Added `GBA_ARM7TDMI_PREPARED_STATIC_DYNAMIC_EXIT_MIN_CYCLE_BUDGET` beside the prepared span facts.
+- Folded dynamic-exit minimum cycle padding into `prepared_static_entry_static_min_cycle_budget_floor` during span-member construction.
+- Simplified `prepared_static_min_cycle_budget_for_span_member` so it only takes maxima over the packed static floor, direct-memory first-op floor, and live runtime feedback.
+- Marked the old source-shaped cycle-budget helper as test-only.
+
+Validation
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine prepared_static_min_cycle_budget -- --nocapture`
+- `cargo test -p emulation-gba-machine static_rom_prepared_execution_block_span -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes
+- This keeps dynamic-exit safety intact while moving another branch out of the hot span-member cycle-budget path.
+- Existing untracked capture/profile/runtime-failure diagnostics were left untouched.
