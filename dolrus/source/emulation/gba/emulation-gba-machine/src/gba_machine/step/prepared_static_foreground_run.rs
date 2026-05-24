@@ -1,7 +1,14 @@
 use crate::gba_machine::arm7tdmi_active_block_tail::{GbaMachineArm7tdmiActiveBlockTailRunStep, GbaMachineArm7tdmiRunAudioMmioReplayStep};
+use crate::gba_machine::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedExecutionBlockSpanHead;
+use crate::gba_machine::arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedExecutionBackendKind;
 use crate::gba_machine::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
+use crate::gba_machine_arm7tdmi_performance_counters::{
+    GbaMachineArm7tdmiPreparedEffectBlockEntryClass, GbaMachineArm7tdmiPreparedRuntimeSuppressionReason, GbaMachineArm7tdmiPreparedRuntimeSuppressionSource,
+};
 
 use super::*;
+
+const GBA_ARM7TDMI_PREPARED_STATIC_MIN_SCALAR_SINGLETON_OP_COUNT: u16 = 4;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum GbaMachinePreparedStaticForegroundRunOutcome {
@@ -24,6 +31,53 @@ struct GbaMachinePreparedStaticForegroundRunFacts<'run> {
     requires_runtime_flush_after_read: bool,
     requires_post_instruction_dma_service: bool,
     audio_mmio_replay_step: Option<&'run GbaMachineArm7tdmiRunAudioMmioReplayStep>,
+}
+
+fn prepared_static_entry_class_for_backend(backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind) -> GbaMachineArm7tdmiPreparedEffectBlockEntryClass {
+    match backend_kind {
+        GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly => GbaMachineArm7tdmiPreparedEffectBlockEntryClass::RegisterPayload,
+        GbaMachineArm7tdmiPreparedExecutionBackendKind::BlockMemory => GbaMachineArm7tdmiPreparedEffectBlockEntryClass::BlockMemory,
+        GbaMachineArm7tdmiPreparedExecutionBackendKind::Control => GbaMachineArm7tdmiPreparedEffectBlockEntryClass::Unknown,
+    }
+}
+
+fn prepared_static_span_head_is_scalar_sized_singleton(span_head: GbaMachineArm7tdmiPreparedExecutionBlockSpanHead) -> bool {
+    if span_head.can_extend_span() {
+        return false;
+    }
+    let span_member = span_head.member();
+    if span_member.is_dummy() || span_member.op_count() >= GBA_ARM7TDMI_PREPARED_STATIC_MIN_SCALAR_SINGLETON_OP_COUNT {
+        return false;
+    }
+    if !span_member.memory_entry_kind().is_noop() {
+        return false;
+    }
+    matches!(
+        span_member.backend_kind(),
+        GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly | GbaMachineArm7tdmiPreparedExecutionBackendKind::Control
+    )
+}
+
+fn fall_through_scalar_for_unprofitable_prepared_static_singleton(
+    machine: &mut GbaMachine,
+    current_instruction_source: &mut GbaMachineArm7tdmiInstructionExecutionSource,
+    prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
+    span_head: GbaMachineArm7tdmiPreparedExecutionBlockSpanHead,
+    available_cycles: u32,
+) {
+    let span_member = span_head.member();
+    machine.record_prepared_static_entry_runtime_reject_for_source_with_suppression_source(
+        prepared_static_source,
+        available_cycles,
+        GbaMachineArm7tdmiPreparedRuntimeSuppressionSource::new(
+            GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::PreparedBackendDeclined,
+            prepared_static_entry_class_for_backend(span_member.backend_kind()),
+        ),
+    );
+    *current_instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(GbaMachineArm7tdmiStandardExecutionSource::new(
+        prepared_static_source.instruction_address(),
+        prepared_static_source.execution_mode(),
+    ));
 }
 
 fn flush_prepared_static_runtime_window_batches(
@@ -212,6 +266,16 @@ pub(super) fn try_execute_prepared_static_foreground_run(
     };
     let prepared_static_span_entry_member = prepared_static_span_head.member();
     if prepared_static_span_entry_member.is_dummy() {
+        return Ok(GbaMachinePreparedStaticForegroundRunOutcome::FallThroughToScalar);
+    }
+    if prepared_static_span_head_is_scalar_sized_singleton(prepared_static_span_head) {
+        fall_through_scalar_for_unprofitable_prepared_static_singleton(
+            machine,
+            &mut *state.current_instruction_source,
+            prepared_static_source,
+            prepared_static_span_head,
+            *state.available_cycles,
+        );
         return Ok(GbaMachinePreparedStaticForegroundRunOutcome::FallThroughToScalar);
     }
     let Some(prepared_static_min_cycle_budget) =

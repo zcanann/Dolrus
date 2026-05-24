@@ -1,0 +1,30 @@
+Session log 2026-05-24 16:16:29
+
+Goal
+- Continue the prepared-block performance plan after the latest profile refresh.
+- Prune prepared foreground work that cannot plausibly beat scalar instruction execution.
+
+Context
+- Re-read README.md, docs/architecture/dependency-rules.md, docs/architecture/plans/prepared-execution.md, and the two latest session logs.
+- Current profile continued to point at prepared source lookup, span head/member/candidate resolution, and foreground runtime dispatch as hot overhead.
+- The important architectural distinction remains: prepared foreground should pay off by running meaningful contiguous control-flow chunks, not by routing one tiny register/control instruction through a heavier path than scalar execution.
+
+Implemented
+- Added a foreground profitability gate for scalar-sized static prepared singletons.
+- Non-fusable static prepared singleton entries with fewer than four ops, noop memory kind, and RegisterOnly/Control backends now fall back to scalar StandardWithPosition before runtime-window leasing and backend dispatch.
+- Added source-specific runtime reject recording so the decline is visible through the existing prepared runtime suppression counters.
+- Left memory backends and extendable/fusable spans eligible for prepared execution.
+- Added coverage proving a one-instruction Thumb register singleton updates state through scalar execution and records no prepared register payload execution.
+- Updated foreground tests so prepared-entry success assertions use profitable four-op entries instead of tiny singletons.
+
+Validation
+- cargo test -p emulation-gba-machine foreground_rejects_single_register_prepared_singleton_to_scalar -- --nocapture: passed.
+- cargo test -p emulation-gba-machine step_enters_prepared_effect_block_from_current_pc -- --nocapture: passed.
+- cargo test -p emulation-gba-machine step_carries_eventless_runtime_proof_from_prepared_entry_to_scalar_fallthrough -- --nocapture: passed.
+- cargo test -p emulation-gba-machine step_carries_eventless_runtime_proof_from_scalar_fallthrough_to_prepared_entry -- --nocapture: passed.
+- cargo test -p emulation-gba-machine: passed, 1794 passed.
+- cargo test --workspace: passed.
+
+Next
+- Continue replacing foreground span/candidate/member rebuilding with published fused prepared block records and successor handles.
+- Keep cutting prepared paths that do less useful work than scalar execution.

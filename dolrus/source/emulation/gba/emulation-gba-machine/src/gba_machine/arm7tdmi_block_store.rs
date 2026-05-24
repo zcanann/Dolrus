@@ -4425,6 +4425,20 @@ impl GbaMachine {
         );
     }
 
+    pub(super) fn record_prepared_static_entry_runtime_reject_for_source_with_suppression_source(
+        &mut self,
+        prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
+        max_cycle_count: u32,
+        suppression_source: GbaMachineArm7tdmiPreparedRuntimeSuppressionSource,
+    ) {
+        self.record_prepared_static_entry_runtime_reject_for_execution_address(
+            prepared_static_source.instruction_address(),
+            prepared_static_source.execution_mode(),
+            max_cycle_count,
+            suppression_source,
+        );
+    }
+
     pub(super) fn record_prepared_static_entry_runtime_reject_with_source_for_entry_contract(
         &mut self,
         entry_contract: &GbaMachineArm7tdmiPreparedStaticEntryContract,
