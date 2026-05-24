@@ -24,7 +24,8 @@ use super::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedMemoryEffectPayload;
 use super::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedMemoryEntryKind;
 use super::arm7tdmi_effect_block::{
     GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload, GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloor,
-    GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloorKind, GbaMachineArm7tdmiPreparedRegisterEffectOp,
+    GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloorKind, GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute,
+    GbaMachineArm7tdmiPreparedRegisterEffectOp,
 };
 use super::arm7tdmi_instruction_addressing::advance_program_counter_for_sequential_execution;
 #[cfg(test)]
@@ -893,12 +894,15 @@ impl GbaMachine {
         run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
         memory_effect_layout: EffectGraphMemoryEffectLayout,
         direct_memory_payload: GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload,
+        direct_memory_payload_route: GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute,
         exit_contract: EffectGraphPreparedExitContract,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
-        if direct_memory_payload.op_count() != 0
-            && (direct_memory_payload.requires_opcode_direct_execution() || !memory_effect_layout.is_known() || direct_memory_payload.memory_op_count() != 1)
-        {
-            return self.try_execute_prepared_static_opcode_direct_memory_effect_block_entry_run(run_contract, direct_memory_payload, exit_contract);
+        match direct_memory_payload_route {
+            GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute::None => return Ok(None),
+            GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute::OpcodeDirect => {
+                return self.try_execute_prepared_static_opcode_direct_memory_effect_block_entry_run(run_contract, direct_memory_payload, exit_contract);
+            }
+            GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute::LayoutSingleMemoryOp => {}
         }
         if self.execution_diagnostics_enabled()
             || run_contract.max_cycle_count() == 0

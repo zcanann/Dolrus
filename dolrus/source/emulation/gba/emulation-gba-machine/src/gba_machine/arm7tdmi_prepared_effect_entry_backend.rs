@@ -5,7 +5,8 @@ use emulation_arm_core::ArmExecutionMode;
 use super::GbaMachine;
 use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
 use super::arm7tdmi_effect_block::{
-    GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute, GbaMachineArm7tdmiPreparedMemoryEntryKind, GbaMachineArm7tdmiPreparedRegisterEffectPayload,
+    GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute, GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute, GbaMachineArm7tdmiPreparedMemoryEntryKind,
+    GbaMachineArm7tdmiPreparedRegisterEffectPayload,
 };
 use super::arm7tdmi_prepared_block_memory_backend::GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt;
 use super::arm7tdmi_prepared_dense_memory_backend::GbaMachineArm7tdmiPreparedTableInitRunAttempt;
@@ -221,6 +222,7 @@ impl GbaMachine {
             exit_contract,
             run_contract.prepared_bulk_memory_plan_handle(),
             run_contract.prepared_direct_memory_payload_handle(),
+            run_contract.direct_memory_payload_route(),
         )?;
         validate_prepared_static_span_member_run_contract(self, run_contract, prepared_run_step)
     }
@@ -274,6 +276,7 @@ impl GbaMachine {
         exit_contract: emulation_common_effect_graph_representations::EffectGraphPreparedExitContract,
         prepared_bulk_memory_plan_handle: ArenaHandle,
         prepared_direct_memory_payload_handle: ArenaHandle,
+        direct_memory_payload_route: GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
         let instruction_address = run_contract.instruction_address();
         let max_cycle_count = run_contract.max_cycle_count();
@@ -306,7 +309,9 @@ impl GbaMachine {
                     {
                         return Ok(Some(prepared_run_step));
                     }
-                    if !prepared_direct_memory_payload_handle.is_dummy() {
+                    if direct_memory_payload_route != GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute::None
+                        && !prepared_direct_memory_payload_handle.is_dummy()
+                    {
                         let prepared_direct_memory_payload =
                             self.prepared_direct_memory_effect_payload_for_payload_handle(prepared_direct_memory_payload_handle);
                         prepared_direct_memory_payload_op_count = prepared_direct_memory_payload.op_count();
@@ -315,6 +320,7 @@ impl GbaMachine {
                                 run_contract,
                                 memory_effect_layout,
                                 prepared_direct_memory_payload,
+                                direct_memory_payload_route,
                                 exit_contract,
                             )? {
                                 return Ok(Some(prepared_run_step));

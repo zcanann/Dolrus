@@ -2053,6 +2053,7 @@ pub(super) struct GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
     memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
     memory_effect_layout: EffectGraphMemoryEffectLayout,
     block_memory_backend_route: GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute,
+    direct_memory_payload_route: GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute,
     exit_contract: EffectGraphPreparedExitContract,
     block_op_offset: u16,
     instruction_address: u32,
@@ -2102,6 +2103,30 @@ impl GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute {
             ArmExecutionMode::Thumb if memory_effect_layout.is_read_effect() && !memory_effect_layout.is_write_effect() => Self::ThumbLoadMultiple,
             ArmExecutionMode::Thumb => Self::ProbeOrder,
         }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) enum GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute {
+    #[default]
+    None,
+    LayoutSingleMemoryOp,
+    OpcodeDirect,
+}
+
+impl GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute {
+    fn for_entry(
+        memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
+        memory_effect_layout: EffectGraphMemoryEffectLayout,
+        direct_memory_payload: GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload,
+    ) -> Self {
+        if memory_entry_kind != GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory || direct_memory_payload.op_count() == 0 {
+            return Self::None;
+        }
+        if direct_memory_payload.requires_opcode_direct_execution() || !memory_effect_layout.is_known() || direct_memory_payload.memory_op_count() != 1 {
+            return Self::OpcodeDirect;
+        }
+        Self::LayoutSingleMemoryOp
     }
 }
 
@@ -2234,6 +2259,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
         memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind::None,
         memory_effect_layout: EffectGraphMemoryEffectLayout::none(),
         block_memory_backend_route: GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::None,
+        direct_memory_payload_route: GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute::None,
         exit_contract: EffectGraphPreparedExitContract::none(),
         block_op_offset: 0,
         instruction_address: 0,
@@ -2257,6 +2283,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
         memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
         memory_effect_layout: EffectGraphMemoryEffectLayout,
         block_memory_backend_route: GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute,
+        direct_memory_payload_route: GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute,
         exit_contract: EffectGraphPreparedExitContract,
         block_op_offset: u16,
         instruction_address: u32,
@@ -2279,6 +2306,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
             memory_entry_kind,
             memory_effect_layout,
             block_memory_backend_route,
+            direct_memory_payload_route,
             exit_contract,
             block_op_offset,
             instruction_address,
@@ -2308,6 +2336,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
             GbaMachineArm7tdmiPreparedMemoryEntryKind::None,
             EffectGraphMemoryEffectLayout::none(),
             GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::None,
+            GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute::None,
             EffectGraphPreparedExitContract::none(),
             handle_offset,
             0,
@@ -2356,6 +2385,10 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
 
     pub(super) const fn block_memory_backend_route(&self) -> GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute {
         self.block_memory_backend_route
+    }
+
+    pub(super) const fn direct_memory_payload_route(&self) -> GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute {
+        self.direct_memory_payload_route
     }
 
     pub(super) const fn exit_contract(&self) -> EffectGraphPreparedExitContract {
@@ -4934,17 +4967,17 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         let memory_entry_kind = execution_block.prepared_memory_entry().kind();
         let memory_effect_layout = execution_block.prepared_static_entry_memory_effect_layout();
         let block_memory_backend_route = GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::for_entry(execution_mode, memory_entry_kind, memory_effect_layout);
+        let direct_memory_payload = self.prepared_direct_memory_effect_payload_for_handle(execution_block.prepared_direct_memory_payload_handle());
+        let direct_memory_payload_route =
+            GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute::for_entry(memory_entry_kind, memory_effect_layout, direct_memory_payload);
         let exit_contract = execution_block.prepared_static_entry_exit_contract();
         let descriptor_instruction_count = Self::prepared_static_entry_descriptor_instruction_count_for_exit_contract(backend_kind, exit_contract, op_count);
         let prepared_execution_exit_kind = Self::prepared_static_entry_prepared_execution_exit_kind(op_count, descriptor_instruction_count);
         let allows_trusted_static_exit = Self::prepared_static_entry_allows_trusted_static_exit(memory_effect_layout, exit_contract);
         let static_min_cycle_budget_floor =
             Self::prepared_static_entry_static_min_cycle_budget_floor(memory_entry_kind, memory_effect_layout, exit_contract, op_count);
-        let direct_memory_first_op_cycle_floor = Self::prepared_static_entry_direct_memory_first_op_cycle_floor(
-            memory_entry_kind,
-            memory_effect_layout,
-            self.prepared_direct_memory_effect_payload_for_handle(execution_block.prepared_direct_memory_payload_handle()),
-        );
+        let direct_memory_first_op_cycle_floor =
+            Self::prepared_static_entry_direct_memory_first_op_cycle_floor(memory_entry_kind, memory_effect_layout, direct_memory_payload);
         let static_exit_program_counter =
             Self::prepared_static_entry_static_exit_program_counter_for_exit_contract(exit_contract, instruction_address, execution_mode, op_count);
         let member = GbaMachineArm7tdmiPreparedExecutionBlockSpanMember::new(
@@ -4957,6 +4990,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             memory_entry_kind,
             memory_effect_layout,
             block_memory_backend_route,
+            direct_memory_payload_route,
             exit_contract,
             block_op_offset,
             instruction_address,
@@ -6875,6 +6909,10 @@ mod tests {
             GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::ProbeOrder
         );
         assert_eq!(
+            block_memory_member.direct_memory_payload_route(),
+            GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute::None
+        );
+        assert_eq!(
             block_memory_member.prepared_execution_exit_kind(),
             GbaMachineArm7tdmiPreparedExecutionExitKind::StaticFallthrough
         );
@@ -6914,6 +6952,10 @@ mod tests {
         assert_eq!(
             span_member.block_memory_backend_route(),
             GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::None
+        );
+        assert_eq!(
+            span_member.direct_memory_payload_route(),
+            GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute::LayoutSingleMemoryOp
         );
         assert_eq!(first_op_cycle_floor.kind(), GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloorKind::Store);
         assert_eq!(first_op_cycle_floor.base_register_index(), 2);

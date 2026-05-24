@@ -39,8 +39,8 @@ use super::super::{
     arm7tdmi_decode_cache::DecodedHandlerKind,
     arm7tdmi_effect_block::{
         GbaMachineArm7tdmiExecutableEffectBlockRun, GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport, GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload,
-        GbaMachineArm7tdmiPreparedPayloadImportBatchGroup, GbaMachineArm7tdmiPreparedPayloadImports, GbaMachineArm7tdmiPreparedRegisterEffectOp,
-        GbaMachineArm7tdmiPreparedRegisterEffectPayload,
+        GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute, GbaMachineArm7tdmiPreparedPayloadImportBatchGroup, GbaMachineArm7tdmiPreparedPayloadImports,
+        GbaMachineArm7tdmiPreparedRegisterEffectOp, GbaMachineArm7tdmiPreparedRegisterEffectPayload,
     },
     arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState,
     arm7tdmi_prepared_runtime_window_lease::{GbaMachineArm7tdmiPreparedRuntimeWindowLease, GbaMachineArm7tdmiPreparedRuntimeWindowLeaseStopKind},
@@ -1940,6 +1940,7 @@ fn prepared_direct_memory_entry_guards_read_only_static_exit_mismatch() {
             run_contract,
             EffectGraphMemoryEffectLayout::direct_read(2, 1, 4, 4),
             direct_memory_payload,
+            GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute::LayoutSingleMemoryOp,
             EffectGraphPreparedExitContract::static_fallthrough(u64::from(ENTRY_ADDRESS + 6)),
         )
         .unwrap();
@@ -2039,6 +2040,7 @@ fn prepared_direct_memory_store_static_exit_mismatch_stops_without_replay() {
             run_contract,
             EffectGraphMemoryEffectLayout::direct_write(2, 1, 4, 0),
             direct_memory_payload,
+            GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute::LayoutSingleMemoryOp,
             EffectGraphPreparedExitContract::static_fallthrough(u64::from(ENTRY_ADDRESS + 6)),
         )
         .unwrap()

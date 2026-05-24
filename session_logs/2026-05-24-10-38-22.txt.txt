@@ -1,0 +1,32 @@
+Session: 2026-05-24 10:38:22
+
+Goal
+- Continue prepared-execution work toward packed prepared instruction blocks raised from analyzed ARM code.
+- Keep moving hot-path decisions out of runtime payload reads and into span-time facts.
+
+Context read
+- Re-anchored on README delivery priorities, dependency rules, prepared-execution plan, and recent session logs before continuing.
+- Current profile was older than the most recent direct-memory payload checkpoints, so I avoided chasing stale samples directly.
+
+Changes
+- Added `GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute` with ZII-friendly default `None`.
+- Packed the direct-memory payload route into `GbaMachineArm7tdmiPreparedExecutionBlockSpanMember`.
+- Threaded the route through `GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract`.
+- Changed the prepared block-memory entry runner to consult the span-carried direct route before opening the direct-memory payload arena handle.
+- Changed the composed direct-memory backend to trust the carried route for `LayoutSingleMemoryOp` vs `OpcodeDirect` dispatch.
+- Reused the already-opened direct payload while building span members to derive both payload route and first-op timing floor.
+- Added assertions that direct-memory span members carry the new route fact.
+
+Validation
+- `cargo test -p emulation-gba-machine prepared_direct_memory -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Result
+- The direct-memory prepared entry path now has another small payload-derived decision packed into span/contract state.
+- This is a step toward prepared blocks whose hot run path trusts analyzed facts instead of repeatedly interrogating payload arenas.
+
+Next
+- Continue draining runtime payload reads from prepared entry dispatch.
+- A likely next slice is to inspect remaining production `prepared_*_payload_for_payload_handle` uses and decide which are true execution payload needs vs stale route/source validation.
