@@ -1,6 +1,7 @@
 use common_errors::DolrusError;
 use common_types::ArenaHandle;
 use emulation_arm_core::ArmExecutionMode;
+use emulation_common_effect_graph_representations::EffectGraphMemoryEffectLayout;
 
 use super::GbaMachine;
 use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
@@ -32,6 +33,41 @@ fn prepared_memory_layout_is_copy_payload(memory_effect_layout: emulation_common
         && memory_effect_layout.is_read_effect()
         && memory_effect_layout.is_write_effect()
         && memory_effect_layout.transfer_byte_count() >= 16
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute {
+    ThumbSingleRegisterCopy,
+    ArmBlockTransfer,
+    ThumbStoreMultiple,
+    ThumbLoadMultiple,
+    ProbeOrder,
+}
+
+const fn prepared_block_memory_backend_route(
+    execution_mode: ArmExecutionMode,
+    memory_effect_layout: EffectGraphMemoryEffectLayout,
+) -> GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute {
+    if !memory_effect_layout.is_known() {
+        return GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::ProbeOrder;
+    }
+    if !memory_effect_layout.is_block_effect() && memory_effect_layout.is_read_effect() && memory_effect_layout.is_write_effect() {
+        return GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::ThumbSingleRegisterCopy;
+    }
+    if !memory_effect_layout.is_block_effect() {
+        return GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::ProbeOrder;
+    }
+
+    match execution_mode {
+        ArmExecutionMode::Arm => GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::ArmBlockTransfer,
+        ArmExecutionMode::Thumb if memory_effect_layout.is_write_effect() && !memory_effect_layout.is_read_effect() => {
+            GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::ThumbStoreMultiple
+        }
+        ArmExecutionMode::Thumb if memory_effect_layout.is_read_effect() && !memory_effect_layout.is_write_effect() => {
+            GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::ThumbLoadMultiple
+        }
+        ArmExecutionMode::Thumb => GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::ProbeOrder,
+    }
 }
 
 fn declined_prepared_memory_entry_fallback_reason(
@@ -334,49 +370,71 @@ impl GbaMachine {
                     }
                 }
                 GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory => {
-                    match self.try_execute_prepared_static_thumb_single_register_block_copy_effect_block_entry_run(
-                        run_contract,
-                        memory_effect_layout,
-                        exit_contract,
-                    )? {
-                        GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Executed(prepared_run_step) => return Ok(Some(prepared_run_step)),
-                        GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Rejected(reason) => {
-                            self.arm7tdmi_performance_counters
-                                .record_prepared_effect_block_entry_fallback_reason_with_class(reason, entry_class, instruction_address);
-                            return Ok(None);
+                    let backend_route = prepared_block_memory_backend_route(run_contract.execution_mode(), memory_effect_layout);
+                    if matches!(
+                        backend_route,
+                        GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::ThumbSingleRegisterCopy
+                            | GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::ProbeOrder
+                    ) {
+                        match self.try_execute_prepared_static_thumb_single_register_block_copy_effect_block_entry_run(
+                            run_contract,
+                            memory_effect_layout,
+                            exit_contract,
+                        )? {
+                            GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Executed(prepared_run_step) => return Ok(Some(prepared_run_step)),
+                            GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Rejected(reason) => {
+                                self.arm7tdmi_performance_counters
+                                    .record_prepared_effect_block_entry_fallback_reason_with_class(reason, entry_class, instruction_address);
+                                return Ok(None);
+                            }
+                            GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined => {}
                         }
-                        GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined => {}
                     }
-                    if let Some(prepared_run_step) =
-                        self.try_execute_prepared_static_arm_block_transfer_layout_effect_block_entry_run(run_contract, memory_effect_layout)?
-                    {
-                        return Ok(Some(prepared_run_step));
-                    }
-                    match self.try_execute_prepared_static_thumb_store_multiple_layout_effect_block_entry_run(
-                        run_contract,
-                        memory_effect_layout,
-                        exit_contract,
-                    )? {
-                        GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Executed(prepared_run_step) => return Ok(Some(prepared_run_step)),
-                        GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Rejected(reason) => {
-                            self.arm7tdmi_performance_counters
-                                .record_prepared_effect_block_entry_fallback_reason_with_class(reason, entry_class, instruction_address);
-                            return Ok(None);
+                    if matches!(
+                        backend_route,
+                        GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::ArmBlockTransfer | GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::ProbeOrder
+                    ) {
+                        if let Some(prepared_run_step) =
+                            self.try_execute_prepared_static_arm_block_transfer_layout_effect_block_entry_run(run_contract, memory_effect_layout)?
+                        {
+                            return Ok(Some(prepared_run_step));
                         }
-                        GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined => {}
                     }
-                    match self.try_execute_prepared_static_thumb_load_multiple_layout_effect_block_entry_run(
-                        run_contract,
-                        memory_effect_layout,
-                        exit_contract,
-                    )? {
-                        GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Executed(prepared_run_step) => return Ok(Some(prepared_run_step)),
-                        GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Rejected(reason) => {
-                            self.arm7tdmi_performance_counters
-                                .record_prepared_effect_block_entry_fallback_reason_with_class(reason, entry_class, instruction_address);
-                            return Ok(None);
+                    if matches!(
+                        backend_route,
+                        GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::ThumbStoreMultiple | GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::ProbeOrder
+                    ) {
+                        match self.try_execute_prepared_static_thumb_store_multiple_layout_effect_block_entry_run(
+                            run_contract,
+                            memory_effect_layout,
+                            exit_contract,
+                        )? {
+                            GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Executed(prepared_run_step) => return Ok(Some(prepared_run_step)),
+                            GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Rejected(reason) => {
+                                self.arm7tdmi_performance_counters
+                                    .record_prepared_effect_block_entry_fallback_reason_with_class(reason, entry_class, instruction_address);
+                                return Ok(None);
+                            }
+                            GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined => {}
                         }
-                        GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined => {}
+                    }
+                    if matches!(
+                        backend_route,
+                        GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::ThumbLoadMultiple | GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::ProbeOrder
+                    ) {
+                        match self.try_execute_prepared_static_thumb_load_multiple_layout_effect_block_entry_run(
+                            run_contract,
+                            memory_effect_layout,
+                            exit_contract,
+                        )? {
+                            GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Executed(prepared_run_step) => return Ok(Some(prepared_run_step)),
+                            GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Rejected(reason) => {
+                                self.arm7tdmi_performance_counters
+                                    .record_prepared_effect_block_entry_fallback_reason_with_class(reason, entry_class, instruction_address);
+                                return Ok(None);
+                            }
+                            GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined => {}
+                        }
                     }
                 }
                 GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory => {
@@ -538,6 +596,60 @@ mod tests {
             validate_test_image_entry(&machine, 3, branch_run_step)
                 .unwrap()
                 .is_some()
+        );
+    }
+
+    #[test]
+    fn prepared_block_memory_backend_route_uses_layout_to_skip_probe_order() {
+        assert_eq!(
+            prepared_block_memory_backend_route(ArmExecutionMode::Thumb, EffectGraphMemoryEffectLayout::copy(3, 1, 0, 4, 4, 0, 0)),
+            GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::ThumbSingleRegisterCopy
+        );
+        assert_eq!(
+            prepared_block_memory_backend_route(
+                ArmExecutionMode::Arm,
+                EffectGraphMemoryEffectLayout::block_memory_with_kind(
+                    emulation_common_effect_graph_representations::EffectGraphMemoryEffectKind::BlockRead,
+                    13,
+                    0b11,
+                    0x10,
+                    4,
+                    2,
+                )
+            ),
+            GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::ArmBlockTransfer
+        );
+        assert_eq!(
+            prepared_block_memory_backend_route(
+                ArmExecutionMode::Thumb,
+                EffectGraphMemoryEffectLayout::block_memory_with_kind(
+                    emulation_common_effect_graph_representations::EffectGraphMemoryEffectKind::BlockWrite,
+                    13,
+                    0b11,
+                    0x10,
+                    4,
+                    2,
+                )
+            ),
+            GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::ThumbStoreMultiple
+        );
+        assert_eq!(
+            prepared_block_memory_backend_route(
+                ArmExecutionMode::Thumb,
+                EffectGraphMemoryEffectLayout::block_memory_with_kind(
+                    emulation_common_effect_graph_representations::EffectGraphMemoryEffectKind::BlockRead,
+                    13,
+                    0b11,
+                    0x10,
+                    4,
+                    2,
+                )
+            ),
+            GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::ThumbLoadMultiple
+        );
+        assert_eq!(
+            prepared_block_memory_backend_route(ArmExecutionMode::Thumb, EffectGraphMemoryEffectLayout::none()),
+            GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::ProbeOrder
         );
     }
 }

@@ -1,0 +1,32 @@
+Session: 2026-05-23 19:32:24
+
+Read/reorientation:
+- Followed the execution runbook and re-anchored on the prepared-execution direction from README.md, docs/architecture/dependency-rules.md, recent logs, and the updated profile.txt.
+- Latest profile still points at prepared execution overhead, especially active tail/runtime-safe loops and prepared static span/block-memory entry dispatch.
+- Rechecked the 4-GBA question with the linked-stepper diagnostics path. The scheduler is using parallel worker batches for this smoke: serial batches 0, serial single-machine batches 0, serial tiny-window batches 0, parallel batches 276, parallel machine steps 1104, worker dispatches 828.
+- The linked-stepper balance diagnostics remain useful: fastest machine step time 1499634600ns, slowest 3065785600ns, imbalance 1566151000ns. This suggests the next scheduler work is balancing/long-tail work, not proving that multithreading exists.
+
+Change:
+- Added a prepared block-memory backend route in emulation-gba-machine's ARM7TDMI prepared effect entry backend.
+- The route uses the analyzed EffectGraphMemoryEffectLayout plus execution mode to jump directly to the expected backend for known shapes:
+  - Thumb single-register copy payloads
+  - ARM block transfers
+  - Thumb store-multiple block writes
+  - Thumb load-multiple block reads
+- Unknown or ambiguous layouts still use the old probe order so behavior is preserved while analyzed prepared blocks avoid repeated hot-path backend probing.
+- Added a focused unit test covering route selection for copy, ARM block, Thumb store-multiple, Thumb load-multiple, and unknown layouts.
+
+Diagnostics:
+- Post-change 4-GBA route diagnostic: captures/linked-stepper-2games-route-diagnostics.json.
+- It still reports prepared payload bytes 0 and prepared payload runs 0 for this ROM slice, despite 11510 selected static block-memory import entries. That keeps the next priority on increasing prepared package execution coverage, not only shaving dispatch overhead.
+
+Verification:
+- cmd /c cargo test -p emulation-gba-machine prepared_block_memory_backend_route_uses_layout_to_skip_probe_order
+- cmd /c cargo test -p emulation-gba-machine prepared_block_memory
+- cmd /c cargo fmt --all
+- cmd /c cargo test --workspace
+
+Next:
+- Continue moving analyzed memory/control packages into owned prepared execution artifacts that can execute as real payload runs.
+- Use the profile's active-tail and prepared span-member costs as the next target: reduce per-member span overhead and get direct-safe/static prepared work to run in larger blocks.
+- Keep captures/profile.txt/runtime failure artifacts out of commits unless they are deliberately promoted to tracked regression fixtures.
