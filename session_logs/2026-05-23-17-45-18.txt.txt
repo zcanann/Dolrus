@@ -1,0 +1,29 @@
+Session checkpoint: skip repeated static-entry gate in active-tail cap scan
+
+Goal context:
+- Continue moving foreground execution toward the prepared-execution target shape: pc/mode/generation -> lookup -> guard/lease -> prepared artifact.
+- Use profile.txt as the anchor. Active-tail fallback and prepared-static lookup remain visible hot-path costs.
+- Prefer durable cleanup over local dynamic-loop scheduling hacks while hash_match=false remains unresolved.
+
+What changed:
+- Added a silent prepared-static lookup helper for callers that have already proven static prepared entries exist.
+- Switched active_tail_run_op_count_capped_before_prepared_entry to use that helper during its nearby-PC scan.
+- Kept recorded lookup/miss diagnostics and normal scalar-to-prepared dispatch unchanged.
+
+Why this task:
+- The active-tail cap scan can probe up to eight nearby instruction positions while avoiding a run across a prepared PC.
+- Its caller already gates on has_static_arm7tdmi_prepared_entries, so each silent probe was repeating that global check.
+- This is a small step toward the next likely shape: a packed prepared-entry page scan that avoids per-PC table plumbing in the active-tail fallback lane.
+
+Validation:
+- cargo test -p emulation-gba-machine active_tail_direct_safe_run_caps_before_nearby_prepared_entry
+- cargo test -p emulation-gba-machine active_tail_static_prepared_lookup_ignores_unindexed_cursor_handle
+- cargo test --workspace
+
+Notes:
+- profile.txt and runtime failure reports remain untracked owner/runtime artifacts.
+
+Next useful work:
+- Consider a table-level nearby prepared-entry scan that reads static run pages and suppression pages together, instead of looping through address-mode lookup calls.
+- Re-profile after this batch of foreground lookup cleanup to decide whether active-tail cap scanning or prepared span dispatch is still worth the next pass.
+- Keep prepared/disabled hash_match=false as a correctness guardrail before changing dynamic-exit lease behavior again.

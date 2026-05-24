@@ -276,6 +276,28 @@ pub(super) fn prepared_static_instruction_execution_source_for_address_and_mode(
     )
 }
 
+pub(super) fn silent_prepared_static_instruction_execution_source_for_address_and_mode_when_entries_exist(
+    machine: &mut GbaMachine,
+    instruction_address: u32,
+    execution_mode: ArmExecutionMode,
+) -> Option<GbaMachineArm7tdmiInstructionExecutionSource> {
+    if !instruction_address_can_have_static_prepared_entry(instruction_address) {
+        return None;
+    }
+    if machine.prepared_static_entry_is_runtime_suppressed_for_execution_address(instruction_address, execution_mode) {
+        return None;
+    }
+
+    let execution_block_handle = machine.execution_block_handle_for_execution_address(instruction_address, execution_mode);
+    prepared_static_instruction_execution_source_for_static_address_and_execution_block_handle(
+        machine,
+        instruction_address,
+        execution_mode,
+        execution_block_handle,
+        GbaMachineArm7tdmiPreparedStaticLookupRecording::Silent,
+    )
+}
+
 pub(super) fn prepared_static_instruction_execution_source_for_address_mode_and_known_execution_block_handle(
     machine: &mut GbaMachine,
     instruction_address: u32,
