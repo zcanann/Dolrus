@@ -135,25 +135,34 @@ impl RuntimeGbaEffectGraphStartupSummaryPublication {
         address: u64,
         instruction_set: EffectInstructionSet,
     ) -> Option<RuntimeGbaEffectGraphStartupSummaryPublicationHit> {
-        for refined_analysis_index in (0..self.refined_analysis_count()).rev() {
-            if let Some(summary_hit) = self.inner.refined_analyses[refined_analysis_index]
-                .get()
-                .and_then(|analysis| analysis.summary_containing_address(address, instruction_set))
-            {
-                return Some(RuntimeGbaEffectGraphStartupSummaryPublicationHit {
-                    source: RuntimeGbaEffectGraphStartupSummarySource::Refined,
-                    summary_hit,
-                });
-            }
-        }
-
-        self.inner
+        let baseline_hit = self
+            .inner
             .baseline_analysis
             .summary_containing_address(address, instruction_set)
             .map(|summary_hit| RuntimeGbaEffectGraphStartupSummaryPublicationHit {
                 source: RuntimeGbaEffectGraphStartupSummarySource::Baseline,
                 summary_hit,
-            })
+            });
+
+        for refined_analysis_index in (0..self.refined_analysis_count()).rev() {
+            if let Some(summary_hit) = self.inner.refined_analyses[refined_analysis_index]
+                .get()
+                .and_then(|analysis| analysis.summary_containing_address(address, instruction_set))
+            {
+                let refined_hit = RuntimeGbaEffectGraphStartupSummaryPublicationHit {
+                    source: RuntimeGbaEffectGraphStartupSummarySource::Refined,
+                    summary_hit,
+                };
+                if let Some(baseline_hit) = baseline_hit {
+                    if baseline_hit.should_prefer_over_refined(refined_hit) {
+                        return Some(baseline_hit);
+                    }
+                }
+                return Some(refined_hit);
+            }
+        }
+
+        baseline_hit
     }
 
     fn any_analysis_has_summary_for_entry(
@@ -205,9 +214,18 @@ impl RuntimeGbaEffectGraphStartupSummaryPublication {
     }
 }
 
+impl RuntimeGbaEffectGraphStartupSummaryPublicationHit {
+    const fn should_prefer_over_refined(
+        self,
+        refined_hit: Self,
+    ) -> bool {
+        self.summary_hit.is_straight_line_optimizable_candidate() && !refined_hit.summary_hit.is_straight_line_optimizable_candidate()
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::RuntimeGbaEffectGraphStartupSummaryPublication;
+    use super::{RuntimeGbaEffectGraphStartupSummaryPublication, RuntimeGbaEffectGraphStartupSummarySource};
     use crate::runtime_gba_effect_graph_startup_analysis::{
         GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS, build_runtime_gba_effect_graph_startup_analysis, build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses,
     };
@@ -255,5 +273,38 @@ mod tests {
         assert_eq!(publication.refined_analysis_count(), 1);
         assert!(publication.summary_for_entry(GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 2, EffectInstructionSet::ARM7TDMI_THUMB,));
         assert!(!publication.summary_for_entry(GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 4, EffectInstructionSet::ARM7TDMI_ARM,));
+    }
+
+    #[test]
+    fn publication_prefers_baseline_executable_summary_over_refined_non_executable_shadow() {
+        let mut rom_bytes = vec![0u8; 6];
+        rom_bytes[0..2].copy_from_slice(&0x1C00u16.to_le_bytes());
+        rom_bytes[2..4].copy_from_slice(&0x1C00u16.to_le_bytes());
+        rom_bytes[4..6].copy_from_slice(&0xE7FEu16.to_le_bytes());
+        let address = GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 2;
+        let baseline_analysis = build_runtime_gba_effect_graph_startup_analysis(&rom_bytes, Some(rom_bytes.len()));
+        let baseline_hit = baseline_analysis
+            .summary_containing_address(address, EffectInstructionSet::ARM7TDMI_THUMB)
+            .expect("expected baseline summary for Thumb address");
+        assert!(baseline_hit.is_straight_line_optimizable_candidate());
+        let publication = RuntimeGbaEffectGraphStartupSummaryPublication::new(Arc::new(baseline_analysis));
+
+        let refined_analysis = build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses(&rom_bytes, Some(rom_bytes.len()), &[], &[address]);
+        let refined_hit = refined_analysis
+            .summary_containing_address(address, EffectInstructionSet::ARM7TDMI_THUMB)
+            .expect("expected refined summary for seeded Thumb address");
+        assert!(!refined_hit.is_straight_line_optimizable_candidate());
+
+        assert!(publication.publish_refined_analysis(refined_analysis));
+        let publication_hit = publication
+            .summary_containing_address_publication_hit(address, EffectInstructionSet::ARM7TDMI_THUMB)
+            .expect("expected published summary for seeded Thumb address");
+
+        assert_eq!(publication_hit.source(), RuntimeGbaEffectGraphStartupSummarySource::Baseline);
+        assert!(
+            publication_hit
+                .summary_hit()
+                .is_straight_line_optimizable_candidate()
+        );
     }
 }

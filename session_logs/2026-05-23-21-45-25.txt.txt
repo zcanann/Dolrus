@@ -1,0 +1,44 @@
+Session focus:
+- Continued the prepared-execution path toward analyzed ARM/Thumb code becoming prepared instruction blocks.
+- Followed the dependency rules and kept the change inside runtime publication/diagnostics rather than adding another foreground probe lane.
+
+What changed:
+- Updated runtime GBA effect-graph summary publication so a refined non-executable summary no longer shadows a baseline summary that is already a straight-line optimizable candidate.
+- Added a regression test for the exact failure shape: a seeded refined Thumb summary inside a larger baseline executable Thumb region should publish the baseline hit instead of the refined non-executable fragment.
+
+Why:
+- The latest profile/smoke data showed hot refined one-op summaries around thumb:087FF254 and thumb:087FF26E obscuring useful baseline executable regions.
+- That made diagnostics and later selection see non-executable refined fragments where prepared execution should be able to reason about baseline straight-line spans.
+
+Experiments:
+- Temporarily tried increasing the hot short summary seed size from 2 to 3 instructions.
+- Reverted that experiment because it did not move prepared payload installation or static import counts in a useful way.
+
+Validation:
+- Ran `cargo fmt --all`.
+- Ran `cargo test -p runtime-gba-session runtime_gba_effect_graph_summary_publication`.
+- Ran `cargo test --workspace` from `dolrus/`.
+- Ran 4-GBA prepared smoke:
+  - command: `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 3 --gba-count 4 --step-collection performance-counters --prepared-execution prepared --allow-visual-failures --json-out "..\captures\linked-stepper-2games-baseline-exec-hit-preference-final.json"`
+  - visible progress: 19 frames, 10 unique nonblank frames
+  - final hash: 0x83D63AB6D41ED3C5
+  - prepared payload: 0/0/max0
+  - prepared instruction share: 59.03%
+  - old path instructions/frame: 16881.89
+  - direct-safe/frame: 2216.47
+  - runtime quiet queries/frame: 4830.52
+  - hot shapes now publish as baseline executable:
+    - baseline:thumb:087FF254-087FF25A, hits=182187, instr=3, lowering=straight_line_memory_read_effect
+    - baseline:thumb:087FF26E-087FF272, hits=177201, instr=2, lowering=straight_line_register_only
+
+Current state:
+- This is a useful diagnostic/selection correction, but it does not yet install prepared payloads.
+- Static imports are still present but not turning into executable prepared entries:
+  - entry_batches=34571
+  - register_entries=67451
+  - block_memory_entries=34765
+  - control_entries=3
+
+Next work:
+- Follow the hot baseline executable shapes through publication, package selection, and installation.
+- The next concrete target is making the hot thumb:087FF254 memory-read shape and thumb:087FF26E register-only shape produce prepared entries instead of ending at execution_block_missing/runtime_suppressed with prepared_payload=0.
