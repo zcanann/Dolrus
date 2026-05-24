@@ -4954,6 +4954,9 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
     ) -> GbaMachineArm7tdmiPreparedExecutionBlockSpanCandidate {
         let execution_block = self.execution_block(execution_block_handle);
         let op_count = execution_block.prepared_static_entry_op_count();
+        if op_count == 0 {
+            return GbaMachineArm7tdmiPreparedExecutionBlockSpanCandidate::default();
+        }
         let backend_kind = if execution_block.has_prepared_memory_entry() {
             GbaMachineArm7tdmiPreparedExecutionBackendKind::BlockMemory
         } else if execution_block.has_prepared_register_entry() {

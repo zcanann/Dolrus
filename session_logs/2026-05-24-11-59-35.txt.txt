@@ -1,0 +1,23 @@
+Session: 2026-05-24 11:59:35
+
+Goal
+- Trim prepared span-head construction work around missing or stale prepared entries.
+
+Changes
+- Added an early default span-candidate return when an execution block reports a zero prepared static entry op count.
+- Avoided deriving backend kind, memory layout, payload route, exit facts, and cycle-floor facts for entries that cannot become span members.
+
+Validation
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_direct_memory -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Result
+- Span construction still uses ZII dummy candidates for misses, but the common zero-op span terminator takes the cheapest route.
+- Successful prepared entries keep the same fact derivation and routing behavior.
+
+Next
+- Continue shrinking `prepared_static_entry_span_candidate_for_handle` and span-member run contract creation where facts are already carried by execution blocks or descriptors.
+- Avoid adding cached blobs to span members unless a fresh profile proves the extra width pays for itself.
