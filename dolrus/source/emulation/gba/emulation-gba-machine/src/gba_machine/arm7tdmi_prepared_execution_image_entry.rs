@@ -42,7 +42,11 @@ impl GbaMachineArm7tdmiPreparedExecutionImageEntry {
         executed_instruction_count: u32,
     ) -> bool {
         match self.backend_kind {
-            GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly => executed_instruction_count <= self.descriptor_instruction_count as u32,
+            GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly => {
+                executed_instruction_count != 0
+                    && (executed_instruction_count <= self.descriptor_instruction_count as u32
+                        || !matches!(self.exit_kind, GbaMachineArm7tdmiPreparedExecutionExitKind::StaticFallthrough))
+            }
             GbaMachineArm7tdmiPreparedExecutionBackendKind::BlockMemory => executed_instruction_count != 0,
             GbaMachineArm7tdmiPreparedExecutionBackendKind::Control => executed_instruction_count == self.descriptor_instruction_count as u32,
         }
@@ -113,6 +117,22 @@ mod tests {
         assert!(image_entry.allows_executed_instruction_count(5));
         assert!(!image_entry.requires_static_fallthrough_exit_validation(3));
         assert!(!image_entry.requires_static_fallthrough_exit_validation(4));
+    }
+
+    #[test]
+    fn static_image_entry_allows_register_dynamic_exit_repetition() {
+        let entry_contract = GbaMachineArm7tdmiPreparedStaticEntryContract::new(0x0800_0500, ArmExecutionMode::Thumb, 64, 2, 0x0800_0508);
+
+        let image_entry = GbaMachineArm7tdmiPreparedExecutionImageEntry::from_static_entry_contract_with_descriptor_instruction_count(
+            GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly,
+            entry_contract,
+            3,
+            GbaMachineArm7tdmiPreparedExecutionExitKind::StaticBranch,
+        );
+
+        assert!(image_entry.allows_executed_instruction_count(3));
+        assert!(image_entry.allows_executed_instruction_count(6));
+        assert!(!image_entry.allows_executed_instruction_count(0));
     }
 
     #[test]

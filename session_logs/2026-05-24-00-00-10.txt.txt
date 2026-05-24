@@ -1,0 +1,39 @@
+Session: 2026-05-24 00:00:10
+
+Goal
+- Continue moving GBA execution toward prepared instruction blocks built from analyzed ARM/Thumb code.
+- Favor long-term prepared execution architecture, ZII-friendly no-op defaults, and hot-path allocation avoidance over short-term compatibility patches.
+
+Changes
+- Added bounded same-entry self-loop repetition for prepared register-payload entries.
+- Register-payload dynamic terminal branches can now re-enter the same prepared entry while the caller's cycle lease still has continuation budget.
+- The first iteration keeps the original non-sequential fetch timing, while repeated iterations use sequential first-op timing.
+- Preserved exact terminal-branch commit behavior when the loop cannot continue or when the lease ends mid-prefix.
+- Relaxed static image descriptor execution-count validation for dynamic register exits so repeated full iterations can be accepted without pretending the descriptor is a static fallthrough.
+- Updated prepared register-payload tests to expect repeated full loop iterations under budget, while retaining prefix-commit coverage when a loop body does not fit.
+
+Validation
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine prepared_register_payload -- --nocapture`
+- `cargo test -p emulation-gba-machine static_image_entry_allows_register_dynamic_exit_repetition`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_entry_repeats_hot_thumb_poll_self_loop_under_budget`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_entry_executes`
+- `cargo test --workspace`
+
+4-GBA Smoke
+- Command: `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 3 --gba-count 4 --step-collection performance-counters --prepared-execution prepared --allow-visual-failures --json-out "..\captures\linked-stepper-2games-register-self-loop.json"`
+- Visible progress: 7 frames, 4 unique nonblank.
+- Final hash: `0x99E38A114FD4C645`.
+- Prepared instructions: 72,272 across 43,538 prepared runs.
+- Prepared instruction share: 31.06%.
+- Prepared class runs: direct_memory=22,295, register_payload=19,028, unknown=2,215.
+- Prepared class instructions: register_payload=38,232, direct_memory=31,825, unknown=2,215.
+- Prepared spans: 24,620 runs / 72,272 instructions, max span 78, average 2.93.
+- Old path remains high at 22,911.28 instructions/frame; direct_safe is 11,229.42/frame; register_only is 11,650.57/frame.
+- No unsupported prepared PCs, no direct-memory guards, and no block-memory guards.
+- Remaining fallback: one `cycle_budget:register_payload:thumb:087FF262`.
+
+Notes
+- This extends the prior direct-memory self-loop work to register payloads, keeping repetition behind same-entry dynamic terminal branch checks and the existing cycle lease.
+- The dynamic-exit descriptor allowance is intentionally limited to nonzero execution counts and non-static-fallthrough exits.
+- The next profitable target is reducing old-path/direct-safe displacement by improving prepared package/span ownership or teaching more loop shapes to remain inside prepared execution.
