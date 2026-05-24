@@ -1756,6 +1756,42 @@ mod tests {
     }
 
     #[test]
+    fn startup_analysis_imports_hot_thumb_direct_memory_poll_loop_without_terminal_body_op() {
+        let mut rom_bytes = vec![0u8; 8];
+        rom_bytes[0..2].copy_from_slice(&0x8818u16.to_le_bytes());
+        rom_bytes[2..4].copy_from_slice(&0x28A1u16.to_le_bytes());
+        rom_bytes[4..6].copy_from_slice(&0xD1FCu16.to_le_bytes());
+        rom_bytes[6..8].copy_from_slice(&0x4770u16.to_le_bytes());
+
+        let analysis = build_runtime_gba_effect_graph_startup_analysis(&rom_bytes, Some(rom_bytes.len()));
+        let imports: Vec<_> = analysis
+            .static_prepared_block_memory_entry_imports()
+            .iter()
+            .copied()
+            .filter(|entry_import| {
+                entry_import.instruction_address() == GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS as u32
+                    && entry_import.execution_mode() == ArmExecutionMode::Thumb
+                    && entry_import.kind() == EffectGraphPreparedMemoryEntryKind::DirectMemory
+            })
+            .collect();
+
+        assert_eq!(imports.len(), 1);
+        assert_eq!(imports[0].op_count(), 2);
+        let layout = imports[0].memory_effect_layout();
+        assert!(layout.is_read_effect());
+        assert_eq!(layout.source_base_register_index(), Some(3));
+        assert_eq!(layout.data_register_index(), Some(0));
+        assert_eq!(layout.access_byte_width(), 2);
+        assert_eq!(layout.source_start_offset(), 0);
+        let exit_contract = imports[0].exit_contract();
+        assert_eq!(exit_contract.kind(), EffectGraphPreparedExitKind::ConditionalBranch);
+        assert_eq!(exit_contract.terminal_instruction_address(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 4);
+        assert_eq!(exit_contract.terminal_opcode_bits(), 0xD1FC);
+        assert_eq!(exit_contract.fallthrough_program_counter(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 10);
+        assert_eq!(exit_contract.taken_program_counter(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 4);
+    }
+
+    #[test]
     fn startup_analysis_imports_hot_mixed_thumb_direct_memory_loop_body_as_one_prepared_block() {
         let mut rom_bytes = vec![0u8; 24];
         rom_bytes[0..2].copy_from_slice(&0x0449u16.to_le_bytes());

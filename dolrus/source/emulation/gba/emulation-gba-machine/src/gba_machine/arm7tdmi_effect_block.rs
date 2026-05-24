@@ -5542,6 +5542,9 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         if self.has_shared_static_prepared_image() {
             return;
         }
+        if memory_payload_handle.is_dummy() && direct_memory_payload_handle.is_dummy() && bulk_memory_plan_handle.is_dummy() {
+            return;
+        }
         if !self
             .execution_block_arena()
             .is_valid_handle(execution_block_handle)
@@ -5587,6 +5590,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         if self.has_shared_static_prepared_image() {
             return;
         }
+        let incoming_entry = GbaMachineArm7tdmiPreparedMemoryEntry::new(kind, op_count);
         let selected_memory_entry = self.record_unpaged_static_prepared_memory_entry_with_layout_and_exit_contract(
             instruction_address,
             execution_mode,
@@ -5595,6 +5599,9 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             memory_effect_layout,
             exit_contract,
         );
+        if selected_memory_entry != incoming_entry {
+            return;
+        }
         if selected_memory_entry_accepts_direct_memory_payload(selected_memory_entry, direct_memory_payload) {
             self.record_unpaged_static_prepared_direct_memory_effect_payload(instruction_address, execution_mode, direct_memory_payload);
         } else {
@@ -7861,6 +7868,55 @@ mod tests {
                 .prepared_direct_memory_effect_payload_for_handle(direct_memory_payload_handle)
                 .memory_op_count(),
             1
+        );
+    }
+
+    #[test]
+    fn static_prepared_payload_import_keeps_selected_direct_payload_when_later_import_loses_selection() {
+        let mut table = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
+        let instruction_address = 0x0800_0000;
+        let selected_direct_memory_payload =
+            GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::new_with_opcode_direct_requirement(2, 1, test_prepared_register_payload(1), false);
+        let losing_direct_memory_payload = GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::new_with_opcode_direct_requirement(
+            1,
+            1,
+            GbaMachineArm7tdmiPreparedRegisterEffectPayload::default(),
+            false,
+        );
+        let selected_payload_import = GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport::new(
+            GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_kind(
+                instruction_address,
+                ArmExecutionMode::Thumb,
+                GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+                2,
+            ),
+            selected_direct_memory_payload,
+        );
+        let losing_payload_import = GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport::new(
+            GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_kind(
+                instruction_address,
+                ArmExecutionMode::Thumb,
+                GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+                1,
+            ),
+            losing_direct_memory_payload,
+        );
+        let payload_imports = GbaMachineArm7tdmiPreparedPayloadImports::new(Vec::new(), vec![selected_payload_import, losing_payload_import]);
+
+        table.reserve_static_prepared_payload_import_capacity(&payload_imports);
+        table.import_static_prepared_payloads_after_capacity_reserve(&payload_imports);
+
+        let execution_block = table.static_runs(instruction_address, ArmExecutionMode::Thumb);
+        assert_eq!(
+            execution_block.prepared_memory_entry().kind(),
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory
+        );
+        assert_eq!(execution_block.prepared_memory_entry().op_count(), 2);
+        assert_eq!(
+            table
+                .prepared_direct_memory_effect_payload(instruction_address, ArmExecutionMode::Thumb)
+                .op_count(),
+            2
         );
     }
 

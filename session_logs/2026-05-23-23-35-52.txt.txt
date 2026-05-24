@@ -1,0 +1,44 @@
+Session focus:
+- Continued prepared-execution work from the seeded-baseline package checkpoint.
+- Targeted the hot Thumb direct-memory poll loop at 087FF254 that was being found as a prepared entry but declined as unsupported direct memory.
+
+What changed:
+- Fixed static prepared block-memory payload attachment so a later import that loses selection cannot clear payload handles owned by the selected memory entry.
+- Applied the same selected-entry guard to unpaged direct-memory payload recording.
+- Added a regression proving a selected direct-memory payload survives a later shorter direct-memory candidate for the same slot.
+- Added focused coverage for the hot `LDRH r0, [r3] / CMP r0, #0xA1 / BNE` Thumb poll loop:
+  - startup analysis imports the two body ops without counting the terminal branch as a body op.
+  - the machine direct-memory backend executes the two body ops plus the terminal branch as one prepared run.
+
+Why:
+- The last smoke showed `unsupported_instruction:direct_memory` at thumb:087FF254 even though the prepared entry was now present.
+- The direct-memory executor already supported the shape, so the remaining failure was payload ownership during import/selection.
+- Non-selected imports should be no-ops with respect to the chosen artifact. Clearing a direct payload from a selected direct-memory entry left an entry hit with no executable direct payload, producing the unsupported fallback.
+
+Validation:
+- Ran `cargo fmt --all`.
+- Ran focused tests:
+  - `cargo test -p emulation-gba-machine static_prepared_payload_import_keeps_selected_direct_payload_when_later_import_loses_selection`
+  - `cargo test -p emulation-gba-machine prepared_direct_memory_entry_executes_hot_thumb_poll_terminal_branch`
+  - `cargo test -p runtime-gba-session startup_analysis_imports_hot_thumb_direct_memory_poll_loop_without_terminal_body_op`
+- Ran 4-GBA prepared smoke:
+  - command: `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 3 --gba-count 4 --step-collection performance-counters --prepared-execution prepared --allow-visual-failures --json-out "..\captures\linked-stepper-2games-preserve-direct-payload.json"`
+  - visible progress: 7 frames, 4 unique nonblank frames
+  - final hash: 0x99E38A114FD4C645
+  - prepared entries: 179151 hits
+  - prepared runs: 44540
+  - prepared instructions: 69596
+  - prepared static spans: 26369 runs, 69596 instructions
+  - direct-memory prepared class: 23942 runs, 30698 instructions
+  - unsupported prepared PCs: none
+  - direct-memory runtime guards: none
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Result:
+- The hot direct-memory unsupported-instruction blocker is removed.
+- The profile now shows real prepared direct-memory execution instead of direct-memory prepared entries with missing payloads.
+- Remaining hot work is no longer this backend support failure: runtime suppression still heavily reports execution-block-missing around the same hot loop, and old-path direct-safe/register-only volume remains high.
+
+Next work:
+- Follow the remaining runtime-suppressed/execution-block-missing cases around thumb:087FF254, thumb:087FF258, and thumb:087FF26E.
+- The likely next leverage point is prepared span/package ownership for the loop body and adjacent register tail so the runtime stops bouncing between prepared hits, suppressed entries, and direct-safe fallback.
