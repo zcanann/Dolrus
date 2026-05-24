@@ -2240,7 +2240,7 @@ struct GbaMachineArm7tdmiPreparedExecutionBlockSpanCandidate {
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedExecutionBlockSpanHead {
     member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
-    can_extend_span: bool,
+    successor_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
 }
 
 impl GbaMachineArm7tdmiPreparedExecutionBlockSpanHead {
@@ -2248,15 +2248,15 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanHead {
     pub(super) const fn dummy() -> Self {
         Self {
             member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember::DUMMY,
-            can_extend_span: false,
+            successor_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember::DUMMY,
         }
     }
 
     const fn new(
         member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
-        can_extend_span: bool,
+        successor_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
     ) -> Self {
-        Self { member, can_extend_span }
+        Self { member, successor_member }
     }
 
     pub(super) const fn is_dummy(self) -> bool {
@@ -2268,7 +2268,11 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanHead {
     }
 
     pub(super) const fn can_extend_span(self) -> bool {
-        !self.member.is_dummy() && self.can_extend_span
+        !self.member.is_dummy() && !self.successor_member.is_dummy()
+    }
+
+    const fn successor_member(self) -> GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
+        self.successor_member
     }
 }
 
@@ -4850,11 +4854,11 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
                     first_candidate.exit_contract,
                 )
             {
-                return GbaMachineArm7tdmiPreparedExecutionBlockSpanHead::new(first_member, false);
+                return GbaMachineArm7tdmiPreparedExecutionBlockSpanHead::new(first_member, GbaMachineArm7tdmiPreparedExecutionBlockSpanMember::DUMMY);
             }
             return GbaMachineArm7tdmiPreparedExecutionBlockSpanHead::default();
         }
-        GbaMachineArm7tdmiPreparedExecutionBlockSpanHead::new(first_member, self.static_prepared_execution_block_member_has_prepared_successor(first_member))
+        GbaMachineArm7tdmiPreparedExecutionBlockSpanHead::new(first_member, self.static_prepared_execution_block_successor_member(first_member))
     }
 
     pub(super) fn static_prepared_execution_block_span_from_head(
@@ -4874,6 +4878,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         let first_op_count = first_member.op_count();
 
         let mut span = GbaMachineArm7tdmiPreparedExecutionBlockSpan::from_first_member(first_member);
+        let mut next_successor_member = span_head.successor_member();
         let Some((page_index, slot_index)) = prepared_register_entry_page_slot(instruction_address, execution_mode) else {
             return span;
         };
@@ -4886,26 +4891,36 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         };
         let mut span_op_count = first_op_count;
         while span.count() < max_count {
-            let next_slot_index = slot_index.saturating_add(span_op_count as usize);
-            if next_slot_index >= page.len() {
-                break;
-            }
+            let next_member = if !next_successor_member.is_dummy() {
+                let member = next_successor_member;
+                next_successor_member = GbaMachineArm7tdmiPreparedExecutionBlockSpanMember::DUMMY;
+                member
+            } else {
+                let next_slot_index = slot_index.saturating_add(span_op_count as usize);
+                if next_slot_index >= page.len() {
+                    break;
+                }
 
-            let next_handle = page[next_slot_index];
-            let next_instruction_address = instruction_address.wrapping_add(u32::from(span_op_count) * u32::from(execution_mode.instruction_width_bytes()));
-            let next_candidate = self.prepared_static_entry_span_candidate_for_handle(next_handle, next_instruction_address, execution_mode, span_op_count);
-            let next_member = next_candidate.member;
+                let next_handle = page[next_slot_index];
+                let next_instruction_address = instruction_address.wrapping_add(u32::from(span_op_count) * u32::from(execution_mode.instruction_width_bytes()));
+                self.prepared_static_entry_span_candidate_for_handle(next_handle, next_instruction_address, execution_mode, span_op_count)
+                    .member
+            };
             let next_op_count = next_member.op_count();
             if next_op_count == 0 {
                 break;
             }
-            if !Self::prepared_static_entry_exit_contract_is_fallthrough(next_instruction_address, execution_mode, next_op_count, next_candidate.exit_contract)
-            {
+            if !Self::prepared_static_entry_exit_contract_is_fallthrough(
+                next_member.instruction_address(),
+                execution_mode,
+                next_op_count,
+                next_member.exit_contract(),
+            ) {
                 if Self::prepared_static_entry_exit_contract_is_dynamic_terminal(
-                    next_instruction_address,
+                    next_member.instruction_address(),
                     execution_mode,
                     next_op_count,
-                    next_candidate.exit_contract,
+                    next_member.exit_contract(),
                 ) {
                     span.push_member(next_member);
                 }
@@ -4924,27 +4939,29 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         span
     }
 
-    fn static_prepared_execution_block_member_has_prepared_successor(
+    fn static_prepared_execution_block_successor_member(
         &self,
         span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
-    ) -> bool {
+    ) -> GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
         let Some((page_index, slot_index)) = prepared_register_entry_page_slot(span_member.instruction_address(), span_member.execution_mode()) else {
-            return false;
+            return GbaMachineArm7tdmiPreparedExecutionBlockSpanMember::DUMMY;
         };
         let Some(page) = self
             .static_run_pages(span_member.execution_mode())
             .get(page_index)
             .and_then(Option::as_ref)
         else {
-            return false;
+            return GbaMachineArm7tdmiPreparedExecutionBlockSpanMember::DUMMY;
         };
         let next_slot_index = slot_index.saturating_add(span_member.op_count() as usize);
         let Some(next_handle) = page.get(next_slot_index).copied() else {
-            return false;
+            return GbaMachineArm7tdmiPreparedExecutionBlockSpanMember::DUMMY;
         };
-        self.execution_block(next_handle)
-            .prepared_static_entry_op_count()
-            != 0
+        let next_instruction_address = span_member
+            .instruction_address()
+            .wrapping_add(u32::from(span_member.op_count()) * u32::from(span_member.execution_mode().instruction_width_bytes()));
+        self.prepared_static_entry_span_candidate_for_handle(next_handle, next_instruction_address, span_member.execution_mode(), span_member.op_count())
+            .member
     }
 
     fn prepared_static_entry_span_candidate_for_handle(

@@ -1,0 +1,27 @@
+Session start:
+- Continued from the prepared success-feedback cleanup and re-anchored on the refreshed profile plus the prepared-execution plan.
+- The latest profile still shows prepared foreground/span-member work and active-tail/direct-safe fallback dominating, while prepared block/bulk payload execution remains effectively absent on the hard ROM path.
+- This checkpoint focused on moving adjacent-entry proof data into the prepared span handoff instead of rederiving it during foreground span materialization.
+
+Changes:
+- Changed prepared span heads to carry the already-proven successor span member instead of a boolean "can extend" flag.
+- Kept ZII semantics: missing or non-extendable successors are represented by the dummy span member, and zero/default span heads still do no work.
+- Updated foreground span construction to consume the cached successor member for the first extension attempt, then fall back to page lookup for later members.
+- Preserved the direct single-member terminal path by storing a dummy successor for entries that should not extend.
+
+Validation:
+- `cargo fmt`
+- `cargo check -p emulation-gba-machine --release`
+- `cargo test -p emulation-gba-machine prepared_static_span_run -- --nocapture`
+- `cargo test -p emulation-gba-machine static_rom_prepared_execution_block_span -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Result:
+- The common adjacent prepared span path no longer performs the same successor candidate derivation twice.
+- Span heads now carry a real descriptor fact rather than a transient boolean, which better matches the longer-term package/span ownership direction.
+
+Next:
+- Reprofile the hard ROM path after the successor handoff change.
+- Continue shifting prepared source/span data toward package-owned artifacts that can retire multiple adjacent members together.
+- Attack active-tail/direct-safe fallback by improving prepared package coverage and direct-memory/register fast paths.
