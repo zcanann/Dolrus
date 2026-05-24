@@ -1,0 +1,20 @@
+Session checkpoint: 2026-05-24 10:12:12
+
+Goal
+- Keep moving prepared block execution toward packed span/member facts, with no generic payload reads on the foreground hot path unless a backend truly needs that payload.
+
+Completed
+- Removed the generic prepared memory payload handle from `GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract`.
+- Removed the generic prepared memory payload read and source-mismatch recheck from `execute_prepared_static_block_memory_effect_block_entry_contract_run`.
+- Rebased fallback reason selection on packed memory entry kind plus the direct-memory payload op count when the direct backend actually consults that payload.
+- Removed the now-dead span-member prepared memory payload accessor.
+- Marked the generic prepared memory payload lookup helpers as test-only.
+
+Validation
+- `cargo test -p emulation-gba-machine prepared_block_memory -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes
+- The production block-memory entry path now trusts the span member's memory kind/op-count/layout facts instead of rereading the generic memory payload for every prepared block/dense/direct member.
+- User `profile.txt`, capture JSON files, and runtime failure diagnostics remain untracked and untouched.

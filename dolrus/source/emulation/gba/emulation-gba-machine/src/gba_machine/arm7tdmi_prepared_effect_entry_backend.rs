@@ -35,16 +35,12 @@ fn prepared_memory_layout_is_copy_payload(memory_effect_layout: emulation_common
 
 fn declined_prepared_memory_entry_fallback_reason(
     memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
-    prepared_memory_payload_op_count: u16,
     prepared_direct_memory_payload_op_count: u16,
 ) -> GbaMachineArm7tdmiPreparedEffectBlockFallbackReason {
-    if memory_entry_kind == GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory
-        && prepared_memory_payload_op_count != 0
-        && prepared_direct_memory_payload_op_count != 0
-    {
+    if memory_entry_kind == GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory && prepared_direct_memory_payload_op_count != 0 {
         return GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::RuntimeGuard;
     }
-    if memory_entry_kind == GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory && prepared_memory_payload_op_count != 0 {
+    if memory_entry_kind == GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory {
         return GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::PreparedBackendDeclined;
     }
     GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::UnsupportedInstruction
@@ -224,7 +220,6 @@ impl GbaMachine {
             block_memory_backend_route,
             exit_contract,
             run_contract.prepared_bulk_memory_plan_handle(),
-            run_contract.prepared_memory_payload_handle(),
             run_contract.prepared_direct_memory_payload_handle(),
         )?;
         validate_prepared_static_span_member_run_contract(self, run_contract, prepared_run_step)
@@ -278,7 +273,6 @@ impl GbaMachine {
         block_memory_backend_route: GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute,
         exit_contract: emulation_common_effect_graph_representations::EffectGraphPreparedExitContract,
         prepared_bulk_memory_plan_handle: ArenaHandle,
-        prepared_memory_payload_handle: ArenaHandle,
         prepared_direct_memory_payload_handle: ArenaHandle,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
         let instruction_address = run_contract.instruction_address();
@@ -303,25 +297,8 @@ impl GbaMachine {
                 );
             return Ok(None);
         }
-        let mut prepared_memory_payload_op_count = 0;
         let mut prepared_direct_memory_payload_op_count = 0;
         if !matches!(memory_entry_kind, GbaMachineArm7tdmiPreparedMemoryEntryKind::None) {
-            if !prepared_memory_payload_handle.is_dummy() {
-                let prepared_memory_payload = self.prepared_memory_effect_payload_for_payload_handle(prepared_memory_payload_handle);
-                prepared_memory_payload_op_count = prepared_memory_payload.op_count();
-                if prepared_memory_payload.op_count() != 0
-                    && (prepared_memory_payload.kind() != memory_entry_kind || prepared_memory_payload.op_count() != run_contract.op_count())
-                {
-                    let fallback_reason = GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::SourceMismatch;
-                    self.record_prepared_static_entry_runtime_reject_until_suppressed_with_source_for_entry_contract(
-                        &run_contract,
-                        runtime_suppression_source(fallback_reason, entry_class),
-                    );
-                    self.arm7tdmi_performance_counters
-                        .record_prepared_effect_block_entry_fallback_reason_with_class(fallback_reason, entry_class, instruction_address);
-                    return Ok(None);
-                }
-            }
             match memory_entry_kind {
                 GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory => {
                     if let Some(prepared_run_step) =
@@ -433,8 +410,7 @@ impl GbaMachine {
             }
         }
 
-        let fallback_reason =
-            declined_prepared_memory_entry_fallback_reason(memory_entry_kind, prepared_memory_payload_op_count, prepared_direct_memory_payload_op_count);
+        let fallback_reason = declined_prepared_memory_entry_fallback_reason(memory_entry_kind, prepared_direct_memory_payload_op_count);
         if memory_entry_kind == GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory && prepared_memory_layout_is_copy_payload(memory_effect_layout) {
             self.record_prepared_static_entry_runtime_reject_with_source_for_entry_contract(
                 &run_contract,

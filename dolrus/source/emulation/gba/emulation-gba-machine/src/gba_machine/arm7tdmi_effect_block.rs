@@ -2338,10 +2338,6 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
         self.prepared_direct_memory_payload_handle
     }
 
-    pub(super) const fn prepared_memory_payload_handle(&self) -> ArenaHandle {
-        self.prepared_memory_payload_handle
-    }
-
     pub(super) const fn prepared_bulk_memory_plan_handle(&self) -> ArenaHandle {
         self.prepared_bulk_memory_plan_handle
     }
@@ -6069,6 +6065,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             .unwrap_or_default()
     }
 
+    #[cfg(test)]
     pub(super) fn prepared_memory_effect_payload_for_handle(
         &self,
         payload_handle: ArenaHandle,

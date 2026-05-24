@@ -105,7 +105,6 @@ pub(super) struct GbaMachineArm7tdmiPreparedStaticEntryContract {
 pub(super) struct GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract {
     prepared_register_payload_handle: ArenaHandle,
     prepared_direct_memory_payload_handle: ArenaHandle,
-    prepared_memory_payload_handle: ArenaHandle,
     prepared_bulk_memory_plan_handle: ArenaHandle,
     memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
     memory_effect_layout: EffectGraphMemoryEffectLayout,
@@ -137,7 +136,6 @@ impl GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract {
         Self {
             prepared_register_payload_handle: span_member.prepared_register_payload_handle(),
             prepared_direct_memory_payload_handle: span_member.prepared_direct_memory_payload_handle(),
-            prepared_memory_payload_handle: span_member.prepared_memory_payload_handle(),
             prepared_bulk_memory_plan_handle: span_member.prepared_bulk_memory_plan_handle(),
             memory_entry_kind: span_member.memory_entry_kind(),
             memory_effect_layout: span_member.memory_effect_layout(),
@@ -162,10 +160,6 @@ impl GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract {
 
     pub(super) const fn prepared_direct_memory_payload_handle(&self) -> ArenaHandle {
         self.prepared_direct_memory_payload_handle
-    }
-
-    pub(super) const fn prepared_memory_payload_handle(&self) -> ArenaHandle {
-        self.prepared_memory_payload_handle
     }
 
     pub(super) const fn prepared_bulk_memory_plan_handle(&self) -> ArenaHandle {
