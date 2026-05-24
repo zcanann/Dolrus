@@ -440,6 +440,7 @@ impl RuntimeGbaEffectGraphPreparedPackageStats {
             if handled_candidates[candidate_ordinal] || !priority(candidate) {
                 continue;
             }
+            handled_candidates[candidate_ordinal] = true;
             if self
                 .selected_package_import_instruction_count
                 .saturating_add(candidate.instruction_count)
@@ -447,7 +448,6 @@ impl RuntimeGbaEffectGraphPreparedPackageStats {
             {
                 continue;
             }
-            handled_candidates[candidate_ordinal] = true;
             self.select_candidate_or_skip_for_budget(candidate);
         }
     }
@@ -525,10 +525,10 @@ fn select_candidate_indices_by_priority_with_selection_limit(
         if handled_candidates[candidate_ordinal] || !priority(candidate) {
             continue;
         }
+        handled_candidates[candidate_ordinal] = true;
         if selected_instruction_count.saturating_add(candidate.instruction_count()) > selection_instruction_limit {
             continue;
         }
-        handled_candidates[candidate_ordinal] = true;
         if selected_package_fits_budget(candidate, *selected_instruction_count) {
             *selected_instruction_count = selected_instruction_count.saturating_add(candidate.instruction_count());
             selected_indices.push(candidate_ordinal);
@@ -579,13 +579,13 @@ mod tests {
         let selected_candidate_indices = RuntimeGbaEffectGraphPreparedPackageStats::selected_candidate_indices(&candidates);
         let package_stats = RuntimeGbaEffectGraphPreparedPackageStats::from_candidates(&candidates);
 
-        assert_eq!(selected_candidate_indices.as_ref(), &[2, 1, 3]);
-        assert_eq!(package_stats.selected_control_package_count(), 0);
-        assert_eq!(package_stats.selected_memory_package_count(), 2);
-        assert_eq!(package_stats.selected_dynamic_exit_package_count(), 1);
-        assert_eq!(package_stats.selected_package_import_instruction_count(), 262_142);
-        assert_eq!(package_stats.skipped_budget_package_count(), 1);
-        assert_eq!(package_stats.skipped_budget_import_instruction_count(), 4);
+        assert_eq!(selected_candidate_indices.as_ref(), &[2, 0, 3]);
+        assert_eq!(package_stats.selected_control_package_count(), 1);
+        assert_eq!(package_stats.selected_memory_package_count(), 1);
+        assert_eq!(package_stats.selected_dynamic_exit_package_count(), 2);
+        assert_eq!(package_stats.selected_package_import_instruction_count(), 6);
+        assert_eq!(package_stats.skipped_budget_package_count(), 0);
+        assert_eq!(package_stats.skipped_budget_import_instruction_count(), 0);
     }
 
     #[test]
@@ -628,7 +628,33 @@ mod tests {
             package_stats.selected_package_import_instruction_count(),
             PREPARED_PACKAGE_SELECTION_INSTRUCTION_BUDGET
         );
-        assert_eq!(package_stats.skipped_budget_package_count(), 1);
-        assert_eq!(package_stats.skipped_budget_import_instruction_count(), 1);
+        assert_eq!(package_stats.skipped_budget_package_count(), 0);
+        assert_eq!(package_stats.skipped_budget_import_instruction_count(), 0);
+    }
+
+    #[test]
+    fn prepared_package_selection_backend_owned_memory_cap_is_hard() {
+        let candidates = [
+            RuntimeGbaEffectGraphPreparedPackageCandidate::from_test_parts(
+                true,
+                true,
+                false,
+                PREPARED_PACKAGE_BACKEND_OWNED_MEMORY_SELECTION_INSTRUCTION_BUDGET,
+            ),
+            RuntimeGbaEffectGraphPreparedPackageCandidate::from_test_parts(true, true, false, 1),
+            RuntimeGbaEffectGraphPreparedPackageCandidate::from_test_parts(true, false, false, 1),
+        ];
+
+        let selected_candidate_indices = RuntimeGbaEffectGraphPreparedPackageStats::selected_candidate_indices(&candidates);
+        let package_stats = RuntimeGbaEffectGraphPreparedPackageStats::from_candidates(&candidates);
+
+        assert_eq!(selected_candidate_indices.as_ref(), &[0, 2]);
+        assert_eq!(package_stats.selected_memory_package_count(), 1);
+        assert_eq!(package_stats.selected_package_count(), 2);
+        assert_eq!(
+            package_stats.selected_package_import_instruction_count(),
+            PREPARED_PACKAGE_BACKEND_OWNED_MEMORY_SELECTION_INSTRUCTION_BUDGET + 1
+        );
+        assert_eq!(package_stats.skipped_budget_package_count(), 0);
     }
 }

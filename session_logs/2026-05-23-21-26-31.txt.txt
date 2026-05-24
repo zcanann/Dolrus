@@ -1,0 +1,29 @@
+Session focus:
+- Continued prepared-execution work after reading the current README/architecture/session-log context and the refreshed profile.
+- Investigated why prepared payload imports exist but runtime payload execution remains zero in the 4-GBA prepared smoke.
+- Found that the backend-owned memory package selection cap was only a priority cap: over-cap backend-owned memory candidates were not marked handled, so they could fall through into the broader memory selection pass and consume the general prepared publication budget.
+
+Changes:
+- Made backend-owned memory selection limits hard in both selected candidate index generation and package stats accounting.
+- Updated selector tests to distinguish direct-memory package budget fill from backend-owned memory budget fill.
+- Added a regression test proving over-cap backend-owned memory packages do not fall through into the general memory pass.
+
+Validation:
+- `cargo test -p runtime-gba-session prepared_package_selection`
+- `cargo test -p runtime-gba-session prepared_package_stats_prioritize_dependency_complete_memory_packages_with_budget`
+- 4-GBA prepared smoke:
+  - Command: `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 3 --gba-count 4 --step-collection performance-counters --prepared-execution prepared --allow-visual-failures --json-out "..\captures\linked-stepper-2games-hard-backend-cap.json"`
+  - Result remained visibly bootable/progressing with 5 unique nonblank frames and final hash `0xAA097659E23C9045`.
+  - Prepared payload remains the main gap: `prepared_payload=0/0/max0`.
+  - Old-path pressure improved versus the last logged smoke: `old_path_instr/frame=18596.22`, `direct_safe/frame=3857.00`, `runtime_quiet_queries/frame=8091.88`.
+  - Prepared spans remain too small: `runs=186741`, `instr=190054`, `avg_instr_per_span=1.01`.
+- `cargo test --workspace`
+
+Current read:
+- This was a real selector cleanup and it trims old-path pressure, but it does not solve prepared payload ownership.
+- The smoke still shows hot refined one-instruction non-executable summaries at `thumb:087FF26E` and `thumb:087FF256`, while baseline has executable multi-instruction summaries over the same hot area.
+- Runtime suppression is still dominated by `execution_block_missing` for the hot Thumb PCs, and payload execution remains zero despite payload import batches.
+
+Next:
+- Stop letting refined non-executable one-op summaries obscure baseline executable regions when deciding hot publication/refinement ownership.
+- Then use that to pull the hot baseline executable register/memory spans into the prepared image rather than burning cycles through active-tail/direct-safe single-entry retirement.

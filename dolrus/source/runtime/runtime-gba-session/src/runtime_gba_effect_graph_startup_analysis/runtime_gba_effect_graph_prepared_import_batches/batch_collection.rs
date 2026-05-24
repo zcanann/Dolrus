@@ -1915,9 +1915,10 @@ mod tests {
                         ArmExecutionMode::Thumb,
                         u16::MAX,
                     )],
-                    vec![GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new(
+                    vec![GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_kind(
                         instruction_address,
                         ArmExecutionMode::Thumb,
+                        GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
                         u16::MAX,
                     )],
                     Vec::new(),
@@ -2169,15 +2170,15 @@ mod tests {
         assert_eq!(package_stats.memory_package_with_local_register_producer_count(), 1);
         assert_eq!(package_stats.memory_package_without_local_register_producer_count(), 1);
         assert_eq!(package_stats.dynamic_exit_package_count(), 1);
-        assert_eq!(package_stats.selected_package_count(), 2);
-        assert_eq!(package_stats.selected_memory_package_count(), 1);
+        assert_eq!(package_stats.selected_package_count(), 3);
+        assert_eq!(package_stats.selected_memory_package_count(), 0);
         assert_eq!(package_stats.selected_control_package_count(), 1);
         assert_eq!(package_stats.selected_dynamic_exit_package_count(), 1);
-        assert_eq!(package_stats.selected_package_import_instruction_count(), 262_144);
-        assert_eq!(package_stats.selected_memory_package_import_instruction_count(), 262_140);
+        assert_eq!(package_stats.selected_package_import_instruction_count(), 112);
+        assert_eq!(package_stats.selected_memory_package_import_instruction_count(), 0);
         assert_eq!(package_stats.skipped_dependency_package_count(), 1);
-        assert_eq!(package_stats.skipped_budget_package_count(), 2);
-        assert_eq!(package_stats.skipped_budget_import_instruction_count(), 108);
+        assert_eq!(package_stats.skipped_budget_package_count(), 0);
+        assert_eq!(package_stats.skipped_budget_import_instruction_count(), 0);
     }
 
     #[test]
