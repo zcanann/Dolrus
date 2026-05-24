@@ -1,4 +1,5 @@
 use crate::gba_machine_arm7tdmi_performance_counters::GbaMachineArm7tdmiPreparedEffectBlockEntryClass;
+use common_types::ArenaHandle;
 use emulation_common_effect_graph_representations::EffectGraphBulkMemoryPlan;
 
 use super::super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
@@ -19,6 +20,18 @@ enum GbaMachineArm7tdmiActiveTailEffectRunDispatch {
 }
 
 const ACTIVE_TAIL_PREPARED_STATIC_FORWARD_LOOKUP_OP_COUNT: u16 = 8;
+
+type GbaMachineArm7tdmiPreparedStaticLookupMissKey = (u32, ArmExecutionMode, ArenaHandle);
+
+fn prepared_static_lookup_miss_key_for_active_tail_cursor(
+    active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor
+) -> GbaMachineArm7tdmiPreparedStaticLookupMissKey {
+    (
+        active_block_tail_cursor.instruction_address(),
+        active_block_tail_cursor.execution_mode(),
+        active_block_tail_cursor.execution_block_handle(),
+    )
+}
 
 pub(super) fn execute_runtime_safe_active_block_tail_loop(
     machine: &mut GbaMachine,
@@ -61,10 +74,17 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
         remaining_op_count = remaining_op_count.min(initial_effect_block_runs.runtime_safe_op_count());
     }
     let mut pending_prepared_instruction_source = None;
+    let mut prepared_static_lookup_miss_key =
+        has_static_prepared_entries.then(|| prepared_static_lookup_miss_key_for_active_tail_cursor(active_block_tail_cursor));
     let mut active_executable_span_candidate = GbaMachineArm7tdmiActiveTailExecutableSpanCandidate::default();
     loop {
         if has_static_prepared_entries {
-            if let Some(prepared_instruction_source) = prepared_static_instruction_execution_source_for_active_tail_cursor_or_pending(
+            let active_tail_cursor_lookup_miss_key = prepared_static_lookup_miss_key_for_active_tail_cursor(active_block_tail_cursor);
+            let active_tail_cursor_lookup_is_known_miss =
+                pending_prepared_instruction_source.is_none() && prepared_static_lookup_miss_key == Some(active_tail_cursor_lookup_miss_key);
+            if active_tail_cursor_lookup_is_known_miss {
+                prepared_static_lookup_miss_key = None;
+            } else if let Some(prepared_instruction_source) = prepared_static_instruction_execution_source_for_active_tail_cursor_or_pending(
                 machine,
                 active_block_tail_cursor,
                 &mut pending_prepared_instruction_source,
@@ -80,6 +100,8 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
                 )?;
                 record_prepared_static_instruction_execution_source_lookup(machine, prepared_instruction_source);
                 return Ok(Some(prepared_instruction_source));
+            } else {
+                prepared_static_lookup_miss_key = Some(active_tail_cursor_lookup_miss_key);
             }
         }
 

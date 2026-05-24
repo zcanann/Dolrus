@@ -1,0 +1,32 @@
+Session checkpoint: skip duplicate active-tail prepared miss probe
+
+Goal context:
+- Continue moving toward prepared instruction blocks from analyzed ARM/Thumb code.
+- Use the latest profile.txt as the task anchor: foreground time is still concentrated in execute_arm7tdmi_instruction_budget, especially active-tail loops and prepared static lookup/execution.
+- Keep ZII/generational-handle behavior intact and avoid foreground allocation or publication work.
+
+What changed:
+- Cached the initial prepared-static lookup miss for a runtime-safe active-tail cursor.
+- Preserved the early prepared-static hit path before active-tail run setup.
+- Skipped the immediate duplicate prepared-static miss probe at the top of the first active-tail loop iteration when the same cursor has no pending prepared source.
+- Left publication, prepared block construction, runtime suppression, and prepared execution semantics unchanged.
+
+Why this task:
+- The profile showed active_tail_run_op_count_capped_before_prepared_entry and prepared static source lookup on the visible hot path.
+- This removes avoidable foreground probing in the active-tail lane without adding another fallback system or changing prepared package selection.
+- Larger capability advanced: prepared execution hot path efficiency for GBA boot/run usability.
+
+Validation:
+- cargo test -p emulation-gba-machine active_tail_direct_safe_run_caps_before_nearby_prepared_entry
+- cargo test -p emulation-gba-machine active_tail_static_prepared_lookup_ignores_unindexed_cursor_handle
+- cargo test -p emulation-gba-machine prepared_static
+- cargo test --workspace
+
+Notes:
+- profile.txt and runtime failure reports were present as owner/runtime artifacts and were left untracked.
+- git diff --check was clean aside from the repository's normal line-ending warning for the touched Rust file.
+
+Next useful work:
+- Re-profile or run prepared compare smoke to see whether prepared-static lookup and active-tail cap costs moved down measurably.
+- Continue reducing foreground active-tail probing where a prepared/static handle or cached cursor key can safely carry the answer.
+- Keep the prepared/disabled hash_match=false signal in view before attempting another dynamic-loop scheduling change.
