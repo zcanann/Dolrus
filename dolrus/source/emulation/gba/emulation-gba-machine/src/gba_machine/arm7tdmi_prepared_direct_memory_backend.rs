@@ -46,6 +46,7 @@ const THUMB_LITERAL_LOAD_BASE_ADDRESS_MASK: u32 = 0xFFFF_FFFC;
 const GBA_IO_START_ADDRESS: u32 = 0x0400_0000;
 const GBA_IO_REGISTER_JOYCNT_ADDRESS: u32 = GBA_IO_START_ADDRESS + GBA_IO_REGISTER_JOYCNT_OFFSET as u32;
 const GBA_IO_REGISTER_KEYCNT_ADDRESS: u32 = GBA_IO_START_ADDRESS + GBA_IO_REGISTER_KEYCNT_OFFSET as u32;
+const PREPARED_DIRECT_MEMORY_SELF_LOOP_CONTINUATION_MIN_CYCLE_COUNT: u32 = 32;
 
 struct PreparedDirectMemoryStoreExecution {
     audio_mmio_replay_plan: Option<GbaMachineInstructionAudioMmioReplayPlan>,
@@ -146,6 +147,13 @@ fn prepared_direct_memory_load_surface_is_runtime_quiet(
         GbaMemoryMapDirectSafeLoadSurface::IoByte { .. } => false,
         _ => true,
     }
+}
+
+const fn prepared_direct_memory_self_loop_has_continuation_budget(
+    total_cycle_count: u32,
+    max_cycle_count: u32,
+) -> bool {
+    total_cycle_count.saturating_add(PREPARED_DIRECT_MEMORY_SELF_LOOP_CONTINUATION_MIN_CYCLE_COUNT) <= max_cycle_count
 }
 
 fn prepared_direct_memory_audio_store_can_execute(
@@ -867,79 +875,195 @@ impl GbaMachine {
         let mut requires_post_instruction_dma_service = false;
         let mut requires_runtime_flush_after_store = false;
         let mut audio_mmio_replay_step: Option<GbaMachineArm7tdmiRunAudioMmioReplayStep> = None;
+        let mut first_op_fetch_kind = initial_fetch_kind;
+        let mut pending_same_entry_terminal_branch_exit = None;
 
         if initial_fetch_kind == GbaMachineArm7tdmiFetchKind::NonSequential || self.arm7tdmi_sequential_fetch_queue.is_empty() {
             self.arm7tdmi_sequential_fetch_queue
                 .prime_prefetched_future_window(&mut self.memory_map, run_contract.execution_mode(), run_contract.instruction_address());
         }
-        for op_offset in 0..usize::from(direct_memory_payload.op_count()) {
-            let op_index =
-                u16::try_from(op_offset).map_err(|_| DolrusError::new("gba machine prepared composed direct-memory register op offset exceeded u16"))?;
-            let current_instruction_address = run_contract.instruction_address_for_op_index(op_index)?;
-            let instruction_fetch_timing_plan = GbaMachineArm7tdmiInstructionFetchTimingPlan::new(
-                GbaMachineArm7tdmiAccessRegion::from_address(current_instruction_address),
-                run_contract.execution_mode(),
-            );
-            let fetch_kind = if op_offset == 0 {
-                initial_fetch_kind
-            } else {
-                GbaMachineArm7tdmiFetchKind::Sequential
-            };
-            if op_index == direct_memory_payload.memory_op_offset() {
-                let working_register_file = working_register_file.get_or_insert_with(|| self.arm7tdmi_register_file.clone());
-                let data_address = if memory_effect_layout.is_read_effect() {
-                    let Some(source_base_register_index) = memory_effect_layout.source_base_register_index() else {
-                        return Ok(None);
-                    };
-                    let source_base_address = working_register_file.read_register(usize::from(source_base_register_index))?;
-                    source_base_address.wrapping_add(memory_effect_layout.source_start_offset())
+        let terminal_branch_exit = loop {
+            let mut completed_body = true;
+            for op_offset in 0..usize::from(direct_memory_payload.op_count()) {
+                let op_index =
+                    u16::try_from(op_offset).map_err(|_| DolrusError::new("gba machine prepared composed direct-memory register op offset exceeded u16"))?;
+                let current_instruction_address = run_contract.instruction_address_for_op_index(op_index)?;
+                let instruction_fetch_timing_plan = GbaMachineArm7tdmiInstructionFetchTimingPlan::new(
+                    GbaMachineArm7tdmiAccessRegion::from_address(current_instruction_address),
+                    run_contract.execution_mode(),
+                );
+                let fetch_kind = if op_offset == 0 {
+                    first_op_fetch_kind
                 } else {
-                    let Some(destination_base_register_index) = memory_effect_layout.destination_base_register_index() else {
-                        return Ok(None);
+                    GbaMachineArm7tdmiFetchKind::Sequential
+                };
+                if op_index == direct_memory_payload.memory_op_offset() {
+                    let working_register_file = working_register_file.get_or_insert_with(|| self.arm7tdmi_register_file.clone());
+                    let data_address = if memory_effect_layout.is_read_effect() {
+                        let Some(source_base_register_index) = memory_effect_layout.source_base_register_index() else {
+                            return Ok(None);
+                        };
+                        let source_base_address = working_register_file.read_register(usize::from(source_base_register_index))?;
+                        source_base_address.wrapping_add(memory_effect_layout.source_start_offset())
+                    } else {
+                        let Some(destination_base_register_index) = memory_effect_layout.destination_base_register_index() else {
+                            return Ok(None);
+                        };
+                        if destination_base_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX as u8 {
+                            return Ok(None);
+                        }
+                        let destination_base_address = working_register_file.read_register(usize::from(destination_base_register_index))?;
+                        destination_base_address.wrapping_add(memory_effect_layout.destination_start_offset())
                     };
-                    if destination_base_register_index == ARM_PROGRAM_COUNTER_REGISTER_INDEX as u8 {
+                    if data_address != access_width.aligned_address(data_address) {
+                        self.record_prepared_direct_memory_runtime_guard(
+                            run_contract,
+                            GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::UnalignedAddress,
+                            Some(data_address),
+                        );
                         return Ok(None);
                     }
-                    let destination_base_address = working_register_file.read_register(usize::from(destination_base_register_index))?;
-                    destination_base_address.wrapping_add(memory_effect_layout.destination_start_offset())
-                };
-                if data_address != access_width.aligned_address(data_address) {
-                    self.record_prepared_direct_memory_runtime_guard(
-                        run_contract,
-                        GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::UnalignedAddress,
-                        Some(data_address),
-                    );
-                    return Ok(None);
+
+                    let instruction_access_width = instruction_fetch_timing_plan.access_width();
+                    let mut timing_outcome = if memory_effect_layout.is_read_effect() {
+                        direct_safe_load_materialized_instruction_timing_outcome(
+                            fetch_kind,
+                            current_instruction_address,
+                            instruction_fetch_timing_plan,
+                            instruction_access_width,
+                            data_address,
+                            access_width,
+                            game_pak_prefetch_state,
+                            timing_surface,
+                        )?
+                    } else {
+                        direct_safe_store_materialized_instruction_timing_outcome(
+                            fetch_kind,
+                            current_instruction_address,
+                            instruction_fetch_timing_plan,
+                            instruction_access_width,
+                            data_address,
+                            access_width,
+                            game_pak_prefetch_state,
+                            timing_surface,
+                        )?
+                    };
+                    let instruction_cycle_count = timing_outcome.total_cycle_count();
+                    if instruction_cycle_count == 0 {
+                        return Err(DolrusError::new(
+                            "gba machine prepared composed direct-memory recorded a zero-cycle memory instruction",
+                        ));
+                    }
+                    let next_total_cycle_count = total_cycle_count
+                        .checked_add(instruction_cycle_count)
+                        .ok_or_else(|| DolrusError::new("gba machine prepared composed direct-memory cycle count overflowed"))?;
+                    if next_total_cycle_count > run_contract.max_cycle_count() {
+                        if executed_instruction_count == 0 {
+                            self.record_prepared_direct_memory_runtime_cycle_floor(&run_contract, instruction_cycle_count);
+                            self.record_prepared_direct_memory_runtime_guard(
+                                run_contract,
+                                GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::CycleBudgetBeforeProgress,
+                                Some(data_address),
+                            );
+                            return Ok(None);
+                        }
+                        completed_body = false;
+                        break;
+                    }
+
+                    if memory_effect_layout.is_read_effect() {
+                        let Some(load_surface) = self
+                            .memory_map
+                            .direct_safe_load_surface(data_address, access_width)?
+                        else {
+                            self.record_prepared_direct_memory_runtime_guard(
+                                run_contract,
+                                GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::LoadSurfaceUnavailable,
+                                Some(data_address),
+                            );
+                            return Ok(None);
+                        };
+                        if !prepared_direct_memory_load_surface_is_runtime_quiet(load_surface, self.dma_controller.pending_channel().is_some()) {
+                            self.record_prepared_direct_memory_runtime_guard(
+                                run_contract,
+                                GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::LoadSurfaceRuntimeEventful,
+                                Some(data_address),
+                            );
+                            return Ok(None);
+                        }
+                        let loaded_value = self
+                            .memory_map
+                            .load_direct_safe_value(load_surface, access_width)?;
+                        working_register_file.write_register(usize::from(data_register_index), loaded_value)?;
+                    } else {
+                        let store_value = working_register_file.read_register(usize::from(data_register_index))?;
+                        let Some(store_execution) = self.try_store_prepared_direct_memory_value(
+                            data_address,
+                            access_width,
+                            store_value,
+                            fetch_kind,
+                            current_instruction_address,
+                            instruction_fetch_timing_plan,
+                            run_contract.execution_mode(),
+                            game_pak_prefetch_state,
+                        )?
+                        else {
+                            self.record_prepared_direct_memory_runtime_guard(
+                                run_contract,
+                                GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::StoreTargetUnavailable,
+                                Some(data_address),
+                            );
+                            return Ok(None);
+                        };
+                        if let Some(materialized_timing_outcome) = store_execution.materialized_timing_outcome {
+                            if materialized_timing_outcome.total_cycle_count() != instruction_cycle_count {
+                                return Err(DolrusError::new(
+                                    "gba machine prepared composed direct-memory audio store materialized timing differed from planned timing",
+                                ));
+                            }
+                            timing_outcome = materialized_timing_outcome;
+                        }
+                        if let Some(audio_mmio_replay_plan) = store_execution.audio_mmio_replay_plan {
+                            audio_mmio_replay_step = Some(GbaMachineArm7tdmiRunAudioMmioReplayStep::new(
+                                audio_mmio_replay_plan,
+                                total_cycle_count,
+                                instruction_cycle_count,
+                            ));
+                        }
+                        requires_post_instruction_dma_service |= store_execution.requires_post_instruction_dma_service;
+                        requires_runtime_flush_after_store |= store_execution.requires_runtime_flush_after_store;
+                    }
+                    advance_program_counter_for_sequential_execution(&mut *working_register_file, run_contract.execution_mode())?;
+                    total_cycle_count = next_total_cycle_count;
+                    game_pak_prefetch_state = timing_outcome.game_pak_prefetch_state();
+                    last_instruction_address = current_instruction_address;
+                    executed_instruction_count = executed_instruction_count.saturating_add(1);
+                    pending_same_entry_terminal_branch_exit = None;
+                    if requires_runtime_flush_after_store || requires_post_instruction_dma_service {
+                        completed_body = false;
+                        break;
+                    }
+                    continue;
                 }
 
-                let instruction_access_width = instruction_fetch_timing_plan.access_width();
-                let mut timing_outcome = if memory_effect_layout.is_read_effect() {
-                    direct_safe_load_materialized_instruction_timing_outcome(
-                        fetch_kind,
-                        current_instruction_address,
-                        instruction_fetch_timing_plan,
-                        instruction_access_width,
-                        data_address,
-                        access_width,
-                        game_pak_prefetch_state,
-                        timing_surface,
-                    )?
+                let register_op_index = if op_index < direct_memory_payload.memory_op_offset() {
+                    usize::from(op_index)
                 } else {
-                    direct_safe_store_materialized_instruction_timing_outcome(
-                        fetch_kind,
-                        current_instruction_address,
-                        instruction_fetch_timing_plan,
-                        instruction_access_width,
-                        data_address,
-                        access_width,
-                        game_pak_prefetch_state,
-                        timing_surface,
-                    )?
+                    usize::from(op_index.saturating_sub(1))
                 };
+                let op = register_ops.op(register_op_index);
+                let timing_outcome = register_only_materialized_instruction_timing_outcome(
+                    fetch_kind,
+                    current_instruction_address,
+                    instruction_fetch_timing_plan,
+                    game_pak_prefetch_state,
+                    timing_surface,
+                    0,
+                )?;
                 let instruction_cycle_count = timing_outcome.total_cycle_count();
                 if instruction_cycle_count == 0 {
                     return Err(DolrusError::new(
-                        "gba machine prepared composed direct-memory recorded a zero-cycle memory instruction",
+                        "gba machine prepared composed direct-memory register prefix recorded a zero-cycle instruction",
                     ));
                 }
                 let next_total_cycle_count = total_cycle_count
@@ -951,264 +1075,181 @@ impl GbaMachine {
                         self.record_prepared_direct_memory_runtime_guard(
                             run_contract,
                             GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::CycleBudgetBeforeProgress,
-                            Some(data_address),
+                            None,
                         );
                         return Ok(None);
                     }
+                    completed_body = false;
                     break;
                 }
 
-                if memory_effect_layout.is_read_effect() {
-                    let Some(load_surface) = self
-                        .memory_map
-                        .direct_safe_load_surface(data_address, access_width)?
-                    else {
-                        self.record_prepared_direct_memory_runtime_guard(
-                            run_contract,
-                            GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::LoadSurfaceUnavailable,
-                            Some(data_address),
-                        );
-                        return Ok(None);
-                    };
-                    if !prepared_direct_memory_load_surface_is_runtime_quiet(load_surface, self.dma_controller.pending_channel().is_some()) {
-                        self.record_prepared_direct_memory_runtime_guard(
-                            run_contract,
-                            GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::LoadSurfaceRuntimeEventful,
-                            Some(data_address),
-                        );
-                        return Ok(None);
-                    }
-                    let loaded_value = self
-                        .memory_map
-                        .load_direct_safe_value(load_surface, access_width)?;
-                    working_register_file.write_register(usize::from(data_register_index), loaded_value)?;
-                } else {
-                    let store_value = working_register_file.read_register(usize::from(data_register_index))?;
-                    let Some(store_execution) = self.try_store_prepared_direct_memory_value(
-                        data_address,
-                        access_width,
-                        store_value,
-                        fetch_kind,
-                        current_instruction_address,
-                        instruction_fetch_timing_plan,
-                        run_contract.execution_mode(),
-                        game_pak_prefetch_state,
-                    )?
-                    else {
-                        self.record_prepared_direct_memory_runtime_guard(
-                            run_contract,
-                            GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::StoreTargetUnavailable,
-                            Some(data_address),
-                        );
-                        return Ok(None);
-                    };
-                    if let Some(materialized_timing_outcome) = store_execution.materialized_timing_outcome {
-                        if materialized_timing_outcome.total_cycle_count() != instruction_cycle_count {
-                            return Err(DolrusError::new(
-                                "gba machine prepared composed direct-memory audio store materialized timing differed from planned timing",
-                            ));
+                let working_register_file = working_register_file.get_or_insert_with(|| self.arm7tdmi_register_file.clone());
+                match op {
+                    GbaMachineArm7tdmiPreparedRegisterEffectOp::ArmDataProcessingImmediate(effect) => {
+                        if matches!(
+                            effect.apply(&mut *working_register_file)?,
+                            ArmDataProcessingExecutionOutcome::ProgramCounterWrite { .. }
+                        ) {
+                            self.record_prepared_direct_memory_runtime_guard(
+                                run_contract,
+                                GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::RegisterOpControlFlow,
+                                None,
+                            );
+                            return Ok(None);
                         }
-                        timing_outcome = materialized_timing_outcome;
                     }
-                    if let Some(audio_mmio_replay_plan) = store_execution.audio_mmio_replay_plan {
-                        audio_mmio_replay_step = Some(GbaMachineArm7tdmiRunAudioMmioReplayStep::new(
-                            audio_mmio_replay_plan,
-                            total_cycle_count,
-                            instruction_cycle_count,
-                        ));
+                    GbaMachineArm7tdmiPreparedRegisterEffectOp::ArmDataProcessingRegister(effect) => {
+                        if matches!(
+                            effect.apply(&mut *working_register_file)?,
+                            ArmDataProcessingExecutionOutcome::ProgramCounterWrite { .. }
+                        ) {
+                            self.record_prepared_direct_memory_runtime_guard(
+                                run_contract,
+                                GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::RegisterOpControlFlow,
+                                None,
+                            );
+                            return Ok(None);
+                        }
                     }
-                    requires_post_instruction_dma_service |= store_execution.requires_post_instruction_dma_service;
-                    requires_runtime_flush_after_store |= store_execution.requires_runtime_flush_after_store;
+                    GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbAddressOperation(effect) => {
+                        effect.apply(&mut *working_register_file)?;
+                    }
+                    GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbDataProcessing(effect) => {
+                        effect.apply(&mut *working_register_file)?;
+                    }
+                    GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbRegisterOperation(effect) => {
+                        let outcome = effect.apply(&mut *working_register_file)?;
+                        if matches!(
+                            outcome,
+                            ThumbRegisterOperationExecutionOutcome::ProgramCounterWrite { .. } | ThumbRegisterOperationExecutionOutcome::BranchTaken { .. }
+                        ) {
+                            self.record_prepared_direct_memory_runtime_guard(
+                                run_contract,
+                                GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::RegisterOpControlFlow,
+                                None,
+                            );
+                            return Ok(None);
+                        }
+                    }
+                    GbaMachineArm7tdmiPreparedRegisterEffectOp::None => {
+                        self.record_prepared_direct_memory_runtime_guard(
+                            run_contract,
+                            GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::RegisterPayloadEmptyOp,
+                            None,
+                        );
+                        return Ok(None);
+                    }
                 }
                 advance_program_counter_for_sequential_execution(&mut *working_register_file, run_contract.execution_mode())?;
+
                 total_cycle_count = next_total_cycle_count;
                 game_pak_prefetch_state = timing_outcome.game_pak_prefetch_state();
                 last_instruction_address = current_instruction_address;
                 executed_instruction_count = executed_instruction_count.saturating_add(1);
-                if requires_runtime_flush_after_store || requires_post_instruction_dma_service {
-                    break;
-                }
-                continue;
+                pending_same_entry_terminal_branch_exit = None;
             }
-
-            let register_op_index = if op_index < direct_memory_payload.memory_op_offset() {
-                usize::from(op_index)
-            } else {
-                usize::from(op_index.saturating_sub(1))
-            };
-            let op = register_ops.op(register_op_index);
-            let timing_outcome = register_only_materialized_instruction_timing_outcome(
-                fetch_kind,
-                current_instruction_address,
-                instruction_fetch_timing_plan,
-                game_pak_prefetch_state,
-                timing_surface,
-                0,
-            )?;
-            let instruction_cycle_count = timing_outcome.total_cycle_count();
-            if instruction_cycle_count == 0 {
-                return Err(DolrusError::new(
-                    "gba machine prepared composed direct-memory register prefix recorded a zero-cycle instruction",
-                ));
-            }
-            let next_total_cycle_count = total_cycle_count
-                .checked_add(instruction_cycle_count)
-                .ok_or_else(|| DolrusError::new("gba machine prepared composed direct-memory cycle count overflowed"))?;
-            if next_total_cycle_count > run_contract.max_cycle_count() {
-                if executed_instruction_count == 0 {
-                    self.record_prepared_direct_memory_runtime_cycle_floor(&run_contract, instruction_cycle_count);
-                    self.record_prepared_direct_memory_runtime_guard(
-                        run_contract,
-                        GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::CycleBudgetBeforeProgress,
-                        None,
-                    );
-                    return Ok(None);
-                }
-                break;
-            }
-
-            let working_register_file = working_register_file.get_or_insert_with(|| self.arm7tdmi_register_file.clone());
-            match op {
-                GbaMachineArm7tdmiPreparedRegisterEffectOp::ArmDataProcessingImmediate(effect) => {
-                    if matches!(
-                        effect.apply(&mut *working_register_file)?,
-                        ArmDataProcessingExecutionOutcome::ProgramCounterWrite { .. }
-                    ) {
-                        self.record_prepared_direct_memory_runtime_guard(
-                            run_contract,
-                            GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::RegisterOpControlFlow,
-                            None,
-                        );
-                        return Ok(None);
-                    }
-                }
-                GbaMachineArm7tdmiPreparedRegisterEffectOp::ArmDataProcessingRegister(effect) => {
-                    if matches!(
-                        effect.apply(&mut *working_register_file)?,
-                        ArmDataProcessingExecutionOutcome::ProgramCounterWrite { .. }
-                    ) {
-                        self.record_prepared_direct_memory_runtime_guard(
-                            run_contract,
-                            GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::RegisterOpControlFlow,
-                            None,
-                        );
-                        return Ok(None);
-                    }
-                }
-                GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbAddressOperation(effect) => {
-                    effect.apply(&mut *working_register_file)?;
-                }
-                GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbDataProcessing(effect) => {
-                    effect.apply(&mut *working_register_file)?;
-                }
-                GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbRegisterOperation(effect) => {
-                    let outcome = effect.apply(&mut *working_register_file)?;
-                    if matches!(
-                        outcome,
-                        ThumbRegisterOperationExecutionOutcome::ProgramCounterWrite { .. } | ThumbRegisterOperationExecutionOutcome::BranchTaken { .. }
-                    ) {
-                        self.record_prepared_direct_memory_runtime_guard(
-                            run_contract,
-                            GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::RegisterOpControlFlow,
-                            None,
-                        );
-                        return Ok(None);
-                    }
-                }
-                GbaMachineArm7tdmiPreparedRegisterEffectOp::None => {
-                    self.record_prepared_direct_memory_runtime_guard(
-                        run_contract,
-                        GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::RegisterPayloadEmptyOp,
-                        None,
-                    );
-                    return Ok(None);
-                }
-            }
-            advance_program_counter_for_sequential_execution(&mut *working_register_file, run_contract.execution_mode())?;
-
-            total_cycle_count = next_total_cycle_count;
-            game_pak_prefetch_state = timing_outcome.game_pak_prefetch_state();
-            last_instruction_address = current_instruction_address;
-            executed_instruction_count = executed_instruction_count.saturating_add(1);
-        }
-        let Some(mut working_register_file) = working_register_file else {
-            return Ok(None);
-        };
-        let actual_exit_address = working_register_file.read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)?;
-        if executed_instruction_count == u32::from(direct_memory_payload.op_count()) && actual_exit_address != run_contract.static_exit_program_counter() {
-            self.record_prepared_direct_memory_runtime_guard(
-                run_contract,
-                GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::StaticExitMismatch,
-                Some(actual_exit_address),
-            );
-            if memory_effect_layout.is_read_effect() {
+            let Some(working_register_file) = working_register_file.as_mut() else {
                 return Ok(None);
-            }
-            if !self.arm7tdmi_instruction_runtime_state.is_idle() {
-                self.arm7tdmi_instruction_runtime_state.reset();
-            }
-            self.arm7tdmi_register_file = working_register_file;
-            self.arm7tdmi_game_pak_prefetch_state = game_pak_prefetch_state;
-            self.arm7tdmi_next_instruction_fetch_is_sequential = true;
-            self.arm7tdmi_sequential_fetch_queue
-                .prime_prefetched_future_window(&mut self.memory_map, run_contract.execution_mode(), last_instruction_address);
-            self.arm7tdmi_performance_counters
-                .record_prepared_effect_block_entry_execution_with_class(
-                    executed_instruction_count,
-                    GbaMachineArm7tdmiPreparedEffectBlockEntryClass::DirectMemory,
+            };
+            let actual_exit_address = working_register_file.read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)?;
+            if completed_body && actual_exit_address != run_contract.static_exit_program_counter() {
+                self.record_prepared_direct_memory_runtime_guard(
+                    run_contract,
+                    GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::StaticExitMismatch,
+                    Some(actual_exit_address),
                 );
-            if let Some(audio_mmio_replay_step) = audio_mmio_replay_step {
-                return Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_audio_mmio_replay_runtime_flush(
-                    total_cycle_count,
-                    executed_instruction_count,
-                    None,
-                    audio_mmio_replay_step,
-                )));
-            }
-            if requires_post_instruction_dma_service {
-                return Ok(Some(
-                    GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_suppressing_runtime_boundary_flush_and_post_instruction_dma_service(
+                if memory_effect_layout.is_read_effect() {
+                    return Ok(None);
+                }
+                if !self.arm7tdmi_instruction_runtime_state.is_idle() {
+                    self.arm7tdmi_instruction_runtime_state.reset();
+                }
+                self.arm7tdmi_register_file = working_register_file.clone();
+                self.arm7tdmi_game_pak_prefetch_state = game_pak_prefetch_state;
+                self.arm7tdmi_next_instruction_fetch_is_sequential = true;
+                self.arm7tdmi_sequential_fetch_queue
+                    .prime_prefetched_future_window(&mut self.memory_map, run_contract.execution_mode(), last_instruction_address);
+                self.arm7tdmi_performance_counters
+                    .record_prepared_effect_block_entry_execution_with_class(
+                        executed_instruction_count,
+                        GbaMachineArm7tdmiPreparedEffectBlockEntryClass::DirectMemory,
+                    );
+                if let Some(audio_mmio_replay_step) = audio_mmio_replay_step {
+                    return Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_audio_mmio_replay_runtime_flush(
                         total_cycle_count,
                         executed_instruction_count,
                         None,
-                    ),
-                ));
-            }
-            return Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_suppressing_runtime_boundary_flush(
-                total_cycle_count,
-                executed_instruction_count,
-                None,
-            )));
-        }
-        let terminal_branch_exit = if executed_instruction_count == u32::from(direct_memory_payload.op_count()) {
-            match run_contract.execution_mode() {
-                ArmExecutionMode::Arm => Self::try_execute_prepared_arm_terminal_branch_exit(
-                    run_contract,
-                    exit_contract,
-                    &mut working_register_file,
-                    game_pak_prefetch_state,
-                    timing_surface,
+                        audio_mmio_replay_step,
+                    )));
+                }
+                if requires_post_instruction_dma_service {
+                    return Ok(Some(
+                        GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_suppressing_runtime_boundary_flush_and_post_instruction_dma_service(
+                            total_cycle_count,
+                            executed_instruction_count,
+                            None,
+                        ),
+                    ));
+                }
+                return Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_suppressing_runtime_boundary_flush(
                     total_cycle_count,
-                )?,
-                ArmExecutionMode::Thumb => Self::try_execute_prepared_thumb_terminal_branch_exit(
-                    run_contract,
-                    exit_contract,
-                    &mut working_register_file,
-                    game_pak_prefetch_state,
-                    timing_surface,
-                    total_cycle_count,
-                )?,
+                    executed_instruction_count,
+                    None,
+                )));
             }
-        } else {
-            None
+            let terminal_branch_exit = if completed_body {
+                match run_contract.execution_mode() {
+                    ArmExecutionMode::Arm => Self::try_execute_prepared_arm_terminal_branch_exit(
+                        run_contract,
+                        exit_contract,
+                        working_register_file,
+                        game_pak_prefetch_state,
+                        timing_surface,
+                        total_cycle_count,
+                    )?,
+                    ArmExecutionMode::Thumb => Self::try_execute_prepared_thumb_terminal_branch_exit(
+                        run_contract,
+                        exit_contract,
+                        working_register_file,
+                        game_pak_prefetch_state,
+                        timing_surface,
+                        total_cycle_count,
+                    )?,
+                }
+            } else {
+                None
+            };
+            if let Some(terminal_branch_exit) = terminal_branch_exit {
+                total_cycle_count = total_cycle_count
+                    .checked_add(terminal_branch_exit.cycle_count)
+                    .ok_or_else(|| DolrusError::new("gba machine prepared composed direct-memory terminal branch cycle count overflowed"))?;
+                game_pak_prefetch_state = terminal_branch_exit.game_pak_prefetch_state;
+                executed_instruction_count = executed_instruction_count.saturating_add(1);
+                let taken_program_counter = u32::try_from(exit_contract.taken_program_counter()).unwrap_or(0);
+                let same_entry_taken_program_counter = run_contract
+                    .instruction_address()
+                    .wrapping_add(match run_contract.execution_mode() {
+                        ArmExecutionMode::Arm => 8,
+                        ArmExecutionMode::Thumb => 4,
+                    });
+                if memory_effect_layout.is_read_effect()
+                    && !requires_runtime_flush_after_store
+                    && !requires_post_instruction_dma_service
+                    && working_register_file.read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)? == taken_program_counter
+                    && taken_program_counter == same_entry_taken_program_counter
+                    && prepared_direct_memory_self_loop_has_continuation_budget(total_cycle_count, run_contract.max_cycle_count())
+                {
+                    pending_same_entry_terminal_branch_exit = Some(terminal_branch_exit);
+                    first_op_fetch_kind = GbaMachineArm7tdmiFetchKind::Sequential;
+                    continue;
+                }
+            }
+            break terminal_branch_exit.or(pending_same_entry_terminal_branch_exit);
         };
-        if let Some(terminal_branch_exit) = terminal_branch_exit {
-            total_cycle_count = total_cycle_count
-                .checked_add(terminal_branch_exit.cycle_count)
-                .ok_or_else(|| DolrusError::new("gba machine prepared composed direct-memory terminal branch cycle count overflowed"))?;
-            game_pak_prefetch_state = terminal_branch_exit.game_pak_prefetch_state;
-            executed_instruction_count = executed_instruction_count.saturating_add(1);
-        }
+
+        let Some(working_register_file) = working_register_file else {
+            return Ok(None);
+        };
 
         if !self.arm7tdmi_instruction_runtime_state.is_idle() {
             self.arm7tdmi_instruction_runtime_state.reset();
@@ -1526,193 +1567,330 @@ impl GbaMachine {
         let mut game_pak_prefetch_state = self.arm7tdmi_game_pak_prefetch_state;
         let mut working_register_file = None;
         let mut total_cycle_count = 0u32;
-        let mut register_op_offset = 0usize;
         let mut executed_instruction_count = 0u32;
         let mut last_instruction_address = run_contract.instruction_address();
         let mut requires_post_instruction_dma_service = false;
         let mut requires_runtime_flush_after_store = false;
         let mut executed_store_effect = false;
         let mut audio_mmio_replay_step: Option<GbaMachineArm7tdmiRunAudioMmioReplayStep> = None;
+        let mut first_op_fetch_kind = initial_fetch_kind;
+        let mut pending_same_entry_terminal_branch_exit = None;
 
         if initial_fetch_kind == GbaMachineArm7tdmiFetchKind::NonSequential || self.arm7tdmi_sequential_fetch_queue.is_empty() {
             self.arm7tdmi_sequential_fetch_queue
                 .prime_prefetched_future_window(&mut self.memory_map, run_contract.execution_mode(), run_contract.instruction_address());
         }
 
-        for op_offset in 0..usize::from(direct_memory_payload.op_count()) {
-            let op_index = u16::try_from(op_offset).map_err(|_| DolrusError::new("gba machine prepared opcode direct-memory op offset exceeded u16"))?;
-            let current_instruction_address = run_contract.instruction_address_for_op_index(op_index)?;
-            let instruction_fetch_timing_plan = GbaMachineArm7tdmiInstructionFetchTimingPlan::new(
-                GbaMachineArm7tdmiAccessRegion::from_address(current_instruction_address),
-                run_contract.execution_mode(),
-            );
-            let fetch_kind = if op_offset == 0 {
-                initial_fetch_kind
-            } else {
-                GbaMachineArm7tdmiFetchKind::Sequential
-            };
-
-            if direct_memory_payload.is_memory_op_offset(op_index) {
-                let (base_register_index, data_register_index, address_offset, pre_index, writeback, access_width, is_read_effect, load_transform) =
-                    match run_contract.execution_mode() {
-                        ArmExecutionMode::Arm => {
-                            let opcode_bits = self
-                                .memory_map
-                                .load_common_visible_rom_opcode_bits(current_instruction_address, Arm7tdmiMemoryAccessWidth::Word)?;
-                            let Some(opcode) = prepared_arm_direct_memory_opcode(opcode_bits) else {
-                                self.record_prepared_direct_memory_runtime_guard(
-                                    run_contract,
-                                    GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::OpcodeShapeUnsupported,
-                                    None,
-                                );
-                                return Ok(None);
-                            };
-                            (
-                                opcode.base_register_index,
-                                opcode.data_register_index,
-                                opcode.offset,
-                                opcode.pre_index,
-                                opcode.writeback,
-                                opcode.access_width,
-                                opcode.is_read_effect,
-                                opcode.load_transform,
-                            )
-                        }
-                        ArmExecutionMode::Thumb => {
-                            let opcode_bits = self
-                                .memory_map
-                                .load_common_visible_rom_opcode_bits(current_instruction_address, Arm7tdmiMemoryAccessWidth::Halfword)?
-                                as u16;
-                            let Some(opcode) = decode_arm7tdmi_thumb_load_store_opcode(opcode_bits) else {
-                                self.record_prepared_direct_memory_runtime_guard(
-                                    run_contract,
-                                    GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::OpcodeShapeUnsupported,
-                                    None,
-                                );
-                                return Ok(None);
-                            };
-                            let (base_register_index, data_register_index, address_offset, operation, load_transform) = match opcode {
-                                Arm7tdmiThumbLoadStoreOpcode::ImmediateOffset {
-                                    base_register_index,
-                                    data_register_index,
-                                    immediate_offset,
-                                    operation,
-                                } => (
-                                    base_register_index,
-                                    data_register_index,
-                                    PreparedDirectMemoryAddressOffset::Immediate {
-                                        value: immediate_offset,
-                                        add: true,
-                                    },
-                                    operation,
-                                    PreparedDirectMemoryLoadTransform::None,
-                                ),
-                                Arm7tdmiThumbLoadStoreOpcode::RegisterOffset {
-                                    base_register_index,
-                                    offset_register_index,
-                                    data_register_index,
-                                    operation,
-                                } => (
-                                    base_register_index,
-                                    data_register_index,
-                                    PreparedDirectMemoryAddressOffset::Register {
-                                        register_index: offset_register_index,
-                                        add: true,
-                                    },
-                                    operation,
-                                    PreparedDirectMemoryLoadTransform::ThumbRegisterOffset,
-                                ),
-                                Arm7tdmiThumbLoadStoreOpcode::LiteralLoad {
-                                    destination_register_index,
-                                    immediate_offset,
-                                } => (
-                                    ARM_PROGRAM_COUNTER_REGISTER_INDEX,
-                                    destination_register_index,
-                                    PreparedDirectMemoryAddressOffset::ThumbLiteral(immediate_offset),
-                                    Arm7tdmiThumbLoadStoreOperation::LoadWord,
-                                    PreparedDirectMemoryLoadTransform::None,
-                                ),
-                            };
-                            let (access_width, is_read_effect) = match operation {
-                                Arm7tdmiThumbLoadStoreOperation::LoadByte => (Arm7tdmiMemoryAccessWidth::Byte, true),
-                                Arm7tdmiThumbLoadStoreOperation::LoadHalfword => (Arm7tdmiMemoryAccessWidth::Halfword, true),
-                                Arm7tdmiThumbLoadStoreOperation::LoadWord => (Arm7tdmiMemoryAccessWidth::Word, true),
-                                Arm7tdmiThumbLoadStoreOperation::StoreByte => (Arm7tdmiMemoryAccessWidth::Byte, false),
-                                Arm7tdmiThumbLoadStoreOperation::StoreHalfword => (Arm7tdmiMemoryAccessWidth::Halfword, false),
-                                Arm7tdmiThumbLoadStoreOperation::StoreWord => (Arm7tdmiMemoryAccessWidth::Word, false),
-                                Arm7tdmiThumbLoadStoreOperation::LoadSignedByte => (Arm7tdmiMemoryAccessWidth::Byte, true),
-                                Arm7tdmiThumbLoadStoreOperation::LoadSignedHalfword => (Arm7tdmiMemoryAccessWidth::Halfword, true),
-                            };
-                            (
-                                base_register_index,
-                                data_register_index,
-                                address_offset,
-                                true,
-                                false,
-                                access_width,
-                                is_read_effect,
-                                load_transform,
-                            )
-                        }
-                    };
-                let working_register_file = working_register_file.get_or_insert_with(|| self.arm7tdmi_register_file.clone());
-                let base_address = match address_offset {
-                    PreparedDirectMemoryAddressOffset::ThumbLiteral(_) => {
-                        working_register_file.read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)? & THUMB_LITERAL_LOAD_BASE_ADDRESS_MASK
-                    }
-                    _ => working_register_file.read_register(base_register_index)?,
-                };
-                let (offset_value, add_offset) = match address_offset {
-                    PreparedDirectMemoryAddressOffset::Immediate { value, add } => (value, add),
-                    PreparedDirectMemoryAddressOffset::ArmRegister { operand_spec, add } => {
-                        (evaluate_arm_shifted_register_operand(&*working_register_file, operand_spec)?.value, add)
-                    }
-                    PreparedDirectMemoryAddressOffset::Register { register_index, add } => (working_register_file.read_register(register_index)?, add),
-                    PreparedDirectMemoryAddressOffset::ThumbLiteral(immediate_offset) => (immediate_offset, true),
-                };
-                let indexed_address = if add_offset {
-                    base_address.wrapping_add(offset_value)
+        let terminal_branch_exit = loop {
+            let mut completed_body = true;
+            let mut register_op_offset = 0usize;
+            for op_offset in 0..usize::from(direct_memory_payload.op_count()) {
+                let op_index = u16::try_from(op_offset).map_err(|_| DolrusError::new("gba machine prepared opcode direct-memory op offset exceeded u16"))?;
+                let current_instruction_address = run_contract.instruction_address_for_op_index(op_index)?;
+                let instruction_fetch_timing_plan = GbaMachineArm7tdmiInstructionFetchTimingPlan::new(
+                    GbaMachineArm7tdmiAccessRegion::from_address(current_instruction_address),
+                    run_contract.execution_mode(),
+                );
+                let fetch_kind = if op_offset == 0 {
+                    first_op_fetch_kind
                 } else {
-                    base_address.wrapping_sub(offset_value)
+                    GbaMachineArm7tdmiFetchKind::Sequential
                 };
-                let data_address = if pre_index { indexed_address } else { base_address };
-                if data_address != access_width.aligned_address(data_address) {
-                    self.record_prepared_direct_memory_runtime_guard(
-                        run_contract,
-                        GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::UnalignedAddress,
-                        Some(data_address),
-                    );
-                    return Ok(None);
+
+                if direct_memory_payload.is_memory_op_offset(op_index) {
+                    let (base_register_index, data_register_index, address_offset, pre_index, writeback, access_width, is_read_effect, load_transform) =
+                        match run_contract.execution_mode() {
+                            ArmExecutionMode::Arm => {
+                                let opcode_bits = self
+                                    .memory_map
+                                    .load_common_visible_rom_opcode_bits(current_instruction_address, Arm7tdmiMemoryAccessWidth::Word)?;
+                                let Some(opcode) = prepared_arm_direct_memory_opcode(opcode_bits) else {
+                                    self.record_prepared_direct_memory_runtime_guard(
+                                        run_contract,
+                                        GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::OpcodeShapeUnsupported,
+                                        None,
+                                    );
+                                    return Ok(None);
+                                };
+                                (
+                                    opcode.base_register_index,
+                                    opcode.data_register_index,
+                                    opcode.offset,
+                                    opcode.pre_index,
+                                    opcode.writeback,
+                                    opcode.access_width,
+                                    opcode.is_read_effect,
+                                    opcode.load_transform,
+                                )
+                            }
+                            ArmExecutionMode::Thumb => {
+                                let opcode_bits = self
+                                    .memory_map
+                                    .load_common_visible_rom_opcode_bits(current_instruction_address, Arm7tdmiMemoryAccessWidth::Halfword)?
+                                    as u16;
+                                let Some(opcode) = decode_arm7tdmi_thumb_load_store_opcode(opcode_bits) else {
+                                    self.record_prepared_direct_memory_runtime_guard(
+                                        run_contract,
+                                        GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::OpcodeShapeUnsupported,
+                                        None,
+                                    );
+                                    return Ok(None);
+                                };
+                                let (base_register_index, data_register_index, address_offset, operation, load_transform) = match opcode {
+                                    Arm7tdmiThumbLoadStoreOpcode::ImmediateOffset {
+                                        base_register_index,
+                                        data_register_index,
+                                        immediate_offset,
+                                        operation,
+                                    } => (
+                                        base_register_index,
+                                        data_register_index,
+                                        PreparedDirectMemoryAddressOffset::Immediate {
+                                            value: immediate_offset,
+                                            add: true,
+                                        },
+                                        operation,
+                                        PreparedDirectMemoryLoadTransform::None,
+                                    ),
+                                    Arm7tdmiThumbLoadStoreOpcode::RegisterOffset {
+                                        base_register_index,
+                                        offset_register_index,
+                                        data_register_index,
+                                        operation,
+                                    } => (
+                                        base_register_index,
+                                        data_register_index,
+                                        PreparedDirectMemoryAddressOffset::Register {
+                                            register_index: offset_register_index,
+                                            add: true,
+                                        },
+                                        operation,
+                                        PreparedDirectMemoryLoadTransform::ThumbRegisterOffset,
+                                    ),
+                                    Arm7tdmiThumbLoadStoreOpcode::LiteralLoad {
+                                        destination_register_index,
+                                        immediate_offset,
+                                    } => (
+                                        ARM_PROGRAM_COUNTER_REGISTER_INDEX,
+                                        destination_register_index,
+                                        PreparedDirectMemoryAddressOffset::ThumbLiteral(immediate_offset),
+                                        Arm7tdmiThumbLoadStoreOperation::LoadWord,
+                                        PreparedDirectMemoryLoadTransform::None,
+                                    ),
+                                };
+                                let (access_width, is_read_effect) = match operation {
+                                    Arm7tdmiThumbLoadStoreOperation::LoadByte => (Arm7tdmiMemoryAccessWidth::Byte, true),
+                                    Arm7tdmiThumbLoadStoreOperation::LoadHalfword => (Arm7tdmiMemoryAccessWidth::Halfword, true),
+                                    Arm7tdmiThumbLoadStoreOperation::LoadWord => (Arm7tdmiMemoryAccessWidth::Word, true),
+                                    Arm7tdmiThumbLoadStoreOperation::StoreByte => (Arm7tdmiMemoryAccessWidth::Byte, false),
+                                    Arm7tdmiThumbLoadStoreOperation::StoreHalfword => (Arm7tdmiMemoryAccessWidth::Halfword, false),
+                                    Arm7tdmiThumbLoadStoreOperation::StoreWord => (Arm7tdmiMemoryAccessWidth::Word, false),
+                                    Arm7tdmiThumbLoadStoreOperation::LoadSignedByte => (Arm7tdmiMemoryAccessWidth::Byte, true),
+                                    Arm7tdmiThumbLoadStoreOperation::LoadSignedHalfword => (Arm7tdmiMemoryAccessWidth::Halfword, true),
+                                };
+                                (
+                                    base_register_index,
+                                    data_register_index,
+                                    address_offset,
+                                    true,
+                                    false,
+                                    access_width,
+                                    is_read_effect,
+                                    load_transform,
+                                )
+                            }
+                        };
+                    let working_register_file = working_register_file.get_or_insert_with(|| self.arm7tdmi_register_file.clone());
+                    let base_address = match address_offset {
+                        PreparedDirectMemoryAddressOffset::ThumbLiteral(_) => {
+                            working_register_file.read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)? & THUMB_LITERAL_LOAD_BASE_ADDRESS_MASK
+                        }
+                        _ => working_register_file.read_register(base_register_index)?,
+                    };
+                    let (offset_value, add_offset) = match address_offset {
+                        PreparedDirectMemoryAddressOffset::Immediate { value, add } => (value, add),
+                        PreparedDirectMemoryAddressOffset::ArmRegister { operand_spec, add } => {
+                            (evaluate_arm_shifted_register_operand(&*working_register_file, operand_spec)?.value, add)
+                        }
+                        PreparedDirectMemoryAddressOffset::Register { register_index, add } => (working_register_file.read_register(register_index)?, add),
+                        PreparedDirectMemoryAddressOffset::ThumbLiteral(immediate_offset) => (immediate_offset, true),
+                    };
+                    let indexed_address = if add_offset {
+                        base_address.wrapping_add(offset_value)
+                    } else {
+                        base_address.wrapping_sub(offset_value)
+                    };
+                    let data_address = if pre_index { indexed_address } else { base_address };
+                    if data_address != access_width.aligned_address(data_address) {
+                        self.record_prepared_direct_memory_runtime_guard(
+                            run_contract,
+                            GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::UnalignedAddress,
+                            Some(data_address),
+                        );
+                        return Ok(None);
+                    }
+
+                    let instruction_access_width = instruction_fetch_timing_plan.access_width();
+                    let mut timing_outcome = if is_read_effect {
+                        direct_safe_load_materialized_instruction_timing_outcome(
+                            fetch_kind,
+                            current_instruction_address,
+                            instruction_fetch_timing_plan,
+                            instruction_access_width,
+                            data_address,
+                            access_width,
+                            game_pak_prefetch_state,
+                            timing_surface,
+                        )?
+                    } else {
+                        direct_safe_store_materialized_instruction_timing_outcome(
+                            fetch_kind,
+                            current_instruction_address,
+                            instruction_fetch_timing_plan,
+                            instruction_access_width,
+                            data_address,
+                            access_width,
+                            game_pak_prefetch_state,
+                            timing_surface,
+                        )?
+                    };
+                    let instruction_cycle_count = timing_outcome.total_cycle_count();
+                    if instruction_cycle_count == 0 {
+                        return Err(DolrusError::new(
+                            "gba machine prepared opcode direct-memory recorded a zero-cycle memory instruction",
+                        ));
+                    }
+                    let next_total_cycle_count = total_cycle_count
+                        .checked_add(instruction_cycle_count)
+                        .ok_or_else(|| DolrusError::new("gba machine prepared opcode direct-memory cycle count overflowed"))?;
+                    if next_total_cycle_count > run_contract.max_cycle_count() {
+                        if executed_instruction_count == 0 {
+                            self.record_prepared_direct_memory_runtime_cycle_floor(&run_contract, instruction_cycle_count);
+                            self.record_prepared_direct_memory_runtime_guard(
+                                run_contract,
+                                GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::CycleBudgetBeforeProgress,
+                                Some(data_address),
+                            );
+                            return Ok(None);
+                        }
+                        completed_body = false;
+                        break;
+                    }
+
+                    if is_read_effect {
+                        let Some(load_surface) = self
+                            .memory_map
+                            .direct_safe_load_surface(data_address, access_width)?
+                        else {
+                            self.record_prepared_direct_memory_runtime_guard(
+                                run_contract,
+                                GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::LoadSurfaceUnavailable,
+                                Some(data_address),
+                            );
+                            return Ok(None);
+                        };
+                        if !prepared_direct_memory_load_surface_is_runtime_quiet(load_surface, self.dma_controller.pending_channel().is_some()) {
+                            self.record_prepared_direct_memory_runtime_guard(
+                                run_contract,
+                                GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::LoadSurfaceRuntimeEventful,
+                                Some(data_address),
+                            );
+                            return Ok(None);
+                        }
+                        let loaded_value = self
+                            .memory_map
+                            .load_direct_safe_value(load_surface, access_width)?;
+                        let loaded_value = match load_transform {
+                            PreparedDirectMemoryLoadTransform::None => loaded_value,
+                            PreparedDirectMemoryLoadTransform::ArmHalfwordSigned => {
+                                let opcode_bits = self
+                                    .memory_map
+                                    .load_common_visible_rom_opcode_bits(current_instruction_address, Arm7tdmiMemoryAccessWidth::Word)?;
+                                direct_safe_arm_halfword_signed_load_value(opcode_bits, data_address, loaded_value)?
+                            }
+                            PreparedDirectMemoryLoadTransform::ThumbRegisterOffset => {
+                                let opcode_bits = self
+                                    .memory_map
+                                    .load_common_visible_rom_opcode_bits(current_instruction_address, Arm7tdmiMemoryAccessWidth::Halfword)?
+                                    as u16;
+                                direct_safe_thumb_register_offset_load_value(opcode_bits, loaded_value)
+                            }
+                        };
+                        if writeback {
+                            working_register_file.write_register(base_register_index, indexed_address)?;
+                        }
+                        working_register_file.write_register(data_register_index, loaded_value)?;
+                    } else {
+                        let mut store_value = working_register_file.read_register(data_register_index)?;
+                        if run_contract.execution_mode() == ArmExecutionMode::Arm {
+                            store_value = direct_safe_arm_store_value(data_register_index, store_value);
+                        }
+                        let Some(store_execution) = self.try_store_prepared_direct_memory_value(
+                            data_address,
+                            access_width,
+                            store_value,
+                            fetch_kind,
+                            current_instruction_address,
+                            instruction_fetch_timing_plan,
+                            run_contract.execution_mode(),
+                            game_pak_prefetch_state,
+                        )?
+                        else {
+                            self.record_prepared_direct_memory_runtime_guard(
+                                run_contract,
+                                GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::StoreTargetUnavailable,
+                                Some(data_address),
+                            );
+                            return Ok(None);
+                        };
+                        if let Some(materialized_timing_outcome) = store_execution.materialized_timing_outcome {
+                            if materialized_timing_outcome.total_cycle_count() != instruction_cycle_count {
+                                return Err(DolrusError::new(
+                                    "gba machine prepared opcode direct-memory audio store materialized timing differed from planned timing",
+                                ));
+                            }
+                            timing_outcome = materialized_timing_outcome;
+                        }
+                        if let Some(audio_mmio_replay_plan) = store_execution.audio_mmio_replay_plan {
+                            audio_mmio_replay_step = Some(GbaMachineArm7tdmiRunAudioMmioReplayStep::new(
+                                audio_mmio_replay_plan,
+                                total_cycle_count,
+                                instruction_cycle_count,
+                            ));
+                        }
+                        requires_post_instruction_dma_service |= store_execution.requires_post_instruction_dma_service;
+                        requires_runtime_flush_after_store |= store_execution.requires_runtime_flush_after_store;
+                        executed_store_effect = true;
+                        if writeback {
+                            working_register_file.write_register(base_register_index, indexed_address)?;
+                        }
+                    }
+                    advance_program_counter_for_sequential_execution(&mut *working_register_file, run_contract.execution_mode())?;
+                    total_cycle_count = next_total_cycle_count;
+                    game_pak_prefetch_state = timing_outcome.game_pak_prefetch_state();
+                    last_instruction_address = current_instruction_address;
+                    executed_instruction_count = executed_instruction_count.saturating_add(1);
+                    pending_same_entry_terminal_branch_exit = None;
+                    if requires_runtime_flush_after_store || requires_post_instruction_dma_service {
+                        completed_body = false;
+                        break;
+                    }
+                    continue;
                 }
 
-                let instruction_access_width = instruction_fetch_timing_plan.access_width();
-                let mut timing_outcome = if is_read_effect {
-                    direct_safe_load_materialized_instruction_timing_outcome(
-                        fetch_kind,
-                        current_instruction_address,
-                        instruction_fetch_timing_plan,
-                        instruction_access_width,
-                        data_address,
-                        access_width,
-                        game_pak_prefetch_state,
-                        timing_surface,
-                    )?
-                } else {
-                    direct_safe_store_materialized_instruction_timing_outcome(
-                        fetch_kind,
-                        current_instruction_address,
-                        instruction_fetch_timing_plan,
-                        instruction_access_width,
-                        data_address,
-                        access_width,
-                        game_pak_prefetch_state,
-                        timing_surface,
-                    )?
-                };
+                let op = direct_memory_payload.register_ops().op(register_op_offset);
+                let timing_outcome = register_only_materialized_instruction_timing_outcome(
+                    fetch_kind,
+                    current_instruction_address,
+                    instruction_fetch_timing_plan,
+                    game_pak_prefetch_state,
+                    timing_surface,
+                    0,
+                )?;
                 let instruction_cycle_count = timing_outcome.total_cycle_count();
                 if instruction_cycle_count == 0 {
                     return Err(DolrusError::new(
-                        "gba machine prepared opcode direct-memory recorded a zero-cycle memory instruction",
+                        "gba machine prepared opcode direct-memory register op recorded a zero-cycle instruction",
                     ));
                 }
                 let next_total_cycle_count = total_cycle_count
@@ -1724,287 +1902,183 @@ impl GbaMachine {
                         self.record_prepared_direct_memory_runtime_guard(
                             run_contract,
                             GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::CycleBudgetBeforeProgress,
-                            Some(data_address),
+                            None,
                         );
                         return Ok(None);
                     }
+                    completed_body = false;
                     break;
                 }
 
-                if is_read_effect {
-                    let Some(load_surface) = self
-                        .memory_map
-                        .direct_safe_load_surface(data_address, access_width)?
-                    else {
+                let working_register_file = working_register_file.get_or_insert_with(|| self.arm7tdmi_register_file.clone());
+                match op {
+                    GbaMachineArm7tdmiPreparedRegisterEffectOp::ArmDataProcessingImmediate(effect) => {
+                        if matches!(
+                            effect.apply(&mut *working_register_file)?,
+                            ArmDataProcessingExecutionOutcome::ProgramCounterWrite { .. }
+                        ) {
+                            self.record_prepared_direct_memory_runtime_guard(
+                                run_contract,
+                                GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::RegisterOpControlFlow,
+                                None,
+                            );
+                            return Ok(None);
+                        }
+                    }
+                    GbaMachineArm7tdmiPreparedRegisterEffectOp::ArmDataProcessingRegister(effect) => {
+                        if matches!(
+                            effect.apply(&mut *working_register_file)?,
+                            ArmDataProcessingExecutionOutcome::ProgramCounterWrite { .. }
+                        ) {
+                            self.record_prepared_direct_memory_runtime_guard(
+                                run_contract,
+                                GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::RegisterOpControlFlow,
+                                None,
+                            );
+                            return Ok(None);
+                        }
+                    }
+                    GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbAddressOperation(effect) => {
+                        effect.apply(&mut *working_register_file)?;
+                    }
+                    GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbDataProcessing(effect) => {
+                        effect.apply(&mut *working_register_file)?;
+                    }
+                    GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbRegisterOperation(effect) => {
+                        let outcome = effect.apply(&mut *working_register_file)?;
+                        if matches!(
+                            outcome,
+                            ThumbRegisterOperationExecutionOutcome::ProgramCounterWrite { .. } | ThumbRegisterOperationExecutionOutcome::BranchTaken { .. }
+                        ) {
+                            self.record_prepared_direct_memory_runtime_guard(
+                                run_contract,
+                                GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::RegisterOpControlFlow,
+                                None,
+                            );
+                            return Ok(None);
+                        }
+                    }
+                    GbaMachineArm7tdmiPreparedRegisterEffectOp::None => {
                         self.record_prepared_direct_memory_runtime_guard(
                             run_contract,
-                            GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::LoadSurfaceUnavailable,
-                            Some(data_address),
+                            GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::RegisterPayloadEmptyOp,
+                            None,
                         );
                         return Ok(None);
-                    };
-                    if !prepared_direct_memory_load_surface_is_runtime_quiet(load_surface, self.dma_controller.pending_channel().is_some()) {
-                        self.record_prepared_direct_memory_runtime_guard(
-                            run_contract,
-                            GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::LoadSurfaceRuntimeEventful,
-                            Some(data_address),
-                        );
-                        return Ok(None);
-                    }
-                    let loaded_value = self
-                        .memory_map
-                        .load_direct_safe_value(load_surface, access_width)?;
-                    let loaded_value = match load_transform {
-                        PreparedDirectMemoryLoadTransform::None => loaded_value,
-                        PreparedDirectMemoryLoadTransform::ArmHalfwordSigned => {
-                            let opcode_bits = self
-                                .memory_map
-                                .load_common_visible_rom_opcode_bits(current_instruction_address, Arm7tdmiMemoryAccessWidth::Word)?;
-                            direct_safe_arm_halfword_signed_load_value(opcode_bits, data_address, loaded_value)?
-                        }
-                        PreparedDirectMemoryLoadTransform::ThumbRegisterOffset => {
-                            let opcode_bits = self
-                                .memory_map
-                                .load_common_visible_rom_opcode_bits(current_instruction_address, Arm7tdmiMemoryAccessWidth::Halfword)?
-                                as u16;
-                            direct_safe_thumb_register_offset_load_value(opcode_bits, loaded_value)
-                        }
-                    };
-                    if writeback {
-                        working_register_file.write_register(base_register_index, indexed_address)?;
-                    }
-                    working_register_file.write_register(data_register_index, loaded_value)?;
-                } else {
-                    let mut store_value = working_register_file.read_register(data_register_index)?;
-                    if run_contract.execution_mode() == ArmExecutionMode::Arm {
-                        store_value = direct_safe_arm_store_value(data_register_index, store_value);
-                    }
-                    let Some(store_execution) = self.try_store_prepared_direct_memory_value(
-                        data_address,
-                        access_width,
-                        store_value,
-                        fetch_kind,
-                        current_instruction_address,
-                        instruction_fetch_timing_plan,
-                        run_contract.execution_mode(),
-                        game_pak_prefetch_state,
-                    )?
-                    else {
-                        self.record_prepared_direct_memory_runtime_guard(
-                            run_contract,
-                            GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::StoreTargetUnavailable,
-                            Some(data_address),
-                        );
-                        return Ok(None);
-                    };
-                    if let Some(materialized_timing_outcome) = store_execution.materialized_timing_outcome {
-                        if materialized_timing_outcome.total_cycle_count() != instruction_cycle_count {
-                            return Err(DolrusError::new(
-                                "gba machine prepared opcode direct-memory audio store materialized timing differed from planned timing",
-                            ));
-                        }
-                        timing_outcome = materialized_timing_outcome;
-                    }
-                    if let Some(audio_mmio_replay_plan) = store_execution.audio_mmio_replay_plan {
-                        audio_mmio_replay_step = Some(GbaMachineArm7tdmiRunAudioMmioReplayStep::new(
-                            audio_mmio_replay_plan,
-                            total_cycle_count,
-                            instruction_cycle_count,
-                        ));
-                    }
-                    requires_post_instruction_dma_service |= store_execution.requires_post_instruction_dma_service;
-                    requires_runtime_flush_after_store |= store_execution.requires_runtime_flush_after_store;
-                    executed_store_effect = true;
-                    if writeback {
-                        working_register_file.write_register(base_register_index, indexed_address)?;
                     }
                 }
                 advance_program_counter_for_sequential_execution(&mut *working_register_file, run_contract.execution_mode())?;
+
                 total_cycle_count = next_total_cycle_count;
                 game_pak_prefetch_state = timing_outcome.game_pak_prefetch_state();
+                register_op_offset = register_op_offset.saturating_add(1);
                 last_instruction_address = current_instruction_address;
                 executed_instruction_count = executed_instruction_count.saturating_add(1);
-                if requires_runtime_flush_after_store || requires_post_instruction_dma_service {
-                    break;
-                }
-                continue;
+                pending_same_entry_terminal_branch_exit = None;
             }
 
-            let op = direct_memory_payload.register_ops().op(register_op_offset);
-            let timing_outcome = register_only_materialized_instruction_timing_outcome(
-                fetch_kind,
-                current_instruction_address,
-                instruction_fetch_timing_plan,
-                game_pak_prefetch_state,
-                timing_surface,
-                0,
-            )?;
-            let instruction_cycle_count = timing_outcome.total_cycle_count();
-            if instruction_cycle_count == 0 {
-                return Err(DolrusError::new(
-                    "gba machine prepared opcode direct-memory register op recorded a zero-cycle instruction",
-                ));
-            }
-            let next_total_cycle_count = total_cycle_count
-                .checked_add(instruction_cycle_count)
-                .ok_or_else(|| DolrusError::new("gba machine prepared opcode direct-memory cycle count overflowed"))?;
-            if next_total_cycle_count > run_contract.max_cycle_count() {
-                if executed_instruction_count == 0 {
-                    self.record_prepared_direct_memory_runtime_cycle_floor(&run_contract, instruction_cycle_count);
-                    self.record_prepared_direct_memory_runtime_guard(
-                        run_contract,
-                        GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::CycleBudgetBeforeProgress,
-                        None,
-                    );
-                    return Ok(None);
-                }
-                break;
-            }
-
-            let working_register_file = working_register_file.get_or_insert_with(|| self.arm7tdmi_register_file.clone());
-            match op {
-                GbaMachineArm7tdmiPreparedRegisterEffectOp::ArmDataProcessingImmediate(effect) => {
-                    if matches!(
-                        effect.apply(&mut *working_register_file)?,
-                        ArmDataProcessingExecutionOutcome::ProgramCounterWrite { .. }
-                    ) {
-                        self.record_prepared_direct_memory_runtime_guard(
-                            run_contract,
-                            GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::RegisterOpControlFlow,
-                            None,
-                        );
-                        return Ok(None);
-                    }
-                }
-                GbaMachineArm7tdmiPreparedRegisterEffectOp::ArmDataProcessingRegister(effect) => {
-                    if matches!(
-                        effect.apply(&mut *working_register_file)?,
-                        ArmDataProcessingExecutionOutcome::ProgramCounterWrite { .. }
-                    ) {
-                        self.record_prepared_direct_memory_runtime_guard(
-                            run_contract,
-                            GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::RegisterOpControlFlow,
-                            None,
-                        );
-                        return Ok(None);
-                    }
-                }
-                GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbAddressOperation(effect) => {
-                    effect.apply(&mut *working_register_file)?;
-                }
-                GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbDataProcessing(effect) => {
-                    effect.apply(&mut *working_register_file)?;
-                }
-                GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbRegisterOperation(effect) => {
-                    let outcome = effect.apply(&mut *working_register_file)?;
-                    if matches!(
-                        outcome,
-                        ThumbRegisterOperationExecutionOutcome::ProgramCounterWrite { .. } | ThumbRegisterOperationExecutionOutcome::BranchTaken { .. }
-                    ) {
-                        self.record_prepared_direct_memory_runtime_guard(
-                            run_contract,
-                            GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::RegisterOpControlFlow,
-                            None,
-                        );
-                        return Ok(None);
-                    }
-                }
-                GbaMachineArm7tdmiPreparedRegisterEffectOp::None => {
-                    self.record_prepared_direct_memory_runtime_guard(
-                        run_contract,
-                        GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::RegisterPayloadEmptyOp,
-                        None,
-                    );
-                    return Ok(None);
-                }
-            }
-            advance_program_counter_for_sequential_execution(&mut *working_register_file, run_contract.execution_mode())?;
-
-            total_cycle_count = next_total_cycle_count;
-            game_pak_prefetch_state = timing_outcome.game_pak_prefetch_state();
-            register_op_offset = register_op_offset.saturating_add(1);
-            last_instruction_address = current_instruction_address;
-            executed_instruction_count = executed_instruction_count.saturating_add(1);
-        }
-
-        let Some(mut working_register_file) = working_register_file else {
-            return Ok(None);
-        };
-        let actual_exit_address = working_register_file.read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)?;
-        if executed_instruction_count == u32::from(direct_memory_payload.op_count()) && actual_exit_address != run_contract.static_exit_program_counter() {
-            self.record_prepared_direct_memory_runtime_guard(
-                run_contract,
-                GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::StaticExitMismatch,
-                Some(actual_exit_address),
-            );
-            if !executed_store_effect {
+            let Some(working_register_file) = working_register_file.as_mut() else {
                 return Ok(None);
-            }
-            if !self.arm7tdmi_instruction_runtime_state.is_idle() {
-                self.arm7tdmi_instruction_runtime_state.reset();
-            }
-            self.arm7tdmi_register_file = working_register_file;
-            self.arm7tdmi_game_pak_prefetch_state = game_pak_prefetch_state;
-            self.arm7tdmi_next_instruction_fetch_is_sequential = true;
-            self.arm7tdmi_sequential_fetch_queue
-                .prime_prefetched_future_window(&mut self.memory_map, run_contract.execution_mode(), last_instruction_address);
-            self.arm7tdmi_performance_counters
-                .record_prepared_effect_block_entry_execution_with_class(
-                    executed_instruction_count,
-                    GbaMachineArm7tdmiPreparedEffectBlockEntryClass::DirectMemory,
+            };
+            let actual_exit_address = working_register_file.read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)?;
+            if completed_body && actual_exit_address != run_contract.static_exit_program_counter() {
+                self.record_prepared_direct_memory_runtime_guard(
+                    run_contract,
+                    GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::StaticExitMismatch,
+                    Some(actual_exit_address),
                 );
-            if let Some(audio_mmio_replay_step) = audio_mmio_replay_step {
-                return Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_audio_mmio_replay_runtime_flush(
-                    total_cycle_count,
-                    executed_instruction_count,
-                    None,
-                    audio_mmio_replay_step,
-                )));
-            }
-            if requires_post_instruction_dma_service {
-                return Ok(Some(
-                    GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_suppressing_runtime_boundary_flush_and_post_instruction_dma_service(
+                if !executed_store_effect {
+                    return Ok(None);
+                }
+                if !self.arm7tdmi_instruction_runtime_state.is_idle() {
+                    self.arm7tdmi_instruction_runtime_state.reset();
+                }
+                self.arm7tdmi_register_file = working_register_file.clone();
+                self.arm7tdmi_game_pak_prefetch_state = game_pak_prefetch_state;
+                self.arm7tdmi_next_instruction_fetch_is_sequential = true;
+                self.arm7tdmi_sequential_fetch_queue
+                    .prime_prefetched_future_window(&mut self.memory_map, run_contract.execution_mode(), last_instruction_address);
+                self.arm7tdmi_performance_counters
+                    .record_prepared_effect_block_entry_execution_with_class(
+                        executed_instruction_count,
+                        GbaMachineArm7tdmiPreparedEffectBlockEntryClass::DirectMemory,
+                    );
+                if let Some(audio_mmio_replay_step) = audio_mmio_replay_step {
+                    return Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_audio_mmio_replay_runtime_flush(
                         total_cycle_count,
                         executed_instruction_count,
                         None,
-                    ),
-                ));
-            }
-            return Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_suppressing_runtime_boundary_flush(
-                total_cycle_count,
-                executed_instruction_count,
-                None,
-            )));
-        }
-        let terminal_branch_exit = if executed_instruction_count == u32::from(direct_memory_payload.op_count()) {
-            match run_contract.execution_mode() {
-                ArmExecutionMode::Arm => Self::try_execute_prepared_arm_terminal_branch_exit(
-                    run_contract,
-                    exit_contract,
-                    &mut working_register_file,
-                    game_pak_prefetch_state,
-                    timing_surface,
+                        audio_mmio_replay_step,
+                    )));
+                }
+                if requires_post_instruction_dma_service {
+                    return Ok(Some(
+                        GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_suppressing_runtime_boundary_flush_and_post_instruction_dma_service(
+                            total_cycle_count,
+                            executed_instruction_count,
+                            None,
+                        ),
+                    ));
+                }
+                return Ok(Some(GbaMachineArm7tdmiActiveBlockTailRunStep::new_with_suppressing_runtime_boundary_flush(
                     total_cycle_count,
-                )?,
-                ArmExecutionMode::Thumb => Self::try_execute_prepared_thumb_terminal_branch_exit(
-                    run_contract,
-                    exit_contract,
-                    &mut working_register_file,
-                    game_pak_prefetch_state,
-                    timing_surface,
-                    total_cycle_count,
-                )?,
+                    executed_instruction_count,
+                    None,
+                )));
             }
-        } else {
-            None
+            let terminal_branch_exit = if completed_body {
+                match run_contract.execution_mode() {
+                    ArmExecutionMode::Arm => Self::try_execute_prepared_arm_terminal_branch_exit(
+                        run_contract,
+                        exit_contract,
+                        working_register_file,
+                        game_pak_prefetch_state,
+                        timing_surface,
+                        total_cycle_count,
+                    )?,
+                    ArmExecutionMode::Thumb => Self::try_execute_prepared_thumb_terminal_branch_exit(
+                        run_contract,
+                        exit_contract,
+                        working_register_file,
+                        game_pak_prefetch_state,
+                        timing_surface,
+                        total_cycle_count,
+                    )?,
+                }
+            } else {
+                None
+            };
+            if let Some(terminal_branch_exit) = terminal_branch_exit {
+                total_cycle_count = total_cycle_count
+                    .checked_add(terminal_branch_exit.cycle_count)
+                    .ok_or_else(|| DolrusError::new("gba machine prepared opcode direct-memory terminal branch cycle count overflowed"))?;
+                game_pak_prefetch_state = terminal_branch_exit.game_pak_prefetch_state;
+                executed_instruction_count = executed_instruction_count.saturating_add(1);
+                let taken_program_counter = u32::try_from(exit_contract.taken_program_counter()).unwrap_or(0);
+                let same_entry_taken_program_counter = run_contract
+                    .instruction_address()
+                    .wrapping_add(match run_contract.execution_mode() {
+                        ArmExecutionMode::Arm => 8,
+                        ArmExecutionMode::Thumb => 4,
+                    });
+                if !executed_store_effect
+                    && !requires_runtime_flush_after_store
+                    && !requires_post_instruction_dma_service
+                    && working_register_file.read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)? == taken_program_counter
+                    && taken_program_counter == same_entry_taken_program_counter
+                    && prepared_direct_memory_self_loop_has_continuation_budget(total_cycle_count, run_contract.max_cycle_count())
+                {
+                    pending_same_entry_terminal_branch_exit = Some(terminal_branch_exit);
+                    first_op_fetch_kind = GbaMachineArm7tdmiFetchKind::Sequential;
+                    continue;
+                }
+            }
+            break terminal_branch_exit.or(pending_same_entry_terminal_branch_exit);
         };
-        if let Some(terminal_branch_exit) = terminal_branch_exit {
-            total_cycle_count = total_cycle_count
-                .checked_add(terminal_branch_exit.cycle_count)
-                .ok_or_else(|| DolrusError::new("gba machine prepared opcode direct-memory terminal branch cycle count overflowed"))?;
-            game_pak_prefetch_state = terminal_branch_exit.game_pak_prefetch_state;
-            executed_instruction_count = executed_instruction_count.saturating_add(1);
-        }
+
+        let Some(working_register_file) = working_register_file else {
+            return Ok(None);
+        };
 
         if !self.arm7tdmi_instruction_runtime_state.is_idle() {
             self.arm7tdmi_instruction_runtime_state.reset();

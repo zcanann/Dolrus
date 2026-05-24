@@ -1,0 +1,48 @@
+Session focus:
+- Continued prepared-execution hot-path work after fixing selected direct-memory payload preservation.
+- Targeted the hot Thumb direct-memory poll loop now that it executes as a prepared direct-memory entry.
+
+What changed:
+- Added bounded self-loop repetition to prepared direct-memory execution.
+- The composed direct-memory backend can now keep executing a dynamic terminal branch that lands back on the same prepared entry while the prepared runtime-window lease has continuation budget.
+- The opcode-direct direct-memory backend received the same treatment, which is the path used by the hot `LDRH r0, [r3] / CMP r0, #0xA1 / BNE` poll loop.
+- Repetition is limited to same-entry terminal branches, runtime-quiet bodies, no store effects, no post-instruction DMA service, no runtime flush, and the existing max-cycle lease.
+- Added a regression proving the hot poll self-loop retires multiple full `LDRH/CMP/BNE` iterations in one prepared run when the polled value keeps the branch taken.
+- Updated an existing terminal Thumb conditional direct-memory test to expect repeated full iterations instead of the old single-iteration behavior.
+
+Why:
+- The previous checkpoint removed the direct-memory unsupported-instruction blocker, but the hot loop still retired only one prepared iteration per foreground decision.
+- Prepared execution needs to own profitable hot runs, not merely execute one tiny prepared body at a time.
+- Repeating inside the existing lease preserves linked-machine/TAS synchronization boundaries while reducing per-iteration foreground lookup, guard, and dispatch overhead.
+
+Validation:
+- Ran `cargo fmt --all`.
+- Ran focused tests:
+  - `cargo test -p emulation-gba-machine prepared_direct_memory_entry_repeats_hot_thumb_poll_self_loop_under_budget`
+  - `cargo test -p emulation-gba-machine prepared_direct_memory_entry_executes_hot_thumb_poll_terminal_branch`
+  - `cargo test -p emulation-gba-machine prepared_direct_memory_entry_executes_terminal_thumb_conditional_branch_exit`
+  - `cargo test -p emulation-gba-machine prepared_direct_memory_cycle_budget_reject_records_runtime_cycle_floor`
+  - `cargo test -p emulation-gba-machine prepared_direct_memory_min_cycle_budget_uses_register_prefix_first_op_floor`
+  - `cargo test -p emulation-gba-machine prepared_direct_memory_entry_executes`
+- Ran 4-GBA prepared smoke:
+  - command: `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 3 --gba-count 4 --step-collection performance-counters --prepared-execution prepared --allow-visual-failures --json-out "..\captures\linked-stepper-2games-direct-self-loop.json"`
+  - visible progress: 9 frames, 5 unique nonblank frames
+  - final hash: 0xAA097659E23C9045
+  - prepared instructions: 101181
+  - prepared runs: 60406
+  - prepared instruction share: 33.51%
+  - direct-memory prepared class: 30969 runs, 45187 instructions
+  - prepared static spans: 34167 runs, 101181 instructions, max 78, average 2.96 instructions/span
+  - unsupported prepared PCs: none
+  - direct-memory runtime guards: none
+  - remaining fallback: one `cycle_budget` register-payload fallback at thumb:087FF262
+- Ran `cargo test --workspace` from `dolrus/`.
+
+Result:
+- Hot direct-memory self-loops can now amortize multiple guest loop iterations under one prepared foreground decision.
+- This is a real prepared artifact ownership step, not a fallback-lane polish step.
+- The smoke still shows substantial old-path/direct-safe volume, so the next work should keep moving ownership into prepared packages/spans rather than tuning active-tail.
+
+Next work:
+- Use the fresh profile to decide whether the next best prepared ownership target is adjacent register-tail/package execution around thumb:087FF26E or block-memory package execution.
+- Avoid spending time on the early-window runtime-suppressed counts unless a fresh steady-state capture proves they are still growing after publication settles.
