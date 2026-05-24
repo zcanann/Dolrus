@@ -1,0 +1,24 @@
+Session: 2026-05-24 11:53:39
+
+Goal
+- Continue shrinking prepared span-member state around facts actually needed by the runtime contract.
+
+Changes
+- Removed the stale generic prepared memory payload handle from `GbaMachineArm7tdmiPreparedExecutionBlockSpanMember`.
+- Kept execution-block ownership of the generic memory payload handle for import, storage, and tests that still build through that representation.
+- Updated span-member construction and dummy/test construction to pass only the payload handles used by prepared execution contracts.
+
+Validation
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_direct_memory -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Result
+- Prepared span members carry one fewer arena handle through span-head construction and run-contract handoff.
+- The hot span descriptor is now closer to the long-term shape: packed execution facts plus backend-specific payload handles, not stale generic payload plumbing.
+
+Next
+- Continue auditing prepared span/member contracts for remaining generic or fallback handles that are carried but not consumed by execution.
+- Prefer deleting old reconstruction/probe paths before adding new prepared features.
