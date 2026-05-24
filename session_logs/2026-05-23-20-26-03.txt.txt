@@ -1,0 +1,40 @@
+Dolrus session log - 2026-05-23 20:26:03
+
+Focus
+- Continued after 0f28e512 into prepared package publication priority.
+- Targeted the mismatch where selected publication budget favored control-only entries while prepared memory packages remained the main ownership path we need.
+
+Change
+- Reordered static prepared package selection priorities:
+  - dynamic self-contained memory packages,
+  - dependency-complete memory packages,
+  - control-only packages,
+  - register-only packages.
+- Updated package selection tests to assert that memory packages fill the publication budget before control-only packages.
+- Updated `docs/architecture/plans/prepared-execution.md` to record memory-first package selection as completed cleanup.
+
+Why
+- The refreshed profile and performance counters still show direct-safe fallback and prepared block-memory paths as material.
+- The previous priority order allowed control-only entries to consume a large slice of the fixed prepared publication budget before dependency-complete memory packages.
+- That was aligned with older terminal/control bring-up, but it is backwards for the current prepared-package goal: memory packages should own producer/effect work first, with control-only entries filling remaining budget.
+
+Validation
+- cmd /c cargo test -p runtime-gba-session prepared_package
+- cmd /c cargo fmt --all
+- cmd /c cargo test --workspace
+- cmd /c cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 3 --gba-count 4 --step-collection performance-counters --prepared-execution prepared --allow-visual-failures --json-out "..\captures\linked-stepper-2games-memory-package-priority.json"
+
+Diagnostic notes
+- The 4-GBA prepared smoke reached visible output with 17 frames in 3 seconds and final hash 0xCCAC989EABE36D45. The frame count/hash differs because this run advanced farther.
+- Startup prepared package selection changed as intended:
+  selected_memory=23213, selected_control=0, selected_memory_instrs=262144.
+- Static import selection now publishes memory-backed packages instead of control-only entries:
+  selected_register_entries=71669, selected_block_memory_entries=23236, selected_control_entries=0.
+- Directional runtime counters improved versus the previous same session:
+  prepared_instr_share=58.42%, old_path_instr/frame=17063.88, direct_safe/frame=2390.11, runtime_quiet_queries/frame=5176.29.
+- Prepared payload bytes/runs remain zero; package selection is no longer starving memory entries, but execution still needs package-owned payload/backend retirement.
+
+Next
+- Convert selected block-memory packages into executed prepared payload/backend artifacts so `prepared_payload_bytes/runs` become nonzero.
+- Keep reducing direct-safe fallback by making prepared memory packages carry producer, memory, terminal, timing, and invalidation facts through execution.
+- Refined one-op not_executable summary shapes still dominate diagnostics around 087FF26E and 087FF256; address this after the package backend starts retiring real payload work.
