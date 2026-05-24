@@ -1,0 +1,33 @@
+Dolrus session log - 2026-05-23 19:52:53
+
+Focus
+- Continued after 3d2675cf into the hot prepared-span foreground path from the latest profile.
+- Rechecked live performance-counters mode because diagnostics mode intentionally disables prepared control execution.
+
+Change
+- Added a direct single-member prepared static execution-block span path.
+- Factored span-member success/reject feedback into one helper shared by the existing cursor path and the new single-member path.
+- Kept behavior and counters aligned with the existing span contract: entry/source guard, runtime lease, static exit validation, runtime rejection/success feedback, and span KPI recording still flow through the same prepared-owned contracts.
+
+Why
+- The live 4-GBA performance smoke still shows prepared spans are mostly single-member:
+  prepared_static_execution_block_spans runs=133536 instr=135700/max11 blocks=133545/max2 avg_instr_per_span=1.01 avg_blocks_per_span=1.00
+- The profile's hot prepared path spends substantial time in span/member machinery. Until the prepared package work raises span size, the current dominant case should not pay the general cursor loop cost.
+
+Validation
+- cmd /c cargo test -p emulation-gba-machine prepared_static_execution_block_span
+- cmd /c cargo test -p emulation-gba-machine prepared_static_span
+- cmd /c cargo fmt --all
+- cmd /c cargo test --workspace
+- cmd /c cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 3 --gba-count 4 --step-collection performance-counters --prepared-execution prepared --allow-visual-failures --json-out "..\captures\linked-stepper-2games-single-span-fast-path.json"
+
+Diagnostic notes
+- Smoke final hash stayed stable: 0x99E38A114FD4C645.
+- Prepared payload bytes/runs remain zero. The next material target is still package/span ownership, especially around hot Thumb ROM PCs near 087FF254 and 087FF26E.
+- Short-run directional counters after this change:
+  old_path_instr/frame 19531.71, runtime_quiet_queries/frame 9875.42, exact_runtime_boundaries/frame 1738.00.
+
+Next
+- Stop letting hot refined one-op not_executable summaries dominate where a baseline straight-line register/direct-memory package can retire more work.
+- Investigate refined publication/overlay selection around 087FF254-087FF25A and 087FF26E-087FF272.
+- Keep pushing toward dependency-complete prepared packages with local producers, memory effects, terminal facts, and timing in one PC-keyed artifact.

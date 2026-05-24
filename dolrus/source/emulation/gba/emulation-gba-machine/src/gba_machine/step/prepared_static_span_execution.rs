@@ -411,6 +411,28 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunFacts {
     }
 }
 
+fn record_prepared_static_execution_block_span_member_run_facts(
+    machine: &mut GbaMachine,
+    span_run_facts: &mut GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunFacts,
+    member_run: &GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberRun,
+    op_count: u16,
+) -> Result<bool, DolrusError> {
+    let run_cycle_count = span_run_facts.record_executed_member(&member_run.prepared_run_step)?;
+    span_run_facts.record_trusted_static_exit_after_member(member_run, op_count);
+    if member_run
+        .prepared_run_step
+        .suppresses_prepared_static_entry_after_run()
+    {
+        machine.record_prepared_static_entry_runtime_reject_until_suppressed_with_source_for_entry_contract(
+            &member_run.entry_contract,
+            RUNTIME_BOUNDARY_FLUSH_SUPPRESSION_SOURCE,
+        );
+    } else {
+        machine.record_prepared_static_entry_runtime_success_for_entry_contract(&member_run.entry_contract, run_cycle_count);
+    }
+    Ok(span_run_facts.should_stop_after_member(&member_run.prepared_run_step, op_count))
+}
+
 impl<'span> GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor<'span> {
     fn new(span_run_contract: &'span GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract) -> Self {
         Self {
@@ -463,26 +485,7 @@ impl<'span> GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor<'span
         member_run: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberRun,
         op_count: u16,
     ) -> Result<bool, DolrusError> {
-        let run_cycle_count = self
-            .span_run_facts
-            .record_executed_member(&member_run.prepared_run_step)?;
-        self.span_run_facts
-            .record_trusted_static_exit_after_member(&member_run, op_count);
-        if member_run
-            .prepared_run_step
-            .suppresses_prepared_static_entry_after_run()
-        {
-            machine.record_prepared_static_entry_runtime_reject_until_suppressed_with_source_for_entry_contract(
-                &member_run.entry_contract,
-                RUNTIME_BOUNDARY_FLUSH_SUPPRESSION_SOURCE,
-            );
-        } else {
-            machine.record_prepared_static_entry_runtime_success_for_entry_contract(&member_run.entry_contract, run_cycle_count);
-        }
-        if self
-            .span_run_facts
-            .should_stop_after_member(&member_run.prepared_run_step, op_count)
-        {
+        if record_prepared_static_execution_block_span_member_run_facts(machine, &mut self.span_run_facts, &member_run, op_count)? {
             return Ok(true);
         }
         let Some(next_handle_offset) = self.handle_offset.checked_add(1) else {
@@ -502,25 +505,7 @@ impl<'span> GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor<'span
         member_run: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberRun,
         op_count: u16,
     ) -> Result<bool, DolrusError> {
-        let run_cycle_count = self
-            .span_run_facts
-            .record_executed_member(&member_run.prepared_run_step)?;
-        self.span_run_facts
-            .record_trusted_static_exit_after_member(&member_run, op_count);
-        if member_run
-            .prepared_run_step
-            .suppresses_prepared_static_entry_after_run()
-        {
-            machine.record_prepared_static_entry_runtime_reject_until_suppressed_with_source_for_entry_contract(
-                &member_run.entry_contract,
-                RUNTIME_BOUNDARY_FLUSH_SUPPRESSION_SOURCE,
-            );
-        } else {
-            machine.record_prepared_static_entry_runtime_success_for_entry_contract(&member_run.entry_contract, run_cycle_count);
-        }
-        Ok(self
-            .span_run_facts
-            .should_stop_after_member(&member_run.prepared_run_step, op_count))
+        record_prepared_static_execution_block_span_member_run_facts(machine, &mut self.span_run_facts, &member_run, op_count)
     }
 
     fn advance_after_accumulated_member(
@@ -593,12 +578,16 @@ fn execute_prepared_static_execution_block_span_run_with_entry_guard(
         return Ok(None);
     }
 
-    let span_run_facts = match span_run_contract.backend_choice() {
-        GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice::Serial => {
-            execute_prepared_static_serial_execution_block_span_run(machine, span_run_contract)?
-        }
-        GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice::DenseMemorySerial => {
-            execute_prepared_static_dense_memory_serial_execution_block_span_run(machine, span_run_contract)?
+    let span_run_facts = if span.count() == 1 {
+        execute_prepared_static_single_execution_block_span_run(machine, span_run_contract)?
+    } else {
+        match span_run_contract.backend_choice() {
+            GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice::Serial => {
+                execute_prepared_static_serial_execution_block_span_run(machine, span_run_contract)?
+            }
+            GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice::DenseMemorySerial => {
+                execute_prepared_static_dense_memory_serial_execution_block_span_run(machine, span_run_contract)?
+            }
         }
     };
     let Some(span_run_facts) = span_run_facts else {
@@ -606,6 +595,30 @@ fn execute_prepared_static_execution_block_span_run_with_entry_guard(
     };
     span_run_facts.record_performance_counters(machine);
     Ok(Some(span_run_facts.into_run_step()))
+}
+
+fn execute_prepared_static_single_execution_block_span_run(
+    machine: &mut GbaMachine,
+    span_run_contract: &GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
+) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunFacts>, DolrusError> {
+    let span_member = span_run_contract.span().member_at_offset(0);
+    if span_member.is_dummy() || span_member.block_op_offset() != 0 {
+        return Ok(None);
+    }
+
+    let op_count = span_member.op_count();
+    if op_count == 0 {
+        return Ok(None);
+    }
+
+    let remaining_cycle_budget = span_run_contract.runtime_window_lease().cycle_budget();
+    let Some(member_run) = execute_prepared_static_execution_block_span_member_run(machine, span_run_contract, span_member, remaining_cycle_budget)? else {
+        return Ok(None);
+    };
+
+    let mut span_run_facts = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunFacts::default();
+    record_prepared_static_execution_block_span_member_run_facts(machine, &mut span_run_facts, &member_run, op_count)?;
+    Ok(span_run_facts.has_executed().then_some(span_run_facts))
 }
 
 fn execute_prepared_static_dense_memory_serial_execution_block_span_run(
