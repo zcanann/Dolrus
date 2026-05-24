@@ -1,0 +1,24 @@
+Session: 2026-05-24 16:55:26
+
+Goal
+- Continue reducing prepared span foreground overhead after caching prepared member facts.
+
+Work completed
+- Added explicit ZII dummy constants for prepared span candidates, span heads, span descriptors, and full prepared execution block spans.
+- Routed hot span miss/stop returns through dummy constants instead of generic `Default` construction.
+- Removed `unwrap_or_default` and `PreparedExecutionBlockSpanMember::default()` usage from span member lookup in favor of the already-defined dummy member.
+- Kept the default trait implementations as compatibility wrappers around dummy constants, so external/test callers still behave the same.
+
+Why this matters
+- The latest profile showed time under generated/default impls while prepared span lookup was hot.
+- A default prepared span fills a 16-member inline array; using an explicit dummy constant keeps the ZII behavior but avoids turning common miss paths into unnecessary object-construction work.
+
+Validation
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine span_members -- --nocapture`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+
+Next work
+- Reprofile and verify whether `impl$*_default` falls out of the hot path.
+- If `prepared_static_entry_span_candidate_for_handle` remains heavy, the next likely target is caching more address/mode-derived member template data or bypassing candidate construction when the source already carries a usable span head.
