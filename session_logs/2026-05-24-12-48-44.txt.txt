@@ -1,0 +1,23 @@
+Session: 2026-05-24 12:48:44
+
+Goal
+- Continue prepared-execution hot-path cleanup from the refreshed profile and latest session logs.
+
+Changes
+- Collapsed prepared runtime suppression status into one feedback-table read that carries both the suppressed bit and optional suppression source.
+- Removed the separate suppression-source lookup from prepared activation miss recording.
+- Replaced the split machine/block-store wrappers with a single `prepared_static_runtime_suppression_for_execution_address` path.
+
+Validation
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_direct_memory -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Result
+- Runtime-suppressed prepared lookup misses no longer redo address-to-page-slot decoding just to record the suppression source.
+- The suppression status now behaves like the other ZII-style prepared feedback reads: default means not suppressed and no source.
+
+Next
+- Continue consolidating prepared feedback and span-member contract reads.
+- Re-profile after a few more foreground route/feedback cleanups to decide whether the larger next push should be span ownership or block-memory package ownership.

@@ -1,6 +1,8 @@
 use crate::gba_machine_arm7tdmi_performance_counters::GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason;
 use common_types::ArenaHandle;
 
+use crate::gba_machine::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedStaticRuntimeSuppression;
+
 use super::*;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -63,6 +65,7 @@ fn record_runtime_suppressed_prepared_static_activation_miss(
     machine: &mut GbaMachine,
     execution_mode: ArmExecutionMode,
     instruction_address: u32,
+    runtime_suppression: GbaMachineArm7tdmiPreparedStaticRuntimeSuppression,
 ) {
     machine
         .arm7tdmi_performance_counters
@@ -74,7 +77,7 @@ fn record_runtime_suppressed_prepared_static_activation_miss(
             execution_mode,
             instruction_address,
         );
-    if let Some(suppression_source) = machine.prepared_static_runtime_suppression_source_for_execution_address(instruction_address, execution_mode) {
+    if let Some(suppression_source) = runtime_suppression.source() {
         machine
             .arm7tdmi_performance_counters
             .record_prepared_effect_block_entry_runtime_suppression_source(suppression_source, execution_mode, instruction_address);
@@ -104,14 +107,16 @@ pub(super) fn arm7tdmi_instruction_execution_source_for_current_execution(
     }
 
     if let Some(active_block_tail_cursor) = machine.active_or_activated_arm7tdmi_block_tail_cursor_for_standard_execution_source(standard_execution_source)? {
-        if machine.prepared_static_entry_is_runtime_suppressed_for_execution_address(
+        let runtime_suppression = machine.prepared_static_runtime_suppression_for_execution_address(
             active_block_tail_cursor.instruction_address(),
             active_block_tail_cursor.execution_mode(),
-        ) {
+        );
+        if runtime_suppression.is_suppressed() {
             record_runtime_suppressed_prepared_static_activation_miss(
                 machine,
                 active_block_tail_cursor.execution_mode(),
                 active_block_tail_cursor.instruction_address(),
+                runtime_suppression,
             );
             return Ok(active_block_tail_execution_source_from_cursor(active_block_tail_cursor));
         }
@@ -259,9 +264,10 @@ pub(super) fn prepared_static_instruction_execution_source_for_address_and_mode(
         }
         return None;
     }
-    if machine.prepared_static_entry_is_runtime_suppressed_for_execution_address(instruction_address, execution_mode) {
+    let runtime_suppression = machine.prepared_static_runtime_suppression_for_execution_address(instruction_address, execution_mode);
+    if runtime_suppression.is_suppressed() {
         if lookup_recording.records_miss() {
-            record_runtime_suppressed_prepared_static_activation_miss(machine, execution_mode, instruction_address);
+            record_runtime_suppressed_prepared_static_activation_miss(machine, execution_mode, instruction_address, runtime_suppression);
         }
         return None;
     }
@@ -284,7 +290,10 @@ pub(super) fn silent_prepared_static_instruction_execution_source_for_address_an
     if !instruction_address_can_have_static_prepared_entry(instruction_address) {
         return None;
     }
-    if machine.prepared_static_entry_is_runtime_suppressed_for_execution_address(instruction_address, execution_mode) {
+    if machine
+        .prepared_static_runtime_suppression_for_execution_address(instruction_address, execution_mode)
+        .is_suppressed()
+    {
         return None;
     }
 
@@ -323,9 +332,10 @@ pub(super) fn prepared_static_instruction_execution_source_for_address_mode_and_
         }
         return None;
     }
-    if machine.prepared_static_entry_is_runtime_suppressed_for_execution_address(instruction_address, execution_mode) {
+    let runtime_suppression = machine.prepared_static_runtime_suppression_for_execution_address(instruction_address, execution_mode);
+    if runtime_suppression.is_suppressed() {
         if lookup_recording.records_miss() {
-            record_runtime_suppressed_prepared_static_activation_miss(machine, execution_mode, instruction_address);
+            record_runtime_suppressed_prepared_static_activation_miss(machine, execution_mode, instruction_address, runtime_suppression);
         }
         return None;
     }

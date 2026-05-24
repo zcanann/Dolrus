@@ -48,7 +48,8 @@ use super::arm7tdmi_effect_block::{
     GbaMachineArm7tdmiPreparedMemoryEntryKind, GbaMachineArm7tdmiPreparedPayloadImportBatchGroup, GbaMachineArm7tdmiPreparedPayloadImportBuilder,
     GbaMachineArm7tdmiPreparedPayloadImportShardLayout, GbaMachineArm7tdmiPreparedPayloadImportSummary, GbaMachineArm7tdmiPreparedPayloadImports,
     GbaMachineArm7tdmiPreparedRegisterEffectOp, GbaMachineArm7tdmiPreparedRegisterEffectPayload, GbaMachineArm7tdmiPreparedRegisterEntryImport,
-    GbaMachineArm7tdmiPreparedRegisterPayloadImport, GbaMachineArm7tdmiStaticPreparedImageIdentity, prepared_register_entry_page_slot,
+    GbaMachineArm7tdmiPreparedRegisterPayloadImport, GbaMachineArm7tdmiPreparedStaticRuntimeSuppression, GbaMachineArm7tdmiStaticPreparedImageIdentity,
+    prepared_register_entry_page_slot,
 };
 use super::arm7tdmi_prepared_static_entry_contract::{GbaMachineArm7tdmiPreparedStaticBlockEntrySource, GbaMachineArm7tdmiPreparedStaticEntryContract};
 #[cfg(test)]
@@ -4357,24 +4358,14 @@ impl GbaMachine {
             .prepared_memory_entry(instruction_address, execution_mode)
     }
 
-    pub(super) fn prepared_static_entry_is_runtime_suppressed_for_execution_address(
+    pub(super) fn prepared_static_runtime_suppression_for_execution_address(
         &self,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
-    ) -> bool {
+    ) -> GbaMachineArm7tdmiPreparedStaticRuntimeSuppression {
         self.arm7tdmi_block_store
             .executable_effect_blocks
-            .prepared_static_entry_is_runtime_suppressed(instruction_address, execution_mode)
-    }
-
-    pub(super) fn prepared_static_runtime_suppression_source_for_execution_address(
-        &self,
-        instruction_address: u32,
-        execution_mode: ArmExecutionMode,
-    ) -> Option<GbaMachineArm7tdmiPreparedRuntimeSuppressionSource> {
-        self.arm7tdmi_block_store
-            .executable_effect_blocks
-            .prepared_static_runtime_suppression_source(instruction_address, execution_mode)
+            .prepared_static_runtime_suppression(instruction_address, execution_mode)
     }
 
     pub(super) fn prepared_static_runtime_min_cycle_count_for_execution_address(

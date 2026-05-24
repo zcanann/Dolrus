@@ -36,6 +36,29 @@ type GbaMachineArm7tdmiPreparedStaticRuntimeSuppressionSourcePage = Box<[u8]>;
 type GbaMachineArm7tdmiPreparedStaticSuccessMinCyclePage = Box<[u16]>;
 type GbaMachineArm7tdmiPreparedEntryPageSlot = (usize, usize);
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) struct GbaMachineArm7tdmiPreparedStaticRuntimeSuppression {
+    is_suppressed: bool,
+    source: Option<GbaMachineArm7tdmiPreparedRuntimeSuppressionSource>,
+}
+
+impl GbaMachineArm7tdmiPreparedStaticRuntimeSuppression {
+    const fn new(
+        is_suppressed: bool,
+        source: Option<GbaMachineArm7tdmiPreparedRuntimeSuppressionSource>,
+    ) -> Self {
+        Self { is_suppressed, source }
+    }
+
+    pub(super) const fn is_suppressed(self) -> bool {
+        self.is_suppressed
+    }
+
+    pub(super) const fn source(self) -> Option<GbaMachineArm7tdmiPreparedRuntimeSuppressionSource> {
+        self.source
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct GbaMachineArm7tdmiStaticPreparedImageIdentity {
     executable_region_generation: u32,
@@ -3340,41 +3363,32 @@ impl GbaMachineArm7tdmiPreparedStaticRuntimeFeedbackTable {
         self.thumb_runtime_cycle_floor_pages.clear();
     }
 
-    fn entry_is_runtime_suppressed(
+    fn runtime_suppression(
         &self,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
-    ) -> bool {
+    ) -> GbaMachineArm7tdmiPreparedStaticRuntimeSuppression {
         let reject_pages = self.reject_pages(execution_mode);
         if reject_pages.is_empty() {
-            return false;
+            return GbaMachineArm7tdmiPreparedStaticRuntimeSuppression::default();
         }
         let Some((page_index, slot_index)) = prepared_register_entry_page_slot(instruction_address, execution_mode) else {
-            return false;
+            return GbaMachineArm7tdmiPreparedStaticRuntimeSuppression::default();
         };
-        reject_pages
+        let is_suppressed = reject_pages
             .get(page_index)
             .and_then(Option::as_ref)
             .map(|page| page[slot_index] >= GBA_ARM7TDMI_PREPARED_STATIC_RUNTIME_REJECT_THRESHOLD)
-            .unwrap_or(false)
-    }
-
-    fn runtime_suppression_source(
-        &self,
-        instruction_address: u32,
-        execution_mode: ArmExecutionMode,
-    ) -> Option<GbaMachineArm7tdmiPreparedRuntimeSuppressionSource> {
-        let suppression_source_pages = self.suppression_source_pages(execution_mode);
-        if suppression_source_pages.is_empty() {
-            return None;
+            .unwrap_or(false);
+        if !is_suppressed {
+            return GbaMachineArm7tdmiPreparedStaticRuntimeSuppression::default();
         }
-        let Some((page_index, slot_index)) = prepared_register_entry_page_slot(instruction_address, execution_mode) else {
-            return None;
-        };
-        suppression_source_pages
+        let source = self
+            .suppression_source_pages(execution_mode)
             .get(page_index)
             .and_then(Option::as_ref)
-            .and_then(|page| decode_prepared_static_runtime_suppression_source(page[slot_index]))
+            .and_then(|page| decode_prepared_static_runtime_suppression_source(page[slot_index]));
+        GbaMachineArm7tdmiPreparedStaticRuntimeSuppression::new(true, source)
     }
 
     fn runtime_min_cycle_count(
@@ -5712,22 +5726,13 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             .prepared_memory_entry()
     }
 
-    pub(super) fn prepared_static_entry_is_runtime_suppressed(
+    pub(super) fn prepared_static_runtime_suppression(
         &self,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
-    ) -> bool {
+    ) -> GbaMachineArm7tdmiPreparedStaticRuntimeSuppression {
         self.prepared_static_runtime_feedback
-            .entry_is_runtime_suppressed(instruction_address, execution_mode)
-    }
-
-    pub(super) fn prepared_static_runtime_suppression_source(
-        &self,
-        instruction_address: u32,
-        execution_mode: ArmExecutionMode,
-    ) -> Option<GbaMachineArm7tdmiPreparedRuntimeSuppressionSource> {
-        self.prepared_static_runtime_feedback
-            .runtime_suppression_source(instruction_address, execution_mode)
+            .runtime_suppression(instruction_address, execution_mode)
     }
 
     pub(super) fn prepared_static_runtime_min_cycle_count(
