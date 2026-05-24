@@ -1,0 +1,37 @@
+Session checkpoint: make seed-split single direct-memory summaries executable
+
+Context
+- Continuing prepared-execution work after preserving seed-split direct-memory imports.
+- The 10s hard ROM smoke showed refinement publishing, but hot direct-safe fallback remained concentrated around the Thumb poll loop at 087FF254/087FF26C.
+- The key inconsistency was that the importer could now create a one-op direct-memory entry for the seed-split fragment, while the summary layer still reported the same one-op memory fragment as not executable because it lacked the straight-line flag.
+
+What changed
+- Updated `EffectGraphSummaryRecord::executable_span_lowering_class` so a one-instruction, one-transfer, known-layout direct memory effect can lower as an executable memory span even when the flow block is not marked as straight-line optimizable.
+- Added a representation-level regression for a non-straight one-op Thumb direct-memory read summary.
+- Extended the seed-split runtime startup-analysis regression so the `LDRH r0, [r3] / CMP / BNE` split fragment now verifies both:
+  - the direct-memory prepared import exists, and
+  - the summary lowers as `StraightLineMemoryReadEffect` instead of `not_executable`.
+
+Measured result
+- 5s hard ROM smoke remained visible-progress.
+- The hot shape now reports:
+  - `refined:thumb:087FF26C-087FF26E ... lowering=straight_line_memory_read_effect ... straight=false`
+  - `baseline:thumb:087FF26C-087FF26E ... lowering=straight_line_memory_read_effect ... straight=false`
+- Top-line direct-safe fallback did not materially improve in this short smoke:
+  - prepared_instr_share: 30.87%
+  - direct_safe/frame: 12884.71
+  - direct_safe_pcs still led by thumb:087FF254 and thumb:087FF26C.
+- Next likely bottleneck is no longer summary executability for the seed-split fragment; it is prepared-entry ownership/activation, especially `execution_block_missing` at thumb:087FF254/087FF258.
+
+Validation
+- `cargo test -p emulation-common-effect-graph-representations single_direct_memory_effect_summary_is_executable_without_straight_line_flag -- --nocapture`
+- `cargo test -p runtime-gba-session startup_analysis_imports_seed_split_single_op_direct_memory_entry -- --nocapture`
+- `cargo test -p runtime-gba-session runtime_gba_effect_graph_summary_publication -- --nocapture`
+- `cargo test -p runtime-gba-session runtime_gba_effect_graph_startup_analysis -- --nocapture`
+- `cargo fmt --check`
+- `git diff --check`
+- `cargo test --workspace`
+
+Next
+- Trace why hot executable summaries still resolve to missing static execution blocks at runtime.
+- Focus on selection/publication/activation for `087FF254` and `087FF258`: decide whether those PCs are omitted from selected packages, not carried into the refined overlay, or installed into a shared image without a usable execution block handle.

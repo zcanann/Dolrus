@@ -175,9 +175,10 @@ impl EffectGraphSummaryRecord {
     }
 
     pub const fn executable_span_lowering_class(self) -> Option<EffectGraphExecutableSpanLoweringClass> {
-        if !self.is_straight_line_optimizable_candidate {
-            None
-        } else if self.has_block_memory_effect() {
+        if !self.is_straight_line_optimizable_candidate && !self.is_single_direct_memory_effect_candidate() {
+            return None;
+        }
+        if self.has_block_memory_effect() {
             Some(EffectGraphExecutableSpanLoweringClass::StraightLineBlockMemoryEffect)
         } else if self.has_read_memory_effect() && self.has_write_memory_effect() {
             Some(EffectGraphExecutableSpanLoweringClass::StraightLineMemoryReadWriteEffect)
@@ -190,6 +191,16 @@ impl EffectGraphSummaryRecord {
         } else {
             Some(EffectGraphExecutableSpanLoweringClass::StraightLineRegisterOnly)
         }
+    }
+
+    const fn is_single_direct_memory_effect_candidate(self) -> bool {
+        self.instruction_count == 1
+            && self.memory_effect_instruction_count == 1
+            && self.has_memory_effect
+            && !self.has_block_memory_effect()
+            && self.memory_effect_layout.is_known()
+            && self.memory_effect_layout.transfer_count() == 1
+            && self.memory_effect_layout.is_read_effect() != self.memory_effect_layout.is_write_effect()
     }
 
     pub const fn generation(self) -> u64 {
@@ -210,5 +221,36 @@ impl EffectGraphSummaryRecord {
     ) -> Self {
         self.dependency_range = dependency_range;
         self
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn single_direct_memory_effect_summary_is_executable_without_straight_line_flag() {
+        let summary = EffectGraphSummaryRecord::new_with_memory_effect_kind_mask(
+            0x0800_0000,
+            0x0800_0002,
+            EffectInstructionSet::ARM7TDMI_THUMB,
+            1,
+            1,
+            true,
+            EffectGraphMemoryEffectKind::Read.effect_mask(),
+            0,
+            EffectGraphMemoryEffectPattern::GenericMemoryEffect,
+            EffectGraphMemoryEffectLayout::direct_read(3, 0, 2, 0),
+            Some(0x0800_0000),
+            false,
+            1,
+            EffectGraphSummaryStatus::Valid,
+            EffectGraphDependencyRange::default(),
+        );
+
+        assert_eq!(
+            summary.executable_span_lowering_class(),
+            Some(EffectGraphExecutableSpanLoweringClass::StraightLineMemoryReadEffect)
+        );
     }
 }

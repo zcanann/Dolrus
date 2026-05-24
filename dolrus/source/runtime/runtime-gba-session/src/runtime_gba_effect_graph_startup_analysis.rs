@@ -496,7 +496,8 @@ mod tests {
         build_effect_graph_audit_with_seed_addresses, build_effect_graph_summary_bundle_from_blocks, build_effect_graph_summary_bundle_from_blocks_parallel,
     };
     use emulation_common_effect_graph_representations::{
-        EffectGraphPreparedControlEntryKind, EffectGraphPreparedExitKind, EffectGraphPreparedMemoryEntryKind, EffectGraphPreparedVectorLaneKind,
+        EffectGraphExecutableSpanLoweringClass, EffectGraphPreparedControlEntryKind, EffectGraphPreparedExitKind, EffectGraphPreparedMemoryEntryKind,
+        EffectGraphPreparedVectorLaneKind,
     };
 
     #[test]
@@ -1528,6 +1529,15 @@ mod tests {
         assert_eq!(layout.data_register_index(), Some(0));
         assert_eq!(layout.access_byte_width(), 2);
         assert_eq!(layout.source_start_offset(), 0);
+
+        let summary = analysis
+            .summary_containing_address(GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS, EffectInstructionSet::ARM7TDMI_THUMB)
+            .expect("seed-split one-op memory fragment should have a summary")
+            .summary_record();
+        assert_eq!(
+            summary.executable_span_lowering_class(),
+            Some(EffectGraphExecutableSpanLoweringClass::StraightLineMemoryReadEffect)
+        );
     }
 
     #[test]
