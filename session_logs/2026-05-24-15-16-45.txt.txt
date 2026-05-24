@@ -1,0 +1,45 @@
+Session log 2026-05-24 15:16:45
+
+Goal
+- Continue moving toward prepared instruction blocks from analyzed ARM code per README and prepared-execution.md.
+- Keep the long-term path focused on prepared/static execution, ZII handle semantics, no hot-path allocation, and removing old per-instruction fallback pressure.
+
+Context read
+- Re-anchored on README, dependency rules, recent session logs, prepared-execution.md, and refreshed profile.txt.
+- Profile still points at execute_arm7tdmi_instruction_budget, prepared static foreground, active-tail/direct-safe fallback, prepared span member execution, and runtime boundary service as hot surfaces.
+
+Experiment rejected
+- Tested raising live refined-analysis publications from 1 to 2 because later hot-shape seeds included the 087FF26C direct-memory pocket.
+- First 10s smoke improved direct-safe in one run, but confirmation landed back on the one-generation baseline while adding another global publication barrier.
+- Reverted the generation-limit change. Keep live refinement bounded to one publication; broader refinement should move to startup/offline analysis instead.
+
+Implemented
+- Cached the static instruction fetch timing plan on prepared execution block span members.
+- Carried the cached entry fetch plan through prepared static entry contracts.
+- Reused the cached plan for op-index 0 and for prepared direct-memory first-op cycle-floor checks.
+- Made static_instruction_fetch_timing_plan const so dummy/ZII span members can carry a zero/default fetch plan without runtime setup.
+
+Why this matters
+- Prepared execution is now hot enough that repeated static address-to-fetch-plan reconstruction shows up in the profile path.
+- This keeps execution facts packed into the prepared member/contract path and avoids recomputing entry-op fetch metadata on the hot path.
+- It preserves runtime timing semantics: waitstate/prefetch state remains live; only the static fetch region/width plan is cached.
+
+Validation
+- cargo test -p emulation-gba-machine prepared_static_min_cycle_budget -- --nocapture: passed.
+- cargo test -p emulation-gba-machine: passed.
+- cargo test --workspace: passed.
+- 10s four-GBA prepared smoke on 2 Games in 1 - Brother Bear & The Lion King: visible progress, first frame 1131ms, final hash 0xB0EAAE4DB032F345.
+- Smoke comparison versus linked-stepper-2games-size-aware-selection-10s-recheck:
+  - prepared share: 40.15% -> 40.84%
+  - old path instructions/frame: 21858.56 -> 20398.16
+  - direct-safe instructions/frame: 10771.56 -> 10080.16
+  - register-only instructions/frame: 11073.81 -> 10300.41
+  - exact runtime boundaries/frame: 27373.31 -> 23524.08
+
+Notes
+- Startup wall time was noisy and worse in the smoke after rebuilding, so do not read that as a startup win.
+- New capture written to captures/linked-stepper-2games-cached-fetch-plan.json and left untracked with other profiling artifacts.
+
+Next
+- Continue trimming prepared foreground overhead and active-tail/direct-safe fallback pressure.
+- The next likely lever is reducing runtime boundary churn after prepared/direct memory reads or further specializing the hot direct-memory prepared backends.

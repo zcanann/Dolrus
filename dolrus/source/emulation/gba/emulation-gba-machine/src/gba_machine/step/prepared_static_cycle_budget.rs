@@ -56,7 +56,11 @@ pub(super) fn prepared_static_min_cycle_budget_for_span_member_within_cycle_budg
     }
 
     let direct_memory_first_op_cycle_floor = machine
-        .prepared_static_direct_memory_first_op_cycle_floor_for_span_member(instruction_address, execution_mode, direct_memory_first_op_cycle_floor_descriptor)
+        .prepared_static_direct_memory_first_op_cycle_floor_for_span_member(
+            instruction_address,
+            span_member.instruction_fetch_timing_plan(),
+            direct_memory_first_op_cycle_floor_descriptor,
+        )
         .unwrap_or(0);
     min_cycle_budget = min_cycle_budget.max(direct_memory_first_op_cycle_floor);
     if cycle_budget < min_cycle_budget {

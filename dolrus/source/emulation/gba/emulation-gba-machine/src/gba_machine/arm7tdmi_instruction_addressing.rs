@@ -36,7 +36,7 @@ pub(in crate::gba_machine) fn static_instruction_address_for_op(
         .ok_or_else(|| DolrusError::new("gba machine prepared static bulk instruction address overflowed"))
 }
 
-pub(in crate::gba_machine) fn static_instruction_fetch_timing_plan(
+pub(in crate::gba_machine) const fn static_instruction_fetch_timing_plan(
     instruction_address: u32,
     execution_mode: ArmExecutionMode,
 ) -> GbaMachineArm7tdmiInstructionFetchTimingPlan {

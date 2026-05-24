@@ -566,14 +566,12 @@ impl GbaMachine {
     pub(super) fn prepared_static_direct_memory_first_op_cycle_floor_for_span_member(
         &self,
         instruction_address: u32,
-        execution_mode: ArmExecutionMode,
+        instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
         first_op_cycle_floor: GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloor,
     ) -> Option<u32> {
         if first_op_cycle_floor.kind() == GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloorKind::None {
             return None;
         }
-        let instruction_fetch_timing_plan =
-            GbaMachineArm7tdmiInstructionFetchTimingPlan::new(GbaMachineArm7tdmiAccessRegion::from_address(instruction_address), execution_mode);
         let fetch_kind = if self.arm7tdmi_next_instruction_fetch_is_sequential {
             GbaMachineArm7tdmiFetchKind::Sequential
         } else {

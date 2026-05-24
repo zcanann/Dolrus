@@ -10,9 +10,11 @@ use emulation_common_effect_graph_representations::{
 };
 use std::sync::Arc;
 
+use crate::gba_machine::arm7tdmi_instruction_addressing::static_instruction_fetch_timing_plan;
 use crate::gba_machine::arm7tdmi_prepared_execution_exit::GbaMachineArm7tdmiPreparedExecutionExitKind;
 use crate::gba_machine::arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedExecutionBackendKind;
 use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticBlockEntrySource;
+use crate::gba_machine::arm7tdmi_timing::GbaMachineArm7tdmiInstructionFetchTimingPlan;
 use crate::gba_machine_arm7tdmi_performance_counters::{
     GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ENTRY_CLASS_COUNT, GbaMachineArm7tdmiPreparedEffectBlockEntryClass,
     GbaMachineArm7tdmiPreparedRuntimeSuppressionReason, GbaMachineArm7tdmiPreparedRuntimeSuppressionSource,
@@ -2080,6 +2082,7 @@ pub(super) struct GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
     block_op_offset: u16,
     instruction_address: u32,
     execution_mode: ArmExecutionMode,
+    instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
     op_count: u16,
     descriptor_instruction_count: u16,
     prepared_execution_exit_kind: GbaMachineArm7tdmiPreparedExecutionExitKind,
@@ -2297,6 +2300,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
         block_op_offset: 0,
         instruction_address: 0,
         execution_mode: ArmExecutionMode::Arm,
+        instruction_fetch_timing_plan: static_instruction_fetch_timing_plan(0, ArmExecutionMode::Arm),
         op_count: 0,
         descriptor_instruction_count: 0,
         prepared_execution_exit_kind: GbaMachineArm7tdmiPreparedExecutionExitKind::StaticFallthrough,
@@ -2320,6 +2324,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
         block_op_offset: u16,
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
+        instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
         op_count: u16,
         descriptor_instruction_count: u16,
         prepared_execution_exit_kind: GbaMachineArm7tdmiPreparedExecutionExitKind,
@@ -2342,6 +2347,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
             block_op_offset,
             instruction_address,
             execution_mode,
+            instruction_fetch_timing_plan,
             op_count,
             descriptor_instruction_count,
             prepared_execution_exit_kind,
@@ -2371,6 +2377,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
             handle_offset,
             0,
             ArmExecutionMode::Arm,
+            static_instruction_fetch_timing_plan(0, ArmExecutionMode::Arm),
             1,
             1,
             GbaMachineArm7tdmiPreparedExecutionExitKind::StaticFallthrough,
@@ -2435,6 +2442,10 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
 
     pub(super) const fn execution_mode(&self) -> ArmExecutionMode {
         self.execution_mode
+    }
+
+    pub(super) const fn instruction_fetch_timing_plan(&self) -> GbaMachineArm7tdmiInstructionFetchTimingPlan {
+        self.instruction_fetch_timing_plan
     }
 
     pub(super) const fn op_count(&self) -> u16 {
@@ -5003,6 +5014,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             Self::prepared_static_entry_static_min_cycle_budget_floor(memory_entry_kind, memory_effect_layout, exit_contract, op_count);
         let direct_memory_first_op_cycle_floor =
             Self::prepared_static_entry_direct_memory_first_op_cycle_floor(memory_entry_kind, memory_effect_layout, direct_memory_payload);
+        let instruction_fetch_timing_plan = static_instruction_fetch_timing_plan(instruction_address, execution_mode);
         let static_exit_program_counter =
             Self::prepared_static_entry_static_exit_program_counter_for_exit_contract(exit_contract, instruction_address, execution_mode, op_count);
         let member = GbaMachineArm7tdmiPreparedExecutionBlockSpanMember::new(
@@ -5019,6 +5031,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             block_op_offset,
             instruction_address,
             execution_mode,
+            instruction_fetch_timing_plan,
             op_count,
             descriptor_instruction_count,
             prepared_execution_exit_kind,

@@ -43,6 +43,7 @@ impl Default for GbaMachineArm7tdmiPreparedStaticBlockEntrySource {
 
 impl GbaMachineArm7tdmiPreparedStaticBlockEntrySource {
     #[cfg(test)]
+    #[cfg(test)]
     pub(super) const fn new(
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
@@ -99,6 +100,7 @@ impl GbaMachineArm7tdmiPreparedStaticBlockEntrySource {
 pub(super) struct GbaMachineArm7tdmiPreparedStaticEntryContract {
     instruction_address: u32,
     execution_mode: ArmExecutionMode,
+    instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
     max_cycle_count: u32,
     op_count: u16,
     static_exit_program_counter: u32,
@@ -267,9 +269,10 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
         span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
         remaining_cycle_budget: u32,
     ) -> GbaMachineArm7tdmiPreparedStaticEntryContract {
-        GbaMachineArm7tdmiPreparedStaticEntryContract::new(
+        GbaMachineArm7tdmiPreparedStaticEntryContract::new_with_instruction_fetch_timing_plan(
             span_member.instruction_address(),
             span_member.execution_mode(),
+            span_member.instruction_fetch_timing_plan(),
             remaining_cycle_budget,
             span_member.op_count(),
             span_member.static_exit_program_counter(),
@@ -309,9 +312,10 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
     ) -> GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract {
         let remaining_cycle_budget = runtime_window_lease.cycle_budget();
-        let entry_contract = GbaMachineArm7tdmiPreparedStaticEntryContract::new(
+        let entry_contract = GbaMachineArm7tdmiPreparedStaticEntryContract::new_with_instruction_fetch_timing_plan(
             span_member.instruction_address(),
             span_member.execution_mode(),
+            span_member.instruction_fetch_timing_plan(),
             remaining_cycle_budget,
             span_member.op_count(),
             span_member.static_exit_program_counter(),
@@ -342,6 +346,7 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice {
 }
 
 impl GbaMachineArm7tdmiPreparedStaticEntryContract {
+    #[cfg(test)]
     pub(super) const fn new(
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
@@ -349,9 +354,28 @@ impl GbaMachineArm7tdmiPreparedStaticEntryContract {
         op_count: u16,
         static_exit_program_counter: u32,
     ) -> Self {
+        Self::new_with_instruction_fetch_timing_plan(
+            instruction_address,
+            execution_mode,
+            static_instruction_fetch_timing_plan(instruction_address, execution_mode),
+            max_cycle_count,
+            op_count,
+            static_exit_program_counter,
+        )
+    }
+
+    const fn new_with_instruction_fetch_timing_plan(
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        instruction_fetch_timing_plan: GbaMachineArm7tdmiInstructionFetchTimingPlan,
+        max_cycle_count: u32,
+        op_count: u16,
+        static_exit_program_counter: u32,
+    ) -> Self {
         Self {
             instruction_address,
             execution_mode,
+            instruction_fetch_timing_plan,
             max_cycle_count,
             op_count,
             static_exit_program_counter,
@@ -366,6 +390,7 @@ impl GbaMachineArm7tdmiPreparedStaticEntryContract {
         Self {
             instruction_address: self.instruction_address,
             execution_mode: self.execution_mode,
+            instruction_fetch_timing_plan: self.instruction_fetch_timing_plan,
             max_cycle_count: self.max_cycle_count,
             op_count: self.op_count,
             static_exit_program_counter: self.static_exit_program_counter,
@@ -381,6 +406,7 @@ impl GbaMachineArm7tdmiPreparedStaticEntryContract {
         Self {
             instruction_address: self.instruction_address,
             execution_mode: self.execution_mode,
+            instruction_fetch_timing_plan: self.instruction_fetch_timing_plan,
             max_cycle_count: self.max_cycle_count,
             op_count,
             static_exit_program_counter,
@@ -394,6 +420,10 @@ impl GbaMachineArm7tdmiPreparedStaticEntryContract {
 
     pub(super) const fn execution_mode(&self) -> ArmExecutionMode {
         self.execution_mode
+    }
+
+    pub(super) const fn instruction_fetch_timing_plan(&self) -> GbaMachineArm7tdmiInstructionFetchTimingPlan {
+        self.instruction_fetch_timing_plan
     }
 
     pub(super) const fn max_cycle_count(&self) -> u32 {
@@ -474,6 +504,9 @@ impl GbaMachineArm7tdmiPreparedStaticEntryContract {
         &self,
         op_index: u16,
     ) -> Result<GbaMachineArm7tdmiInstructionFetchTimingPlan, DolrusError> {
+        if op_index == 0 {
+            return Ok(self.instruction_fetch_timing_plan());
+        }
         Ok(static_instruction_fetch_timing_plan(
             self.instruction_address_for_op_index(op_index)?,
             self.execution_mode(),
