@@ -1,0 +1,49 @@
+Session checkpoint: select smaller prepared packages within priority classes
+
+Context
+- Continuing toward prepared instruction blocks that actually own hot ARM/Thumb execution instead of falling back to per-instruction/direct-safe paths.
+- After making seed-split single direct-memory summaries executable, the hard ROM still showed `execution_block_missing` activation misses around the Thumb poll loop.
+- A temporary local-only debug test against the owner ROM showed the concrete cause:
+  - `087FF254`: generated in all imports, not selected
+  - `087FF256`: generated in all imports, not selected
+  - `087FF26C`: generated in all imports, not selected
+- The old selector walked candidates in production order inside each priority class, so the 256k instruction budget was address/order biased and spent before late-ROM hot loops.
+
+What changed
+- Package selection now sorts unhandled candidates within each priority class by `(instruction_count, original_index)`.
+- This keeps the existing priority ladder, but spends each budget slice on smaller packages first, improving ROM-wide coverage and avoiding cold large packages crowding out small hot loops.
+- Updated package-selection tests for the new backend-owned cap behavior and added a regression proving smaller same-priority packages are selected first.
+
+Measured result
+- 5s hard 4-GBA ROM smoke remained visible-progress.
+- Prepared instruction share improved from roughly 30.87% to 42.03%.
+- Old-path instructions/frame dropped from roughly 26.2k to 20.1k.
+- Direct-safe instructions/frame dropped from roughly 12.9k to 10.0k.
+- Prepared span compression improved:
+  - avg_instr_per_span: 3.04 -> 5.97
+  - prepared dispatch reduction: 42.22% -> 73.63%
+- `execution_block_missing` stopped being dominated by `087FF254`; the remaining activation misses are now mostly smaller tail/split PCs such as `087FF258`, `087FF264`, `087FF27C`, and `087FF292`.
+
+Tradeoff
+- Startup publication cost increased because many more small packages are selected:
+  - selected packages: 34,402 -> 76,798
+  - selected entries: 101,168 -> 142,827
+  - payload import batches: 15,425 -> 50,757
+  - startup payload publication total: about 196ms -> 786ms in the smoke.
+- This is an acceptable direction for now because runtime ownership improved materially, but the next loop should reduce image build/import overhead without giving back the hot coverage.
+
+Validation
+- `cargo test -p runtime-gba-session prepared_package_selection -- --nocapture`
+- Temporary ignored real-ROM debug test confirmed `087FF254` and `087FF256` became selected, then the test was removed before commit.
+- 5s hard 4-GBA smoke: `captures/linked-stepper-2games-size-aware-selection.json`
+- `cargo test -p runtime-gba-session runtime_gba_effect_graph_startup_analysis -- --nocapture`
+- `cargo fmt --check`
+- `git diff --check`
+- `cargo test --workspace`
+
+Next
+- Keep the smaller-package selection, then attack the startup-cost regression:
+  - reduce selected-package shard fragmentation,
+  - coalesce adjacent small selected packages before payload image build,
+  - or make selected batch publication less sensitive to package count.
+- Continue chasing remaining direct-safe PCs, especially `087FF26C`, now that `087FF254` ownership is substantially improved.
