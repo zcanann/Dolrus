@@ -1,0 +1,29 @@
+Goal:
+- Continue reducing per-member overhead in prepared static span execution.
+
+Context:
+- The latest profile is dominated by prepared foreground routing and prepared span/member execution.
+- Each prepared span-member backend returned through `validate_prepared_static_span_member_run_contract`.
+- That validation rechecked runtime-window, descriptor-instruction-count, and static-fallthrough invariants even in release hot-path builds.
+- The runtime window is already enforced before foreground batching, and package/image invariants are better treated as debug/test contract checks rather than permanent release-path work.
+
+Changes:
+- Gated prepared static entry image validation behind `cfg(any(test, debug_assertions))`.
+- Release builds now return the prepared run step directly after backend execution.
+- Tests and debug builds still run the full invariant validation, including static-fallthrough PC validation.
+
+Validation:
+- `cargo fmt`
+- `cargo fmt --check`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_direct_memory -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Result:
+- Release prepared span-member execution no longer pays repeated descriptor/static-exit validation after every tiny prepared member.
+- Debug/test coverage keeps catching contract breakage while the hot path moves toward trusting prepared packages.
+
+Next:
+- Reprofile after this and the cycle-floor cleanups.
+- Continue moving prepared span/package facts into pre-resolved execution structures so tiny entries can become larger prepared blocks with less per-entry dispatch.

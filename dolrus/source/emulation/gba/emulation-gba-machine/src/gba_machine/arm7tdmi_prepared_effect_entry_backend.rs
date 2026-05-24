@@ -458,23 +458,32 @@ fn validate_prepared_static_entry_image_run_contract(
     context: &'static str,
     prepared_run_step: Option<GbaMachineArm7tdmiActiveBlockTailRunStep>,
 ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
-    let Some(prepared_run_step) = prepared_run_step else {
-        return Ok(None);
-    };
-
-    if !runtime_window_lease.allows_cycle_count(prepared_run_step.cycle_count()) {
-        return Err(DolrusError::new(format!("gba machine {context} exceeded its runtime-window lease")));
+    #[cfg(not(any(test, debug_assertions)))]
+    {
+        let _ = (machine, entry_contract, execution_image_entry, runtime_window_lease, context);
+        return Ok(prepared_run_step);
     }
 
-    if !execution_image_entry.allows_executed_instruction_count(prepared_run_step.executed_instruction_count()) {
-        return Err(DolrusError::new(format!("gba machine {context} exceeded its descriptor instruction count")));
-    }
+    #[cfg(any(test, debug_assertions))]
+    {
+        let Some(prepared_run_step) = prepared_run_step else {
+            return Ok(None);
+        };
 
-    if execution_image_entry.requires_static_fallthrough_exit_validation(prepared_run_step.executed_instruction_count()) {
-        entry_contract.validate_static_exit(machine, context)?;
-    }
+        if !runtime_window_lease.allows_cycle_count(prepared_run_step.cycle_count()) {
+            return Err(DolrusError::new(format!("gba machine {context} exceeded its runtime-window lease")));
+        }
 
-    Ok(Some(prepared_run_step))
+        if !execution_image_entry.allows_executed_instruction_count(prepared_run_step.executed_instruction_count()) {
+            return Err(DolrusError::new(format!("gba machine {context} exceeded its descriptor instruction count")));
+        }
+
+        if execution_image_entry.requires_static_fallthrough_exit_validation(prepared_run_step.executed_instruction_count()) {
+            entry_contract.validate_static_exit(machine, context)?;
+        }
+
+        Ok(Some(prepared_run_step))
+    }
 }
 
 #[cfg(test)]
