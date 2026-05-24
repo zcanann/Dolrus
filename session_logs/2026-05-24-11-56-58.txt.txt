@@ -1,0 +1,24 @@
+Session: 2026-05-24 11:56:58
+
+Goal
+- Reduce prepared span cycle-budget overhead without adding another foreground lane.
+
+Changes
+- Added a ZII-style `has_runtime_floor` query to the carried direct-memory first-op cycle floor descriptor.
+- Changed prepared static min-cycle and fit checks to skip the direct-memory timing backend when the span member's descriptor has no runtime floor.
+- Removed the broader non-noop memory-entry gate from the cycle-budget path, so block/dense/noop members take the same cheap no-floor route.
+
+Validation
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_direct_memory -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Result
+- `prepared_static_min_cycle_budget_for_span_member` now consults dynamic direct-memory timing only for members that actually carry a runtime first-op floor.
+- The hot cycle-budget helper keeps direct-memory correctness while avoiding backend calls for block-memory, dense-memory, register-only, and dummy/default descriptors.
+
+Next
+- Continue moving hot prepared-span decisions onto span-carried facts and cheap descriptor gates.
+- Revisit span-source construction and member run-contract construction for remaining per-member work that can be hoisted into descriptors or deleted.

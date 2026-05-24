@@ -31,18 +31,14 @@ pub(super) fn prepared_static_min_cycle_budget_for_span_member(
     let instruction_address = span_member.instruction_address();
     let execution_mode = span_member.execution_mode();
     let runtime_min_cycle_count = machine.prepared_static_runtime_min_cycle_count_for_execution_address(instruction_address, execution_mode);
-    let memory_entry_kind = span_member.memory_entry_kind();
     let static_min_cycle_budget_floor = span_member.static_min_cycle_budget_floor();
-    if memory_entry_kind.is_noop() {
+    let direct_memory_first_op_cycle_floor_descriptor = span_member.direct_memory_first_op_cycle_floor();
+    if !direct_memory_first_op_cycle_floor_descriptor.has_runtime_floor() {
         return static_min_cycle_budget_floor.max(runtime_min_cycle_count);
     }
 
     let direct_memory_first_op_cycle_floor = machine
-        .prepared_static_direct_memory_first_op_cycle_floor_for_span_member(
-            instruction_address,
-            execution_mode,
-            span_member.direct_memory_first_op_cycle_floor(),
-        )
+        .prepared_static_direct_memory_first_op_cycle_floor_for_span_member(instruction_address, execution_mode, direct_memory_first_op_cycle_floor_descriptor)
         .unwrap_or(0);
     let min_cycle_budget = static_min_cycle_budget_floor
         .max(direct_memory_first_op_cycle_floor)
@@ -67,15 +63,15 @@ pub(super) fn prepared_static_span_member_fits_cycle_budget(
         return false;
     }
 
-    let memory_entry_kind = span_member.memory_entry_kind();
-    if memory_entry_kind.is_noop() {
+    let direct_memory_first_op_cycle_floor_descriptor = span_member.direct_memory_first_op_cycle_floor();
+    if !direct_memory_first_op_cycle_floor_descriptor.has_runtime_floor() {
         return true;
     }
 
     let Some(direct_memory_first_op_cycle_floor) = machine.prepared_static_direct_memory_first_op_cycle_floor_for_span_member(
         instruction_address,
         execution_mode,
-        span_member.direct_memory_first_op_cycle_floor(),
+        direct_memory_first_op_cycle_floor_descriptor,
     ) else {
         return true;
     };

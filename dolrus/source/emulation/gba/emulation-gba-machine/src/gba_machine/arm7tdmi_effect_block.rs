@@ -2187,6 +2187,10 @@ impl GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloor {
         self.kind
     }
 
+    pub(super) const fn has_runtime_floor(self) -> bool {
+        !matches!(self.kind, GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloorKind::None)
+    }
+
     pub(super) const fn base_register_index(self) -> u8 {
         self.base_register_index
     }
