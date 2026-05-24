@@ -1,0 +1,21 @@
+Session log 2026-05-24 16:24:41
+
+Goal
+- Continue pruning prepared foreground work that loses to scalar execution.
+- Extend the profitability floor from isolated singleton entries to short fused spans.
+
+Implemented
+- Added a foreground check for scalar-sized register/control prepared spans.
+- Adjacent prepared spans that retire fewer than four total register/control ops and have no memory effects now fall back to scalar before runtime-window leasing and member dispatch.
+- Reused the already-built span for profitable extendable entries so the new gate does not force a second span reconstruction on the successful path.
+- Renamed the scalar fallback helper to cover both singleton and short-span declines.
+- Added a regression test with three adjacent one-op Thumb register entries proving the foreground scalarizes the whole short span and records no prepared register payload execution.
+
+Validation
+- cargo test -p emulation-gba-machine foreground_rejects -- --nocapture: passed, 2 passed.
+- cargo test -p emulation-gba-machine: passed, 1795 passed.
+- cargo test --workspace: passed.
+
+Next
+- Move more of prepared_static_entry_span_candidate_for_handle out of the foreground by caching execution-block member metadata during import/publication.
+- Keep raising or deleting prepared paths that cannot retire materially more guest work per foreground decision than scalar execution.

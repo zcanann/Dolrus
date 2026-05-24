@@ -1,5 +1,5 @@
 use crate::gba_machine::arm7tdmi_active_block_tail::{GbaMachineArm7tdmiActiveBlockTailRunStep, GbaMachineArm7tdmiRunAudioMmioReplayStep};
-use crate::gba_machine::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedExecutionBlockSpanHead;
+use crate::gba_machine::arm7tdmi_effect_block::{GbaMachineArm7tdmiPreparedExecutionBlockSpan, GbaMachineArm7tdmiPreparedExecutionBlockSpanHead};
 use crate::gba_machine::arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedExecutionBackendKind;
 use crate::gba_machine::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
 use crate::gba_machine_arm7tdmi_performance_counters::{
@@ -58,7 +58,36 @@ fn prepared_static_span_head_is_scalar_sized_singleton(span_head: GbaMachineArm7
     )
 }
 
-fn fall_through_scalar_for_unprofitable_prepared_static_singleton(
+fn prepared_static_span_is_scalar_sized_register_or_control_only(span: &GbaMachineArm7tdmiPreparedExecutionBlockSpan) -> bool {
+    if span.is_empty() || span.count() == 0 {
+        return false;
+    }
+    let mut member_index = 0_u16;
+    let mut op_count = 0_u16;
+    while member_index < span.count() {
+        let span_member = span.member_at_offset(member_index);
+        if span_member.is_dummy() || !span_member.memory_entry_kind().is_noop() {
+            return false;
+        }
+        if !matches!(
+            span_member.backend_kind(),
+            GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly | GbaMachineArm7tdmiPreparedExecutionBackendKind::Control
+        ) {
+            return false;
+        }
+        let Some(next_op_count) = op_count.checked_add(span_member.op_count()) else {
+            return false;
+        };
+        op_count = next_op_count;
+        if op_count >= GBA_ARM7TDMI_PREPARED_STATIC_MIN_SCALAR_SINGLETON_OP_COUNT {
+            return false;
+        }
+        member_index = member_index.saturating_add(1);
+    }
+    true
+}
+
+fn fall_through_scalar_for_unprofitable_prepared_static_scalar_run(
     machine: &mut GbaMachine,
     current_instruction_source: &mut GbaMachineArm7tdmiInstructionExecutionSource,
     prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
@@ -269,7 +298,7 @@ pub(super) fn try_execute_prepared_static_foreground_run(
         return Ok(GbaMachinePreparedStaticForegroundRunOutcome::FallThroughToScalar);
     }
     if prepared_static_span_head_is_scalar_sized_singleton(prepared_static_span_head) {
-        fall_through_scalar_for_unprofitable_prepared_static_singleton(
+        fall_through_scalar_for_unprofitable_prepared_static_scalar_run(
             machine,
             &mut *state.current_instruction_source,
             prepared_static_source,
@@ -277,6 +306,21 @@ pub(super) fn try_execute_prepared_static_foreground_run(
             *state.available_cycles,
         );
         return Ok(GbaMachinePreparedStaticForegroundRunOutcome::FallThroughToScalar);
+    }
+    let mut prepared_static_span_for_run = None;
+    if prepared_static_span_head.can_extend_span() {
+        let prepared_static_span = prepared_static_execution_block_span_for_head(machine, prepared_static_span_head);
+        if prepared_static_span_is_scalar_sized_register_or_control_only(&prepared_static_span) {
+            fall_through_scalar_for_unprofitable_prepared_static_scalar_run(
+                machine,
+                &mut *state.current_instruction_source,
+                prepared_static_source,
+                prepared_static_span_head,
+                *state.available_cycles,
+            );
+            return Ok(GbaMachinePreparedStaticForegroundRunOutcome::FallThroughToScalar);
+        }
+        prepared_static_span_for_run = Some(prepared_static_span);
     }
     let Some(prepared_static_min_cycle_budget) =
         prepared_static_min_cycle_budget_for_span_member_within_cycle_budget(machine, prepared_static_span_entry_member, *state.available_cycles)
@@ -304,7 +348,8 @@ pub(super) fn try_execute_prepared_static_foreground_run(
             prepared_static_runtime_window_lease,
         )?
     } else {
-        let prepared_static_span = prepared_static_execution_block_span_for_head(machine, prepared_static_span_head);
+        let prepared_static_span =
+            prepared_static_span_for_run.unwrap_or_else(|| prepared_static_execution_block_span_for_head(machine, prepared_static_span_head));
         if let Some(span_run_contract) = prepared_static_execution_block_span_run_contract_for_span(prepared_static_span, prepared_static_runtime_window_lease)
         {
             execute_prepared_static_execution_block_span_run_after_entry_source_guard(machine, &span_run_contract)?
