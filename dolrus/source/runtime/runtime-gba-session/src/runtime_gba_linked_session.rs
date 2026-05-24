@@ -600,6 +600,7 @@ fn run_linked_session_worker(
     let mut step_outcome = GbaLinkedSessionStepOutcome::default();
     let effective_step_collection = prepared_execution_mode.effective_step_collection(step_collection);
     let collect_public_step_diagnostics = effective_step_collection.collect_public_step_diagnostics();
+    let collect_stepper_timing_diagnostics = effective_step_collection.collect_stepper_timing_diagnostics();
     let collect_arm7tdmi_performance_counters = effective_step_collection.collect_arm7tdmi_performance_counters();
     let mut effect_graph_refinement_worker = None;
     let mut last_effect_graph_refinement_seed_addresses = None;
@@ -667,8 +668,10 @@ fn run_linked_session_worker(
             linked_session
                 .step_into_with_machine_stepper_and_collection(step_cycle_count, &mut step_outcome, &mut machine_stepper, effective_step_collection)
                 .map_err(|error| format!("Live linked GBA session stepping failed: {}", error.message()))?;
-            if collect_public_step_diagnostics {
+            if collect_stepper_timing_diagnostics {
                 diagnostics_accumulator.record_linked_stepper(machine_stepper.drain_diagnostics());
+            }
+            if collect_public_step_diagnostics {
                 if let Some(machine_step_outcome) = step_outcome.machine_step_outcome(0) {
                     let machine = linked_session
                         .machine(0)

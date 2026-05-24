@@ -182,7 +182,7 @@ impl GbaLinkedSessionMachineStepper for RuntimeGbaLinkedMachineStepper {
             return Ok(());
         }
 
-        let collect_timing_diagnostics = step_collection.collect_public_step_diagnostics();
+        let collect_timing_diagnostics = step_collection.collect_stepper_timing_diagnostics();
 
         if should_step_machines_serially(machines.len(), elapsed_cycles) {
             let serial_step_start = collect_timing_diagnostics.then(Instant::now);

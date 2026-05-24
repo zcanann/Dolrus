@@ -46,6 +46,10 @@ impl GbaMachineStepCollection {
         matches!(self, Self::Full)
     }
 
+    pub const fn collect_stepper_timing_diagnostics(self) -> bool {
+        matches!(self, Self::PerformanceCounters | Self::Full)
+    }
+
     pub const fn collect_effect_graph_refinement_samples(self) -> bool {
         matches!(self, Self::RuntimeRefinement | Self::PerformanceCounters | Self::Full)
     }
@@ -91,6 +95,7 @@ mod tests {
         assert!(!collection.collect_public_timer_step_outcome());
         assert!(!collection.collect_public_ppu_step_outcome());
         assert!(!collection.collect_public_step_diagnostics());
+        assert!(!collection.collect_stepper_timing_diagnostics());
         assert!(!collection.collect_effect_graph_refinement_samples());
         assert!(!collection.collect_step_outcome_effect_graph_refinement_samples());
         assert!(!collection.collect_arm7tdmi_performance_counters());
@@ -106,6 +111,7 @@ mod tests {
         assert!(!collection.collect_public_timer_step_outcome());
         assert!(!collection.collect_public_ppu_step_outcome());
         assert!(!collection.collect_public_step_diagnostics());
+        assert!(!collection.collect_stepper_timing_diagnostics());
         assert!(!collection.collect_effect_graph_refinement_samples());
         assert!(!collection.collect_step_outcome_effect_graph_refinement_samples());
         assert!(!collection.collect_arm7tdmi_performance_counters());
@@ -124,6 +130,7 @@ mod tests {
         assert!(!collection.collect_public_timer_step_outcome());
         assert!(!collection.collect_public_ppu_step_outcome());
         assert!(!collection.collect_public_step_diagnostics());
+        assert!(collection.collect_stepper_timing_diagnostics());
         assert!(collection.collect_effect_graph_refinement_samples());
         assert!(collection.collect_step_outcome_effect_graph_refinement_samples());
         assert!(collection.collect_arm7tdmi_performance_counters());
@@ -139,6 +146,7 @@ mod tests {
         assert!(!collection.collect_public_timer_step_outcome());
         assert!(!collection.collect_public_ppu_step_outcome());
         assert!(!collection.collect_public_step_diagnostics());
+        assert!(!collection.collect_stepper_timing_diagnostics());
         assert!(collection.collect_effect_graph_refinement_samples());
         assert!(collection.collect_step_outcome_effect_graph_refinement_samples());
         assert!(!collection.collect_arm7tdmi_performance_counters());
@@ -154,6 +162,7 @@ mod tests {
         assert!(collection.collect_public_timer_step_outcome());
         assert!(collection.collect_public_ppu_step_outcome());
         assert!(collection.collect_public_step_diagnostics());
+        assert!(collection.collect_stepper_timing_diagnostics());
         assert!(collection.collect_effect_graph_refinement_samples());
         assert!(!collection.collect_step_outcome_effect_graph_refinement_samples());
         assert!(collection.collect_arm7tdmi_performance_counters());

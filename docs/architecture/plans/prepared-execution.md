@@ -30,6 +30,7 @@ Do not requeue these unless a fresh profile proves regression. Older blow-by-blo
 - The dominant single-member prepared-span case has a direct foreground route: terminal or no-successor prepared sources can execute from their source member without materializing a full inline span, while linear-successor candidates still use the full span builder.
 - Static prepared package selection now spends the publication budget on dynamic/self-contained and dependency-complete memory packages before control-only packages, so memory package ownership is no longer starved by control metadata.
 - Static prepared package selection distinguishes backend-owned block/dense memory from direct-memory layout packages. Block/dense packages get a bounded first claim on the memory budget, then direct-memory packages fill the hot coverage, avoiding the cold one-instruction block-entry flood that starves useful prepared execution.
+- Performance-counter smoke runs now report linked-stepper utilization without enabling heavier public diagnostics: serial/parallel batch counts, machine step counts, worker dispatches, dispatch/coordinator/wait/worker timings, fastest/slowest machine timing, and machine-step imbalance are visible in the active CPU profiling mode.
 - Active-tail/direct-safe bridge cleanup has already removed duplicate lookup probes, shallow successor proof churn, common span copies, and per-word block-transfer proof rederivation. Further fallback-lane work should delete or displace the lane, not polish it.
 - Selected startup package work already preserves package-owned register, memory, and control slices and avoids sampled individual entries. The remaining package problem is execution ownership, not raw-output filtering.
 - Four-GBA live stepping already uses machine-level threads: helper workers step machines 1..N while the coordinator steps machine 0. The open question is not whether threads exist, but whether sync windows, serial cutoffs, diagnostics, and per-machine imbalance are wasting them.
@@ -115,9 +116,9 @@ Fresh profile signal:
 
 Prefer changes that make prepared artifacts own full hot runs while preserving deterministic linked stepping. Prepared leases should be large enough to reduce per-instruction overhead, but they must still stop at link/TAS/hardware boundaries that need cross-machine synchronization.
 
-1. Prove and improve four-GBA step parallelism.
+1. Act on four-GBA stepper imbalance only when it beats prepared-execution losses.
 
-The runtime spawns one worker per secondary machine and steps machine 0 on the coordinator, with serial fallback for tiny windows. The next profile/diagnostic pass should determine whether real live windows are large enough to amortize dispatch and whether result waiting is dominated by one machine.
+The runtime spawns one worker per secondary machine and steps machine 0 on the coordinator, with serial fallback for tiny windows. Active performance-counter runs now expose whether real live windows are parallel, how much time dispatch/result-wait consume, and whether one machine dominates the window. Use those fields to justify scheduler/window changes, but do not let them distract from prepared artifact ownership while old-path instruction volume and one-instruction prepared spans dominate.
 
 Acceptance:
 - diagnostics report serial vs parallel step batch counts, machine counts, dispatch time, coordinator step time, worker step time, and result wait time for the active profile.
@@ -174,17 +175,17 @@ Acceptance:
 
 ## Priority Order
 
-1. Prove four-GBA utilization and step-window amortization.
-
-Machine-level workers already exist, but useful parallelism depends on step-window size, sync boundaries, dispatch/wait overhead, and per-machine balance. Treat this as a measurement gate before assuming the four consoles are fully squeezed.
-
-2. Prepared packages execute as artifacts.
+1. Prepared packages execute as artifacts.
 
 Dependency-complete package ownership is the main line: producers, memory effects, exit facts, invalidation facts, timing, and lease constraints travel together from selection through foreground execution.
 
-3. Prepared spans displace active-tail/direct-safe execution.
+2. Prepared spans displace active-tail/direct-safe execution.
 
 Prepared execution should be selected by lookup, guarded once, and retired under one lease. Fallback spans are discovery and rescue paths, not a permanent peer fast path.
+
+3. Stepper wait/imbalance cleanup when proven material.
+
+Machine-level workers already exist and active performance-counter runs report utilization. Touch step-window sizing or scheduler coordination only when the active profile shows serial batches, dispatch, result wait, or imbalance dominating over prepared/fallback CPU losses.
 
 4. Hot block-memory and copy sequences lower into prepared backends.
 

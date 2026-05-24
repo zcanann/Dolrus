@@ -1,0 +1,37 @@
+Dolrus session log - 2026-05-23 21:02:45
+
+Focus
+- Continued from the bounded backend memory package priority checkpoint.
+- Re-anchored on README, dependency rules, prepared-execution plan, and the two latest session logs.
+- Targeted the refreshed plan question: whether four-GBA live stepping is actually using useful parallel windows in the active performance-counter profile.
+
+Change
+- Split linked-stepper timing collection from heavier public step diagnostics.
+- `GbaMachineStepCollection::PerformanceCounters` now enables stepper timing counters without enabling public timer/PPU/step diagnostics.
+- Runtime linked sessions now drain linked-stepper diagnostics whenever stepper timing collection is enabled, including performance-counter runs.
+- The linked machine stepper now times serial/parallel batches from the new stepper timing predicate instead of the public diagnostics predicate.
+- Updated the prepared-execution plan to mark active-profile stepper observability complete and move package/span ownership back to the top priority unless stepper wait/imbalance dominates a fresh profile.
+
+Why
+- The previous diagnostics fields existed but were all zero in `--step-collection performance-counters`, the mode used for ARM7TDMI CPU profiling.
+- Full diagnostics mode could collect stepper timings, but it also changes observation behavior and is not the active CPU profile shape.
+- This keeps live stepping behavior intact while answering the threading question in the same profile that reports prepared/old-path CPU counters.
+
+Validation
+- cmd /c cargo fmt --all
+- cmd /c cargo test -p emulation-gba-machine gba_machine_step_collection
+- cmd /c cargo test -p runtime-gba-session linked_machine_stepper
+- cmd /c cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 3 --gba-count 4 --step-collection performance-counters --prepared-execution prepared --allow-visual-failures --json-out "..\captures\linked-stepper-2games-stepper-timing.json"
+- cmd /c cargo test --workspace
+
+Diagnostic notes
+- The 4-GBA performance-counter smoke now reports linked-stepper timing in the active profile.
+- Stepper utilization in that smoke: serial_batches=0, parallel_batches=690, serial_machines=0, parallel_machines=2760, worker_dispatches=2070.
+- Timings: parallel_batch_ns=2775921900, dispatch_ns=13498100, coordinator_ns=1821082900, wait_ns=940483900, worker_ns=6280280500, fastest_machine_ns=1584874300, slowest_machine_ns=2670406700, imbalance_ns=1085532400.
+- That answers the immediate threading question: the 4 GBAs are being stepped in parallel for the live performance-counter run, with wait/imbalance visible for later tuning.
+- The same smoke still says the main performance problem is prepared ownership: prepared_payload=0, prepared_instr_share=54.38%, old_path_instr/frame=20280.22, direct_safe/frame=3938.88, runtime_quiet_queries/frame=8301.88, and avg prepared span length remains about 1.02 instructions.
+
+Next
+- Continue with prepared packages executing as owned artifacts and prepared spans retiring larger profitable prefixes.
+- Use the linked-stepper wait/imbalance fields only if a fresh profile shows scheduler/window utilization beating the prepared/fallback losses.
+- The current hot prepared gap remains execution_block_missing/runtime_suppressed entries around Thumb 087FF26E/087FF256 and package-owned payload execution still at zero.
