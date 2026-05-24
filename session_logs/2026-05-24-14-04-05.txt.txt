@@ -1,0 +1,24 @@
+Session start:
+- Continued from the stale prepared-missing suppression cleanup and re-anchored on the refreshed profile plus new hard-ROM performance-counter captures.
+- Fresh smoke runs still showed prepared direct-memory/register entries doing real work, but hot startup summary samples remained centered on a 3-instruction Thumb generic memory-read block at 087FF254.
+- Longer smoke showed the hot `execution_block_missing` activation misses stop growing after refinement, so the immediate issue is refinement coverage/latency rather than persistent miss poisoning.
+
+Changes:
+- Expanded hot baseline summary-shape refinement seeds from up to 2 instructions to up to 3 instructions.
+- Updated the refinement seed unit test so a 3-instruction baseline hot shape is deliberately kept as a seed.
+
+Validation:
+- `cargo test -p runtime-gba-session seed_addresses_include_hot_short_baseline_summary_shapes -- --nocapture`
+- `cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 2 --gba-count 4 --step-collection performance-counters --prepared-execution prepared --allow-visual-failures --json-out "..\captures\linked-stepper-2games-hot-shape-seed3.json"`
+- `cargo fmt --check`
+- `cargo test --workspace`
+- `git diff --check`
+
+Result:
+- The refinement policy now covers the observed hot 3-instruction Thumb direct-memory shape instead of relying only on per-PC hot-hit samples.
+- On the hard ROM, the 2-second smoke increased refinement seeded sample weight from the hot shape path, but unique seed count stayed the same because hot-hit samples already included the same addresses.
+- The remaining steady-state work is still to displace active-tail/direct-safe fallback with prepared ownership and to identify the direct-safe PCs that keep old-path instruction volume high after refinement.
+
+Next:
+- Add or use targeted diagnostics for steady-state direct-safe fallback PCs, then promote those hot shapes into prepared publication/execution rather than polishing active-tail itself.
+- Keep treating four-GBA threading as active and adequate until stepper wait/imbalance dominates prepared/fallback losses.

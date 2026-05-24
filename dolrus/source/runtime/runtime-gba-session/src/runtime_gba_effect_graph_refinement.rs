@@ -6,7 +6,7 @@ use crate::runtime_gba_effect_graph_summary_publication::RuntimeGbaEffectGraphSt
 use crate::runtime_gba_linked_session_diagnostics::{RuntimeGbaEffectGraphStartupSummarySample, RuntimeGbaEffectGraphStartupSummaryShapeSample};
 use emulation_common_effect_graph_representations::EffectInstructionSet;
 
-const HOT_SHORT_SUMMARY_SHAPE_SEED_MAX_INSTRUCTION_COUNT: u32 = 2;
+const HOT_SHORT_SUMMARY_SHAPE_SEED_MAX_INSTRUCTION_COUNT: u32 = 3;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct RuntimeGbaEffectGraphSeedAddresses {
@@ -369,11 +369,12 @@ mod tests {
             seed_addresses.thumb_seed_block_start_addresses(),
             &[
                 GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 2,
-                GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 4
+                GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 4,
+                GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 8
             ]
         );
         assert_eq!(seed_addresses.arm_seed_block_start_addresses(), &[]);
-        assert_eq!(seed_addresses.seeded_sample_count(), 207);
+        assert_eq!(seed_addresses.seeded_sample_count(), 507);
         assert_eq!(seed_addresses.ignored_sample_count(), 500);
     }
 
