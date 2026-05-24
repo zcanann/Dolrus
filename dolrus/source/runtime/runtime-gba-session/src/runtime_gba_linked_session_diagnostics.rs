@@ -144,6 +144,8 @@ pub struct RuntimeGbaLinkedSessionDiagnosticsSnapshot {
     executed_arm7tdmi_instruction_count: u64,
     zero_instruction_step_chunk_count: u64,
     linked_stepper_serial_step_batch_count: u64,
+    linked_stepper_serial_single_machine_step_batch_count: u64,
+    linked_stepper_serial_tiny_window_step_batch_count: u64,
     linked_stepper_parallel_step_batch_count: u64,
     linked_stepper_serial_machine_step_count: u64,
     linked_stepper_parallel_machine_step_count: u64,
@@ -154,6 +156,9 @@ pub struct RuntimeGbaLinkedSessionDiagnosticsSnapshot {
     linked_stepper_parallel_coordinator_step_elapsed_nanoseconds: u64,
     linked_stepper_parallel_result_wait_elapsed_nanoseconds: u64,
     linked_stepper_parallel_worker_step_elapsed_nanoseconds: u64,
+    linked_stepper_parallel_fastest_machine_step_elapsed_nanoseconds: u64,
+    linked_stepper_parallel_slowest_machine_step_elapsed_nanoseconds: u64,
+    linked_stepper_parallel_machine_step_imbalance_elapsed_nanoseconds: u64,
     completed_frame_handoff_count: u64,
     hblank_start_count: u64,
     vblank_entry_count: u64,
@@ -374,6 +379,14 @@ impl RuntimeGbaLinkedSessionDiagnosticsSnapshot {
         self.linked_stepper_serial_step_batch_count
     }
 
+    pub const fn linked_stepper_serial_single_machine_step_batch_count(&self) -> u64 {
+        self.linked_stepper_serial_single_machine_step_batch_count
+    }
+
+    pub const fn linked_stepper_serial_tiny_window_step_batch_count(&self) -> u64 {
+        self.linked_stepper_serial_tiny_window_step_batch_count
+    }
+
     pub const fn linked_stepper_parallel_step_batch_count(&self) -> u64 {
         self.linked_stepper_parallel_step_batch_count
     }
@@ -412,6 +425,18 @@ impl RuntimeGbaLinkedSessionDiagnosticsSnapshot {
 
     pub const fn linked_stepper_parallel_worker_step_elapsed_nanoseconds(&self) -> u64 {
         self.linked_stepper_parallel_worker_step_elapsed_nanoseconds
+    }
+
+    pub const fn linked_stepper_parallel_fastest_machine_step_elapsed_nanoseconds(&self) -> u64 {
+        self.linked_stepper_parallel_fastest_machine_step_elapsed_nanoseconds
+    }
+
+    pub const fn linked_stepper_parallel_slowest_machine_step_elapsed_nanoseconds(&self) -> u64 {
+        self.linked_stepper_parallel_slowest_machine_step_elapsed_nanoseconds
+    }
+
+    pub const fn linked_stepper_parallel_machine_step_imbalance_elapsed_nanoseconds(&self) -> u64 {
+        self.linked_stepper_parallel_machine_step_imbalance_elapsed_nanoseconds
     }
 
     pub const fn completed_frame_handoff_count(&self) -> u64 {
@@ -1528,6 +1553,15 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
             .snapshot
             .linked_stepper_serial_step_batch_count
             .saturating_add(diagnostics.serial_step_batch_count());
+        self.snapshot
+            .linked_stepper_serial_single_machine_step_batch_count = self
+            .snapshot
+            .linked_stepper_serial_single_machine_step_batch_count
+            .saturating_add(diagnostics.serial_single_machine_step_batch_count());
+        self.snapshot.linked_stepper_serial_tiny_window_step_batch_count = self
+            .snapshot
+            .linked_stepper_serial_tiny_window_step_batch_count
+            .saturating_add(diagnostics.serial_tiny_window_step_batch_count());
         self.snapshot.linked_stepper_parallel_step_batch_count = self
             .snapshot
             .linked_stepper_parallel_step_batch_count
@@ -1572,6 +1606,21 @@ impl RuntimeGbaLinkedSessionDiagnosticsAccumulator {
             .snapshot
             .linked_stepper_parallel_worker_step_elapsed_nanoseconds
             .saturating_add(diagnostics.parallel_worker_step_elapsed_nanoseconds());
+        self.snapshot
+            .linked_stepper_parallel_fastest_machine_step_elapsed_nanoseconds = self
+            .snapshot
+            .linked_stepper_parallel_fastest_machine_step_elapsed_nanoseconds
+            .saturating_add(diagnostics.parallel_fastest_machine_step_elapsed_nanoseconds());
+        self.snapshot
+            .linked_stepper_parallel_slowest_machine_step_elapsed_nanoseconds = self
+            .snapshot
+            .linked_stepper_parallel_slowest_machine_step_elapsed_nanoseconds
+            .saturating_add(diagnostics.parallel_slowest_machine_step_elapsed_nanoseconds());
+        self.snapshot
+            .linked_stepper_parallel_machine_step_imbalance_elapsed_nanoseconds = self
+            .snapshot
+            .linked_stepper_parallel_machine_step_imbalance_elapsed_nanoseconds
+            .saturating_add(diagnostics.parallel_machine_step_imbalance_elapsed_nanoseconds());
     }
 
     pub(crate) fn record_frame_publication(

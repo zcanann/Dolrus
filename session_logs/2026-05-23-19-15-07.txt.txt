@@ -1,0 +1,16 @@
+Continued the lightning-fast execution plan by turning the four-GBA linked-stepper question into concrete runtime diagnostics.
+
+Changes:
+- Added linked-stepper serial fallback reason counters, splitting serial batches into single-machine batches and tiny-window batches.
+- Added parallel machine balance timing counters: accumulated fastest machine step time, slowest machine step time, and slowest-minus-fastest imbalance across parallel batches.
+- Propagated the new linked-stepper counters through the runtime GBA session diagnostics snapshot.
+- Exposed the new counters through app-headless boot-smoke runtime diagnostics and the printed `perf: runtime ... stepper ...` line.
+
+Why:
+- Four-GBA sessions already spawn helper workers for machines 1..N while the coordinator steps machine 0, but prior diagnostics could not say whether serial windows, dispatch/wait overhead, or one slow machine was wasting available parallelism.
+- The next profiling/debug run can now distinguish "we are serial because deterministic windows are tiny" from "we are parallel but imbalanced" from "dispatch/result wait is the tax."
+
+Verification:
+- `cargo test -p runtime-gba-session stepper_diagnostics_expose_serial_and_parallel_counts`
+- `cargo test -p app-headless runtime_startup_phase_timing_labels_match_diagnostic_plan`
+- `cargo test --workspace` from `dolrus/` via native Windows `cmd`

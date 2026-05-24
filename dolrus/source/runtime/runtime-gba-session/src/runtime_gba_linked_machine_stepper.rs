@@ -70,6 +70,8 @@ impl RuntimeGbaLinkedMachineStepper {
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) struct RuntimeGbaLinkedMachineStepperDiagnostics {
     serial_step_batch_count: u64,
+    serial_single_machine_step_batch_count: u64,
+    serial_tiny_window_step_batch_count: u64,
     parallel_step_batch_count: u64,
     serial_machine_step_count: u64,
     parallel_machine_step_count: u64,
@@ -80,11 +82,22 @@ pub(crate) struct RuntimeGbaLinkedMachineStepperDiagnostics {
     parallel_coordinator_step_elapsed_nanoseconds: u64,
     parallel_result_wait_elapsed_nanoseconds: u64,
     parallel_worker_step_elapsed_nanoseconds: u64,
+    parallel_fastest_machine_step_elapsed_nanoseconds: u64,
+    parallel_slowest_machine_step_elapsed_nanoseconds: u64,
+    parallel_machine_step_imbalance_elapsed_nanoseconds: u64,
 }
 
 impl RuntimeGbaLinkedMachineStepperDiagnostics {
     pub(crate) const fn serial_step_batch_count(self) -> u64 {
         self.serial_step_batch_count
+    }
+
+    pub(crate) const fn serial_single_machine_step_batch_count(self) -> u64 {
+        self.serial_single_machine_step_batch_count
+    }
+
+    pub(crate) const fn serial_tiny_window_step_batch_count(self) -> u64 {
+        self.serial_tiny_window_step_batch_count
     }
 
     pub(crate) const fn parallel_step_batch_count(self) -> u64 {
@@ -126,6 +139,18 @@ impl RuntimeGbaLinkedMachineStepperDiagnostics {
     pub(crate) const fn parallel_worker_step_elapsed_nanoseconds(self) -> u64 {
         self.parallel_worker_step_elapsed_nanoseconds
     }
+
+    pub(crate) const fn parallel_fastest_machine_step_elapsed_nanoseconds(self) -> u64 {
+        self.parallel_fastest_machine_step_elapsed_nanoseconds
+    }
+
+    pub(crate) const fn parallel_slowest_machine_step_elapsed_nanoseconds(self) -> u64 {
+        self.parallel_slowest_machine_step_elapsed_nanoseconds
+    }
+
+    pub(crate) const fn parallel_machine_step_imbalance_elapsed_nanoseconds(self) -> u64 {
+        self.parallel_machine_step_imbalance_elapsed_nanoseconds
+    }
 }
 
 impl Drop for RuntimeGbaLinkedMachineStepper {
@@ -162,6 +187,17 @@ impl GbaLinkedSessionMachineStepper for RuntimeGbaLinkedMachineStepper {
         if should_step_machines_serially(machines.len(), elapsed_cycles) {
             let serial_step_start = collect_timing_diagnostics.then(Instant::now);
             self.diagnostics.serial_step_batch_count = self.diagnostics.serial_step_batch_count.saturating_add(1);
+            if machines.len() <= 1 {
+                self.diagnostics.serial_single_machine_step_batch_count = self
+                    .diagnostics
+                    .serial_single_machine_step_batch_count
+                    .saturating_add(1);
+            } else {
+                self.diagnostics.serial_tiny_window_step_batch_count = self
+                    .diagnostics
+                    .serial_tiny_window_step_batch_count
+                    .saturating_add(1);
+            }
             self.diagnostics.serial_machine_step_count = self
                 .diagnostics
                 .serial_machine_step_count
@@ -232,18 +268,27 @@ impl GbaLinkedSessionMachineStepper for RuntimeGbaLinkedMachineStepper {
         let coordinator_step_start = collect_timing_diagnostics.then(Instant::now);
         let main_thread_step_result =
             step_machine_with_error_context(&mut machines[0], &mut machine_step_outcomes[0], elapsed_cycles, step_collection, Some(0));
-        if let Some(coordinator_step_start) = coordinator_step_start {
+        let coordinator_step_elapsed_nanoseconds = coordinator_step_start
+            .map(|coordinator_step_start| duration_nanoseconds(coordinator_step_start.elapsed()))
+            .unwrap_or(0);
+        if collect_timing_diagnostics {
             self.diagnostics.parallel_coordinator_step_elapsed_nanoseconds = self
                 .diagnostics
                 .parallel_coordinator_step_elapsed_nanoseconds
-                .saturating_add(duration_nanoseconds(coordinator_step_start.elapsed()));
+                .saturating_add(coordinator_step_elapsed_nanoseconds);
         }
         let mut step_error = main_thread_step_result.err();
+        let mut fastest_machine_step_elapsed_nanoseconds = coordinator_step_elapsed_nanoseconds;
+        let mut slowest_machine_step_elapsed_nanoseconds = coordinator_step_elapsed_nanoseconds;
 
         let result_wait_start = collect_timing_diagnostics.then(Instant::now);
         for worker_thread in &self.worker_threads {
             match worker_thread.result_receiver.recv() {
                 Ok(worker_result) => {
+                    if collect_timing_diagnostics {
+                        fastest_machine_step_elapsed_nanoseconds = fastest_machine_step_elapsed_nanoseconds.min(worker_result.machine_step_elapsed_nanoseconds);
+                        slowest_machine_step_elapsed_nanoseconds = slowest_machine_step_elapsed_nanoseconds.max(worker_result.machine_step_elapsed_nanoseconds);
+                    }
                     self.diagnostics.parallel_worker_step_elapsed_nanoseconds = self
                         .diagnostics
                         .parallel_worker_step_elapsed_nanoseconds
@@ -261,6 +306,23 @@ impl GbaLinkedSessionMachineStepper for RuntimeGbaLinkedMachineStepper {
                 }
                 Err(_) => {}
             }
+        }
+        if collect_timing_diagnostics {
+            self.diagnostics
+                .parallel_fastest_machine_step_elapsed_nanoseconds = self
+                .diagnostics
+                .parallel_fastest_machine_step_elapsed_nanoseconds
+                .saturating_add(fastest_machine_step_elapsed_nanoseconds);
+            self.diagnostics
+                .parallel_slowest_machine_step_elapsed_nanoseconds = self
+                .diagnostics
+                .parallel_slowest_machine_step_elapsed_nanoseconds
+                .saturating_add(slowest_machine_step_elapsed_nanoseconds);
+            self.diagnostics
+                .parallel_machine_step_imbalance_elapsed_nanoseconds = self
+                .diagnostics
+                .parallel_machine_step_imbalance_elapsed_nanoseconds
+                .saturating_add(slowest_machine_step_elapsed_nanoseconds.saturating_sub(fastest_machine_step_elapsed_nanoseconds));
         }
         if let Some(result_wait_start) = result_wait_start {
             self.diagnostics.parallel_result_wait_elapsed_nanoseconds = self
@@ -406,28 +468,38 @@ mod tests {
     fn stepper_diagnostics_expose_serial_and_parallel_counts() {
         let diagnostics = RuntimeGbaLinkedMachineStepperDiagnostics {
             serial_step_batch_count: 2,
-            parallel_step_batch_count: 3,
-            serial_machine_step_count: 4,
-            parallel_machine_step_count: 5,
-            parallel_worker_dispatch_count: 6,
-            serial_step_elapsed_nanoseconds: 7,
-            parallel_batch_elapsed_nanoseconds: 8,
-            parallel_command_dispatch_elapsed_nanoseconds: 9,
-            parallel_coordinator_step_elapsed_nanoseconds: 10,
-            parallel_result_wait_elapsed_nanoseconds: 11,
-            parallel_worker_step_elapsed_nanoseconds: 12,
+            serial_single_machine_step_batch_count: 3,
+            serial_tiny_window_step_batch_count: 4,
+            parallel_step_batch_count: 5,
+            serial_machine_step_count: 6,
+            parallel_machine_step_count: 7,
+            parallel_worker_dispatch_count: 8,
+            serial_step_elapsed_nanoseconds: 9,
+            parallel_batch_elapsed_nanoseconds: 10,
+            parallel_command_dispatch_elapsed_nanoseconds: 11,
+            parallel_coordinator_step_elapsed_nanoseconds: 12,
+            parallel_result_wait_elapsed_nanoseconds: 13,
+            parallel_worker_step_elapsed_nanoseconds: 14,
+            parallel_fastest_machine_step_elapsed_nanoseconds: 15,
+            parallel_slowest_machine_step_elapsed_nanoseconds: 16,
+            parallel_machine_step_imbalance_elapsed_nanoseconds: 17,
         };
 
         assert_eq!(diagnostics.serial_step_batch_count(), 2);
-        assert_eq!(diagnostics.parallel_step_batch_count(), 3);
-        assert_eq!(diagnostics.serial_machine_step_count(), 4);
-        assert_eq!(diagnostics.parallel_machine_step_count(), 5);
-        assert_eq!(diagnostics.parallel_worker_dispatch_count(), 6);
-        assert_eq!(diagnostics.serial_step_elapsed_nanoseconds(), 7);
-        assert_eq!(diagnostics.parallel_batch_elapsed_nanoseconds(), 8);
-        assert_eq!(diagnostics.parallel_command_dispatch_elapsed_nanoseconds(), 9);
-        assert_eq!(diagnostics.parallel_coordinator_step_elapsed_nanoseconds(), 10);
-        assert_eq!(diagnostics.parallel_result_wait_elapsed_nanoseconds(), 11);
-        assert_eq!(diagnostics.parallel_worker_step_elapsed_nanoseconds(), 12);
+        assert_eq!(diagnostics.serial_single_machine_step_batch_count(), 3);
+        assert_eq!(diagnostics.serial_tiny_window_step_batch_count(), 4);
+        assert_eq!(diagnostics.parallel_step_batch_count(), 5);
+        assert_eq!(diagnostics.serial_machine_step_count(), 6);
+        assert_eq!(diagnostics.parallel_machine_step_count(), 7);
+        assert_eq!(diagnostics.parallel_worker_dispatch_count(), 8);
+        assert_eq!(diagnostics.serial_step_elapsed_nanoseconds(), 9);
+        assert_eq!(diagnostics.parallel_batch_elapsed_nanoseconds(), 10);
+        assert_eq!(diagnostics.parallel_command_dispatch_elapsed_nanoseconds(), 11);
+        assert_eq!(diagnostics.parallel_coordinator_step_elapsed_nanoseconds(), 12);
+        assert_eq!(diagnostics.parallel_result_wait_elapsed_nanoseconds(), 13);
+        assert_eq!(diagnostics.parallel_worker_step_elapsed_nanoseconds(), 14);
+        assert_eq!(diagnostics.parallel_fastest_machine_step_elapsed_nanoseconds(), 15);
+        assert_eq!(diagnostics.parallel_slowest_machine_step_elapsed_nanoseconds(), 16);
+        assert_eq!(diagnostics.parallel_machine_step_imbalance_elapsed_nanoseconds(), 17);
     }
 }
