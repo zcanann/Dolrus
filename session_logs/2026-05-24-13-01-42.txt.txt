@@ -1,0 +1,24 @@
+Goal:
+- Continue pruning prepared-execution hot-path debt after the prepared foreground cycle-budget checkpoint.
+
+Context:
+- Prepared span execution still checks whether later span members fit the remaining cycle budget before attempting the next member.
+- That span cursor check duplicated the same static/runtime/direct-memory floor logic now used by foreground prepared entry.
+
+Changes:
+- Removed the older `prepared_static_span_member_fits_cycle_budget` helper.
+- Updated the prepared span member cursor to use `prepared_static_min_cycle_budget_for_span_member_within_cycle_budget`.
+- This leaves one authoritative cycle-floor fitting path for both foreground entry and subsequent span members.
+
+Validation:
+- `cargo fmt --check`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Result:
+- Removed duplicate budget-floor code from the prepared span hot path.
+- Future changes to static/runtime/direct-memory cycle-floor behavior now route through one helper.
+
+Next:
+- Continue toward package/span ownership so prepared span runs can carry more pre-resolved facts instead of rebuilding member contracts and probing backend routes per tiny entry.

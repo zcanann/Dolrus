@@ -480,7 +480,7 @@ impl<'span> GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor<'span
             .span_run_facts
             .remaining_cycle_budget(self.runtime_window_lease)?;
         if self.has_executed() {
-            if !super::prepared_static_span_member_fits_cycle_budget(machine, span_member, remaining_cycle_budget) {
+            if super::prepared_static_min_cycle_budget_for_span_member_within_cycle_budget(machine, span_member, remaining_cycle_budget).is_none() {
                 return None;
             }
         }
