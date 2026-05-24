@@ -1,0 +1,14 @@
+Updated the prepared-execution plan from the latest profile anchor and recent session checkpoints.
+
+Plan changes:
+- Collapsed the oversized completed-work backlog into durable checkpoint themes so completed startup/shared-image, ZII storage, prepared-span, active-tail bridge, and selected-package cleanup does not keep reappearing as future work.
+- Replaced stale profile notes with the current `profile.txt` foreground signal: active-tail/runtime-safe execution remains dominant, prepared-static foreground/span execution is now meaningful, block-memory prepared execution is hot, and direct-safe fallback remains too large.
+- Reoriented the next queue around proving four-GBA linked-step utilization, dependency-complete prepared block-memory packages, prepared spans that retire packages instead of one-entry runs, deleting fallback-lane work through prepared handoff, and moving runtime-window service under prepared leases.
+- Added the linked-stepper concern explicitly: live four-GBA stepping already uses helper workers for machines 1..N while the coordinator steps machine 0, but future work must prove serial windows, dispatch/wait overhead, and per-machine imbalance are not wasting available parallelism.
+- Updated measurement gates so machine-level threading is judged by eligible parallel batch dominance and lower linked-stepper dispatch/wait overhead, not merely by having worker threads.
+
+Verification:
+- `git diff --check -- docs\architecture\plans\prepared-execution.md`
+
+Notes:
+- No Rust tests were run because this was a documentation/plan-only update.
