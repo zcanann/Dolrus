@@ -1,0 +1,31 @@
+Session checkpoint: move linear active-tail prepared scan toward table lookup
+
+Goal context:
+- Continue moving foreground execution toward the prepared-execution target shape from prepared-execution.md.
+- Keep pruning per-instruction/probe-like foreground work that belongs closer to the prepared table.
+- Use profile.txt as the anchor: active-tail execution and active_tail_run_op_count_capped_before_prepared_entry remain visible.
+
+What changed:
+- Added a table-backed helper that finds the first unsuppressed linear static prepared entry in an op-count range.
+- Exposed it through the GBA machine boundary for active-tail execution.
+- Updated active_tail_run_op_count_capped_before_prepared_entry to preserve trusted one/two-op continuation probes, then use the table-backed scan for linear offsets 3 through the configured forward lookup cap.
+
+Why this task:
+- The active-tail cap scan exists to keep fallback runs from crossing a prepared PC.
+- Offsets beyond the trusted cursor horizon are linear static-ROM checks, so they fit better as packed prepared-table lookup than repeated generic address/mode dispatch probes.
+- Larger capability advanced: prepared execution hot-path structure and gradual retirement of per-instruction fallback probing.
+
+Validation:
+- cargo test -p emulation-gba-machine active_tail_direct_safe_run_caps_before_nearby_prepared_entry
+- cargo test -p emulation-gba-machine active_tail_static_prepared_lookup_ignores_unindexed_cursor_handle
+- cargo test -p emulation-gba-machine prepared_static
+- cargo test --workspace
+
+Notes:
+- profile.txt and runtime failure reports remain untracked owner/runtime artifacts.
+- The helper still scans a short bounded range. A future version can operate directly over same-page spans or carry a next-prepared slot index if profiling keeps this hot.
+
+Next useful work:
+- Re-profile after the three active-tail/prepared lookup cleanups to see where the foreground has moved.
+- If active-tail cap scanning remains hot, make the table helper page-run aware instead of per-offset.
+- Keep prepared/disabled hash_match=false visible before changing dynamic-exit lease/scheduling behavior.

@@ -4287,6 +4287,18 @@ impl GbaMachine {
             .has_static_prepared_entries()
     }
 
+    pub(super) fn first_linear_static_arm7tdmi_prepared_entry_source_in_op_range(
+        &self,
+        base_instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        first_op_count: u16,
+        max_op_count: u16,
+    ) -> Option<(u16, GbaMachineArm7tdmiPreparedStaticBlockEntrySource)> {
+        self.arm7tdmi_block_store
+            .executable_effect_blocks
+            .first_linear_static_prepared_entry_source_in_op_range(base_instruction_address, execution_mode, first_op_count, max_op_count)
+    }
+
     fn static_prepared_execution_block_span_for_execution_address_and_handle(
         &self,
         instruction_address: u32,

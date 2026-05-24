@@ -11,6 +11,7 @@ use emulation_common_effect_graph_representations::{
 use std::sync::Arc;
 
 use crate::gba_machine::arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedExecutionBackendKind;
+use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticBlockEntrySource;
 use crate::gba_machine_arm7tdmi_performance_counters::{
     GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ENTRY_CLASS_COUNT, GbaMachineArm7tdmiPreparedEffectBlockEntryClass,
     GbaMachineArm7tdmiPreparedRuntimeSuppressionReason, GbaMachineArm7tdmiPreparedRuntimeSuppressionSource,
@@ -4476,6 +4477,52 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             .and_then(|block_index| self.static_run_handles().get(block_index))
             .copied()
             .unwrap_or_else(ArenaHandle::dummy)
+    }
+
+    pub(super) fn first_linear_static_prepared_entry_source_in_op_range(
+        &self,
+        base_instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        first_op_count: u16,
+        max_op_count: u16,
+    ) -> Option<(u16, GbaMachineArm7tdmiPreparedStaticBlockEntrySource)> {
+        if first_op_count == 0 || first_op_count > max_op_count {
+            return None;
+        }
+        let instruction_width = execution_mode.instruction_width_bytes();
+        let static_run_pages = self.static_run_pages(execution_mode);
+        if static_run_pages.is_empty() {
+            return None;
+        }
+
+        for op_count_before_entry in first_op_count..=max_op_count {
+            let instruction_address = base_instruction_address.checked_add(u32::from(op_count_before_entry).checked_mul(instruction_width)?)?;
+            let Some((page_index, slot_index)) = prepared_register_entry_page_slot(instruction_address, execution_mode) else {
+                continue;
+            };
+            if self.prepared_static_entry_is_runtime_suppressed(instruction_address, execution_mode) {
+                continue;
+            }
+            let Some(execution_block_handle) = static_run_pages
+                .get(page_index)
+                .and_then(Option::as_ref)
+                .map(|page| page[slot_index])
+            else {
+                continue;
+            };
+            let prepared_entry_op_count = self
+                .execution_block(execution_block_handle)
+                .prepared_static_entry_op_count();
+            if prepared_entry_op_count == 0 {
+                continue;
+            }
+            return Some((
+                op_count_before_entry,
+                GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new(instruction_address, execution_mode, execution_block_handle, prepared_entry_op_count),
+            ));
+        }
+
+        None
     }
 
     #[cfg(test)]

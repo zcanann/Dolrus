@@ -859,7 +859,8 @@ pub(super) fn active_tail_run_op_count_capped_before_prepared_entry(
         return (run_op_count, None);
     }
 
-    for op_count_before_prepared_entry in 1..=run_op_count.min(ACTIVE_TAIL_PREPARED_STATIC_FORWARD_LOOKUP_OP_COUNT) {
+    let max_forward_lookup_op_count = run_op_count.min(ACTIVE_TAIL_PREPARED_STATIC_FORWARD_LOOKUP_OP_COUNT);
+    for op_count_before_prepared_entry in 1..=max_forward_lookup_op_count.min(2) {
         if let Some((instruction_address, execution_mode)) =
             active_block_tail_cursor.trusted_instruction_address_and_mode_after_op_count(op_count_before_prepared_entry)
         {
@@ -881,6 +882,18 @@ pub(super) fn active_tail_run_op_count_capped_before_prepared_entry(
         {
             return (op_count_before_prepared_entry, Some(prepared_instruction_source));
         }
+    }
+
+    if let Some((op_count_before_prepared_entry, prepared_static_source)) = machine.first_linear_static_arm7tdmi_prepared_entry_source_in_op_range(
+        active_block_tail_cursor.instruction_address(),
+        active_block_tail_cursor.execution_mode(),
+        3,
+        max_forward_lookup_op_count,
+    ) {
+        return (
+            op_count_before_prepared_entry,
+            Some(GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(prepared_static_source)),
+        );
     }
 
     (run_op_count, None)
