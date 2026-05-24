@@ -3497,27 +3497,34 @@ impl GbaMachineArm7tdmiPreparedStaticRuntimeFeedbackTable {
             .get_mut(page_index)
             .and_then(Option::as_mut)
         {
-            page[slot_index] = 0;
+            if page[slot_index] != 0 {
+                page[slot_index] = 0;
+            }
         }
         if let Some(page) = self
             .suppression_source_pages_mut(execution_mode)
             .get_mut(page_index)
             .and_then(Option::as_mut)
         {
-            page[slot_index] = 0;
+            if page[slot_index] != 0 {
+                page[slot_index] = 0;
+            }
         }
         if cycle_count != 0 {
             let clamped_cycle_count = u16::try_from(cycle_count).unwrap_or(u16::MAX);
             let pages = self.success_min_cycle_pages_mut(execution_mode);
+            if let Some(page) = pages.get_mut(page_index).and_then(Option::as_mut) {
+                let slot = &mut page[slot_index];
+                if *slot == 0 || clamped_cycle_count < *slot {
+                    *slot = clamped_cycle_count;
+                }
+                return;
+            }
             ensure_prepared_page(pages, page_index, new_prepared_static_success_min_cycle_page);
             let page = pages[page_index]
                 .as_mut()
                 .expect("success min-cycle page exists after ensure");
-            page[slot_index] = if page[slot_index] == 0 {
-                clamped_cycle_count
-            } else {
-                page[slot_index].min(clamped_cycle_count)
-            };
+            page[slot_index] = clamped_cycle_count;
         }
     }
 

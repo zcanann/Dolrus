@@ -1,0 +1,24 @@
+Session start:
+- Continued from the release span-member contract shrink and inspected the refreshed profile/captures again.
+- Captures show prepared direct-memory entries executing heavily while block/bulk prepared payload execution remains at zero, so this checkpoint focused on reducing repeated per-member bookkeeping while the runtime is still dominated by single-entry prepared runs.
+
+Changes:
+- Changed prepared static runtime success feedback to avoid rewriting reject and suppression slots that are already clear.
+- Changed success min-cycle feedback to update the page slot only when the new successful cycle count lowers the recorded minimum or initializes an empty slot.
+- Kept semantics the same: rejects are still cleared after success, and runtime min-cycle lookup still observes the minimum successful count plus any runtime cycle floor.
+
+Validation:
+- `cargo fmt --check`
+- `cargo check -p emulation-gba-machine --release`
+- `cargo test -p emulation-gba-machine prepared_static_runtime_feedback -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Result:
+- Repeated successful prepared entries no longer dirty the same feedback slot every time.
+- This trims hot-path mutation while the larger package-owned prepared span execution work is still pending.
+
+Next:
+- Reprofile and compare prepared min-cycle/runtime-feedback cost.
+- Continue toward prepared package artifacts that execute/retire multiple adjacent members.
+- Investigate why block/bulk prepared imports are not converting into runtime payload executions in the refreshed captures.
