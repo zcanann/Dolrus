@@ -1,0 +1,45 @@
+Session log: 2026-05-25 09:47:05
+
+Goal
+- Continue moving toward prepared blocks raised from analyzed ARM code by shrinking stale span-executor ownership.
+- Make dense prepared-memory execution own its accumulation/flush mechanics instead of leaving them embedded in the generic span executor.
+
+Context
+- Read README.md, docs/architecture/dependency-rules.md, docs/architecture/plans/prepared-execution.md, and the two latest session logs.
+- Latest commits before this slice:
+  - 66bbf6a6 Extract singleton block runner
+  - 503cdb48 Extract terminal pair block runner
+- Recent direction was to keep moving block-owned special cases out of prepared_static_span_execution.rs while avoiding naive BlockMemory shortcut execution.
+
+Work completed
+- Added prepared_static_execution_block_span_member_cursor.rs.
+  - Moved GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor and pending-member state out of prepared_static_span_execution.rs.
+  - Cursor remains ZII-friendly and owns member offsets, block-op offsets, remaining lease budget, successor-source recording, and run-fact accumulation.
+- Moved dense bulk span-member accumulation and flush orchestration into prepared_static_dense_bulk_memory_execution_block.rs.
+  - Dense fill/copy accumulators, dense member-run contracts, bulk timing, fused fill/copy execution, and dense member run fact publication now live in the dense bulk module.
+  - prepared_static_span_execution.rs now delegates dense bulk runs to execute_prepared_static_dense_bulk_memory_execution_block_span_member_runs.
+- prepared_static_span_execution.rs is now more narrowly responsible for span contract creation, backend choice dispatch, single-span/serial walking, and generic member fallback.
+
+Verification
+- cargo fmt
+- cargo test -p emulation-gba-machine prepared_static -- --nocapture
+  - Passed: 16 tests.
+- cargo test -p emulation-gba-machine prepared_direct_memory -- --nocapture
+  - Passed: 61 tests.
+- Combined ROM smoke:
+  - ROM: C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba
+  - command shape: gba-boot-smoke --scenario idle --scenario tap-a-start --duration-seconds 5 --gba-count 2 --step-collection performance-counters --prepared-execution prepared --allow-visual-failures --frame-trace-limit 3
+  - idle: VisibleProgress, frames=48, unique=24, nonblank_unique=24, final_hash=0x57A46EA7B43753C5, prepared_instr_share=91.61%, old_path_instr/frame=3657.08, direct_safe_instr=86816, avg_instr_per_span=38.00.
+  - tap-a-start: VisibleProgress, frames=59, unique=30, nonblank_unique=30, final_hash=0x61A3CCA5D28B5D45, prepared_instr_share=91.67%, old_path_instr/frame=3616.89, direct_safe_instr=105557, avg_instr_per_span=37.96.
+  - The first smoke build exposed one normal-build unused import after moving dense code; fixed by gating GbaMachineArm7tdmiActiveBlockTailRunStep import to tests.
+- cargo test --workspace
+  - Passed.
+
+Notes
+- This is still ownership cleanup rather than a new hot-path shortcut. It prepares the codebase for block-owned dense-memory facts without pretending span-member dispatch is the final architecture.
+- prepared_static_span_execution.rs remains too responsible for generic serial member dispatch, but dense bulk now owns its specialized accumulation/fusion machinery.
+
+Next
+- Continue extracting or deleting generic serial span-member dispatch only when the destination can carry entry/lease/exit/successor/fallback facts cleanly.
+- Consider moving generic member run construction to a named serial execution block module, or start adding block-owned successor/lease facts if that produces a real path toward fused block execution.
+- Keep avoiding a direct BlockMemory shortcut until image validation, runtime-window lease, exit, successor, and fallback facts are represented by the prepared block artifact.
