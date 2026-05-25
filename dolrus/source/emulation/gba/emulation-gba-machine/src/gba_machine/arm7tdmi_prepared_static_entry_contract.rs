@@ -60,6 +60,22 @@ impl GbaMachineArm7tdmiPreparedStaticBlockEntrySource {
         }
     }
 
+    pub(super) const fn new_with_entry_member_and_successor_member(
+        entry_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
+        successor_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
+    ) -> Self {
+        Self::new_with_span_head(
+            entry_member.instruction_address(),
+            entry_member.execution_mode(),
+            entry_member.execution_block_handle(),
+            GbaMachineArm7tdmiPreparedExecutionBlockSpanHead::new(entry_member, successor_member),
+        )
+    }
+
+    pub(super) const fn is_dummy(&self) -> bool {
+        self.op_count == 0
+    }
+
     pub(super) const fn instruction_address(&self) -> u32 {
         self.instruction_address
     }

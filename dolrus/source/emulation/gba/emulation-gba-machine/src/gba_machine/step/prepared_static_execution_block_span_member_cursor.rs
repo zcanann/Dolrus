@@ -3,8 +3,7 @@ use common_types::ArenaHandle;
 
 use crate::gba_machine::GbaMachine;
 use crate::gba_machine::arm7tdmi_effect_block::{
-    GbaMachineArm7tdmiPreparedExecutionBlockSpan, GbaMachineArm7tdmiPreparedExecutionBlockSpanHead, GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
-    GbaMachineArm7tdmiPreparedMemoryEntryKind,
+    GbaMachineArm7tdmiPreparedExecutionBlockSpan, GbaMachineArm7tdmiPreparedExecutionBlockSpanMember, GbaMachineArm7tdmiPreparedMemoryEntryKind,
 };
 use crate::gba_machine::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
 use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::{
@@ -203,10 +202,8 @@ fn prepared_static_source_for_execution_block_span_pending_member(
     } else {
         GbaMachineArm7tdmiPreparedExecutionBlockSpanMember::default()
     };
-    Some(GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new_with_span_head(
-        span_member.instruction_address(),
-        span_member.execution_mode(),
-        span_member.execution_block_handle(),
-        GbaMachineArm7tdmiPreparedExecutionBlockSpanHead::new(span_member, successor_member),
+    Some(GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new_with_entry_member_and_successor_member(
+        span_member,
+        successor_member,
     ))
 }

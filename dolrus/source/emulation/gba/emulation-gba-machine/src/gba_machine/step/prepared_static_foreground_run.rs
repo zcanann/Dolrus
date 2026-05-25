@@ -304,6 +304,9 @@ pub(super) fn try_execute_prepared_static_foreground_run(
     let Some(prepared_static_source) = (*state.current_instruction_source).prepared_static_block_entry_source() else {
         return Ok(GbaMachinePreparedStaticForegroundRunOutcome::FallThroughToScalar);
     };
+    if prepared_static_source.is_dummy() {
+        return Ok(GbaMachinePreparedStaticForegroundRunOutcome::FallThroughToScalar);
+    }
     let entry_member = prepared_static_source.entry_member();
     if entry_member.is_dummy() {
         return Ok(GbaMachinePreparedStaticForegroundRunOutcome::FallThroughToScalar);

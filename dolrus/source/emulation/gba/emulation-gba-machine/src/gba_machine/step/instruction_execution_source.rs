@@ -287,7 +287,7 @@ fn cached_prepared_static_instruction_execution_source_for_standard_execution_so
     lookup_recording: GbaMachineArm7tdmiPreparedStaticLookupRecording,
 ) -> Option<GbaMachineArm7tdmiInstructionExecutionSource> {
     let prepared_static_source = *machine.arm7tdmi_cached_prepared_static_source;
-    if prepared_static_source.op_count() == 0 {
+    if prepared_static_source.is_dummy() {
         return None;
     }
     let instruction_address = standard_execution_source.instruction_address();

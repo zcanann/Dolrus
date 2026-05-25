@@ -1,0 +1,22 @@
+Checkpoint: hide member-pair source construction
+
+Context:
+- Continued tightening the prepared source contract after centralizing source construction from handles.
+- The span-member cursor intentionally constructs a trusted successor source from already-held span members, but it still assembled the raw span head locally.
+
+Changes:
+- Added `GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new_with_entry_member_and_successor_member`.
+- Added `GbaMachineArm7tdmiPreparedStaticBlockEntrySource::is_dummy` for explicit ZII dummy-source checks.
+- Routed cached prepared-source validation and foreground run entry rejection through `is_dummy`.
+- Routed span-member cursor trusted-successor construction through the source contract instead of raw span-head assembly.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test -p emulation-gba-machine direct_memory -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Existing untracked captures, `profile.txt`, and runtime failure logs were left untouched.
+- The cursor still avoids a table lookup on the hot path while keeping source construction logic inside the source contract.
