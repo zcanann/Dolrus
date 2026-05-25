@@ -1,0 +1,22 @@
+Checkpoint: route foreground prepared execution through one run contract
+
+Context:
+- Continued moving foreground prepared execution toward a single prepared block artifact shape.
+- The foreground run path still manually branched between direct-memory singleton contracts and span run contracts after opening a runtime lease.
+
+Changes:
+- Added `prepared_static_foreground_execution_block_run_contract.rs`.
+- Introduced `GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract` with direct-memory singleton and span variants.
+- Changed foreground dispatch to construct one execution-block run contract for the current lease and execute it through one dispatcher.
+- Kept the direct-memory and span backends separate underneath, but removed the foreground-level duplicated dispatch body.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test -p emulation-gba-machine direct_memory -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Existing untracked captures, `profile.txt`, and runtime failure logs were left untouched.
+- This is still a bridge contract, not the final published execution-block artifact. The next larger target is to make this contract data come from immutable prepared image data rather than foreground span/member reconstruction.
