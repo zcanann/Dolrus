@@ -1,0 +1,19 @@
+Checkpoint: fold structural span entry into runnable contract
+
+Context:
+- Continued moving prepared span execution checks into the run contract.
+- `is_runnable()` already owned empty-span and runtime-lease checks, but callers still repeated the structural entry check before execution.
+
+Changes:
+- Changed `GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract::is_runnable()` to include `has_structural_span_entry()`.
+- Removed the duplicate structural-entry check from `execute_prepared_static_execution_block_span_run_after_entry_source_guard`.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Existing untracked captures, `profile.txt`, and runtime failure logs were left untouched.
+- This makes span run-contract eligibility a single predicate for runnable prepared spans rather than a split caller-side checklist.

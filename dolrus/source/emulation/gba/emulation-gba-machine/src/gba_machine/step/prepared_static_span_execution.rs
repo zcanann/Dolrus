@@ -84,7 +84,7 @@ pub(super) fn execute_prepared_static_execution_block_span_run_after_entry_sourc
     machine: &mut GbaMachine,
     span_run_contract: &GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep>, DolrusError> {
-    if !span_run_contract.is_runnable() || !span_run_contract.has_structural_span_entry() {
+    if !span_run_contract.is_runnable() {
         return Ok(None);
     }
 
