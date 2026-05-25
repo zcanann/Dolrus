@@ -1,0 +1,23 @@
+Session log: 2026-05-25 09:55:27
+
+Context
+- Continued after commit 10234086 extracted serial prepared block execution from the generic span runner.
+- The next small ownership leak was singleton span-run facts construction still living in `prepared_static_span_execution.rs`.
+
+Changes
+- Moved singleton span-run execution/facts construction into `prepared_static_single_member_execution_block.rs`.
+- `prepared_static_span_execution.rs` now delegates singleton, serial, and dense-memory serial execution to concrete prepared execution-block modules.
+- The span module is closer to a router/contract validator rather than an executor for concrete block members.
+
+Validation
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test --workspace`
+
+Notes
+- This is a behavior-preserving ownership move; no new runtime behavior was intended.
+- Existing untracked capture/profile/runtime-failure files were left untouched.
+
+Next
+- Continue pulling execution details out of the span router, with terminal-pair and direct-memory facts paths as references.
+- Start carving out block-owned successor and lease facts so successful foreground execution relies less on generic span/member mechanics.

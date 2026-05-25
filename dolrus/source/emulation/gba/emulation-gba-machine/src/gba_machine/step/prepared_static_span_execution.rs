@@ -2,13 +2,10 @@ use common_errors::DolrusError;
 
 use super::GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT;
 use super::prepared_static_dense_bulk_memory_execution_block::execute_prepared_static_dense_bulk_memory_execution_block_span_member_runs;
-use super::prepared_static_execution_block_run_facts::{
-    GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts, record_prepared_static_execution_block_member_run_facts,
-};
+use super::prepared_static_execution_block_run_facts::GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts;
 use super::prepared_static_execution_block_run_step::GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep;
-use super::prepared_static_serial_execution_block::{
-    execute_prepared_static_serial_execution_block_span_member_run, execute_prepared_static_serial_execution_block_span_member_runs,
-};
+use super::prepared_static_serial_execution_block::execute_prepared_static_serial_execution_block_span_member_runs;
+use super::prepared_static_single_member_execution_block::execute_prepared_static_single_execution_block_span_run;
 use crate::gba_machine::GbaMachine;
 #[cfg(test)]
 use crate::gba_machine::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
@@ -124,31 +121,6 @@ fn execute_prepared_static_execution_block_span_run_with_entry_guard(
     };
     span_run_facts.record_performance_counters(machine);
     Ok(Some(span_run_facts.into_run_step()))
-}
-
-fn execute_prepared_static_single_execution_block_span_run(
-    machine: &mut GbaMachine,
-    span_run_contract: &GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
-) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts>, DolrusError> {
-    let span_member = span_run_contract.span().member_at_offset(0);
-    if span_member.is_dummy() || span_member.block_op_offset() != 0 {
-        return Ok(None);
-    }
-
-    let op_count = span_member.op_count();
-    if op_count == 0 {
-        return Ok(None);
-    }
-
-    let remaining_cycle_budget = span_run_contract.runtime_window_lease().cycle_budget();
-    let Some(member_run) = execute_prepared_static_serial_execution_block_span_member_run(machine, span_run_contract, span_member, remaining_cycle_budget)?
-    else {
-        return Ok(None);
-    };
-
-    let mut span_run_facts = GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts::default();
-    record_prepared_static_execution_block_member_run_facts(machine, &mut span_run_facts, &member_run, op_count)?;
-    Ok(span_run_facts.has_executed().then_some(span_run_facts))
 }
 
 fn execute_prepared_static_dense_memory_serial_execution_block_span_run(
