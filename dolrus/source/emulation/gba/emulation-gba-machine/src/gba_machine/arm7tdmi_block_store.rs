@@ -45,11 +45,11 @@ use super::arm7tdmi_effect_block::{
     GbaMachineArm7tdmiExecutionBlock, GbaMachineArm7tdmiImportedStaticPreparedImage, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport,
     GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport, GbaMachineArm7tdmiPreparedControlEntryImport, GbaMachineArm7tdmiPreparedControlPayloadImport,
     GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload, GbaMachineArm7tdmiPreparedExecutionBlockSpan, GbaMachineArm7tdmiPreparedExecutionBlockSpanHead,
-    GbaMachineArm7tdmiPreparedMemoryEntryKind, GbaMachineArm7tdmiPreparedPayloadImportBatchGroup, GbaMachineArm7tdmiPreparedPayloadImportBuilder,
-    GbaMachineArm7tdmiPreparedPayloadImportShardLayout, GbaMachineArm7tdmiPreparedPayloadImportSummary, GbaMachineArm7tdmiPreparedPayloadImports,
-    GbaMachineArm7tdmiPreparedRegisterEffectOp, GbaMachineArm7tdmiPreparedRegisterEffectPayload, GbaMachineArm7tdmiPreparedRegisterEntryImport,
-    GbaMachineArm7tdmiPreparedRegisterPayloadImport, GbaMachineArm7tdmiPreparedStaticRuntimeSuppression, GbaMachineArm7tdmiStaticPreparedImageIdentity,
-    prepared_register_entry_page_slot,
+    GbaMachineArm7tdmiPreparedExecutionBlockSpanMember, GbaMachineArm7tdmiPreparedMemoryEntryKind, GbaMachineArm7tdmiPreparedPayloadImportBatchGroup,
+    GbaMachineArm7tdmiPreparedPayloadImportBuilder, GbaMachineArm7tdmiPreparedPayloadImportShardLayout, GbaMachineArm7tdmiPreparedPayloadImportSummary,
+    GbaMachineArm7tdmiPreparedPayloadImports, GbaMachineArm7tdmiPreparedRegisterEffectOp, GbaMachineArm7tdmiPreparedRegisterEffectPayload,
+    GbaMachineArm7tdmiPreparedRegisterEntryImport, GbaMachineArm7tdmiPreparedRegisterPayloadImport, GbaMachineArm7tdmiPreparedStaticRuntimeSuppression,
+    GbaMachineArm7tdmiStaticPreparedImageIdentity, prepared_register_entry_page_slot,
 };
 use super::arm7tdmi_prepared_static_entry_contract::{GbaMachineArm7tdmiPreparedStaticBlockEntrySource, GbaMachineArm7tdmiPreparedStaticEntryContract};
 #[cfg(test)]
@@ -4319,6 +4319,15 @@ impl GbaMachine {
         self.arm7tdmi_block_store
             .executable_effect_blocks
             .static_prepared_execution_block_span_from_head(span_head, max_count)
+    }
+
+    pub(super) fn static_prepared_execution_block_successor_source_for_member(
+        &self,
+        span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
+    ) -> Option<GbaMachineArm7tdmiPreparedStaticBlockEntrySource> {
+        self.arm7tdmi_block_store
+            .executable_effect_blocks
+            .static_prepared_execution_block_successor_source_for_member(span_member)
     }
 
     #[cfg(test)]

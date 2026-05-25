@@ -125,7 +125,22 @@ impl<'span> GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor<'span
         self.advance_after_member(op_count)
     }
 
-    pub(super) fn finish(self) -> Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts> {
+    pub(super) fn finish_after_prepared_image_successor_lookup(
+        self,
+        machine: &GbaMachine,
+    ) -> Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts> {
+        let successor_source = self.successor_source_for_current_member_offset(machine);
+        self.finish_with_successor_source(successor_source)
+    }
+
+    fn finish_with_successor_source(
+        mut self,
+        successor_source: Option<GbaMachineArm7tdmiPreparedStaticBlockEntrySource>,
+    ) -> Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts> {
+        if let Some(successor_source) = successor_source {
+            self.span_run_facts
+                .record_explicit_trusted_successor_source(successor_source);
+        }
         self.span_run_facts
             .has_executed()
             .then_some(self.span_run_facts)
@@ -144,6 +159,21 @@ impl<'span> GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor<'span
         self.handle_offset = next_handle_offset;
         self.block_op_offset = next_block_op_offset;
         Ok(false)
+    }
+
+    fn successor_source_for_current_member_offset(
+        &self,
+        machine: &GbaMachine,
+    ) -> Option<GbaMachineArm7tdmiPreparedStaticBlockEntrySource> {
+        if self.handle_offset < self.span.count() {
+            return prepared_static_source_for_execution_block_span_pending_member(self.span, self.handle_offset);
+        }
+        if self.handle_offset != self.span.count() || self.span.count() == 0 {
+            return None;
+        }
+        let previous_member_offset = self.handle_offset.checked_sub(1)?;
+        let previous_member = self.span.member_at_offset(previous_member_offset);
+        machine.static_prepared_execution_block_successor_source_for_member(previous_member)
     }
 }
 

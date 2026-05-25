@@ -7729,6 +7729,59 @@ fn step_carries_known_prepared_successor_when_span_budget_stops_before_next_memb
 }
 
 #[test]
+fn step_carries_known_prepared_successor_when_span_limit_stops_before_next_member() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    let span_op_count = super::GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT;
+    let successor_prepared_address = ENTRY_ADDRESS + u32::from(span_op_count) * 2;
+    let terminal_branch_offset = usize::from(span_op_count + 2) * 2;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    for instruction_offset in (0..terminal_branch_offset).step_by(2) {
+        rom_bytes[instruction_offset..instruction_offset + 2].copy_from_slice(&0x1C00u16.to_le_bytes());
+    }
+    rom_bytes[terminal_branch_offset..terminal_branch_offset + 2].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    let mut prepared_register_entries = Vec::new();
+    for prepared_entry_offset in 0..=span_op_count {
+        prepared_register_entries.push(GbaMachineArm7tdmiPreparedRegisterEntryImport::new(
+            ENTRY_ADDRESS + u32::from(prepared_entry_offset) * 2,
+            ArmExecutionMode::Thumb,
+            1,
+        ));
+    }
+    machine.import_static_arm7tdmi_prepared_register_entries(&prepared_register_entries);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let prepared_static_source = prepared_static_block_entry_source_for_current_execution(&mut machine);
+    let span_run_contract = super::prepared_static_execution_block_span_run_contract_for_source(
+        &machine,
+        prepared_static_source,
+        GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(128),
+    )
+    .expect("expected span-limit prepared static run contract");
+    let prepared_run_step = super::execute_prepared_static_execution_block_span_run_after_entry_source_guard(&mut machine, &span_run_contract)
+        .unwrap()
+        .expect("expected span-limit prepared static run to execute");
+
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(
+        prepared_run_step
+            .active_block_tail_run_step()
+            .executed_instruction_count(),
+        u32::from(span_op_count)
+    );
+    assert_eq!(counters.prepared_static_execution_block_span_run_count(), 1);
+    let successor_source = prepared_run_step
+        .trusted_static_exit()
+        .and_then(|trusted_static_exit| trusted_static_exit.successor_source())
+        .expect("expected the span-limit run to carry the next prepared source");
+    assert_eq!(successor_source.instruction_address(), successor_prepared_address);
+}
+
+#[test]
 fn prepared_continuation_source_skips_recording_known_suppressed_probe() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);

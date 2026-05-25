@@ -1,0 +1,24 @@
+Checkpoint: carry span-limit prepared successors
+
+Context:
+- Continued the prepared-execution push from README.md, dependency-rules.md, and prepared-execution.md.
+- Recent logs warned against more tiny helper shaving unless it changes hot-path shape, and called out successor handles as facts that should travel with prepared block data instead of forcing PC/mode rediscovery after a prepared run.
+- Kept the prior BlockMemory caution in mind: do not reintroduce broad direct-memory shortcuts until prepared block artifacts carry descriptor/image validation, runtime-window lease, exit, successor, and fallback facts together.
+
+Changes:
+- Added a prepared image successor-source lookup for a completed span member.
+- Changed prepared span cursor finish to attach a trusted successor source in both cases:
+  - pending member within the current span, used when budget stops before the next prepared member;
+  - prepared image successor after the cursor reaches the span count, used when the inline span limit stops immediately before another prepared member.
+- Routed both serial and dense bulk-memory prepared span runners through the new finish path.
+- Added a regression test proving a span-limit run carries the next prepared source without waiting for the outer step loop to rediscover it from PC/mode.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine prepared_static -- --nocapture
+- cargo test -p emulation-gba-machine step_carries_known_prepared_successor_when_span_limit_stops_before_next_member -- --nocapture
+- cargo test --workspace
+
+Notes:
+- Existing untracked captures, profile.txt, and runtime failure logs were left untouched.
+- Next useful direction: continue moving prepared execution from member/span facts toward a fused execution-block payload that owns successor/fallback metadata and can avoid member-by-member dispatch in the hot run.

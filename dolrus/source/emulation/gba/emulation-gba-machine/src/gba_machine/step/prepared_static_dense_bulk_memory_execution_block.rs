@@ -380,7 +380,7 @@ pub(super) fn execute_prepared_static_dense_bulk_memory_execution_block_span_mem
         }
     }
 
-    Ok(span_member_cursor.finish())
+    Ok(span_member_cursor.finish_after_prepared_image_successor_lookup(machine))
 }
 
 fn flush_prepared_static_dense_bulk_memory_span_fill_run_accumulator(

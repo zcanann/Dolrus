@@ -5209,6 +5209,33 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             .member
     }
 
+    pub(super) fn static_prepared_execution_block_successor_source_for_member(
+        &self,
+        span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
+    ) -> Option<GbaMachineArm7tdmiPreparedStaticBlockEntrySource> {
+        if span_member.is_dummy() {
+            return None;
+        }
+        let successor_member = self.static_prepared_execution_block_successor_member(span_member);
+        if successor_member.is_dummy() {
+            return None;
+        }
+        let successor_span_head = self.static_prepared_execution_block_span_head_from_handle(
+            successor_member.instruction_address(),
+            successor_member.execution_mode(),
+            successor_member.execution_block_handle(),
+        );
+        if successor_span_head.is_dummy() {
+            return None;
+        }
+        Some(GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new_with_span_head(
+            successor_member.instruction_address(),
+            successor_member.execution_mode(),
+            successor_member.execution_block_handle(),
+            successor_span_head,
+        ))
+    }
+
     fn prepared_static_entry_span_candidate_for_handle(
         &self,
         execution_block_handle: ArenaHandle,
