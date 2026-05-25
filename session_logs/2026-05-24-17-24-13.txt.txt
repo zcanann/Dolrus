@@ -1,0 +1,34 @@
+Session: 2026-05-24 17:24:13
+
+Aim
+- Continue the prepared-block performance cleanup after the latest profile, focusing on killing unprofitable prepared scalar singleton entries before they pay foreground dispatch cost.
+- Preserve the architecture direction: analyzed ARM/Thumb code should become prepared contiguous blocks that skip per-instruction fetch/check work, while tiny prepared fragments should fall back to the scalar interpreter instead of pretending to help.
+
+What changed
+- Moved the scalar-singleton profitability check earlier into recorded prepared source lookup.
+- Recorded lookup now suppresses non-extendable static prepared span heads below the scalar singleton threshold and records the same runtime-suppression diagnostics used by foreground rejection.
+- Kept silent/no-recording lookup able to retrieve tiny prepared entries so backend unit tests can still exercise payload execution directly.
+- Exposed the shared helper classification from `prepared_static_foreground_run.rs` to the source-selection module rather than duplicating backend classification logic.
+- Updated production source tests to use four-op prepared register entries, which are above the scalar singleton floor.
+- Updated direct backend payload tests to use the no-recording prepared-source helper where the test is intentionally exercising a one-op/tiny payload.
+
+Why
+- The latest profile showed prepared execution losing badly when short scalar prepared entries are selected only to fall through machinery that costs more than scalar instruction execution.
+- This checkpoint prunes one known bad path at the source lookup boundary: recorded foreground dispatch should not select static prepared singleton fragments that cannot amortize their lookup/entry cost.
+- This is still a stepping stone toward true prepared blocks. The intended fast path is contiguous span execution with successor facts, not a pile of tiny single-instruction prepared backends.
+
+Validation
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+- Re-ran `cargo test --workspace` after final cleanup.
+- `git diff --check` only reported existing CRLF normalization warnings for touched Rust files.
+
+Untracked files intentionally left alone
+- Refreshed `profile.txt`
+- Existing capture JSONs under `captures/`
+- Runtime failure reports under `session_logs/runtime_failures/`
+
+Next
+- Reprofile after this suppression to confirm recorded prepared hits stop wasting time on scalar singleton fragments.
+- If the profile still shows prepared dispatch overhead dominating, continue moving toward execution-block-only artifacts: cache successor handles/facts in the prepared source path and reduce per-entry span-head recovery.
+- Keep deleting or bypassing effect-block work that does not contribute to contiguous prepared block execution.

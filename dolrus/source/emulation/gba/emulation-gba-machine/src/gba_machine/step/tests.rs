@@ -184,6 +184,58 @@ fn prepared_effect_block_source_is_selected_by_current_pc() {
     let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
     rom_bytes[0..2].copy_from_slice(&0x1C00u16.to_le_bytes());
     rom_bytes[2..4].copy_from_slice(&0x1C00u16.to_le_bytes());
+    rom_bytes[4..6].copy_from_slice(&0x1C00u16.to_le_bytes());
+    rom_bytes[6..8].copy_from_slice(&0x1C00u16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    machine
+        .stage_and_import_arm7tdmi_rom_block_cache_for_execution_candidate(GbaMachineArm7tdmiRomBlockWarmupCandidate::new(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            4,
+        ))
+        .unwrap();
+    machine.import_static_arm7tdmi_prepared_register_entries(&[GbaMachineArm7tdmiPreparedRegisterEntryImport::new(
+        ENTRY_ADDRESS,
+        ArmExecutionMode::Thumb,
+        4,
+    )]);
+    machine.clear_active_arm7tdmi_block_cursor();
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap();
+
+    let prepared_static_source = instruction_source
+        .prepared_static_block_entry_source()
+        .expect("expected PC-keyed prepared effect block source");
+    assert_eq!(prepared_static_source.instruction_address(), ENTRY_ADDRESS);
+    assert_eq!(prepared_static_source.execution_mode(), ArmExecutionMode::Thumb);
+    assert!(!prepared_static_source.execution_block_handle().is_dummy());
+    assert_eq!(prepared_static_source.op_count(), 4);
+    assert!(!prepared_static_source.span_head().is_dummy());
+    assert_eq!(
+        prepared_static_source
+            .span_head()
+            .member()
+            .instruction_address(),
+        ENTRY_ADDRESS
+    );
+    assert_eq!(prepared_static_source.span_head().member().op_count(), 4);
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_entry_lookup_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_hit_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_activation_miss_count(), 0);
+}
+
+#[test]
+fn prepared_effect_block_source_suppresses_unprofitable_scalar_singletons_at_lookup() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0x1C00u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0x1C00u16.to_le_bytes());
     let mut machine = GbaMachine::new().unwrap();
     machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
     machine.set_execution_diagnostics_enabled(false);
@@ -199,33 +251,33 @@ fn prepared_effect_block_source_is_selected_by_current_pc() {
         ArmExecutionMode::Thumb,
         2,
     )]);
-    machine.clear_active_arm7tdmi_block_cursor();
-    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap();
-
-    let prepared_static_source = instruction_source
-        .prepared_static_block_entry_source()
-        .expect("expected PC-keyed prepared effect block source");
-    assert_eq!(prepared_static_source.instruction_address(), ENTRY_ADDRESS);
-    assert_eq!(prepared_static_source.execution_mode(), ArmExecutionMode::Thumb);
-    assert!(!prepared_static_source.execution_block_handle().is_dummy());
-    assert_eq!(prepared_static_source.op_count(), 2);
-    assert!(!prepared_static_source.span_head().is_dummy());
-    assert_eq!(
-        prepared_static_source
-            .span_head()
-            .member()
-            .instruction_address(),
-        ENTRY_ADDRESS
+    assert!(
+        super::prepared_static_instruction_execution_source_for_address_and_mode(
+            &mut machine,
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            super::GbaMachineArm7tdmiPreparedStaticLookupRecording::RecordHitAndMiss,
+        )
+        .is_none()
     );
-    assert_eq!(prepared_static_source.span_head().member().op_count(), 2);
+
     let counters = machine.arm7tdmi_performance_counters();
     assert_eq!(counters.prepared_effect_block_entry_lookup_count(), 1);
-    assert_eq!(counters.prepared_effect_block_entry_hit_count(), 1);
-    assert_eq!(counters.prepared_effect_block_entry_activation_miss_count(), 0);
+    assert_eq!(counters.prepared_effect_block_entry_hit_count(), 0);
+    assert_eq!(counters.prepared_effect_block_entry_activation_miss_count(), 1);
+    assert_eq!(
+        counters.prepared_effect_block_entry_activation_miss_reason_counts()
+            [GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason::RuntimeSuppressed.index()],
+        1
+    );
+    assert_eq!(
+        counters.prepared_effect_block_entry_runtime_suppression_reason_counts()
+            [GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::PreparedBackendDeclined.index()],
+        1
+    );
 }
 
 #[test]
@@ -459,13 +511,23 @@ fn prepared_effect_block_source_is_suppressed_after_runtime_rejects_and_reopened
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
     rom_bytes[0..2].copy_from_slice(&0x1C00u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0x1C00u16.to_le_bytes());
+    rom_bytes[4..6].copy_from_slice(&0x1C00u16.to_le_bytes());
+    rom_bytes[6..8].copy_from_slice(&0x1C00u16.to_le_bytes());
     let mut machine = GbaMachine::new().unwrap();
     machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
     machine.set_execution_diagnostics_enabled(false);
+    machine
+        .stage_and_import_arm7tdmi_rom_block_cache_for_execution_candidate(GbaMachineArm7tdmiRomBlockWarmupCandidate::new(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            4,
+        ))
+        .unwrap();
     machine.import_static_arm7tdmi_prepared_register_entries(&[GbaMachineArm7tdmiPreparedRegisterEntryImport::new(
         ENTRY_ADDRESS,
         ArmExecutionMode::Thumb,
-        1,
+        4,
     )]);
     initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
 
@@ -812,7 +874,9 @@ fn prepared_effect_block_source_executes_and_advances_pc() {
     let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
     rom_bytes[0..2].copy_from_slice(&0x1C00u16.to_le_bytes());
     rom_bytes[2..4].copy_from_slice(&0x1C00u16.to_le_bytes());
-    rom_bytes[4..6].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    rom_bytes[4..6].copy_from_slice(&0x1C00u16.to_le_bytes());
+    rom_bytes[6..8].copy_from_slice(&0x1C00u16.to_le_bytes());
+    rom_bytes[8..10].copy_from_slice(&0xE7FEu16.to_le_bytes());
     let mut machine = GbaMachine::new().unwrap();
     machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
     machine.set_execution_diagnostics_enabled(false);
@@ -820,13 +884,13 @@ fn prepared_effect_block_source_executes_and_advances_pc() {
         .stage_and_import_arm7tdmi_rom_block_cache_for_execution_candidate(GbaMachineArm7tdmiRomBlockWarmupCandidate::new(
             ENTRY_ADDRESS,
             ArmExecutionMode::Thumb,
-            2,
+            4,
         ))
         .unwrap();
     machine.import_static_arm7tdmi_prepared_register_entries(&[GbaMachineArm7tdmiPreparedRegisterEntryImport::new(
         ENTRY_ADDRESS,
         ArmExecutionMode::Thumb,
-        2,
+        4,
     )]);
     machine.clear_active_arm7tdmi_block_cursor();
     initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
@@ -847,20 +911,20 @@ fn prepared_effect_block_source_executes_and_advances_pc() {
         .unwrap()
         .expect("expected prepared register-only run to execute");
 
-    assert_eq!(prepared_run_step.executed_instruction_count(), 2);
+    assert_eq!(prepared_run_step.executed_instruction_count(), 4);
     assert_eq!(
         machine
             .arm7tdmi_register_file()
             .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
             .unwrap(),
-        ENTRY_ADDRESS + 8
+        ENTRY_ADDRESS + 12
     );
     let counters = machine.arm7tdmi_performance_counters();
     assert_eq!(counters.prepared_effect_block_entry_lookup_count(), 1);
     assert_eq!(counters.prepared_effect_block_entry_hit_count(), 1);
     assert_eq!(counters.prepared_effect_block_entry_execution_count(), 1);
-    assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 2);
-    assert_eq!(counters.prepared_effect_block_entry_execution_max_instruction_count(), 2);
+    assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 4);
+    assert_eq!(counters.prepared_effect_block_entry_execution_max_instruction_count(), 4);
     assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
 }
 
@@ -886,10 +950,7 @@ fn prepared_register_payload_executes_single_thumb_address_operation() {
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap();
-    let prepared_static_source = instruction_source
-        .prepared_static_block_entry_source()
-        .expect("expected PC-keyed prepared register source");
+    let prepared_static_source = prepared_static_block_entry_source_for_current_execution_without_recording_lookup(&mut machine);
     assert_eq!(prepared_static_source.op_count(), 1);
     let prepared_run_step = execute_prepared_static_span_run_for_source(&mut machine, prepared_static_source, 64)
         .unwrap()
@@ -1337,7 +1398,7 @@ fn prepared_control_payload_executes_thumb_terminal_branch_entry() {
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let prepared_static_source = prepared_static_block_entry_source_for_current_execution(&mut machine);
+    let prepared_static_source = prepared_static_block_entry_source_for_current_execution_without_recording_lookup(&mut machine);
     let prepared_run_step = execute_prepared_static_span_run_for_source(&mut machine, prepared_static_source, 64)
         .unwrap()
         .expect("expected prepared control branch run to execute");
@@ -1387,7 +1448,7 @@ fn prepared_control_payload_executes_arm_terminal_branch_entry() {
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let prepared_static_source = prepared_static_block_entry_source_for_current_execution(&mut machine);
+    let prepared_static_source = prepared_static_block_entry_source_for_current_execution_without_recording_lookup(&mut machine);
     let prepared_run_step = execute_prepared_static_span_run_for_source(&mut machine, prepared_static_source, 64)
         .unwrap()
         .expect("expected prepared ARM control branch run to execute");

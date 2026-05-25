@@ -8,7 +8,7 @@ use crate::gba_machine_arm7tdmi_performance_counters::{
 
 use super::*;
 
-const GBA_ARM7TDMI_PREPARED_STATIC_MIN_SCALAR_SINGLETON_OP_COUNT: u16 = 4;
+pub(super) const GBA_ARM7TDMI_PREPARED_STATIC_MIN_SCALAR_SINGLETON_OP_COUNT: u16 = 4;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum GbaMachinePreparedStaticForegroundRunOutcome {
@@ -33,7 +33,9 @@ struct GbaMachinePreparedStaticForegroundRunFacts<'run> {
     audio_mmio_replay_step: Option<&'run GbaMachineArm7tdmiRunAudioMmioReplayStep>,
 }
 
-fn prepared_static_entry_class_for_backend(backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind) -> GbaMachineArm7tdmiPreparedEffectBlockEntryClass {
+pub(super) fn prepared_static_entry_class_for_backend(
+    backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind
+) -> GbaMachineArm7tdmiPreparedEffectBlockEntryClass {
     match backend_kind {
         GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly => GbaMachineArm7tdmiPreparedEffectBlockEntryClass::RegisterPayload,
         GbaMachineArm7tdmiPreparedExecutionBackendKind::BlockMemory => GbaMachineArm7tdmiPreparedEffectBlockEntryClass::BlockMemory,
@@ -41,7 +43,7 @@ fn prepared_static_entry_class_for_backend(backend_kind: GbaMachineArm7tdmiPrepa
     }
 }
 
-fn prepared_static_span_head_is_scalar_sized_singleton(span_head: GbaMachineArm7tdmiPreparedExecutionBlockSpanHead) -> bool {
+pub(super) fn prepared_static_span_head_is_scalar_sized_singleton(span_head: GbaMachineArm7tdmiPreparedExecutionBlockSpanHead) -> bool {
     if span_head.can_extend_span() {
         return false;
     }
