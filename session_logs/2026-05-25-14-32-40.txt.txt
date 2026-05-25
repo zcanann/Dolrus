@@ -1,0 +1,23 @@
+Checkpoint: encapsulated prepared execution-block member run facts.
+
+Context:
+- Continued after privatizing direct-memory span-member dispatch.
+- The prepared execution-block facts module still exposed member-run fields to serial, dense bulk-memory, and DirectMemory singleton runners.
+
+Changes:
+- Added `GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun::new`.
+- Made member-run fields private to `prepared_static_execution_block_run_facts.rs`.
+- Routed serial, dense bulk-memory, and DirectMemory singleton member-run construction through the constructor.
+
+Why:
+- Keeps the prepared block result/fact shape owned by the facts module instead of leaking it as a public field bag.
+- Supports the long-term prepared-block direction where runners produce block results and the facts owner handles accounting, success feedback, suppression, and trusted exit propagation.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test --workspace`
+
+Notes:
+- The first prepared-static test pass caught the dense bulk-memory runner still using field construction; fixed before final validation.
+- Existing untracked captures/profile/runtime failure logs were left untouched.

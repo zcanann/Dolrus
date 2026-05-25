@@ -43,11 +43,11 @@ impl GbaMachineArm7tdmiPreparedStaticDenseBulkMemoryExecutionBlockMemberRunContr
         &self,
         prepared_run_step: GbaMachineArm7tdmiActiveBlockTailRunStep,
     ) -> GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun {
-        GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun {
-            entry_contract: *self.span_member_run_contract.entry_contract(),
+        GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun::new(
+            *self.span_member_run_contract.entry_contract(),
             prepared_run_step,
-            trusted_static_exit: self.trusted_static_exit,
-        }
+            self.trusted_static_exit,
+        )
     }
 
     fn fused_member_run(

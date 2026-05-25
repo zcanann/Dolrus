@@ -29,9 +29,23 @@ pub(super) struct GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts {
 }
 
 pub(super) struct GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun {
-    pub(super) entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
-    pub(super) prepared_run_step: GbaMachineArm7tdmiActiveBlockTailRunStep,
-    pub(super) trusted_static_exit: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit>,
+    entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
+    prepared_run_step: GbaMachineArm7tdmiActiveBlockTailRunStep,
+    trusted_static_exit: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit>,
+}
+
+impl GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun {
+    pub(super) fn new(
+        entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
+        prepared_run_step: GbaMachineArm7tdmiActiveBlockTailRunStep,
+        trusted_static_exit: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit>,
+    ) -> Self {
+        Self {
+            entry_contract,
+            prepared_run_step,
+            trusted_static_exit,
+        }
+    }
 }
 
 impl GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts {

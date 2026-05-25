@@ -63,11 +63,7 @@ impl GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract {
         &self,
         prepared_run_step: GbaMachineArm7tdmiActiveBlockTailRunStep,
     ) -> GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun {
-        GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun {
-            entry_contract: self.entry_contract,
-            prepared_run_step,
-            trusted_static_exit: self.trusted_static_exit,
-        }
+        GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun::new(self.entry_contract, prepared_run_step, self.trusted_static_exit)
     }
 }
 
