@@ -1,13 +1,10 @@
 use common_errors::DolrusError;
-use common_types::ArenaHandle;
-use emulation_common_effect_graph_representations::{EffectGraphMemoryEffectLayout, EffectGraphPreparedExitContract};
 
 use super::GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT;
 use crate::gba_machine::GbaMachine;
 use crate::gba_machine::arm7tdmi_active_block_tail::{GbaMachineArm7tdmiActiveBlockTailRunStep, GbaMachineArm7tdmiRunAudioMmioReplayStep};
 use crate::gba_machine::arm7tdmi_effect_block::{
-    GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute, GbaMachineArm7tdmiPreparedExecutionBlockSpan, GbaMachineArm7tdmiPreparedExecutionBlockSpanHead,
-    GbaMachineArm7tdmiPreparedExecutionBlockSpanMember, GbaMachineArm7tdmiPreparedMemoryEntryKind,
+    GbaMachineArm7tdmiPreparedExecutionBlockSpan, GbaMachineArm7tdmiPreparedExecutionBlockSpanHead, GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
 };
 use crate::gba_machine::arm7tdmi_prepared_bulk_execution::{
     GbaMachineArm7tdmiPreparedStaticBulkCopyRunContract, GbaMachineArm7tdmiPreparedStaticBulkFillRunContract,
@@ -23,6 +20,8 @@ use crate::gba_machine_arm7tdmi_performance_counters::{
     GbaMachineArm7tdmiPreparedEffectBlockEntryClass, GbaMachineArm7tdmiPreparedRuntimeSuppressionReason, GbaMachineArm7tdmiPreparedRuntimeSuppressionSource,
 };
 use emulation_arm_core::ArmExecutionMode;
+
+use super::prepared_static_direct_memory_execution_block::GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract;
 
 const GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT_USIZE: usize = GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT as usize;
 const RUNTIME_BOUNDARY_FLUSH_SUPPRESSION_SOURCE: GbaMachineArm7tdmiPreparedRuntimeSuppressionSource = GbaMachineArm7tdmiPreparedRuntimeSuppressionSource::new(
@@ -160,47 +159,6 @@ struct GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberRun {
     entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
     prepared_run_step: GbaMachineArm7tdmiActiveBlockTailRunStep,
     trusted_static_exit: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanTrustedExit>,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract {
-    entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
-    memory_effect_layout: EffectGraphMemoryEffectLayout,
-    exit_contract: EffectGraphPreparedExitContract,
-    prepared_direct_memory_payload_handle: ArenaHandle,
-    direct_memory_payload_route: GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute,
-    trusted_static_exit: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanTrustedExit>,
-    op_count: u16,
-}
-
-impl GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract {
-    fn from_singleton_span_member_after_entry_source_guard(
-        span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
-        runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
-    ) -> Option<Self> {
-        if span_member.is_dummy()
-            || span_member.block_op_offset() != 0
-            || span_member.memory_entry_kind() != GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory
-            || !runtime_window_lease.has_cycle_budget()
-        {
-            return None;
-        }
-
-        let op_count = span_member.op_count();
-        if op_count == 0 {
-            return None;
-        }
-
-        Some(Self {
-            entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract::trusted_span_member(span_member, runtime_window_lease),
-            memory_effect_layout: span_member.memory_effect_layout(),
-            exit_contract: span_member.exit_contract(),
-            prepared_direct_memory_payload_handle: span_member.prepared_direct_memory_payload_handle(),
-            direct_memory_payload_route: span_member.direct_memory_payload_route(),
-            trusted_static_exit: trusted_static_exit_for_span_member(span_member),
-            op_count,
-        })
-    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -716,6 +674,7 @@ pub(super) fn execute_prepared_static_direct_memory_single_execution_block_span_
     let Some(run_contract) = GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract::from_singleton_span_member_after_entry_source_guard(
         span_member,
         runtime_window_lease,
+        trusted_static_exit_for_span_member(span_member),
     ) else {
         return Ok(None);
     };

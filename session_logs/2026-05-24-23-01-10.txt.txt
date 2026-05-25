@@ -1,0 +1,33 @@
+Prepared DirectMemory block contract module split.
+
+Context:
+- Continued from the DirectMemory singleton block contract bridge.
+- README and prepared-execution.md still point at moving hot prepared execution away from line/member dispatch and toward published prepared block artifacts.
+- The latest profile/plan keep DirectMemory as the current trustworthy fast lane while block-memory and serial span-member dispatch are the next targets.
+- I tried two larger follow-ons first and did not checkpoint them: a non-DirectMemory block bridge and a DirectMemory validation/image envelope. Both produced blank-frame smoke captures, so those edits were reverted before this checkpoint.
+
+Change:
+- Split GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract out of prepared_static_span_execution.rs into prepared_static_direct_memory_execution_block.rs.
+- Registered the new step module in step.rs.
+- Kept the span executor responsible for deriving the trusted static exit and passed it into the DirectMemory contract constructor.
+- Made no routing or runtime behavior changes in the checkpointed code.
+
+Why:
+- The DirectMemory path now has a named execution-block contract module instead of living as another private helper inside the span executor.
+- This shrinks prepared_static_span_execution.rs and moves the hot singleton-block shape closer to the prepared block artifact we want to publish long-term.
+- It avoids committing the unsafe non-direct bridge attempt until validation, image state, and lease ownership facts are carried correctly.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine prepared_direct_memory -- --nocapture
+- cargo test --workspace
+- cargo run -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --duration-seconds 5 --gba-count 2 --step-collection performance-counters --prepared-execution prepared --allow-visual-failures --json-out ..\captures\linked-stepper-2games-direct-memory-contract-module-split-5s.json
+
+Smoke result:
+- idle: visible progress, final_scanlines=160, final_nonblack_pixels=38400, prepared_instr_share=91.23%, direct_memory class_instr=1,127,977, avg_instr_per_span=38.03, avg_blocks_per_span=1.00, payload bytes=0.
+- tap-a-start: visible progress, final_scanlines=160, final_nonblack_pixels=38400, prepared_instr_share=91.20%, direct_memory class_instr=1,088,717, avg_instr_per_span=37.89, avg_blocks_per_span=1.00, payload bytes=0.
+
+Next:
+- Retry block-memory/serial contract extraction only after the contract carries the missing validation, image, and runtime-window ownership facts.
+- Move the DirectMemory run contract from a span-adjacent module into the published prepared execution block image with successor and lease facts.
+- Keep targeting the 087FF254/087FF26C/087FF270 hot successor ownership path so prepared execution can stay in block land instead of falling back to member-by-member dispatch.
