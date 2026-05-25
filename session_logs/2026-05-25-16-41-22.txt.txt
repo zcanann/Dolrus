@@ -1,0 +1,21 @@
+Checkpoint: build prepared spans from source
+
+Context:
+- Continued removing call-site span-head unpacking after a prepared static source has already been selected.
+- The direct-memory singleton bridge and span-run helper still derived entry/span facts directly from `span_head`.
+
+Changes:
+- Changed singleton direct-memory contract construction to read the entry member from `GbaMachineArm7tdmiPreparedStaticBlockEntrySource`.
+- Replaced the span-head span helper with a source-based span helper.
+- Updated foreground run contract construction and tests to request spans from the prepared source instead of passing raw span heads around.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test -p emulation-gba-machine direct_memory -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Existing untracked captures, `profile.txt`, and runtime failure logs were left untouched.
+- This keeps the prepared source as the entry identity carrier before block-contract construction, matching the prepared-execution direction of fewer foreground recovery shapes.

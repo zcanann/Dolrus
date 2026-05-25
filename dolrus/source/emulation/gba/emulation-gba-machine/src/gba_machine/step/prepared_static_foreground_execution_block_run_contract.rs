@@ -13,7 +13,7 @@ use super::prepared_static_direct_memory_execution_block::{
 };
 use super::prepared_static_execution_block_run_step::GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep;
 use super::prepared_static_span_execution::{
-    execute_prepared_static_execution_block_span_run_after_entry_source_guard, prepared_static_execution_block_span_for_head,
+    execute_prepared_static_execution_block_span_run_after_entry_source_guard, prepared_static_execution_block_span_for_source,
     prepared_static_execution_block_span_run_contract_for_span,
 };
 
@@ -30,8 +30,7 @@ impl GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract {
         prepared_static_span_for_run: Option<GbaMachineArm7tdmiPreparedExecutionBlockSpan>,
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
     ) -> Option<Self> {
-        let span_head = prepared_static_source.span_head();
-        if !span_head.can_extend_span()
+        if !prepared_static_source.can_extend_span()
             && let Some(direct_memory_run_contract) =
                 GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract::from_singleton_entry_source_after_entry_source_guard(
                     prepared_static_source,
@@ -41,7 +40,8 @@ impl GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract {
             return Some(Self::DirectMemorySingleton(direct_memory_run_contract));
         }
 
-        let prepared_static_span = prepared_static_span_for_run.unwrap_or_else(|| prepared_static_execution_block_span_for_head(machine, span_head));
+        let prepared_static_span =
+            prepared_static_span_for_run.unwrap_or_else(|| prepared_static_execution_block_span_for_source(machine, prepared_static_source));
         prepared_static_execution_block_span_run_contract_for_span(machine, prepared_static_span, runtime_window_lease).map(Self::Span)
     }
 }

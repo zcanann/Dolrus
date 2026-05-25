@@ -36,8 +36,7 @@ impl GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract {
         entry_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
     ) -> Option<Self> {
-        let span_head = entry_source.span_head();
-        let span_member = span_head.member();
+        let span_member = entry_source.entry_member();
         if span_member.is_dummy()
             || span_member.block_op_offset() != 0
             || span_member.memory_entry_kind() != GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory

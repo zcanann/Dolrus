@@ -326,7 +326,7 @@ pub(super) fn try_execute_prepared_static_foreground_run(
     };
     let mut prepared_static_span_for_run = None;
     if prepared_static_source.can_extend_span() {
-        let prepared_static_span = prepared_static_execution_block_span_for_head(machine, prepared_static_source.span_head());
+        let prepared_static_span = prepared_static_execution_block_span_for_source(machine, prepared_static_source);
         if prepared_static_span_is_scalar_sized_register_or_control_only(&prepared_static_span) {
             fall_through_scalar_for_unprofitable_prepared_static_scalar_run(
                 machine,

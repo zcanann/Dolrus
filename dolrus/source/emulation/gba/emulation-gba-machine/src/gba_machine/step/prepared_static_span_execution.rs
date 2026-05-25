@@ -8,18 +8,18 @@ use super::prepared_static_serial_execution_block::execute_prepared_static_seria
 use crate::gba_machine::GbaMachine;
 #[cfg(test)]
 use crate::gba_machine::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
-use crate::gba_machine::arm7tdmi_effect_block::{GbaMachineArm7tdmiPreparedExecutionBlockSpan, GbaMachineArm7tdmiPreparedExecutionBlockSpanHead};
+use crate::gba_machine::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedExecutionBlockSpan;
 use crate::gba_machine::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
 use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticBlockEntrySource;
 use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::{
     GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanExecutionRoute, GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
 };
 
-pub(super) fn prepared_static_execution_block_span_for_head(
+pub(super) fn prepared_static_execution_block_span_for_source(
     machine: &GbaMachine,
-    span_head: GbaMachineArm7tdmiPreparedExecutionBlockSpanHead,
+    prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
 ) -> GbaMachineArm7tdmiPreparedExecutionBlockSpan {
-    machine.static_prepared_execution_block_span_for_head(span_head, GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT)
+    machine.static_prepared_execution_block_span_for_head(prepared_static_source.span_head(), GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT)
 }
 
 pub(super) fn prepared_static_execution_block_span_run_contract_for_span(
@@ -53,7 +53,7 @@ pub(super) fn prepared_static_execution_block_span_run_contract_for_source(
     prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
     runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
 ) -> Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract> {
-    let span = prepared_static_execution_block_span_for_head(machine, prepared_static_source.span_head());
+    let span = prepared_static_execution_block_span_for_source(machine, prepared_static_source);
     prepared_static_execution_block_span_run_contract_for_span(machine, span, runtime_window_lease)
 }
 
