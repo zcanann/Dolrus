@@ -1,0 +1,24 @@
+Checkpoint: let DirectMemory entries bypass span dispatch
+
+Context:
+- Continued targeting the prepared-execution plan's highest-priority foreground waste: successful prepared entries falling into generic span/member dispatch.
+- The compact DirectMemory execution-block bridge only claimed entries with no span successor, so DirectMemory entries with prepared fallthrough successors still routed through the generic span path.
+
+Changes:
+- Generalized the DirectMemory bridge from singleton-only to DirectMemory entry ownership.
+- Let foreground run-contract selection try the DirectMemory entry bridge before constructing a generic span run contract.
+- Attached a prepared successor source to the DirectMemory trusted exit when the entry has a fallthrough prepared successor and the static exit matches.
+- Added a focused regression test proving a DirectMemory entry with a prepared fallthrough successor routes to `DirectMemoryEntry` and carries that successor without span dispatch.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_entry_carries_fallthrough_successor_source_without_span_dispatch -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_singleton_carries_self_loop_successor_source -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test -p emulation-gba-machine direct_memory -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Existing untracked captures, `profile.txt`, and runtime failure logs were left untouched.
+- This does not retry the previously failed BlockMemory shortcut. It only expands the already-validated DirectMemory execution-block bridge so one more successful prepared shape avoids the generic span/member dispatcher.

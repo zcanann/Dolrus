@@ -8,8 +8,7 @@ use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::{
 };
 
 use super::prepared_static_direct_memory_execution_block::{
-    GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract,
-    execute_prepared_static_direct_memory_single_execution_block_run_after_entry_source_guard,
+    GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract, execute_prepared_static_direct_memory_execution_block_run_after_entry_source_guard,
 };
 use super::prepared_static_execution_block_run_step::GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep;
 use super::prepared_static_span_execution::{
@@ -19,7 +18,7 @@ use super::prepared_static_span_execution::{
 
 #[derive(Debug, Eq, PartialEq)]
 pub(super) enum GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract {
-    DirectMemorySingleton(GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract),
+    DirectMemoryEntry(GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract),
     Span(GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract),
 }
 
@@ -30,14 +29,14 @@ impl GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract {
         prepared_static_span_for_run: Option<GbaMachineArm7tdmiPreparedExecutionBlockSpan>,
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
     ) -> Option<Self> {
-        if !prepared_static_source.can_extend_span()
-            && let Some(direct_memory_run_contract) =
-                GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract::from_singleton_entry_source_after_entry_source_guard(
-                    prepared_static_source,
-                    runtime_window_lease,
-                )
+        if let Some(direct_memory_run_contract) =
+            GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract::from_entry_source_after_entry_source_guard(
+                machine,
+                prepared_static_source,
+                runtime_window_lease,
+            )
         {
-            return Some(Self::DirectMemorySingleton(direct_memory_run_contract));
+            return Some(Self::DirectMemoryEntry(direct_memory_run_contract));
         }
 
         let prepared_static_span =
@@ -51,8 +50,8 @@ pub(super) fn execute_prepared_static_foreground_execution_block_run_after_entry
     run_contract: &GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract,
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep>, DolrusError> {
     match run_contract {
-        GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::DirectMemorySingleton(direct_memory_run_contract) => {
-            execute_prepared_static_direct_memory_single_execution_block_run_after_entry_source_guard(machine, direct_memory_run_contract)
+        GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::DirectMemoryEntry(direct_memory_run_contract) => {
+            execute_prepared_static_direct_memory_execution_block_run_after_entry_source_guard(machine, direct_memory_run_contract)
         }
         GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::Span(span_run_contract) => {
             execute_prepared_static_execution_block_span_run_after_entry_source_guard(machine, span_run_contract)

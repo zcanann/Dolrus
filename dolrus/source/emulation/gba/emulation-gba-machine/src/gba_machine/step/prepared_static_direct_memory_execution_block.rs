@@ -32,7 +32,8 @@ pub(super) struct GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunC
 }
 
 impl GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract {
-    pub(super) fn from_singleton_entry_source_after_entry_source_guard(
+    pub(super) fn from_entry_source_after_entry_source_guard(
+        machine: &GbaMachine,
         entry_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
     ) -> Option<Self> {
@@ -49,6 +50,12 @@ impl GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract {
         if op_count == 0 {
             return None;
         }
+        let trusted_static_exit = trusted_static_exit_for_execution_block_span_member(span_member);
+        let successor_source_after_entry_completion = if entry_source.can_extend_span() {
+            machine.static_prepared_execution_block_successor_source_for_member(span_member)
+        } else {
+            None
+        };
 
         Some(Self {
             entry_source,
@@ -57,7 +64,16 @@ impl GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract {
             exit_contract: span_member.exit_contract(),
             prepared_direct_memory_payload_handle: span_member.prepared_direct_memory_payload_handle(),
             direct_memory_payload_route: span_member.direct_memory_payload_route(),
-            trusted_static_exit: trusted_static_exit_for_execution_block_span_member(span_member),
+            trusted_static_exit: trusted_static_exit.map(|trusted_static_exit| {
+                successor_source_after_entry_completion
+                    .filter(|successor_source| {
+                        successor_source.instruction_address() == trusted_static_exit.instruction_address()
+                            && successor_source.execution_mode() == trusted_static_exit.execution_mode()
+                    })
+                    .map_or(trusted_static_exit, |successor_source| {
+                        trusted_static_exit.with_successor_source(successor_source)
+                    })
+            }),
             op_count,
         })
     }
@@ -100,7 +116,7 @@ impl GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract {
     }
 }
 
-pub(super) fn execute_prepared_static_direct_memory_single_execution_block_run_after_entry_source_guard(
+pub(super) fn execute_prepared_static_direct_memory_execution_block_run_after_entry_source_guard(
     machine: &mut GbaMachine,
     run_contract: &GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract,
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep>, DolrusError> {
