@@ -1,0 +1,21 @@
+Checkpoint: reuse span member contracts for direct-memory singleton runs
+
+Context:
+- Continued collapsing foreground special cases toward prepared block/run-contract-owned data.
+- The direct-memory singleton fast path had its own private contract fields for entry, layout, exit, payload handle, and payload route.
+- Those are the same facts already represented by `GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract`.
+
+Changes:
+- Added `GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract::trusted_span_member`.
+- Changed the direct-memory singleton run contract to store the shared span-member run contract instead of duplicating its prepared payload facts.
+- Direct-memory execution now reads entry, memory layout, exit, payload handle, and route through the shared span-member contract.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine prepared_static -- --nocapture
+- cargo test -p emulation-gba-machine direct_memory -- --nocapture
+- cargo test --workspace
+
+Notes:
+- Existing untracked captures, profile.txt, and runtime failure logs were left untouched.
+- Next useful direction: reduce the foreground branch that constructs direct-memory singleton runs from raw span-head/member facts; move it toward a prepared run contract or fused block artifact selected once per prepared entry.
