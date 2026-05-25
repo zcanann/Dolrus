@@ -33,7 +33,6 @@ impl GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract {
     pub(super) fn from_singleton_span_member_after_entry_source_guard(
         span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
-        trusted_static_exit: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit>,
     ) -> Option<Self> {
         if span_member.is_dummy()
             || span_member.block_op_offset() != 0
@@ -54,7 +53,7 @@ impl GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract {
             exit_contract: span_member.exit_contract(),
             prepared_direct_memory_payload_handle: span_member.prepared_direct_memory_payload_handle(),
             direct_memory_payload_route: span_member.direct_memory_payload_route(),
-            trusted_static_exit,
+            trusted_static_exit: trusted_static_exit_for_execution_block_span_member(span_member),
             op_count,
         })
     }
@@ -68,7 +67,6 @@ pub(super) fn execute_prepared_static_direct_memory_single_execution_block_span_
     let Some(run_contract) = GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract::from_singleton_span_member_after_entry_source_guard(
         span_member,
         runtime_window_lease,
-        trusted_static_exit_for_execution_block_span_member(span_member),
     ) else {
         return Ok(None);
     };

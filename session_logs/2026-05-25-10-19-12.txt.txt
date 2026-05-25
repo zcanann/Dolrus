@@ -1,0 +1,21 @@
+Session log: 2026-05-25 10:19:12
+
+Context
+- Continued after commit 37207310 moved terminal-pair validation, lease ownership, and terminal successor source into a run contract.
+- The direct-memory singleton contract still required its caller to precompute the trusted static exit.
+
+Changes
+- Moved trusted static exit derivation into `GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract::from_singleton_span_member_after_entry_source_guard`.
+- Simplified the direct-memory singleton caller so it passes only the span member and runtime lease into the contract constructor.
+
+Validation
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test --workspace`
+
+Notes
+- This is a small consolidation step, but it removes another caller-side proof fact from the prepared execution fast path.
+- Existing untracked capture/profile/runtime-failure files were left untouched.
+
+Next
+- Continue consolidating dense bulk fused member-run materialization so fused fill/copy paths build member runs through contract-owned helpers instead of reconstructing fields inline.
