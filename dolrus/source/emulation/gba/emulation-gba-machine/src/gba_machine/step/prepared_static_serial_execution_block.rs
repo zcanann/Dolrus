@@ -8,6 +8,7 @@ use super::prepared_static_execution_block_trusted_exit::{
     GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit, trusted_static_exit_for_execution_block_span_member,
 };
 use crate::gba_machine::GbaMachine;
+use crate::gba_machine::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
 use crate::gba_machine::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedExecutionBlockSpanMember;
 use crate::gba_machine::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
 use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::{
@@ -49,6 +50,17 @@ impl GbaMachineArm7tdmiPreparedStaticSerialExecutionBlockMemberRunContract {
             span_member_run_contract: span_run_contract.span_member_run_contract_after_span_entry_guard(span_member, remaining_cycle_budget),
             trusted_static_exit: trusted_static_exit_for_execution_block_span_member(span_member),
         })
+    }
+
+    fn member_run_with_step(
+        &self,
+        prepared_run_step: GbaMachineArm7tdmiActiveBlockTailRunStep,
+    ) -> GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun {
+        GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun {
+            entry_contract: *self.span_member_run_contract.entry_contract(),
+            prepared_run_step,
+            trusted_static_exit: self.trusted_static_exit,
+        }
     }
 }
 
@@ -100,9 +112,5 @@ pub(super) fn execute_prepared_static_serial_execution_block_member_run_contract
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun>, DolrusError> {
     Ok(machine
         .execute_prepared_static_span_member_run_after_span_entry_guard(&run_contract.span_member_run_contract)?
-        .map(|prepared_run_step| GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun {
-            entry_contract: *run_contract.span_member_run_contract.entry_contract(),
-            prepared_run_step,
-            trusted_static_exit: run_contract.trusted_static_exit,
-        }))
+        .map(|prepared_run_step| run_contract.member_run_with_step(prepared_run_step)))
 }

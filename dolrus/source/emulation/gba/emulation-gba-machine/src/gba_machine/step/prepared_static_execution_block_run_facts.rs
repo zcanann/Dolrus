@@ -1,12 +1,9 @@
 use common_errors::DolrusError;
 
 use super::prepared_static_execution_block_run_step::GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep;
-use super::prepared_static_execution_block_trusted_exit::{
-    GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit, prepared_static_source_for_execution_block_span_member,
-};
+use super::prepared_static_execution_block_trusted_exit::GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit;
 use crate::gba_machine::GbaMachine;
 use crate::gba_machine::arm7tdmi_active_block_tail::{GbaMachineArm7tdmiActiveBlockTailRunStep, GbaMachineArm7tdmiRunAudioMmioReplayStep};
-use crate::gba_machine::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedExecutionBlockSpan;
 use crate::gba_machine::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
 use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::{
     GbaMachineArm7tdmiPreparedStaticBlockEntrySource, GbaMachineArm7tdmiPreparedStaticEntryContract,
@@ -148,24 +145,6 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts {
         GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep::new(active_block_tail_run_step, trusted_static_exit)
     }
 
-    pub(super) fn record_trusted_successor_source(
-        &mut self,
-        span: &GbaMachineArm7tdmiPreparedExecutionBlockSpan,
-        successor_offset: u16,
-    ) {
-        let Some(trusted_static_exit) = self.trusted_static_exit else {
-            return;
-        };
-        let Some(successor_source) = prepared_static_source_for_execution_block_span_member(span, successor_offset) else {
-            return;
-        };
-        if successor_source.instruction_address() == trusted_static_exit.instruction_address()
-            && successor_source.execution_mode() == trusted_static_exit.execution_mode()
-        {
-            self.trusted_static_exit = Some(trusted_static_exit.with_successor_source(successor_source));
-        }
-    }
-
     pub(super) fn record_explicit_trusted_successor_source(
         &mut self,
         successor_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
@@ -173,6 +152,11 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts {
         let Some(trusted_static_exit) = self.trusted_static_exit else {
             return;
         };
+        if successor_source.instruction_address() != trusted_static_exit.instruction_address()
+            || successor_source.execution_mode() != trusted_static_exit.execution_mode()
+        {
+            return;
+        }
         self.trusted_static_exit = Some(trusted_static_exit.with_successor_source(successor_source));
     }
 }

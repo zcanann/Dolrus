@@ -10,6 +10,7 @@ use super::prepared_static_execution_block_run_facts::{
     GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun, GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts,
     record_prepared_static_execution_block_member_run_facts,
 };
+use super::prepared_static_execution_block_trusted_exit::prepared_static_source_for_execution_block_span_member;
 
 pub(super) struct GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPendingMember {
     pub(super) span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
@@ -61,8 +62,10 @@ impl<'span> GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor<'span
             .span_run_facts
             .remaining_cycle_budget(self.runtime_window_lease)?;
         if self.has_executed() && prepared_static_min_cycle_budget_for_span_member_within_cycle_budget(machine, span_member, remaining_cycle_budget).is_none() {
-            self.span_run_facts
-                .record_trusted_successor_source(self.span, self.handle_offset);
+            if let Some(successor_source) = prepared_static_source_for_execution_block_span_member(self.span, self.handle_offset) {
+                self.span_run_facts
+                    .record_explicit_trusted_successor_source(successor_source);
+            }
             return None;
         }
         Some(GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPendingMember {

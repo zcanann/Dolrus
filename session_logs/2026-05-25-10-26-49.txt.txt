@@ -1,0 +1,23 @@
+Session log: 2026-05-25 10:26:49
+
+Context
+- Continued after commit 64d456ad moved direct-memory member-run materialization behind its run contract.
+- Serial execution still materialized prepared member-run fields inline, and run facts still knew how to derive successor sources from raw spans.
+
+Changes
+- Added serial member-run contract materialization from an executed run step.
+- Routed serial member execution through that contract helper.
+- Moved low-budget successor source resolution into the span-member cursor.
+- Removed raw-span successor derivation from run facts and made explicit successor recording validate the trusted exit address/mode before attaching a successor source.
+
+Validation
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test --workspace`
+
+Notes
+- This keeps behavior unchanged while making serial, dense, and direct paths consistently materialize member-run facts from contract-owned data.
+- Existing untracked capture/profile/runtime-failure files were left untouched.
+
+Next
+- Continue pushing successor and lease facts upward toward span/block contracts, then identify stale span-member execution helpers that can be deleted as block-level execution takes over.
