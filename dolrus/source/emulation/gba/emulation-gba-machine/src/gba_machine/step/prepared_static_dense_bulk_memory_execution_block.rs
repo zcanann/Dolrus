@@ -5,7 +5,9 @@ use super::prepared_static_execution_block_run_facts::{
     GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun, GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts,
 };
 use super::prepared_static_execution_block_span_member_cursor::GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor;
-use super::prepared_static_execution_block_trusted_exit::trusted_static_exit_for_execution_block_span_member;
+use super::prepared_static_execution_block_trusted_exit::{
+    GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit, trusted_static_exit_for_execution_block_span_member,
+};
 use crate::gba_machine::GbaMachine;
 use crate::gba_machine::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
 use crate::gba_machine::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedExecutionBlockSpanMember;
@@ -21,9 +23,10 @@ const GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT_USIZE: usize =
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedStaticDenseBulkMemoryExecutionBlockMemberRunContract {
-    pub(super) span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
+    pub(super) op_count: u16,
     pub(super) span_member_run_contract: GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract,
     pub(super) static_bulk_run_contract: GbaMachineArm7tdmiPreparedStaticBulkMemoryRunContract,
+    pub(super) trusted_static_exit: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit>,
 }
 
 impl GbaMachineArm7tdmiPreparedStaticDenseBulkMemoryExecutionBlockMemberRunContract {
@@ -178,15 +181,17 @@ pub(super) fn prepare_prepared_static_dense_bulk_memory_execution_block_member_r
     span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
     remaining_cycle_budget: u32,
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticDenseBulkMemoryExecutionBlockMemberRunContract>, DolrusError> {
+    let op_count = span_member.op_count();
     let span_member_run_contract = span_run_contract.span_member_run_contract_after_span_entry_guard(span_member, remaining_cycle_budget);
     let Some(static_bulk_run_contract) = machine.try_prepare_prepared_static_bulk_memory_span_member_run_after_span_entry_guard(&span_member_run_contract)?
     else {
         return Ok(None);
     };
     Ok(Some(GbaMachineArm7tdmiPreparedStaticDenseBulkMemoryExecutionBlockMemberRunContract {
-        span_member,
+        op_count,
         span_member_run_contract,
         static_bulk_run_contract,
+        trusted_static_exit: trusted_static_exit_for_execution_block_span_member(span_member),
     }))
 }
 
@@ -197,7 +202,7 @@ pub(super) fn execute_prepared_static_dense_bulk_memory_execution_block_member_r
     let expected_instruction_count = run_contract
         .static_bulk_run_contract
         .executed_instruction_count();
-    if expected_instruction_count != u32::from(run_contract.span_member.op_count()) {
+    if expected_instruction_count != u32::from(run_contract.op_count) {
         return Err(DolrusError::new(
             "gba machine dense prepared static span bulk contract did not cover the descriptor member",
         ));
@@ -213,7 +218,7 @@ pub(super) fn execute_prepared_static_dense_bulk_memory_execution_block_member_r
     Ok(Some(GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun {
         entry_contract: *run_contract.span_member_run_contract.entry_contract(),
         prepared_run_step,
-        trusted_static_exit: trusted_static_exit_for_execution_block_span_member(run_contract.span_member),
+        trusted_static_exit: run_contract.trusted_static_exit,
     }))
 }
 
@@ -418,7 +423,7 @@ fn flush_prepared_static_dense_bulk_memory_span_fill_run_accumulator(
                 "gba machine prepared static dense bulk fill accumulator missed a member contract",
             ));
         };
-        let op_count = member_run_contract.span_member.op_count();
+        let op_count = member_run_contract.op_count;
         let member_run = if let Some(member_run_cycle_counts) = member_run_cycle_counts.as_ref() {
             GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun {
                 entry_contract: *member_run_contract.span_member_run_contract.entry_contract(),
@@ -429,7 +434,7 @@ fn flush_prepared_static_dense_bulk_memory_span_fill_run_accumulator(
                         .executed_instruction_count(),
                     None,
                 ),
-                trusted_static_exit: trusted_static_exit_for_execution_block_span_member(member_run_contract.span_member),
+                trusted_static_exit: member_run_contract.trusted_static_exit,
             }
         } else {
             let Some(member_run) = execute_prepared_static_dense_bulk_memory_execution_block_member_run_contract(machine, member_run_contract)? else {
@@ -500,7 +505,7 @@ fn flush_prepared_static_dense_bulk_memory_span_copy_run_accumulator(
                 "gba machine prepared static dense bulk copy accumulator missed a member contract",
             ));
         };
-        let op_count = member_run_contract.span_member.op_count();
+        let op_count = member_run_contract.op_count;
         let member_run = if let Some(member_run_cycle_counts) = member_run_cycle_counts.as_ref() {
             GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun {
                 entry_contract: *member_run_contract.span_member_run_contract.entry_contract(),
@@ -511,7 +516,7 @@ fn flush_prepared_static_dense_bulk_memory_span_copy_run_accumulator(
                         .executed_instruction_count(),
                     None,
                 ),
-                trusted_static_exit: trusted_static_exit_for_execution_block_span_member(member_run_contract.span_member),
+                trusted_static_exit: member_run_contract.trusted_static_exit,
             }
         } else {
             let Some(member_run) = execute_prepared_static_dense_bulk_memory_execution_block_member_run_contract(machine, member_run_contract)? else {

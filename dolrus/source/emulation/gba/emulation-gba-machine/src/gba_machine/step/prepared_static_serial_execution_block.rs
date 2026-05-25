@@ -4,10 +4,36 @@ use super::prepared_static_execution_block_run_facts::{
     GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun, GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts,
 };
 use super::prepared_static_execution_block_span_member_cursor::GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor;
-use super::prepared_static_execution_block_trusted_exit::trusted_static_exit_for_execution_block_span_member;
+use super::prepared_static_execution_block_trusted_exit::{
+    GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit, trusted_static_exit_for_execution_block_span_member,
+};
 use crate::gba_machine::GbaMachine;
 use crate::gba_machine::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedExecutionBlockSpanMember;
-use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract;
+use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::{
+    GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract, GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract,
+};
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(super) struct GbaMachineArm7tdmiPreparedStaticSerialExecutionBlockMemberRunContract {
+    span_member_run_contract: GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract,
+    trusted_static_exit: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit>,
+}
+
+impl GbaMachineArm7tdmiPreparedStaticSerialExecutionBlockMemberRunContract {
+    pub(super) fn from_span_member_after_span_entry_guard(
+        span_run_contract: &GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
+        span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
+        remaining_cycle_budget: u32,
+    ) -> Option<Self> {
+        if span_member.is_dummy() || span_member.op_count() == 0 {
+            return None;
+        }
+        Some(Self {
+            span_member_run_contract: span_run_contract.span_member_run_contract_after_span_entry_guard(span_member, remaining_cycle_budget),
+            trusted_static_exit: trusted_static_exit_for_execution_block_span_member(span_member),
+        })
+    }
+}
 
 pub(super) fn execute_prepared_static_serial_execution_block_span_member_runs(
     machine: &mut GbaMachine,
@@ -41,12 +67,25 @@ pub(super) fn execute_prepared_static_serial_execution_block_span_member_run(
     span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
     remaining_cycle_budget: u32,
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun>, DolrusError> {
-    let run_contract = span_run_contract.span_member_run_contract_after_span_entry_guard(span_member, remaining_cycle_budget);
+    let Some(run_contract) = GbaMachineArm7tdmiPreparedStaticSerialExecutionBlockMemberRunContract::from_span_member_after_span_entry_guard(
+        span_run_contract,
+        span_member,
+        remaining_cycle_budget,
+    ) else {
+        return Ok(None);
+    };
+    execute_prepared_static_serial_execution_block_member_run_contract(machine, &run_contract)
+}
+
+pub(super) fn execute_prepared_static_serial_execution_block_member_run_contract(
+    machine: &mut GbaMachine,
+    run_contract: &GbaMachineArm7tdmiPreparedStaticSerialExecutionBlockMemberRunContract,
+) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun>, DolrusError> {
     Ok(machine
-        .execute_prepared_static_span_member_run_after_span_entry_guard(&run_contract)?
+        .execute_prepared_static_span_member_run_after_span_entry_guard(&run_contract.span_member_run_contract)?
         .map(|prepared_run_step| GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun {
-            entry_contract: *run_contract.entry_contract(),
+            entry_contract: *run_contract.span_member_run_contract.entry_contract(),
             prepared_run_step,
-            trusted_static_exit: trusted_static_exit_for_execution_block_span_member(span_member),
+            trusted_static_exit: run_contract.trusted_static_exit,
         }))
 }

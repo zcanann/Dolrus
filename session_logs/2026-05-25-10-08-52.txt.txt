@@ -1,0 +1,25 @@
+Session log: 2026-05-25 10:08:52
+
+Context
+- Continued after commit dc1db968 required prepared static sources to carry span heads.
+- Re-read README, dependency rules, the two latest session logs, and `docs/architecture/plans/prepared-execution.md`.
+- The plan continues to point away from foreground span/member reconstruction and toward prepared block contracts that own proof facts.
+
+Changes
+- Removed the remaining test-only `prepared_static_execution_block_span_head_for_source` helper; test span contracts now consume the prepared source's carried span head directly.
+- Added a serial prepared static member-run contract that owns the span-member run contract plus trusted static exit before execution.
+- Updated serial member execution to run from that contract instead of recomputing trusted exit while constructing the member run.
+- Changed dense bulk member-run contracts to store `op_count` and `trusted_static_exit` directly instead of retaining the full span member just to recover those facts later.
+- Updated fused dense fill/copy flush paths to record member facts from the prepared dense contract.
+
+Validation
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test --workspace`
+
+Notes
+- This is still an intermediate step: serial/dense foreground code still builds member-run contracts. The win is moving execution facts onto contracts and deleting stale reconstruction so later prepared-block artifacts can absorb those fields cleanly.
+- Existing untracked capture/profile/runtime-failure files were left untouched.
+
+Next
+- Continue toward block-owned facts by pulling runtime lease, successor source, and terminal/direct proof data into prepared execution-block contracts, then use those contracts to remove more successful span-member/effect-block dispatch from foreground execution.

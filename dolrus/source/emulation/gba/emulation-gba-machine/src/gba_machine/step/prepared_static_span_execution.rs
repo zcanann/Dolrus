@@ -17,14 +17,6 @@ use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::{
     GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice, GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
 };
 
-#[cfg(test)]
-pub(super) fn prepared_static_execution_block_span_head_for_source(
-    _machine: &GbaMachine,
-    prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
-) -> GbaMachineArm7tdmiPreparedExecutionBlockSpanHead {
-    prepared_static_source.span_head()
-}
-
 pub(super) fn prepared_static_execution_block_span_for_head(
     machine: &GbaMachine,
     span_head: GbaMachineArm7tdmiPreparedExecutionBlockSpanHead,
@@ -52,8 +44,7 @@ pub(super) fn prepared_static_execution_block_span_run_contract_for_source(
     prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
     runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
 ) -> Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract> {
-    let span_head = prepared_static_execution_block_span_head_for_source(machine, prepared_static_source);
-    let span = prepared_static_execution_block_span_for_head(machine, span_head);
+    let span = prepared_static_execution_block_span_for_head(machine, prepared_static_source.span_head());
     prepared_static_execution_block_span_run_contract_for_span(span, runtime_window_lease)
 }
 
