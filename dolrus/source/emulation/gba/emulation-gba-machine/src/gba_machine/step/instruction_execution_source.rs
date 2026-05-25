@@ -91,6 +91,13 @@ pub(super) fn arm7tdmi_instruction_execution_source_for_current_execution(
     machine: &mut GbaMachine
 ) -> Result<GbaMachineArm7tdmiInstructionExecutionSource, DolrusError> {
     let standard_execution_source = machine.standard_arm7tdmi_execution_source_for_current_execution()?;
+    if let Some(prepared_source) = cached_prepared_static_instruction_execution_source_for_standard_execution_source(
+        machine,
+        standard_execution_source,
+        GbaMachineArm7tdmiPreparedStaticLookupRecording::RecordHitAndMiss,
+    ) {
+        return Ok(prepared_source);
+    }
     if standard_execution_source.execution_mode() == ArmExecutionMode::Arm {
         if let Some(prepared_source) = prepared_static_instruction_execution_source_for_address_and_mode(
             machine,
@@ -174,6 +181,11 @@ fn prepared_static_instruction_execution_source_for_current_execution_with_recor
     lookup_recording: GbaMachineArm7tdmiPreparedStaticLookupRecording,
 ) -> Result<Option<GbaMachineArm7tdmiInstructionExecutionSource>, DolrusError> {
     let standard_execution_source = machine.standard_arm7tdmi_execution_source_for_current_execution()?;
+    if let Some(prepared_source) =
+        cached_prepared_static_instruction_execution_source_for_standard_execution_source(machine, standard_execution_source, lookup_recording)
+    {
+        return Ok(Some(prepared_source));
+    }
     Ok(prepared_static_instruction_execution_source_for_address_and_mode(
         machine,
         standard_execution_source.instruction_address(),
@@ -196,6 +208,14 @@ pub(super) fn prepared_static_or_standard_instruction_execution_source_for_stand
     machine: &mut GbaMachine,
     standard_execution_source: GbaMachineArm7tdmiStandardExecutionSource,
 ) -> GbaMachineArm7tdmiInstructionExecutionSource {
+    if let Some(prepared_source) = cached_prepared_static_instruction_execution_source_for_standard_execution_source(
+        machine,
+        standard_execution_source,
+        GbaMachineArm7tdmiPreparedStaticLookupRecording::RecordHitAndMiss,
+    ) {
+        return prepared_source;
+    }
+
     let instruction_address = standard_execution_source.instruction_address();
     let execution_mode = standard_execution_source.execution_mode();
     if !instruction_address_can_have_static_prepared_entry(instruction_address) {
@@ -257,6 +277,7 @@ pub(super) fn record_prepared_static_instruction_execution_source_lookup(
     let Some(prepared_static_source) = instruction_source.prepared_static_block_entry_source() else {
         return;
     };
+    *machine.arm7tdmi_cached_prepared_static_source = prepared_static_source;
     let op_count = prepared_static_source.op_count();
     if op_count == 0 {
         return;
@@ -264,6 +285,61 @@ pub(super) fn record_prepared_static_instruction_execution_source_lookup(
     machine
         .arm7tdmi_performance_counters
         .record_prepared_effect_block_entry_lookup(op_count);
+}
+
+pub(super) fn cache_prepared_static_instruction_execution_source(
+    machine: &mut GbaMachine,
+    instruction_source: GbaMachineArm7tdmiInstructionExecutionSource,
+) {
+    let Some(prepared_static_source) = instruction_source.prepared_static_block_entry_source() else {
+        return;
+    };
+    *machine.arm7tdmi_cached_prepared_static_source = prepared_static_source;
+}
+
+fn cached_prepared_static_instruction_execution_source_for_standard_execution_source(
+    machine: &mut GbaMachine,
+    standard_execution_source: GbaMachineArm7tdmiStandardExecutionSource,
+    lookup_recording: GbaMachineArm7tdmiPreparedStaticLookupRecording,
+) -> Option<GbaMachineArm7tdmiInstructionExecutionSource> {
+    let prepared_static_source = *machine.arm7tdmi_cached_prepared_static_source;
+    if prepared_static_source.op_count() == 0 {
+        return None;
+    }
+    let instruction_address = standard_execution_source.instruction_address();
+    let execution_mode = standard_execution_source.execution_mode();
+    if prepared_static_source.instruction_address() != instruction_address || prepared_static_source.execution_mode() != execution_mode {
+        return None;
+    }
+    if !instruction_address_can_have_static_prepared_entry(instruction_address) {
+        *machine.arm7tdmi_cached_prepared_static_source = GbaMachineArm7tdmiPreparedStaticBlockEntrySource::default();
+        return None;
+    }
+    if machine
+        .prepared_static_runtime_suppression_for_execution_address(instruction_address, execution_mode)
+        .is_suppressed()
+    {
+        *machine.arm7tdmi_cached_prepared_static_source = GbaMachineArm7tdmiPreparedStaticBlockEntrySource::default();
+        return None;
+    }
+
+    let execution_block_handle = machine.execution_block_handle_for_execution_address(instruction_address, execution_mode);
+    let span_head = prepared_static_source.span_head();
+    if execution_block_handle.is_dummy()
+        || execution_block_handle != prepared_static_source.execution_block_handle()
+        || span_head.is_dummy()
+        || span_head.member().execution_block_handle() != execution_block_handle
+    {
+        *machine.arm7tdmi_cached_prepared_static_source = GbaMachineArm7tdmiPreparedStaticBlockEntrySource::default();
+        return None;
+    }
+
+    if lookup_recording.records_hit() {
+        machine
+            .arm7tdmi_performance_counters
+            .record_prepared_effect_block_entry_lookup(prepared_static_source.op_count());
+    }
+    Some(GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(prepared_static_source))
 }
 
 pub(super) fn prepared_static_instruction_execution_source_for_address_and_mode(
@@ -430,6 +506,7 @@ fn prepared_static_instruction_execution_source_for_static_address_and_execution
         }
         let prepared_static_source =
             GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new_with_span_head(instruction_address, execution_mode, execution_block_handle, span_head);
+        *machine.arm7tdmi_cached_prepared_static_source = prepared_static_source;
         if lookup_recording.records_hit() {
             machine
                 .arm7tdmi_performance_counters

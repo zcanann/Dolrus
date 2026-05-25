@@ -82,7 +82,6 @@ impl GbaMachineArm7tdmiPreparedStaticBlockEntrySource {
         self.execution_mode
     }
 
-    #[cfg(test)]
     pub(super) const fn execution_block_handle(&self) -> ArenaHandle {
         self.execution_block_handle
     }

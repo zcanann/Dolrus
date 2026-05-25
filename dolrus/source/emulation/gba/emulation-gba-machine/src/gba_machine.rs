@@ -127,6 +127,7 @@ pub use self::arm7tdmi_effect_block::{
 use self::arm7tdmi_execution_diagnostics::GbaMachineArm7tdmiExecutionDiagnostics;
 use self::arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState;
 use self::arm7tdmi_memory::GbaMachineArm7tdmiInstructionRuntimeState;
+use self::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticBlockEntrySource;
 use self::arm7tdmi_sequential_fetch_queue::GbaMachineArm7tdmiSequentialFetchQueue;
 use self::arm7tdmi_timing::{GbaMachineArm7tdmiGamePakPrefetchState, GbaMachineArm7tdmiTimingSurface};
 use self::audio_mmio_replay::GbaMachinePendingInstructionAudioMmioReplay;
@@ -177,6 +178,7 @@ pub struct GbaMachine {
     arm7tdmi_execution_diagnostics: GbaMachineArm7tdmiExecutionDiagnostics,
     arm7tdmi_block_store: GbaMachineArm7tdmiBlockStore,
     arm7tdmi_static_prepared_image_identity: Option<GbaMachineArm7tdmiStaticPreparedImageIdentity>,
+    arm7tdmi_cached_prepared_static_source: Box<GbaMachineArm7tdmiPreparedStaticBlockEntrySource>,
     arm7tdmi_active_block_cursor: GbaMachineArm7tdmiActiveBlockCursor,
     arm7tdmi_decode_cache: GbaMachineArm7tdmiDecodeCache,
     arm7tdmi_low_power_state: Option<GbaMachineArm7tdmiLowPowerState>,
@@ -309,6 +311,7 @@ impl GbaMachine {
             arm7tdmi_execution_diagnostics: GbaMachineArm7tdmiExecutionDiagnostics::new(),
             arm7tdmi_block_store: GbaMachineArm7tdmiBlockStore::new(),
             arm7tdmi_static_prepared_image_identity: None,
+            arm7tdmi_cached_prepared_static_source: Box::new(GbaMachineArm7tdmiPreparedStaticBlockEntrySource::default()),
             arm7tdmi_active_block_cursor: GbaMachineArm7tdmiActiveBlockCursor::default(),
             arm7tdmi_decode_cache: GbaMachineArm7tdmiDecodeCache::new(),
             arm7tdmi_low_power_state: None,

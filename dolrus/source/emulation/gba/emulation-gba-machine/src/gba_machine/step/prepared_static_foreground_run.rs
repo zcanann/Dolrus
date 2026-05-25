@@ -270,6 +270,7 @@ fn complete_batched_prepared_static_foreground_run(
             .prepared_static_block_entry_source()
             .is_some()
         {
+            cache_prepared_static_instruction_execution_source(machine, *current_instruction_source);
             #[cfg(test)]
             {
                 machine.arm7tdmi_prepared_static_runtime_quiet_window_reuse_count = machine

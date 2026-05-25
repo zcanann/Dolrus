@@ -1,0 +1,59 @@
+Session: 2026-05-24 20:54:54
+
+Goal
+- Continue toward prepared ARM/Thumb/GBA execution blocks that run contiguous control-flow chunks faster than per-instruction execution.
+- Keep cutting stale/effect-block-era hot-path work that does not serve prepared block execution.
+- Preserve ZII/generational-handle behavior: zero/default handles are inert, and hot paths validate compact handles instead of allocating or doing broad null-style checks.
+
+Context Read
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-24-20-39-06.txt.txt
+- session_logs/2026-05-24-20-36-00.txt.txt
+- profile.txt from the refreshed profile
+
+Profile Re-anchor
+- The latest profile still had the prepared path losing time before useful work:
+  - try_execute_prepared_static_foreground_run around 24.91%
+  - prepared_static_instruction_execution_source_for_address_and_mode around 13.21%
+  - prepared_static_instruction_execution_source_for_static_address_and_execution_block_handle around 11.79%
+  - static_prepared_execution_block_span_head_from_handle around 11.24%
+  - prepared_static_entry_span_candidate_for_handle around 10.83%
+- Existing direct-memory poll-loop continuation already repeats hot Thumb poll loops under budget, so the next useful cut was source/span-head recovery on hot prepared reentry rather than another loop special case.
+
+Changes
+- Added a boxed per-machine cached prepared static source to GbaMachine.
+  - The source is boxed so the large GbaMachine stack-size guard stays intact.
+  - Default is the dummy prepared static source, preserving ZII behavior.
+- Added a prepared static source cache fast path before normal prepared source lookup.
+  - It validates current PC/mode, ROM preparability, runtime suppression, indexed execution-block handle, cached execution-block handle, and cached span-head ownership.
+  - It returns the cached PreparedStaticBlockEntry only when the indexed generational handle still matches.
+  - It clears the cache on stale static/suppressed/handle-mismatch cases.
+- Refreshed the cache when normal prepared lookup materializes a source and when foreground prepared execution hands off to another prepared source.
+- Made the prepared source execution-block handle accessor available outside tests so the cache can validate stale handles without rebuilding the span head.
+
+Files Changed
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_prepared_static_entry_contract.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step/instruction_execution_source.rs
+- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step/prepared_static_foreground_run.rs
+
+Validation
+- cargo fmt
+- cargo test -p emulation-gba-machine prepared -- --nocapture
+- cargo test -p emulation-gba-machine prepared_static -- --nocapture
+- cargo test -p emulation-gba-machine gba_machine_keeps_large_frame_buffers_off_the_stack -- --nocapture
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+- cargo run -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --duration-seconds 5 --gba-count 2 --step-collection performance-counters --prepared-execution prepared --allow-visual-failures --json-out ..\captures\linked-stepper-2games-prepared-source-cache-5s.json
+
+Smoke Notes
+- Smoke passed with visible progress in both idle and tap-a-start.
+- Idle: prepared instruction share 91.13%, prepared dispatch reduction 97.35%, prepared spans averaged 37.89 instructions, direct-safe remained about 1939 instructions/frame.
+- Tap-a-start: prepared instruction share 91.56%, prepared dispatch reduction 97.36%, prepared spans averaged 37.95 instructions, direct-safe remained about 1819 instructions/frame.
+- Prepared payload bytes/runs remain zero, confirming the old effect-payload architecture is not the performance path to rescue.
+
+Next Work
+- Re-profile after this cache lands and confirm static span-head/source recovery moved down.
+- Keep cutting runtime suppression and direct-safe fallback volume at the hot PCs 087FF26C, 087FF254, 087FF270, and 087FF258.
+- The remaining win is to keep execution inside validated prepared blocks across repeated ROM poll/control-flow paths instead of dropping back into per-step source lookup or direct-safe scalar instruction handling.
