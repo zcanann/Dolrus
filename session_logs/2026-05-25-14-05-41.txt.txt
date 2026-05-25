@@ -1,0 +1,23 @@
+Session log: 2026-05-25 14:05:41
+
+Context
+- Continued after commit e9f0a5eb kept the DirectMemory singleton run contract private.
+- The serial prepared execution block member run contract was still visible to singleton and terminal-pair paths.
+
+Changes
+- Made the serial member run contract type and constructors private to the serial module.
+- Added a narrow trusted-single-member serial execution helper that returns member run facts without exposing the contract type.
+- Updated singleton prepared execution to use the helper instead of constructing a serial member contract.
+- Updated terminal-pair prepared execution to store the first span member directly and execute both members through the helper.
+
+Validation
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test --workspace`
+
+Notes
+- This keeps another prepared run contract owned by its backend module and removes one more stale cross-module foreground contract surface.
+- Existing untracked capture/profile/runtime-failure files were left untouched.
+
+Next
+- Continue reducing terminal-pair and singleton paths toward prepared-owned execution block facts with successors and leases, then remove more calls into generic span-member/effect-entry execution from successful foreground prepared runs.

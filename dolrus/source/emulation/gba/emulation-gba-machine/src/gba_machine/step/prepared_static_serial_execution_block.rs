@@ -18,13 +18,13 @@ use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::{
 };
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(super) struct GbaMachineArm7tdmiPreparedStaticSerialExecutionBlockMemberRunContract {
+struct GbaMachineArm7tdmiPreparedStaticSerialExecutionBlockMemberRunContract {
     span_member_run_contract: GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract,
     trusted_static_exit: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit>,
 }
 
 impl GbaMachineArm7tdmiPreparedStaticSerialExecutionBlockMemberRunContract {
-    pub(super) fn from_trusted_single_member(
+    fn from_trusted_single_member(
         span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
     ) -> Option<Self> {
@@ -40,7 +40,7 @@ impl GbaMachineArm7tdmiPreparedStaticSerialExecutionBlockMemberRunContract {
         })
     }
 
-    pub(super) fn from_pending_member_after_span_entry_guard(pending_member: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPendingMember) -> Option<Self> {
+    fn from_pending_member_after_span_entry_guard(pending_member: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPendingMember) -> Option<Self> {
         let span_member = pending_member.span_member();
         if span_member.is_dummy() || pending_member.op_count() == 0 {
             return None;
@@ -95,7 +95,20 @@ fn execute_prepared_static_serial_execution_block_pending_member_run(
     execute_prepared_static_serial_execution_block_member_run_contract(machine, &run_contract)
 }
 
-pub(super) fn execute_prepared_static_serial_execution_block_member_run_contract(
+pub(super) fn execute_prepared_static_serial_execution_block_trusted_single_member_run(
+    machine: &mut GbaMachine,
+    span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
+    runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
+) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun>, DolrusError> {
+    let Some(run_contract) =
+        GbaMachineArm7tdmiPreparedStaticSerialExecutionBlockMemberRunContract::from_trusted_single_member(span_member, runtime_window_lease)
+    else {
+        return Ok(None);
+    };
+    execute_prepared_static_serial_execution_block_member_run_contract(machine, &run_contract)
+}
+
+fn execute_prepared_static_serial_execution_block_member_run_contract(
     machine: &mut GbaMachine,
     run_contract: &GbaMachineArm7tdmiPreparedStaticSerialExecutionBlockMemberRunContract,
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun>, DolrusError> {

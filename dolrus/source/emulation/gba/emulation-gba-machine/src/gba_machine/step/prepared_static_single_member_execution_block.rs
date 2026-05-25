@@ -8,9 +8,7 @@ use super::prepared_static_execution_block_run_facts::{
     GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts, record_prepared_static_execution_block_member_run_facts,
 };
 use super::prepared_static_execution_block_run_step::GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep;
-use super::prepared_static_serial_execution_block::{
-    GbaMachineArm7tdmiPreparedStaticSerialExecutionBlockMemberRunContract, execute_prepared_static_serial_execution_block_member_run_contract,
-};
+use super::prepared_static_serial_execution_block::execute_prepared_static_serial_execution_block_trusted_single_member_run;
 
 pub(super) fn execute_prepared_static_single_execution_block_span_member_run_after_entry_source_guard(
     machine: &mut GbaMachine,
@@ -26,12 +24,7 @@ pub(super) fn execute_prepared_static_single_execution_block_span_member_run_aft
         return Ok(None);
     }
 
-    let Some(run_contract) =
-        GbaMachineArm7tdmiPreparedStaticSerialExecutionBlockMemberRunContract::from_trusted_single_member(span_member, runtime_window_lease)
-    else {
-        return Ok(None);
-    };
-    let Some(member_run) = execute_prepared_static_serial_execution_block_member_run_contract(machine, &run_contract)? else {
+    let Some(member_run) = execute_prepared_static_serial_execution_block_trusted_single_member_run(machine, span_member, runtime_window_lease)? else {
         return Ok(None);
     };
     let mut run_facts = GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts::default();

@@ -10,13 +10,11 @@ use super::prepared_static_execution_block_run_facts::{
     GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts, record_prepared_static_execution_block_member_run_facts,
 };
 use super::prepared_static_execution_block_run_step::GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep;
-use super::prepared_static_serial_execution_block::{
-    GbaMachineArm7tdmiPreparedStaticSerialExecutionBlockMemberRunContract, execute_prepared_static_serial_execution_block_member_run_contract,
-};
+use super::prepared_static_serial_execution_block::execute_prepared_static_serial_execution_block_trusted_single_member_run;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct GbaMachineArm7tdmiPreparedStaticTerminalPairExecutionBlockRunContract {
-    first_member_run_contract: GbaMachineArm7tdmiPreparedStaticSerialExecutionBlockMemberRunContract,
+    first_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
     first_op_count: u16,
     terminal_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
     terminal_op_count: u16,
@@ -45,8 +43,6 @@ impl GbaMachineArm7tdmiPreparedStaticTerminalPairExecutionBlockRunContract {
             return None;
         }
 
-        let first_member_run_contract =
-            GbaMachineArm7tdmiPreparedStaticSerialExecutionBlockMemberRunContract::from_trusted_single_member(first_member, runtime_window_lease)?;
         let terminal_successor_source = GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new_with_span_head(
             terminal_member.instruction_address(),
             terminal_member.execution_mode(),
@@ -55,24 +51,13 @@ impl GbaMachineArm7tdmiPreparedStaticTerminalPairExecutionBlockRunContract {
         );
 
         Some(Self {
-            first_member_run_contract,
+            first_member,
             first_op_count,
             terminal_member,
             terminal_op_count,
             runtime_window_lease,
             terminal_successor_source,
         })
-    }
-
-    fn terminal_member_run_contract(
-        &self,
-        remaining_cycle_budget: u32,
-    ) -> Option<GbaMachineArm7tdmiPreparedStaticSerialExecutionBlockMemberRunContract> {
-        GbaMachineArm7tdmiPreparedStaticSerialExecutionBlockMemberRunContract::from_trusted_single_member(
-            self.terminal_member,
-            self.runtime_window_lease
-                .with_cycle_budget(remaining_cycle_budget),
-        )
     }
 
     fn record_terminal_successor_source(
@@ -96,7 +81,9 @@ pub(super) fn execute_prepared_static_terminal_pair_execution_block_span_member_
     ) else {
         return Ok(None);
     };
-    let Some(first_member_run) = execute_prepared_static_serial_execution_block_member_run_contract(machine, &run_contract.first_member_run_contract)? else {
+    let Some(first_member_run) =
+        execute_prepared_static_serial_execution_block_trusted_single_member_run(machine, run_contract.first_member, run_contract.runtime_window_lease)?
+    else {
         return Ok(None);
     };
 
@@ -116,11 +103,14 @@ pub(super) fn execute_prepared_static_terminal_pair_execution_block_span_member_
         return Ok(Some(run_facts.into_run_step()));
     }
 
-    let Some(terminal_run_contract) = run_contract.terminal_member_run_contract(remaining_cycle_budget) else {
-        run_facts.record_performance_counters(machine);
-        return Ok(Some(run_facts.into_run_step()));
-    };
-    let Some(terminal_member_run) = execute_prepared_static_serial_execution_block_member_run_contract(machine, &terminal_run_contract)? else {
+    let Some(terminal_member_run) = execute_prepared_static_serial_execution_block_trusted_single_member_run(
+        machine,
+        run_contract.terminal_member,
+        run_contract
+            .runtime_window_lease
+            .with_cycle_budget(remaining_cycle_budget),
+    )?
+    else {
         run_facts.record_performance_counters(machine);
         return Ok(Some(run_facts.into_run_step()));
     };
