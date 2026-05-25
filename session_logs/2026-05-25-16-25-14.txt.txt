@@ -1,0 +1,23 @@
+Checkpoint: split prechecked carried active-tail source
+
+Context:
+- Continued removing duplicate prepared probes from fallback handoff paths.
+- After scalar instruction execution, the main step loop already checks a carried active-tail cursor for a prepared entry before asking active-tail code to convert that cursor into the next instruction source.
+- The old conversion helper checked the same cursor again, while active-tail loop-internal transitions still need a prepared-aware conversion because they may discover future prepared boundaries themselves.
+
+Changes:
+- Added a prechecked carried-cursor conversion for the scalar path that only flushes when the carried cursor is absent.
+- Routed `step.rs` scalar fallthrough handoff through the prechecked conversion.
+- Kept the prepared-aware carried-cursor helper private to `active_tail_execution.rs` for active-tail loop-internal transitions.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine active_tail -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test -p emulation-gba-machine step_carries_eventless_runtime_proof_from_scalar_fallthrough_to_prepared_entry -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Existing untracked captures, `profile.txt`, and runtime failure logs were left untouched.
+- This keeps prepared-entry ownership with the main foreground/cursor check on scalar fallthrough and avoids re-probing the same carried cursor before entering active-tail fallback.

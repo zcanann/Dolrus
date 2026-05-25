@@ -1105,7 +1105,7 @@ fn flush_active_tail_cycles_and_runtime_window(
     )
 }
 
-pub(super) fn next_active_block_tail_execution_source_from_carried_cursor(
+fn next_active_block_tail_execution_source_from_carried_cursor(
     machine: &mut GbaMachine,
     active_block_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
     machine_step_outcome: &mut GbaMachineStepOutcome,
@@ -1124,6 +1124,28 @@ pub(super) fn next_active_block_tail_execution_source_from_carried_cursor(
         instruction_runtime_window,
         step_collection,
     )
+}
+
+pub(super) fn next_active_block_tail_execution_source_from_prechecked_carried_cursor(
+    machine: &mut GbaMachine,
+    active_block_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
+    machine_step_outcome: &mut GbaMachineStepOutcome,
+    arm7tdmi_step_summary: &mut GbaMachineArm7tdmiStepSummary,
+    runtime_boundary_accumulator: &mut GbaMachineRuntimeBoundaryAccumulator,
+    instruction_runtime_window: &mut GbaMachineInstructionRuntimeWindow<'_>,
+    step_collection: GbaMachineStepCollection,
+) -> Result<Option<GbaMachineArm7tdmiInstructionExecutionSource>, DolrusError> {
+    let Some(active_block_tail_cursor) = active_block_tail_cursor else {
+        instruction_runtime_window.flush_with_proven_quiet_window(
+            machine,
+            machine_step_outcome,
+            arm7tdmi_step_summary,
+            runtime_boundary_accumulator,
+            step_collection,
+        )?;
+        return Ok(None);
+    };
+    Ok(Some(active_block_tail_execution_source_from_cursor(active_block_tail_cursor)))
 }
 
 fn next_active_block_tail_execution_source_from_carried_cursor_or_pending(

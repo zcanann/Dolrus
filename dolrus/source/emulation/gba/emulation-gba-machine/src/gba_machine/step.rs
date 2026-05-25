@@ -84,7 +84,7 @@ mod runtime_service;
 mod runtime_window;
 use self::active_tail_execution::{
     execute_next_runtime_safe_active_block_tail_instruction, execute_runtime_safe_active_block_tail_loop,
-    next_active_block_tail_execution_source_from_carried_cursor, try_execute_next_active_block_tail_instruction,
+    next_active_block_tail_execution_source_from_prechecked_carried_cursor, try_execute_next_active_block_tail_instruction,
     try_execute_next_trusted_active_block_tail_instruction,
 };
 use self::instruction_audio_mmio_replay::*;
@@ -1193,7 +1193,7 @@ fn execute_arm7tdmi_instruction_budget(
             if step_collection.active_block_execution_enabled()
                 && let Some(next_tail_cursor) = carried_next_tail_cursor
             {
-                let Some(next_instruction_source) = next_active_block_tail_execution_source_from_carried_cursor(
+                let Some(next_instruction_source) = next_active_block_tail_execution_source_from_prechecked_carried_cursor(
                     machine,
                     next_tail_cursor,
                     machine_step_outcome,
