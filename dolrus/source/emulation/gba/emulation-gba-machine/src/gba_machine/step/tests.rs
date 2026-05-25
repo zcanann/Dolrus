@@ -95,9 +95,9 @@ fn prepared_static_block_entry_source_for_execution_address(
 ) -> GbaMachineArm7tdmiPreparedStaticBlockEntrySource {
     let execution_block_handle = machine.execution_block_handle_for_execution_address(instruction_address, execution_mode);
     assert!(!execution_block_handle.is_dummy());
-    let span_head = machine.static_prepared_execution_block_span_head_for_execution_block_handle(instruction_address, execution_mode, execution_block_handle);
-    assert!(!span_head.is_dummy());
-    GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new_with_span_head(instruction_address, execution_mode, execution_block_handle, span_head)
+    machine
+        .static_prepared_execution_block_entry_source_for_execution_block_handle(instruction_address, execution_mode, execution_block_handle)
+        .expect("expected prepared static source")
 }
 
 fn execute_prepared_static_span_run_for_source(

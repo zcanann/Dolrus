@@ -5016,14 +5016,11 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             else {
                 continue;
             };
-            let span_head = self.static_prepared_execution_block_span_head_from_handle(instruction_address, execution_mode, execution_block_handle);
-            if span_head.is_dummy() {
-                continue;
+            if let Some(prepared_static_source) =
+                self.static_prepared_execution_block_entry_source_from_handle(instruction_address, execution_mode, execution_block_handle)
+            {
+                return Some((op_count_before_entry, prepared_static_source));
             }
-            return Some((
-                op_count_before_entry,
-                GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new_with_span_head(instruction_address, execution_mode, execution_block_handle, span_head),
-            ));
         }
 
         None
@@ -5078,6 +5075,24 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             return span_head;
         }
         self.raw_static_prepared_execution_block_span_head_from_handle(instruction_address, execution_mode, first_handle)
+    }
+
+    pub(super) fn static_prepared_execution_block_entry_source_from_handle(
+        &self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        execution_block_handle: ArenaHandle,
+    ) -> Option<GbaMachineArm7tdmiPreparedStaticBlockEntrySource> {
+        let span_head = self.static_prepared_execution_block_span_head_from_handle(instruction_address, execution_mode, execution_block_handle);
+        if span_head.is_dummy() {
+            return None;
+        }
+        Some(GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new_with_span_head(
+            instruction_address,
+            execution_mode,
+            execution_block_handle,
+            span_head,
+        ))
     }
 
     fn raw_static_prepared_execution_block_span_head_from_handle(
@@ -5222,20 +5237,11 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         if successor_member.is_dummy() {
             return None;
         }
-        let successor_span_head = self.static_prepared_execution_block_span_head_from_handle(
+        self.static_prepared_execution_block_entry_source_from_handle(
             successor_member.instruction_address(),
             successor_member.execution_mode(),
             successor_member.execution_block_handle(),
-        );
-        if successor_span_head.is_dummy() {
-            return None;
-        }
-        Some(GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new_with_span_head(
-            successor_member.instruction_address(),
-            successor_member.execution_mode(),
-            successor_member.execution_block_handle(),
-            successor_span_head,
-        ))
+        )
     }
 
     fn prepared_static_entry_span_candidate_for_handle(

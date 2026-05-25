@@ -454,10 +454,9 @@ fn prepared_static_instruction_execution_source_for_static_address_and_execution
         }
         return None;
     }
-    let span_head = machine.static_prepared_execution_block_span_head_for_execution_block_handle(instruction_address, execution_mode, execution_block_handle);
-    if !span_head.is_dummy() {
-        let prepared_static_source =
-            GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new_with_span_head(instruction_address, execution_mode, execution_block_handle, span_head);
+    if let Some(prepared_static_source) =
+        machine.static_prepared_execution_block_entry_source_for_execution_block_handle(instruction_address, execution_mode, execution_block_handle)
+    {
         let entry_member = prepared_static_source.entry_member();
         let prepared_entry_op_count = entry_member.op_count();
         if lookup_recording.records_miss() && prepared_static_source_is_scalar_sized_singleton(prepared_static_source) {

@@ -1,0 +1,22 @@
+Checkpoint: centralize prepared source construction
+
+Context:
+- Continued replacing span-head-centric prepared lookup code with source-owned entry handling.
+- Runtime lookup, active-tail entry discovery, and successor-source construction each had local `new_with_span_head` branches.
+
+Changes:
+- Added a table-level prepared source factory from `(instruction address, execution mode, execution block handle)`.
+- Routed active-tail linear prepared-entry discovery and successor-source construction through that source factory.
+- Routed foreground lookup through the machine-level source factory instead of exposing span-head recovery.
+- Removed the now-dead machine-level span-head lookup wrapper and updated tests to use the source factory.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test -p emulation-gba-machine direct_memory -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Existing untracked captures, `profile.txt`, and runtime failure logs were left untouched.
+- This narrows the public surface around prepared entry recovery and keeps dummy-span rejection inside source construction.
