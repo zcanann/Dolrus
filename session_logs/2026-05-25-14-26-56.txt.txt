@@ -1,0 +1,23 @@
+Session log: 2026-05-25 14:26:56
+
+Context
+- Continued after commit a1ff1c40 collapsed generic singleton foreground execution into the span runner.
+- Terminal-pair-only profitability classification remained even though terminal pairs no longer have a distinct executor.
+
+Changes
+- Removed terminal-pair candidate state from the foreground prepared run contract.
+- Deleted terminal-pair-only scalar pair/fallthrough helper checks.
+- Moved the minimum prepared cycle budget gate before extended span profitability construction so insufficient-budget runs do not recover spans just to decline.
+- Made extended-span profitability apply uniformly to extendable spans.
+
+Validation
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test --workspace`
+
+Notes
+- This prunes another stale foreground proof shape and avoids one class of unnecessary foreground span construction.
+- Existing untracked capture/profile/runtime-failure files were left untouched.
+
+Next
+- Continue shrinking foreground span construction and member dispatch. The DirectMemory bridge remains intentionally separate until block payloads own successor/lease facts.
