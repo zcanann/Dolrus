@@ -1,0 +1,23 @@
+Session log: 2026-05-25 14:09:35
+
+Context
+- Continued after commit 5fc31f0e hid the serial member run contract behind a narrow trusted-single-member helper.
+- The generic non-direct singleton prepared path still had its own execution module that duplicated one-member serial span behavior.
+
+Changes
+- Deleted `prepared_static_single_member_execution_block.rs`.
+- Removed the module declaration and foreground import for the singleton runner.
+- Routed non-direct singleton prepared runs through the normal one-member span run path after the entry-source guard.
+- Kept the DirectMemory singleton shortcut separate because it owns a distinct direct-memory execution-block contract bridge.
+
+Validation
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test --workspace`
+
+Notes
+- This prunes a stale singleton execution surface and keeps one-member generic prepared execution on the serial span cursor path.
+- Existing untracked capture/profile/runtime-failure files were left untouched.
+
+Next
+- Continue collapsing terminal-pair foreground behavior toward the span runner or a prepared-owned block contract, with DirectMemory kept as the specialized bridge until block payloads own the missing successor/lease facts.

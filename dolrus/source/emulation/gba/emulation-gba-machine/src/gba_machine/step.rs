@@ -75,7 +75,6 @@ mod prepared_static_foreground_run;
 #[cfg(test)]
 mod prepared_static_runtime_window;
 mod prepared_static_serial_execution_block;
-mod prepared_static_single_member_execution_block;
 mod prepared_static_span_execution;
 mod prepared_static_terminal_pair_execution_block;
 mod runtime_cycle_accounting;

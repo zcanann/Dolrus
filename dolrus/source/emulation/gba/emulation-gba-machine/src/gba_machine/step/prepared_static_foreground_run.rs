@@ -11,7 +11,6 @@ use crate::gba_machine_arm7tdmi_performance_counters::{
 
 use super::prepared_static_direct_memory_execution_block::execute_prepared_static_direct_memory_single_execution_block_span_member_run_after_entry_source_guard;
 use super::prepared_static_execution_block_trusted_exit::GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit;
-use super::prepared_static_single_member_execution_block::execute_prepared_static_single_execution_block_span_member_run_after_entry_source_guard;
 use super::prepared_static_terminal_pair_execution_block::execute_prepared_static_terminal_pair_execution_block_span_member_run_after_entry_source_guard;
 use super::*;
 
@@ -458,11 +457,14 @@ pub(super) fn try_execute_prepared_static_foreground_run(
                 prepared_static_runtime_window_lease,
             )?
         } else {
-            execute_prepared_static_single_execution_block_span_member_run_after_entry_source_guard(
-                machine,
-                run_contract.entry_member(),
-                prepared_static_runtime_window_lease,
-            )?
+            let prepared_static_span = prepared_static_execution_block_span_for_head(machine, run_contract.span_head());
+            if let Some(span_run_contract) =
+                prepared_static_execution_block_span_run_contract_for_span(prepared_static_span, prepared_static_runtime_window_lease)
+            {
+                execute_prepared_static_execution_block_span_run_after_entry_source_guard(machine, &span_run_contract)?
+            } else {
+                None
+            }
         }
     } else if run_contract.is_terminal_pair_candidate() {
         execute_prepared_static_terminal_pair_execution_block_span_member_run_after_entry_source_guard(
