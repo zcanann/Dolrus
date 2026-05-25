@@ -1,0 +1,29 @@
+Session log: 2026-05-25 09:52:55
+
+Context
+- Continued the prepared-execution cleanup loop after commit f113dec9 moved dense span-run ownership out of the generic span file.
+- Read the current prepared span, dense bulk, direct memory, singleton, and terminal-pair execution modules to find the next ownership boundary.
+
+Changes
+- Added `prepared_static_serial_execution_block.rs`.
+- Moved serial span member walking and generic serial member-run construction out of `prepared_static_span_execution.rs`.
+- Updated the span runner so it now routes to concrete execution-block modules:
+  - dense memory serial backend -> dense bulk module
+  - serial backend -> serial execution-block module
+  - singleton fallback member execution -> serial execution-block member helper
+- Left `prepared_static_span_execution.rs` focused on span lookup, run-contract validation, backend choice, and performance counter publication.
+
+Validation
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test --workspace`
+- Boot smoke:
+  - Combined idle/tap-a-start 5s prepared run: idle was `VisibleProgress`; tap-a-start ended on a blank frame once.
+  - Reran tap-a-start alone for 5s prepared run: `VisibleProgress`, final hash `0x52754095E0AC0C45`, prepared instruction share `91.50%`, avg instructions per span `36.52`.
+
+Notes
+- The single blank tap-a-start result did not reproduce on rerun. The code movement is behavior-preserving and all prepared-static/workspace tests passed.
+- Existing untracked captures, profile output, and runtime failure logs were left untouched.
+
+Next
+- Continue shrinking span-run orchestration by moving singleton span-run facts into the singleton execution-block module, or begin extracting block-owned successor/lease facts so foreground execution can rely less on generic span/member dispatch.
