@@ -92,6 +92,33 @@ fn prepared_static_span_is_scalar_sized_register_or_control_only(span: &GbaMachi
     true
 }
 
+fn prepared_static_span_member_is_scalar_sized_register_or_control_only(span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember) -> bool {
+    if span_member.is_dummy() || !span_member.memory_entry_kind().is_noop() {
+        return false;
+    }
+    matches!(
+        span_member.backend_kind(),
+        GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly | GbaMachineArm7tdmiPreparedExecutionBackendKind::Control
+    )
+}
+
+fn prepared_static_span_head_pair_is_scalar_sized_register_or_control_only(span_head: GbaMachineArm7tdmiPreparedExecutionBlockSpanHead) -> bool {
+    if !span_head.can_extend_span() {
+        return false;
+    }
+    let first_member = span_head.member();
+    let successor_member = span_head.successor_member();
+    if !prepared_static_span_member_is_scalar_sized_register_or_control_only(first_member)
+        || !prepared_static_span_member_is_scalar_sized_register_or_control_only(successor_member)
+    {
+        return false;
+    }
+    first_member
+        .op_count()
+        .checked_add(successor_member.op_count())
+        .is_some_and(|op_count| op_count < GBA_ARM7TDMI_PREPARED_STATIC_MIN_SCALAR_SINGLETON_OP_COUNT)
+}
+
 fn prepared_static_span_member_has_expected_static_fallthrough(span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember) -> bool {
     let exit_contract = span_member.exit_contract();
     exit_contract.is_static_fallthrough()
@@ -343,8 +370,12 @@ pub(super) fn try_execute_prepared_static_foreground_run(
         );
         return Ok(GbaMachinePreparedStaticForegroundRunOutcome::FallThroughToScalar);
     }
+    let prepared_static_span_head_is_terminal_pair_candidate = prepared_static_span_head_is_terminal_pair_candidate(prepared_static_span_head);
     let mut prepared_static_span_for_run = None;
-    if prepared_static_span_head.can_extend_span() {
+    if prepared_static_span_head.can_extend_span()
+        && (!prepared_static_span_head_is_terminal_pair_candidate
+            || prepared_static_span_head_pair_is_scalar_sized_register_or_control_only(prepared_static_span_head))
+    {
         let prepared_static_span = prepared_static_execution_block_span_for_head(machine, prepared_static_span_head);
         if prepared_static_span_is_scalar_sized_register_or_control_only(&prepared_static_span) {
             fall_through_scalar_for_unprofitable_prepared_static_scalar_run(
@@ -383,7 +414,7 @@ pub(super) fn try_execute_prepared_static_foreground_run(
             prepared_static_span_entry_member,
             prepared_static_runtime_window_lease,
         )?
-    } else if prepared_static_span_head_is_terminal_pair_candidate(prepared_static_span_head) {
+    } else if prepared_static_span_head_is_terminal_pair_candidate {
         execute_prepared_static_terminal_pair_execution_block_span_member_run_after_entry_source_guard(
             machine,
             prepared_static_span_entry_member,

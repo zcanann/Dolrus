@@ -1,0 +1,36 @@
+Session: 2026-05-24 20:39:06
+
+Goal
+- Tighten the terminal-pair prepared foreground path so it actually avoids generic span construction for the targeted case.
+
+Changes
+- Added cached-head scalar classification helpers for prepared span members and two-member span heads.
+- Terminal-pair foreground execution now bypasses eager `GbaMachineArm7tdmiPreparedExecutionBlockSpan` materialization when the cached head is not a tiny register/control-only pair.
+- Tiny register/control-only terminal pairs still route through the existing span scalar rejection path so unprofitable prepared work falls back to scalar as before.
+
+Validation
+- cargo fmt
+- cargo test -p emulation-gba-machine prepared -- --nocapture
+- cargo test --workspace
+
+Runtime capture
+- Ran a five-second 4x GBA prepared smoke on 2 Games in 1 - Brother Bear & The Lion King:
+  - command: cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 5 --gba-count 4 --step-collection performance-counters --prepared-execution prepared --allow-visual-failures --json-out "..\captures\linked-stepper-2games-terminal-pair-no-eager-span-5s.json"
+  - status: visible progress
+  - frames: 165
+  - prepared instruction share: 83.69%
+  - old_path_instr/frame: 6638.78
+  - register_only/frame: 4277.45
+  - direct_safe/frame: 2304.47
+  - runtime quiet queries/frame: 5798.05
+  - exact runtime boundaries/frame: 1452.83
+  - prepared spans: 299033 runs, 5624823 instr, avg 18.81 instr/span, avg 2.04 blocks/span
+
+Findings
+- This capture is noisier and lower frame count than the immediately previous five-second smoke, but direct-safe/frame remained near the improved level and exact runtime boundaries/frame stayed materially lower.
+- The important structural property is now true: non-scalar terminal pairs can run from cached span-head member data without first allocating/building a generic span object in foreground.
+- The hot thumb:087FF254/087FF26C direct-safe PCs still exist. The next meaningful work is to make the imported prepared artifact own the whole load/branch loop rather than letting fallback lanes keep touching the middle of it.
+
+Next
+- Build or import a compact prepared run artifact for common terminal pairs and short spans, so foreground can go from source/head to run contract without member-contract reconstruction.
+- Add attribution counters only if the next profile cannot separate terminal-pair work from generic span work.
