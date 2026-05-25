@@ -1,0 +1,19 @@
+Checkpoint: trust dense span route classification
+
+Context:
+- The span run contract now owns execution route classification.
+- Dense-memory serial execution still rechecked whether the descriptor was a dense-memory candidate before trying the dense backend.
+
+Changes:
+- Removed the redundant dense descriptor eligibility check from `execute_prepared_static_dense_memory_serial_execution_block_span_run`.
+- Dense execution now relies on the contract route for eligibility and keeps only the meaningful runtime fallback to serial when the dense bulk run declines.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Existing untracked captures, `profile.txt`, and runtime failure logs were left untouched.
+- This is a small pruning step that makes the contract route the single source of truth for dense/span routing.

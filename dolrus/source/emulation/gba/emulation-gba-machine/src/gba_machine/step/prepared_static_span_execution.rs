@@ -118,11 +118,6 @@ fn execute_prepared_static_dense_memory_serial_execution_block_span_run(
     machine: &mut GbaMachine,
     span_run_contract: &GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts>, DolrusError> {
-    let span_descriptor = span_run_contract.span_descriptor();
-    if !span_descriptor.is_uniform_dense_memory_candidate() {
-        return execute_prepared_static_serial_execution_block_span_run(machine, span_run_contract);
-    }
-
     if let Some(span_run_facts) = execute_prepared_static_dense_bulk_memory_execution_block_span_member_runs(machine, span_run_contract)? {
         return Ok(Some(span_run_facts));
     }
