@@ -1,9 +1,11 @@
 use common_errors::DolrusError;
 
 use crate::gba_machine::GbaMachine;
-use crate::gba_machine::arm7tdmi_effect_block::{GbaMachineArm7tdmiPreparedExecutionBlockSpan, GbaMachineArm7tdmiPreparedExecutionBlockSpanHead};
+use crate::gba_machine::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedExecutionBlockSpan;
 use crate::gba_machine::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
-use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract;
+use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::{
+    GbaMachineArm7tdmiPreparedStaticBlockEntrySource, GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
+};
 
 use super::prepared_static_direct_memory_execution_block::{
     GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract,
@@ -22,16 +24,17 @@ pub(super) enum GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContr
 }
 
 impl GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract {
-    pub(super) fn from_span_head_after_entry_source_guard(
+    pub(super) fn from_prepared_static_source_after_entry_source_guard(
         machine: &GbaMachine,
-        span_head: GbaMachineArm7tdmiPreparedExecutionBlockSpanHead,
+        prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
         prepared_static_span_for_run: Option<GbaMachineArm7tdmiPreparedExecutionBlockSpan>,
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
     ) -> Option<Self> {
+        let span_head = prepared_static_source.span_head();
         if !span_head.can_extend_span()
             && let Some(direct_memory_run_contract) =
-                GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract::from_singleton_span_head_after_entry_source_guard(
-                    span_head,
+                GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract::from_singleton_entry_source_after_entry_source_guard(
+                    prepared_static_source,
                     runtime_window_lease,
                 )
         {

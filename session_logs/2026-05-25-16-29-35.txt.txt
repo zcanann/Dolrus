@@ -1,0 +1,23 @@
+Checkpoint: feed DirectMemory block contract from prepared source
+
+Context:
+- Continued moving the DirectMemory prepared-block bridge toward entry-source-owned block execution.
+- The DirectMemory singleton contract still reconstructed its prepared entry source from span-member fields even though foreground selection already carried the exact prepared source.
+
+Changes:
+- Changed the foreground execution-block contract factory to accept a prepared static source as the entry object.
+- Changed the DirectMemory singleton execution-block contract to use that prepared source directly instead of rebuilding it from the span head/member.
+- Removed the old span-head-only factory naming from the DirectMemory and foreground execution-block contract path.
+- Updated the DirectMemory self-loop successor test to exercise the source-owned factory.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine direct_memory -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_singleton_carries_self_loop_successor_source -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Existing untracked captures, `profile.txt`, and runtime failure logs were left untouched.
+- This does not yet publish DirectMemory as final immutable block data, but it removes a foreground reconstruction seam and keeps successor/self-loop ownership anchored to the selected prepared entry source.

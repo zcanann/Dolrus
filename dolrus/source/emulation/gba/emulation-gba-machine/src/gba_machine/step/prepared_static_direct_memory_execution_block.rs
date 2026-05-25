@@ -4,9 +4,7 @@ use emulation_common_effect_graph_representations::{EffectGraphMemoryEffectLayou
 
 use crate::gba_machine::GbaMachine;
 use crate::gba_machine::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
-use crate::gba_machine::arm7tdmi_effect_block::{
-    GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute, GbaMachineArm7tdmiPreparedExecutionBlockSpanHead, GbaMachineArm7tdmiPreparedMemoryEntryKind,
-};
+use crate::gba_machine::arm7tdmi_effect_block::{GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute, GbaMachineArm7tdmiPreparedMemoryEntryKind};
 use crate::gba_machine::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
 use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::{
     GbaMachineArm7tdmiPreparedStaticBlockEntrySource, GbaMachineArm7tdmiPreparedStaticEntryContract,
@@ -34,10 +32,11 @@ pub(super) struct GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunC
 }
 
 impl GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract {
-    pub(super) fn from_singleton_span_head_after_entry_source_guard(
-        span_head: GbaMachineArm7tdmiPreparedExecutionBlockSpanHead,
+    pub(super) fn from_singleton_entry_source_after_entry_source_guard(
+        entry_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
     ) -> Option<Self> {
+        let span_head = entry_source.span_head();
         let span_member = span_head.member();
         if span_member.is_dummy()
             || span_member.block_op_offset() != 0
@@ -53,12 +52,7 @@ impl GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract {
         }
 
         Some(Self {
-            entry_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new_with_span_head(
-                span_member.instruction_address(),
-                span_member.execution_mode(),
-                span_member.execution_block_handle(),
-                span_head,
-            ),
+            entry_source,
             entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract::trusted_span_member(span_member, runtime_window_lease),
             memory_effect_layout: span_member.memory_effect_layout(),
             exit_contract: span_member.exit_contract(),

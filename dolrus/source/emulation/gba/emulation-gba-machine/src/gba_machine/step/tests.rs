@@ -4426,9 +4426,9 @@ fn prepared_direct_memory_singleton_carries_self_loop_successor_source() {
         .unwrap();
 
     let prepared_static_source = prepared_static_block_entry_source_for_current_execution_without_recording_lookup(&mut machine);
-    let run_contract = super::GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::from_span_head_after_entry_source_guard(
+    let run_contract = super::GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::from_prepared_static_source_after_entry_source_guard(
         &machine,
-        prepared_static_source.span_head(),
+        prepared_static_source,
         None,
         GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(512),
     )

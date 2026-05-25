@@ -391,9 +391,9 @@ pub(super) fn try_execute_prepared_static_foreground_run(
     let prepared_run_step = if prepared_static_cycle_budget < prepared_static_min_cycle_budget {
         None
     } else if let Some(execution_block_run_contract) =
-        GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::from_span_head_after_entry_source_guard(
+        GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::from_prepared_static_source_after_entry_source_guard(
             machine,
-            run_contract.span_head(),
+            run_contract.prepared_static_source(),
             prepared_static_span_for_run,
             prepared_static_runtime_window_lease,
         )
