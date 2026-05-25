@@ -33,7 +33,7 @@ pub(super) fn prepared_static_execution_block_span_run_contract_for_span(
     let successor_source_after_span_completion = prepared_static_execution_block_successor_source_after_span_completion(machine, &span);
     let span_run_contract = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract::new(span, runtime_window_lease)
         .with_successor_source_after_span_completion(successor_source_after_span_completion);
-    if span_run_contract.span_descriptor().is_empty() {
+    if !span_run_contract.is_runnable() {
         return None;
     }
     Some(span_run_contract)
@@ -74,7 +74,7 @@ pub(super) fn execute_prepared_static_execution_block_span_run_with_entry_source
     machine: &mut GbaMachine,
     span_run_contract: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
 ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
-    if !prepared_static_execution_block_span_run_contract_has_runnable_span(&span_run_contract) || !span_run_contract.allows_span_entry(machine)? {
+    if !span_run_contract.is_runnable() || !span_run_contract.allows_span_entry(machine)? {
         return Ok(None);
     }
 
@@ -88,20 +88,11 @@ pub(super) fn execute_prepared_static_execution_block_span_run_after_entry_sourc
     machine: &mut GbaMachine,
     span_run_contract: &GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep>, DolrusError> {
-    if !prepared_static_execution_block_span_run_contract_has_runnable_span(span_run_contract) || !span_run_contract.has_structural_span_entry() {
+    if !span_run_contract.is_runnable() || !span_run_contract.has_structural_span_entry() {
         return Ok(None);
     }
 
     execute_prepared_static_execution_block_span_run_after_validated_entry(machine, span_run_contract)
-}
-
-fn prepared_static_execution_block_span_run_contract_has_runnable_span(
-    span_run_contract: &GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract
-) -> bool {
-    let span = span_run_contract.span();
-    let span_descriptor = span_run_contract.span_descriptor();
-    let runtime_window_lease = span_run_contract.runtime_window_lease();
-    !span.is_empty() && !span_descriptor.is_empty() && runtime_window_lease.has_cycle_budget()
 }
 
 fn execute_prepared_static_execution_block_span_run_after_validated_entry(

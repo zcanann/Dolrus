@@ -279,6 +279,10 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
         &self.runtime_window_lease
     }
 
+    pub(super) const fn is_runnable(&self) -> bool {
+        !self.span.is_empty() && !self.span_descriptor().is_empty() && self.runtime_window_lease.has_cycle_budget()
+    }
+
     pub(super) const fn successor_source_after_span_completion(&self) -> Option<GbaMachineArm7tdmiPreparedStaticBlockEntrySource> {
         self.successor_source_after_span_completion
     }

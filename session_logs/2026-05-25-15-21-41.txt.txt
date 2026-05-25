@@ -1,0 +1,20 @@
+Checkpoint: own runnable span validation in the span run contract
+
+Context:
+- Continued moving prepared span execution predicates onto the contract object that already owns span, descriptor, route, and runtime lease.
+- The span executor still kept an external helper that re-read span, descriptor, and lease just to decide whether the contract was runnable.
+
+Changes:
+- Added `is_runnable()` to `GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract`.
+- Replaced the executor-local runnable-span helper with calls to the contract predicate.
+- Kept construction and entry-guard paths using the same predicate so empty spans, empty descriptors, and zero-budget leases decline consistently.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Existing untracked captures, `profile.txt`, and runtime failure logs were left untouched.
+- The hot path still needs the larger move from serial/dense span-member dispatch to a published fused block artifact.
