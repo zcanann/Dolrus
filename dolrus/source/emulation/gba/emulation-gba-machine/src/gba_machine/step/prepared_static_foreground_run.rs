@@ -1,7 +1,6 @@
 use crate::gba_machine::arm7tdmi_active_block_tail::{GbaMachineArm7tdmiActiveBlockTailRunStep, GbaMachineArm7tdmiRunAudioMmioReplayStep};
 use crate::gba_machine::arm7tdmi_effect_block::{
     GbaMachineArm7tdmiPreparedExecutionBlockSpan, GbaMachineArm7tdmiPreparedExecutionBlockSpanHead, GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
-    GbaMachineArm7tdmiPreparedMemoryEntryKind,
 };
 use crate::gba_machine::arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedExecutionBackendKind;
 use crate::gba_machine::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
@@ -46,7 +45,6 @@ struct GbaMachinePreparedStaticForegroundRunContract {
     prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
     span_head: GbaMachineArm7tdmiPreparedExecutionBlockSpanHead,
     entry_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
-    direct_memory_singleton_member: Option<GbaMachineArm7tdmiPreparedExecutionBlockSpanMember>,
 }
 
 impl GbaMachinePreparedStaticForegroundRunContract {
@@ -60,7 +58,6 @@ impl GbaMachinePreparedStaticForegroundRunContract {
             prepared_static_source,
             span_head,
             entry_member,
-            direct_memory_singleton_member: prepared_static_direct_memory_singleton_member(span_head, entry_member),
         })
     }
 
@@ -76,16 +73,15 @@ impl GbaMachinePreparedStaticForegroundRunContract {
         self.entry_member
     }
 
-    fn direct_memory_singleton_member(self) -> Option<GbaMachineArm7tdmiPreparedExecutionBlockSpanMember> {
-        self.direct_memory_singleton_member
-    }
-
     fn direct_memory_singleton_run_contract(
         self,
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
     ) -> Option<GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract> {
+        if self.can_extend_span() {
+            return None;
+        }
         GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract::from_singleton_span_member_after_entry_source_guard(
-            self.direct_memory_singleton_member()?,
+            self.entry_member(),
             runtime_window_lease,
         )
     }
@@ -118,16 +114,6 @@ impl GbaMachinePreparedStaticForegroundRunContract {
     fn should_check_extended_span_profitability(self) -> bool {
         self.can_extend_span()
     }
-}
-
-fn prepared_static_direct_memory_singleton_member(
-    span_head: GbaMachineArm7tdmiPreparedExecutionBlockSpanHead,
-    entry_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
-) -> Option<GbaMachineArm7tdmiPreparedExecutionBlockSpanMember> {
-    if span_head.can_extend_span() || entry_member.memory_entry_kind() != GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory {
-        return None;
-    }
-    Some(entry_member)
 }
 
 pub(super) fn prepared_static_entry_class_for_backend(

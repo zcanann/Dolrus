@@ -1,0 +1,21 @@
+Checkpoint: remove cached direct-memory singleton member from foreground contract
+
+Context:
+- The foreground prepared run contract was caching an optional direct-memory singleton member.
+- The direct-memory execution-block run contract already validates dummy status, singleton block offset, memory-entry kind, op count, and runtime lease.
+
+Changes:
+- Removed `direct_memory_singleton_member` from `GbaMachinePreparedStaticForegroundRunContract`.
+- Removed the foreground helper that duplicated direct-memory memory-kind classification.
+- Changed direct-memory singleton run contract creation to only gate on non-extendable span shape, then delegate direct-memory validation to `GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract`.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test -p emulation-gba-machine direct_memory -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Existing untracked captures, `profile.txt`, and runtime failure logs were left untouched.
+- This keeps foreground route state smaller while preserving the direct-memory run contract as the direct-memory shape authority.
