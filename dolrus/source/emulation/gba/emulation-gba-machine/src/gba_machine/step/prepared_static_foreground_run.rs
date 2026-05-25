@@ -1,5 +1,8 @@
 use crate::gba_machine::arm7tdmi_active_block_tail::{GbaMachineArm7tdmiActiveBlockTailRunStep, GbaMachineArm7tdmiRunAudioMmioReplayStep};
-use crate::gba_machine::arm7tdmi_effect_block::{GbaMachineArm7tdmiPreparedExecutionBlockSpan, GbaMachineArm7tdmiPreparedExecutionBlockSpanHead};
+use crate::gba_machine::arm7tdmi_effect_block::{
+    GbaMachineArm7tdmiPreparedExecutionBlockSpan, GbaMachineArm7tdmiPreparedExecutionBlockSpanHead, GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
+    static_fallthrough_program_counter_for_prepared_entry,
+};
 use crate::gba_machine::arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedExecutionBackendKind;
 use crate::gba_machine::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
 use crate::gba_machine_arm7tdmi_performance_counters::{
@@ -87,6 +90,23 @@ fn prepared_static_span_is_scalar_sized_register_or_control_only(span: &GbaMachi
         member_index = member_index.saturating_add(1);
     }
     true
+}
+
+fn prepared_static_span_member_has_expected_static_fallthrough(span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember) -> bool {
+    let exit_contract = span_member.exit_contract();
+    exit_contract.is_static_fallthrough()
+        && exit_contract.fallthrough_program_counter()
+            == static_fallthrough_program_counter_for_prepared_entry(span_member.instruction_address(), span_member.execution_mode(), span_member.op_count())
+}
+
+fn prepared_static_span_head_is_terminal_pair_candidate(span_head: GbaMachineArm7tdmiPreparedExecutionBlockSpanHead) -> bool {
+    if !span_head.can_extend_span() {
+        return false;
+    }
+    let terminal_member = span_head.successor_member();
+    !terminal_member.is_dummy()
+        && terminal_member.exit_contract().has_dynamic_exit()
+        && !prepared_static_span_member_has_expected_static_fallthrough(terminal_member)
 }
 
 fn fall_through_scalar_for_unprofitable_prepared_static_scalar_run(
@@ -361,6 +381,13 @@ pub(super) fn try_execute_prepared_static_foreground_run(
         execute_prepared_static_single_execution_block_span_member_run_after_entry_source_guard(
             machine,
             prepared_static_span_entry_member,
+            prepared_static_runtime_window_lease,
+        )?
+    } else if prepared_static_span_head_is_terminal_pair_candidate(prepared_static_span_head) {
+        execute_prepared_static_terminal_pair_execution_block_span_member_run_after_entry_source_guard(
+            machine,
+            prepared_static_span_entry_member,
+            prepared_static_span_head.successor_member(),
             prepared_static_runtime_window_lease,
         )?
     } else {

@@ -1,0 +1,57 @@
+Session: 2026-05-24 20:36:00
+
+Goal
+- Continue the prepared-execution recovery plan after sparse shared-image span-head materialization.
+- Move foreground execution closer to cached prepared block data and away from generic span reconstruction.
+
+Context
+- Read README.md, docs/architecture/dependency-rules.md, and latest logs 2026-05-24-20-20-23 / 2026-05-24-19-56-54.
+- Refreshed profile.txt still points at foreground prepared lookup/span/member work, but it predates the sparse span-head cache.
+- Current release smoke before this change:
+  - command: cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 5 --gba-count 4 --step-collection performance-counters --prepared-execution prepared --allow-visual-failures --json-out "..\captures\linked-stepper-2games-current-after-span-head-5s.json"
+  - frames: 193
+  - prepared instruction share: 82.82%
+  - old_path_instr/frame: 6624.31
+  - register_only/frame: 3940.95
+  - direct_safe/frame: 2625.72
+  - runtime quiet queries/frame: 5493.11
+  - exact runtime boundaries/frame: 1750.67
+  - prepared spans: 293374 runs, 6164449 instr, avg 21.01 instr/span, avg 1.98 blocks/span
+  - hot direct-safe PCs remained thumb:087FF26C and thumb:087FF254.
+
+Changes
+- Added a prepared static terminal-pair foreground run path.
+- When a cached span head already contains a dynamic terminal successor, foreground now executes the first member plus terminal successor directly from the cached member data.
+- The pair path avoids building a generic `GbaMachineArm7tdmiPreparedExecutionBlockSpan` and span-run contract for the common two-block "memory prefix + terminal branch/control" shape.
+- It preserves longer static fallthrough spans by only taking the shortcut for dynamic terminal successor members.
+- If the second member cannot fit in the remaining runtime lease, the run records a trusted successor source for the terminal member so the next foreground iteration can continue from prepared data.
+
+Validation
+- cargo fmt
+- cargo test -p emulation-gba-machine prepared -- --nocapture
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+
+Runtime capture
+- Ran a five-second 4x GBA prepared smoke on 2 Games in 1 - Brother Bear & The Lion King:
+  - command: cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 5 --gba-count 4 --step-collection performance-counters --prepared-execution prepared --allow-visual-failures --json-out "..\captures\linked-stepper-2games-terminal-pair-head-fast-path-5s.json"
+  - status: visible progress
+  - frames: 181
+  - prepared instruction share: 83.55%
+  - old_path_instr/frame: 6359.23
+  - register_only/frame: 3991.99
+  - direct_safe/frame: 2310.22
+  - runtime quiet queries/frame: 5591.81
+  - exact runtime boundaries/frame: 1492.04
+  - prepared spans: 300231 runs, 5849409 instr, avg 19.48 instr/span, avg 2.01 blocks/span
+  - direct_safe PCs: thumb:087FF26C=64410, thumb:087FF254=51247, thumb:087FF28A=893, thumb:087FF260=302
+
+Findings
+- The change reduced old-path/frame and direct-safe/frame on the short smoke, and exact runtime boundaries/frame fell materially.
+- Payload bytes/run dropped in this sample because the run retired more terminal-pair work instead of leaning as heavily on bulk-copy-heavy paths; this is worth watching in the next longer capture.
+- The hot direct-safe PCs are not solved. This is an incremental step toward owning the memory+terminal branch loop in prepared execution without asking active-tail/direct-safe to be a peer engine.
+
+Next
+- Continue replacing generic foreground span/member reconstruction with cached prepared run artifacts.
+- Add counters or profile sampling for the new terminal-pair path if the next profile needs attribution.
+- Attack the thumb:087FF254/087FF26C ownership gap by importing/fusing the load plus adjacent branch/control shape into a single prepared block artifact rather than tuning direct-safe fallback.
