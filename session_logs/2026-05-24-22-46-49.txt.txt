@@ -1,0 +1,53 @@
+Prepared execution DirectMemory block-contract bridge session.
+
+Context:
+- Continued from the DirectMemory entry-contract checkpoint.
+- Read README.md, dependency rules, prepared-execution.md, the two latest session logs, and
+  profile.txt.
+- The latest profile still points at foreground span/member and effect-block dispatch, active-tail
+  fallback, direct-safe cursor work, runtime boundary service, and scalar cached execution rather
+  than startup import/publication.
+
+Change:
+- Added GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract as a compact
+  DirectMemory singleton execution-block run shape.
+- The old DirectMemory singleton span-member entry point now only adapts a span member into that
+  block-shaped contract after the entry-source guard.
+- The DirectMemory singleton runner now consumes the block contract's entry, layout, exit,
+  payload handle, route, trusted exit, and op count instead of reading those facts from the span
+  member directly.
+- Updated docs/architecture/plans/prepared-execution.md with the latest profile priorities,
+  removed finished DirectMemory dispatcher work from the active focus, and re-prioritized
+  block-memory/serial span-member dispatch removal next.
+
+Why:
+- This does not yet publish a final prepared execution-block artifact, but it creates the exact
+  packed fact bundle that should move into that artifact.
+- It keeps the hot DirectMemory path out of the generic span-member dispatcher while preserving
+  existing accounting, fallback behavior, ZII handles, and runtime suppression semantics.
+- It also keeps the plan markdown from treating completed DirectMemory dispatcher pruning as
+  unresolved work.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine prepared_direct_memory -- --nocapture
+- cargo test --workspace
+- 2-GBA prepared boot smoke:
+  cargo run -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --duration-seconds 5 --gba-count 2 --step-collection performance-counters --prepared-execution prepared --allow-visual-failures --json-out ..\captures\linked-stepper-2games-direct-memory-block-contract-5s.json
+
+Smoke notes:
+- idle: visible progress, final_scanlines=160, prepared_instr_share=91.72%,
+  direct_memory class_instr=2,470,224, avg_instr_per_span=38.00,
+  avg_blocks_per_span=1.00.
+- tap-a-start: visible progress, final_scanlines=160, prepared_instr_share=91.69%,
+  direct_memory class_instr=2,273,034, avg_instr_per_span=37.94,
+  avg_blocks_per_span=1.00.
+- Prepared payload bytes remained zero.
+
+Next:
+- Move the DirectMemory block contract shape from this adapter bridge into published prepared
+  execution-block data with cached successor/lease ownership.
+- Apply the same contract extraction to block-memory and serial span-member shapes so successful
+  foreground prepared execution stops calling the generic span-member/effect-block entry dispatch.
+- Continue targeting the 087FF254/087FF26C/087FF270 loop with prepared-owned successors and
+  reduced active-tail/direct-safe spillover.

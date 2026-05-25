@@ -113,14 +113,16 @@ Rules:
 
 ## Current Performance Diagnosis
 
-The latest profile re-anchors the plan around foreground execution shape, not startup. The important signal is structural:
+The latest `profile.txt` re-anchors the plan around foreground execution shape, not startup. The important signal is structural:
 
 - `try_execute_prepared_static_foreground_run` remains hot, but the biggest child costs are prepared span-member/effect-block execution, not entry import or broad source lookup.
-- `execute_prepared_static_span_member_run_after_span_entry_guard`, block-memory span members, and effect-block entry contracts are still foreground execution units. They should become import-time fusion inputs or backend payloads, not the unit that the step loop keeps dispatching.
-- `execute_runtime_safe_active_block_tail_loop`, active-tail effect-block runs, direct-safe cursor spans, and direct-safe timing/proof helpers remain prominent. Fallback lanes are still acting like peer engines.
+- `execute_prepared_static_span_member_run_after_span_entry_guard`, block-memory span members, block-memory effect-block entry contracts, and singleton span-member runs are still foreground execution units. They should become import-time fusion inputs or backend payloads, not the unit that the step loop keeps dispatching.
+- `execute_runtime_safe_active_block_tail_loop`, active-tail effect-block runs, direct-safe cursor spans, and direct-safe timing/proof helpers remain prominent. Fallback lanes are still acting like peer engines instead of cold misses.
 - Runtime-boundary service and exact-boundary handling are still visible because profitable runs are either too short or rediscover boundary facts instead of consuming a block lease/fence schedule.
 - Scalar cached instruction execution is still material, so prepared coverage is not displacing the interpreter enough in the hot poll/control-flow paths.
 - The latest profile no longer justifies more sessions on prepared-source cache lookup, static span-head recovery, or runtime-suppression source decode unless a regression moves those back near the top.
+- Span recovery is now a secondary symptom, not the central bottleneck. `prepared_static_execution_block_span_for_head` still appears, but below member/effect-block dispatch and fallback execution.
+- Startup import/publication work is below foreground waste in the latest profile. Keep startup shard-shaped and immutable, but do not spend the next sessions on startup polish without a new profile showing it has become dominant.
 - Four-GBA machine-level threading exists; scheduler work is secondary until prepared execution stops wasting foreground CPU.
 
 Completed cleanup that should not remain an active priority:
@@ -128,7 +130,7 @@ Completed cleanup that should not remain an active priority:
 - foreground prepared imports, shared-image COW/clone/drop, and steady-state arena growth are guardrail checks rather than current top targets.
 - broad prepared-source lookup and span-head recovery have been reduced enough that the next work should remove member/effect-block dispatch, not add another lookup cache.
 - boolean runtime-suppression checks replaced diagnostic-source decoding on common yes/no paths; do not keep polishing suppression unless it removes direct-safe spillover or feeds block ownership.
-- direct-memory prepared span members no longer route through the generic block-memory/effect-block dispatcher. Do not recreate a mixed foreground dispatcher for this class; the remaining work is to turn that direct-memory lane into larger prepared-owned execution blocks with successors and leases.
+- direct-memory prepared span members no longer route through the generic block-memory/effect-block dispatcher, and singleton DirectMemory now has a compact execution-block run contract bridge. Do not recreate a mixed foreground dispatcher for this class; the remaining work is to publish that contract shape as prepared block data with successors and leases.
 
 Do not respond to this profile by shaving another tiny helper unless that helper is being removed from the hot path. The next wins come from changing the unit of execution and giving the hot Thumb poll/control-flow paths to prepared-owned blocks.
 
@@ -194,7 +196,7 @@ Acceptance:
 
 1. Remove prepared span-member/effect-block dispatch from successful foreground execution.
 
-The highest priority is changing the hot unit from "span member or effect-block entry contract" into "one fused execution block/backend payload." Direct-memory has been split away from the mixed block-memory dispatcher; next remove the remaining span-member/serial execution-block member dispatch rather than adding another foreground probe.
+The highest priority is changing the hot unit from "span member or effect-block entry contract" into "one fused execution block/backend payload." DirectMemory has a bridge contract now; next do the same for block-memory and serial span-member shapes so successful foreground execution does not call generic span-member/effect-block entry dispatch.
 
 2. Own the 087FF254/087FF26C Thumb poll loops with prepared blocks.
 

@@ -1,11 +1,13 @@
 use common_errors::DolrusError;
+use common_types::ArenaHandle;
+use emulation_common_effect_graph_representations::{EffectGraphMemoryEffectLayout, EffectGraphPreparedExitContract};
 
 use super::GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT;
 use crate::gba_machine::GbaMachine;
 use crate::gba_machine::arm7tdmi_active_block_tail::{GbaMachineArm7tdmiActiveBlockTailRunStep, GbaMachineArm7tdmiRunAudioMmioReplayStep};
 use crate::gba_machine::arm7tdmi_effect_block::{
-    GbaMachineArm7tdmiPreparedExecutionBlockSpan, GbaMachineArm7tdmiPreparedExecutionBlockSpanHead, GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
-    GbaMachineArm7tdmiPreparedMemoryEntryKind,
+    GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute, GbaMachineArm7tdmiPreparedExecutionBlockSpan, GbaMachineArm7tdmiPreparedExecutionBlockSpanHead,
+    GbaMachineArm7tdmiPreparedExecutionBlockSpanMember, GbaMachineArm7tdmiPreparedMemoryEntryKind,
 };
 use crate::gba_machine::arm7tdmi_prepared_bulk_execution::{
     GbaMachineArm7tdmiPreparedStaticBulkCopyRunContract, GbaMachineArm7tdmiPreparedStaticBulkFillRunContract,
@@ -158,6 +160,47 @@ struct GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberRun {
     entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
     prepared_run_step: GbaMachineArm7tdmiActiveBlockTailRunStep,
     trusted_static_exit: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanTrustedExit>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract {
+    entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
+    memory_effect_layout: EffectGraphMemoryEffectLayout,
+    exit_contract: EffectGraphPreparedExitContract,
+    prepared_direct_memory_payload_handle: ArenaHandle,
+    direct_memory_payload_route: GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute,
+    trusted_static_exit: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanTrustedExit>,
+    op_count: u16,
+}
+
+impl GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract {
+    fn from_singleton_span_member_after_entry_source_guard(
+        span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
+        runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
+    ) -> Option<Self> {
+        if span_member.is_dummy()
+            || span_member.block_op_offset() != 0
+            || span_member.memory_entry_kind() != GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory
+            || !runtime_window_lease.has_cycle_budget()
+        {
+            return None;
+        }
+
+        let op_count = span_member.op_count();
+        if op_count == 0 {
+            return None;
+        }
+
+        Some(Self {
+            entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract::trusted_span_member(span_member, runtime_window_lease),
+            memory_effect_layout: span_member.memory_effect_layout(),
+            exit_contract: span_member.exit_contract(),
+            prepared_direct_memory_payload_handle: span_member.prepared_direct_memory_payload_handle(),
+            direct_memory_payload_route: span_member.direct_memory_payload_route(),
+            trusted_static_exit: trusted_static_exit_for_span_member(span_member),
+            op_count,
+        })
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -670,37 +713,36 @@ pub(super) fn execute_prepared_static_direct_memory_single_execution_block_span_
     span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
     runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunStep>, DolrusError> {
-    if span_member.is_dummy()
-        || span_member.block_op_offset() != 0
-        || span_member.memory_entry_kind() != GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory
-        || !runtime_window_lease.has_cycle_budget()
-    {
+    let Some(run_contract) = GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract::from_singleton_span_member_after_entry_source_guard(
+        span_member,
+        runtime_window_lease,
+    ) else {
         return Ok(None);
-    }
+    };
+    execute_prepared_static_direct_memory_single_execution_block_run_after_entry_source_guard(machine, run_contract)
+}
 
-    let op_count = span_member.op_count();
-    if op_count == 0 {
-        return Ok(None);
-    }
-
-    let entry_contract = GbaMachineArm7tdmiPreparedStaticEntryContract::trusted_span_member(span_member, runtime_window_lease);
+fn execute_prepared_static_direct_memory_single_execution_block_run_after_entry_source_guard(
+    machine: &mut GbaMachine,
+    run_contract: GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract,
+) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunStep>, DolrusError> {
     let Some(prepared_run_step) = machine.execute_prepared_static_direct_memory_entry_run(
-        entry_contract,
-        span_member.memory_effect_layout(),
-        span_member.exit_contract(),
-        span_member.prepared_direct_memory_payload_handle(),
-        span_member.direct_memory_payload_route(),
+        run_contract.entry_contract,
+        run_contract.memory_effect_layout,
+        run_contract.exit_contract,
+        run_contract.prepared_direct_memory_payload_handle,
+        run_contract.direct_memory_payload_route,
     )?
     else {
         return Ok(None);
     };
     let member_run = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberRun {
-        entry_contract,
+        entry_contract: run_contract.entry_contract,
         prepared_run_step,
-        trusted_static_exit: trusted_static_exit_for_span_member(span_member),
+        trusted_static_exit: run_contract.trusted_static_exit,
     };
     let mut span_run_facts = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunFacts::default();
-    record_prepared_static_execution_block_span_member_run_facts(machine, &mut span_run_facts, &member_run, op_count)?;
+    record_prepared_static_execution_block_span_member_run_facts(machine, &mut span_run_facts, &member_run, run_contract.op_count)?;
     if !span_run_facts.has_executed() {
         return Ok(None);
     }
