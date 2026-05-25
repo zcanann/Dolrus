@@ -1,0 +1,23 @@
+Checkpoint: move span-completion successor into run contracts
+
+Context:
+- Continued the prepared execution plan after carrying span-limit successors.
+- The next architectural wrinkle was that span execution still looked back into the prepared image from the cursor finish path to discover a successor.
+- That worked functionally, but it kept successor ownership outside the prepared run contract.
+
+Changes:
+- Added `successor_source_after_span_completion` to `GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract`.
+- Compute the span-completion successor when building the span run contract from the prepared image and runtime lease.
+- Changed the span cursor finish path to consume the successor source from the run contract instead of reaching back into `GbaMachine`.
+- Kept pending-member successor carry inside the cursor for budget stops inside the current span.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine prepared_static -- --nocapture
+- cargo test -p emulation-gba-machine step_carries_known_prepared_successor_when_span_limit_stops_before_next_member -- --nocapture
+- cargo test --workspace
+
+Notes:
+- Full workspace initially caught a non-test import issue after the source type moved into a non-test helper signature; fixed and reran clean.
+- Existing untracked captures, profile.txt, and runtime failure logs were left untouched.
+- Next useful direction: continue turning span-run contracts into fused execution-block artifacts that carry backend payload choice, successor/fallback facts, and lease constraints as one prepared object.

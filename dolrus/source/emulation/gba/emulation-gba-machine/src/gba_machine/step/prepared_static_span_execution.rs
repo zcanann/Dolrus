@@ -10,7 +10,6 @@ use crate::gba_machine::GbaMachine;
 use crate::gba_machine::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
 use crate::gba_machine::arm7tdmi_effect_block::{GbaMachineArm7tdmiPreparedExecutionBlockSpan, GbaMachineArm7tdmiPreparedExecutionBlockSpanHead};
 use crate::gba_machine::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
-#[cfg(test)]
 use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticBlockEntrySource;
 use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::{
     GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice, GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
@@ -24,17 +23,32 @@ pub(super) fn prepared_static_execution_block_span_for_head(
 }
 
 pub(super) fn prepared_static_execution_block_span_run_contract_for_span(
+    machine: &GbaMachine,
     span: GbaMachineArm7tdmiPreparedExecutionBlockSpan,
     runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
 ) -> Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract> {
     if !runtime_window_lease.has_cycle_budget() || span.first_handle().is_dummy() || span.is_empty() {
         return None;
     }
-    let span_run_contract = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract::new(span, runtime_window_lease);
+    let successor_source_after_span_completion = prepared_static_execution_block_successor_source_after_span_completion(machine, &span);
+    let span_run_contract = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract::new(span, runtime_window_lease)
+        .with_successor_source_after_span_completion(successor_source_after_span_completion);
     if span_run_contract.span_descriptor().is_empty() {
         return None;
     }
     Some(span_run_contract)
+}
+
+fn prepared_static_execution_block_successor_source_after_span_completion(
+    machine: &GbaMachine,
+    span: &GbaMachineArm7tdmiPreparedExecutionBlockSpan,
+) -> Option<GbaMachineArm7tdmiPreparedStaticBlockEntrySource> {
+    if span.count() == 0 {
+        return None;
+    }
+    let previous_member_offset = span.count().checked_sub(1)?;
+    let previous_member = span.member_at_offset(previous_member_offset);
+    machine.static_prepared_execution_block_successor_source_for_member(previous_member)
 }
 
 #[cfg(test)]
@@ -44,7 +58,7 @@ pub(super) fn prepared_static_execution_block_span_run_contract_for_source(
     runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
 ) -> Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract> {
     let span = prepared_static_execution_block_span_for_head(machine, prepared_static_source.span_head());
-    prepared_static_execution_block_span_run_contract_for_span(span, runtime_window_lease)
+    prepared_static_execution_block_span_run_contract_for_span(machine, span, runtime_window_lease)
 }
 
 #[cfg(test)]

@@ -60,7 +60,7 @@ pub(super) fn execute_prepared_static_serial_execution_block_span_member_runs(
         }
     }
 
-    Ok(span_member_cursor.finish_after_prepared_image_successor_lookup(machine))
+    Ok(span_member_cursor.finish())
 }
 
 fn execute_prepared_static_serial_execution_block_pending_member_run(

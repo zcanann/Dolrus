@@ -111,6 +111,7 @@ pub(super) struct GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract {
 pub(super) struct GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
     span: GbaMachineArm7tdmiPreparedExecutionBlockSpan,
     runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
+    successor_source_after_span_completion: Option<GbaMachineArm7tdmiPreparedStaticBlockEntrySource>,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -207,7 +208,22 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
         span: GbaMachineArm7tdmiPreparedExecutionBlockSpan,
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
     ) -> Self {
-        Self { span, runtime_window_lease }
+        Self {
+            span,
+            runtime_window_lease,
+            successor_source_after_span_completion: None,
+        }
+    }
+
+    pub(super) fn with_successor_source_after_span_completion(
+        self,
+        successor_source_after_span_completion: Option<GbaMachineArm7tdmiPreparedStaticBlockEntrySource>,
+    ) -> Self {
+        Self {
+            span: self.span,
+            runtime_window_lease: self.runtime_window_lease,
+            successor_source_after_span_completion,
+        }
     }
 
     pub(super) fn span(&self) -> &GbaMachineArm7tdmiPreparedExecutionBlockSpan {
@@ -224,6 +240,10 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
 
     pub(super) const fn runtime_window_lease(&self) -> &GbaMachineArm7tdmiPreparedRuntimeWindowLease {
         &self.runtime_window_lease
+    }
+
+    pub(super) const fn successor_source_after_span_completion(&self) -> Option<GbaMachineArm7tdmiPreparedStaticBlockEntrySource> {
+        self.successor_source_after_span_completion
     }
 
     #[cfg(test)]
