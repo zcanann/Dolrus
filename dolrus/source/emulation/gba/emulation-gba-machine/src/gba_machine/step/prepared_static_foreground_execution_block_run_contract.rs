@@ -1,9 +1,7 @@
 use common_errors::DolrusError;
 
 use crate::gba_machine::GbaMachine;
-use crate::gba_machine::arm7tdmi_effect_block::{
-    GbaMachineArm7tdmiPreparedExecutionBlockSpan, GbaMachineArm7tdmiPreparedExecutionBlockSpanHead, GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
-};
+use crate::gba_machine::arm7tdmi_effect_block::{GbaMachineArm7tdmiPreparedExecutionBlockSpan, GbaMachineArm7tdmiPreparedExecutionBlockSpanHead};
 use crate::gba_machine::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
 use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract;
 
@@ -27,14 +25,13 @@ impl GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract {
     pub(super) fn from_span_head_after_entry_source_guard(
         machine: &GbaMachine,
         span_head: GbaMachineArm7tdmiPreparedExecutionBlockSpanHead,
-        entry_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
         prepared_static_span_for_run: Option<GbaMachineArm7tdmiPreparedExecutionBlockSpan>,
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
     ) -> Option<Self> {
         if !span_head.can_extend_span()
             && let Some(direct_memory_run_contract) =
                 GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract::from_singleton_span_member_after_entry_source_guard(
-                    entry_member,
+                    span_head.member(),
                     runtime_window_lease,
                 )
         {

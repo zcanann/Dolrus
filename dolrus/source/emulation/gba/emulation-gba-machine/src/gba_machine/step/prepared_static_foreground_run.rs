@@ -79,10 +79,6 @@ impl GbaMachinePreparedStaticForegroundRunContract {
     fn is_scalar_sized_singleton(self) -> bool {
         prepared_static_span_head_is_scalar_sized_singleton(self.span_head)
     }
-
-    fn should_check_extended_span_profitability(self) -> bool {
-        self.can_extend_span()
-    }
 }
 
 pub(super) fn prepared_static_entry_class_for_backend(
@@ -367,7 +363,7 @@ pub(super) fn try_execute_prepared_static_foreground_run(
         return Ok(GbaMachinePreparedStaticForegroundRunOutcome::FallThroughToScalar);
     };
     let mut prepared_static_span_for_run = None;
-    if run_contract.should_check_extended_span_profitability() {
+    if run_contract.can_extend_span() {
         let prepared_static_span = prepared_static_execution_block_span_for_head(machine, run_contract.span_head());
         if prepared_static_span_is_scalar_sized_register_or_control_only(&prepared_static_span) {
             fall_through_scalar_for_unprofitable_prepared_static_scalar_run(
@@ -398,7 +394,6 @@ pub(super) fn try_execute_prepared_static_foreground_run(
         GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::from_span_head_after_entry_source_guard(
             machine,
             run_contract.span_head(),
-            run_contract.entry_member(),
             prepared_static_span_for_run,
             prepared_static_runtime_window_lease,
         )

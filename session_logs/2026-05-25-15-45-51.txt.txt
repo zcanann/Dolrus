@@ -1,0 +1,20 @@
+Checkpoint: trim foreground route parameter duplication
+
+Context:
+- Followed up on the foreground execution-block run contract ownership move.
+- The caller still supplied both the span head and the span head member to the contract constructor, duplicating source shape knowledge across modules.
+
+Changes:
+- Changed `GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::from_span_head_after_entry_source_guard` to derive the entry member from the span head.
+- Simplified the foreground call site to pass only the span head, optional prebuilt span, and runtime-window lease.
+- Removed the `should_check_extended_span_profitability` wrapper and used `can_extend_span()` directly.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Existing untracked captures, `profile.txt`, and runtime failure logs were left untouched.
+- This keeps prepared route selection fed by one coherent span-head source instead of split foreground-derived parameters.
