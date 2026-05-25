@@ -11,7 +11,6 @@ use super::prepared_static_execution_block_run_facts::{
 use super::prepared_static_execution_block_run_step::GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep;
 use super::prepared_static_serial_execution_block::{
     GbaMachineArm7tdmiPreparedStaticSerialExecutionBlockMemberRunContract, execute_prepared_static_serial_execution_block_member_run_contract,
-    execute_prepared_static_serial_execution_block_span_member_run,
 };
 
 pub(super) fn execute_prepared_static_single_execution_block_span_run(
@@ -28,9 +27,14 @@ pub(super) fn execute_prepared_static_single_execution_block_span_run(
         return Ok(None);
     }
 
-    let remaining_cycle_budget = span_run_contract.runtime_window_lease().cycle_budget();
-    let Some(member_run) = execute_prepared_static_serial_execution_block_span_member_run(machine, span_run_contract, span_member, remaining_cycle_budget)?
-    else {
+    let Some(run_contract) = GbaMachineArm7tdmiPreparedStaticSerialExecutionBlockMemberRunContract::from_span_member_after_span_entry_guard(
+        span_run_contract,
+        span_member,
+        span_run_contract.runtime_window_lease().cycle_budget(),
+    ) else {
+        return Ok(None);
+    };
+    let Some(member_run) = execute_prepared_static_serial_execution_block_member_run_contract(machine, &run_contract)? else {
         return Ok(None);
     };
 

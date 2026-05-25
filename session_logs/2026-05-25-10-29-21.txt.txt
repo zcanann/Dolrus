@@ -1,0 +1,21 @@
+Session log: 2026-05-25 10:29:21
+
+Context
+- Continued after commit 96a073e2 made serial member-run materialization contract-owned and moved span successor source resolution out of run facts.
+- The singleton span-run path still called through the generic serial span-member helper even though it could construct the serial member contract directly.
+
+Changes
+- Routed singleton span-run execution directly through `GbaMachineArm7tdmiPreparedStaticSerialExecutionBlockMemberRunContract::from_span_member_after_span_entry_guard`.
+- Removed the serial span-member helper from the module boundary now that it is only used by the serial span runner.
+
+Validation
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test --workspace`
+
+Notes
+- This is a small API-surface cut that keeps successful singleton prepared execution closer to contract-owned facts.
+- Existing untracked capture/profile/runtime-failure files were left untouched.
+
+Next
+- Continue moving foreground span-head classification and successor/lease facts toward explicit prepared block-entry contracts, looking for helpers that become private or deletable as a result.

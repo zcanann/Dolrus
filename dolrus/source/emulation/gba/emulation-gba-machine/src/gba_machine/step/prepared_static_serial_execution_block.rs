@@ -90,7 +90,7 @@ pub(super) fn execute_prepared_static_serial_execution_block_span_member_runs(
     Ok(span_member_cursor.finish())
 }
 
-pub(super) fn execute_prepared_static_serial_execution_block_span_member_run(
+fn execute_prepared_static_serial_execution_block_span_member_run(
     machine: &mut GbaMachine,
     span_run_contract: &GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
     span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
