@@ -1,0 +1,21 @@
+Session log: 2026-05-25 10:31:43
+
+Context
+- Continued after commit ed55f3ae routed singleton span execution directly through serial member contracts.
+- The trusted-exit module still owned a helper that traversed spans to build successor sources, but only the span-member cursor used it.
+
+Changes
+- Moved pending-member successor source construction into the span-member cursor.
+- Removed span traversal/source construction responsibility from the trusted-exit module.
+
+Validation
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test --workspace`
+
+Notes
+- This keeps trusted-exit focused on exit facts and keeps span traversal with the cursor that owns span offsets.
+- Existing untracked capture/profile/runtime-failure files were left untouched.
+
+Next
+- Continue converting foreground span-head classification into prepared block-entry contract facts and keep shrinking public span-member helper surfaces.

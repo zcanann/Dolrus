@@ -1,16 +1,19 @@
 use common_errors::DolrusError;
 
 use crate::gba_machine::GbaMachine;
-use crate::gba_machine::arm7tdmi_effect_block::{GbaMachineArm7tdmiPreparedExecutionBlockSpan, GbaMachineArm7tdmiPreparedExecutionBlockSpanMember};
+use crate::gba_machine::arm7tdmi_effect_block::{
+    GbaMachineArm7tdmiPreparedExecutionBlockSpan, GbaMachineArm7tdmiPreparedExecutionBlockSpanHead, GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
+};
 use crate::gba_machine::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
-use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract;
+use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::{
+    GbaMachineArm7tdmiPreparedStaticBlockEntrySource, GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
+};
 
 use super::prepared_static_cycle_budget::prepared_static_min_cycle_budget_for_span_member_within_cycle_budget;
 use super::prepared_static_execution_block_run_facts::{
     GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun, GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts,
     record_prepared_static_execution_block_member_run_facts,
 };
-use super::prepared_static_execution_block_trusted_exit::prepared_static_source_for_execution_block_span_member;
 
 pub(super) struct GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPendingMember {
     pub(super) span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
@@ -62,7 +65,7 @@ impl<'span> GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor<'span
             .span_run_facts
             .remaining_cycle_budget(self.runtime_window_lease)?;
         if self.has_executed() && prepared_static_min_cycle_budget_for_span_member_within_cycle_budget(machine, span_member, remaining_cycle_budget).is_none() {
-            if let Some(successor_source) = prepared_static_source_for_execution_block_span_member(self.span, self.handle_offset) {
+            if let Some(successor_source) = prepared_static_source_for_execution_block_span_pending_member(self.span, self.handle_offset) {
                 self.span_run_facts
                     .record_explicit_trusted_successor_source(successor_source);
             }
@@ -123,4 +126,26 @@ impl<'span> GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor<'span
         self.block_op_offset = next_block_op_offset;
         Ok(false)
     }
+}
+
+fn prepared_static_source_for_execution_block_span_pending_member(
+    span: &GbaMachineArm7tdmiPreparedExecutionBlockSpan,
+    member_offset: u16,
+) -> Option<GbaMachineArm7tdmiPreparedStaticBlockEntrySource> {
+    let span_member = span.member_at_offset(member_offset);
+    if span_member.is_dummy() {
+        return None;
+    }
+    let successor_offset = member_offset.checked_add(1)?;
+    let successor_member = if successor_offset < span.count() {
+        span.member_at_offset(successor_offset)
+    } else {
+        GbaMachineArm7tdmiPreparedExecutionBlockSpanMember::default()
+    };
+    Some(GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new_with_span_head(
+        span_member.instruction_address(),
+        span_member.execution_mode(),
+        span_member.execution_block_handle(),
+        GbaMachineArm7tdmiPreparedExecutionBlockSpanHead::new(span_member, successor_member),
+    ))
 }
