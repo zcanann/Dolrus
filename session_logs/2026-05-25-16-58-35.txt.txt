@@ -1,0 +1,22 @@
+Checkpoint: record DirectMemory entry facts directly
+
+Context:
+- Continued removing generic span-member machinery from successful DirectMemory prepared execution.
+- After DirectMemory entries bypassed span dispatch, the bridge still constructed a generic span-member run wrapper just to reuse the fact recorder.
+
+Changes:
+- Split execution-block fact recording into an entry-contract helper that records a prepared run step and trusted exit directly.
+- Kept the existing span-member recorder as a thin delegate for serial span execution.
+- Routed DirectMemory execution-block runs through the direct entry fact recorder instead of constructing `GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun`.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_entry_carries_fallthrough_successor_source_without_span_dispatch -- --nocapture`
+- `cargo test -p emulation-gba-machine direct_memory -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Existing untracked captures, `profile.txt`, and runtime failure logs were left untouched.
+- This keeps DirectMemory on the compact execution-block bridge path after dispatch selection, removing another generic span-member wrapper from successful DirectMemory prepared execution.

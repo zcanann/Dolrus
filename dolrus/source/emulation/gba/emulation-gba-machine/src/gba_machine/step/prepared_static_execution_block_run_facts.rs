@@ -110,13 +110,14 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts {
             || prepared_run_step.executed_instruction_count() != member_op_count as u32
     }
 
-    fn record_trusted_static_exit_after_member(
+    fn record_trusted_static_exit_after_step(
         &mut self,
-        member_run: &GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun,
+        prepared_run_step: &GbaMachineArm7tdmiActiveBlockTailRunStep,
+        trusted_static_exit: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit>,
         member_op_count: u16,
     ) {
-        self.trusted_static_exit = if member_run.prepared_run_step.executed_instruction_count() == member_op_count as u32 {
-            member_run.trusted_static_exit
+        self.trusted_static_exit = if prepared_run_step.executed_instruction_count() == member_op_count as u32 {
+            trusted_static_exit
         } else {
             None
         };
@@ -181,18 +182,33 @@ pub(super) fn record_prepared_static_execution_block_member_run_facts(
     member_run: &GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun,
     op_count: u16,
 ) -> Result<bool, DolrusError> {
-    let run_cycle_count = run_facts.record_executed_member(&member_run.prepared_run_step)?;
-    run_facts.record_trusted_static_exit_after_member(member_run, op_count);
-    if member_run
-        .prepared_run_step
-        .suppresses_prepared_static_entry_after_run()
-    {
+    record_prepared_static_execution_block_entry_run_facts(
+        machine,
+        run_facts,
+        member_run.entry_contract,
+        &member_run.prepared_run_step,
+        member_run.trusted_static_exit,
+        op_count,
+    )
+}
+
+pub(super) fn record_prepared_static_execution_block_entry_run_facts(
+    machine: &mut GbaMachine,
+    run_facts: &mut GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts,
+    entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
+    prepared_run_step: &GbaMachineArm7tdmiActiveBlockTailRunStep,
+    trusted_static_exit: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit>,
+    op_count: u16,
+) -> Result<bool, DolrusError> {
+    let run_cycle_count = run_facts.record_executed_member(prepared_run_step)?;
+    run_facts.record_trusted_static_exit_after_step(prepared_run_step, trusted_static_exit, op_count);
+    if prepared_run_step.suppresses_prepared_static_entry_after_run() {
         machine.record_prepared_static_entry_runtime_reject_until_suppressed_with_source_for_entry_contract(
-            &member_run.entry_contract,
+            &entry_contract,
             RUNTIME_BOUNDARY_FLUSH_SUPPRESSION_SOURCE,
         );
     } else {
-        machine.record_prepared_static_entry_runtime_success_for_entry_contract(&member_run.entry_contract, run_cycle_count);
+        machine.record_prepared_static_entry_runtime_success_for_entry_contract(&entry_contract, run_cycle_count);
     }
-    Ok(run_facts.should_stop_after_member(&member_run.prepared_run_step, op_count))
+    Ok(run_facts.should_stop_after_member(prepared_run_step, op_count))
 }

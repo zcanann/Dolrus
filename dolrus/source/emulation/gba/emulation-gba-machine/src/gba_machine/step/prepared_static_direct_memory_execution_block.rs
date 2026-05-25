@@ -14,8 +14,7 @@ use crate::gba_machine::arm7tdmi_prepared_static_execution_block_trusted_exit::{
 };
 
 use super::prepared_static_execution_block_run_facts::{
-    GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun, GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts,
-    record_prepared_static_execution_block_member_run_facts,
+    GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts, record_prepared_static_execution_block_entry_run_facts,
 };
 use super::prepared_static_execution_block_run_step::GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep;
 
@@ -78,14 +77,6 @@ impl GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract {
         })
     }
 
-    fn member_run_with_step(
-        &self,
-        prepared_run_step: GbaMachineArm7tdmiActiveBlockTailRunStep,
-        trusted_static_exit: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit>,
-    ) -> GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun {
-        GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun::new(self.entry_contract, prepared_run_step, trusted_static_exit)
-    }
-
     fn trusted_static_exit_for_run(
         &self,
         machine: &GbaMachine,
@@ -131,9 +122,15 @@ pub(super) fn execute_prepared_static_direct_memory_execution_block_run_after_en
         return Ok(None);
     };
     let (trusted_static_exit, member_op_count) = run_contract.trusted_static_exit_for_run(machine, &prepared_run_step)?;
-    let member_run = run_contract.member_run_with_step(prepared_run_step, trusted_static_exit);
     let mut run_facts = GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts::default();
-    record_prepared_static_execution_block_member_run_facts(machine, &mut run_facts, &member_run, member_op_count)?;
+    record_prepared_static_execution_block_entry_run_facts(
+        machine,
+        &mut run_facts,
+        run_contract.entry_contract,
+        &prepared_run_step,
+        trusted_static_exit,
+        member_op_count,
+    )?;
     if !run_facts.has_executed() {
         return Ok(None);
     }
