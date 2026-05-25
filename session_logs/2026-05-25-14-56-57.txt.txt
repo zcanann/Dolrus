@@ -1,0 +1,20 @@
+Checkpoint: own prepared span backend choice in the run contract
+
+Context:
+- Continued moving prepared execution metadata out of foreground derivation and into prepared run contracts.
+- The span run contract already owned the span, runtime-window lease, and span-completion successor source.
+- Backend dispatch still re-derived the backend choice from the span descriptor when executing.
+
+Changes:
+- Added `backend_choice` to `GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract`.
+- Initialize backend choice once from the span descriptor when the run contract is built.
+- Changed the public contract accessor to return the stored choice.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine prepared_static -- --nocapture
+- cargo test --workspace
+
+Notes:
+- Existing untracked captures, profile.txt, and runtime failure logs were left untouched.
+- Next useful direction: continue collapsing foreground special-casing into prepared block/run-contract data, especially around direct-memory singleton execution and backend payload ownership.
