@@ -1,0 +1,23 @@
+Session log: 2026-05-25 14:13:17
+
+Context
+- Continued after commit 0c41b827 routed generic singleton prepared runs through the span runner.
+- The foreground path still had a bespoke terminal-pair execution module that rebuilt two serial member runs and duplicated cursor-owned budget/successor handling.
+
+Changes
+- Deleted `prepared_static_terminal_pair_execution_block.rs`.
+- Removed the terminal-pair foreground execution branch so terminal pairs now flow through the normal span runner.
+- Removed the now-unused trusted-single-member serial execution helper and its span-run-contract constructor.
+- Kept terminal-pair profitability detection only where it decides whether to prebuild a span for scalar-sized rejection.
+
+Validation
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test --workspace`
+
+Notes
+- This removes another bespoke foreground prepared execution unit and leaves serial member contract creation centered on pending members from the span cursor.
+- Existing untracked capture/profile/runtime-failure files were left untouched.
+
+Next
+- Continue toward prepared-owned block payloads by shrinking the remaining foreground branches around DirectMemory singleton and generic span dispatch, while watching for the BlockMemory shortcut gap called out in the plan.

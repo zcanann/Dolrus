@@ -11,8 +11,6 @@ use super::prepared_static_execution_block_trusted_exit::{
 };
 use crate::gba_machine::GbaMachine;
 use crate::gba_machine::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
-use crate::gba_machine::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedExecutionBlockSpanMember;
-use crate::gba_machine::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
 use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::{
     GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract, GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract,
 };
@@ -24,22 +22,6 @@ struct GbaMachineArm7tdmiPreparedStaticSerialExecutionBlockMemberRunContract {
 }
 
 impl GbaMachineArm7tdmiPreparedStaticSerialExecutionBlockMemberRunContract {
-    fn from_trusted_single_member(
-        span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
-        runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
-    ) -> Option<Self> {
-        if span_member.is_dummy() || span_member.op_count() == 0 || !runtime_window_lease.has_cycle_budget() {
-            return None;
-        }
-        Some(Self {
-            span_member_run_contract: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract::trusted_single_member_run_contract(
-                span_member,
-                runtime_window_lease,
-            ),
-            trusted_static_exit: trusted_static_exit_for_execution_block_span_member(span_member),
-        })
-    }
-
     fn from_pending_member_after_span_entry_guard(pending_member: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPendingMember) -> Option<Self> {
         let span_member = pending_member.span_member();
         if span_member.is_dummy() || pending_member.op_count() == 0 {
@@ -89,19 +71,6 @@ fn execute_prepared_static_serial_execution_block_pending_member_run(
     pending_member: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPendingMember,
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun>, DolrusError> {
     let Some(run_contract) = GbaMachineArm7tdmiPreparedStaticSerialExecutionBlockMemberRunContract::from_pending_member_after_span_entry_guard(pending_member)
-    else {
-        return Ok(None);
-    };
-    execute_prepared_static_serial_execution_block_member_run_contract(machine, &run_contract)
-}
-
-pub(super) fn execute_prepared_static_serial_execution_block_trusted_single_member_run(
-    machine: &mut GbaMachine,
-    span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
-    runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
-) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun>, DolrusError> {
-    let Some(run_contract) =
-        GbaMachineArm7tdmiPreparedStaticSerialExecutionBlockMemberRunContract::from_trusted_single_member(span_member, runtime_window_lease)
     else {
         return Ok(None);
     };

@@ -11,7 +11,6 @@ use crate::gba_machine_arm7tdmi_performance_counters::{
 
 use super::prepared_static_direct_memory_execution_block::execute_prepared_static_direct_memory_single_execution_block_span_member_run_after_entry_source_guard;
 use super::prepared_static_execution_block_trusted_exit::GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit;
-use super::prepared_static_terminal_pair_execution_block::execute_prepared_static_terminal_pair_execution_block_span_member_run_after_entry_source_guard;
 use super::*;
 
 pub(super) const GBA_ARM7TDMI_PREPARED_STATIC_MIN_SCALAR_SINGLETON_OP_COUNT: u16 = 4;
@@ -72,10 +71,6 @@ impl GbaMachinePreparedStaticForegroundRunContract {
 
     fn entry_member(self) -> GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
         self.entry_member
-    }
-
-    fn successor_member(self) -> GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
-        self.span_head.successor_member()
     }
 
     fn can_extend_span(self) -> bool {
@@ -466,13 +461,6 @@ pub(super) fn try_execute_prepared_static_foreground_run(
                 None
             }
         }
-    } else if run_contract.is_terminal_pair_candidate() {
-        execute_prepared_static_terminal_pair_execution_block_span_member_run_after_entry_source_guard(
-            machine,
-            run_contract.entry_member(),
-            run_contract.successor_member(),
-            prepared_static_runtime_window_lease,
-        )?
     } else {
         let prepared_static_span =
             prepared_static_span_for_run.unwrap_or_else(|| prepared_static_execution_block_span_for_head(machine, run_contract.span_head()));
