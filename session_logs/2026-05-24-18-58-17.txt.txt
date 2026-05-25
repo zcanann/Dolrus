@@ -1,0 +1,41 @@
+Session: 2026-05-24 18:58:17
+
+Goal
+- Continue moving GBA execution toward prepared owner blocks built from analyzed ARM/Thumb code.
+- Focus this pass on hot Thumb poll loops that were still escaping into direct-safe/per-instruction fallback despite prepared execution being enabled.
+
+Changes
+- Added a Thumb direct-memory poll-loop importer for the common shape:
+  - load from direct memory
+  - compare the loaded register against an immediate
+  - conditional branch back to the load
+- The importer emits a two-op DirectMemory prepared entry with an explicit conditional dynamic-exit contract, so the block owns the terminal branch instead of treating the branch as a separate scalar control fragment.
+- Wired the poll-loop importer into full-ROM Thumb special scanning before the older store-multiple/block-transfer special cases.
+- Extended seeded Thumb special import collection to backscan around hot seeds, so a terminal-branch seed can discover the load/cmp/branch owner block beginning a few bytes earlier.
+- Updated seeded baseline package containment so dynamic-exit prepared entries are considered to contain their terminal branch address. This lets branch-hot feedback pull in the owner package rather than only the tiny branch fragment.
+
+Validation
+- cargo fmt
+- cargo test -p runtime-gba-session thumb_direct_memory_poll_loop -- --nocapture
+- cargo test -p runtime-gba-session static_thumb_special_imports_package_direct_memory_poll_loops_for_selection -- --nocapture
+- cargo test -p runtime-gba-session seeded_thumb_special_imports_poll_loop_when_seed_hits_terminal_branch -- --nocapture
+- cargo test -p runtime-gba-session seeded_baseline_batches_include_dynamic_exit_terminal_branch_seed -- --nocapture
+- cargo test -p runtime-gba-session
+- cargo test --workspace
+
+Runtime captures
+- Two-second 4x GBA prepared smoke after the Thumb poll-loop special importer:
+  - old_path_instr/frame: 6530.00
+  - direct_safe/frame: 3221.00
+  - prepared share: 84.11%
+  - hot direct-safe PCs remained at thumb:087FF26C and thumb:087FF254.
+- Five-second and ten-second captures after seeded backscan and terminal-branch containment showed prepared share around 90-91%, but the same hot load/branch region still appeared in direct-safe counters.
+
+Findings
+- A local diagnostic confirmed startup flat imports and selected package batches already contain DirectMemory poll-loop entries for the observed hot addresses, including thumb:087FF254 and thumb:087FF26C.
+- The remaining direct-safe leakage is therefore not a startup-selection failure.
+- The next target is runtime source selection and active-tail/direct-safe fallback. Branch PCs such as thumb:087FF270 and thumb:087FF258 are still being runtime-suppressed, then nearby load PCs continue to execute through direct-safe even though the owning DirectMemory poll-loop block exists.
+
+Next
+- Inspect the runtime prepared/static execution source path, active-tail execution, and prepared foreground run selection.
+- Make branch/continuation feedback prefer the already-installed dynamic-exit owner block instead of allowing suppressed scalar branch fragments and direct-safe tails to steal the hot loop.

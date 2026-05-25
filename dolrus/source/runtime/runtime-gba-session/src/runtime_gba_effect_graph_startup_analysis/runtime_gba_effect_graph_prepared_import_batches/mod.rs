@@ -7,6 +7,7 @@ mod register_imports;
 mod sorting;
 mod thumb_block_transfers;
 mod thumb_copy_pairs;
+mod thumb_poll_loops;
 mod thumb_specials;
 
 pub use batch_collection::{RuntimeGbaEffectGraphPreparedEntryImportBatch, RuntimeGbaEffectGraphPreparedEntryImportBatches};

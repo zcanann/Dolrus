@@ -18,7 +18,7 @@ use crate::runtime_gba_effect_graph_startup_analysis::{
     RuntimeGbaEffectGraphStartupBuildScratch, gba_effect_graph_import_partitioning, ordered_survivor_outputs_from_optional_outputs,
 };
 use common_types::ScratchVec;
-use emulation_common_effect_graph_representations::{EffectGraphBlock, EffectGraphBuildReport, EffectGraphExecutableRegion};
+use emulation_common_effect_graph_representations::{EffectGraphBlock, EffectGraphBuildReport, EffectGraphExecutableRegion, EffectGraphPreparedExitContract};
 use emulation_gba_machine::{
     GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedControlEntryImport, GbaMachineArm7tdmiPreparedRegisterEntryImport,
 };
@@ -1506,10 +1506,11 @@ fn prepared_entry_import_batch_contains_seed_address(
         .iter()
         .copied()
         .any(|entry_import| {
-            prepared_entry_import_contains_seed_address(
+            prepared_entry_import_contains_seed_address_and_exit_contract(
                 entry_import.instruction_address(),
                 entry_import.execution_mode(),
                 entry_import.op_count(),
+                entry_import.exit_contract(),
                 arm_seed_addresses,
                 thumb_seed_addresses,
             )
@@ -1519,10 +1520,11 @@ fn prepared_entry_import_batch_contains_seed_address(
             .iter()
             .copied()
             .any(|entry_import| {
-                prepared_entry_import_contains_seed_address(
+                prepared_entry_import_contains_seed_address_and_exit_contract(
                     entry_import.instruction_address(),
                     entry_import.execution_mode(),
                     entry_import.op_count(),
+                    entry_import.exit_contract(),
                     arm_seed_addresses,
                     thumb_seed_addresses,
                 )
@@ -1532,14 +1534,37 @@ fn prepared_entry_import_batch_contains_seed_address(
             .iter()
             .copied()
             .any(|entry_import| {
-                prepared_entry_import_contains_seed_address(
+                prepared_entry_import_contains_seed_address_and_exit_contract(
                     entry_import.instruction_address(),
                     entry_import.execution_mode(),
                     entry_import.instruction_count(),
+                    entry_import.exit_contract(),
                     arm_seed_addresses,
                     thumb_seed_addresses,
                 )
             })
+}
+
+fn prepared_entry_import_contains_seed_address_and_exit_contract(
+    instruction_address: u32,
+    execution_mode: emulation_arm_core::ArmExecutionMode,
+    op_count: u16,
+    exit_contract: EffectGraphPreparedExitContract,
+    arm_seed_addresses: &[u64],
+    thumb_seed_addresses: &[u64],
+) -> bool {
+    if prepared_entry_import_contains_seed_address(instruction_address, execution_mode, op_count, arm_seed_addresses, thumb_seed_addresses) {
+        return true;
+    }
+    let terminal_instruction_address = exit_contract.terminal_instruction_address();
+    if terminal_instruction_address == 0 {
+        return false;
+    }
+    let seed_addresses = match execution_mode {
+        emulation_arm_core::ArmExecutionMode::Arm => arm_seed_addresses,
+        emulation_arm_core::ArmExecutionMode::Thumb => thumb_seed_addresses,
+    };
+    sorted_seed_addresses_contains_address(seed_addresses, terminal_instruction_address)
 }
 
 fn prepared_entry_import_contains_seed_address(
@@ -1576,6 +1601,16 @@ fn sorted_seed_addresses_intersect_instruction_range(
     seed_addresses
         .get(first_candidate_index)
         .is_some_and(|seed_address| *seed_address < end_address)
+}
+
+fn sorted_seed_addresses_contains_address(
+    seed_addresses: &[u64],
+    address: u64,
+) -> bool {
+    let candidate_index = seed_addresses.partition_point(|seed_address| *seed_address < address);
+    seed_addresses
+        .get(candidate_index)
+        .is_some_and(|seed_address| *seed_address == address)
 }
 
 #[derive(Debug, Default)]
@@ -2197,6 +2232,32 @@ mod tests {
             batches.selected_package_batches()[0].static_prepared_block_memory_entry_imports(),
             &[memory_import]
         );
+    }
+
+    #[test]
+    fn seeded_baseline_batches_include_dynamic_exit_terminal_branch_seed() {
+        let entry_address = 0x0800_1000;
+        let memory_import = GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout_and_exit_contract(
+            entry_address,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+            2,
+            EffectGraphMemoryEffectLayout::direct_read(3, 0, 2, 0),
+            EffectGraphPreparedExitContract::conditional_branch(
+                u64::from(entry_address + 4),
+                0xD1FC,
+                u64::from(entry_address + 10),
+                u64::from(entry_address + 4),
+            ),
+        );
+        let batches = RuntimeGbaEffectGraphPreparedEntryImportBatches::from_test_batches(vec![
+            RuntimeGbaEffectGraphPreparedEntryImportBatch::from_test_import_vectors(Vec::new(), vec![memory_import]),
+        ]);
+
+        let seed_batches = batches.clone_shared_batches_containing_seed_addresses(&[], &[u64::from(entry_address + 4)]);
+
+        assert_eq!(seed_batches.len(), 1);
+        assert_eq!(seed_batches[0].static_prepared_block_memory_entry_imports(), &[memory_import]);
     }
 
     #[test]

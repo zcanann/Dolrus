@@ -1498,7 +1498,7 @@ mod tests {
     }
 
     #[test]
-    fn startup_analysis_imports_seed_split_single_op_direct_memory_entry() {
+    fn startup_analysis_imports_seed_split_direct_memory_poll_loop_entry() {
         let mut rom_bytes = vec![0u8; 6];
         rom_bytes[0..2].copy_from_slice(&0x8818u16.to_le_bytes());
         rom_bytes[2..4].copy_from_slice(&0x28A1u16.to_le_bytes());
@@ -1519,9 +1519,9 @@ mod tests {
                     && entry_import.execution_mode() == ArmExecutionMode::Thumb
                     && entry_import.kind() == EffectGraphPreparedMemoryEntryKind::DirectMemory
             })
-            .expect("seed-split one-op memory fragment should still import as direct memory");
+            .expect("seed-split memory fragment should import as a fused direct-memory poll loop");
 
-        assert_eq!(import.op_count(), 1);
+        assert_eq!(import.op_count(), 2);
         let layout = import.memory_effect_layout();
         assert!(layout.is_read_effect());
         assert!(!layout.is_write_effect());
@@ -1529,10 +1529,15 @@ mod tests {
         assert_eq!(layout.data_register_index(), Some(0));
         assert_eq!(layout.access_byte_width(), 2);
         assert_eq!(layout.source_start_offset(), 0);
+        let exit_contract = import.exit_contract();
+        assert_eq!(exit_contract.terminal_instruction_address(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 4);
+        assert_eq!(exit_contract.terminal_opcode_bits(), 0xD1FC);
+        assert_eq!(exit_contract.fallthrough_program_counter(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 10);
+        assert_eq!(exit_contract.taken_program_counter(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 4);
 
         let summary = analysis
             .summary_containing_address(GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS, EffectInstructionSet::ARM7TDMI_THUMB)
-            .expect("seed-split one-op memory fragment should have a summary")
+            .expect("seed-split memory fragment should have a summary")
             .summary_record();
         assert_eq!(
             summary.executable_span_lowering_class(),
