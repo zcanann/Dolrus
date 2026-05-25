@@ -1,0 +1,22 @@
+Session log: 2026-05-25 10:21:24
+
+Context
+- Continued after commit 88f48c8a moved direct-memory trusted exit derivation into its singleton run contract.
+- Dense bulk fill/copy accumulator flushes still rebuilt prepared member-run fields inline for fused runs.
+
+Changes
+- Added dense bulk member-contract helpers to materialize normal and fused `GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun` values.
+- Routed normal dense bulk execution through the contract helper after executing a bulk memory run.
+- Routed fused fill/copy timing results through the same contract-owned member-run materialization path.
+
+Validation
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test --workspace`
+
+Notes
+- This keeps the fused dense-memory behavior unchanged while reducing direct field reconstruction in the flush loops.
+- Existing untracked capture/profile/runtime-failure files were left untouched.
+
+Next
+- Continue collapsing member-run construction and successor/lease facts into reusable prepared execution contracts, then look for stale span-member dispatch that can be deleted.
