@@ -277,6 +277,13 @@ fn prepared_static_or_standard_instruction_execution_source_for_trusted_static_e
     if current_execution_source.instruction_address() != instruction_address || current_execution_source.execution_mode() != execution_mode {
         return prepared_static_or_standard_instruction_execution_source_for_current_execution(machine);
     }
+    if let Some(successor_source) = trusted_static_exit.successor_source()
+        && !machine
+            .prepared_static_runtime_suppression_for_execution_address(instruction_address, execution_mode)
+            .is_suppressed()
+    {
+        return Ok(GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(successor_source));
+    }
     Ok(prepared_static_or_standard_instruction_execution_source_for_standard_execution_source(
         machine,
         GbaMachineArm7tdmiStandardExecutionSource::new(instruction_address, execution_mode),

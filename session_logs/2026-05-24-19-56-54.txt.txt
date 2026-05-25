@@ -1,0 +1,52 @@
+Session: 2026-05-24 19:56:54
+
+Goal
+- Continue moving prepared execution toward cached execution-block/successor data instead of repeated foreground PC/mode lookup.
+- Keep the DirectMemory tail diagnosis honest: avoid preserving tiny heuristics unless they remove real hot-path rediscovery.
+
+Changes
+- Added a prepared successor-source carry for span runs that execute a member but stop before a known next member because the remaining runtime lease is too small.
+- The trusted static exit can now carry a `GbaMachineArm7tdmiPreparedStaticBlockEntrySource` with its cached span head.
+- The foreground continuation path uses that successor source directly when the live PC/mode matches and the entry has not become runtime-suppressed.
+- Added a regression proving that this path avoids a second prepared lookup before scalar fallback when the next prepared member is known but over the remaining budget.
+
+Validation
+- cargo fmt
+- cargo test -p emulation-gba-machine step_carries_known_prepared_successor_when_span_budget_stops_before_next_member -- --nocapture
+- cargo test -p emulation-gba-machine step_carries_eventless_runtime_proof_from_prepared_entry_to_scalar_fallthrough -- --nocapture
+- cargo test -p emulation-gba-machine prepared_direct_memory_entry_repeats_hot_thumb_poll_self_loop_under_budget -- --nocapture
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+
+Runtime capture
+- Ran a three-second 4x GBA prepared smoke on 2 Games in 1 - Brother Bear & The Lion King:
+  - command: cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 3 --gba-count 4 --step-collection performance-counters --prepared-execution prepared --allow-visual-failures --json-out "..\captures\linked-stepper-2games-successor-source-carry.json"
+  - status: visible progress
+  - frames: 20
+  - prepared instruction share: 90.93%
+  - old_path_instr/frame: 4052.95
+  - direct_safe/frame: 2000.30
+  - register_only/frame: 2051.80
+  - runtime quiet queries/frame: 4797.50
+  - prepared runs: 21404
+  - prepared instructions: 812784
+  - average prepared span: 38.01 instructions/run
+  - prepared lookups: 120083
+  - prepared hits: 73177
+  - activation misses: 46906
+- Hot direct-safe PCs still remained:
+  - thumb:087FF26C=22665
+  - thumb:087FF254=16700
+  - thumb:087FF260=285
+  - thumb:087FF28A=256
+  - thumb:087FF278=62
+
+Findings
+- This is a small structural win: it moves one partial-span continuation case from foreground rediscovery to cached successor data.
+- It is not the DirectMemory tail fix. The same two hot direct-safe PCs remain, and runtime suppression still clusters around the terminal branch PCs.
+- The next meaningful work is still to make the hot DirectMemory owner consume the load/branch poll loop without spilling repeated load/branch work into active-tail/direct-safe.
+
+Next
+- Keep pushing successor data into prepared block/span artifacts.
+- Target DirectMemory terminal branch and runtime suppression around thumb:087FF254/087FF26C and their branch PCs.
+- Prefer deleting or bypassing active-tail/direct-safe peer behavior when a prepared owner exists, rather than making direct-safe cheaper.

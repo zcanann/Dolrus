@@ -11,11 +11,10 @@ use crate::gba_machine::arm7tdmi_prepared_bulk_execution::{
     GbaMachineArm7tdmiPreparedStaticBulkMemoryRunContract,
 };
 use crate::gba_machine::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
-#[cfg(test)]
-use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticBlockEntrySource;
 use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::{
-    GbaMachineArm7tdmiPreparedStaticEntryContract, GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice,
-    GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract, GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract,
+    GbaMachineArm7tdmiPreparedStaticBlockEntrySource, GbaMachineArm7tdmiPreparedStaticEntryContract,
+    GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice, GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
+    GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract,
 };
 use crate::gba_machine_arm7tdmi_performance_counters::{
     GbaMachineArm7tdmiPreparedEffectBlockEntryClass, GbaMachineArm7tdmiPreparedRuntimeSuppressionReason, GbaMachineArm7tdmiPreparedRuntimeSuppressionSource,
@@ -83,6 +82,7 @@ struct GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunFacts {
 pub(super) struct GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanTrustedExit {
     static_exit_program_counter: u32,
     execution_mode: ArmExecutionMode,
+    successor_source: Option<GbaMachineArm7tdmiPreparedStaticBlockEntrySource>,
 }
 
 impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanTrustedExit {
@@ -93,6 +93,18 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanTrustedExit {
         Self {
             static_exit_program_counter,
             execution_mode,
+            successor_source: None,
+        }
+    }
+
+    const fn with_successor_source(
+        self,
+        successor_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
+    ) -> Self {
+        Self {
+            static_exit_program_counter: self.static_exit_program_counter,
+            execution_mode: self.execution_mode,
+            successor_source: Some(successor_source),
         }
     }
 
@@ -103,6 +115,10 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanTrustedExit {
 
     pub(super) const fn execution_mode(self) -> ArmExecutionMode {
         self.execution_mode
+    }
+
+    pub(super) const fn successor_source(self) -> Option<GbaMachineArm7tdmiPreparedStaticBlockEntrySource> {
+        self.successor_source
     }
 }
 
@@ -462,7 +478,7 @@ impl<'span> GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor<'span
     }
 
     fn next_member(
-        &self,
+        &mut self,
         machine: &GbaMachine,
     ) -> Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPendingMember> {
         if self.handle_offset >= self.block_count {
@@ -481,6 +497,8 @@ impl<'span> GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor<'span
             .remaining_cycle_budget(self.runtime_window_lease)?;
         if self.has_executed() {
             if super::prepared_static_min_cycle_budget_for_span_member_within_cycle_budget(machine, span_member, remaining_cycle_budget).is_none() {
+                self.span_run_facts
+                    .record_trusted_successor_source(self.span, self.handle_offset);
                 return None;
             }
         }
@@ -541,6 +559,48 @@ impl<'span> GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor<'span
         }
         Some(self.span_run_facts)
     }
+}
+
+impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunFacts {
+    fn record_trusted_successor_source(
+        &mut self,
+        span: &GbaMachineArm7tdmiPreparedExecutionBlockSpan,
+        successor_offset: u16,
+    ) {
+        let Some(trusted_static_exit) = self.trusted_static_exit else {
+            return;
+        };
+        let Some(successor_source) = prepared_static_source_for_span_member(span, successor_offset) else {
+            return;
+        };
+        if successor_source.instruction_address() == trusted_static_exit.instruction_address()
+            && successor_source.execution_mode() == trusted_static_exit.execution_mode()
+        {
+            self.trusted_static_exit = Some(trusted_static_exit.with_successor_source(successor_source));
+        }
+    }
+}
+
+fn prepared_static_source_for_span_member(
+    span: &GbaMachineArm7tdmiPreparedExecutionBlockSpan,
+    member_offset: u16,
+) -> Option<GbaMachineArm7tdmiPreparedStaticBlockEntrySource> {
+    let span_member = span.member_at_offset(member_offset);
+    if span_member.is_dummy() {
+        return None;
+    }
+    let successor_offset = member_offset.checked_add(1)?;
+    let successor_member = if successor_offset < span.count() {
+        span.member_at_offset(successor_offset)
+    } else {
+        GbaMachineArm7tdmiPreparedExecutionBlockSpanMember::default()
+    };
+    Some(GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new_with_span_head(
+        span_member.instruction_address(),
+        span_member.execution_mode(),
+        span_member.execution_block_handle(),
+        GbaMachineArm7tdmiPreparedExecutionBlockSpanHead::new(span_member, successor_member),
+    ))
 }
 
 #[cfg(test)]

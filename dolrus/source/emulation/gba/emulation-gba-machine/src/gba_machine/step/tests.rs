@@ -7717,6 +7717,49 @@ fn step_carries_eventless_runtime_proof_from_prepared_entry_to_scalar_fallthroug
 }
 
 #[test]
+fn step_carries_known_prepared_successor_when_span_budget_stops_before_next_member() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const NEXT_PREPARED_ADDRESS: u32 = ENTRY_ADDRESS + 8;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    for instruction_offset in (0..18).step_by(2) {
+        rom_bytes[instruction_offset..instruction_offset + 2].copy_from_slice(&0x1C00u16.to_le_bytes());
+    }
+    rom_bytes[18..20].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    machine.import_static_arm7tdmi_prepared_register_entries(&[
+        GbaMachineArm7tdmiPreparedRegisterEntryImport::new(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 4),
+        GbaMachineArm7tdmiPreparedRegisterEntryImport::new(NEXT_PREPARED_ADDRESS, ArmExecutionMode::Thumb, 4),
+    ]);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    let next_prepared_static_source = prepared_static_block_entry_source_for_execution_address(&machine, NEXT_PREPARED_ADDRESS, ArmExecutionMode::Thumb);
+    let next_entry_contract = prepared_static_entry_contract_for_source(&machine, next_prepared_static_source, 64);
+    machine.record_prepared_static_entry_runtime_cycle_floor_for_entry_contract(&next_entry_contract, 64);
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    machine.step(16).unwrap();
+
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_entry_execution_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 4);
+    assert_eq!(
+        counters.prepared_effect_block_entry_lookup_count(),
+        1,
+        "the known successor source should avoid a second PC/mode prepared lookup before scalar fallback"
+    );
+    assert_eq!(machine.arm7tdmi_prepared_static_runtime_quiet_window_reuse_count(), 1);
+    assert!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap()
+            > NEXT_PREPARED_ADDRESS
+    );
+}
+
+#[test]
 fn prepared_continuation_source_skips_recording_known_suppressed_probe() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);

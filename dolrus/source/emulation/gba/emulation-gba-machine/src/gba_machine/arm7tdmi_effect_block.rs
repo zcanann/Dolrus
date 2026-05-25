@@ -2423,7 +2423,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanHead {
         Self::DUMMY
     }
 
-    const fn new(
+    pub(super) const fn new(
         member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
         successor_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
     ) -> Self {
@@ -2442,7 +2442,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanHead {
         !self.member.is_dummy() && !self.successor_member.is_dummy()
     }
 
-    const fn successor_member(self) -> GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
+    pub(super) const fn successor_member(self) -> GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
         self.successor_member
     }
 }
