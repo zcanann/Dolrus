@@ -1,0 +1,22 @@
+Checkpoint: move span execution routing into the span run contract
+
+Context:
+- Continued reducing foreground prepared execution decisions that inspect raw span shape.
+- Span execution still overrode backend choice with a foreground `span.count() == 1` check before dispatching serial versus dense-memory serial execution.
+
+Changes:
+- Added `GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanExecutionRoute` to the span run contract.
+- Classified the execution route when constructing `GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract`.
+- Changed span execution dispatch to consume the contract-owned execution route instead of reading span length and backend choice directly.
+- Kept `backend_choice()` test-only so release/non-test builds do not carry a dead accessor.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test -p emulation-gba-machine direct_memory -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Existing untracked captures, `profile.txt`, and runtime failure logs were left untouched.
+- Next useful direction remains collapsing serial/dense member dispatch into prepared block data that owns route, successor, lease, exit, and fallback facts together.

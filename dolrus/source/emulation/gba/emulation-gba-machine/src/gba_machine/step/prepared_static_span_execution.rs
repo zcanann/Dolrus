@@ -12,7 +12,7 @@ use crate::gba_machine::arm7tdmi_effect_block::{GbaMachineArm7tdmiPreparedExecut
 use crate::gba_machine::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
 use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticBlockEntrySource;
 use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::{
-    GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice, GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
+    GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanExecutionRoute, GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
 };
 
 pub(super) fn prepared_static_execution_block_span_for_head(
@@ -108,17 +108,12 @@ fn execute_prepared_static_execution_block_span_run_after_validated_entry(
     machine: &mut GbaMachine,
     span_run_contract: &GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep>, DolrusError> {
-    let span = span_run_contract.span();
-    let span_run_facts = if span.count() == 1 {
-        execute_prepared_static_serial_execution_block_span_run(machine, span_run_contract)?
-    } else {
-        match span_run_contract.backend_choice() {
-            GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice::Serial => {
-                execute_prepared_static_serial_execution_block_span_run(machine, span_run_contract)?
-            }
-            GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice::DenseMemorySerial => {
-                execute_prepared_static_dense_memory_serial_execution_block_span_run(machine, span_run_contract)?
-            }
+    let span_run_facts = match span_run_contract.execution_route() {
+        GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanExecutionRoute::Serial => {
+            execute_prepared_static_serial_execution_block_span_run(machine, span_run_contract)?
+        }
+        GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanExecutionRoute::DenseMemorySerial => {
+            execute_prepared_static_dense_memory_serial_execution_block_span_run(machine, span_run_contract)?
         }
     };
     let Some(span_run_facts) = span_run_facts else {

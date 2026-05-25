@@ -115,12 +115,20 @@ pub(super) struct GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract {
 pub(super) struct GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
     span: GbaMachineArm7tdmiPreparedExecutionBlockSpan,
     backend_choice: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice,
+    execution_route: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanExecutionRoute,
     runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
     successor_source_after_span_completion: Option<GbaMachineArm7tdmiPreparedStaticBlockEntrySource>,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(super) enum GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice {
+    #[default]
+    Serial,
+    DenseMemorySerial,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) enum GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanExecutionRoute {
     #[default]
     Serial,
     DenseMemorySerial,
@@ -226,9 +234,12 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
         span: GbaMachineArm7tdmiPreparedExecutionBlockSpan,
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
     ) -> Self {
+        let backend_choice = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice::for_descriptor(span.descriptor());
+        let execution_route = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanExecutionRoute::for_span(&span, backend_choice);
         Self {
-            backend_choice: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice::for_descriptor(span.descriptor()),
             span,
+            backend_choice,
+            execution_route,
             runtime_window_lease,
             successor_source_after_span_completion: None,
         }
@@ -241,6 +252,7 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
         Self {
             span: self.span,
             backend_choice: self.backend_choice,
+            execution_route: self.execution_route,
             runtime_window_lease: self.runtime_window_lease,
             successor_source_after_span_completion,
         }
@@ -254,8 +266,13 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
         self.span.descriptor()
     }
 
+    #[cfg(test)]
     pub(super) const fn backend_choice(&self) -> GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice {
         self.backend_choice
+    }
+
+    pub(super) const fn execution_route(&self) -> GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanExecutionRoute {
+        self.execution_route
     }
 
     pub(super) const fn runtime_window_lease(&self) -> &GbaMachineArm7tdmiPreparedRuntimeWindowLease {
@@ -347,6 +364,21 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice {
             Self::DenseMemorySerial
         } else {
             Self::Serial
+        }
+    }
+}
+
+impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanExecutionRoute {
+    fn for_span(
+        span: &GbaMachineArm7tdmiPreparedExecutionBlockSpan,
+        backend_choice: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice,
+    ) -> Self {
+        if span.count() <= 1 {
+            return Self::Serial;
+        }
+        match backend_choice {
+            GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice::Serial => Self::Serial,
+            GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice::DenseMemorySerial => Self::DenseMemorySerial,
         }
     }
 }
@@ -596,6 +628,10 @@ mod tests {
             span_run_contract.backend_choice(),
             GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice::Serial
         );
+        assert_eq!(
+            span_run_contract.execution_route(),
+            GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanExecutionRoute::Serial
+        );
 
         let entry_member_contract = *span_run_contract
             .span_member_run_contract(span.member_at_offset(0), 16)
@@ -638,6 +674,10 @@ mod tests {
         assert_eq!(
             span_run_contract.backend_choice(),
             GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice::DenseMemorySerial
+        );
+        assert_eq!(
+            span_run_contract.execution_route(),
+            GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanExecutionRoute::DenseMemorySerial
         );
     }
 }
