@@ -1,0 +1,40 @@
+Session log: 2026-05-25 09:39:38
+
+Goal
+- Continue prepared execution ownership cleanup by moving singleton non-DirectMemory foreground execution out of the span executor.
+- Keep the span executor focused on span assembly/walking and leave singleton block execution paths in block-specific modules.
+
+Context
+- Latest checkpoint before this slice: 503cdb48 Extract terminal pair block runner.
+- DirectMemory singleton and terminal-pair foreground fast paths were already owned by their block modules.
+
+Work completed
+- Added prepared_static_single_member_execution_block.rs.
+- Moved execute_prepared_static_single_execution_block_span_member_run_after_entry_source_guard out of prepared_static_span_execution.rs and into the new single-member block module.
+- Foreground prepared execution now imports the single-member runner explicitly from the single-member block module.
+- prepared_static_span_execution.rs no longer owns any foreground-only singleton runner. It still owns span run contracts, generic span execution, dense-memory serial span walking, serial span walking, and dense bulk accumulator flushing.
+
+Verification
+- cargo fmt
+- cargo test -p emulation-gba-machine prepared_static -- --nocapture
+  - Passed: 16 tests.
+- cargo test -p emulation-gba-machine prepared_direct_memory -- --nocapture
+  - Passed: 61 tests.
+- Combined ROM smoke, first pass:
+  - idle: EndedOnBlankFrame after visible frames, frames=65, unique=33, nonblank_unique=32, final_hash=0x9D9C62FF4FAB0445, final_nonblack_pixels=0, quiet_bucket=cpu-no-instruction-progress.
+  - tap-a-start: VisibleProgress, frames=64, unique=32, nonblank_unique=32, final_hash=0x52754095E0AC0C45, prepared_instr_share=90.66%.
+  - Treated as noisy because the move is behavior-neutral and the first pass still had visible frames before ending blank.
+- Combined ROM smoke, repeat pass:
+  - idle: VisibleProgress, frames=64, unique=32, nonblank_unique=32, final_hash=0x52754095E0AC0C45, prepared_instr_share=91.47%, prepared block payload=36432 bytes / 9092 runs, avg_instr_per_span=36.62.
+  - tap-a-start: VisibleProgress, frames=62, unique=31, nonblank_unique=31, final_hash=0x930451242FFB8445, prepared_instr_share=91.73%, avg_instr_per_span=37.92.
+- cargo test --workspace
+  - Passed.
+
+Notes
+- The first smoke pass shows why these structural ownership moves still need ROM smoke: the harness can produce noisy visual classifications. The immediate repeat returned VisibleProgress for both scenarios, so this extraction was kept.
+- This continues the long-term cleanup of stale span/foreground ownership without introducing a new execution shortcut.
+
+Next
+- Continue looking for block-owned special cases still embedded in prepared_static_span_execution.rs.
+- Good next targets are ownership boundaries around dense-memory serial accumulator flushing or moving foreground classification helpers only if that improves facts/contract ownership without obscuring span policy.
+- Do not add naive BlockMemory shortcut execution until validation, lease, exit, successor, and fallback facts are block-owned enough to support it.
