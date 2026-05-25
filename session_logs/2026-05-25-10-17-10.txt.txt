@@ -1,0 +1,23 @@
+Session log: 2026-05-25 10:17:10
+
+Context
+- Continued after commit 75b5247d routed singleton and terminal member runs through serial run contracts.
+- The terminal-pair path still validated pair structure, sliced the lease, and built the terminal successor source inline during execution.
+
+Changes
+- Added a terminal-pair prepared static run contract that validates the first/terminal member shape once.
+- Moved first-member serial run contract ownership into the terminal-pair contract.
+- Moved the terminal successor prepared source into the terminal-pair contract for the low-budget handoff path.
+- Sliced the terminal member lease from the contract-owned runtime lease instead of the outer function argument.
+
+Validation
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test --workspace`
+
+Notes
+- This keeps behavior unchanged while making the terminal-pair fast path consume carried facts instead of rebuilding them at the execution site.
+- Existing untracked capture/profile/runtime-failure files were left untouched.
+
+Next
+- Continue moving successful prepared execution toward block-level contracts, especially direct-memory singleton facts and dense bulk fused member-run materialization.
