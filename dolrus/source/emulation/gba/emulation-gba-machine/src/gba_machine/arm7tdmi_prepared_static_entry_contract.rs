@@ -42,23 +42,6 @@ impl Default for GbaMachineArm7tdmiPreparedStaticBlockEntrySource {
 }
 
 impl GbaMachineArm7tdmiPreparedStaticBlockEntrySource {
-    #[cfg(test)]
-    #[cfg(test)]
-    pub(super) const fn new(
-        instruction_address: u32,
-        execution_mode: ArmExecutionMode,
-        execution_block_handle: ArenaHandle,
-        op_count: u16,
-    ) -> Self {
-        Self {
-            instruction_address,
-            execution_mode,
-            execution_block_handle,
-            op_count,
-            span_head: GbaMachineArm7tdmiPreparedExecutionBlockSpanHead::dummy(),
-        }
-    }
-
     pub(super) const fn new_with_span_head(
         instruction_address: u32,
         execution_mode: ArmExecutionMode,

@@ -1,6 +1,3 @@
-#[cfg(test)]
-use common_types::ArenaHandle;
-
 use crate::gba_machine::GbaMachine;
 use crate::gba_machine::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedExecutionBlockSpanMember;
 #[cfg(test)]
@@ -11,17 +8,7 @@ pub(super) fn prepared_static_min_cycle_budget(
     machine: &GbaMachine,
     prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
 ) -> u32 {
-    let execution_block_handle = if prepared_static_source.execution_block_handle().is_dummy() {
-        machine.execution_block_handle_for_execution_address(prepared_static_source.instruction_address(), prepared_static_source.execution_mode())
-    } else {
-        prepared_static_source.execution_block_handle()
-    };
-    let span_head = machine.static_prepared_execution_block_span_head_for_execution_block_handle(
-        prepared_static_source.instruction_address(),
-        prepared_static_source.execution_mode(),
-        execution_block_handle,
-    );
-    prepared_static_min_cycle_budget_for_span_member(machine, span_head.member())
+    prepared_static_min_cycle_budget_for_span_member(machine, prepared_static_source.span_head().member())
 }
 
 #[cfg(test)]
@@ -68,14 +55,4 @@ pub(super) fn prepared_static_min_cycle_budget_for_span_member_within_cycle_budg
     }
 
     Some(min_cycle_budget)
-}
-
-#[cfg(test)]
-pub(super) fn prepared_static_entry_op_count_for_execution_block_handle(
-    machine: &GbaMachine,
-    execution_block_handle: ArenaHandle,
-) -> u16 {
-    machine
-        .execution_block_for_execution_block_handle(execution_block_handle)
-        .prepared_static_entry_op_count()
 }

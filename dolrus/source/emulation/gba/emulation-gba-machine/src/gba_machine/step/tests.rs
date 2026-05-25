@@ -1,5 +1,4 @@
 use common_errors::DolrusError;
-use common_types::ArenaHandle;
 use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
 use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode};
 use emulation_arm_interpreter::ThumbAddressOperationEffect;
@@ -96,12 +95,9 @@ fn prepared_static_block_entry_source_for_execution_address(
 ) -> GbaMachineArm7tdmiPreparedStaticBlockEntrySource {
     let execution_block_handle = machine.execution_block_handle_for_execution_address(instruction_address, execution_mode);
     assert!(!execution_block_handle.is_dummy());
-    GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new(
-        instruction_address,
-        execution_mode,
-        execution_block_handle,
-        super::prepared_static_entry_op_count_for_execution_block_handle(machine, execution_block_handle),
-    )
+    let span_head = machine.static_prepared_execution_block_span_head_for_execution_block_handle(instruction_address, execution_mode, execution_block_handle);
+    assert!(!span_head.is_dummy());
+    GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new_with_span_head(instruction_address, execution_mode, execution_block_handle, span_head)
 }
 
 fn execute_prepared_static_span_run_for_source(
@@ -721,13 +717,7 @@ fn prepared_static_min_cycle_budget_uses_runtime_feedback_floor() {
         ArmExecutionMode::Thumb,
         3,
     )]);
-    let execution_block_handle = machine.execution_block_handle_for_execution_address(ENTRY_ADDRESS, ArmExecutionMode::Thumb);
-    let prepared_static_source = GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new(
-        ENTRY_ADDRESS,
-        ArmExecutionMode::Thumb,
-        execution_block_handle,
-        super::prepared_static_entry_op_count_for_execution_block_handle(&machine, execution_block_handle),
-    );
+    let prepared_static_source = prepared_static_block_entry_source_for_execution_address(&machine, ENTRY_ADDRESS, ArmExecutionMode::Thumb);
 
     assert_eq!(super::prepared_static_min_cycle_budget(&machine, prepared_static_source), 3);
 
@@ -1238,7 +1228,7 @@ fn prepared_register_payload_declines_without_mutating_when_cycle_budget_is_too_
             [GbaMachineArm7tdmiPreparedEffectBlockEntryClass::RegisterPayload.index()],
         1
     );
-    let prepared_static_source = GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new(ENTRY_ADDRESS, ArmExecutionMode::Thumb, ArenaHandle::dummy(), 0);
+    let prepared_static_source = prepared_static_block_entry_source_for_execution_address(&machine, ENTRY_ADDRESS, ArmExecutionMode::Thumb);
     assert!(super::prepared_static_min_cycle_budget(&machine, prepared_static_source) > 1);
 }
 
@@ -4664,14 +4654,7 @@ fn prepared_dense_memory_span_run_executes_imported_bulk_fill_plan() {
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let execution_block_handle = machine.execution_block_handle_for_execution_address(ENTRY_ADDRESS, ArmExecutionMode::Thumb);
-    assert!(!execution_block_handle.is_dummy());
-    let prepared_static_source = GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new(
-        ENTRY_ADDRESS,
-        ArmExecutionMode::Thumb,
-        execution_block_handle,
-        super::prepared_static_entry_op_count_for_execution_block_handle(&machine, execution_block_handle),
-    );
+    let prepared_static_source = prepared_static_block_entry_source_for_execution_address(&machine, ENTRY_ADDRESS, ArmExecutionMode::Thumb);
     let span_run_contract = super::prepared_static_execution_block_span_run_contract_for_source(
         &machine,
         prepared_static_source,
@@ -4749,14 +4732,7 @@ fn prepared_dense_memory_span_run_executes_adjacent_bulk_fill_members() {
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let execution_block_handle = machine.execution_block_handle_for_execution_address(ENTRY_ADDRESS, ArmExecutionMode::Thumb);
-    assert!(!execution_block_handle.is_dummy());
-    let prepared_static_source = GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new(
-        ENTRY_ADDRESS,
-        ArmExecutionMode::Thumb,
-        execution_block_handle,
-        super::prepared_static_entry_op_count_for_execution_block_handle(&machine, execution_block_handle),
-    );
+    let prepared_static_source = prepared_static_block_entry_source_for_execution_address(&machine, ENTRY_ADDRESS, ArmExecutionMode::Thumb);
     let span_run_contract = super::prepared_static_execution_block_span_run_contract_for_source(
         &machine,
         prepared_static_source,
@@ -4838,14 +4814,7 @@ fn prepared_dense_memory_span_run_executes_adjacent_bulk_copy_members_as_one_pay
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
 
-    let execution_block_handle = machine.execution_block_handle_for_execution_address(ENTRY_ADDRESS, ArmExecutionMode::Thumb);
-    assert!(!execution_block_handle.is_dummy());
-    let prepared_static_source = GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new(
-        ENTRY_ADDRESS,
-        ArmExecutionMode::Thumb,
-        execution_block_handle,
-        super::prepared_static_entry_op_count_for_execution_block_handle(&machine, execution_block_handle),
-    );
+    let prepared_static_source = prepared_static_block_entry_source_for_execution_address(&machine, ENTRY_ADDRESS, ArmExecutionMode::Thumb);
     let span_run_contract = super::prepared_static_execution_block_span_run_contract_for_source(
         &machine,
         prepared_static_source,

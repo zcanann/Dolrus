@@ -1,0 +1,25 @@
+Session log: 2026-05-25 10:01:14
+
+Context
+- Continued after commit e29fbd1f moved singleton span-run facts into the singleton execution-block module.
+- Audited prepared static block entry sources and found stale test-only support for sources with dummy span heads.
+
+Changes
+- Removed the test-only `GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new` constructor that created live-looking sources with dummy span heads.
+- Removed the foreground test-only fallback that recovered a span head from machine state when a prepared source carried a dummy head.
+- Removed the now-unused effect-block/block-store `static_prepared_execution_block_span_head_for_source` compatibility wrapper.
+- Updated tests to construct prepared static sources with `new_with_span_head`, matching runtime-created sources.
+- Simplified test min-cycle-budget lookup to use the source's carried span head instead of re-looking up by handle.
+- Removed now-unused test-only `GbaMachineArm7tdmiPreparedExecutionBlockSpanHead::dummy` and stale `ArenaHandle` import.
+
+Validation
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test --workspace`
+
+Notes
+- This keeps ZII behavior for default/dummy sources while making non-dummy prepared sources carry the block head needed for fast foreground execution.
+- Existing untracked capture/profile/runtime-failure files were left untouched.
+
+Next
+- Continue shifting prepared execution toward block-owned facts: successor source, lease/budget facts, and terminal/direct fast-path proof should travel with prepared block contracts instead of being reconstructed by generic span code.

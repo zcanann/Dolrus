@@ -19,10 +19,10 @@ use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::{
 
 #[cfg(test)]
 pub(super) fn prepared_static_execution_block_span_head_for_source(
-    machine: &GbaMachine,
+    _machine: &GbaMachine,
     prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
 ) -> GbaMachineArm7tdmiPreparedExecutionBlockSpanHead {
-    machine.static_prepared_execution_block_span_head_for_source(prepared_static_source)
+    prepared_static_source.span_head()
 }
 
 pub(super) fn prepared_static_execution_block_span_for_head(

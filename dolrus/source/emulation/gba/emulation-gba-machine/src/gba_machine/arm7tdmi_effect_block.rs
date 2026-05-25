@@ -2434,11 +2434,6 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanHead {
         successor_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember::DUMMY,
     };
 
-    #[cfg(test)]
-    pub(super) const fn dummy() -> Self {
-        Self::DUMMY
-    }
-
     pub(super) const fn new(
         member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
         successor_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
@@ -5069,22 +5064,6 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         self.static_prepared_execution_block_span_from_head(span_head, max_count)
     }
 
-    #[cfg(test)]
-    pub(super) fn static_prepared_execution_block_span_head_for_source(
-        &self,
-        prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
-    ) -> GbaMachineArm7tdmiPreparedExecutionBlockSpanHead {
-        let span_head = prepared_static_source.span_head();
-        if !span_head.is_dummy() {
-            return span_head;
-        }
-        self.static_prepared_execution_block_span_head_from_handle(
-            prepared_static_source.instruction_address(),
-            prepared_static_source.execution_mode(),
-            prepared_static_source.execution_block_handle(),
-        )
-    }
-
     pub(super) fn static_prepared_execution_block_span_head_from_handle(
         &self,
         instruction_address: u32,
@@ -7151,8 +7130,13 @@ mod tests {
         table.record_static_prepared_register_effect_payload(0x0800_000A, ArmExecutionMode::Thumb, test_prepared_register_payload(1));
 
         let first_handle = table.static_run_handle(0x0800_0008, ArmExecutionMode::Thumb);
-        let source = GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new(0x0800_0008, ArmExecutionMode::Thumb, first_handle, 1);
-        let span_head = table.static_prepared_execution_block_span_head_for_source(source);
+        let source = GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new_with_span_head(
+            0x0800_0008,
+            ArmExecutionMode::Thumb,
+            first_handle,
+            table.static_prepared_execution_block_span_head_from_handle(0x0800_0008, ArmExecutionMode::Thumb, first_handle),
+        );
+        let span_head = source.span_head();
         let span = table.static_prepared_execution_block_span_from_head(span_head, 8);
 
         assert!(!span_head.is_dummy());
@@ -7202,8 +7186,13 @@ mod tests {
         table.record_static_prepared_register_effect_payload(0x0800_0008, ArmExecutionMode::Thumb, test_prepared_register_payload(1));
 
         let first_handle = table.static_run_handle(0x0800_0008, ArmExecutionMode::Thumb);
-        let source = GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new(0x0800_0008, ArmExecutionMode::Thumb, first_handle, 1);
-        let span_head = table.static_prepared_execution_block_span_head_for_source(source);
+        let source = GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new_with_span_head(
+            0x0800_0008,
+            ArmExecutionMode::Thumb,
+            first_handle,
+            table.static_prepared_execution_block_span_head_from_handle(0x0800_0008, ArmExecutionMode::Thumb, first_handle),
+        );
+        let span_head = source.span_head();
         let span = table.static_prepared_execution_block_span_from_head(span_head, 8);
 
         assert!(!span_head.is_dummy());

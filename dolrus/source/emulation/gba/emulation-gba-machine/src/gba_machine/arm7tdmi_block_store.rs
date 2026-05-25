@@ -4300,16 +4300,6 @@ impl GbaMachine {
             .first_linear_static_prepared_entry_source_in_op_range(base_instruction_address, execution_mode, first_op_count, max_op_count)
     }
 
-    #[cfg(test)]
-    pub(super) fn static_prepared_execution_block_span_head_for_source(
-        &self,
-        prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
-    ) -> GbaMachineArm7tdmiPreparedExecutionBlockSpanHead {
-        self.arm7tdmi_block_store
-            .executable_effect_blocks
-            .static_prepared_execution_block_span_head_for_source(prepared_static_source)
-    }
-
     pub(super) fn static_prepared_execution_block_span_head_for_execution_block_handle(
         &self,
         instruction_address: u32,

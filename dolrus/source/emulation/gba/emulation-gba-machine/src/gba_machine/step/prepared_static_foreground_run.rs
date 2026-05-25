@@ -354,12 +354,6 @@ pub(super) fn try_execute_prepared_static_foreground_run(
     };
 
     let prepared_static_span_head = prepared_static_source.span_head();
-    #[cfg(test)]
-    let prepared_static_span_head = if prepared_static_span_head.is_dummy() {
-        prepared_static_execution_block_span_head_for_source(machine, prepared_static_source)
-    } else {
-        prepared_static_span_head
-    };
     let prepared_static_span_entry_member = prepared_static_span_head.member();
     if prepared_static_span_entry_member.is_dummy() {
         return Ok(GbaMachinePreparedStaticForegroundRunOutcome::FallThroughToScalar);
