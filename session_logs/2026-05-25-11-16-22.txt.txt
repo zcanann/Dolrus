@@ -1,0 +1,24 @@
+Session log: 2026-05-25 11:16:22
+
+Context
+- Continued after commit 7eb118a2 split source-guarded span dispatch from foreground after-entry dispatch.
+- Serial and dense prepared span runners still rebuilt trusted-after-entry span-member contracts from loose pending-member facts.
+
+Changes
+- Moved trusted-after-entry span-member run contract construction into the span-member cursor's pending-member value.
+- Routed serial span-member execution through cursor-owned pending member contracts.
+- Routed dense bulk preparation through cursor-owned pending member contracts.
+- Made dense bulk member contracts, accumulators, and helper functions file-local implementation details.
+
+Validation
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test --workspace`
+
+Notes
+- This keeps span offsets, remaining budget, and per-member trusted contract construction together with the cursor that owns span traversal.
+- This avoids retrying the known-risk BlockMemory shortcut while still shrinking old foreground span/member reconstruction.
+- Existing untracked capture/profile/runtime-failure files were left untouched.
+
+Next
+- Continue pushing successor, lease, and backend-route ownership into prepared-owned block contracts so successful foreground execution stops calling generic span-member/effect-entry dispatch.

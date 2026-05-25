@@ -3,7 +3,9 @@ use common_errors::DolrusError;
 use super::prepared_static_execution_block_run_facts::{
     GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun, GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts,
 };
-use super::prepared_static_execution_block_span_member_cursor::GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor;
+use super::prepared_static_execution_block_span_member_cursor::{
+    GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor, GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPendingMember,
+};
 use super::prepared_static_execution_block_trusted_exit::{
     GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit, trusted_static_exit_for_execution_block_span_member,
 };
@@ -52,6 +54,17 @@ impl GbaMachineArm7tdmiPreparedStaticSerialExecutionBlockMemberRunContract {
         })
     }
 
+    pub(super) fn from_pending_member_after_span_entry_guard(pending_member: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPendingMember) -> Option<Self> {
+        let span_member = pending_member.span_member();
+        if span_member.is_dummy() || pending_member.op_count() == 0 {
+            return None;
+        }
+        Some(Self {
+            span_member_run_contract: pending_member.into_span_member_run_contract(),
+            trusted_static_exit: trusted_static_exit_for_execution_block_span_member(span_member),
+        })
+    }
+
     fn member_run_with_step(
         &self,
         prepared_run_step: GbaMachineArm7tdmiActiveBlockTailRunStep,
@@ -70,19 +83,14 @@ pub(super) fn execute_prepared_static_serial_execution_block_span_member_runs(
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts>, DolrusError> {
     let mut span_member_cursor = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor::new(span_run_contract);
     while let Some(pending_member) = span_member_cursor.next_member(machine) {
-        let Some(member_run) = execute_prepared_static_serial_execution_block_span_member_run(
-            machine,
-            span_run_contract,
-            pending_member.span_member,
-            pending_member.remaining_cycle_budget,
-        )?
-        else {
+        let pending_op_count = pending_member.op_count();
+        let Some(member_run) = execute_prepared_static_serial_execution_block_pending_member_run(machine, pending_member)? else {
             if !span_member_cursor.has_executed() {
                 return Ok(None);
             }
             break;
         };
-        if span_member_cursor.record_member_run(machine, member_run, pending_member.op_count)? {
+        if span_member_cursor.record_member_run(machine, member_run, pending_op_count)? {
             break;
         }
     }
@@ -90,17 +98,12 @@ pub(super) fn execute_prepared_static_serial_execution_block_span_member_runs(
     Ok(span_member_cursor.finish())
 }
 
-fn execute_prepared_static_serial_execution_block_span_member_run(
+fn execute_prepared_static_serial_execution_block_pending_member_run(
     machine: &mut GbaMachine,
-    span_run_contract: &GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
-    span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
-    remaining_cycle_budget: u32,
+    pending_member: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPendingMember,
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun>, DolrusError> {
-    let Some(run_contract) = GbaMachineArm7tdmiPreparedStaticSerialExecutionBlockMemberRunContract::from_span_member_after_span_entry_guard(
-        span_run_contract,
-        span_member,
-        remaining_cycle_budget,
-    ) else {
+    let Some(run_contract) = GbaMachineArm7tdmiPreparedStaticSerialExecutionBlockMemberRunContract::from_pending_member_after_span_entry_guard(pending_member)
+    else {
         return Ok(None);
     };
     execute_prepared_static_serial_execution_block_member_run_contract(machine, &run_contract)

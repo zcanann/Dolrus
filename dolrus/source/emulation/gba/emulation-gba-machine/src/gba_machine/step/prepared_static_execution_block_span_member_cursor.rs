@@ -7,6 +7,7 @@ use crate::gba_machine::arm7tdmi_effect_block::{
 use crate::gba_machine::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
 use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::{
     GbaMachineArm7tdmiPreparedStaticBlockEntrySource, GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
+    GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract,
 };
 
 use super::prepared_static_cycle_budget::prepared_static_min_cycle_budget_for_span_member_within_cycle_budget;
@@ -16,12 +17,27 @@ use super::prepared_static_execution_block_run_facts::{
 };
 
 pub(super) struct GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPendingMember {
-    pub(super) span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
-    pub(super) op_count: u16,
-    pub(super) remaining_cycle_budget: u32,
+    span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
+    op_count: u16,
+    span_member_run_contract: GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract,
+}
+
+impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPendingMember {
+    pub(super) const fn span_member(&self) -> GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
+        self.span_member
+    }
+
+    pub(super) const fn op_count(&self) -> u16 {
+        self.op_count
+    }
+
+    pub(super) fn into_span_member_run_contract(self) -> GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract {
+        self.span_member_run_contract
+    }
 }
 
 pub(super) struct GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor<'span> {
+    span_run_contract: &'span GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
     span: &'span GbaMachineArm7tdmiPreparedExecutionBlockSpan,
     block_count: u16,
     runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
@@ -33,6 +49,7 @@ pub(super) struct GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor
 impl<'span> GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor<'span> {
     pub(super) fn new(span_run_contract: &'span GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract) -> Self {
         Self {
+            span_run_contract,
             span: span_run_contract.span(),
             block_count: span_run_contract.span_descriptor().block_count(),
             runtime_window_lease: *span_run_contract.runtime_window_lease(),
@@ -74,7 +91,9 @@ impl<'span> GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor<'span
         Some(GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPendingMember {
             span_member,
             op_count,
-            remaining_cycle_budget,
+            span_member_run_contract: self
+                .span_run_contract
+                .span_member_run_contract_after_span_entry_guard(span_member, remaining_cycle_budget),
         })
     }
 
