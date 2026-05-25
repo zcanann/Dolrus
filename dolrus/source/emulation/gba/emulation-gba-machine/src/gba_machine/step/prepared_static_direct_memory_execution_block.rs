@@ -3,6 +3,7 @@ use common_types::ArenaHandle;
 use emulation_common_effect_graph_representations::{EffectGraphMemoryEffectLayout, EffectGraphPreparedExitContract};
 
 use crate::gba_machine::GbaMachine;
+use crate::gba_machine::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
 use crate::gba_machine::arm7tdmi_effect_block::{
     GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute, GbaMachineArm7tdmiPreparedExecutionBlockSpanMember, GbaMachineArm7tdmiPreparedMemoryEntryKind,
 };
@@ -57,6 +58,17 @@ impl GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract {
             op_count,
         })
     }
+
+    fn member_run_with_step(
+        &self,
+        prepared_run_step: GbaMachineArm7tdmiActiveBlockTailRunStep,
+    ) -> GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun {
+        GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun {
+            entry_contract: self.entry_contract,
+            prepared_run_step,
+            trusted_static_exit: self.trusted_static_exit,
+        }
+    }
 }
 
 pub(super) fn execute_prepared_static_direct_memory_single_execution_block_span_member_run_after_entry_source_guard(
@@ -87,11 +99,7 @@ fn execute_prepared_static_direct_memory_single_execution_block_run_after_entry_
     else {
         return Ok(None);
     };
-    let member_run = GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun {
-        entry_contract: run_contract.entry_contract,
-        prepared_run_step,
-        trusted_static_exit: run_contract.trusted_static_exit,
-    };
+    let member_run = run_contract.member_run_with_step(prepared_run_step);
     let mut run_facts = GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts::default();
     record_prepared_static_execution_block_member_run_facts(machine, &mut run_facts, &member_run, run_contract.op_count)?;
     if !run_facts.has_executed() {

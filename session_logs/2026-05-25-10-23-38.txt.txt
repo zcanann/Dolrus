@@ -1,0 +1,21 @@
+Session log: 2026-05-25 10:23:38
+
+Context
+- Continued after commit 0346dcf8 moved dense bulk member-run materialization behind dense bulk contracts.
+- Direct-memory singleton execution still constructed the prepared member run at the executor edge.
+
+Changes
+- Added a direct-memory run-contract helper that materializes `GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun` from an executed run step.
+- Routed direct-memory singleton execution through that helper before recording run facts.
+
+Validation
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test --workspace`
+
+Notes
+- This keeps direct-memory behavior unchanged while making direct and dense paths consistently materialize member-run facts from their contracts.
+- Existing untracked capture/profile/runtime-failure files were left untouched.
+
+Next
+- Continue shrinking serial member-run construction, then look for opportunities to move cursor successor handoff facts into span-level contracts.
