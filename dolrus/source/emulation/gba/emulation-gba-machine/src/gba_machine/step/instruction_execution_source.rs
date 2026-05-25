@@ -456,17 +456,16 @@ fn prepared_static_instruction_execution_source_for_static_address_and_execution
     }
     let span_head = machine.static_prepared_execution_block_span_head_for_execution_block_handle(instruction_address, execution_mode, execution_block_handle);
     if !span_head.is_dummy() {
-        let prepared_entry_op_count = span_head.member().op_count();
+        let prepared_static_source =
+            GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new_with_span_head(instruction_address, execution_mode, execution_block_handle, span_head);
+        let entry_member = prepared_static_source.entry_member();
+        let prepared_entry_op_count = entry_member.op_count();
         if lookup_recording.records_miss() && prepared_static_span_head_is_scalar_sized_singleton(span_head) {
             let suppression_source = GbaMachineArm7tdmiPreparedRuntimeSuppressionSource::new(
                 GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::PreparedBackendDeclined,
-                prepared_static_entry_class_for_backend(span_head.member().backend_kind()),
+                prepared_static_entry_class_for_backend(entry_member.backend_kind()),
             );
-            machine.record_prepared_static_entry_runtime_reject_for_source_with_suppression_source(
-                GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new_with_span_head(instruction_address, execution_mode, execution_block_handle, span_head),
-                u32::MAX,
-                suppression_source,
-            );
+            machine.record_prepared_static_entry_runtime_reject_for_source_with_suppression_source(prepared_static_source, u32::MAX, suppression_source);
             machine
                 .arm7tdmi_performance_counters
                 .record_prepared_effect_block_entry_lookup(0);
@@ -482,8 +481,6 @@ fn prepared_static_instruction_execution_source_for_static_address_and_execution
                 .record_prepared_effect_block_entry_runtime_suppression_source(suppression_source, execution_mode, instruction_address);
             return None;
         }
-        let prepared_static_source =
-            GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new_with_span_head(instruction_address, execution_mode, execution_block_handle, span_head);
         *machine.arm7tdmi_cached_prepared_static_source = prepared_static_source;
         if lookup_recording.records_hit() {
             machine

@@ -1,0 +1,21 @@
+Checkpoint: reuse prepared source during lookup
+
+Context:
+- Continued collapsing foreground prepared execution around the selected prepared source.
+- The prepared lookup path built a prepared source for scalar-sized runtime rejection, then rebuilt the same source again for successful hit caching/return.
+
+Changes:
+- Constructed the prepared static source once after span-head recovery succeeds.
+- Reused that source for scalar-sized prepared-backend rejection, cache update, and hit return.
+- Read op-count/backend facts through the prepared source entry member rather than repeatedly peeling the span head.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_continuation_source_skips_recording_known_suppressed_probe -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Existing untracked captures, `profile.txt`, and runtime failure logs were left untouched.
+- This removes another small foreground reconstruction point on the prepared-entry lookup path and keeps source identity stable across rejection and hit handling.
