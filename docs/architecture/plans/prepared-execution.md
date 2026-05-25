@@ -128,6 +128,7 @@ Completed cleanup that should not remain an active priority:
 - foreground prepared imports, shared-image COW/clone/drop, and steady-state arena growth are guardrail checks rather than current top targets.
 - broad prepared-source lookup and span-head recovery have been reduced enough that the next work should remove member/effect-block dispatch, not add another lookup cache.
 - boolean runtime-suppression checks replaced diagnostic-source decoding on common yes/no paths; do not keep polishing suppression unless it removes direct-safe spillover or feeds block ownership.
+- direct-memory prepared span members no longer route through the generic block-memory/effect-block dispatcher. Do not recreate a mixed foreground dispatcher for this class; the remaining work is to turn that direct-memory lane into larger prepared-owned execution blocks with successors and leases.
 
 Do not respond to this profile by shaving another tiny helper unless that helper is being removed from the hot path. The next wins come from changing the unit of execution and giving the hot Thumb poll/control-flow paths to prepared-owned blocks.
 
@@ -136,7 +137,7 @@ Do not respond to this profile by shaving another tiny helper unless that helper
 1. Make prepared span-member/effect-block execution an import-time input, not the foreground unit.
 
 Acceptance:
-- `execute_prepared_static_span_member_run_after_span_entry_guard`, `execute_prepared_static_*_span_member_run`, and effect-block entry contract functions fall out of the hot successful prepared path.
+- `execute_prepared_static_span_member_run_after_span_entry_guard`, remaining `execute_prepared_static_*_span_member_run` functions, serial execution-block span-member runs, and effect-block entry contract functions fall out of the hot successful prepared path.
 - block metadata/payloads contain the facts now recovered through member, effect-block, source, contract, and per-op timing chains.
 - a foreground prepared hit receives an execution-block handle and either runs one fused block/backend payload or misses cheaply.
 
@@ -193,7 +194,7 @@ Acceptance:
 
 1. Remove prepared span-member/effect-block dispatch from successful foreground execution.
 
-The highest priority is changing the hot unit from "span member or effect-block entry contract" into "one fused execution block/backend payload." Source lookup and span-head recovery are now guardrails, not the lead target.
+The highest priority is changing the hot unit from "span member or effect-block entry contract" into "one fused execution block/backend payload." Direct-memory has been split away from the mixed block-memory dispatcher; next remove the remaining span-member/serial execution-block member dispatch rather than adding another foreground probe.
 
 2. Own the 087FF254/087FF26C Thumb poll loops with prepared blocks.
 
