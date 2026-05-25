@@ -1,0 +1,21 @@
+Checkpoint: remove foreground prepared source wrapper
+
+Context:
+- Continued collapsing foreground prepared execution around the selected prepared source.
+- `prepared_static_foreground_run.rs` had a local mini-contract that copied the prepared source, span head, and entry member before any prepared run could be attempted.
+
+Changes:
+- Added source-owned accessors for the entry member and span-extension flag on `GbaMachineArm7tdmiPreparedStaticBlockEntrySource`.
+- Removed the local `GbaMachinePreparedStaticForegroundRunContract` wrapper from foreground prepared execution.
+- Routed scalar rejection, cycle-budget checks, span extension, block-contract creation, and completion through the prepared source plus its entry member.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test -p emulation-gba-machine direct_memory -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Existing untracked captures, `profile.txt`, and runtime failure logs were left untouched.
+- This is still incremental, but it removes another foreground reconstruction layer and lets the entry source behave more like the durable prepared block handle carrier.

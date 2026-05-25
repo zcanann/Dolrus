@@ -79,6 +79,14 @@ impl GbaMachineArm7tdmiPreparedStaticBlockEntrySource {
     pub(super) const fn span_head(&self) -> GbaMachineArm7tdmiPreparedExecutionBlockSpanHead {
         self.span_head
     }
+
+    pub(super) const fn entry_member(&self) -> GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
+        self.span_head.member()
+    }
+
+    pub(super) const fn can_extend_span(&self) -> bool {
+        self.span_head.can_extend_span()
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
