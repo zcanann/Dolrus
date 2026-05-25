@@ -1,0 +1,22 @@
+Checkpoint: narrowed direct-memory span-member dispatch surface.
+
+Context:
+- Continued from c810378b after collapsing the terminal-pair special path into the generic span runner.
+- The remaining prepared effect-entry backend still exposed a direct-memory span-member helper even though only the internal member dispatcher uses it.
+
+Changes:
+- Made `execute_prepared_static_direct_memory_span_member_run` private to `arm7tdmi_prepared_effect_entry_backend.rs`.
+- Kept `execute_prepared_static_direct_memory_entry_run` visible for the foreground DirectMemory singleton bridge.
+
+Why:
+- Serial prepared-span execution should own member dispatch through `execute_prepared_static_span_member_run_after_span_entry_guard`.
+- The foreground runner still needs the direct-memory singleton bridge, but external code no longer needs to bypass the span-member dispatcher for DirectMemory members.
+- This reduces stale dispatch surface without reintroducing the previously unsafe BlockMemory shortcut.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test --workspace`
+
+Notes:
+- Left existing untracked captures/profile/runtime failure logs untouched.
