@@ -1,0 +1,21 @@
+Checkpoint: narrow dense bulk member contracts
+
+Context:
+- Continued replacing span-member-shaped runtime state with prepared-block facts.
+- The dense bulk execution-block accumulator retained `GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract` for every pending fill/copy member, even though fused execution only needs the member entry contract, trusted exit, op count, and prepared bulk run contract.
+
+Changes:
+- Changed dense bulk member run contracts to store direct prepared-block facts instead of a generic span-member run contract.
+- Added a direct bulk-prepare entry API that takes an entry contract, memory entry kind, and bulk plan handle.
+- Left serial execution as the remaining generic span-member dispatcher path.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test -p emulation-gba-machine dense -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Existing untracked captures, `profile.txt`, and runtime failure logs were left untouched.
+- This keeps fused dense bulk execution closer to prepared execution-block data ownership and reduces another long-lived dependency on the stale generic span-member run contract.

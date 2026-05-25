@@ -14,15 +14,17 @@ use crate::gba_machine::arm7tdmi_prepared_bulk_execution::{
     GbaMachineArm7tdmiPreparedStaticBulkMemoryRunContract,
 };
 use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::{
-    GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract, GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract,
+    GbaMachineArm7tdmiPreparedStaticEntryContract, GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
 };
+use crate::gba_machine::arm7tdmi_prepared_static_execution_block_trusted_exit::GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit;
 
 const GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT_USIZE: usize = GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT as usize;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct GbaMachineArm7tdmiPreparedStaticDenseBulkMemoryExecutionBlockMemberRunContract {
     op_count: u16,
-    span_member_run_contract: GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract,
+    entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
+    trusted_static_exit: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit>,
     static_bulk_run_contract: GbaMachineArm7tdmiPreparedStaticBulkMemoryRunContract,
 }
 
@@ -39,11 +41,7 @@ impl GbaMachineArm7tdmiPreparedStaticDenseBulkMemoryExecutionBlockMemberRunContr
         &self,
         prepared_run_step: GbaMachineArm7tdmiActiveBlockTailRunStep,
     ) -> GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun {
-        GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun::new(
-            *self.span_member_run_contract.entry_contract(),
-            prepared_run_step,
-            self.span_member_run_contract.trusted_static_exit(),
-        )
+        GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun::new(self.entry_contract, prepared_run_step, self.trusted_static_exit)
     }
 
     fn fused_member_run(
@@ -199,14 +197,21 @@ fn prepare_prepared_static_dense_bulk_memory_execution_block_member_run_contract
     pending_member: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPendingMember,
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticDenseBulkMemoryExecutionBlockMemberRunContract>, DolrusError> {
     let op_count = pending_member.op_count();
-    let span_member_run_contract = pending_member.into_span_member_run_contract();
-    let Some(static_bulk_run_contract) = machine.try_prepare_prepared_static_bulk_memory_span_member_run_after_span_entry_guard(&span_member_run_contract)?
+    let span_member_run_contract = pending_member.span_member_run_contract();
+    let entry_contract = *span_member_run_contract.entry_contract();
+    let trusted_static_exit = span_member_run_contract.trusted_static_exit();
+    let Some(static_bulk_run_contract) = machine.try_prepare_prepared_static_bulk_memory_entry_run_after_span_entry_guard(
+        entry_contract,
+        span_member_run_contract.memory_entry_kind(),
+        span_member_run_contract.prepared_bulk_memory_plan_handle(),
+    )?
     else {
         return Ok(None);
     };
     Ok(Some(GbaMachineArm7tdmiPreparedStaticDenseBulkMemoryExecutionBlockMemberRunContract {
         op_count,
-        span_member_run_contract,
+        entry_contract,
+        trusted_static_exit,
         static_bulk_run_contract,
     }))
 }

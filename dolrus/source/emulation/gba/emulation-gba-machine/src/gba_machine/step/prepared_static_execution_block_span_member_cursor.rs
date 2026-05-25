@@ -29,6 +29,10 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPendingMember {
     pub(super) fn into_span_member_run_contract(self) -> GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract {
         self.span_member_run_contract
     }
+
+    pub(super) const fn span_member_run_contract(&self) -> &GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract {
+        &self.span_member_run_contract
+    }
 }
 
 pub(super) struct GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor<'span> {

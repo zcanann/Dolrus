@@ -7,12 +7,13 @@ use super::GbaMachine;
 use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
 use super::arm7tdmi_bulk_memory_plan_execution::GbaMachineArm7tdmiBulkMemoryPlanExecutionResult;
 use super::arm7tdmi_bulk_memory_plan_guard::GbaMachineArm7tdmiBulkMemoryPlanGuardResult;
+use super::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedMemoryEntryKind;
 use super::arm7tdmi_instruction_addressing::advance_program_counter_for_sequential_execution;
 use super::arm7tdmi_prepared_bulk_execution::{
     GbaMachineArm7tdmiPreparedStaticBulkCopyRunContract, GbaMachineArm7tdmiPreparedStaticBulkFillRunContract,
     GbaMachineArm7tdmiPreparedStaticBulkMemoryRunContract,
 };
-use super::arm7tdmi_prepared_static_entry_contract::{GbaMachineArm7tdmiPreparedStaticEntryContract, GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract};
+use super::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticEntryContract;
 use super::arm7tdmi_timing::{
     GbaMachineArm7tdmiFetchKind, GbaMachineArm7tdmiGamePakPrefetchState, direct_safe_load_materialized_instruction_timing_outcome,
     direct_safe_store_materialized_instruction_timing_outcome,
@@ -117,15 +118,17 @@ impl GbaMachine {
         }
     }
 
-    pub(in crate::gba_machine) fn try_prepare_prepared_static_bulk_memory_span_member_run_after_span_entry_guard(
+    pub(in crate::gba_machine) fn try_prepare_prepared_static_bulk_memory_entry_run_after_span_entry_guard(
         &mut self,
-        run_contract: &GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract,
+        run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
+        memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
+        bulk_memory_plan_handle: ArenaHandle,
     ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticBulkMemoryRunContract>, DolrusError> {
-        if run_contract.memory_entry_kind() != super::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory {
+        if memory_entry_kind != GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory {
             return Ok(None);
         }
-        let bulk_memory_plan = self.static_arm7tdmi_bulk_memory_plan_for_handle(run_contract.prepared_bulk_memory_plan_handle());
-        self.try_prepare_prepared_static_bulk_memory_run_after_span_entry_guard(run_contract.entry_contract(), bulk_memory_plan)
+        let bulk_memory_plan = self.static_arm7tdmi_bulk_memory_plan_for_handle(bulk_memory_plan_handle);
+        self.try_prepare_prepared_static_bulk_memory_run_after_span_entry_guard(&run_contract, bulk_memory_plan)
     }
 
     pub(in crate::gba_machine) fn try_execute_prepared_static_bulk_memory_plan_handle_run_after_span_entry_guard(
