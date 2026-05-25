@@ -40,20 +40,6 @@ impl GbaMachineArm7tdmiPreparedStaticSerialExecutionBlockMemberRunContract {
         })
     }
 
-    pub(super) fn from_span_member_after_span_entry_guard(
-        span_run_contract: &GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
-        span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
-        remaining_cycle_budget: u32,
-    ) -> Option<Self> {
-        if span_member.is_dummy() || span_member.op_count() == 0 {
-            return None;
-        }
-        Some(Self {
-            span_member_run_contract: span_run_contract.span_member_run_contract_after_span_entry_guard(span_member, remaining_cycle_budget),
-            trusted_static_exit: trusted_static_exit_for_execution_block_span_member(span_member),
-        })
-    }
-
     pub(super) fn from_pending_member_after_span_entry_guard(pending_member: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPendingMember) -> Option<Self> {
         let span_member = pending_member.span_member();
         if span_member.is_dummy() || pending_member.op_count() == 0 {

@@ -3,7 +3,6 @@ use common_errors::DolrusError;
 use crate::gba_machine::GbaMachine;
 use crate::gba_machine::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedExecutionBlockSpanMember;
 use crate::gba_machine::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
-use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract;
 
 use super::prepared_static_execution_block_run_facts::{
     GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts, record_prepared_static_execution_block_member_run_facts,
@@ -12,36 +11,6 @@ use super::prepared_static_execution_block_run_step::GbaMachineArm7tdmiPreparedS
 use super::prepared_static_serial_execution_block::{
     GbaMachineArm7tdmiPreparedStaticSerialExecutionBlockMemberRunContract, execute_prepared_static_serial_execution_block_member_run_contract,
 };
-
-pub(super) fn execute_prepared_static_single_execution_block_span_run(
-    machine: &mut GbaMachine,
-    span_run_contract: &GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
-) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts>, DolrusError> {
-    let span_member = span_run_contract.span().member_at_offset(0);
-    if span_member.is_dummy() || span_member.block_op_offset() != 0 {
-        return Ok(None);
-    }
-
-    let op_count = span_member.op_count();
-    if op_count == 0 {
-        return Ok(None);
-    }
-
-    let Some(run_contract) = GbaMachineArm7tdmiPreparedStaticSerialExecutionBlockMemberRunContract::from_span_member_after_span_entry_guard(
-        span_run_contract,
-        span_member,
-        span_run_contract.runtime_window_lease().cycle_budget(),
-    ) else {
-        return Ok(None);
-    };
-    let Some(member_run) = execute_prepared_static_serial_execution_block_member_run_contract(machine, &run_contract)? else {
-        return Ok(None);
-    };
-
-    let mut span_run_facts = GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts::default();
-    record_prepared_static_execution_block_member_run_facts(machine, &mut span_run_facts, &member_run, op_count)?;
-    Ok(span_run_facts.has_executed().then_some(span_run_facts))
-}
 
 pub(super) fn execute_prepared_static_single_execution_block_span_member_run_after_entry_source_guard(
     machine: &mut GbaMachine,

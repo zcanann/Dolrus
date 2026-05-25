@@ -5,7 +5,6 @@ use super::prepared_static_dense_bulk_memory_execution_block::execute_prepared_s
 use super::prepared_static_execution_block_run_facts::GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts;
 use super::prepared_static_execution_block_run_step::GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep;
 use super::prepared_static_serial_execution_block::execute_prepared_static_serial_execution_block_span_member_runs;
-use super::prepared_static_single_member_execution_block::execute_prepared_static_single_execution_block_span_run;
 use crate::gba_machine::GbaMachine;
 #[cfg(test)]
 use crate::gba_machine::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
@@ -97,7 +96,7 @@ fn execute_prepared_static_execution_block_span_run_after_validated_entry(
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep>, DolrusError> {
     let span = span_run_contract.span();
     let span_run_facts = if span.count() == 1 {
-        execute_prepared_static_single_execution_block_span_run(machine, span_run_contract)?
+        execute_prepared_static_serial_execution_block_span_run(machine, span_run_contract)?
     } else {
         match span_run_contract.backend_choice() {
             GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice::Serial => {

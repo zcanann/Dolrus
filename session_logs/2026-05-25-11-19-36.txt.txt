@@ -1,0 +1,23 @@
+Session log: 2026-05-25 11:19:36
+
+Context
+- Continued after commit 3011fe2d moved pending member contracts into the span-member cursor.
+- The span dispatcher still had a bespoke single-span runner that rebuilt a serial member contract outside the cursor-owned pending-member path.
+
+Changes
+- Routed one-member span runs through the serial span-member runner.
+- Removed the bespoke single-span runner.
+- Deleted the now-unused serial `from_span_member_after_span_entry_guard` constructor.
+
+Validation
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test --workspace`
+
+Notes
+- This keeps span-member contract construction centered on the span-member cursor instead of keeping a separate singleton path.
+- The foreground singleton after-entry-source-guard helper remains for the explicit top-level singleton prepared path.
+- Existing untracked capture/profile/runtime-failure files were left untouched.
+
+Next
+- Continue moving the foreground singleton and terminal-pair paths toward prepared-owned contracts with successor and lease facts, then reduce calls into generic span-member/effect-entry execution.
