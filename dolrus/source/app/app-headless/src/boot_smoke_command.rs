@@ -2289,6 +2289,13 @@ pub struct BootSmokeBatchReport {
     case_reports: Vec<BootSmokeCaseReport>,
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct BootSmokeCaseRunPlan {
+    rom_path: PathBuf,
+    scenario: BootSmokeScenario,
+    prepared_execution: BootSmokePreparedExecutionLane,
+}
+
 pub fn run_boot_smoke_command(arguments: impl IntoIterator<Item = String>) -> Result<()> {
     let options = parse_boot_smoke_options(arguments)?;
     let mut rom_paths = options.rom_paths.clone();
@@ -2317,32 +2324,29 @@ pub fn run_boot_smoke_command(arguments: impl IntoIterator<Item = String>) -> Re
     let mut case_reports = Vec::new();
     let mut failure_count = 0usize;
     let mut worker_error_count = 0usize;
-    'rom_loop: for rom_path in &rom_paths {
-        for &scenario in &options.scenarios {
-            for &prepared_execution in options.prepared_execution.lanes() {
-                let case_report = run_boot_smoke_case(rom_path, scenario, prepared_execution, &options)?;
-                print_case_report(&case_report);
-                if !case_report.final_status.is_success() {
-                    failure_count = failure_count.saturating_add(1);
-                }
-                if case_report.worker_error_message.is_some() {
-                    worker_error_count = worker_error_count.saturating_add(1);
-                }
-                case_reports.push(case_report);
+    let case_run_plan = boot_smoke_case_run_plan(&rom_paths, &options);
+    'case_loop: for case_run in &case_run_plan {
+        let case_report = run_boot_smoke_case(&case_run.rom_path, case_run.scenario, case_run.prepared_execution, &options)?;
+        print_case_report(&case_report);
+        if !case_report.final_status.is_success() {
+            failure_count = failure_count.saturating_add(1);
+        }
+        if case_report.worker_error_message.is_some() {
+            worker_error_count = worker_error_count.saturating_add(1);
+        }
+        case_reports.push(case_report);
 
-                if let Some(stop_after_worker_errors) = options.stop_after_worker_errors {
-                    if worker_error_count >= stop_after_worker_errors {
-                        println!("Stopping after {worker_error_count} worker error(s).");
-                        break 'rom_loop;
-                    }
-                }
+        if let Some(stop_after_worker_errors) = options.stop_after_worker_errors {
+            if worker_error_count >= stop_after_worker_errors {
+                println!("Stopping after {worker_error_count} worker error(s).");
+                break 'case_loop;
+            }
+        }
 
-                if let Some(stop_after_failures) = options.stop_after_failures {
-                    if failure_count >= stop_after_failures {
-                        println!("Stopping after {failure_count} boot smoke failure(s).");
-                        break 'rom_loop;
-                    }
-                }
+        if let Some(stop_after_failures) = options.stop_after_failures {
+            if failure_count >= stop_after_failures {
+                println!("Stopping after {failure_count} boot smoke failure(s).");
+                break 'case_loop;
             }
         }
     }
@@ -2541,6 +2545,30 @@ fn parse_boot_smoke_options(arguments: impl IntoIterator<Item = String>) -> Resu
         tap_press_milliseconds,
         tap_release_milliseconds,
     })
+}
+
+fn boot_smoke_case_run_plan(
+    rom_paths: &[PathBuf],
+    options: &BootSmokeOptions,
+) -> Vec<BootSmokeCaseRunPlan> {
+    let mut case_run_plan = Vec::with_capacity(
+        rom_paths
+            .len()
+            .saturating_mul(options.scenarios.len())
+            .saturating_mul(options.prepared_execution.lanes().len()),
+    );
+    for rom_path in rom_paths {
+        for &scenario in &options.scenarios {
+            for &prepared_execution in options.prepared_execution.lanes() {
+                case_run_plan.push(BootSmokeCaseRunPlan {
+                    rom_path: rom_path.clone(),
+                    scenario,
+                    prepared_execution,
+                });
+            }
+        }
+    }
+    case_run_plan
 }
 
 fn run_boot_smoke_case(
@@ -4072,7 +4100,7 @@ mod tests {
         BootSmokeEffectGraphBuildPhaseStats, BootSmokeNamedCounter, BootSmokeOptions, BootSmokePerformanceRelevanceKpis, BootSmokePreparedExecutionLane,
         BootSmokePreparedExecutionSelection, BootSmokeRuntimeDiagnostics, BootSmokeScenario, BootSmokeStartupPhaseStats, BootSmokeStatus,
         BootSmokeStepCollection, DEFAULT_BOOT_SMOKE_GBA_COUNT, DEFAULT_TAP_PRESS_MILLISECONDS, DEFAULT_TAP_RELEASE_MILLISECONDS, GBA_RAW_WHITE_COLOR,
-        apply_boot_smoke_rom_sampling, classify_boot_smoke_quiet_failure_bucket, classify_boot_smoke_status, format_decimal_ratio,
+        apply_boot_smoke_rom_sampling, boot_smoke_case_run_plan, classify_boot_smoke_quiet_failure_bucket, classify_boot_smoke_status, format_decimal_ratio,
         format_effect_graph_refinement_static_import_timing, format_effect_graph_startup_build_phase_timing,
         format_effect_graph_startup_prepared_package_stats, format_effect_graph_startup_static_import_timing, format_percentage,
         format_runtime_startup_phase_timing, named_counter_count, parse_boot_smoke_options, prepared_execution_compare_summary_lines,
@@ -4323,6 +4351,53 @@ mod tests {
         ]);
 
         assert!(options.is_err());
+    }
+
+    #[test]
+    fn boot_smoke_case_run_plan_keeps_combined_scenarios_adjacent_per_rom() {
+        let options = parse_boot_smoke_options([
+            "--rom".to_string(),
+            "first.gba".to_string(),
+            "--rom".to_string(),
+            "second.gba".to_string(),
+            "--scenario".to_string(),
+            "idle".to_string(),
+            "--scenario".to_string(),
+            "tap-a-start".to_string(),
+            "--prepared-execution".to_string(),
+            "compare".to_string(),
+        ])
+        .expect("combined boot smoke case plan should parse");
+
+        let case_run_plan = boot_smoke_case_run_plan(&options.rom_paths, &options);
+        let planned_cases: Vec<_> = case_run_plan
+            .iter()
+            .map(|case_run| {
+                (
+                    case_run
+                        .rom_path
+                        .file_name()
+                        .and_then(|file_name| file_name.to_str())
+                        .unwrap_or(""),
+                    case_run.scenario,
+                    case_run.prepared_execution,
+                )
+            })
+            .collect();
+
+        assert_eq!(
+            planned_cases,
+            vec![
+                ("first.gba", BootSmokeScenario::Idle, BootSmokePreparedExecutionLane::Prepared),
+                ("first.gba", BootSmokeScenario::Idle, BootSmokePreparedExecutionLane::Disabled),
+                ("first.gba", BootSmokeScenario::TapAStart, BootSmokePreparedExecutionLane::Prepared,),
+                ("first.gba", BootSmokeScenario::TapAStart, BootSmokePreparedExecutionLane::Disabled,),
+                ("second.gba", BootSmokeScenario::Idle, BootSmokePreparedExecutionLane::Prepared),
+                ("second.gba", BootSmokeScenario::Idle, BootSmokePreparedExecutionLane::Disabled),
+                ("second.gba", BootSmokeScenario::TapAStart, BootSmokePreparedExecutionLane::Prepared,),
+                ("second.gba", BootSmokeScenario::TapAStart, BootSmokePreparedExecutionLane::Disabled,),
+            ]
+        );
     }
 
     #[test]

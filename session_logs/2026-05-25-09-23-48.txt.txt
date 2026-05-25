@@ -1,0 +1,25 @@
+Boot smoke combined-scenario run-plan seam.
+
+Context:
+- Continued after extracting dense bulk-memory execution-block helpers.
+- Recent prepared execution ownership moves are blocked from retrying the DirectMemory execution-owner move until combined-scenario smoke ordering is easier to reason about.
+- The last suspicious behavior was ROM-backed, so this change does not pretend to prove visual output without a ROM. It creates a small harness seam for the sequencing side.
+
+Change:
+- Added a private `BootSmokeCaseRunPlan` and `boot_smoke_case_run_plan` helper.
+- Changed `run_boot_smoke_command` to execute the explicit run plan instead of open-coded nested loops.
+- Added a unit test for combined idle plus tap-a-start ordering under prepared compare lanes across multiple ROM paths.
+
+Why:
+- The full smoke command now has a named planning point where combined-scenario behavior can be extended or instrumented.
+- The new test protects the scenario/lane ordering that matters when comparing idle-only versus combined smoke behavior.
+- This is a small enabling step before retrying DirectMemory execution ownership, not a replacement for ROM-backed smoke validation.
+
+Validation:
+- cargo fmt
+- cargo test -p app-headless boot_smoke_case_run_plan -- --nocapture
+- cargo test --workspace
+
+Next:
+- Add ROM-backed combined-scenario smoke evidence before moving DirectMemory execution ownership again.
+- Continue prepared execution-block ownership work only where it removes stale foreground responsibilities or creates facts needed by fused block execution.
