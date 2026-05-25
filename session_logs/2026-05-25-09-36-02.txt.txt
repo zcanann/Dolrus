@@ -1,0 +1,39 @@
+Session log: 2026-05-25 09:36:02
+
+Goal
+- Continue prepared block ownership cleanup after moving DirectMemory singleton execution ownership.
+- Keep the span executor focused on walking spans instead of owning each special prepared block shape.
+
+Context
+- Latest checkpoint before this slice: c70a39f6 Move DirectMemory block run owner.
+- The previous combined ROM smoke and full workspace test passed, so this slice started from a healthy prepared execution baseline.
+
+Work completed
+- Added prepared_static_terminal_pair_execution_block.rs.
+- Moved execute_prepared_static_terminal_pair_execution_block_span_member_run_after_entry_source_guard out of prepared_static_span_execution.rs and into the new terminal-pair block module.
+- Foreground prepared execution now imports the terminal-pair runner explicitly from the terminal-pair block module.
+- prepared_static_span_execution.rs no longer owns the terminal-pair fast-path body. It continues to own span fetch/contract helpers, generic single-member span runs, dense-memory serial span walking, serial span walking, and dense bulk accumulator flushing.
+- Narrowed a now-test-only prepared static source import in the span executor.
+
+Verification
+- cargo fmt
+- cargo test -p emulation-gba-machine prepared_static -- --nocapture
+  - Passed: 16 tests.
+- cargo test -p emulation-gba-machine prepared_direct_memory -- --nocapture
+  - Passed: 61 tests.
+- Combined ROM smoke:
+  - ROM: C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba
+  - command shape: gba-boot-smoke --scenario idle --scenario tap-a-start --duration-seconds 5 --gba-count 2 --step-collection performance-counters --prepared-execution prepared --allow-visual-failures --frame-trace-limit 3
+  - idle: VisibleProgress, frames=64, unique=32, nonblank_unique=32, final_hash=0x52754095E0AC0C45, prepared_instr_share=91.51%, old_path_instr/frame=3622.14, direct_safe_instr=112200, prepared block payload=36332 bytes / 9067 runs, avg_instr_per_span=36.61.
+  - tap-a-start: VisibleProgress, frames=53, unique=27, nonblank_unique=27, final_hash=0x82F3D3A65F138C45, prepared_instr_share=91.66%, old_path_instr/frame=3627.41, direct_safe_instr=94981, avg_instr_per_span=37.83.
+- cargo test --workspace
+  - Passed.
+
+Notes
+- This is another ownership-only extraction, with behavior guarded by focused prepared suites, combined ROM smoke, and full workspace tests.
+- The idle smoke happened to exercise prepared block-memory payload after the extraction, giving extra coverage that the moved terminal-pair code did not break mixed prepared block execution.
+
+Next
+- Continue reducing prepared_static_span_execution.rs by moving block-owned special cases out when the destination module can carry the necessary contracts/facts.
+- The next candidates are single-member non-DirectMemory block execution or the foreground terminal-pair classification helpers, but only if the move reduces ownership coupling without hiding important span policy.
+- Keep avoiding naive BlockMemory shortcut execution until image validation, lease, exit, successor, and fallback facts are carried by the block artifact.
