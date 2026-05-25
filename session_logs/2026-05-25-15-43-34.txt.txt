@@ -1,0 +1,21 @@
+Checkpoint: move foreground block route selection into the run contract
+
+Context:
+- Continued pruning stale ownership from the prepared static foreground runner.
+- The foreground runner still constructed the direct-memory singleton contract or span contract itself, even though the new foreground execution-block run contract is now the owner of prepared block dispatch.
+
+Changes:
+- Added `GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::from_span_head_after_entry_source_guard`.
+- Moved direct-memory singleton versus span run-contract construction into the foreground execution-block run contract module.
+- Removed direct-memory singleton construction helpers from `GbaMachinePreparedStaticForegroundRunContract`.
+- Left foreground responsible for profitability, runtime-window creation, and already-built extended-span reuse.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Existing untracked captures, `profile.txt`, and runtime failure logs were left untouched.
+- This narrows foreground toward policy and batching while the execution-block run contract owns prepared runner selection.

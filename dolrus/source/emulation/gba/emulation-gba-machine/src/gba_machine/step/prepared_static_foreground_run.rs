@@ -8,7 +8,6 @@ use crate::gba_machine_arm7tdmi_performance_counters::{
     GbaMachineArm7tdmiPreparedEffectBlockEntryClass, GbaMachineArm7tdmiPreparedRuntimeSuppressionReason, GbaMachineArm7tdmiPreparedRuntimeSuppressionSource,
 };
 
-use super::prepared_static_direct_memory_execution_block::GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract;
 use super::prepared_static_foreground_execution_block_run_contract::{
     GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract, execute_prepared_static_foreground_execution_block_run_after_entry_source_guard,
 };
@@ -71,36 +70,6 @@ impl GbaMachinePreparedStaticForegroundRunContract {
 
     fn entry_member(self) -> GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
         self.entry_member
-    }
-
-    fn direct_memory_singleton_run_contract(
-        self,
-        runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
-    ) -> Option<GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract> {
-        if self.can_extend_span() {
-            return None;
-        }
-        GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract::from_singleton_span_member_after_entry_source_guard(
-            self.entry_member(),
-            runtime_window_lease,
-        )
-    }
-
-    fn execution_block_run_contract_after_entry_source_guard(
-        self,
-        machine: &GbaMachine,
-        prepared_static_span_for_run: Option<GbaMachineArm7tdmiPreparedExecutionBlockSpan>,
-        runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
-    ) -> Option<GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract> {
-        if let Some(direct_memory_run_contract) = self.direct_memory_singleton_run_contract(runtime_window_lease) {
-            return Some(GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::DirectMemorySingleton(
-                direct_memory_run_contract,
-            ));
-        }
-
-        let prepared_static_span = prepared_static_span_for_run.unwrap_or_else(|| prepared_static_execution_block_span_for_head(machine, self.span_head()));
-        prepared_static_execution_block_span_run_contract_for_span(machine, prepared_static_span, runtime_window_lease)
-            .map(GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::Span)
     }
 
     fn can_extend_span(self) -> bool {
@@ -426,7 +395,13 @@ pub(super) fn try_execute_prepared_static_foreground_run(
     let prepared_run_step = if prepared_static_cycle_budget < prepared_static_min_cycle_budget {
         None
     } else if let Some(execution_block_run_contract) =
-        run_contract.execution_block_run_contract_after_entry_source_guard(machine, prepared_static_span_for_run, prepared_static_runtime_window_lease)
+        GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::from_span_head_after_entry_source_guard(
+            machine,
+            run_contract.span_head(),
+            run_contract.entry_member(),
+            prepared_static_span_for_run,
+            prepared_static_runtime_window_lease,
+        )
     {
         execute_prepared_static_foreground_execution_block_run_after_entry_source_guard(machine, &execution_block_run_contract)?
     } else {
