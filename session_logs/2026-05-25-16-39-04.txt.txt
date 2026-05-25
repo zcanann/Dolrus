@@ -1,0 +1,21 @@
+Checkpoint: route prepared entry checks through source
+
+Context:
+- Continued moving foreground prepared execution toward a single source-owned entry contract.
+- Scalar-singleton rejection and cached-source validation still unpacked span-head/member facts at the call sites.
+
+Changes:
+- Replaced the span-head scalar singleton helper with a prepared-source helper that reads `can_extend_span` and the entry member from the source.
+- Reused the source entry member for cached prepared-source validation instead of peeling the span head.
+- Updated the prepared min-cycle-budget test helper to read the entry member from the source contract.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test -p emulation-gba-machine direct_memory -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Existing untracked captures, `profile.txt`, and runtime failure logs were left untouched.
+- This keeps more entry facts behind `GbaMachineArm7tdmiPreparedStaticBlockEntrySource`, which is the direction needed for prepared block contracts and ZII-style dummy source behavior.

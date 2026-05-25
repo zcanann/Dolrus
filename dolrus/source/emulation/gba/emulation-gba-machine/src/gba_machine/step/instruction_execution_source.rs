@@ -305,11 +305,11 @@ fn cached_prepared_static_instruction_execution_source_for_standard_execution_so
     }
 
     let execution_block_handle = machine.execution_block_handle_for_execution_address(instruction_address, execution_mode);
-    let span_head = prepared_static_source.span_head();
+    let entry_member = prepared_static_source.entry_member();
     if execution_block_handle.is_dummy()
         || execution_block_handle != prepared_static_source.execution_block_handle()
-        || span_head.is_dummy()
-        || span_head.member().execution_block_handle() != execution_block_handle
+        || entry_member.is_dummy()
+        || entry_member.execution_block_handle() != execution_block_handle
     {
         *machine.arm7tdmi_cached_prepared_static_source = GbaMachineArm7tdmiPreparedStaticBlockEntrySource::default();
         return None;
@@ -460,7 +460,7 @@ fn prepared_static_instruction_execution_source_for_static_address_and_execution
             GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new_with_span_head(instruction_address, execution_mode, execution_block_handle, span_head);
         let entry_member = prepared_static_source.entry_member();
         let prepared_entry_op_count = entry_member.op_count();
-        if lookup_recording.records_miss() && prepared_static_span_head_is_scalar_sized_singleton(span_head) {
+        if lookup_recording.records_miss() && prepared_static_source_is_scalar_sized_singleton(prepared_static_source) {
             let suppression_source = GbaMachineArm7tdmiPreparedRuntimeSuppressionSource::new(
                 GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::PreparedBackendDeclined,
                 prepared_static_entry_class_for_backend(entry_member.backend_kind()),

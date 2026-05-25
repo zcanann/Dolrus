@@ -8,7 +8,7 @@ pub(super) fn prepared_static_min_cycle_budget(
     machine: &GbaMachine,
     prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
 ) -> u32 {
-    prepared_static_min_cycle_budget_for_span_member(machine, prepared_static_source.span_head().member())
+    prepared_static_min_cycle_budget_for_span_member(machine, prepared_static_source.entry_member())
 }
 
 #[cfg(test)]
