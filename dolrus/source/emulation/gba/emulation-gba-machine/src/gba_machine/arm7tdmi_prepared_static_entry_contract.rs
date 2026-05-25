@@ -264,7 +264,7 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
     }
 
     #[cfg(test)]
-    pub(super) fn span_member_run_contract(
+    fn span_member_run_contract(
         &self,
         span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
         remaining_cycle_budget: u32,
@@ -419,7 +419,7 @@ impl GbaMachineArm7tdmiPreparedStaticEntryContract {
         self.static_exit_program_counter
     }
 
-    pub(super) const fn requires_current_execution_source_validation(&self) -> bool {
+    const fn requires_current_execution_source_validation(&self) -> bool {
         self.entry_source_validation
             .requires_current_execution_source_validation()
     }

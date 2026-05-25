@@ -1,0 +1,21 @@
+Checkpoint: narrowed static-entry contract test helper visibility.
+
+Context:
+- Continued after encapsulating prepared execution-block member-run facts.
+- `GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract::span_member_run_contract` and `GbaMachineArm7tdmiPreparedStaticEntryContract::requires_current_execution_source_validation` were still exported to sibling modules, but current use is internal to `arm7tdmi_prepared_static_entry_contract.rs`.
+
+Changes:
+- Made the test-only `span_member_run_contract` helper private.
+- Made `requires_current_execution_source_validation` private.
+
+Why:
+- Keeps prepared static contract APIs focused on runtime execution needs.
+- Avoids carrying old broad helper visibility forward while the prepared-block runner boundary is being tightened.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test --workspace`
+
+Notes:
+- Existing untracked captures/profile/runtime failure logs were left untouched.
