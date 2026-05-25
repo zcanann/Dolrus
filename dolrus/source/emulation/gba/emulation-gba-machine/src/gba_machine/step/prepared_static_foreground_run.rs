@@ -444,23 +444,12 @@ pub(super) fn try_execute_prepared_static_foreground_run(
     let prepared_static_runtime_window_lease = GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(prepared_static_cycle_budget);
     let prepared_run_step = if prepared_static_cycle_budget < prepared_static_min_cycle_budget {
         None
-    } else if !run_contract.can_extend_span() {
-        if run_contract.entry_member().memory_entry_kind() == GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory {
-            execute_prepared_static_direct_memory_single_execution_block_span_member_run_after_entry_source_guard(
-                machine,
-                run_contract.entry_member(),
-                prepared_static_runtime_window_lease,
-            )?
-        } else {
-            let prepared_static_span = prepared_static_execution_block_span_for_head(machine, run_contract.span_head());
-            if let Some(span_run_contract) =
-                prepared_static_execution_block_span_run_contract_for_span(prepared_static_span, prepared_static_runtime_window_lease)
-            {
-                execute_prepared_static_execution_block_span_run_after_entry_source_guard(machine, &span_run_contract)?
-            } else {
-                None
-            }
-        }
+    } else if !run_contract.can_extend_span() && run_contract.entry_member().memory_entry_kind() == GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory {
+        execute_prepared_static_direct_memory_single_execution_block_span_member_run_after_entry_source_guard(
+            machine,
+            run_contract.entry_member(),
+            prepared_static_runtime_window_lease,
+        )?
     } else {
         let prepared_static_span =
             prepared_static_span_for_run.unwrap_or_else(|| prepared_static_execution_block_span_for_head(machine, run_contract.span_head()));

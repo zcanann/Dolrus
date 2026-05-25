@@ -1,0 +1,21 @@
+Session log: 2026-05-25 14:24:35
+
+Context
+- Continued after commit c64a1e7a routed terminal pairs through the span runner.
+- Foreground prepared execution still kept a stale branch for non-DirectMemory singleton runs even though that path now built and executed the same span run as every other non-direct prepared hit.
+
+Changes
+- Collapsed non-DirectMemory singleton prepared execution into the generic span-run path.
+- Left the DirectMemory singleton bridge as the only remaining top-level singleton special case because it owns a distinct direct-memory execution-block contract.
+
+Validation
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test --workspace`
+
+Notes
+- This removes another stale foreground dispatch shape and keeps generic prepared execution centered on span contracts/cursors until prepared block payloads replace that unit.
+- Existing untracked capture/profile/runtime-failure files were left untouched.
+
+Next
+- Revisit terminal-pair-only profitability classification now that terminal pairs no longer have their own executor, and continue shrinking foreground span/member construction toward prepared-owned block facts.
