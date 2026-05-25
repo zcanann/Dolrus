@@ -9,7 +9,10 @@ use crate::gba_machine_arm7tdmi_performance_counters::{
     GbaMachineArm7tdmiPreparedEffectBlockEntryClass, GbaMachineArm7tdmiPreparedRuntimeSuppressionReason, GbaMachineArm7tdmiPreparedRuntimeSuppressionSource,
 };
 
-use super::prepared_static_direct_memory_execution_block::execute_prepared_static_direct_memory_single_execution_block_span_member_run_after_entry_source_guard;
+use super::prepared_static_direct_memory_execution_block::{
+    GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract,
+    execute_prepared_static_direct_memory_single_execution_block_run_after_entry_source_guard,
+};
 use super::*;
 use crate::gba_machine::arm7tdmi_prepared_static_execution_block_trusted_exit::GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit;
 
@@ -75,6 +78,16 @@ impl GbaMachinePreparedStaticForegroundRunContract {
 
     fn direct_memory_singleton_member(self) -> Option<GbaMachineArm7tdmiPreparedExecutionBlockSpanMember> {
         self.direct_memory_singleton_member
+    }
+
+    fn direct_memory_singleton_run_contract(
+        self,
+        runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
+    ) -> Option<GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract> {
+        GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract::from_singleton_span_member_after_entry_source_guard(
+            self.direct_memory_singleton_member()?,
+            runtime_window_lease,
+        )
     }
 
     fn can_extend_span(self) -> bool {
@@ -409,12 +422,8 @@ pub(super) fn try_execute_prepared_static_foreground_run(
     let prepared_static_runtime_window_lease = GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(prepared_static_cycle_budget);
     let prepared_run_step = if prepared_static_cycle_budget < prepared_static_min_cycle_budget {
         None
-    } else if let Some(direct_memory_singleton_member) = run_contract.direct_memory_singleton_member() {
-        execute_prepared_static_direct_memory_single_execution_block_span_member_run_after_entry_source_guard(
-            machine,
-            direct_memory_singleton_member,
-            prepared_static_runtime_window_lease,
-        )?
+    } else if let Some(direct_memory_singleton_run_contract) = run_contract.direct_memory_singleton_run_contract(prepared_static_runtime_window_lease) {
+        execute_prepared_static_direct_memory_single_execution_block_run_after_entry_source_guard(machine, &direct_memory_singleton_run_contract)?
     } else {
         let prepared_static_span =
             prepared_static_span_for_run.unwrap_or_else(|| prepared_static_execution_block_span_for_head(machine, run_contract.span_head()));

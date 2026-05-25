@@ -1,0 +1,21 @@
+Checkpoint: hand direct-memory singleton execution to a run contract
+
+Context:
+- Continued replacing raw foreground handoffs with prepared-owned contract objects.
+- The direct-memory singleton path had already bypassed generic span/member dispatch, but foreground still passed a loose span member plus runtime lease into the executor.
+
+Changes:
+- Exposed `GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract` as the direct-memory singleton execution contract.
+- Moved singleton span member plus runtime lease validation behind that contract constructor.
+- Changed foreground dispatch to build and execute the direct-memory run contract, removing the old span-member wrapper entry point.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test -p emulation-gba-machine direct_memory -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Existing untracked captures, `profile.txt`, and runtime failure logs were left untouched.
+- This is still an incremental bridge; the long-term target remains a published prepared execution-block artifact that owns successor handles, leases, exits, backend route, and fallback facts together.

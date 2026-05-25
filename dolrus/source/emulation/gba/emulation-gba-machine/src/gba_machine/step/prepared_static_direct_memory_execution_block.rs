@@ -13,13 +13,13 @@ use super::prepared_static_execution_block_run_facts::{
 use super::prepared_static_execution_block_run_step::GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-struct GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract {
+pub(super) struct GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract {
     span_member_run_contract: GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract,
     op_count: u16,
 }
 
 impl GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract {
-    fn from_singleton_span_member_after_entry_source_guard(
+    pub(super) fn from_singleton_span_member_after_entry_source_guard(
         span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
     ) -> Option<Self> {
@@ -54,23 +54,9 @@ impl GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract {
     }
 }
 
-pub(super) fn execute_prepared_static_direct_memory_single_execution_block_span_member_run_after_entry_source_guard(
+pub(super) fn execute_prepared_static_direct_memory_single_execution_block_run_after_entry_source_guard(
     machine: &mut GbaMachine,
-    span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
-    runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
-) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep>, DolrusError> {
-    let Some(run_contract) = GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract::from_singleton_span_member_after_entry_source_guard(
-        span_member,
-        runtime_window_lease,
-    ) else {
-        return Ok(None);
-    };
-    execute_prepared_static_direct_memory_single_execution_block_run_after_entry_source_guard(machine, run_contract)
-}
-
-fn execute_prepared_static_direct_memory_single_execution_block_run_after_entry_source_guard(
-    machine: &mut GbaMachine,
-    run_contract: GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract,
+    run_contract: &GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract,
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep>, DolrusError> {
     let Some(prepared_run_step) = machine.execute_prepared_static_direct_memory_entry_run(
         *run_contract.span_member_run_contract.entry_contract(),
