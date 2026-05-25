@@ -485,6 +485,47 @@ fn prepared_effect_block_source_does_not_suppress_local_execution_block_misses()
 }
 
 #[test]
+fn active_tail_source_skips_recording_known_suppressed_prepared_probe() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0x1C00u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0x1C49u16.to_le_bytes());
+    rom_bytes[4..6].copy_from_slice(&0x1C92u16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    machine
+        .activate_arm7tdmi_block_tail_cursor_for_execution(ArmExecutionMode::Thumb, ENTRY_ADDRESS)
+        .unwrap()
+        .expect("active tail cursor");
+    machine.record_prepared_static_execution_block_missing_until_suppressed(ENTRY_ADDRESS, ArmExecutionMode::Thumb);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap();
+
+    assert!(
+        matches!(
+            instruction_source,
+            GbaMachineArm7tdmiInstructionExecutionSource::ActiveBlockTail(_)
+                | GbaMachineArm7tdmiInstructionExecutionSource::TrustedActiveBlockTail(_)
+                | GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { .. }
+        ),
+        "{instruction_source:?}"
+    );
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_entry_lookup_count(), 0);
+    assert_eq!(counters.prepared_effect_block_entry_hit_count(), 0);
+    assert_eq!(counters.prepared_effect_block_entry_activation_miss_count(), 0);
+    assert_eq!(
+        counters.prepared_effect_block_entry_runtime_suppression_reason_counts()
+            [GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::ExecutionBlockMissing.index()],
+        0
+    );
+}
+
+#[test]
 fn prepared_effect_block_source_prefers_memory_entry_over_register_entry_at_same_pc() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);

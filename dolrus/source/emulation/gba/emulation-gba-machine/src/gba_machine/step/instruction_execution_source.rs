@@ -115,12 +115,6 @@ pub(super) fn arm7tdmi_instruction_execution_source_for_current_execution(
             active_block_tail_cursor.execution_mode(),
         );
         if runtime_suppression.is_suppressed() {
-            record_runtime_suppressed_prepared_static_activation_miss(
-                machine,
-                active_block_tail_cursor.execution_mode(),
-                active_block_tail_cursor.instruction_address(),
-                runtime_suppression,
-            );
             return Ok(active_block_tail_execution_source_from_cursor(active_block_tail_cursor));
         }
         if let Some(prepared_source) = prepared_static_instruction_execution_source_for_active_tail_cursor(

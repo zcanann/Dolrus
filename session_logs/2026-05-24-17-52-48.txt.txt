@@ -1,0 +1,28 @@
+Session: 2026-05-24 17:52:48
+
+Goal
+- Continue the prepared-block execution cleanup toward contiguous analyzed ARM/Thumb blocks that avoid per-instruction fetch/check overhead.
+- Preserve ZII/generational-handle expectations and keep hot-path work bounded.
+
+Changes
+- Removed repeated prepared-static runtime-suppression counter recording from the Thumb active-tail source path.
+- Known-suppressed prepared PCs now fall straight back to the already-active block tail cursor without treating every visit as a fresh prepared activation miss.
+- Kept explicit prepared-source lookup diagnostics intact, so direct lookup tests still record runtime-suppressed misses.
+- Added a focused regression test that activates an actual Thumb active-tail cursor, suppresses that same PC, and verifies source selection returns the tail without incrementing prepared lookup/miss counters.
+
+Validation
+- cargo test -p emulation-gba-machine active_tail_source_skips_recording_known_suppressed_prepared_probe -- --nocapture
+- cargo test -p emulation-gba-machine prepared_effect_block_source_ -- --nocapture
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+- cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 2 --gba-count 4 --step-collection performance-counters --prepared-execution prepared --allow-visual-failures --json-out "..\captures\linked-stepper-2games-active-tail-suppressed-probes.json"
+
+Capture Notes
+- Prepared spans: 201 runs, 6071 instructions, max 78, average 30.20 instructions/span.
+- Prepared dispatch reduction reported at 96.68%, with 5870 dispatches avoided in the 2s/4-GBA capture.
+- Repeated runtime-suppressed activation misses are lower than the previous shared-missing suppression capture, but still high at 25,280 runtime-suppressed misses.
+- The next hot waste is still prepared lookup churn around hot shared-image holes/interior PCs, plus the direct-safe path around thumb:087FF26C / thumb:087FF254.
+
+Next
+- Attack the remaining hot runtime-suppressed prepared lookups by preventing known interior/hole PCs from being queried as prepared entries in the first place.
+- Keep direct-safe compression in view: the capture still spends 12,750 instructions on direct-safe fallback, mostly around tiny runtime-flush spans.
