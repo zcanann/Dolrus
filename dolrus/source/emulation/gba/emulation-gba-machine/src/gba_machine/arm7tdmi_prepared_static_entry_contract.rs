@@ -135,7 +135,7 @@ pub(super) enum GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanExecutionRoute
 }
 
 impl GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract {
-    const fn new(
+    pub(super) const fn new(
         span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
         entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
@@ -300,6 +300,7 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
         !entry_member.is_dummy() && entry_member.block_op_offset() == 0
     }
 
+    #[cfg(test)]
     pub(super) fn entry_contract(
         &self,
         span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
@@ -329,6 +330,7 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
         GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract::new(span_member, entry_contract, runtime_window_lease)
     }
 
+    #[cfg(test)]
     pub(super) fn span_member_run_contract_after_span_entry_guard(
         &self,
         span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
@@ -343,6 +345,7 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
         GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract::new(span_member, entry_contract, runtime_window_lease)
     }
 
+    #[cfg(test)]
     const fn entry_source_validation_for_member(
         span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember
     ) -> GbaMachineArm7tdmiPreparedStaticEntrySourceValidation {

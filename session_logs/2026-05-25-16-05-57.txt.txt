@@ -1,0 +1,22 @@
+Checkpoint: stop prebuilding generic pending members
+
+Context:
+- Continued reducing stale span-member run-contract coupling in prepared execution-block paths.
+- The span member cursor still built `GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract` for every pending member, even when the dense route only needed prepared-block facts.
+
+Changes:
+- Changed pending span members to carry neutral facts: span member descriptor, trusted entry contract, narrowed runtime-window lease, and op count.
+- Let dense bulk execution read entry contract, memory entry kind, bulk plan handle, and trusted exit directly from the pending member.
+- Left generic span-member contract materialization only on the serial dispatcher path.
+- Restricted remaining span-run contract builder helpers to tests after the production cursor no longer needed them.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test -p emulation-gba-machine dense -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Existing untracked captures, `profile.txt`, and runtime failure logs were left untouched.
+- This moves the cursor closer to prepared-block data ownership and keeps the dense route free of the generic member dispatcher contract.

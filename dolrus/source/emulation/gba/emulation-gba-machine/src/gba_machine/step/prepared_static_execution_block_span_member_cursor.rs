@@ -1,13 +1,18 @@
 use common_errors::DolrusError;
+use common_types::ArenaHandle;
 
 use crate::gba_machine::GbaMachine;
 use crate::gba_machine::arm7tdmi_effect_block::{
     GbaMachineArm7tdmiPreparedExecutionBlockSpan, GbaMachineArm7tdmiPreparedExecutionBlockSpanHead, GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
+    GbaMachineArm7tdmiPreparedMemoryEntryKind,
 };
 use crate::gba_machine::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
 use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::{
-    GbaMachineArm7tdmiPreparedStaticBlockEntrySource, GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
-    GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract,
+    GbaMachineArm7tdmiPreparedStaticBlockEntrySource, GbaMachineArm7tdmiPreparedStaticEntryContract,
+    GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract, GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract,
+};
+use crate::gba_machine::arm7tdmi_prepared_static_execution_block_trusted_exit::{
+    GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit, trusted_static_exit_for_execution_block_span_member,
 };
 
 use super::prepared_static_cycle_budget::prepared_static_min_cycle_budget_for_span_member_within_cycle_budget;
@@ -18,7 +23,9 @@ use super::prepared_static_execution_block_run_facts::{
 
 pub(super) struct GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPendingMember {
     op_count: u16,
-    span_member_run_contract: GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract,
+    span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
+    entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
+    runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
 }
 
 impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPendingMember {
@@ -27,11 +34,23 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPendingMember {
     }
 
     pub(super) fn into_span_member_run_contract(self) -> GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract {
-        self.span_member_run_contract
+        GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract::new(self.span_member, self.entry_contract, self.runtime_window_lease)
     }
 
-    pub(super) const fn span_member_run_contract(&self) -> &GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract {
-        &self.span_member_run_contract
+    pub(super) const fn entry_contract(&self) -> GbaMachineArm7tdmiPreparedStaticEntryContract {
+        self.entry_contract
+    }
+
+    pub(super) const fn memory_entry_kind(&self) -> GbaMachineArm7tdmiPreparedMemoryEntryKind {
+        self.span_member.memory_entry_kind()
+    }
+
+    pub(super) const fn prepared_bulk_memory_plan_handle(&self) -> ArenaHandle {
+        self.span_member.prepared_bulk_memory_plan_handle()
+    }
+
+    pub(super) fn trusted_static_exit(&self) -> Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit> {
+        trusted_static_exit_for_execution_block_span_member(self.span_member)
     }
 }
 
@@ -87,11 +106,14 @@ impl<'span> GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor<'span
             }
             return None;
         }
+        let runtime_window_lease = self
+            .runtime_window_lease
+            .with_cycle_budget(remaining_cycle_budget);
         Some(GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPendingMember {
             op_count,
-            span_member_run_contract: self
-                .span_run_contract
-                .span_member_run_contract_after_span_entry_guard(span_member, remaining_cycle_budget),
+            span_member,
+            entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract::trusted_span_member(span_member, runtime_window_lease),
+            runtime_window_lease,
         })
     }
 
