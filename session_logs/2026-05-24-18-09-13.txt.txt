@@ -1,0 +1,28 @@
+Session: 2026-05-24 18:09:13
+
+Goal
+- Move the hot Thumb poll loops off direct-safe fallback and into prepared block execution without flooding the runtime with one-op prepared entries.
+
+Changes
+- Updated prepared package selection so DirectMemory packages without local register producers can still be selected when they carry a dynamic exit.
+- Kept static DirectMemory packages without local register producers out of the selection set, avoiding the broad one-op DirectMemory flood seen in the exploratory capture.
+- Added package-selection tests for both cases:
+  - dynamic DirectMemory without local producer is selected,
+  - static DirectMemory without local producer is still skipped as dependency-incomplete.
+
+Validation
+- cargo test -p runtime-gba-session prepared_package_selection -- --nocapture
+- cargo test -p runtime-gba-session startup_analysis_imports_hot_thumb_direct_memory_poll_loop_without_terminal_body_op -- --nocapture
+- cargo test -p runtime-gba-session
+- cargo test --workspace
+- cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 2 --gba-count 4 --step-collection performance-counters --prepared-execution prepared --allow-visual-failures --json-out "..\captures\linked-stepper-2games-dynamic-direct-memory-no-local-producer.json"
+
+Capture Notes
+- Tightened dynamic-only selection preserved prepared span quality: 1272 spans / 39155 instructions / avg 30.78 instructions per span / only 2 one-to-one runs.
+- Direct-safe old-path volume improved materially versus the comparable 1-frame baseline direction: the 2-frame capture reported 8209.50 direct-safe instructions/frame instead of the earlier 12750/frame.
+- A broader exploratory variant selected all no-local-producer DirectMemory packages and drove direct-safe much lower, but created 26675 one-op prepared runs. That was intentionally not kept.
+- Remaining hot direct-safe PCs are still thumb:087FF26C and thumb:087FF254, but the selection change moved us in the right direction without sacrificing block granularity.
+
+Next
+- Continue targeting the remaining direct-safe poll loops, but prefer dynamic-loop or span-level eligibility rules over broad one-op package selection.
+- Investigate why thumb:087FF26C still spends direct-safe time after dynamic DirectMemory selection, likely around runtime suppression at terminal branch PCs and execution-block availability for loop interiors.

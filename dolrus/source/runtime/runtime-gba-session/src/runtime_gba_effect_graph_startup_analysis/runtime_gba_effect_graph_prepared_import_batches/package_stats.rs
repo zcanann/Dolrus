@@ -109,6 +109,22 @@ impl RuntimeGbaEffectGraphPreparedPackageCandidate {
     }
 
     #[cfg(test)]
+    const fn from_test_dynamic_direct_memory_parts(
+        has_register_imports: bool,
+        instruction_count: u64,
+    ) -> Self {
+        Self {
+            has_register_imports,
+            has_block_memory_imports: true,
+            has_backend_owned_memory_imports: false,
+            has_self_contained_block_memory_imports: false,
+            has_control_imports: false,
+            has_dynamic_exit: true,
+            instruction_count,
+        }
+    }
+
+    #[cfg(test)]
     const fn from_test_self_contained_memory_parts(
         has_dynamic_exit: bool,
         instruction_count: u64,
@@ -153,11 +169,12 @@ impl RuntimeGbaEffectGraphPreparedPackageCandidate {
     }
 
     const fn is_dependency_complete_direct_memory_package(self) -> bool {
-        self.has_block_memory_imports && !self.has_backend_owned_memory_imports && self.is_dependency_complete_memory_package()
+        self.has_block_memory_imports && !self.has_backend_owned_memory_imports && (self.has_register_imports || self.has_dynamic_exit)
     }
 
     pub(super) const fn is_dependency_complete_memory_package(self) -> bool {
-        self.has_block_memory_imports && (self.has_register_imports || self.has_self_contained_block_memory_imports)
+        self.has_block_memory_imports
+            && (self.has_register_imports || self.has_self_contained_block_memory_imports || self.is_dependency_complete_direct_memory_package())
     }
 }
 
@@ -608,6 +625,38 @@ mod tests {
         assert_eq!(selected_candidate_indices.as_ref(), &[1, 0]);
         assert_eq!(package_stats.selected_memory_package_count(), 2);
         assert_eq!(package_stats.selected_package_import_instruction_count(), 262_144);
+    }
+
+    #[test]
+    fn prepared_package_selection_keeps_direct_memory_without_local_register_producer() {
+        let candidates = [
+            RuntimeGbaEffectGraphPreparedPackageCandidate::from_test_dynamic_direct_memory_parts(false, 3),
+            RuntimeGbaEffectGraphPreparedPackageCandidate::from_test_parts(true, false, false, 1),
+        ];
+
+        let selected_candidate_indices = RuntimeGbaEffectGraphPreparedPackageStats::selected_candidate_indices(&candidates);
+        let package_stats = RuntimeGbaEffectGraphPreparedPackageStats::from_candidates(&candidates);
+
+        assert_eq!(selected_candidate_indices.as_ref(), &[0, 1]);
+        assert_eq!(package_stats.selected_memory_package_count(), 1);
+        assert_eq!(package_stats.skipped_dependency_package_count(), 0);
+        assert_eq!(package_stats.selected_package_import_instruction_count(), 4);
+    }
+
+    #[test]
+    fn prepared_package_selection_still_skips_static_direct_memory_without_local_register_producer() {
+        let candidates = [
+            RuntimeGbaEffectGraphPreparedPackageCandidate::from_test_direct_memory_parts(false, 3),
+            RuntimeGbaEffectGraphPreparedPackageCandidate::from_test_parts(true, false, false, 1),
+        ];
+
+        let selected_candidate_indices = RuntimeGbaEffectGraphPreparedPackageStats::selected_candidate_indices(&candidates);
+        let package_stats = RuntimeGbaEffectGraphPreparedPackageStats::from_candidates(&candidates);
+
+        assert_eq!(selected_candidate_indices.as_ref(), &[1]);
+        assert_eq!(package_stats.selected_memory_package_count(), 0);
+        assert_eq!(package_stats.skipped_dependency_package_count(), 1);
+        assert_eq!(package_stats.selected_package_import_instruction_count(), 1);
     }
 
     #[test]
