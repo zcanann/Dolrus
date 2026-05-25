@@ -4362,6 +4362,16 @@ impl GbaMachine {
             .prepared_static_runtime_suppression(instruction_address, execution_mode)
     }
 
+    pub(super) fn prepared_static_runtime_is_suppressed_for_execution_address(
+        &self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) -> bool {
+        self.arm7tdmi_block_store
+            .executable_effect_blocks
+            .prepared_static_runtime_is_suppressed(instruction_address, execution_mode)
+    }
+
     pub(super) fn has_shared_static_arm7tdmi_prepared_image(&self) -> bool {
         self.arm7tdmi_block_store
             .executable_effect_blocks

@@ -126,11 +126,11 @@ pub(super) fn arm7tdmi_instruction_execution_source_for_current_execution(
     }
 
     if let Some(active_block_tail_cursor) = machine.active_or_activated_arm7tdmi_block_tail_cursor_for_standard_execution_source(standard_execution_source)? {
-        let runtime_suppression = machine.prepared_static_runtime_suppression_for_execution_address(
+        let runtime_is_suppressed = machine.prepared_static_runtime_is_suppressed_for_execution_address(
             active_block_tail_cursor.instruction_address(),
             active_block_tail_cursor.execution_mode(),
         );
-        if runtime_suppression.is_suppressed() {
+        if runtime_is_suppressed {
             return Ok(active_block_tail_execution_source_from_cursor(active_block_tail_cursor));
         }
         if let Some(prepared_source) = prepared_static_instruction_execution_source_for_active_tail_cursor(
@@ -228,8 +228,7 @@ pub(super) fn prepared_static_or_standard_instruction_execution_source_for_stand
         .unwrap_or(GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(standard_execution_source));
     }
 
-    let runtime_suppression = machine.prepared_static_runtime_suppression_for_execution_address(instruction_address, execution_mode);
-    if runtime_suppression.is_suppressed() {
+    if machine.prepared_static_runtime_is_suppressed_for_execution_address(instruction_address, execution_mode) {
         return GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(standard_execution_source);
     }
 
@@ -315,10 +314,7 @@ fn cached_prepared_static_instruction_execution_source_for_standard_execution_so
         *machine.arm7tdmi_cached_prepared_static_source = GbaMachineArm7tdmiPreparedStaticBlockEntrySource::default();
         return None;
     }
-    if machine
-        .prepared_static_runtime_suppression_for_execution_address(instruction_address, execution_mode)
-        .is_suppressed()
-    {
+    if machine.prepared_static_runtime_is_suppressed_for_execution_address(instruction_address, execution_mode) {
         *machine.arm7tdmi_cached_prepared_static_source = GbaMachineArm7tdmiPreparedStaticBlockEntrySource::default();
         return None;
     }
@@ -392,10 +388,7 @@ pub(super) fn silent_prepared_static_instruction_execution_source_for_address_an
     if !instruction_address_can_have_static_prepared_entry(instruction_address) {
         return None;
     }
-    if machine
-        .prepared_static_runtime_suppression_for_execution_address(instruction_address, execution_mode)
-        .is_suppressed()
-    {
+    if machine.prepared_static_runtime_is_suppressed_for_execution_address(instruction_address, execution_mode) {
         return None;
     }
 

@@ -1,0 +1,42 @@
+Session: 2026-05-24 21:01:29
+
+Goal
+- Continue moving hot ARM/Thumb execution toward prepared blocks that run contiguous control-flow chunks faster than per-instruction execution.
+- Keep pruning hot-path work inherited from the old effect-block architecture where it does not serve prepared execution.
+- Preserve ZII/generational-handle assumptions and avoid hot-path allocation.
+
+Context
+- Continued from commit 898c3cf5, which cached prepared static sources across step slices.
+- The next visible leak was repeated runtime-suppression routing around the hot Thumb polling loops at 087FF254 and 087FF26C.
+
+Changes
+- Added a boolean-only prepared static runtime suppression query.
+  - This checks the reject page threshold without decoding the suppression source page.
+  - Full suppression-source decode remains available for activation-miss recording, where the diagnostic reason is needed.
+- Switched routing/cache checks that only need yes/no suppression to the boolean query.
+  - Active-tail prepared probe suppression check.
+  - prepared-or-standard source selection.
+  - cached prepared static source validation.
+  - silent prepared lookup.
+  - trusted static exit successor selection.
+- Refreshed the per-machine prepared source cache when a trusted static exit directly hands off to its successor source.
+
+Why
+- The refreshed profile made it clear we should keep stripping lookup/routing tax before prepared execution starts doing useful work.
+- Runtime suppression is intentionally still present for truly unprofitable scalar/register/control fragments, but the common "is this suppressed?" path no longer pays to decode diagnostic source metadata.
+
+Validation
+- cargo fmt
+- cargo test -p emulation-gba-machine prepared -- --nocapture
+- cargo test --workspace
+- cargo run -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --duration-seconds 5 --gba-count 2 --step-collection performance-counters --prepared-execution prepared --allow-visual-failures --json-out ..\captures\linked-stepper-2games-runtime-suppression-bool-5s.json
+
+Smoke Notes
+- Smoke passed with visible progress in idle and tap-a-start.
+- Idle: prepared instruction share 91.23%, prepared spans averaged 38.03 instructions, prepared dispatch reduction 97.36%.
+- Tap-a-start: prepared instruction share 91.42%, prepared spans averaged 37.93 instructions, prepared dispatch reduction 97.36%.
+- Remaining old-path work is still concentrated in the same Thumb poll loops: direct-safe PCs 087FF26C and 087FF254, with scalar/register suppression at the branch/tail PCs.
+
+Next Work
+- Re-profile after the cache and boolean suppression commits to see whether span-head/source lookup and suppression-source decode fall out of the top costs.
+- Keep attacking the direct-safe spillover in the 087FF254/087FF26C poll loops. The next likely move is to inspect why prepared direct-memory loop execution is not fully owning those repeated load/cmp/back-branch paths across runtime windows.

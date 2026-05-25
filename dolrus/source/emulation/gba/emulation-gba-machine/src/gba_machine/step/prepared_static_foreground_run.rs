@@ -326,10 +326,9 @@ fn prepared_static_or_standard_instruction_execution_source_for_trusted_static_e
         return prepared_static_or_standard_instruction_execution_source_for_current_execution(machine);
     }
     if let Some(successor_source) = trusted_static_exit.successor_source()
-        && !machine
-            .prepared_static_runtime_suppression_for_execution_address(instruction_address, execution_mode)
-            .is_suppressed()
+        && !machine.prepared_static_runtime_is_suppressed_for_execution_address(instruction_address, execution_mode)
     {
+        *machine.arm7tdmi_cached_prepared_static_source = successor_source;
         return Ok(GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(successor_source));
     }
     Ok(prepared_static_or_standard_instruction_execution_source_for_standard_execution_source(
