@@ -1,0 +1,20 @@
+Checkpoint: trim serial span-member wrapper
+
+Context:
+- Continued reducing runtime layers between prepared span traversal and prepared block execution.
+- After pending members became neutral, serial execution still wrapped the generic span-member dispatcher contract in a local serial member contract.
+
+Changes:
+- Removed the serial-only member run contract wrapper.
+- Materialized the generic span-member dispatcher contract only at the serial dispatch call site.
+- Recorded the execution-block member run directly from the dispatcher result.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Existing untracked captures, `profile.txt`, and runtime failure logs were left untouched.
+- Serial remains the only generic dispatcher path; dense and direct-memory routes now carry prepared-block facts more directly.
