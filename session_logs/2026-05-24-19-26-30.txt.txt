@@ -1,0 +1,49 @@
+Session: 2026-05-24 19:26:30
+
+Goal
+- Continue moving GBA execution toward prepared owner blocks built from analyzed ARM/Thumb code.
+- Follow up after the Thumb direct-memory poll-loop importer checkpoint and verify whether runtime source selection was still letting scalar active tails steal hot prepared owners.
+
+Changes
+- Changed Thumb instruction-source selection so an already-installed prepared static owner at the current PC gets a silent hit-only priority before active-tail activation/probing.
+- The lookup records a prepared hit when one exists, but does not record a miss before the active-tail path. This preserves existing suppressed-probe accounting while avoiding active-tail ownership when a prepared entry is already present for the exact current PC.
+- Left the older active-tail continuation lookup in place for continuation PCs that differ from the standard execution source.
+
+Validation
+- cargo fmt
+- cargo test -p emulation-gba-machine active_tail_source_skips_recording_known_suppressed_prepared_probe -- --nocapture
+- cargo test -p emulation-gba-machine prepared_effect_block_source_ignores_unprepared_register_run_at_current_pc -- --nocapture
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+
+Runtime capture
+- Ran a five-second 4x GBA prepared smoke on 2 Games in 1 - Brother Bear & The Lion King with performance counters:
+  - frames: 28
+  - visible progress: yes
+  - prepared instruction share: 91.23%
+  - old_path_instr/frame: 3871.32
+  - direct_safe/frame: 1912.67
+  - prepared runs: 29694
+  - prepared instructions: 1127978
+  - average prepared span: 38.03 instructions/run
+  - prepared fallback: 1 cycle_budget_before_progress at thumb:087FF226
+- Hot direct-safe PCs still remained:
+  - thumb:087FF26C=29359
+  - thumb:087FF254=23281
+  - thumb:087FF260=421
+  - thumb:087FF28A=367
+  - thumb:087FF278=89
+- Hot runtime-suppressed prepared lookups still remained around terminal branch PCs:
+  - thumb:087FF270=30686
+  - thumb:087FF258=24729
+  - thumb:087FF26E=3079
+
+Findings
+- The current-PC prepared-owner priority is correct, but it is not the main win. It slightly reduces the scalar/direct-safe tail and prevents the wrong owner from being chosen when a prepared entry is already installed.
+- Experiments around the DirectMemory backend showed the real leak: a DirectMemory self-loop can execute a large prepared chunk, then leave a scalar/direct-safe tail at the same load/branch region when budget or terminal-branch continuation stops the run.
+- Simple continuation floor or boundary tweaks risk changing control-flow semantics and did not hold up. The fix needs to be a real backend/run-step contract: when a prepared DirectMemory owner exits because of budget or a terminal dynamic branch, the next source selection should re-enter the owner block or end the window cleanly instead of falling into scalar direct-safe loads.
+
+Next
+- Target the DirectMemory prepared backend and foreground run-step handoff for self-loop/terminal-branch budget exits.
+- Add a focused regression once the contract is clear: a prepared DirectMemory poll loop should not spill repeated load/compare/branch iterations into direct-safe fallback after the owner has been installed.
+- Keep avoiding work that merely improves prepared hit accounting; the owner block must consume contiguous control-flow chunks fast enough to beat per-instruction execution.

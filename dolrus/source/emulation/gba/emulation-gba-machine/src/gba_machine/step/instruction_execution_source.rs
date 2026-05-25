@@ -109,6 +109,15 @@ pub(super) fn arm7tdmi_instruction_execution_source_for_current_execution(
         return Ok(active_block_tail_execution_source_from_cursor(active_block_tail_cursor));
     }
 
+    if let Some(prepared_source) = silent_prepared_static_instruction_execution_source_for_address_and_mode_when_entries_exist(
+        machine,
+        standard_execution_source.instruction_address(),
+        standard_execution_source.execution_mode(),
+    ) {
+        record_prepared_static_instruction_execution_source_lookup(machine, prepared_source);
+        return Ok(prepared_source);
+    }
+
     if let Some(active_block_tail_cursor) = machine.active_or_activated_arm7tdmi_block_tail_cursor_for_standard_execution_source(standard_execution_source)? {
         let runtime_suppression = machine.prepared_static_runtime_suppression_for_execution_address(
             active_block_tail_cursor.instruction_address(),
@@ -125,15 +134,6 @@ pub(super) fn arm7tdmi_instruction_execution_source_for_current_execution(
             record_prepared_static_instruction_execution_source_lookup(machine, prepared_source);
             return Ok(prepared_source);
         }
-        if let Some(prepared_source) = prepared_static_instruction_execution_source_for_address_and_mode(
-            machine,
-            standard_execution_source.instruction_address(),
-            standard_execution_source.execution_mode(),
-            GbaMachineArm7tdmiPreparedStaticLookupRecording::RecordHitAndMiss,
-        ) {
-            return Ok(prepared_source);
-        }
-
         return Ok(active_block_tail_execution_source_from_cursor(active_block_tail_cursor));
     }
 
