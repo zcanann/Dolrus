@@ -1,0 +1,21 @@
+Session log: 2026-05-25 11:21:55
+
+Context
+- Continued after commit 317864bc routed one-member span runs through the serial cursor path.
+- The direct-memory singleton run contract was file-local in practice but still exposed as a `pub(super)` type with `pub(super)` fields.
+
+Changes
+- Made the direct-memory singleton execution-block run contract private to its module.
+- Made its fields and constructor private.
+
+Validation
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test --workspace`
+
+Notes
+- This is a small ownership cleanup that keeps backend-specific prepared run facts inside their backend module.
+- Existing untracked capture/profile/runtime-failure files were left untouched.
+
+Next
+- Continue reducing the remaining foreground calls into generic span-member/effect-entry execution, with terminal-pair and singleton top-level paths as the next likely ownership surfaces.

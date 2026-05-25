@@ -20,18 +20,18 @@ use super::prepared_static_execution_block_trusted_exit::{
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) struct GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract {
-    pub(super) entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
-    pub(super) memory_effect_layout: EffectGraphMemoryEffectLayout,
-    pub(super) exit_contract: EffectGraphPreparedExitContract,
-    pub(super) prepared_direct_memory_payload_handle: ArenaHandle,
-    pub(super) direct_memory_payload_route: GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute,
-    pub(super) trusted_static_exit: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit>,
-    pub(super) op_count: u16,
+struct GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract {
+    entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
+    memory_effect_layout: EffectGraphMemoryEffectLayout,
+    exit_contract: EffectGraphPreparedExitContract,
+    prepared_direct_memory_payload_handle: ArenaHandle,
+    direct_memory_payload_route: GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute,
+    trusted_static_exit: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit>,
+    op_count: u16,
 }
 
 impl GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract {
-    pub(super) fn from_singleton_span_member_after_entry_source_guard(
+    fn from_singleton_span_member_after_entry_source_guard(
         span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
     ) -> Option<Self> {
