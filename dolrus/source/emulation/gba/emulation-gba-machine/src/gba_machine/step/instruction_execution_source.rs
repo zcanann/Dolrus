@@ -186,13 +186,42 @@ pub(super) fn prepared_static_or_standard_instruction_execution_source_for_curre
     machine: &mut GbaMachine
 ) -> Result<GbaMachineArm7tdmiInstructionExecutionSource, DolrusError> {
     let standard_execution_source = machine.standard_arm7tdmi_execution_source_for_current_execution()?;
-    Ok(prepared_static_instruction_execution_source_for_address_and_mode(
+    Ok(prepared_static_or_standard_instruction_execution_source_for_standard_execution_source(
         machine,
-        standard_execution_source.instruction_address(),
-        standard_execution_source.execution_mode(),
+        standard_execution_source,
+    ))
+}
+
+pub(super) fn prepared_static_or_standard_instruction_execution_source_for_standard_execution_source(
+    machine: &mut GbaMachine,
+    standard_execution_source: GbaMachineArm7tdmiStandardExecutionSource,
+) -> GbaMachineArm7tdmiInstructionExecutionSource {
+    let instruction_address = standard_execution_source.instruction_address();
+    let execution_mode = standard_execution_source.execution_mode();
+    if !instruction_address_can_have_static_prepared_entry(instruction_address) {
+        return prepared_static_instruction_execution_source_for_address_and_mode(
+            machine,
+            instruction_address,
+            execution_mode,
+            GbaMachineArm7tdmiPreparedStaticLookupRecording::RecordHitAndMiss,
+        )
+        .unwrap_or(GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(standard_execution_source));
+    }
+
+    let runtime_suppression = machine.prepared_static_runtime_suppression_for_execution_address(instruction_address, execution_mode);
+    if runtime_suppression.is_suppressed() {
+        return GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(standard_execution_source);
+    }
+
+    let execution_block_handle = machine.execution_block_handle_for_execution_address(instruction_address, execution_mode);
+    prepared_static_instruction_execution_source_for_static_address_and_execution_block_handle(
+        machine,
+        instruction_address,
+        execution_mode,
+        execution_block_handle,
         GbaMachineArm7tdmiPreparedStaticLookupRecording::RecordHitAndMiss,
     )
-    .unwrap_or(GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(standard_execution_source)))
+    .unwrap_or(GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(standard_execution_source))
 }
 
 pub(super) fn prepared_static_instruction_execution_source_for_active_tail_cursor(

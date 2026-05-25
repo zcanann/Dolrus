@@ -7717,6 +7717,45 @@ fn step_carries_eventless_runtime_proof_from_prepared_entry_to_scalar_fallthroug
 }
 
 #[test]
+fn prepared_continuation_source_skips_recording_known_suppressed_probe() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0x1C00u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0x1C00u16.to_le_bytes());
+    rom_bytes[4..6].copy_from_slice(&0x1C00u16.to_le_bytes());
+    rom_bytes[6..8].copy_from_slice(&0x1C00u16.to_le_bytes());
+    rom_bytes[8..10].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    machine.import_static_arm7tdmi_prepared_register_entries(&[GbaMachineArm7tdmiPreparedRegisterEntryImport::new(
+        ENTRY_ADDRESS,
+        ArmExecutionMode::Thumb,
+        4,
+    )]);
+    machine.record_prepared_static_execution_block_missing_until_suppressed(ENTRY_ADDRESS, ArmExecutionMode::Thumb);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let instruction_source = super::prepared_static_or_standard_instruction_execution_source_for_current_execution(&mut machine).unwrap();
+
+    assert!(matches!(
+        instruction_source,
+        GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(_)
+    ));
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_entry_lookup_count(), 0);
+    assert_eq!(counters.prepared_effect_block_entry_hit_count(), 0);
+    assert_eq!(counters.prepared_effect_block_entry_activation_miss_count(), 0);
+    assert_eq!(
+        counters.prepared_effect_block_entry_runtime_suppression_reason_counts()
+            [GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::ExecutionBlockMissing.index()],
+        0
+    );
+}
+
+#[test]
 fn step_carries_eventless_runtime_proof_from_scalar_fallthrough_to_prepared_entry() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     const NEXT_PREPARED_ADDRESS: u32 = ENTRY_ADDRESS + 4;

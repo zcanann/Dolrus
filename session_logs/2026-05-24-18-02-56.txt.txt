@@ -1,0 +1,32 @@
+Session: 2026-05-24 18:02:56
+
+Goal
+- Continue removing prepared-execution overhead that does not move us toward fast contiguous prepared blocks.
+- Follow the latest profile, which showed prepared-source lookup and span-head retrieval as significant CPU buckets.
+
+Changes
+- Added a prepared continuation source helper that:
+  - keeps explicit prepared-source lookup diagnostics unchanged,
+  - returns scalar immediately for known runtime-suppressed prepared PCs,
+  - avoids the previous double suppression lookup on non-suppressed continuation PCs,
+  - falls through directly to the known execution-block-handle lookup path.
+- Routed prepared foreground trusted-exit continuation through the new helper.
+- Added a regression test covering suppressed continuation selection with a real prepared entry present.
+
+Validation
+- cargo test -p emulation-gba-machine prepared_continuation_source_skips_recording_known_suppressed_probe -- --nocapture
+- cargo test -p emulation-gba-machine prepared_effect_block_source_ -- --nocapture
+- cargo test -p emulation-gba-machine prepared_static_span_run_ -- --nocapture
+- cargo test -p emulation-gba-machine step_carries_eventless_runtime_proof_from_prepared_entry_to_scalar_fallthrough -- --nocapture
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+- cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 2 --gba-count 4 --step-collection performance-counters --prepared-execution prepared --allow-visual-failures --json-out "..\captures\linked-stepper-2games-continuation-helper-final.json"
+
+Capture Notes
+- Comparable 1-frame run remained stable: prepared spans 201 runs / 6071 instructions / max 78 / average 30.20 instructions per span.
+- Prepared lookups moved from 26102 to 26040 and runtime-suppressed misses from 25280 to 25218 versus the prior active-tail checkpoint.
+- This is a small counter win, but it removes extra foreground continuation work in the profiled prepared lookup bucket.
+
+Next
+- The big remaining waste is still direct-safe fallback around thumb:087FF26C and thumb:087FF254 plus runtime quiet query volume.
+- Focus next on turning the dominant direct-safe read loop into a real prepared block payload or a longer contiguous prepared span, not just trimming counters.
