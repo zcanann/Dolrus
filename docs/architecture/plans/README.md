@@ -6,7 +6,7 @@ This directory is for living plans only. Session history and finished checkpoint
 
 - `prepared-execution.md`: the only active plan. Start here for ARM7TDMI/effect-block work.
 
-The current priority is not more prepared-entry broadening. The current priority is deleting hot-path prepared imports, clone-on-write prepared tables, allocation/growth, and repeated proof/probe work.
+The current priority is not more prepared-entry broadening or lookup-cache polish. The current priority is replacing hot prepared span-member/effect-block dispatch and active-tail/direct-safe poll-loop spillover with fused prepared execution blocks that own successors, leases, timing, and backend payloads.
 
 ## Plan Policy
 

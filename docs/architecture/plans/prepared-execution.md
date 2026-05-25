@@ -8,7 +8,7 @@ Durable prepared-execution architecture lives in `docs/architecture/gba-effect-e
 
 ## Reorientation
 
-Prepared execution was intended to run analyzed guest code as larger prepared units, not to wrap instruction emulation in another dispatch layer. The refreshed profile shows that the current foreground path is spending too much time on prepared-source lookup, span-head recovery, candidate/member construction, member dispatch, runtime-boundary service, and scalar fallback. That is the failure mode this plan now targets.
+Prepared execution was intended to run analyzed guest code as larger prepared units, not to wrap instruction emulation in another dispatch layer. The latest profile shows that prepared-source lookup and span-head recovery have been pushed down, but the foreground path is still spending too much time dispatching prepared span members, running effect-block entry contracts, falling into active-tail/direct-safe loops, servicing runtime boundaries, and executing scalar cached instructions. That is the failure mode this plan now targets.
 
 The architecture bet remains valid only if an execution block is the final hot-path product:
 
@@ -113,58 +113,66 @@ Rules:
 
 ## Current Performance Diagnosis
 
-The refreshed profile re-anchors the plan around foreground execution failure, not startup. The important signal is structural:
+The latest profile re-anchors the plan around foreground execution shape, not startup. The important signal is structural:
 
-- prepared foreground execution is hot, but much of its cost is lookup, span/candidate/member machinery, and runtime service.
-- scalar cached instruction execution remains large, proving prepared coverage is not displacing the interpreter enough.
-- direct-safe and active-tail fallback remain too prominent, proving fallback lanes are still acting like peer engines.
-- runtime-boundary service is still visible because prepared runs are too small or boundaries are being rediscovered too often.
-- four-GBA machine-level threading exists; scheduler work is secondary until prepared execution stops wasting foreground CPU.
+- `try_execute_prepared_static_foreground_run` remains hot, but the biggest child costs are prepared span-member/effect-block execution, not entry import or broad source lookup.
+- `execute_prepared_static_span_member_run_after_span_entry_guard`, block-memory span members, and effect-block entry contracts are still foreground execution units. They should become import-time fusion inputs or backend payloads, not the unit that the step loop keeps dispatching.
+- `execute_runtime_safe_active_block_tail_loop`, active-tail effect-block runs, direct-safe cursor spans, and direct-safe timing/proof helpers remain prominent. Fallback lanes are still acting like peer engines.
+- Runtime-boundary service and exact-boundary handling are still visible because profitable runs are either too short or rediscover boundary facts instead of consuming a block lease/fence schedule.
+- Scalar cached instruction execution is still material, so prepared coverage is not displacing the interpreter enough in the hot poll/control-flow paths.
+- The latest profile no longer justifies more sessions on prepared-source cache lookup, static span-head recovery, or runtime-suppression source decode unless a regression moves those back near the top.
+- Four-GBA machine-level threading exists; scheduler work is secondary until prepared execution stops wasting foreground CPU.
 
-Do not respond to this profile by shaving another tiny helper unless that helper is being removed from the hot path. The next wins come from changing the unit of execution.
+Completed cleanup that should not remain an active priority:
+
+- foreground prepared imports, shared-image COW/clone/drop, and steady-state arena growth are guardrail checks rather than current top targets.
+- broad prepared-source lookup and span-head recovery have been reduced enough that the next work should remove member/effect-block dispatch, not add another lookup cache.
+- boolean runtime-suppression checks replaced diagnostic-source decoding on common yes/no paths; do not keep polishing suppression unless it removes direct-safe spillover or feeds block ownership.
+
+Do not respond to this profile by shaving another tiny helper unless that helper is being removed from the hot path. The next wins come from changing the unit of execution and giving the hot Thumb poll/control-flow paths to prepared-owned blocks.
 
 ## Action Plan
 
-1. Define execution blocks as the only prepared foreground artifact.
+1. Make prepared span-member/effect-block execution an import-time input, not the foreground unit.
 
 Acceptance:
-- a foreground prepared hit receives an execution-block handle and either runs the block or misses.
-- span-head recovery and prepared-entry candidate construction are absent from the successful prepared hot path.
-- block metadata contains the facts currently recovered through member/candidate/source chains.
+- `execute_prepared_static_span_member_run_after_span_entry_guard`, `execute_prepared_static_*_span_member_run`, and effect-block entry contract functions fall out of the hot successful prepared path.
+- block metadata/payloads contain the facts now recovered through member, effect-block, source, contract, and per-op timing chains.
+- a foreground prepared hit receives an execution-block handle and either runs one fused block/backend payload or misses cheaply.
 
-2. Move span/member/effect-block work behind import-time fusion.
-
-Acceptance:
-- effect summaries and span members are consumed while building blocks, not while executing successful prepared runs.
-- block payload arenas are packed by backend/access pattern.
-- dummy handles return dummy no-op payloads without null scaffolding.
-
-3. Cache successor handles in block data.
+2. Give the hot Thumb direct-memory poll loops prepared-owned block payloads.
 
 Acceptance:
-- static fallthrough and statically known branch exits can continue by successor handle when guards/generation still hold.
-- prepared execution does not re-enter PC/mode lookup after every tiny member run.
+- the 087FF254/087FF26C poll-loop shapes stop cycling through active-tail/direct-safe cursor spans when a prepared block is available.
+- repeated load/cmp/back-branch direct-memory paths are represented as PC-keyed prepared execution blocks with static exits or explicit dynamic exits.
+- runtime budget failure declines to normal execution without counting as a prepared success.
+
+3. Cache successor handles and loop-back ownership in block data.
+
+Acceptance:
+- static fallthrough, loop-back, and statically known branch exits can continue by successor handle when guards/generation still hold.
+- prepared execution does not re-enter PC/mode lookup or active-tail cursor proof after every short poll iteration.
 - invalid or unknown successors degrade to normal lookup/fallback without unsafe assumptions.
 
-4. Raise the profitability floor.
-
-Acceptance:
-- diagnostics report prepared instructions retired per prepared foreground decision.
-- one-to-three-instruction prepared runs are fused, rejected, or routed to scalar fallback.
-- a prepared shape that cannot beat scalar on the active smoke is disabled or deleted for that shape.
-
-5. Convert runtime boundaries into block split points or schedules.
+4. Turn runtime boundaries into block split points, leases, or schedules.
 
 Acceptance:
 - exact hardware-visible events are either explicit block exits or scheduled fences inside block data.
 - stable memory/register-only regions do not repeatedly rediscover the same boundary in the foreground.
-- quiet-window queries per retired guest instruction fall as block size rises.
+- quiet-window and exact-boundary service per retired guest instruction fall as block size rises.
+
+5. Raise the profitability floor and prune losing shapes.
+
+Acceptance:
+- diagnostics report prepared instructions retired per prepared foreground decision and active-tail/direct-safe instructions per frame.
+- one-to-three-instruction prepared runs are fused, rejected, or routed to scalar fallback.
+- a prepared shape that cannot beat scalar on the active smoke is disabled or deleted for that shape.
 
 6. Delete fallback lanes as coverage lands.
 
 Acceptance:
 - active-tail and direct-safe paths stop before known prepared block entries without adding duplicate probes.
-- direct-safe proof/cursor functions disappear from covered hot sequences instead of only becoming cheaper.
+- direct-safe proof/cursor functions disappear from covered hot sequences, especially the poll loops, instead of only becoming cheaper.
 - every new foreground probe documents which older probe it removes.
 
 7. Keep linked-machine scheduling deterministic and secondary.
@@ -183,19 +191,19 @@ Acceptance:
 
 ## Priority Order
 
-1. Kill foreground span/candidate/member execution machinery.
+1. Remove prepared span-member/effect-block dispatch from successful foreground execution.
 
-The highest priority is removing successful prepared execution's dependence on span-head recovery, entry-candidate construction, and per-member dispatch.
+The highest priority is changing the hot unit from "span member or effect-block entry contract" into "one fused execution block/backend payload." Source lookup and span-head recovery are now guardrails, not the lead target.
 
-2. Publish fused execution blocks.
+2. Own the 087FF254/087FF26C Thumb poll loops with prepared blocks.
 
-Execution blocks must own producers, effects, exits, fences, timing, guard facts, backend payloads, and successor handles as one prepared artifact.
+These loops still leak through direct-safe and active-tail cursor paths. Give the repeated direct-memory load/cmp/back-branch shape a prepared-owned block with a static loop-back or explicit dynamic exit.
 
-3. Raise prepared run length and profitability.
+3. Publish fused execution blocks with successors and leases.
 
-Prepared execution should retire enough guest work per decision to amortize guard/lease and dispatch cost. Tiny prepared runs are failures unless they are unavoidable hardware boundaries.
+Execution blocks must own producers, effects, exits, fences, timing, guard facts, backend payloads, successor handles, and minimum runtime leases as one prepared artifact.
 
-4. Delete direct-safe and active-tail peer-engine behavior.
+4. Delete direct-safe and active-tail peer-engine behavior as coverage lands.
 
 Fallback remains necessary, but covered hot code should not keep flowing through cursor/proof engines once a prepared block exists.
 

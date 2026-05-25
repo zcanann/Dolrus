@@ -1,0 +1,41 @@
+Session: 2026-05-24 22:16:18
+
+Read:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-24-21-01-29.txt.txt
+- session_logs/2026-05-24-20-54-54.txt.txt
+- docs/architecture/plans/prepared-execution.md
+- profile.txt
+
+Goal:
+- Continue moving toward prepared blocks built from analyzed ARM code.
+- Gut stale foreground machinery that does not serve fused prepared execution blocks, especially code that keeps hot poll/control-flow paths in active-tail or direct-safe peer engines.
+- Keep ZII/generational-handle direction in mind: packed arenas, no hot-path allocation, no null-style scaffolding.
+
+Changes:
+- Reprioritized docs/architecture/plans/prepared-execution.md around the latest profile:
+  - source lookup and span-head recovery are no longer the leading priority.
+  - the active target is removing prepared span-member/effect-block dispatch from successful foreground execution.
+  - the 087FF254/087FF26C Thumb poll-loop shapes should become prepared-owned blocks with successors/leases instead of spilling through active-tail/direct-safe cursor paths.
+- Updated docs/architecture/plans/README.md so the plan index points at fused prepared execution blocks rather than more lookup-cache polish.
+- Removed the active-tail/direct-safe preproved successor lane from arm7tdmi_executable_span.rs:
+  - deleted successor structs, cached successor fields, proof-lifetime helpers, and successor-preproof tests.
+  - simplified direct-safe span stepping to consume the next active-tail cursor directly.
+  - left fallback proofing in place only for the current cursor, so this path remains correct while prepared blocks take over successors.
+- Removed now-dead direct-safe successor performance counters and their headless diagnostics output.
+- Kept effect address/access-width accessors test-only after deleting their production proof-lifetime use.
+
+Why:
+- Recent captures showed the direct-safe successor preproof counters were zero while direct-safe/active-tail spans still appeared on hot poll-loop paths.
+- The successor proof ladder was a foreground-side optimization for the old peer-engine model. Prepared blocks should own successors and leases at import/build time instead.
+- Keeping the old counters and proof helpers would make future profiling noisier and keep us attached to an architecture we are deliberately replacing.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine arm7tdmi_executable_span -- --nocapture
+- cargo test --workspace
+
+Result:
+- Workspace tests pass.
+- The successful prepared-execution plan is now sharper: next implementation work should build prepared-owned payloads/successors for hot Thumb poll loops and then remove the remaining member/effect-block foreground dispatch.

@@ -254,10 +254,6 @@ impl GbaMachineArm7tdmiSafeIoArmHalfwordStorePlan {
         self.memory_plan_kind
     }
 
-    pub(super) const fn requires_runtime_flush_after_store(&self) -> bool {
-        self.requires_runtime_flush_after_store
-    }
-
     pub(super) const fn effect(&self) -> GbaMachineArm7tdmiDirectSafeBlockMemoryEffect {
         let base_writeback_mask = match self.base_writeback {
             Some(base_writeback) => safe_io_arm_register_mask(base_writeback.register_index),
