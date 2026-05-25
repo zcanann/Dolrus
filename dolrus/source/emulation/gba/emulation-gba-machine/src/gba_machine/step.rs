@@ -65,6 +65,7 @@ mod instruction_runtime_prebatch_policy;
 mod instruction_runtime_proof;
 mod instruction_thumb_load_store_runtime;
 mod prepared_static_cycle_budget;
+mod prepared_static_dense_bulk_memory_execution_block;
 mod prepared_static_direct_memory_execution_block;
 mod prepared_static_execution_block_run_facts;
 mod prepared_static_execution_block_run_step;

@@ -1,0 +1,28 @@
+Prepared dense bulk-memory execution-block extraction.
+
+Context:
+- Continued after moving trusted-exit helpers and run-facts ownership out of `prepared_static_span_execution.rs`.
+- The next mechanical ownership cluster was dense bulk-memory preparation: member run contracts, fill/copy accumulators, and single-member dense bulk execution helpers.
+- This did not revisit DirectMemory execution ownership or BlockMemory shortcut behavior, because the recent smoke notes still require stronger combined-scenario coverage first.
+
+Change:
+- Added `prepared_static_dense_bulk_memory_execution_block.rs`.
+- Moved dense bulk-memory member run contracts, fill/copy accumulators, and dense bulk member prepare/execute helpers into the new module.
+- Renamed the moved types to use execution-block wording instead of span-owned wording.
+- Kept the span executor responsible for cursor advancement and accumulator flushing because those still depend on the span walk state.
+
+Why:
+- Dense bulk-memory backend payload bookkeeping is part of prepared execution-block backend ownership, not general span-walking machinery.
+- This shrinks the old span executor further while preserving execution ordering and hot-path behavior.
+- It keeps moving toward the prepared-execution plan's target model where backend payloads, exits, facts, and leases are block-owned artifacts.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine prepared_static -- --nocapture
+- cargo test -p emulation-gba-machine prepared_direct_memory -- --nocapture
+- cargo test --workspace
+
+Next:
+- The remaining span executor responsibilities are now mostly traversal, dense bulk accumulator flush orchestration, and backend dispatch decisions.
+- Add or extend a combined-scenario regression before moving DirectMemory execution ownership again.
+- Continue carving block-owned backend facts out of the span executor without introducing new foreground probe lanes.
