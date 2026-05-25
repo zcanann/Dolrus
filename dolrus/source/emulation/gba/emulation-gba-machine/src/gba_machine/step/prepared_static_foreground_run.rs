@@ -43,6 +43,7 @@ struct GbaMachinePreparedStaticForegroundRunContract {
     prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
     span_head: GbaMachineArm7tdmiPreparedExecutionBlockSpanHead,
     entry_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
+    direct_memory_singleton_member: Option<GbaMachineArm7tdmiPreparedExecutionBlockSpanMember>,
 }
 
 impl GbaMachinePreparedStaticForegroundRunContract {
@@ -56,6 +57,7 @@ impl GbaMachinePreparedStaticForegroundRunContract {
             prepared_static_source,
             span_head,
             entry_member,
+            direct_memory_singleton_member: prepared_static_direct_memory_singleton_member(span_head, entry_member),
         })
     }
 
@@ -71,6 +73,10 @@ impl GbaMachinePreparedStaticForegroundRunContract {
         self.entry_member
     }
 
+    fn direct_memory_singleton_member(self) -> Option<GbaMachineArm7tdmiPreparedExecutionBlockSpanMember> {
+        self.direct_memory_singleton_member
+    }
+
     fn can_extend_span(self) -> bool {
         self.span_head.can_extend_span()
     }
@@ -82,6 +88,16 @@ impl GbaMachinePreparedStaticForegroundRunContract {
     fn should_check_extended_span_profitability(self) -> bool {
         self.can_extend_span()
     }
+}
+
+fn prepared_static_direct_memory_singleton_member(
+    span_head: GbaMachineArm7tdmiPreparedExecutionBlockSpanHead,
+    entry_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
+) -> Option<GbaMachineArm7tdmiPreparedExecutionBlockSpanMember> {
+    if span_head.can_extend_span() || entry_member.memory_entry_kind() != GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory {
+        return None;
+    }
+    Some(entry_member)
 }
 
 pub(super) fn prepared_static_entry_class_for_backend(
@@ -393,10 +409,10 @@ pub(super) fn try_execute_prepared_static_foreground_run(
     let prepared_static_runtime_window_lease = GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(prepared_static_cycle_budget);
     let prepared_run_step = if prepared_static_cycle_budget < prepared_static_min_cycle_budget {
         None
-    } else if !run_contract.can_extend_span() && run_contract.entry_member().memory_entry_kind() == GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory {
+    } else if let Some(direct_memory_singleton_member) = run_contract.direct_memory_singleton_member() {
         execute_prepared_static_direct_memory_single_execution_block_span_member_run_after_entry_source_guard(
             machine,
-            run_contract.entry_member(),
+            direct_memory_singleton_member,
             prepared_static_runtime_window_lease,
         )?
     } else {

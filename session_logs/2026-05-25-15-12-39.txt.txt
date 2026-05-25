@@ -1,0 +1,21 @@
+Checkpoint: classify direct-memory singleton entries in foreground contract
+
+Context:
+- Continued moving foreground prepared execution decisions into contract-owned data.
+- After trusted exits moved into span member contracts, the foreground direct-memory singleton branch still spelled out raw span-head/member eligibility.
+
+Changes:
+- Added `direct_memory_singleton_member` to `GbaMachinePreparedStaticForegroundRunContract`.
+- Classified optional direct-memory singleton entries when constructing the foreground run contract.
+- Changed the direct-memory singleton branch to consume that contract-owned optional member instead of rechecking raw `can_extend_span` and memory kind at dispatch.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test -p emulation-gba-machine direct_memory -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Existing untracked captures, `profile.txt`, and runtime failure logs were left untouched.
+- Next useful direction: replace this direct-memory singleton member handoff with a prepared run-contract/block artifact that owns lease, backend, exit, successor, and fallback facts together.
