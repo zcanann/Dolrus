@@ -203,6 +203,7 @@ fn complete_batched_prepared_static_foreground_run(
     batched_instruction_runtime_cycle_count: u32,
     batched_instruction_runtime_quiet_window: &mut GbaMachineLocalQuietWindowProof,
     run_cycle_count: u32,
+    prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
     trusted_static_exit: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanTrustedExit>,
     step_collection: GbaMachineStepCollection,
 ) -> Result<GbaMachinePreparedStaticForegroundRunOutcome, DolrusError> {
@@ -213,6 +214,9 @@ fn complete_batched_prepared_static_foreground_run(
     if prepared_static_runtime_window.has_remaining_cycle_budget(*available_cycles) {
         *current_instruction_source = match trusted_static_exit {
             Some(trusted_static_exit) => prepared_static_or_standard_instruction_execution_source_for_trusted_static_exit(machine, trusted_static_exit)?,
+            None if prepared_static_source_matches_current_execution(machine, prepared_static_source)? => {
+                GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(prepared_static_source)
+            }
             None => prepared_static_or_standard_instruction_execution_source_for_current_execution(machine)?,
         };
         if (*current_instruction_source)
@@ -252,6 +256,15 @@ fn complete_batched_prepared_static_foreground_run(
     }
 
     Ok(GbaMachinePreparedStaticForegroundRunOutcome::BreakInstructionLoop)
+}
+
+fn prepared_static_source_matches_current_execution(
+    machine: &GbaMachine,
+    prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
+) -> Result<bool, DolrusError> {
+    let current_execution_source = machine.standard_arm7tdmi_execution_source_for_current_execution()?;
+    Ok(current_execution_source.instruction_address() == prepared_static_source.instruction_address()
+        && current_execution_source.execution_mode() == prepared_static_source.execution_mode())
 }
 
 fn prepared_static_or_standard_instruction_execution_source_for_trusted_static_exit(
@@ -435,6 +448,7 @@ pub(super) fn try_execute_prepared_static_foreground_run(
         state.batched_instruction_runtime_cycle_count,
         &mut *state.batched_instruction_runtime_quiet_window,
         prepared_run_facts.cycle_count,
+        prepared_static_source,
         prepared_run_step.trusted_static_exit(),
         step_collection,
     )

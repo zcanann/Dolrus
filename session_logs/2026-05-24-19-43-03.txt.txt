@@ -1,0 +1,58 @@
+Session: 2026-05-24 19:43:03
+
+Goal
+- Continue moving GBA execution toward prepared blocks built from analyzed ARM/Thumb code.
+- Keep pruning work that does not improve contiguous prepared execution enough to beat scalar instruction stepping.
+
+Checkpoint before this session
+- Commit `0042126e` was already pushed: prepared Thumb owner entries now win before active-tail activation/probing at the current PC.
+
+Changes
+- Added a same-entry prepared re-entry fast path in `prepared_static_foreground_run.rs`.
+- When a prepared static run has no trusted static exit and the machine is still at the same prepared source PC/mode, the next instruction source reuses the existing `PreparedStaticBlockEntry` and cached span head.
+- This avoids rediscovering the exact same prepared source after a prepared block loops back to its own entry.
+
+Rejected experiments
+- Tried lowering the DirectMemory self-loop continuation floor from 32 cycles to 1. A targeted self-loop test passed, but full machine tests failed around terminal conditional branch and ARM immediate-load terminal branch behavior, so the change was reverted.
+- Tried observed-iteration and conditional-only continuation rules. Full machine tests passed, but smoke performance worsened, so the change was reverted.
+- Conclusion: the DirectMemory tail needs a clearer backend/run-step contract, not another budget-floor tweak.
+
+Validation
+- cargo fmt
+- cargo test -p emulation-gba-machine prepared_direct_memory_entry_repeats_hot_thumb_poll_self_loop_under_budget -- --nocapture
+- cargo test -p emulation-gba-machine step_carries_eventless_runtime_proof_from_prepared_entry_to_scalar_fallthrough -- --nocapture
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+
+Runtime capture
+- Ran a five-second 4x GBA prepared smoke on 2 Games in 1 - Brother Bear & The Lion King with performance counters:
+  - frames: 29
+  - prepared instruction share: 91.23%
+  - old_path_instr/frame: 3737.82
+  - register_only/frame: 1890.34
+  - direct_safe/frame: 1846.72
+  - residual_generic/frame: 0.75
+  - prepared runs: 29694
+  - prepared instructions: 1127978
+  - average prepared span: 38.03 instructions/run
+  - quiet queries/frame: 4452.79
+- Hot direct-safe PCs still remained:
+  - thumb:087FF26C=29359
+  - thumb:087FF254=23281
+  - thumb:087FF260=421
+  - thumb:087FF28A=367
+  - thumb:087FF278=89
+- Prepared lookup counts remained high:
+  - lookups: 163551
+  - hits: 100540
+  - misses: 63011
+  - prepared_backend_declined: 50207
+  - execution_block_missing: 12776
+
+Findings
+- The keeper change is a real runtime-tax reduction, not a core direct-safe-tail fix.
+- The hot direct-safe PCs did not move. The remaining work is still to make the DirectMemory prepared owner consume the poll-loop/tail path as a block instead of spilling repeated load/branch work into scalar direct-safe execution.
+
+Next
+- Inspect the current profile for the biggest owner-block lookup and direct-safe costs.
+- Target the DirectMemory prepared backend/run-step handoff so self-loop or terminal dynamic branch exits re-enter the owner block cleanly or end the window, instead of replaying scalar direct-safe instructions.
