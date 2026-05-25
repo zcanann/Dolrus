@@ -61,6 +61,11 @@ impl GbaMachine {
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
         match run_contract.backend_kind() {
             GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly => self.execute_prepared_static_register_only_span_member_run(run_contract),
+            GbaMachineArm7tdmiPreparedExecutionBackendKind::BlockMemory
+                if run_contract.memory_entry_kind() == GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory =>
+            {
+                self.execute_prepared_static_direct_memory_span_member_run(run_contract)
+            }
             GbaMachineArm7tdmiPreparedExecutionBackendKind::BlockMemory => self.execute_prepared_static_block_memory_span_member_run(run_contract),
             GbaMachineArm7tdmiPreparedExecutionBackendKind::Control => self.execute_prepared_static_control_span_member_run(run_contract),
         }
@@ -211,18 +216,19 @@ impl GbaMachine {
                 .record_prepared_effect_block_entry_fallback_reason_with_class(fallback_reason, entry_class, instruction_address);
             return Ok(None);
         }
-        let prepared_run_step = if memory_entry_kind == GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory {
-            self.execute_prepared_static_direct_memory_span_member_run(run_contract)?
-        } else {
-            self.execute_prepared_static_block_memory_effect_block_entry_contract_run(
-                *entry_contract,
-                memory_entry_kind,
-                run_contract.memory_effect_layout(),
-                run_contract.block_memory_backend_route(),
-                run_contract.exit_contract(),
-                run_contract.prepared_bulk_memory_plan_handle(),
-            )?
-        };
+        if memory_entry_kind == GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory {
+            return Err(DolrusError::new(
+                "gba machine routed a prepared direct-memory entry through the block-memory span-member dispatcher",
+            ));
+        }
+        let prepared_run_step = self.execute_prepared_static_block_memory_effect_block_entry_contract_run(
+            *entry_contract,
+            memory_entry_kind,
+            run_contract.memory_effect_layout(),
+            run_contract.block_memory_backend_route(),
+            run_contract.exit_contract(),
+            run_contract.prepared_bulk_memory_plan_handle(),
+        )?;
         validate_prepared_static_span_member_run_contract(self, run_contract, prepared_run_step)
     }
 

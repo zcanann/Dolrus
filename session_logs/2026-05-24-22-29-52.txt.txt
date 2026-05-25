@@ -1,0 +1,41 @@
+Prepared execution direct-memory top-level bypass session.
+
+Context:
+- Continued after the direct-memory effect-block dispatcher split.
+- The active plan now marks mixed direct-memory/block-memory foreground dispatch as completed
+  cleanup and keeps the next work focused on removing span-member dispatch and owning hot
+  Thumb poll loops with prepared blocks.
+
+Change:
+- Routed DirectMemory prepared entries directly from
+  execute_prepared_static_span_member_run_after_span_entry_guard to the direct-memory prepared
+  span-member helper.
+- The block-memory span-member dispatcher now treats DirectMemory as an internal routing error.
+
+Why:
+- Direct-memory is the dominant prepared class in the current smoke. Routing it through the
+  BlockMemory backend arm and then peeling it off in the block-memory span-member dispatcher
+  kept a stale mixed-dispatch layer on the hottest successful prepared path.
+- This is still an incremental cleanup, not the final target. The final target remains
+  execution blocks with successor handles and runtime leases, but this removes one foreground
+  branch/function layer from the path those blocks are replacing.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine prepared_direct_memory -- --nocapture
+- cargo test --workspace
+- 2-GBA prepared boot smoke:
+  cargo run -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --duration-seconds 5 --gba-count 2 --step-collection performance-counters --prepared-execution prepared --allow-visual-failures --json-out ..\captures\linked-stepper-2games-direct-memory-top-level-bypass-5s.json
+
+Smoke notes:
+- idle: visible progress, final_scanlines=160, prepared_instr_share=91.46%,
+  direct_memory class_instr=1,561,881, avg_instr_per_span=37.94.
+- tap-a-start: visible progress, final_scanlines=160, prepared_instr_share=91.51%,
+  direct_memory class_instr=1,719,607, avg_instr_per_span=37.95.
+- Prepared payload bytes were zero in this phase, confirming this path is currently direct-memory
+  execution-block/span work, not dense bulk payload work.
+
+Next:
+- Stop dispatching through execution-block span members after entry source guard.
+- Give the 087FF254/087FF26C/087FF270 Thumb loop shape a prepared-owned block/successor path so
+  it stops paying PC/mode lookup, active-tail/direct-safe cursor, and quiet-boundary tax each turn.
