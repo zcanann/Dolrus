@@ -1,0 +1,29 @@
+Prepared execution-block run-facts extraction.
+
+Context:
+- Continued after moving trusted-exit/source helpers into the trusted-exit module.
+- The next stale ownership cluster in `prepared_static_span_execution.rs` was the accumulated run-facts object: cycle totals, instruction totals, trusted exits, runtime flush flags, audio replay, and runtime feedback accounting.
+- This was kept behavior-neutral and did not revisit DirectMemory execution ownership or the naive BlockMemory bridge.
+
+Change:
+- Added `prepared_static_execution_block_run_facts.rs`.
+- Moved `GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts` and `GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun` into the new module with span-neutral names.
+- Moved member-run fact recording and runtime success/reject accounting into the new module.
+- Added an explicit run-facts method for terminal-pair successor attachment instead of letting the span executor mutate trusted-exit internals directly.
+- Left `prepared_static_span_execution.rs` responsible for span walking, cursor advancement, dense bulk-memory accumulation, and backend dispatch decisions.
+
+Why:
+- Run facts are the prepared execution-block result boundary, not a span-runner implementation detail.
+- This shrinks the span executor and makes it clearer which code still coordinates old span/member traversal versus which code owns the prepared block result artifact.
+- The new boundary is a safer stepping stone toward block-level exit/fallback/successor ownership without changing hot-path behavior.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine prepared_static -- --nocapture
+- cargo test -p emulation-gba-machine prepared_direct_memory -- --nocapture
+- cargo test --workspace
+
+Next:
+- Keep carving non-execution-order state out of `prepared_static_span_execution.rs`, especially dense bulk-memory run accumulation if it can stay mechanical.
+- Add or extend a combined-scenario regression before moving DirectMemory execution ownership again.
+- Continue avoiding the naive BlockMemory shortcut until the prepared block artifact carries image validation, runtime lease, exit, successor, and fallback facts.
