@@ -9,6 +9,7 @@ use super::prepared_static_execution_block_trusted_exit::{
 };
 use crate::gba_machine::GbaMachine;
 use crate::gba_machine::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedExecutionBlockSpanMember;
+use crate::gba_machine::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
 use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::{
     GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract, GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract,
 };
@@ -20,6 +21,22 @@ pub(super) struct GbaMachineArm7tdmiPreparedStaticSerialExecutionBlockMemberRunC
 }
 
 impl GbaMachineArm7tdmiPreparedStaticSerialExecutionBlockMemberRunContract {
+    pub(super) fn from_trusted_single_member(
+        span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
+        runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
+    ) -> Option<Self> {
+        if span_member.is_dummy() || span_member.op_count() == 0 || !runtime_window_lease.has_cycle_budget() {
+            return None;
+        }
+        Some(Self {
+            span_member_run_contract: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract::trusted_single_member_run_contract(
+                span_member,
+                runtime_window_lease,
+            ),
+            trusted_static_exit: trusted_static_exit_for_execution_block_span_member(span_member),
+        })
+    }
+
     pub(super) fn from_span_member_after_span_entry_guard(
         span_run_contract: &GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
         span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,

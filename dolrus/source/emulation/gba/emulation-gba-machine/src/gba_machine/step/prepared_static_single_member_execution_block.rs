@@ -6,12 +6,13 @@ use crate::gba_machine::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7td
 use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract;
 
 use super::prepared_static_execution_block_run_facts::{
-    GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun, GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts,
-    record_prepared_static_execution_block_member_run_facts,
+    GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts, record_prepared_static_execution_block_member_run_facts,
 };
 use super::prepared_static_execution_block_run_step::GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep;
-use super::prepared_static_execution_block_trusted_exit::trusted_static_exit_for_execution_block_span_member;
-use super::prepared_static_serial_execution_block::execute_prepared_static_serial_execution_block_span_member_run;
+use super::prepared_static_serial_execution_block::{
+    GbaMachineArm7tdmiPreparedStaticSerialExecutionBlockMemberRunContract, execute_prepared_static_serial_execution_block_member_run_contract,
+    execute_prepared_static_serial_execution_block_span_member_run,
+};
 
 pub(super) fn execute_prepared_static_single_execution_block_span_run(
     machine: &mut GbaMachine,
@@ -52,14 +53,13 @@ pub(super) fn execute_prepared_static_single_execution_block_span_member_run_aft
         return Ok(None);
     }
 
-    let run_contract = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract::trusted_single_member_run_contract(span_member, runtime_window_lease);
-    let Some(prepared_run_step) = machine.execute_prepared_static_span_member_run_after_span_entry_guard(&run_contract)? else {
+    let Some(run_contract) =
+        GbaMachineArm7tdmiPreparedStaticSerialExecutionBlockMemberRunContract::from_trusted_single_member(span_member, runtime_window_lease)
+    else {
         return Ok(None);
     };
-    let member_run = GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun {
-        entry_contract: *run_contract.entry_contract(),
-        prepared_run_step,
-        trusted_static_exit: trusted_static_exit_for_execution_block_span_member(span_member),
+    let Some(member_run) = execute_prepared_static_serial_execution_block_member_run_contract(machine, &run_contract)? else {
+        return Ok(None);
     };
     let mut run_facts = GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts::default();
     record_prepared_static_execution_block_member_run_facts(machine, &mut run_facts, &member_run, op_count)?;

@@ -1,0 +1,23 @@
+Session log: 2026-05-25 10:12:58
+
+Context
+- Continued after commit 26c45016 moved serial/dense member run facts into contracts.
+- The singleton and terminal-pair prepared fast paths still assembled member runs directly and recomputed trusted exits.
+
+Changes
+- Added a `from_trusted_single_member` constructor to the serial prepared member-run contract.
+- Routed singleton prepared execution through the serial member-run contract executor.
+- Routed terminal-pair first and terminal member execution through the same serial member-run contract executor.
+- Removed duplicate member-run construction and trusted-exit recomputation from singleton and terminal-pair modules.
+
+Validation
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test --workspace`
+
+Notes
+- This keeps behavior the same while consolidating more successful prepared member execution around contract-owned facts.
+- Existing untracked capture/profile/runtime-failure files were left untouched.
+
+Next
+- Continue pulling successor/lease data into prepared run contracts so terminal and serial prepared paths can hand off successor sources without reconstructing them from span members at the point of execution.
