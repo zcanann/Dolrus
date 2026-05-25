@@ -9,6 +9,7 @@ use crate::gba_machine_arm7tdmi_performance_counters::{
     GbaMachineArm7tdmiPreparedEffectBlockEntryClass, GbaMachineArm7tdmiPreparedRuntimeSuppressionReason, GbaMachineArm7tdmiPreparedRuntimeSuppressionSource,
 };
 
+use super::prepared_static_direct_memory_execution_block::execute_prepared_static_direct_memory_single_execution_block_span_member_run_after_entry_source_guard;
 use super::prepared_static_execution_block_trusted_exit::GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit;
 use super::*;
 

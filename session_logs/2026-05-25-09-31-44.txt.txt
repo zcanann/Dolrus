@@ -1,0 +1,53 @@
+Session log: 2026-05-25 09:31:44
+
+Goal
+- Continue moving toward prepared blocks raised from analyzed ARM code per README.md and docs/architecture/plans/prepared-execution.md.
+- Keep pruning stale span/foreground ownership where it blocks block-owned prepared execution.
+- Preserve ZII/generational-handle direction and avoid allocations or null-check-shaped hot paths.
+
+Context read
+- README.md
+- docs/architecture/dependency-rules.md
+- Latest session logs:
+  - session_logs/2026-05-25-09-23-48.txt.txt
+  - session_logs/2026-05-25-09-20-48.txt.txt
+
+Work completed
+- Moved the DirectMemory singleton prepared execution wrapper out of prepared_static_span_execution.rs and into prepared_static_direct_memory_execution_block.rs.
+- Foreground prepared execution now imports execute_prepared_static_direct_memory_single_execution_block_span_member_run_after_entry_source_guard explicitly from the DirectMemory block module.
+- The span executor still owns generic span walking, dense bulk flush orchestration, serial span runs, non-DirectMemory single-member execution, and terminal-pair execution.
+- DirectMemory block ownership now includes:
+  - singleton span-member run-contract construction,
+  - direct-memory entry execution,
+  - member-run fact recording,
+  - performance-counter publication,
+  - conversion back into a prepared execution-block run step.
+
+Baseline guard before move
+- Ran combined ROM smoke on current master before moving the DirectMemory wrapper:
+  - ROM: C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba
+  - command shape: gba-boot-smoke --scenario idle --scenario tap-a-start --duration-seconds 5 --gba-count 2 --step-collection performance-counters --prepared-execution prepared --allow-visual-failures --frame-trace-limit 3
+  - idle: VisibleProgress, frames=32, unique=16, nonblank_unique=16, final_hash=0xBF9EEE4B2708D2C5, prepared_instr_share=91.32%, old_path_instr/frame=3814.31, direct_safe_instr=60323, avg_instr_per_span=38.02.
+  - tap-a-start: VisibleProgress, frames=59, unique=30, nonblank_unique=30, final_hash=0x61A3CCA5D28B5D45, prepared_instr_share=91.71%, old_path_instr/frame=3603.00, direct_safe_instr=105046, avg_instr_per_span=37.85.
+
+Post-move verification
+- cargo fmt
+- cargo test -p emulation-gba-machine prepared_static -- --nocapture
+  - Passed: 16 tests.
+- cargo test -p emulation-gba-machine prepared_direct_memory -- --nocapture
+  - Passed: 61 tests.
+- Combined ROM smoke after DirectMemory ownership move:
+  - idle: VisibleProgress, frames=24, unique=12, nonblank_unique=12, final_hash=0x9676CA5C53A5ECC5, prepared_instr_share=91.06%, old_path_instr/frame=3805.58, direct_safe_instr=45084, avg_instr_per_span=37.87.
+  - tap-a-start: VisibleProgress, frames=49, unique=25, nonblank_unique=25, final_hash=0x1FD365412FE4CC45, prepared_instr_share=91.57%, old_path_instr/frame=3598.46, direct_safe_instr=87201, avg_instr_per_span=38.03.
+- cargo test --workspace
+  - Passed.
+
+Notes
+- The prior failed DirectMemory execution-owner attempt was guarded this time by adjacent combined-scenario ROM smoke evidence before and after the move. The post-move result stayed visibly healthy.
+- This is an ownership cleanup toward block-owned execution facts, not a new behavior path.
+- Prepared payload bytes are still zero for this smoke; the useful signal remains high prepared instruction share with DirectMemory class runs doing the work.
+
+Next
+- Continue moving block-owned prepared execution responsibilities/facts out of the span/foreground layer where doing so reduces stale architecture.
+- Consider successor, lease, and image-validation ownership only when the block artifact can carry the required facts.
+- Do not add a naive BlockMemory shortcut until validation/lease/exit/successor/fallback contracts are block-owned enough to make it safe.
