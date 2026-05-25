@@ -1,0 +1,22 @@
+Session log: 2026-05-25 10:48:26
+
+Context
+- Continued after commit 48e24bd2 introduced a foreground prepared run contract.
+- The span dispatcher still used a shared entry-guard helper with a runtime boolean to choose current-source validation versus after-entry structural validation.
+
+Changes
+- Split the span dispatcher into a test/source-guard path and a foreground after-entry-source-guard path.
+- Removed the runtime `validate_current_source` branch from the successful foreground span dispatch lane.
+- Kept `allows_span_entry` as a test-only validation helper after production stopped using that source re-check path.
+
+Validation
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test --workspace`
+
+Notes
+- This keeps foreground prepared execution closer to the plan's one-guard then execute shape by avoiding a generic dual-mode guard helper after the entry source has already been proven.
+- Existing untracked capture/profile/runtime-failure files were left untouched.
+
+Next
+- Continue replacing span/member dispatch with prepared-owned backend contracts, especially where serial and block-memory shapes still call generic member execution in the foreground.

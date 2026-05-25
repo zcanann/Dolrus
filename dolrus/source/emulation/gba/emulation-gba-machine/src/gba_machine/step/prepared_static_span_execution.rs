@@ -53,10 +53,7 @@ pub(super) fn execute_prepared_static_execution_block_span_run(
     machine: &mut GbaMachine,
     span_run_contract: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
 ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
-    Ok(
-        execute_prepared_static_execution_block_span_run_with_entry_guard(machine, &span_run_contract, true)?
-            .map(GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep::into_active_block_tail_run_step),
-    )
+    execute_prepared_static_execution_block_span_run_with_entry_source_guard(machine, span_run_contract)
 }
 
 #[cfg(test)]
@@ -64,8 +61,12 @@ pub(super) fn execute_prepared_static_execution_block_span_run_with_entry_source
     machine: &mut GbaMachine,
     span_run_contract: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
 ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
+    if !prepared_static_execution_block_span_run_contract_has_runnable_span(&span_run_contract) || !span_run_contract.allows_span_entry(machine)? {
+        return Ok(None);
+    }
+
     Ok(
-        execute_prepared_static_execution_block_span_run_with_entry_guard(machine, &span_run_contract, true)?
+        execute_prepared_static_execution_block_span_run_after_validated_entry(machine, &span_run_contract)?
             .map(GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep::into_active_block_tail_run_step),
     )
 }
@@ -74,27 +75,27 @@ pub(super) fn execute_prepared_static_execution_block_span_run_after_entry_sourc
     machine: &mut GbaMachine,
     span_run_contract: &GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep>, DolrusError> {
-    execute_prepared_static_execution_block_span_run_with_entry_guard(machine, span_run_contract, false)
+    if !prepared_static_execution_block_span_run_contract_has_runnable_span(span_run_contract) || !span_run_contract.has_structural_span_entry() {
+        return Ok(None);
+    }
+
+    execute_prepared_static_execution_block_span_run_after_validated_entry(machine, span_run_contract)
 }
 
-fn execute_prepared_static_execution_block_span_run_with_entry_guard(
-    machine: &mut GbaMachine,
-    span_run_contract: &GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
-    validate_current_source: bool,
-) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep>, DolrusError> {
+fn prepared_static_execution_block_span_run_contract_has_runnable_span(
+    span_run_contract: &GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract
+) -> bool {
     let span = span_run_contract.span();
     let span_descriptor = span_run_contract.span_descriptor();
     let runtime_window_lease = span_run_contract.runtime_window_lease();
-    if span.is_empty() || span_descriptor.is_empty() || !runtime_window_lease.has_cycle_budget() {
-        return Ok(None);
-    }
-    if validate_current_source && !span_run_contract.allows_span_entry(machine)? {
-        return Ok(None);
-    }
-    if !validate_current_source && !span_run_contract.has_structural_span_entry() {
-        return Ok(None);
-    }
+    !span.is_empty() && !span_descriptor.is_empty() && runtime_window_lease.has_cycle_budget()
+}
 
+fn execute_prepared_static_execution_block_span_run_after_validated_entry(
+    machine: &mut GbaMachine,
+    span_run_contract: &GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
+) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep>, DolrusError> {
+    let span = span_run_contract.span();
     let span_run_facts = if span.count() == 1 {
         execute_prepared_static_single_execution_block_span_run(machine, span_run_contract)?
     } else {

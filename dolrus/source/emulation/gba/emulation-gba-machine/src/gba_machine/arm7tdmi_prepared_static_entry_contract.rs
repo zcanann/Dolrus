@@ -226,6 +226,7 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
         &self.runtime_window_lease
     }
 
+    #[cfg(test)]
     pub(super) fn allows_span_entry(
         &self,
         machine: &GbaMachine,
