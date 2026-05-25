@@ -1,6 +1,8 @@
 use common_errors::DolrusError;
 
 use super::GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT;
+use super::prepared_static_direct_memory_execution_block::GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract;
+use super::prepared_static_execution_block_trusted_exit::GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanTrustedExit;
 use crate::gba_machine::GbaMachine;
 use crate::gba_machine::arm7tdmi_active_block_tail::{GbaMachineArm7tdmiActiveBlockTailRunStep, GbaMachineArm7tdmiRunAudioMmioReplayStep};
 use crate::gba_machine::arm7tdmi_effect_block::{
@@ -19,9 +21,6 @@ use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::{
 use crate::gba_machine_arm7tdmi_performance_counters::{
     GbaMachineArm7tdmiPreparedEffectBlockEntryClass, GbaMachineArm7tdmiPreparedRuntimeSuppressionReason, GbaMachineArm7tdmiPreparedRuntimeSuppressionSource,
 };
-use emulation_arm_core::ArmExecutionMode;
-
-use super::prepared_static_direct_memory_execution_block::GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract;
 
 const GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT_USIZE: usize = GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT as usize;
 const RUNTIME_BOUNDARY_FLUSH_SUPPRESSION_SOURCE: GbaMachineArm7tdmiPreparedRuntimeSuppressionSource = GbaMachineArm7tdmiPreparedRuntimeSuppressionSource::new(
@@ -78,50 +77,6 @@ struct GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunFacts {
     requires_runtime_flush_after_read: bool,
     requires_post_instruction_dma_service: bool,
     audio_mmio_replay_step: Option<GbaMachineArm7tdmiRunAudioMmioReplayStep>,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) struct GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanTrustedExit {
-    static_exit_program_counter: u32,
-    execution_mode: ArmExecutionMode,
-    successor_source: Option<GbaMachineArm7tdmiPreparedStaticBlockEntrySource>,
-}
-
-impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanTrustedExit {
-    const fn new(
-        static_exit_program_counter: u32,
-        execution_mode: ArmExecutionMode,
-    ) -> Self {
-        Self {
-            static_exit_program_counter,
-            execution_mode,
-            successor_source: None,
-        }
-    }
-
-    const fn with_successor_source(
-        self,
-        successor_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
-    ) -> Self {
-        Self {
-            static_exit_program_counter: self.static_exit_program_counter,
-            execution_mode: self.execution_mode,
-            successor_source: Some(successor_source),
-        }
-    }
-
-    pub(super) const fn instruction_address(self) -> u32 {
-        self.static_exit_program_counter
-            .wrapping_sub(self.execution_mode.instruction_width_bytes().wrapping_mul(2))
-    }
-
-    pub(super) const fn execution_mode(self) -> ArmExecutionMode {
-        self.execution_mode
-    }
-
-    pub(super) const fn successor_source(self) -> Option<GbaMachineArm7tdmiPreparedStaticBlockEntrySource> {
-        self.successor_source
-    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

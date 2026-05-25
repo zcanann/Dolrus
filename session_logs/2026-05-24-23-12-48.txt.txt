@@ -1,0 +1,34 @@
+Prepared trusted-exit ownership extraction.
+
+Context:
+- Continued from the DirectMemory prepared block-contract module split.
+- The next tempting target was BlockMemory span-member dispatch, because profile.txt still shows block-memory member and effect-block entry contract calls hot.
+- A direct BlockMemory bridge was attempted but not checkpointed: it built a BlockMemory execution-block contract and routed singleton/serial BlockMemory members straight to the block-memory backend.
+- That bridge passed focused tests and cargo test --workspace, but the 2-GBA prepared boot smoke ended both idle and tap-a-start on blank frames. The capture was left at captures/linked-stepper-2games-block-memory-contract-bridge-5s.json and the code was reverted.
+
+Change:
+- Moved GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanTrustedExit out of prepared_static_span_execution.rs into prepared_static_execution_block_trusted_exit.rs.
+- DirectMemory block contracts now import trusted-exit facts from the neutral execution-block trusted-exit module instead of depending on the span executor module.
+- prepared_static_foreground_run.rs now imports the trusted-exit type explicitly rather than receiving it through the span module.
+- Updated prepared-execution.md to record that the naive BlockMemory bridge is not a valid next retry without image validation, runtime-window lease, exit, and successor ownership facts.
+
+Why:
+- The failed BlockMemory bridge showed the missing part is the block ownership envelope, not merely the backend call target.
+- Pulling trusted exits out of the span executor is a small but durable step toward making prepared block contracts own exits/successors independently of span-member dispatch.
+- This keeps the checkpoint safe while preserving the failure evidence for the next architecture step.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine prepared_static -- --nocapture
+- cargo test -p emulation-gba-machine prepared_direct_memory -- --nocapture
+- cargo test --workspace
+- cargo run -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --duration-seconds 5 --gba-count 2 --step-collection performance-counters --prepared-execution prepared --allow-visual-failures --json-out ..\captures\linked-stepper-2games-trusted-exit-module-5s.json
+
+Smoke result:
+- idle: VisibleProgress, final_scanlines=160, final_nonblack_pixels=38400, prepared_instr_share=91.28%, direct_memory class_instr=1,206,844, avg_instr_per_span=38.01, avg_blocks_per_span=1.00, payload bytes=0.
+- tap-a-start: VisibleProgress, final_scanlines=160, final_nonblack_pixels=38400, prepared_instr_share=91.06%, direct_memory class_instr=931,117, avg_instr_per_span=37.87, avg_blocks_per_span=1.00, payload bytes=0.
+
+Next:
+- Do not retry the simple BlockMemory shortcut. Build or expose the execution-block artifact facts that make the bridge safe: descriptor/image validation, runtime lease, trusted exit, successor source, and fallback ownership.
+- Continue moving DirectMemory contract data toward the published prepared block image with successor handles.
+- Keep the 087FF254/087FF26C/087FF270 poll loop as the main ownership target.

@@ -131,6 +131,7 @@ Completed cleanup that should not remain an active priority:
 - broad prepared-source lookup and span-head recovery have been reduced enough that the next work should remove member/effect-block dispatch, not add another lookup cache.
 - boolean runtime-suppression checks replaced diagnostic-source decoding on common yes/no paths; do not keep polishing suppression unless it removes direct-safe spillover or feeds block ownership.
 - direct-memory prepared span members no longer route through the generic block-memory/effect-block dispatcher, and singleton DirectMemory now has a compact execution-block run contract bridge. Do not recreate a mixed foreground dispatcher for this class; the remaining work is to publish that contract shape as prepared block data with successors and leases.
+- a DirectMemory-style shortcut for BlockMemory span members is not enough by itself: a direct span-member-to-block-memory backend bridge passed unit/workspace tests but ended the active 2-GBA smoke on blank frames. Retry BlockMemory dispatch removal only when the block artifact carries the missing image validation, runtime-window lease, exit, and successor ownership facts.
 
 Do not respond to this profile by shaving another tiny helper unless that helper is being removed from the hot path. The next wins come from changing the unit of execution and giving the hot Thumb poll/control-flow paths to prepared-owned blocks.
 
