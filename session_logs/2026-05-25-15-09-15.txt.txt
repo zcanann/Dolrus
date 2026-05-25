@@ -1,0 +1,22 @@
+Checkpoint: own trusted exits in prepared span member contracts
+
+Context:
+- Continued the prepared-execution plan toward block/run-contract-owned facts instead of foreground reconstruction.
+- The previous checkpoint made direct-memory singleton execution reuse the shared span-member run contract.
+- Serial, dense bulk-memory, and direct-memory wrappers still recomputed trusted static exit from raw span members.
+
+Changes:
+- Promoted prepared static trusted-exit data out of `step/` and into the GBA machine prepared-static layer.
+- Added `trusted_static_exit` to `GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract`.
+- Updated serial, dense bulk-memory, and direct-memory prepared runners to read trusted exits from the shared span-member contract.
+- Removed the raw `span_member` field from pending span-member cursor state after the run contract is constructed.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine prepared_static -- --nocapture
+- cargo test -p emulation-gba-machine direct_memory -- --nocapture
+- cargo test --workspace
+
+Notes:
+- Existing untracked captures, profile.txt, and runtime failure logs were left untouched.
+- Next useful direction: keep moving foreground direct-memory singleton selection and span-run construction toward prepared execution-block artifacts that own backend choice, lease, exit, successor, and fallback facts together.

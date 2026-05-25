@@ -6,9 +6,6 @@ use super::prepared_static_execution_block_run_facts::{
 use super::prepared_static_execution_block_span_member_cursor::{
     GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor, GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPendingMember,
 };
-use super::prepared_static_execution_block_trusted_exit::{
-    GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit, trusted_static_exit_for_execution_block_span_member,
-};
 use crate::gba_machine::GbaMachine;
 use crate::gba_machine::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
 use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::{
@@ -18,15 +15,12 @@ use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::{
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct GbaMachineArm7tdmiPreparedStaticSerialExecutionBlockMemberRunContract {
     span_member_run_contract: GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract,
-    trusted_static_exit: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit>,
 }
 
 impl GbaMachineArm7tdmiPreparedStaticSerialExecutionBlockMemberRunContract {
     fn from_pending_member_after_span_entry_guard(pending_member: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPendingMember) -> Self {
-        let span_member = pending_member.span_member();
         Self {
             span_member_run_contract: pending_member.into_span_member_run_contract(),
-            trusted_static_exit: trusted_static_exit_for_execution_block_span_member(span_member),
         }
     }
 
@@ -37,7 +31,7 @@ impl GbaMachineArm7tdmiPreparedStaticSerialExecutionBlockMemberRunContract {
         GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun::new(
             *self.span_member_run_contract.entry_contract(),
             prepared_run_step,
-            self.trusted_static_exit,
+            self.span_member_run_contract.trusted_static_exit(),
         )
     }
 }

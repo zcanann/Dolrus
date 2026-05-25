@@ -10,8 +10,8 @@ use crate::gba_machine_arm7tdmi_performance_counters::{
 };
 
 use super::prepared_static_direct_memory_execution_block::execute_prepared_static_direct_memory_single_execution_block_span_member_run_after_entry_source_guard;
-use super::prepared_static_execution_block_trusted_exit::GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit;
 use super::*;
+use crate::gba_machine::arm7tdmi_prepared_static_execution_block_trusted_exit::GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit;
 
 pub(super) const GBA_ARM7TDMI_PREPARED_STATIC_MIN_SCALAR_SINGLETON_OP_COUNT: u16 = 4;
 

@@ -70,7 +70,6 @@ mod prepared_static_direct_memory_execution_block;
 mod prepared_static_execution_block_run_facts;
 mod prepared_static_execution_block_run_step;
 mod prepared_static_execution_block_span_member_cursor;
-mod prepared_static_execution_block_trusted_exit;
 mod prepared_static_foreground_run;
 #[cfg(test)]
 mod prepared_static_runtime_window;

@@ -11,14 +11,10 @@ use super::prepared_static_execution_block_run_facts::{
     record_prepared_static_execution_block_member_run_facts,
 };
 use super::prepared_static_execution_block_run_step::GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep;
-use super::prepared_static_execution_block_trusted_exit::{
-    GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit, trusted_static_exit_for_execution_block_span_member,
-};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract {
     span_member_run_contract: GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract,
-    trusted_static_exit: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit>,
     op_count: u16,
 }
 
@@ -42,7 +38,6 @@ impl GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract {
 
         Some(Self {
             span_member_run_contract: GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract::trusted_span_member(span_member, runtime_window_lease),
-            trusted_static_exit: trusted_static_exit_for_execution_block_span_member(span_member),
             op_count,
         })
     }
@@ -54,7 +49,7 @@ impl GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract {
         GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun::new(
             *self.span_member_run_contract.entry_contract(),
             prepared_run_step,
-            self.trusted_static_exit,
+            self.span_member_run_contract.trusted_static_exit(),
         )
     }
 }

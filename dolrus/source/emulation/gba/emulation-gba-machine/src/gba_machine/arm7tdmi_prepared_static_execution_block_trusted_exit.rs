@@ -1,7 +1,7 @@
 use emulation_arm_core::ArmExecutionMode;
 
-use super::GbaMachineArm7tdmiPreparedStaticBlockEntrySource;
 use crate::gba_machine::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedExecutionBlockSpanMember;
+use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticBlockEntrySource;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit {
@@ -47,7 +47,7 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit {
     }
 }
 
-pub(super) fn trusted_static_exit_for_execution_block_span_member(
+pub(super) const fn trusted_static_exit_for_execution_block_span_member(
     span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember
 ) -> Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit> {
     if !span_member.allows_trusted_static_exit() {

@@ -7,9 +7,6 @@ use super::prepared_static_execution_block_run_facts::{
 use super::prepared_static_execution_block_span_member_cursor::{
     GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor, GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPendingMember,
 };
-use super::prepared_static_execution_block_trusted_exit::{
-    GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit, trusted_static_exit_for_execution_block_span_member,
-};
 use crate::gba_machine::GbaMachine;
 use crate::gba_machine::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
 use crate::gba_machine::arm7tdmi_prepared_bulk_execution::{
@@ -27,7 +24,6 @@ struct GbaMachineArm7tdmiPreparedStaticDenseBulkMemoryExecutionBlockMemberRunCon
     op_count: u16,
     span_member_run_contract: GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract,
     static_bulk_run_contract: GbaMachineArm7tdmiPreparedStaticBulkMemoryRunContract,
-    trusted_static_exit: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit>,
 }
 
 impl GbaMachineArm7tdmiPreparedStaticDenseBulkMemoryExecutionBlockMemberRunContract {
@@ -46,7 +42,7 @@ impl GbaMachineArm7tdmiPreparedStaticDenseBulkMemoryExecutionBlockMemberRunContr
         GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun::new(
             *self.span_member_run_contract.entry_contract(),
             prepared_run_step,
-            self.trusted_static_exit,
+            self.span_member_run_contract.trusted_static_exit(),
         )
     }
 
@@ -202,7 +198,6 @@ fn prepare_prepared_static_dense_bulk_memory_execution_block_member_run_contract
     machine: &mut GbaMachine,
     pending_member: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPendingMember,
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticDenseBulkMemoryExecutionBlockMemberRunContract>, DolrusError> {
-    let span_member = pending_member.span_member();
     let op_count = pending_member.op_count();
     let span_member_run_contract = pending_member.into_span_member_run_contract();
     let Some(static_bulk_run_contract) = machine.try_prepare_prepared_static_bulk_memory_span_member_run_after_span_entry_guard(&span_member_run_contract)?
@@ -213,7 +208,6 @@ fn prepare_prepared_static_dense_bulk_memory_execution_block_member_run_contract
         op_count,
         span_member_run_contract,
         static_bulk_run_contract,
-        trusted_static_exit: trusted_static_exit_for_execution_block_span_member(span_member),
     }))
 }
 

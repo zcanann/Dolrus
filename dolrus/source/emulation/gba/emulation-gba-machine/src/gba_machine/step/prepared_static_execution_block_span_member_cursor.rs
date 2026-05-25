@@ -17,16 +17,11 @@ use super::prepared_static_execution_block_run_facts::{
 };
 
 pub(super) struct GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPendingMember {
-    span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
     op_count: u16,
     span_member_run_contract: GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract,
 }
 
 impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPendingMember {
-    pub(super) const fn span_member(&self) -> GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
-        self.span_member
-    }
-
     pub(super) const fn op_count(&self) -> u16 {
         self.op_count
     }
@@ -89,7 +84,6 @@ impl<'span> GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor<'span
             return None;
         }
         Some(GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPendingMember {
-            span_member,
             op_count,
             span_member_run_contract: self
                 .span_run_contract

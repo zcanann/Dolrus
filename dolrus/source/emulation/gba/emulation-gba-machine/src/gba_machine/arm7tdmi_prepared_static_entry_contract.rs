@@ -17,6 +17,9 @@ use super::arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedEx
 #[cfg(any(test, debug_assertions))]
 use super::arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedExecutionImageEntry;
 use super::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
+use super::arm7tdmi_prepared_static_execution_block_trusted_exit::{
+    GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit, trusted_static_exit_for_execution_block_span_member,
+};
 use super::arm7tdmi_standard_execution_source::GbaMachineArm7tdmiStandardExecutionSource;
 use super::arm7tdmi_timing::GbaMachineArm7tdmiInstructionFetchTimingPlan;
 
@@ -101,6 +104,7 @@ pub(super) struct GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract {
     block_memory_backend_route: GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute,
     direct_memory_payload_route: GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute,
     exit_contract: EffectGraphPreparedExitContract,
+    trusted_static_exit: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit>,
     #[cfg(any(test, debug_assertions))]
     execution_image_entry: GbaMachineArm7tdmiPreparedExecutionImageEntry,
     #[cfg(any(test, debug_assertions))]
@@ -142,6 +146,7 @@ impl GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract {
             block_memory_backend_route: span_member.block_memory_backend_route(),
             direct_memory_payload_route: span_member.direct_memory_payload_route(),
             exit_contract: span_member.exit_contract(),
+            trusted_static_exit: trusted_static_exit_for_execution_block_span_member(span_member),
             #[cfg(any(test, debug_assertions))]
             execution_image_entry: entry_contract.prepared_execution_image_entry_with_descriptor_instruction_count(
                 backend_kind,
@@ -195,6 +200,10 @@ impl GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract {
 
     pub(super) const fn exit_contract(&self) -> EffectGraphPreparedExitContract {
         self.exit_contract
+    }
+
+    pub(super) const fn trusted_static_exit(&self) -> Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit> {
+        self.trusted_static_exit
     }
 
     pub(super) const fn entry_contract(&self) -> &GbaMachineArm7tdmiPreparedStaticEntryContract {

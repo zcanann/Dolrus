@@ -49,6 +49,7 @@ pub(crate) mod arm7tdmi_prepared_execution_image_entry;
 mod arm7tdmi_prepared_register_backend;
 pub(crate) mod arm7tdmi_prepared_runtime_window_lease;
 mod arm7tdmi_prepared_static_entry_contract;
+mod arm7tdmi_prepared_static_execution_block_trusted_exit;
 mod arm7tdmi_prepared_terminal_branch_backend;
 #[cfg(test)]
 mod arm7tdmi_preproved_run;
