@@ -47,25 +47,6 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
 ) -> Result<Option<GbaMachineArm7tdmiInstructionExecutionSource>, DolrusError> {
     let mut batched_active_cycle_count = 0u32;
     let has_static_prepared_entries = machine.has_static_arm7tdmi_prepared_entries();
-    if has_static_prepared_entries {
-        if let Some(prepared_instruction_source) = prepared_static_instruction_execution_source_for_active_tail_cursor(
-            machine,
-            active_block_tail_cursor,
-            GbaMachineArm7tdmiPreparedStaticLookupRecording::Silent,
-        ) {
-            flush_active_tail_cycles_and_runtime_window(
-                machine,
-                machine_step_outcome,
-                arm7tdmi_step_summary,
-                runtime_boundary_accumulator,
-                &mut batched_active_cycle_count,
-                &mut instruction_runtime_window,
-                step_collection,
-            )?;
-            record_prepared_static_instruction_execution_source_lookup(machine, prepared_instruction_source);
-            return Ok(Some(prepared_instruction_source));
-        }
-    }
 
     let initial_effect_block_runs = machine.executable_effect_block_runs_for_active_tail_cursor(active_block_tail_cursor);
     let mut pending_effect_block_runs = Some(initial_effect_block_runs);

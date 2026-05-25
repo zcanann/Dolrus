@@ -1,0 +1,21 @@
+Checkpoint: remove active-tail loop entry prepared recheck
+
+Context:
+- Continued pruning prepared lookup duplication from active-tail fallback.
+- The runtime-safe active-tail loop was rechecking its starting cursor for a prepared static entry before running, even though the only caller reaches that source through the foreground/current-cursor prepared decision first.
+
+Changes:
+- Removed the starting-cursor prepared lookup from `execute_runtime_safe_active_block_tail_loop`.
+- Preserved the in-loop pending prepared source handoff and forward cap before later prepared entries, so active-tail runs still stop before known prepared boundaries.
+- The loop still seeds the starting cursor as a known miss when prepared entries exist, matching the caller-owned prepared decision.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine active_tail -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Existing untracked captures, `profile.txt`, and runtime failure logs were left untouched.
+- This is another small removal of stale peer-engine behavior: active-tail no longer begins by rediscovering the prepared entry that foreground selection already declined.
