@@ -1,7 +1,7 @@
 use crate::gba_machine::arm7tdmi_active_block_tail::{GbaMachineArm7tdmiActiveBlockTailRunStep, GbaMachineArm7tdmiRunAudioMmioReplayStep};
 use crate::gba_machine::arm7tdmi_effect_block::{
     GbaMachineArm7tdmiPreparedExecutionBlockSpan, GbaMachineArm7tdmiPreparedExecutionBlockSpanHead, GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
-    static_fallthrough_program_counter_for_prepared_entry,
+    GbaMachineArm7tdmiPreparedMemoryEntryKind, static_fallthrough_program_counter_for_prepared_entry,
 };
 use crate::gba_machine::arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedExecutionBackendKind;
 use crate::gba_machine::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
@@ -409,11 +409,19 @@ pub(super) fn try_execute_prepared_static_foreground_run(
     let prepared_run_step = if prepared_static_cycle_budget < prepared_static_min_cycle_budget {
         None
     } else if !prepared_static_span_head.can_extend_span() {
-        execute_prepared_static_single_execution_block_span_member_run_after_entry_source_guard(
-            machine,
-            prepared_static_span_entry_member,
-            prepared_static_runtime_window_lease,
-        )?
+        if prepared_static_span_entry_member.memory_entry_kind() == GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory {
+            execute_prepared_static_direct_memory_single_execution_block_span_member_run_after_entry_source_guard(
+                machine,
+                prepared_static_span_entry_member,
+                prepared_static_runtime_window_lease,
+            )?
+        } else {
+            execute_prepared_static_single_execution_block_span_member_run_after_entry_source_guard(
+                machine,
+                prepared_static_span_entry_member,
+                prepared_static_runtime_window_lease,
+            )?
+        }
     } else if prepared_static_span_head_is_terminal_pair_candidate {
         execute_prepared_static_terminal_pair_execution_block_span_member_run_after_entry_source_guard(
             machine,

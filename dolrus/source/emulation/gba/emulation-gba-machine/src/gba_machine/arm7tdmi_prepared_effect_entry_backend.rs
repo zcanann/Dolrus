@@ -232,7 +232,7 @@ impl GbaMachine {
         validate_prepared_static_span_member_run_contract(self, run_contract, prepared_run_step)
     }
 
-    fn execute_prepared_static_direct_memory_span_member_run(
+    pub(super) fn execute_prepared_static_direct_memory_span_member_run(
         &mut self,
         run_contract: &GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {

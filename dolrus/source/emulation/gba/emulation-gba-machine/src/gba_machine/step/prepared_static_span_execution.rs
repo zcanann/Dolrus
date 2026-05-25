@@ -5,6 +5,7 @@ use crate::gba_machine::GbaMachine;
 use crate::gba_machine::arm7tdmi_active_block_tail::{GbaMachineArm7tdmiActiveBlockTailRunStep, GbaMachineArm7tdmiRunAudioMmioReplayStep};
 use crate::gba_machine::arm7tdmi_effect_block::{
     GbaMachineArm7tdmiPreparedExecutionBlockSpan, GbaMachineArm7tdmiPreparedExecutionBlockSpanHead, GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
+    GbaMachineArm7tdmiPreparedMemoryEntryKind,
 };
 use crate::gba_machine::arm7tdmi_prepared_bulk_execution::{
     GbaMachineArm7tdmiPreparedStaticBulkCopyRunContract, GbaMachineArm7tdmiPreparedStaticBulkFillRunContract,
@@ -648,6 +649,42 @@ pub(super) fn execute_prepared_static_single_execution_block_span_member_run_aft
 
     let run_contract = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract::trusted_single_member_run_contract(span_member, runtime_window_lease);
     let Some(prepared_run_step) = machine.execute_prepared_static_span_member_run_after_span_entry_guard(&run_contract)? else {
+        return Ok(None);
+    };
+    let member_run = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberRun {
+        entry_contract: *run_contract.entry_contract(),
+        prepared_run_step,
+        trusted_static_exit: trusted_static_exit_for_span_member(span_member),
+    };
+    let mut span_run_facts = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunFacts::default();
+    record_prepared_static_execution_block_span_member_run_facts(machine, &mut span_run_facts, &member_run, op_count)?;
+    if !span_run_facts.has_executed() {
+        return Ok(None);
+    }
+    span_run_facts.record_performance_counters(machine);
+    Ok(Some(span_run_facts.into_run_step()))
+}
+
+pub(super) fn execute_prepared_static_direct_memory_single_execution_block_span_member_run_after_entry_source_guard(
+    machine: &mut GbaMachine,
+    span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
+    runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
+) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunStep>, DolrusError> {
+    if span_member.is_dummy()
+        || span_member.block_op_offset() != 0
+        || span_member.memory_entry_kind() != GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory
+        || !runtime_window_lease.has_cycle_budget()
+    {
+        return Ok(None);
+    }
+
+    let op_count = span_member.op_count();
+    if op_count == 0 {
+        return Ok(None);
+    }
+
+    let run_contract = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract::trusted_single_member_run_contract(span_member, runtime_window_lease);
+    let Some(prepared_run_step) = machine.execute_prepared_static_direct_memory_span_member_run(&run_contract)? else {
         return Ok(None);
     };
     let member_run = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberRun {
