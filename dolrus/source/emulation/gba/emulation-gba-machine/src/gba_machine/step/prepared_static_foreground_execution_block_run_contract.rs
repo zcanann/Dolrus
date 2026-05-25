@@ -30,8 +30,8 @@ impl GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract {
     ) -> Option<Self> {
         if !span_head.can_extend_span()
             && let Some(direct_memory_run_contract) =
-                GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract::from_singleton_span_member_after_entry_source_guard(
-                    span_head.member(),
+                GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract::from_singleton_span_head_after_entry_source_guard(
+                    span_head,
                     runtime_window_lease,
                 )
         {

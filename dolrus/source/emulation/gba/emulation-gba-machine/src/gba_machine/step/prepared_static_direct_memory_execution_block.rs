@@ -5,10 +5,12 @@ use emulation_common_effect_graph_representations::{EffectGraphMemoryEffectLayou
 use crate::gba_machine::GbaMachine;
 use crate::gba_machine::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
 use crate::gba_machine::arm7tdmi_effect_block::{
-    GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute, GbaMachineArm7tdmiPreparedExecutionBlockSpanMember, GbaMachineArm7tdmiPreparedMemoryEntryKind,
+    GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute, GbaMachineArm7tdmiPreparedExecutionBlockSpanHead, GbaMachineArm7tdmiPreparedMemoryEntryKind,
 };
 use crate::gba_machine::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
-use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticEntryContract;
+use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::{
+    GbaMachineArm7tdmiPreparedStaticBlockEntrySource, GbaMachineArm7tdmiPreparedStaticEntryContract,
+};
 use crate::gba_machine::arm7tdmi_prepared_static_execution_block_trusted_exit::{
     GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit, trusted_static_exit_for_execution_block_span_member,
 };
@@ -21,6 +23,7 @@ use super::prepared_static_execution_block_run_step::GbaMachineArm7tdmiPreparedS
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract {
+    entry_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
     entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
     memory_effect_layout: EffectGraphMemoryEffectLayout,
     exit_contract: EffectGraphPreparedExitContract,
@@ -31,10 +34,11 @@ pub(super) struct GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunC
 }
 
 impl GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract {
-    pub(super) fn from_singleton_span_member_after_entry_source_guard(
-        span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
+    pub(super) fn from_singleton_span_head_after_entry_source_guard(
+        span_head: GbaMachineArm7tdmiPreparedExecutionBlockSpanHead,
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
     ) -> Option<Self> {
+        let span_member = span_head.member();
         if span_member.is_dummy()
             || span_member.block_op_offset() != 0
             || span_member.memory_entry_kind() != GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory
@@ -49,6 +53,12 @@ impl GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract {
         }
 
         Some(Self {
+            entry_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new_with_span_head(
+                span_member.instruction_address(),
+                span_member.execution_mode(),
+                span_member.execution_block_handle(),
+                span_head,
+            ),
             entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract::trusted_span_member(span_member, runtime_window_lease),
             memory_effect_layout: span_member.memory_effect_layout(),
             exit_contract: span_member.exit_contract(),
@@ -62,8 +72,38 @@ impl GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract {
     fn member_run_with_step(
         &self,
         prepared_run_step: GbaMachineArm7tdmiActiveBlockTailRunStep,
+        trusted_static_exit: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit>,
     ) -> GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun {
-        GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun::new(self.entry_contract, prepared_run_step, self.trusted_static_exit)
+        GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun::new(self.entry_contract, prepared_run_step, trusted_static_exit)
+    }
+
+    fn trusted_static_exit_for_run(
+        &self,
+        machine: &GbaMachine,
+        prepared_run_step: &GbaMachineArm7tdmiActiveBlockTailRunStep,
+    ) -> Result<(Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit>, u16), DolrusError> {
+        if prepared_run_step.executed_instruction_count() == u32::from(self.op_count) {
+            return Ok((self.trusted_static_exit, self.op_count));
+        }
+        let current_execution_source = machine.standard_arm7tdmi_execution_source_for_current_execution()?;
+        if current_execution_source.instruction_address() != self.entry_source.instruction_address()
+            || current_execution_source.execution_mode() != self.entry_source.execution_mode()
+        {
+            return Ok((None, self.op_count));
+        }
+        let Ok(executed_instruction_count) = u16::try_from(prepared_run_step.executed_instruction_count()) else {
+            return Ok((None, self.op_count));
+        };
+        let static_exit_program_counter = current_execution_source.instruction_address().wrapping_add(
+            current_execution_source
+                .execution_mode()
+                .instruction_width_bytes()
+                .wrapping_mul(2),
+        );
+        let trusted_static_exit =
+            GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit::new(static_exit_program_counter, current_execution_source.execution_mode())
+                .with_successor_source(self.entry_source);
+        Ok((Some(trusted_static_exit), executed_instruction_count))
     }
 }
 
@@ -81,9 +121,10 @@ pub(super) fn execute_prepared_static_direct_memory_single_execution_block_run_a
     else {
         return Ok(None);
     };
-    let member_run = run_contract.member_run_with_step(prepared_run_step);
+    let (trusted_static_exit, member_op_count) = run_contract.trusted_static_exit_for_run(machine, &prepared_run_step)?;
+    let member_run = run_contract.member_run_with_step(prepared_run_step, trusted_static_exit);
     let mut run_facts = GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts::default();
-    record_prepared_static_execution_block_member_run_facts(machine, &mut run_facts, &member_run, run_contract.op_count)?;
+    record_prepared_static_execution_block_member_run_facts(machine, &mut run_facts, &member_run, member_op_count)?;
     if !run_facts.has_executed() {
         return Ok(None);
     }

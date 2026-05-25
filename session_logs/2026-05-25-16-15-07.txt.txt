@@ -1,0 +1,23 @@
+Checkpoint: carry direct-memory self-loop successors
+
+Context:
+- Continued moving prepared execution toward prepared-owned blocks with successor ownership.
+- DirectMemory singleton runs could execute repeated terminal/self-loop poll iterations, but the run facts dropped the trusted successor when the executed instruction count exceeded the descriptor member op count.
+
+Changes:
+- Changed the DirectMemory singleton run contract to own its entry source as part of the prepared block bridge.
+- Built DirectMemory singleton contracts from the span head, so the contract can carry the exact prepared entry source used by foreground execution.
+- After a repeated DirectMemory singleton run, proved same-entry continuation from the actual post-run execution source and attached that prepared entry as the trusted successor.
+- Added a foreground-contract test for the hot Thumb poll self-loop shape.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_singleton_carries_self_loop_successor_source -- --nocapture`
+- `cargo test -p emulation-gba-machine direct_memory -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Existing untracked captures, `profile.txt`, and runtime failure logs were left untouched.
+- This is a small but real successor-handle step for the DirectMemory prepared block path: successful repeated poll-loop runs can now continue by prepared source instead of discarding the exit as untrusted solely because the backend retired multiple iterations.

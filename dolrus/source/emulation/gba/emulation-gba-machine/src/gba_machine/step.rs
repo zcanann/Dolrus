@@ -94,6 +94,10 @@ use self::instruction_runtime_prebatch_policy::*;
 use self::instruction_runtime_proof::*;
 use self::instruction_thumb_load_store_runtime::*;
 use self::prepared_static_cycle_budget::*;
+#[cfg(test)]
+use self::prepared_static_foreground_execution_block_run_contract::{
+    GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract, execute_prepared_static_foreground_execution_block_run_after_entry_source_guard,
+};
 use self::prepared_static_foreground_run::*;
 #[cfg(test)]
 use self::prepared_static_runtime_window::*;
