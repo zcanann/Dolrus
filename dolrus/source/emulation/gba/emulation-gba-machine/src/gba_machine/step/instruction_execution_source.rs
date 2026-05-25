@@ -126,21 +126,6 @@ pub(super) fn arm7tdmi_instruction_execution_source_for_current_execution(
     }
 
     if let Some(active_block_tail_cursor) = machine.active_or_activated_arm7tdmi_block_tail_cursor_for_standard_execution_source(standard_execution_source)? {
-        let runtime_is_suppressed = machine.prepared_static_runtime_is_suppressed_for_execution_address(
-            active_block_tail_cursor.instruction_address(),
-            active_block_tail_cursor.execution_mode(),
-        );
-        if runtime_is_suppressed {
-            return Ok(active_block_tail_execution_source_from_cursor(active_block_tail_cursor));
-        }
-        if let Some(prepared_source) = prepared_static_instruction_execution_source_for_active_tail_cursor(
-            machine,
-            active_block_tail_cursor,
-            GbaMachineArm7tdmiPreparedStaticLookupRecording::Silent,
-        ) {
-            record_prepared_static_instruction_execution_source_lookup(machine, prepared_source);
-            return Ok(prepared_source);
-        }
         return Ok(active_block_tail_execution_source_from_cursor(active_block_tail_cursor));
     }
 

@@ -1,0 +1,22 @@
+Checkpoint: prune duplicate Thumb active-tail prepared probe
+
+Context:
+- Continued gutting foreground work that makes fallback lanes act like peer prepared schedulers.
+- The Thumb source selector already performs a prepared lookup for the current standard PC before activating or returning an active-tail cursor.
+- After that first prepared miss, it performed another silent prepared lookup through the active-tail cursor for the same PC before falling back.
+
+Changes:
+- Removed the second active-tail-cursor prepared lookup from Thumb instruction-source selection.
+- Kept active-tail fallback behavior intact: the source selector now returns the active-tail cursor directly after the current-PC prepared probe misses.
+- Left the forward prepared-entry cap inside active-tail runs in place, since it prevents fallback direct-safe/register runs from executing across a known prepared boundary.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine active_tail -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Existing untracked captures, `profile.txt`, and runtime failure logs were left untouched.
+- This removes one stale foreground probe from the active-tail path and keeps the prepared block decision closer to the single pc/mode/generation lookup shape.
