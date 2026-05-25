@@ -2858,6 +2858,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor {
         self.first_handle.is_dummy() || self.block_count == 0 || self.op_count == 0 || self.descriptor_instruction_count == 0
     }
 
+    #[cfg(test)]
     pub(super) const fn first_handle(self) -> ArenaHandle {
         self.first_handle
     }
@@ -3004,6 +3005,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpan {
         true
     }
 
+    #[cfg(test)]
     pub(super) const fn first_handle(&self) -> ArenaHandle {
         self.descriptor.first_handle()
     }

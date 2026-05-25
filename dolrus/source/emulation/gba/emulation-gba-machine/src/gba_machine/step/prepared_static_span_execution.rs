@@ -27,16 +27,12 @@ pub(super) fn prepared_static_execution_block_span_run_contract_for_span(
     span: GbaMachineArm7tdmiPreparedExecutionBlockSpan,
     runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
 ) -> Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract> {
-    if !runtime_window_lease.has_cycle_budget() || span.first_handle().is_dummy() || span.is_empty() {
-        return None;
-    }
-    let successor_source_after_span_completion = prepared_static_execution_block_successor_source_after_span_completion(machine, &span);
-    let span_run_contract = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract::new(span, runtime_window_lease)
-        .with_successor_source_after_span_completion(successor_source_after_span_completion);
+    let span_run_contract = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract::new(span, runtime_window_lease);
     if !span_run_contract.is_runnable() {
         return None;
     }
-    Some(span_run_contract)
+    let successor_source_after_span_completion = prepared_static_execution_block_successor_source_after_span_completion(machine, span_run_contract.span());
+    Some(span_run_contract.with_successor_source_after_span_completion(successor_source_after_span_completion))
 }
 
 fn prepared_static_execution_block_successor_source_after_span_completion(

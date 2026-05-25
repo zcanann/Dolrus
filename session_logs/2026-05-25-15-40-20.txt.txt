@@ -1,0 +1,20 @@
+Checkpoint: centralize span run eligibility in the run contract
+
+Context:
+- Continued tightening the prepared static execution path around run contracts instead of scattered foreground/span prechecks.
+- `prepared_static_execution_block_span_run_contract_for_span` still duplicated no-budget/dummy/empty checks before constructing the span run contract, then asked the contract whether it was runnable.
+
+Changes:
+- Changed span run-contract construction to build the `GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract` first and rely on `is_runnable()` as the single run eligibility check.
+- Deferred successor-source lookup until after the span run contract is runnable, avoiding unnecessary machine lookup for rejected spans.
+- Marked prepared span `first_handle` accessors as test-only now that production eligibility no longer needs direct handle probing.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Existing untracked captures, `profile.txt`, and runtime failure logs were left untouched.
+- This keeps the span path moving toward prepared-block contracts as the ownership boundary, with foreground/span factories no longer re-deriving the same ZII/dummy invariants.
