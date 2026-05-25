@@ -1,0 +1,21 @@
+Checkpoint: removed redundant serial pending-member fallibility.
+
+Context:
+- Continued after narrowing static-entry contract helper visibility.
+- The prepared static span-member cursor is the only producer of pending members and already rejects dummy members, zero-op members, and members without enough remaining budget.
+
+Changes:
+- Made `GbaMachineArm7tdmiPreparedStaticSerialExecutionBlockMemberRunContract::from_pending_member_after_span_entry_guard` return `Self` instead of `Option<Self>`.
+- Removed the serial runner's duplicate dummy/op-count checks and the corresponding early `Ok(None)` branch.
+
+Why:
+- The cursor now owns the pending-member validity invariant.
+- This trims an unnecessary option branch from the serial prepared-span hot path and keeps ZII/no-op handling localized at the cursor boundary.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test --workspace`
+
+Notes:
+- Existing untracked captures/profile/runtime failure logs were left untouched.

@@ -22,15 +22,12 @@ struct GbaMachineArm7tdmiPreparedStaticSerialExecutionBlockMemberRunContract {
 }
 
 impl GbaMachineArm7tdmiPreparedStaticSerialExecutionBlockMemberRunContract {
-    fn from_pending_member_after_span_entry_guard(pending_member: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPendingMember) -> Option<Self> {
+    fn from_pending_member_after_span_entry_guard(pending_member: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPendingMember) -> Self {
         let span_member = pending_member.span_member();
-        if span_member.is_dummy() || pending_member.op_count() == 0 {
-            return None;
-        }
-        Some(Self {
+        Self {
             span_member_run_contract: pending_member.into_span_member_run_contract(),
             trusted_static_exit: trusted_static_exit_for_execution_block_span_member(span_member),
-        })
+        }
     }
 
     fn member_run_with_step(
@@ -70,10 +67,7 @@ fn execute_prepared_static_serial_execution_block_pending_member_run(
     machine: &mut GbaMachine,
     pending_member: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPendingMember,
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun>, DolrusError> {
-    let Some(run_contract) = GbaMachineArm7tdmiPreparedStaticSerialExecutionBlockMemberRunContract::from_pending_member_after_span_entry_guard(pending_member)
-    else {
-        return Ok(None);
-    };
+    let run_contract = GbaMachineArm7tdmiPreparedStaticSerialExecutionBlockMemberRunContract::from_pending_member_after_span_entry_guard(pending_member);
     execute_prepared_static_serial_execution_block_member_run_contract(machine, &run_contract)
 }
 
