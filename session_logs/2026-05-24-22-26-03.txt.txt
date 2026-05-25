@@ -1,0 +1,45 @@
+Prepared execution direct-memory dispatcher pruning session.
+
+Context:
+- Continued the prepared-execution lane from README.md, docs/architecture/dependency-rules.md,
+  docs/architecture/plans/prepared-execution.md, profile.txt, and the two latest session logs.
+- Latest profile still points at prepared span-member execution, direct-memory prepared runs,
+  and effect-block/member dispatch as hot. The long-term target remains analyzed ARM/Thumb
+  code raised into prepared blocks, with stale per-instruction-oriented layers removed.
+
+Change:
+- Split prepared direct-memory span members away from the generic block-memory effect-block
+  dispatcher in arm7tdmi_prepared_effect_entry_backend.rs.
+- Added a direct-memory-specific prepared entry helper that preserves the existing layout-entry
+  and composed direct-memory payload backends, runtime guard/fallback accounting, pending-DMA
+  guard, and ZII dummy-handle behavior.
+- Narrowed the generic block-memory effect-block dispatcher so routing DirectMemory through it
+  is now treated as an internal error instead of silently sharing the old mixed dispatcher path.
+
+Why:
+- Direct-memory prepared execution is the dominant hot prepared class in the current 2-GBA smoke.
+  Keeping it behind a mixed block-memory/effect-block dispatcher is stale architecture: it adds
+  an extra classification layer to a path we want to become a prepared-block backend lane.
+- This does not chase a short-term special-case hack. It removes an unnecessary old dispatch
+  layer while preserving the prepared-owned direct-memory backend routes and keeping future
+  block payload work separate.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine prepared_direct_memory -- --nocapture
+- cargo test --workspace
+- 2-GBA prepared boot smoke:
+  cargo run -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --duration-seconds 5 --gba-count 2 --step-collection performance-counters --prepared-execution prepared --allow-visual-failures --json-out ..\captures\linked-stepper-2games-direct-memory-member-bypass-5s.json
+
+Smoke notes:
+- idle phase: prepared_instr_share=90.66%, prepared_payload=611.87 B/frame,
+  direct_memory class_instr=2,492,532, block_memory class_instr=10,151.
+- tap-a-start phase: prepared_instr_share=91.55%, direct_memory class_instr=1,837,749.
+- Both phases reached nonblank frames and final scanlines=160.
+
+Next:
+- Continue moving hot prepared classes out of generic span-member/effect-block contract dispatch.
+- The next profitable lane is likely execution-block payload/successor work for the hot Thumb
+  poll loops around 087FF254/087FF26C/087FF270, so direct-memory runs become fewer, larger,
+  and less dependent on runtime quiet-query/exact-boundary tax.
+- Keep pruning active-tail/direct-safe remnants that duplicate prepared-block ownership.
