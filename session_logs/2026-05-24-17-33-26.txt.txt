@@ -1,0 +1,34 @@
+Session: 2026-05-24 17:33:26
+
+Aim
+- Continue cutting prepared-execution overhead after the tiny scalar singleton checkpoint.
+- Attack the refreshed profile's next visible waste: repeated prepared source lookup misses for immutable shared static prepared images.
+
+What changed
+- Recorded shared-image execution-block misses are now converted into runtime suppression after the first miss.
+- Runtime suppression uses the existing ZII feedback pages and records `execution_block_missing` as the suppression source.
+- The suppression is deliberately limited to shared static prepared images. Local mutable prepared storage still reports repeated execution-block misses without suppression so later local warmup/import work cannot be hidden by an earlier miss.
+- Added a machine-level helper for checking whether the current static prepared image is shared, plus a focused helper for marking execution-block-missing suppression.
+- Updated source-selection tests to cover both sides:
+  - Shared image missing PC: first lookup records `execution_block_missing`, second lookup records `runtime_suppressed` with source `execution_block_missing`.
+  - Local mutable image missing PC: repeated lookups remain ordinary `execution_block_missing` misses.
+
+Why
+- The latest capture showed 88,617 recorded prepared activation misses from `execution_block_missing` in the 2-second run, concentrated at a few ROM PCs.
+- For shared imported images those misses cannot be repaired by local mutation; installing a new image clears runtime feedback. Re-checking the execution block table on every visit is pure overhead.
+- This keeps the long-term direction intact: prepared paths should only stay active when they can execute real contiguous work.
+
+Validation
+- `cargo test -p emulation-gba-machine prepared_effect_block_source_ -- --nocapture`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+- `git diff --check` only reported CRLF normalization warnings for touched Rust files.
+
+Untracked files intentionally left alone
+- Refreshed `profile.txt`
+- Existing capture JSONs under `captures/`
+- Runtime failure reports under `session_logs/runtime_failures/`
+
+Next
+- Reprofile. Expected counter shift: repeated `execution_block_missing` activation misses for shared images should collapse after first miss per PC, replaced by cheaper runtime-suppressed checks.
+- If prepared execution remains slower, continue reducing `static_prepared_execution_block_span_head_from_handle` cost by caching source/successor facts or carrying next prepared sources across trusted static exits.

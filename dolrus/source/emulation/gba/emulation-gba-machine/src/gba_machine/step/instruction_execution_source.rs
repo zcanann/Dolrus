@@ -361,6 +361,9 @@ fn prepared_static_instruction_execution_source_for_static_address_and_execution
 ) -> Option<GbaMachineArm7tdmiInstructionExecutionSource> {
     if execution_block_handle.is_dummy() {
         if lookup_recording.records_miss() {
+            if machine.has_shared_static_arm7tdmi_prepared_image() {
+                machine.record_prepared_static_execution_block_missing_until_suppressed(instruction_address, execution_mode);
+            }
             machine
                 .arm7tdmi_performance_counters
                 .record_prepared_effect_block_entry_lookup(0);

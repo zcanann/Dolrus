@@ -4362,6 +4362,12 @@ impl GbaMachine {
             .prepared_static_runtime_suppression(instruction_address, execution_mode)
     }
 
+    pub(super) fn has_shared_static_arm7tdmi_prepared_image(&self) -> bool {
+        self.arm7tdmi_block_store
+            .executable_effect_blocks
+            .has_shared_static_prepared_image()
+    }
+
     pub(super) fn prepared_static_runtime_min_cycle_count_for_execution_address(
         &self,
         instruction_address: u32,
@@ -4472,6 +4478,21 @@ impl GbaMachine {
             entry_contract.instruction_address(),
             entry_contract.execution_mode(),
             suppression_source,
+        );
+    }
+
+    pub(super) fn record_prepared_static_execution_block_missing_until_suppressed(
+        &mut self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) {
+        self.record_prepared_static_entry_runtime_reject_until_suppressed_for_execution_address(
+            instruction_address,
+            execution_mode,
+            GbaMachineArm7tdmiPreparedRuntimeSuppressionSource::new(
+                GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::ExecutionBlockMissing,
+                GbaMachineArm7tdmiPreparedEffectBlockEntryClass::Unknown,
+            ),
         );
     }
 

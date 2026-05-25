@@ -366,7 +366,7 @@ fn prepared_effect_block_source_records_non_static_activation_miss() {
 }
 
 #[test]
-fn prepared_effect_block_source_does_not_suppress_shared_image_execution_block_misses() {
+fn prepared_effect_block_source_suppresses_shared_image_execution_block_misses_after_first_lookup() {
     let source_machine = GbaMachine::new().unwrap();
     let payload_imports = source_machine.build_static_arm7tdmi_prepared_payload_imports(
         &[GbaMachineArm7tdmiPreparedRegisterEntryImport::new(
@@ -405,6 +405,58 @@ fn prepared_effect_block_source_does_not_suppress_shared_image_execution_block_m
         super::prepared_static_instruction_execution_source_for_address_and_mode(
             &mut machine,
             0x0800_0002,
+            ArmExecutionMode::Thumb,
+            super::GbaMachineArm7tdmiPreparedStaticLookupRecording::RecordHitAndMiss,
+        )
+        .is_none()
+    );
+
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_entry_lookup_count(), 2);
+    assert_eq!(counters.prepared_effect_block_entry_hit_count(), 0);
+    assert_eq!(counters.prepared_effect_block_entry_activation_miss_count(), 2);
+    assert_eq!(
+        counters.prepared_effect_block_entry_activation_miss_reason_counts()
+            [GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason::RuntimeSuppressed.index()],
+        1
+    );
+    assert_eq!(
+        counters.prepared_effect_block_entry_activation_miss_reason_counts()
+            [GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason::ExecutionBlockMissing.index()],
+        1
+    );
+    assert_eq!(
+        counters.prepared_effect_block_entry_runtime_suppression_reason_counts()
+            [GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::ExecutionBlockMissing.index()],
+        1
+    );
+}
+
+#[test]
+fn prepared_effect_block_source_does_not_suppress_local_execution_block_misses() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    let mut machine = GbaMachine::new().unwrap();
+    machine.import_static_arm7tdmi_prepared_register_entries(&[GbaMachineArm7tdmiPreparedRegisterEntryImport::new(
+        ENTRY_ADDRESS,
+        ArmExecutionMode::Thumb,
+        1,
+    )]);
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    assert!(
+        super::prepared_static_instruction_execution_source_for_address_and_mode(
+            &mut machine,
+            ENTRY_ADDRESS + 2,
+            ArmExecutionMode::Thumb,
+            super::GbaMachineArm7tdmiPreparedStaticLookupRecording::RecordHitAndMiss,
+        )
+        .is_none()
+    );
+    assert!(
+        super::prepared_static_instruction_execution_source_for_address_and_mode(
+            &mut machine,
+            ENTRY_ADDRESS + 2,
             ArmExecutionMode::Thumb,
             super::GbaMachineArm7tdmiPreparedStaticLookupRecording::RecordHitAndMiss,
         )
