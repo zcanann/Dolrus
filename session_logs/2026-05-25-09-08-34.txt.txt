@@ -1,0 +1,28 @@
+Prepared trusted-exit source helper extraction.
+
+Context:
+- Continued from the execution-block run-step extraction and the DirectMemory execution move that was reverted after suspicious combined smoke behavior.
+- README, dependency-rules, prepared-execution.md, the last two session logs, and recent commits all point at making prepared execution-block artifacts own run facts, trusted exits, successor sources, leases, and fallback decisions.
+- The safe next slice was to move more block-level trusted-exit construction out of `prepared_static_span_execution.rs` without changing execution routing or DirectMemory ownership.
+
+Change:
+- Moved trusted static exit creation into `prepared_static_execution_block_trusted_exit.rs` as `trusted_static_exit_for_execution_block_span_member`.
+- Moved prepared static entry source construction for an execution-block span member into the same module as `prepared_static_source_for_execution_block_span_member`.
+- Updated the span executor to call the neutral block-level helpers instead of owning local span-runner helper functions.
+- Left run ordering, DirectMemory dispatch, and span-member execution behavior unchanged.
+
+Why:
+- This removes another ownership detail from the large span executor while keeping behavior stable.
+- Trusted exits and successor sources are facts about prepared execution-block artifacts, so housing them with the trusted-exit module is a better long-term boundary than making the span runner construct them ad hoc.
+- The change supports the prepared-execution plan without repeating the prior risky DirectMemory/BlockMemory routing experiments before stronger regression coverage exists.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine prepared_static -- --nocapture
+- cargo test -p emulation-gba-machine prepared_direct_memory -- --nocapture
+- cargo test --workspace
+
+Next:
+- Extract the remaining run-fact accumulation boundary out of `prepared_static_span_execution.rs` only if it can stay behavior-neutral.
+- Add or extend a combined-scenario regression before moving DirectMemory execution ownership again.
+- Keep avoiding the naive BlockMemory bridge until descriptor/image validation, runtime-window lease, exit, successor, and fallback ownership facts are carried by the block artifact.
