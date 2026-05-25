@@ -245,7 +245,7 @@ impl GbaMachine {
         )
     }
 
-    fn execute_prepared_static_direct_memory_entry_run(
+    pub(super) fn execute_prepared_static_direct_memory_entry_run(
         &mut self,
         run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
         memory_effect_layout: emulation_common_effect_graph_representations::EffectGraphMemoryEffectLayout,

@@ -413,6 +413,21 @@ impl GbaMachineArm7tdmiPreparedStaticEntryContract {
         }
     }
 
+    pub(super) fn trusted_span_member(
+        span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
+        runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
+    ) -> Self {
+        Self::new_with_instruction_fetch_timing_plan(
+            span_member.instruction_address(),
+            span_member.execution_mode(),
+            span_member.instruction_fetch_timing_plan(),
+            runtime_window_lease.cycle_budget(),
+            span_member.op_count(),
+            span_member.static_exit_program_counter(),
+        )
+        .with_entry_source_validation(GbaMachineArm7tdmiPreparedStaticEntrySourceValidation::TrustedSpanFallthrough)
+    }
+
     pub(super) const fn instruction_address(&self) -> u32 {
         self.instruction_address
     }

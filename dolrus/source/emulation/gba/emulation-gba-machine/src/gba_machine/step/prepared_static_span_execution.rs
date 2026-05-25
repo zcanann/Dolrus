@@ -683,12 +683,19 @@ pub(super) fn execute_prepared_static_direct_memory_single_execution_block_span_
         return Ok(None);
     }
 
-    let run_contract = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract::trusted_single_member_run_contract(span_member, runtime_window_lease);
-    let Some(prepared_run_step) = machine.execute_prepared_static_direct_memory_span_member_run(&run_contract)? else {
+    let entry_contract = GbaMachineArm7tdmiPreparedStaticEntryContract::trusted_span_member(span_member, runtime_window_lease);
+    let Some(prepared_run_step) = machine.execute_prepared_static_direct_memory_entry_run(
+        entry_contract,
+        span_member.memory_effect_layout(),
+        span_member.exit_contract(),
+        span_member.prepared_direct_memory_payload_handle(),
+        span_member.direct_memory_payload_route(),
+    )?
+    else {
         return Ok(None);
     };
     let member_run = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberRun {
-        entry_contract: *run_contract.entry_contract(),
+        entry_contract,
         prepared_run_step,
         trusted_static_exit: trusted_static_exit_for_span_member(span_member),
     };

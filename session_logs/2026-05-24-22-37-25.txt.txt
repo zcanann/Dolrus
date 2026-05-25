@@ -1,0 +1,42 @@
+Prepared execution direct-memory entry-contract session.
+
+Context:
+- Continued after the direct-memory singleton span bypass checkpoint.
+- The next small architecture step was to remove the temporary span-member run contract from
+  the singleton DirectMemory path and keep only the smaller entry contract plus packed member
+  facts.
+
+Change:
+- Added GbaMachineArm7tdmiPreparedStaticEntryContract::trusted_span_member so a prepared
+  execution-block span member can produce the entry contract directly after the span-entry guard.
+- Exposed the direct-memory entry backend inside the machine crate.
+- The DirectMemory singleton path now calls execute_prepared_static_direct_memory_entry_run with
+  the member's packed layout, exit, payload handle, and route instead of constructing a full
+  GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract.
+
+Why:
+- The hot shape is still DirectMemory with avg_blocks_per_span around 1.00. Keeping a full
+  span-member run contract in that singleton path was stale foreground scaffolding.
+- This moves the hot path closer to the desired execution-block artifact: a block/member carries
+  packed facts, an entry contract supplies the guard/timing envelope, and the backend runs without
+  re-entering generic span-member dispatch.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine prepared_direct_memory -- --nocapture
+- cargo test --workspace
+- 2-GBA prepared boot smoke:
+  cargo run -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --duration-seconds 5 --gba-count 2 --step-collection performance-counters --prepared-execution prepared --allow-visual-failures --json-out ..\captures\linked-stepper-2games-direct-memory-entry-contract-5s.json
+
+Smoke notes:
+- idle: visible progress, final_scanlines=160, prepared_instr_share=91.32%,
+  direct_memory class_instr=1,285,590, avg_instr_per_span=38.02, avg_blocks_per_span=1.00.
+- tap-a-start: visible progress, final_scanlines=160, prepared_instr_share=91.32%,
+  direct_memory class_instr=1,285,590, avg_instr_per_span=38.02, avg_blocks_per_span=1.00.
+- Prepared payload bytes remained zero.
+
+Next:
+- Move the remaining DirectMemory singleton run facts into a proper prepared execution-block
+  backend artifact so foreground execution no longer names span members for this hot case.
+- The 087FF254/087FF26C/087FF270 loop still needs cached successor/lease ownership to reduce
+  runtime quiet-query and direct-safe spillover.
