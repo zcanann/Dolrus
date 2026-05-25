@@ -1,0 +1,21 @@
+Checkpoint: skip span assembly before DirectMemory bridge
+
+Context:
+- Continued the DirectMemory ownership cleanup after allowing DirectMemory entries with successors to bypass generic span/member dispatch.
+- The foreground run still assembled a prepared span for every extendable source before contract construction, even when the first member had a memory payload and the scalar register/control profitability check could not apply.
+
+Changes:
+- Limited pre-run span assembly for scalar profitability filtering to extendable sources whose entry member has a no-op memory entry.
+- DirectMemory entries now reach the DirectMemory entry bridge without first building a generic span solely for the scalar register/control check.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_entry_carries_fallthrough_successor_source_without_span_dispatch -- --nocapture`
+- `cargo test -p emulation-gba-machine direct_memory -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Existing untracked captures, `profile.txt`, and runtime failure logs were left untouched.
+- This removes another foreground span-assembly point from successful DirectMemory prepared execution while preserving the scalar-sized register/control rejection path.
