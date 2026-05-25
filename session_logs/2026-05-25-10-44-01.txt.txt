@@ -1,0 +1,21 @@
+Session log: 2026-05-25 10:44:01
+
+Context
+- Continued after commit 01aa303e moved span successor source construction into the span-member cursor.
+- The prepared-static foreground run still carried prepared source, span head, entry member, and terminal-pair classification as loose local facts during successful prepared dispatch.
+
+Changes
+- Added a prepared-static foreground run contract that owns the source, span head, entry member, and terminal-pair classification for a foreground prepared hit.
+- Routed scalar rejection, profitability checks, singleton dispatch, terminal-pair dispatch, span dispatch, and final continuation through that contract.
+
+Validation
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test --workspace`
+
+Notes
+- This is behavior-preserving, but it moves entry proof/classification state toward the prepared block-entry contract shape described by the prepared-execution plan.
+- Existing untracked capture/profile/runtime-failure files were left untouched.
+
+Next
+- Continue shrinking foreground span/member reconstruction by pushing runtime lease, successor, and backend route facts into prepared-owned block contracts.
