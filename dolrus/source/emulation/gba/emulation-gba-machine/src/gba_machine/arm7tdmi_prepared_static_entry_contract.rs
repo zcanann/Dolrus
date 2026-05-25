@@ -166,14 +166,6 @@ impl GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract {
         }
     }
 
-    pub(super) fn trusted_span_member(
-        span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
-        runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
-    ) -> Self {
-        let entry_contract = GbaMachineArm7tdmiPreparedStaticEntryContract::trusted_span_member(span_member, runtime_window_lease);
-        Self::new(span_member, entry_contract, runtime_window_lease)
-    }
-
     pub(super) const fn backend_kind(&self) -> GbaMachineArm7tdmiPreparedExecutionBackendKind {
         self.backend_kind
     }

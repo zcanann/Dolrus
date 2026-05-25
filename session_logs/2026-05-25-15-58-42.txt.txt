@@ -1,0 +1,21 @@
+Checkpoint: specialize direct-memory singleton run contract
+
+Context:
+- Continued moving prepared execution toward prepared-owned block contracts rather than foreground span-member dispatch.
+- The DirectMemory singleton execution-block bridge still stored a generic span-member run contract and reached through it at execution time.
+
+Changes:
+- Replaced the direct-memory singleton run contract's generic span-member run-contract field with direct block facts: entry contract, memory layout, exit contract, direct payload handle, direct payload route, trusted static exit, and op count.
+- Executed direct-memory singleton runs from those direct contract fields instead of via `GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract`.
+- Removed the now-unused `GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract::trusted_span_member` helper.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine direct_memory -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Existing untracked captures, `profile.txt`, and runtime failure logs were left untouched.
+- This trims another generic span-member dependency from the successful DirectMemory prepared block path and keeps the bridge closer to the eventual prepared execution-block payload model.
