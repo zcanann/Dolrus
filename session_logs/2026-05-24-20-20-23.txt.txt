@@ -1,0 +1,52 @@
+Session: 2026-05-24 20:20:23
+
+Goal
+- Continue moving GBA prepared execution away from foreground span/candidate/member reconstruction.
+- Follow the prepared-execution plan's priority to turn handle lookups into direct reads of import-time execution data.
+
+Changes
+- Added sparse imported-image span-head pages for static prepared execution blocks.
+- Shared static prepared images now materialize per-page `(slot, span_head)` entries at publication time.
+- Runtime lookup of a shared static prepared entry can now return a cached span head instead of rebuilding it from the execution-block handle, candidate facts, and successor candidate.
+- Local/unshared tables still fall back to raw span-head reconstruction, preserving tests and staging behavior.
+- Added a regression proving an imported static prepared image carries span heads for runtime lookup.
+
+Validation
+- cargo fmt
+- cargo test -p emulation-gba-machine imported_static_prepared_image_materializes_span_heads_for_runtime_lookup -- --nocapture
+- cargo test -p emulation-gba-machine
+- cargo test --workspace
+
+Runtime capture
+- Ran an eight-second 4x GBA prepared smoke on 2 Games in 1 - Brother Bear & The Lion King:
+  - command: cargo run -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 8 --gba-count 4 --step-collection performance-counters --prepared-execution prepared --allow-visual-failures --json-out "..\captures\linked-stepper-2games-sparse-span-head-image-cache-8s.json"
+  - status: visible progress
+  - frames: 58
+  - prepared instruction share: 91.37%
+  - old_path_instr/frame: 3679.65
+  - register_only/frame: 1856.63
+  - direct_safe/frame: 1822.22
+  - runtime quiet queries/frame: 4386.87
+  - prepared runs: 59452
+  - prepared instructions: 2262086
+  - average prepared span: 38.10 instructions/run
+  - prepared lookups: 330099
+  - prepared hits: 205949
+  - activation misses: 124150
+- Hot direct-safe PCs remain:
+  - thumb:087FF26C=56650
+  - thumb:087FF254=46990
+  - thumb:087FF260=968
+  - thumb:087FF28A=833
+  - thumb:087FF278=208
+- The sparse span-head cache cut the first full-page cache attempt's shared-image build cost roughly in half on this smoke, but the new work still increases publication cost by design because it moves span-head reconstruction out of runtime.
+
+Findings
+- This is a structural improvement: successful shared-image lookup no longer needs to rebuild the span head from the handle.
+- It does not solve the direct-safe tail by itself. The same hot poll-loop PCs remain in active-tail/direct-safe fallback.
+- The next wins should keep moving toward a true execution-block artifact: cached span/member run data or fused block payloads, not more fallback tuning.
+
+Next
+- Move from cached span heads to cached executable span/run facts so foreground can skip `static_prepared_execution_block_span_from_head` and member contract assembly.
+- Target the hot DirectMemory poll-loop ownership around thumb:087FF254/087FF26C once the prepared block artifact can carry the branch/load loop as a fused unit.
+- Keep active-tail/direct-safe as fallback only; avoid adding new probes unless they delete an older one.
