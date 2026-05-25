@@ -9,7 +9,7 @@ use crate::gba_machine_arm7tdmi_performance_counters::{
     GbaMachineArm7tdmiPreparedEffectBlockEntryClass, GbaMachineArm7tdmiPreparedRuntimeSuppressionReason, GbaMachineArm7tdmiPreparedRuntimeSuppressionSource,
 };
 
-use super::prepared_static_execution_block_trusted_exit::GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanTrustedExit;
+use super::prepared_static_execution_block_trusted_exit::GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit;
 use super::*;
 
 pub(super) const GBA_ARM7TDMI_PREPARED_STATIC_MIN_SCALAR_SINGLETON_OP_COUNT: u16 = 4;
@@ -252,7 +252,7 @@ fn complete_batched_prepared_static_foreground_run(
     batched_instruction_runtime_quiet_window: &mut GbaMachineLocalQuietWindowProof,
     run_cycle_count: u32,
     prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
-    trusted_static_exit: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanTrustedExit>,
+    trusted_static_exit: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit>,
     step_collection: GbaMachineStepCollection,
 ) -> Result<GbaMachinePreparedStaticForegroundRunOutcome, DolrusError> {
     prepared_static_runtime_window.record_batched_cycles(run_cycle_count, "gba machine batched prepared static runtime cycle count overflowed")?;
@@ -318,7 +318,7 @@ fn prepared_static_source_matches_current_execution(
 
 fn prepared_static_or_standard_instruction_execution_source_for_trusted_static_exit(
     machine: &mut GbaMachine,
-    trusted_static_exit: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanTrustedExit,
+    trusted_static_exit: GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit,
 ) -> Result<GbaMachineArm7tdmiInstructionExecutionSource, DolrusError> {
     let instruction_address = trusted_static_exit.instruction_address();
     let execution_mode = trusted_static_exit.execution_mode();

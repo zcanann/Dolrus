@@ -66,6 +66,7 @@ mod instruction_runtime_proof;
 mod instruction_thumb_load_store_runtime;
 mod prepared_static_cycle_budget;
 mod prepared_static_direct_memory_execution_block;
+mod prepared_static_execution_block_run_step;
 mod prepared_static_execution_block_trusted_exit;
 mod prepared_static_foreground_run;
 #[cfg(test)]

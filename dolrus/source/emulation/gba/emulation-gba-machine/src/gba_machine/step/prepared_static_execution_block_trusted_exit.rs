@@ -3,13 +3,13 @@ use emulation_arm_core::ArmExecutionMode;
 use super::GbaMachineArm7tdmiPreparedStaticBlockEntrySource;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) struct GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanTrustedExit {
+pub(super) struct GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit {
     static_exit_program_counter: u32,
     execution_mode: ArmExecutionMode,
     successor_source: Option<GbaMachineArm7tdmiPreparedStaticBlockEntrySource>,
 }
 
-impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanTrustedExit {
+impl GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit {
     pub(super) const fn new(
         static_exit_program_counter: u32,
         execution_mode: ArmExecutionMode,

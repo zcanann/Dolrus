@@ -7,7 +7,7 @@ use crate::gba_machine::arm7tdmi_effect_block::{
 use crate::gba_machine::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
 use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticEntryContract;
 
-use super::prepared_static_execution_block_trusted_exit::GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanTrustedExit;
+use super::prepared_static_execution_block_trusted_exit::GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract {
@@ -16,7 +16,7 @@ pub(super) struct GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunC
     pub(super) exit_contract: EffectGraphPreparedExitContract,
     pub(super) prepared_direct_memory_payload_handle: ArenaHandle,
     pub(super) direct_memory_payload_route: GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute,
-    pub(super) trusted_static_exit: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanTrustedExit>,
+    pub(super) trusted_static_exit: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit>,
     pub(super) op_count: u16,
 }
 
@@ -24,7 +24,7 @@ impl GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract {
     pub(super) fn from_singleton_span_member_after_entry_source_guard(
         span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
-        trusted_static_exit: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanTrustedExit>,
+        trusted_static_exit: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit>,
     ) -> Option<Self> {
         if span_member.is_dummy()
             || span_member.block_op_offset() != 0

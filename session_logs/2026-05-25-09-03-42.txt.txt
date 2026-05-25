@@ -1,0 +1,36 @@
+Prepared execution-block run-step ownership extraction.
+
+Context:
+- Continued from the trusted-exit ownership extraction and the failed naive BlockMemory bridge note.
+- README, dependency-rules, prepared-execution.md, the last two session logs, and recent commits all point at moving successful prepared execution away from span/member ownership and toward prepared execution-block artifacts.
+- The obvious larger move was to make DirectMemory singleton execution live fully with its block contract, but that was treated carefully because the last BlockMemory shortcut caused blank-frame smoke regressions.
+
+Change:
+- Renamed `GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanTrustedExit` to `GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit`, removing the stale span-owned name now that trusted exits live in their own neutral module.
+- Extracted `GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep` from `prepared_static_span_execution.rs` into `prepared_static_execution_block_run_step.rs`.
+- Kept `prepared_static_span_execution.rs` producing the run step for now, but no longer owning the run-step type.
+- Left DirectMemory execution routing in the span executor after an attempted move to the DirectMemory block-contract module showed suspicious smoke behavior.
+
+Why:
+- This is a small but durable ownership step toward prepared blocks being the foreground artifact.
+- It removes another piece of result/exit vocabulary from the span executor without changing hot-path behavior.
+- The reverted DirectMemory execution move showed that the next behavioral extraction should be protected by a focused regression around scenario ordering or published analysis state, not just unit tests.
+
+Validation:
+- cargo fmt
+- cargo test -p emulation-gba-machine prepared_static -- --nocapture
+- cargo test -p emulation-gba-machine prepared_direct_memory -- --nocapture
+- cargo test --workspace
+- cargo run -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 5 --gba-count 2 --step-collection performance-counters --prepared-execution prepared --allow-visual-failures --json-out ..\captures\linked-stepper-2games-execution-block-run-step-owner-idle-only-5s.json
+
+Smoke result:
+- idle-only: VisibleProgress, final_scanlines=160, final_nonblack_pixels=38400, prepared_instr_share=91.50%, prepared payload bytes=36,520, avg_instr_per_span=36.52, avg_blocks_per_span=1.09.
+- A combined idle+tap-a-start smoke in the active worktree ended both scenarios on blank final frames, while a clean HEAD worktree showed idle VisibleProgress and tap-a-start EndedOnBlankFrame. The idle-only active-worktree smoke matched the visible result, so this was recorded as a scenario-order/runtime-state wrinkle rather than a blocker for this no-behavior extraction.
+
+Attempt not kept:
+- Moving `execute_prepared_static_direct_memory_single_execution_block_run_after_entry_source_guard` into `prepared_static_direct_memory_execution_block.rs` passed focused tests, but the combined 2-GBA smoke ended idle on blank frames. A normalization attempt also ended blank. The move was reverted before checkpointing.
+
+Next:
+- Add or extend a focused boot-smoke/regression harness for combined scenario ordering before moving DirectMemory execution ownership again.
+- Continue moving block-level facts out of span/member naming: run facts, exit/fallback ownership, and successor handles are the next safe extraction targets.
+- Do not retry the naive BlockMemory bridge until descriptor/image validation, runtime-window lease, exit, successor, and fallback ownership facts are carried by the block artifact.
