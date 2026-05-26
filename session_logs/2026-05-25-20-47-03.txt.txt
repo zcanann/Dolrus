@@ -1,0 +1,22 @@
+Session: 2026-05-25 20:47:03
+
+Goal:
+- Continue prepared-execution work toward larger ARM7TDMI blocks and reject changes that only move wrapper/payload crumbs around.
+
+Completed:
+- Prototyped a compact prepared Thumb copy-loop control descriptor for BlockMemory copy-loop payloads.
+- Threaded the payload control data to the copy backend and kept a fallback for entries without the descriptor.
+- Rejected and backed out the code after active 2-GBA release smoke regressed old-path pressure.
+- Updated `prepared-execution.md` so future work does not repeat the tiny copy-loop descriptor route as a standalone optimization.
+
+Validation:
+- Focused test passed before rejection:
+  - `cargo test -p emulation-gba-machine prepared_block_memory_entry_executes_thumb_single_register_block_copy_loop_until_exit -- --nocapture`
+- `cargo test --workspace` passed before rejection.
+- Rejected release 2-GBA smoke:
+  - descriptor-only release path: idle old_path_instr/frame=6407.48, tap-a-start old_path_instr/frame=6849.22.
+  - descriptor plus ROM-decode fallback: idle old_path_instr/frame=6547.33, tap-a-start old_path_instr/frame=6640.87.
+  - Accepted baseline from 20:07 remains better: idle old_path_instr/frame=6092.02, tap-a-start old_path_instr/frame=5846.24.
+
+Next:
+- Stop spending sessions on tiny sidecar payload facts. The copy-loop/BlockMemory win needs a larger packed backend payload or cached successor/lease facts that reduce foreground decisions and old-path pressure.

@@ -56,6 +56,8 @@ Also do not add a generic mixed-span foreground loop that only replays register/
 
 Do not split single-entry BlockMemory foreground runs into a separate wrapper-only route. That also passed tests but regressed active smoke by raising old-path instructions. The next BlockMemory win needs a genuinely packed payload or less backend work, not a thinner shell around the same entry.
 
+Do not add a tiny Thumb copy-loop control descriptor to the existing BlockMemory payload as a standalone hot-path fix. Moving only the `sub/cmp` loop-control decode into the payload passed tests but regressed active smoke by increasing old-path pressure. The next copy-loop win needs a larger packed backend payload or cached successor/lease facts, not another small payload sidecar plus foreground handle lookup.
+
 ## Completed Baseline
 
 Treat these as guardrails, not active priorities:
