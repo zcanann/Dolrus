@@ -1,0 +1,19 @@
+Session focus:
+- Continued after commit 8f84bd3d to test the next obvious Thumb poll-loop shortcut.
+
+Experiment rejected:
+- Tried lowering the DirectMemory dynamic-exit entry floor and self-loop continuation reserve from 32 cycles to 12 cycles for read loops.
+- Targeted unit tests passed and prepared DirectMemory retired more work, but active 2 Games in 1 smoke changed the final frame hash from 0x9E06B125A2607B6D to 0x47486181F2D2C3B1 and nonblack pixels from 2513 to 2659.
+- Reverted the experiment. This is a correctness/visual hazard, not a safe perf win.
+
+Plan update:
+- Updated `docs/architecture/plans/prepared-execution.md` to mark dynamic-exit Control singleton lookup eligibility as completed.
+- Added an explicit warning not to chase poll-loop performance by broadly enabling tiny dynamic-exit Register fragments or lowering DirectMemory dynamic-exit/self-loop cycle floors.
+
+Validation:
+- The rejected experiment smoke was:
+  `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --scenario tap-a-start --duration-seconds 5 --gba-count 2 --step-collection performance-counters --prepared-execution prepared --allow-visual-failures --json-out "C:\Projects\Dolrus\captures\linked-stepper-2games-direct-memory-dynamic-exit-floor12-5s.json"`
+- No Rust code changes from the rejected experiment remain.
+
+Next work:
+- Build the poll-loop fix as a fused prepared unit with correct budget/lease/exit semantics, not as smaller entry fragments.

@@ -65,6 +65,7 @@ Treat these as guardrails, not active priorities:
 - Broad prepared-source lookup and span-head recovery have been reduced enough to stop being the lead target.
 - Common runtime-suppression yes/no checks are cheaper.
 - DirectMemory entries bypass generic span dispatch, record entry facts directly, and use execution-block-member scoped contracts/exits.
+- Dynamic-exit Control entries are no longer rejected as unprofitable scalar singletons at lookup.
 - BlockMemory foreground entries bypass generic span/member dispatch, own validation/lease/exit/successor facts, and passed active 2-GBA idle plus tap-a-start smoke.
 - Compatible fallthrough BlockMemory entries can fuse into one foreground prepared decision with a fixed inline artifact and no foreground allocation.
 - Homogeneous Thumb store-multiple BlockMemory chains preselect a foreground route that bypasses generic per-entry backend route selection.
@@ -82,6 +83,8 @@ Acceptance:
 - Known fallthrough and branch successors continue by cached prepared successor handle when guards/generation hold.
 - Runtime-budget failure is a cheap miss/fallback, not a prepared success.
 - Active-tail/direct-safe instructions per frame fall on the active smoke.
+
+Do not solve this by broadly admitting tiny dynamic-exit Register entries or lowering direct-memory dynamic-exit/self-loop cycle floors. Both shortcuts reduce one counter while increasing boundary churn or changing the 2 Games in 1 final frame hash. The next poll-loop win needs a fused prepared unit with correct leases/exits, not smaller fragments.
 
 2. Pack the remaining fused BlockMemory chains into one backend payload.
 
