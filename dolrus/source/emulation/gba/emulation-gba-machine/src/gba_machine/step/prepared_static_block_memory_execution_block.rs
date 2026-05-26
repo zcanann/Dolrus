@@ -465,16 +465,6 @@ fn try_execute_prepared_static_thumb_store_multiple_direct_safe_chain_after_entr
         let Some(entry_run) = run_contract.entry_run(entry_index) else {
             break;
         };
-        if !thumb_store_multiple_direct_safe_chain_entry_is_packable(entry_run) {
-            break;
-        }
-        if entry_index != 0
-            && prepared_static_min_cycle_budget_for_span_member_within_cycle_budget(machine, entry_run.span_member, remaining_cycle_budget).is_none()
-        {
-            run_facts.record_explicit_trusted_successor_source(entry_run.entry_source);
-            break;
-        }
-
         let entry_runtime_window_lease = run_contract
             .runtime_window_lease
             .with_cycle_budget(remaining_cycle_budget);
@@ -658,16 +648,6 @@ fn try_execute_prepared_static_thumb_load_multiple_direct_safe_chain_after_entry
         let Some(entry_run) = run_contract.entry_run(entry_index) else {
             break;
         };
-        if !thumb_load_multiple_direct_safe_chain_entry_is_packable(entry_run) {
-            break;
-        }
-        if entry_index != 0
-            && prepared_static_min_cycle_budget_for_span_member_within_cycle_budget(machine, entry_run.span_member, remaining_cycle_budget).is_none()
-        {
-            run_facts.record_explicit_trusted_successor_source(entry_run.entry_source);
-            break;
-        }
-
         let entry_runtime_window_lease = run_contract
             .runtime_window_lease
             .with_cycle_budget(remaining_cycle_budget);
@@ -848,16 +828,6 @@ fn try_execute_prepared_static_thumb_single_register_copy_direct_safe_chain_afte
         let Some(entry_run) = run_contract.entry_run(entry_index) else {
             break;
         };
-        if !thumb_single_register_copy_direct_safe_chain_entry_is_packable(entry_run) {
-            break;
-        }
-        if entry_index != 0
-            && prepared_static_min_cycle_budget_for_span_member_within_cycle_budget(machine, entry_run.span_member, remaining_cycle_budget).is_none()
-        {
-            run_facts.record_explicit_trusted_successor_source(entry_run.entry_source);
-            break;
-        }
-
         let entry_runtime_window_lease = run_contract
             .runtime_window_lease
             .with_cycle_budget(remaining_cycle_budget);

@@ -1,0 +1,27 @@
+# Session Log - 2026-05-25 18:22:56
+
+Focus:
+- Prune redundant foreground proof work from packed direct-safe BlockMemory execution routes.
+
+Changes:
+- Removed per-entry static packability rechecks from packed Thumb store-multiple, load-multiple, and single-register copy direct-safe chain execution.
+- Removed the duplicate per-entry minimum-cycle proof inside those packed direct-safe chains; the routes now use their selected artifact shape and the actual materialized timing result as the budget gate.
+- Left the generic BlockMemory chain path unchanged, so non-packed entries still keep the conservative minimum-budget precheck and fallback behavior.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine prepared_block_memory_`
+- `cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_packs_thumb_push_fallthrough_successor`
+- `cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_packs_thumb_load_multiple_fallthrough_successor`
+- `cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_packs_thumb_single_register_copy_fallthrough_successor`
+- `cargo test --workspace`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --scenario tap-a-start --duration-seconds 5 --gba-count 2 --step-collection performance-counters --prepared-execution prepared --allow-visual-failures --frame-trace-limit 3`
+
+Smoke result:
+- Idle and tap-a-start both reached `VisibleProgress`.
+- Idle reported prepared payload bytes `7405656`, block bytes `1648404`, prepared instruction share `83.05%`.
+- Tap-a-start reported prepared payload bytes `6537088`, block bytes `1249500`, prepared instruction share `82.25%`.
+
+Next:
+- Keep pushing static facts into selected prepared artifacts so foreground execution stops rediscovering route, budget, and boundary facts.
+- The largest remaining target is still prepared-owned hot Thumb poll/control loops and the old serial span/member path.
