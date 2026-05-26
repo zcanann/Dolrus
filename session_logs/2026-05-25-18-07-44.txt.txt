@@ -1,0 +1,28 @@
+# Session Log - 2026-05-25 18:07:44
+
+Focus:
+- Continue prepared ARM7TDMI execution work toward fused prepared blocks and less per-entry/per-instruction foreground dispatch.
+
+Changes:
+- Added a packed direct-safe Thumb single-register copy chain route for fused BlockMemory foreground runs.
+- The route handles compatible `LDMIA source!, {data}` + `STMIA dest!, {data}` entry chains as one prepared payload run, with one timing surface refresh and one prepared payload accounting event for all copied bytes.
+- Kept unsupported shapes, diagnostics-enabled runs, safe-IO targets, dynamic loops, and non-direct-safe surfaces on the existing BlockMemory fallback path.
+- Added a regression test proving two fused copy-pair entries retire as one prepared payload run while preserving instruction count, register writeback, copied words, and span facts.
+- Updated `docs/architecture/plans/prepared-execution.md` so copy-pair chains are no longer listed as active BlockMemory pack work.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_packs_thumb_single_register_copy_fallthrough_successor`
+- `cargo test -p emulation-gba-machine prepared_block_memory_`
+- `cargo test --workspace`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --scenario tap-a-start --duration-seconds 5 --gba-count 2 --step-collection performance-counters --prepared-execution prepared --allow-visual-failures --frame-trace-limit 3`
+- `git diff --check`
+
+Smoke result:
+- Idle and tap-a-start both reached `VisibleProgress`.
+- Idle reported prepared payload bytes `6458528`, copy bytes `4999936`, block bytes `1458592`, prepared instruction share `83.34%`.
+- Tap-a-start reported prepared payload bytes `6296184`, copy bytes `5157624`, block bytes `1138560`, prepared instruction share `82.61%`.
+
+Next:
+- Pack remaining compatible Thumb push/pop-PC and dynamic-loop store-multiple BlockMemory chains.
+- Then shift more hot Thumb poll/control loops into prepared-owned blocks with cheap loop-back or explicit dynamic exits.

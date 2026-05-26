@@ -37,6 +37,9 @@ use super::prepared_static_execution_block_run_facts::{
 use super::prepared_static_execution_block_run_step::GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep;
 
 const GBA_ARM7TDMI_PREPARED_STATIC_BLOCK_MEMORY_EXECUTION_BLOCK_MAX_ENTRY_COUNT: usize = GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT as usize;
+const THUMB_BLOCK_TRANSFER_OPCODE_MASK: u16 = 0xF800;
+const THUMB_LOAD_MULTIPLE_OPCODE_BITS: u16 = 0xC800;
+const THUMB_STORE_MULTIPLE_OPCODE_BITS: u16 = 0xC000;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract {
@@ -52,6 +55,7 @@ enum GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute {
     #[default]
     GenericEntries,
     ThumbLoadMultipleDirectSafeChain,
+    ThumbSingleRegisterCopyDirectSafeChain,
     ThumbStoreMultipleDirectSafeChain,
     ThumbStoreMultipleChain,
 }
@@ -227,6 +231,14 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract {
         )
     }
 
+    #[cfg(test)]
+    pub(super) const fn uses_thumb_single_register_copy_direct_safe_chain_route(&self) -> bool {
+        matches!(
+            self.execution_route,
+            GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute::ThumbSingleRegisterCopyDirectSafeChain
+        )
+    }
+
     fn execution_route_for_entries(
         entry_runs: &[Option<GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockEntryRunContract>;
              GBA_ARM7TDMI_PREPARED_STATIC_BLOCK_MEMORY_EXECUTION_BLOCK_MAX_ENTRY_COUNT],
@@ -237,8 +249,10 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract {
         }
         let mut entry_index = 0_u16;
         let mut can_use_thumb_load_multiple_direct_safe_chain = true;
+        let mut can_use_thumb_single_register_copy_direct_safe_chain = true;
         let mut can_use_thumb_store_multiple_direct_safe_chain = true;
         let mut all_entries_are_thumb_load_multiple = true;
+        let mut all_entries_are_thumb_single_register_copy = true;
         let mut all_entries_are_thumb_store_multiple = true;
         while entry_index < entry_count {
             let Some(entry_run) = entry_runs.get(usize::from(entry_index)).copied().flatten() else {
@@ -246,11 +260,18 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract {
             };
             match entry_run.block_memory_backend_route {
                 GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::ThumbLoadMultiple => {
+                    all_entries_are_thumb_single_register_copy = false;
                     all_entries_are_thumb_store_multiple = false;
                     can_use_thumb_load_multiple_direct_safe_chain &= thumb_load_multiple_direct_safe_chain_entry_is_packable(entry_run);
                 }
+                GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::ThumbSingleRegisterCopy => {
+                    all_entries_are_thumb_load_multiple = false;
+                    all_entries_are_thumb_store_multiple = false;
+                    can_use_thumb_single_register_copy_direct_safe_chain &= thumb_single_register_copy_direct_safe_chain_entry_is_packable(entry_run);
+                }
                 GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::ThumbStoreMultiple => {
                     all_entries_are_thumb_load_multiple = false;
+                    all_entries_are_thumb_single_register_copy = false;
                     can_use_thumb_store_multiple_direct_safe_chain &= thumb_store_multiple_direct_safe_chain_entry_is_packable(entry_run);
                 }
                 _ => return GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute::GenericEntries,
@@ -259,6 +280,9 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract {
         }
         if all_entries_are_thumb_load_multiple && can_use_thumb_load_multiple_direct_safe_chain {
             return GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute::ThumbLoadMultipleDirectSafeChain;
+        }
+        if all_entries_are_thumb_single_register_copy && can_use_thumb_single_register_copy_direct_safe_chain {
+            return GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute::ThumbSingleRegisterCopyDirectSafeChain;
         }
         if all_entries_are_thumb_store_multiple && can_use_thumb_store_multiple_direct_safe_chain {
             return GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute::ThumbStoreMultipleDirectSafeChain;
@@ -280,6 +304,9 @@ pub(super) fn execute_prepared_static_block_memory_execution_block_run_after_ent
         }
         GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute::ThumbLoadMultipleDirectSafeChain => {
             execute_prepared_static_thumb_load_multiple_direct_safe_chain_after_entry_source_guard(machine, run_contract)
+        }
+        GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute::ThumbSingleRegisterCopyDirectSafeChain => {
+            execute_prepared_static_thumb_single_register_copy_direct_safe_chain_after_entry_source_guard(machine, run_contract)
         }
         GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute::ThumbStoreMultipleDirectSafeChain => {
             execute_prepared_static_thumb_store_multiple_direct_safe_chain_after_entry_source_guard(machine, run_contract)
@@ -319,6 +346,16 @@ fn execute_prepared_static_thumb_load_multiple_direct_safe_chain_after_entry_sou
     run_contract: &GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract,
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep>, DolrusError> {
     if let Some(packed_run_step) = try_execute_prepared_static_thumb_load_multiple_direct_safe_chain_after_entry_source_guard(machine, run_contract)? {
+        return Ok(Some(packed_run_step));
+    }
+    execute_prepared_static_block_memory_generic_entry_chain_after_entry_source_guard(machine, run_contract)
+}
+
+fn execute_prepared_static_thumb_single_register_copy_direct_safe_chain_after_entry_source_guard(
+    machine: &mut GbaMachine,
+    run_contract: &GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract,
+) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep>, DolrusError> {
+    if let Some(packed_run_step) = try_execute_prepared_static_thumb_single_register_copy_direct_safe_chain_after_entry_source_guard(machine, run_contract)? {
         return Ok(Some(packed_run_step));
     }
     execute_prepared_static_block_memory_generic_entry_chain_after_entry_source_guard(machine, run_contract)
@@ -762,6 +799,330 @@ fn try_execute_prepared_static_thumb_load_multiple_direct_safe_chain_after_entry
         .record_prepared_effect_block_payload_block_transfer_execution(executed_load_byte_count);
     run_facts.record_performance_counters(machine);
     Ok(Some(run_facts.into_run_step()))
+}
+
+fn try_execute_prepared_static_thumb_single_register_copy_direct_safe_chain_after_entry_source_guard(
+    machine: &mut GbaMachine,
+    run_contract: &GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract,
+) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep>, DolrusError> {
+    if machine.execution_diagnostics_enabled() {
+        return Ok(None);
+    }
+    if !machine.arm7tdmi_instruction_runtime_state.is_idle() {
+        machine.arm7tdmi_instruction_runtime_state.reset();
+    }
+    let mut first_load_fetch_kind = if machine.arm7tdmi_next_instruction_fetch_is_sequential {
+        GbaMachineArm7tdmiFetchKind::Sequential
+    } else {
+        GbaMachineArm7tdmiFetchKind::NonSequential
+    };
+    let Some(first_entry_run) = run_contract.entry_run(0) else {
+        return Ok(None);
+    };
+    if first_load_fetch_kind == GbaMachineArm7tdmiFetchKind::NonSequential || machine.arm7tdmi_sequential_fetch_queue.is_empty() {
+        machine
+            .arm7tdmi_sequential_fetch_queue
+            .prime_prefetched_future_window(
+                &mut machine.memory_map,
+                first_entry_run.span_member.execution_mode(),
+                first_entry_run.span_member.instruction_address(),
+            );
+    }
+    machine.refresh_arm7tdmi_timing_surface_from_register_bank_if_needed()?;
+    let timing_surface = machine.arm7tdmi_timing_surface;
+    let mut game_pak_prefetch_state = machine.arm7tdmi_game_pak_prefetch_state;
+    let mut working_register_file = machine.arm7tdmi_register_file.clone();
+    let mut run_facts = GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts::default();
+    let mut entry_index = 0_u16;
+    let mut executed_instruction_count = 0_u32;
+    let mut executed_copy_byte_count = 0_u64;
+    let mut last_instruction_address = None;
+
+    while entry_index < run_contract.entry_count {
+        let Some(remaining_cycle_budget) = run_facts.remaining_cycle_budget(run_contract.runtime_window_lease) else {
+            if let Some(entry_run) = run_contract.entry_run(entry_index) {
+                run_facts.record_explicit_trusted_successor_source(entry_run.entry_source);
+            }
+            break;
+        };
+        let Some(entry_run) = run_contract.entry_run(entry_index) else {
+            break;
+        };
+        if !thumb_single_register_copy_direct_safe_chain_entry_is_packable(entry_run) {
+            break;
+        }
+        if entry_index != 0
+            && prepared_static_min_cycle_budget_for_span_member_within_cycle_budget(machine, entry_run.span_member, remaining_cycle_budget).is_none()
+        {
+            run_facts.record_explicit_trusted_successor_source(entry_run.entry_source);
+            break;
+        }
+
+        let entry_runtime_window_lease = run_contract
+            .runtime_window_lease
+            .with_cycle_budget(remaining_cycle_budget);
+        let entry_contract = entry_run.entry_contract(entry_runtime_window_lease);
+        if !entry_contract.validate_current_execution(machine)? {
+            if !run_facts.has_executed() {
+                return Ok(None);
+            }
+            break;
+        }
+        if !thumb_single_register_copy_direct_safe_chain_entry_opcodes_match(machine, entry_contract, entry_run)? {
+            if !run_facts.has_executed() {
+                return Ok(None);
+            }
+            run_facts.record_explicit_trusted_successor_source(entry_run.entry_source);
+            break;
+        }
+
+        let memory_effect_layout = entry_run.memory_effect_layout;
+        let Some(source_base_register_index) = memory_effect_layout.source_base_register_index() else {
+            break;
+        };
+        let Some(destination_base_register_index) = memory_effect_layout.destination_base_register_index() else {
+            break;
+        };
+        let Some(data_register_index) = memory_effect_layout.data_register_index() else {
+            break;
+        };
+
+        let source_address = working_register_file.read_register(usize::from(source_base_register_index))?;
+        let destination_address = working_register_file.read_register(usize::from(destination_base_register_index))?;
+        if source_address != Arm7tdmiMemoryAccessWidth::Word.aligned_address(source_address)
+            || destination_address != Arm7tdmiMemoryAccessWidth::Word.aligned_address(destination_address)
+        {
+            if !run_facts.has_executed() {
+                return Ok(None);
+            }
+            run_facts.record_explicit_trusted_successor_source(entry_run.entry_source);
+            break;
+        }
+
+        let Some(load_proof) = machine.prove_direct_safe_load_region(source_address, Arm7tdmiMemoryAccessWidth::Word)? else {
+            if !run_facts.has_executed() {
+                return Ok(None);
+            }
+            run_facts.record_explicit_trusted_successor_source(entry_run.entry_source);
+            break;
+        };
+        let Some(store_surface) = machine
+            .memory_map
+            .direct_safe_word_store_surface(destination_address)
+        else {
+            if !run_facts.has_executed() {
+                return Ok(None);
+            }
+            run_facts.record_explicit_trusted_successor_source(entry_run.entry_source);
+            break;
+        };
+
+        let load_instruction_address = entry_contract.instruction_address_for_op_index(0)?;
+        let load_timing_plan = entry_contract.instruction_fetch_timing_plan_for_op_index(0)?;
+        let load_timing_outcome = direct_safe_load_block_transfer_materialized_instruction_timing_outcome(
+            first_load_fetch_kind,
+            load_instruction_address,
+            load_timing_plan,
+            load_timing_plan.access_width(),
+            source_address,
+            1,
+            game_pak_prefetch_state,
+            timing_surface,
+        )?;
+        let load_cycle_count = load_timing_outcome.total_cycle_count();
+        if load_cycle_count == 0 {
+            return Err(DolrusError::new(
+                "gba machine ARM7TDMI timing recorded a zero-cycle prepared Thumb copy-pair direct-safe chain load",
+            ));
+        }
+        let cycle_count_after_load = load_cycle_count;
+
+        let store_instruction_address = entry_contract.instruction_address_for_op_index(1)?;
+        let store_timing_plan = entry_contract.instruction_fetch_timing_plan_for_op_index(1)?;
+        let store_timing_outcome = direct_safe_store_block_transfer_materialized_instruction_timing_outcome(
+            GbaMachineArm7tdmiFetchKind::Sequential,
+            store_instruction_address,
+            store_timing_plan,
+            store_timing_plan.access_width(),
+            destination_address,
+            1,
+            load_timing_outcome.game_pak_prefetch_state(),
+            timing_surface,
+        )?;
+        let store_cycle_count = store_timing_outcome.total_cycle_count();
+        if store_cycle_count == 0 {
+            return Err(DolrusError::new(
+                "gba machine ARM7TDMI timing recorded a zero-cycle prepared Thumb copy-pair direct-safe chain store",
+            ));
+        }
+        let entry_cycle_count = cycle_count_after_load
+            .checked_add(store_cycle_count)
+            .ok_or_else(|| DolrusError::new("gba machine prepared Thumb copy-pair direct-safe chain cycle count overflowed"))?;
+        if entry_cycle_count > remaining_cycle_budget {
+            if !run_facts.has_executed() {
+                return Ok(None);
+            }
+            run_facts.record_explicit_trusted_successor_source(entry_run.entry_source);
+            break;
+        }
+
+        let loaded_value = machine
+            .memory_map
+            .load_direct_safe_word(load_proof.load_surface())?;
+        working_register_file.write_register(usize::from(data_register_index), loaded_value)?;
+        let next_source_address = source_address.wrapping_add(Arm7tdmiMemoryAccessWidth::Word.byte_count());
+        working_register_file.write_register(usize::from(source_base_register_index), next_source_address)?;
+        advance_program_counter_for_sequential_execution(&mut working_register_file, entry_contract.execution_mode())?;
+
+        machine.invalidate_arm7tdmi_decode_cache_for_work_ram_write(destination_address, Arm7tdmiMemoryAccessWidth::Word);
+        machine
+            .memory_map
+            .store_direct_safe_word(store_surface, loaded_value)?;
+        let next_destination_address = destination_address.wrapping_add(Arm7tdmiMemoryAccessWidth::Word.byte_count());
+        working_register_file.write_register(usize::from(destination_base_register_index), next_destination_address)?;
+        advance_program_counter_for_sequential_execution(&mut working_register_file, entry_contract.execution_mode())?;
+
+        let prepared_run_step = GbaMachineArm7tdmiActiveBlockTailRunStep::new(entry_cycle_count, 2, None);
+        let should_stop = record_prepared_static_execution_block_entry_run_facts(
+            machine,
+            &mut run_facts,
+            entry_contract,
+            &prepared_run_step,
+            entry_run.trusted_static_exit,
+            entry_run.entry_source.op_count(),
+        )?;
+        executed_instruction_count = executed_instruction_count.saturating_add(2);
+        executed_copy_byte_count = executed_copy_byte_count.saturating_add(u64::from(Arm7tdmiMemoryAccessWidth::Word.byte_count()));
+        game_pak_prefetch_state = store_timing_outcome.game_pak_prefetch_state();
+        last_instruction_address = Some(store_instruction_address);
+        first_load_fetch_kind = GbaMachineArm7tdmiFetchKind::Sequential;
+        entry_index = entry_index.saturating_add(1);
+        if should_stop {
+            break;
+        }
+    }
+
+    if !run_facts.has_executed() {
+        return Ok(None);
+    }
+    machine.arm7tdmi_register_file = working_register_file;
+    machine.arm7tdmi_game_pak_prefetch_state = game_pak_prefetch_state;
+    machine.arm7tdmi_next_instruction_fetch_is_sequential = true;
+    let last_instruction_address = last_instruction_address
+        .ok_or_else(|| DolrusError::new("gba machine prepared Thumb copy-pair direct-safe chain completed without an instruction address"))?;
+    machine
+        .arm7tdmi_sequential_fetch_queue
+        .prime_prefetched_future_window(&mut machine.memory_map, ArmExecutionMode::Thumb, last_instruction_address);
+    machine
+        .arm7tdmi_performance_counters
+        .record_prepared_effect_block_entry_execution_with_class(executed_instruction_count, GbaMachineArm7tdmiPreparedEffectBlockEntryClass::BlockMemory);
+    machine
+        .arm7tdmi_performance_counters
+        .record_prepared_effect_block_payload_copy_execution(executed_copy_byte_count);
+    run_facts.record_performance_counters(machine);
+    Ok(Some(run_facts.into_run_step()))
+}
+
+fn thumb_single_register_copy_direct_safe_chain_entry_opcodes_match(
+    machine: &GbaMachine,
+    entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
+    entry_run: GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockEntryRunContract,
+) -> Result<bool, DolrusError> {
+    let memory_effect_layout = entry_run.memory_effect_layout;
+    let Some(source_base_register_index) = memory_effect_layout.source_base_register_index() else {
+        return Ok(false);
+    };
+    let Some(destination_base_register_index) = memory_effect_layout.destination_base_register_index() else {
+        return Ok(false);
+    };
+    let Some(data_register_index) = memory_effect_layout.data_register_index() else {
+        return Ok(false);
+    };
+
+    let load_instruction_address = entry_contract.instruction_address_for_op_index(0)?;
+    let Some(load_opcode_bits) = machine
+        .memory_map
+        .load_common_visible_rom_opcode_bits(load_instruction_address, Arm7tdmiMemoryAccessWidth::Halfword)
+        .ok()
+        .map(|opcode_bits| opcode_bits as u16)
+    else {
+        return Ok(false);
+    };
+    let Some((load_base_register_index, load_data_register_index)) =
+        thumb_single_register_block_transfer_shape(load_opcode_bits, THUMB_LOAD_MULTIPLE_OPCODE_BITS)
+    else {
+        return Ok(false);
+    };
+    let store_instruction_address = entry_contract.instruction_address_for_op_index(1)?;
+    let Some(store_opcode_bits) = machine
+        .memory_map
+        .load_common_visible_rom_opcode_bits(store_instruction_address, Arm7tdmiMemoryAccessWidth::Halfword)
+        .ok()
+        .map(|opcode_bits| opcode_bits as u16)
+    else {
+        return Ok(false);
+    };
+    let Some((store_base_register_index, store_data_register_index)) =
+        thumb_single_register_block_transfer_shape(store_opcode_bits, THUMB_STORE_MULTIPLE_OPCODE_BITS)
+    else {
+        return Ok(false);
+    };
+    Ok(load_base_register_index == source_base_register_index
+        && store_base_register_index == destination_base_register_index
+        && load_data_register_index == data_register_index
+        && store_data_register_index == data_register_index)
+}
+
+fn thumb_single_register_block_transfer_shape(
+    opcode_bits: u16,
+    expected_opcode_bits: u16,
+) -> Option<(u8, u8)> {
+    if opcode_bits & THUMB_BLOCK_TRANSFER_OPCODE_MASK != expected_opcode_bits {
+        return None;
+    }
+    let register_mask = opcode_bits & 0x00FF;
+    if register_mask.count_ones() != 1 {
+        return None;
+    }
+    let base_register_index = ((opcode_bits >> 8) & 0x7) as u8;
+    let data_register_index = register_mask.trailing_zeros() as u8;
+    if base_register_index == data_register_index {
+        return None;
+    }
+    Some((base_register_index, data_register_index))
+}
+
+fn thumb_single_register_copy_direct_safe_chain_entry_is_packable(
+    entry_run: GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockEntryRunContract
+) -> bool {
+    if entry_run.span_member.execution_mode() != ArmExecutionMode::Thumb || entry_run.span_member.op_count() != 2 {
+        return false;
+    }
+    let memory_effect_layout = entry_run.memory_effect_layout;
+    if !memory_effect_layout.is_known()
+        || memory_effect_layout.is_block_effect()
+        || !memory_effect_layout.is_read_effect()
+        || !memory_effect_layout.is_write_effect()
+        || memory_effect_layout.access_byte_width() != 4
+        || memory_effect_layout.transfer_count() != 1
+        || memory_effect_layout.source_start_offset() != 0
+        || memory_effect_layout.destination_start_offset() != 0
+    {
+        return false;
+    }
+    let Some(source_base_register_index) = memory_effect_layout.source_base_register_index() else {
+        return false;
+    };
+    let Some(destination_base_register_index) = memory_effect_layout.destination_base_register_index() else {
+        return false;
+    };
+    let Some(data_register_index) = memory_effect_layout.data_register_index() else {
+        return false;
+    };
+    source_base_register_index != destination_base_register_index
+        && data_register_index != source_base_register_index
+        && data_register_index != destination_base_register_index
+        && memory_effect_layout.data_register_mask() == (1u16 << data_register_index)
 }
 
 fn thumb_load_multiple_direct_safe_chain_entry_is_packable(entry_run: GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockEntryRunContract) -> bool {
