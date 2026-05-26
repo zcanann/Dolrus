@@ -1,0 +1,19 @@
+Checkpoint: refresh prepared execution plan priorities
+
+Context:
+- The owner updated `profile.txt` and asked whether the prepared-execution plan still directs fresh agents at the right work.
+- The previous plan contained useful diagnosis but too much accumulated history and completed cleanup.
+
+Changes:
+- Rewrote `docs/architecture/plans/prepared-execution.md` into a shorter task-facing plan.
+- Kept the target hot-path shape and ZII/no-allocation rules.
+- Marked DirectMemory bridge cleanup, source lookup, span-head recovery, suppression checks, and startup/import polish as completed baseline or non-priority work.
+- Reprioritized the next work around removing BlockMemory span/member and effect-contract dispatch from successful foreground prepared execution.
+- Preserved hot Thumb poll-loop ownership, successor handles, runtime fences/leases, and profitability pruning as the remaining follow-up priorities.
+
+Validation:
+- Reviewed the rendered text with `Get-Content`.
+- No Rust code changed; `cargo test --workspace` was not run for this doc-only update.
+
+Notes:
+- Existing untracked captures, updated `profile.txt`, and runtime failure logs were left untouched.
