@@ -37,8 +37,11 @@ use super::prepared_static_execution_block_run_facts::{
 use super::prepared_static_execution_block_run_step::GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep;
 
 const GBA_ARM7TDMI_PREPARED_STATIC_BLOCK_MEMORY_EXECUTION_BLOCK_MAX_ENTRY_COUNT: usize = GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT as usize;
+#[cfg(any(test, debug_assertions))]
 const THUMB_BLOCK_TRANSFER_OPCODE_MASK: u16 = 0xF800;
+#[cfg(any(test, debug_assertions))]
 const THUMB_LOAD_MULTIPLE_OPCODE_BITS: u16 = 0xC800;
+#[cfg(any(test, debug_assertions))]
 const THUMB_STORE_MULTIPLE_OPCODE_BITS: u16 = 0xC000;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -838,12 +841,15 @@ fn try_execute_prepared_static_thumb_single_register_copy_direct_safe_chain_afte
             }
             break;
         }
-        if !thumb_single_register_copy_direct_safe_chain_entry_opcodes_match(machine, entry_contract, entry_run)? {
-            if !run_facts.has_executed() {
-                return Ok(None);
+        #[cfg(any(test, debug_assertions))]
+        {
+            if !thumb_single_register_copy_direct_safe_chain_entry_opcodes_match(machine, entry_contract, entry_run)? {
+                if !run_facts.has_executed() {
+                    return Ok(None);
+                }
+                run_facts.record_explicit_trusted_successor_source(entry_run.entry_source);
+                break;
             }
-            run_facts.record_explicit_trusted_successor_source(entry_run.entry_source);
-            break;
         }
 
         let memory_effect_layout = entry_run.memory_effect_layout;
@@ -993,6 +999,7 @@ fn try_execute_prepared_static_thumb_single_register_copy_direct_safe_chain_afte
     Ok(Some(run_facts.into_run_step()))
 }
 
+#[cfg(any(test, debug_assertions))]
 fn thumb_single_register_copy_direct_safe_chain_entry_opcodes_match(
     machine: &GbaMachine,
     entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
@@ -1043,6 +1050,7 @@ fn thumb_single_register_copy_direct_safe_chain_entry_opcodes_match(
         && store_data_register_index == data_register_index)
 }
 
+#[cfg(any(test, debug_assertions))]
 fn thumb_single_register_block_transfer_shape(
     opcode_bits: u16,
     expected_opcode_bits: u16,

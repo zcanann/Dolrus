@@ -33,8 +33,11 @@ use crate::gba_machine_arm7tdmi_performance_counters::{
 
 const ARM_BLOCK_TRANSFER_MAX_REGISTER_COUNT: usize = 16;
 const THUMB_BLOCK_DATA_TRANSFER_TARGET_MASK: u32 = 0xFFFF_FFFE;
+#[cfg(any(test, debug_assertions))]
 const THUMB_BLOCK_TRANSFER_OPCODE_MASK: u16 = 0xF800;
+#[cfg(any(test, debug_assertions))]
 const THUMB_LOAD_MULTIPLE_OPCODE_BITS: u16 = 0xC800;
+#[cfg(any(test, debug_assertions))]
 const THUMB_STORE_MULTIPLE_OPCODE_BITS: u16 = 0xC000;
 const PREPARED_THUMB_DYNAMIC_BLOCK_LOOP_CONTINUATION_MIN_CYCLE_COUNT: u32 = 32;
 
@@ -52,11 +55,13 @@ const fn prepared_thumb_dynamic_block_loop_has_continuation_budget(
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[cfg(any(test, debug_assertions))]
 struct ThumbSingleRegisterBlockTransferShape {
     base_register_index: u8,
     data_register_index: u8,
 }
 
+#[cfg(any(test, debug_assertions))]
 fn thumb_single_register_block_transfer_shape(
     opcode: u16,
     expected_opcode_bits: u16,
@@ -159,25 +164,28 @@ impl GbaMachine {
             return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
         }
 
-        for pair_index in 0..pair_op_count / 2 {
-            let Some(load_opcode_bits) = self.static_prepared_thumb_opcode_bits_for_op_index(run_contract, pair_index * 2)? else {
-                return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
-            };
-            let Some(load_shape) = thumb_single_register_block_transfer_shape(load_opcode_bits, THUMB_LOAD_MULTIPLE_OPCODE_BITS) else {
-                return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
-            };
-            let Some(store_opcode_bits) = self.static_prepared_thumb_opcode_bits_for_op_index(run_contract, pair_index * 2 + 1)? else {
-                return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
-            };
-            let Some(store_shape) = thumb_single_register_block_transfer_shape(store_opcode_bits, THUMB_STORE_MULTIPLE_OPCODE_BITS) else {
-                return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
-            };
-            if load_shape.base_register_index != source_base_register_index
-                || store_shape.base_register_index != destination_base_register_index
-                || load_shape.data_register_index != data_register_index
-                || store_shape.data_register_index != data_register_index
-            {
-                return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
+        #[cfg(any(test, debug_assertions))]
+        {
+            for pair_index in 0..pair_op_count / 2 {
+                let Some(load_opcode_bits) = self.static_prepared_thumb_opcode_bits_for_op_index(run_contract, pair_index * 2)? else {
+                    return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
+                };
+                let Some(load_shape) = thumb_single_register_block_transfer_shape(load_opcode_bits, THUMB_LOAD_MULTIPLE_OPCODE_BITS) else {
+                    return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
+                };
+                let Some(store_opcode_bits) = self.static_prepared_thumb_opcode_bits_for_op_index(run_contract, pair_index * 2 + 1)? else {
+                    return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
+                };
+                let Some(store_shape) = thumb_single_register_block_transfer_shape(store_opcode_bits, THUMB_STORE_MULTIPLE_OPCODE_BITS) else {
+                    return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
+                };
+                if load_shape.base_register_index != source_base_register_index
+                    || store_shape.base_register_index != destination_base_register_index
+                    || load_shape.data_register_index != data_register_index
+                    || store_shape.data_register_index != data_register_index
+                {
+                    return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
+                }
             }
         }
         let copy_loop_control_effects = if loop_control_op_count == 2 {

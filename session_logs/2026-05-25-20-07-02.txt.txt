@@ -1,0 +1,27 @@
+Session: 2026-05-25 20:07:02
+
+Goal:
+- Continue prepared-execution work toward larger ARM7TDMI blocks and only keep changes that move active smoke metrics.
+
+Completed:
+- Finished validating the direct-memory-head plus register-successor prototype from the previous in-progress state.
+- Rejected and backed out that route after active 2-GBA smoke regressed old-path volume and span compression.
+- Removed optimized-build ROM opcode revalidation from successful prepared Thumb single-register block-copy paths.
+- Kept the opcode cross-checks in test/debug builds so bad imports still fail loudly during development.
+
+Validation:
+- Direct-head prototype before rejection:
+  - `cargo test --workspace` passed after fixing an accidental unrelated test expectation.
+  - Release 2-GBA smoke regressed: idle old_path_instr/frame=7516.16, span avg=12.62; tap-a-start old_path_instr/frame=6442.97, span avg=16.47.
+- Landed block-copy validation change:
+  - `cargo fmt --all`
+  - Focused copy-pair/direct-safe/runtime-guard tests passed.
+  - `cargo check --release -p emulation-gba-machine`
+  - `cargo test --workspace`
+  - Release 2-GBA smoke improved against the prior accepted baseline:
+    - idle: old_path_instr/frame=6092.02, register_only/frame=3600.51, runtime_quiet_queries/frame=5239.19, span avg=19.26 instr/run.
+    - tap-a-start: old_path_instr/frame=5846.24, register_only/frame=3544.91, runtime_quiet_queries/frame=5349.61, span avg=18.32 instr/run.
+
+Next:
+- Continue deleting successful-hit foreground work from prepared BlockMemory and hot poll/control shapes.
+- The remaining active smoke still shows high register-only/direct-safe old-path volume at hot PCs around `087FF270`, `087FF258`, `087FF26E`, and the `087FFA9A-087FFAB0` block-copy loop.
