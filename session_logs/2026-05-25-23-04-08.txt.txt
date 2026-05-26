@@ -1,0 +1,28 @@
+Prepared execution continuation.
+
+Context:
+- Continued from ef1272d2 after reading README, dependency rules, prepared-execution plan, and the two newest session logs.
+- Goal remains prepared ARM/GBA block execution with ZII-style handles and no hot-path import/lowering/allocation.
+
+Experiment rejected:
+- Tried a narrow DirectMemory poll-loop package sidecar: selected poll packages carried the DirectMemory load/cmp/back-branch entry plus local compare and terminal-branch tail imports.
+- Focused tests passed and fixed-frame correctness matched disabled mode, but performance evidence rejected it.
+- Fixed-frame idle compare stayed correct, but old-path/direct-safe counters worsened versus the previous checkpoint.
+- 5s prepared smoke stayed visually alive, but selected_control only rose to 4, hot compare PCs such as 087FF26E/087FF256 remained runtime-suppressed, and the shape did not consume the tail as one fused backend unit.
+- Reverted the experiment. Do not revive this package-tail sidecar without a backend-owned fused continuation.
+
+Kept change:
+- Updated `docs/architecture/plans/prepared-execution.md` to record the failed sidecar shape and point fresh work back to backend-owned fused poll/control blocks or stronger prepared continuation contracts.
+
+Validation:
+- `cargo test -p runtime-gba-session static_thumb_direct_memory_poll_loop_imports_prepared_tail_entries`
+- `cargo test -p runtime-gba-session static_thumb_special_imports_package_direct_memory_poll_loops_for_selection`
+- `cargo test -p runtime-gba-session seeded_thumb_special_imports_poll_loop_when_seed_hits_terminal_branch`
+- `cargo test -p runtime-gba-session prepared_package_selection`
+- Reverted code experiment and re-ran `cargo test -p runtime-gba-session static_thumb_special_imports_package_direct_memory_poll_loops_for_selection`.
+- Fixed-frame compare for `2 Games in 1 - Brother Bear & The Lion King (E) (M8)` with the rejected sidecar: status_match=true, hash_match=true.
+- Active 5s smoke for rejected sidecar: VisibleProgress for idle and tap-a-start, but no durable counter win.
+
+Next:
+- Build the poll/control loop as a real backend-owned fused prepared unit, or add a prepared continuation contract that lets DirectMemory partial progress consume the compare/branch tail without broad tiny Register admission.
+- Treat package/import-only tail publication as a measured dead end.

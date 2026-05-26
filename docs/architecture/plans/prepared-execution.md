@@ -87,6 +87,8 @@ Acceptance:
 
 Do not solve this by broadly admitting tiny dynamic-exit Register entries or lowering the DirectMemory self-loop continuation reserve. The validated DirectMemory change is only a shorter entry lease for read dynamic exits; the branch backend must still enforce the actual cycle budget before executing, and loop continuation must still require a conservative reserve. The next larger poll-loop win needs a fused prepared unit with correct leases/exits, not smaller fragments.
 
+Also do not bolt compare/branch tail imports onto the selected DirectMemory package as a standalone fix. That shape preserved fixed-frame correctness but selected almost no useful control tails, left the hot compare PCs runtime-suppressed, and worsened fixed-frame old-path/direct-safe counters. The missing piece is backend-owned fused execution or a prepared continuation contract that actually consumes the tail as one unit.
+
 2. Pack the remaining fused BlockMemory chains into one backend payload.
 
 The foreground artifact can now retire multiple compatible BlockMemory entries from one prepared decision, but execution still invokes the per-entry backend path. The next win is a packed BlockMemory payload that times, commits, and accounts the whole chain as one backend run where the footprints and fences allow it.
