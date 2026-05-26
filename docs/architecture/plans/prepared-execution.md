@@ -52,6 +52,8 @@ Hot signals:
 
 Do not spend the next sessions on prepared-source lookup, span-head cache polish, startup sharding, suppression-source decoding, DirectMemory naming, or scheduler/Rayon polish unless a fresh profile moves those costs back to the top.
 
+Also do not add a generic mixed-span foreground loop that only replays register/direct/block/control entries from an inline array. That shape passed unit tests but regressed active 2-GBA smoke by lowering span compression and raising old-path instructions. Mixed execution only deserves to land when it owns a genuinely fused payload, stronger successor facts, or another measured reduction in foreground work.
+
 ## Completed Baseline
 
 Treat these as guardrails, not active priorities:
@@ -67,7 +69,17 @@ Treat these as guardrails, not active priorities:
 
 ## Immediate Work
 
-1. Pack fused BlockMemory chains into one backend payload.
+1. Give hot Thumb poll/control loops prepared-owned block payloads.
+
+Hot poll/control-flow loops must stop cycling through active-tail/direct-safe proof engines when a prepared block exists.
+
+Acceptance:
+- Repeated load/cmp/back-branch shapes become PC-keyed prepared blocks with loop-back or explicit dynamic exits.
+- Known fallthrough and branch successors continue by cached prepared successor handle when guards/generation hold.
+- Runtime-budget failure is a cheap miss/fallback, not a prepared success.
+- Active-tail/direct-safe instructions per frame fall on the active smoke.
+
+2. Pack the remaining fused BlockMemory chains into one backend payload.
 
 The foreground artifact can now retire multiple compatible BlockMemory entries from one prepared decision, but execution still invokes the per-entry backend path. The next win is a packed BlockMemory payload that times, commits, and accounts the whole chain as one backend run where the footprints and fences allow it.
 
@@ -77,15 +89,6 @@ Acceptance:
 - The fixed inline chain remains ZII/no-allocation; zero entries are a miss.
 - Existing fused decision route remains the fallback for shapes that cannot safely pack.
 - No shared image mutation, allocation, import, lowering, or span-head construction occurs in the foreground path.
-
-2. Give hot Thumb poll loops prepared-owned block payloads.
-
-Hot poll/control-flow loops must stop cycling through active-tail/direct-safe proof engines when a prepared block exists.
-
-Acceptance:
-- Repeated load/cmp/back-branch shapes become PC-keyed prepared blocks with loop-back or explicit dynamic exits.
-- Known fallthrough and branch successors continue by cached prepared successor handle when guards/generation hold.
-- Runtime-budget failure is a cheap miss/fallback, not a prepared success.
 
 3. Publish general fused execution blocks with successors, leases, and fences.
 

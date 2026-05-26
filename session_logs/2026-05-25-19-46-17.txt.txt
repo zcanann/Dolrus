@@ -1,0 +1,22 @@
+Session: 2026-05-25 19:46:17
+
+Goal:
+- Continue prepared-execution work toward larger ARM7TDMI blocks and avoid committing hot-path shapes that do not improve active smoke.
+
+Completed:
+- Checkpointed the register-chain route in commit 0214009d and pushed it to master.
+- Prototyped a fixed inline mixed register/direct/block/control foreground artifact.
+- Rejected and backed out that mixed route after active smoke regressed despite unit tests passing.
+- Updated `prepared-execution.md` so fresh agents do not repeat the generic mixed-span loop mistake.
+- Reprioritized hot Thumb poll/control loops above more BlockMemory packing, because current smoke still shows old-path and runtime-boundary tax.
+
+Validation:
+- Before the mixed-route rejection: focused mixed/register/block tests passed and `cargo test --workspace` passed.
+- Release 2-GBA smoke with the mixed route regressed:
+  - idle: prepared_instr_share=83.17%, old_path_instr/frame=6432.22, span avg=15.41 instr/run.
+  - tap-a-start: prepared_instr_share=82.51%, old_path_instr/frame=6668.28, span avg=16.80 instr/run.
+- The bad code was removed before this checkpoint; only the plan/log documentation remains uncommitted.
+
+Next:
+- Build prepared-owned hot Thumb poll/control loop payloads with loop-back or explicit dynamic exits.
+- Keep the measurement gate: active-tail/direct-safe and old-path instructions per frame must fall, or the change should be deleted.
