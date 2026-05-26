@@ -75,9 +75,16 @@ impl GbaMachine {
         &mut self,
         run_contract: &GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
-        let entry_contract = *run_contract.entry_contract();
+        let prepared_run_step = self.execute_prepared_static_control_entry_run(*run_contract.entry_contract(), run_contract.exit_contract())?;
+        validate_prepared_static_span_member_run_contract(self, run_contract, prepared_run_step)
+    }
+
+    pub(super) fn execute_prepared_static_control_entry_run(
+        &mut self,
+        entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
+        exit_contract: emulation_common_effect_graph_representations::EffectGraphPreparedExitContract,
+    ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
         let instruction_address = entry_contract.instruction_address();
-        let exit_contract = run_contract.exit_contract();
         if entry_contract.max_cycle_count() == 0 || entry_contract.op_count() == 0 {
             let fallback_reason = GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::EmptyRun;
             let entry_class = GbaMachineArm7tdmiPreparedEffectBlockEntryClass::Unknown;
@@ -173,7 +180,7 @@ impl GbaMachine {
         self.arm7tdmi_performance_counters
             .record_prepared_effect_block_entry_execution_with_class(1, GbaMachineArm7tdmiPreparedEffectBlockEntryClass::Unknown);
 
-        validate_prepared_static_span_member_run_contract(self, run_contract, Some(entry_contract.run_step(terminal_branch_exit.cycle_count, 1)))
+        Ok(Some(entry_contract.run_step(terminal_branch_exit.cycle_count, 1)))
     }
 
     fn execute_prepared_static_register_only_span_member_run(

@@ -2043,6 +2043,65 @@ fn prepared_block_memory_entry_source_executes_and_advances_pc() {
 }
 
 #[test]
+fn prepared_control_entry_source_executes_terminal_thumb_branch_without_span_member_dispatch() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    let control_entries = [
+        GbaMachineArm7tdmiPreparedControlEntryImport::new_terminal_branch(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            1,
+            EffectGraphPreparedExitContract::unconditional_branch(u64::from(ENTRY_ADDRESS), 0xE7FE, u64::from(ENTRY_ADDRESS + 4)),
+        ),
+    ];
+    let payload_imports = machine.build_static_arm7tdmi_prepared_payload_imports(&[], &[], &control_entries);
+    machine.import_static_arm7tdmi_prepared_payloads(&payload_imports);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap();
+    let prepared_static_source = instruction_source
+        .prepared_static_block_entry_source()
+        .expect("expected PC-keyed prepared control source");
+    let run_contract = super::GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::from_prepared_static_source_after_entry_source_guard(
+        &machine,
+        prepared_static_source,
+        None,
+        GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(64),
+    )
+    .expect("expected prepared control entry run contract");
+    assert!(matches!(
+        run_contract,
+        super::GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::ControlEntry(_)
+    ));
+    let prepared_run_step = super::execute_prepared_static_foreground_execution_block_run_after_entry_source_guard(&mut machine, &run_contract)
+        .unwrap()
+        .expect("expected prepared control entry run to execute")
+        .into_active_block_tail_run_step();
+
+    assert_eq!(prepared_run_step.executed_instruction_count(), 1);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        ENTRY_ADDRESS + 4
+    );
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_entry_execution_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 1);
+    assert_eq!(counters.prepared_static_execution_block_span_run_count(), 1);
+    assert_eq!(counters.prepared_static_execution_block_span_instruction_count(), 1);
+    assert_eq!(counters.prepared_static_execution_block_span_block_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
+}
+
+#[test]
 fn prepared_block_memory_foreground_entry_fuses_fallthrough_successor() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     const STORE_ADDRESS: u32 = 0x0200_2000;

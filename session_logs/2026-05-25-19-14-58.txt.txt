@@ -1,0 +1,32 @@
+# Session 2026-05-25 19:14:58
+
+Goal: continue moving ARM execution toward prepared foreground blocks, pruning old per-instruction/span-member dispatch where the prepared image already proves the work.
+
+Read context: prior compacted handoff covered README/dependency-rules/prepared-execution plan and latest logs. Continued the in-progress control-entry foreground route.
+
+Changes:
+- Added a prepared static foreground ControlEntry route for terminal control blocks.
+- Extracted the existing control-entry backend logic into `execute_prepared_static_control_entry_run`, so direct foreground control execution can bypass generic span-member dispatch while span-member callers still validate the old contract.
+- Added `prepared_static_control_execution_block.rs` to build trusted control run contracts from entry sources, execute them, and record prepared static run facts/counters.
+- Routed `GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract` through DirectMemory, BlockMemory, ControlEntry, then Span.
+- Added a regression test proving a prepared Thumb terminal branch selects ControlEntry and executes without falling back to span-member dispatch.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine prepared_control`
+- `cargo test -p emulation-gba-machine prepared_static_span_run_allows_terminal_branch_descriptor_instruction`
+- `cargo test -p emulation-gba-machine prepared_static_span_run_includes_terminal_branch_as_last_member`
+- `cargo test -p emulation-gba-machine prepared_register_payload_executes_terminal_thumb_unconditional_branch_exit`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_entry_executes_terminal_thumb_unconditional_branch_exit`
+- `cargo test --workspace`
+- Release 2-GBA smoke on `2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba` with prepared execution passed both idle and tap-a-start with VisibleProgress.
+
+Smoke counters:
+- idle: prepared_instr_share=83.22%, old_path_instr/frame=6002.95, runtime_quiet_queries/frame=5340.56, prepared static span avg=18.49 instr/run, unknown control class runs=5122.
+- tap-a-start: prepared_instr_share=82.97%, old_path_instr/frame=6365.64, runtime_quiet_queries/frame=5759.62, prepared static span avg=17.31 instr/run, unknown control class runs=10051.
+- Startup still selects only 1 control entry under budget, while refinement imports 158 control entries. The route works; prioritization and suppression remain bigger perf levers.
+
+Next work:
+- Attack `runtime_suppressed` activation misses and prepared backend declines around hot Thumb poll/control loops.
+- Reduce old-path register/direct-safe span traffic still sitting around 6k instructions/frame.
+- Consider using hot runtime/refinement control entries earlier if they remove real foreground span/member dispatch without increasing payload churn.
