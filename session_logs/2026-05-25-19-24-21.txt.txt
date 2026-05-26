@@ -1,0 +1,31 @@
+# Session 2026-05-25 19:24:21
+
+Goal: keep pruning foreground prepared execution dispatch toward prepared execution-block ownership.
+
+Changes:
+- Added a standalone RegisterEntry foreground route for profitable register-only prepared entries.
+- Extracted register payload entry execution from the span-member dispatcher into `execute_prepared_static_register_only_entry_run`.
+- Added `prepared_static_register_execution_block.rs` to build trusted register-entry contracts, execute the prepared register payload by handle, and record prepared static run facts/counters.
+- Scoped RegisterEntry to non-extendable sources so adjacent register entries still use the existing fused span route instead of being split back into singleton foreground decisions.
+- Added a regression test proving a standalone 4-op Thumb register payload selects RegisterEntry and executes without span-member dispatch.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine prepared_register_entry_source_executes_multi_op_thumb_payload_without_span_member_dispatch -- --nocapture`
+- `cargo test -p emulation-gba-machine foreground_rejects_single_register_prepared_singleton_to_scalar`
+- `cargo test -p emulation-gba-machine foreground_rejects_short_register_prepared_span_to_scalar`
+- `cargo test -p emulation-gba-machine prepared_register_payload_executes_multi_op_thumb_data_processing_block`
+- `cargo test -p emulation-gba-machine prepared_register_payload`
+- `cargo test -p emulation-gba-machine prepared_control`
+- `cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry`
+- `cargo test -p emulation-gba-machine prepared_static_span`
+- `cargo test --workspace`
+- Release 2-GBA smoke on `2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba` with prepared execution passed both idle and tap-a-start with VisibleProgress.
+
+Smoke counters:
+- idle: prepared_instr_share=82.93%, old_path_instr/frame=6345.03, register_only old path=3883.78/frame, prepared register class=60321 runs / 199887 instr, prepared span avg=17.28 instr/run.
+- tap-a-start: prepared_instr_share=83.22%, old_path_instr/frame=6296.75, register_only old path=3883.86/frame, prepared register class=65771 runs / 217893 instr, prepared span avg=16.91 instr/run.
+
+Notes:
+- The standalone route is correct but small. The full-workspace failure caught an important ownership boundary: register sources that can extend a span must stay on the fused span path until we have a real prepared-owned register-chain artifact.
+- Next work should focus on register-chain ownership or hot poll/control-loop blocks, not more singleton entry bridges.

@@ -17,6 +17,9 @@ use super::prepared_static_direct_memory_execution_block::{
     GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract, execute_prepared_static_direct_memory_execution_block_run_after_entry_source_guard,
 };
 use super::prepared_static_execution_block_run_step::GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep;
+use super::prepared_static_register_execution_block::{
+    GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockRunContract, execute_prepared_static_register_execution_block_run_after_entry_source_guard,
+};
 use super::prepared_static_span_execution::{
     execute_prepared_static_execution_block_span_run_after_entry_source_guard, prepared_static_execution_block_span_for_source,
     prepared_static_execution_block_span_run_contract_for_span,
@@ -24,6 +27,7 @@ use super::prepared_static_span_execution::{
 
 #[derive(Debug, Eq, PartialEq)]
 pub(super) enum GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract {
+    RegisterEntry(GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockRunContract),
     DirectMemoryEntry(GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract),
     BlockMemoryEntry(GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract),
     ControlEntry(GbaMachineArm7tdmiPreparedStaticControlExecutionBlockRunContract),
@@ -37,6 +41,13 @@ impl GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract {
         prepared_static_span_for_run: Option<GbaMachineArm7tdmiPreparedExecutionBlockSpan>,
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
     ) -> Option<Self> {
+        if let Some(register_run_contract) = GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockRunContract::from_entry_source_after_entry_source_guard(
+            machine,
+            prepared_static_source,
+            runtime_window_lease,
+        ) {
+            return Some(Self::RegisterEntry(register_run_contract));
+        }
         if let Some(direct_memory_run_contract) =
             GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract::from_entry_source_after_entry_source_guard(
                 machine,
@@ -73,6 +84,9 @@ pub(super) fn execute_prepared_static_foreground_execution_block_run_after_entry
     run_contract: &GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract,
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep>, DolrusError> {
     match run_contract {
+        GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::RegisterEntry(register_run_contract) => {
+            execute_prepared_static_register_execution_block_run_after_entry_source_guard(machine, register_run_contract)
+        }
         GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::DirectMemoryEntry(direct_memory_run_contract) => {
             execute_prepared_static_direct_memory_execution_block_run_after_entry_source_guard(machine, direct_memory_run_contract)
         }

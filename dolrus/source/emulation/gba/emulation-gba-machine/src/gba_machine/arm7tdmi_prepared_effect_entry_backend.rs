@@ -188,21 +188,29 @@ impl GbaMachine {
         run_contract: &GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
         let entry_contract = run_contract.entry_contract();
+        let prepared_run_step = self.execute_prepared_static_register_only_entry_run(*entry_contract, run_contract.prepared_register_payload_handle())?;
+        validate_prepared_static_span_member_run_contract(self, run_contract, prepared_run_step)
+    }
+
+    pub(super) fn execute_prepared_static_register_only_entry_run(
+        &mut self,
+        entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
+        prepared_register_payload_handle: ArenaHandle,
+    ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
         let instruction_address = entry_contract.instruction_address();
-        let prepared_register_payload = self.prepared_register_effect_payload_for_payload_handle(run_contract.prepared_register_payload_handle());
+        let prepared_register_payload = self.prepared_register_effect_payload_for_payload_handle(prepared_register_payload_handle);
         if prepared_register_payload.op_count() != entry_contract.op_count() {
             let fallback_reason = GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::SourceMismatch;
             let entry_class = GbaMachineArm7tdmiPreparedEffectBlockEntryClass::RegisterPayload;
             self.record_prepared_static_entry_runtime_reject_until_suppressed_with_source_for_entry_contract(
-                entry_contract,
+                &entry_contract,
                 runtime_suppression_source(fallback_reason, entry_class),
             );
             self.arm7tdmi_performance_counters
                 .record_prepared_effect_block_entry_fallback_reason_with_class(fallback_reason, entry_class, instruction_address);
             return Ok(None);
         }
-        let prepared_run_step = self.execute_prepared_static_register_only_effect_block_entry_contract_run(*entry_contract, prepared_register_payload)?;
-        validate_prepared_static_span_member_run_contract(self, run_contract, prepared_run_step)
+        self.execute_prepared_static_register_only_effect_block_entry_contract_run(entry_contract, prepared_register_payload)
     }
 
     fn execute_prepared_static_block_memory_span_member_run(

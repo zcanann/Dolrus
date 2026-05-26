@@ -74,6 +74,7 @@ mod prepared_static_execution_block_run_step;
 mod prepared_static_execution_block_span_member_cursor;
 mod prepared_static_foreground_execution_block_run_contract;
 mod prepared_static_foreground_run;
+mod prepared_static_register_execution_block;
 #[cfg(test)]
 mod prepared_static_runtime_window;
 mod prepared_static_serial_execution_block;
