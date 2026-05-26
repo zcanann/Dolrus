@@ -48,7 +48,7 @@ Hot signals:
 - Prepared serial span/member execution is still hot, especially where runs retire too little work before returning.
 - `execute_runtime_safe_active_block_tail_loop`, direct-safe cursor spans, and scalar cached instruction execution are still material.
 - Runtime-boundary and exact-cycle service are still too visible because prepared runs retire too little guest work before returning.
-- DirectMemory and foreground BlockMemory entries now have compact prepared execution-block bridges and are no longer the main blocker by themselves.
+- DirectMemory and foreground BlockMemory chains now have compact prepared execution-block bridges and are no longer the main blocker by themselves.
 
 Do not spend the next sessions on prepared-source lookup, span-head cache polish, startup sharding, suppression-source decoding, DirectMemory naming, or scheduler/Rayon polish unless a fresh profile moves those costs back to the top.
 
@@ -60,18 +60,20 @@ Treat these as guardrails, not active priorities:
 - Common runtime-suppression yes/no checks are cheaper.
 - DirectMemory entries bypass generic span dispatch, record entry facts directly, and use execution-block-member scoped contracts/exits.
 - BlockMemory foreground entries bypass generic span/member dispatch, own validation/lease/exit/successor facts, and passed active 2-GBA idle plus tap-a-start smoke.
+- Compatible fallthrough BlockMemory entries can fuse into one foreground prepared decision with a fixed inline artifact and no foreground allocation.
 - A naive BlockMemory shortcut already failed active 2-GBA smoke despite passing tests; keep future BlockMemory changes on artifact-owned validation, lease, exit, and successor facts.
 
 ## Immediate Work
 
-1. Fuse foreground BlockMemory beyond one entry.
+1. Pack fused BlockMemory chains into one backend payload.
 
-The next meaningful win is to stop returning after one BlockMemory entry when the analyzed path already has a trusted successor. The foreground artifact should carry a small packed run of compatible BlockMemory entries, not repeatedly re-enter the prepared decision loop.
+The foreground artifact can now retire multiple compatible BlockMemory entries from one prepared decision, but execution still invokes the per-entry backend path. The next win is a packed BlockMemory payload that times, commits, and accounts the whole chain as one backend run where the footprints and fences allow it.
 
 Acceptance:
-- A successful hot BlockMemory path can retire multiple analyzed entries from one foreground prepared decision.
-- Successor handles, lease budget, static exits, runtime flush flags, and post-instruction DMA/audio fences stay owned by the prepared artifact.
-- Existing single-entry BlockMemory route remains the fallback for shapes that cannot safely fuse.
+- Compatible Thumb store/load-multiple and copy-pair chains avoid per-entry backend dispatch.
+- Timing and writeback remain instruction-accurate, with runtime flush/DMA/audio fences preserved as explicit chain exits.
+- The fixed inline chain remains ZII/no-allocation; zero entries are a miss.
+- Existing fused decision route remains the fallback for shapes that cannot safely pack.
 - No shared image mutation, allocation, import, lowering, or span-head construction occurs in the foreground path.
 
 2. Give hot Thumb poll loops prepared-owned block payloads.

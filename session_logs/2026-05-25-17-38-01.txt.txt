@@ -1,0 +1,29 @@
+Checkpoint: fuse fallthrough BlockMemory foreground entries
+
+Context:
+- Continued immediately after the foreground BlockMemory entry-contract bridge.
+- The refreshed plan made the next target retiring more guest work per prepared decision, not merely moving one BlockMemory entry to its own route.
+
+Changes:
+- Expanded the foreground BlockMemory execution-block contract into a fixed inline chain.
+  - The contract gathers compatible fallthrough BlockMemory successor sources up to the existing prepared span inline limit.
+  - It stores artifact-owned entry facts in a ZII-friendly `[Option<...>; N]` array with no foreground allocation.
+  - It stops chain construction at dynamic exits, non-BlockMemory successors, runtime-suppressed successors, or the inline limit.
+- Execution now runs each fused entry under the actual remaining runtime-window lease.
+  - It preserves the existing min-cycle-budget gate before later entries.
+  - It records each entry into one prepared execution-block facts accumulator.
+  - It carries the explicit successor source when the chain stops before executing the next fused entry.
+- Added a regression proving two fallthrough Thumb store-multiple BlockMemory entries retire from one foreground prepared decision.
+- Refreshed `prepared-execution.md` again.
+  - Marked fixed inline BlockMemory chain fusion as completed baseline.
+  - Reprioritized the next work toward packing fused BlockMemory chains into one backend payload instead of per-entry backend calls.
+
+Validation:
+- `cargo test -p emulation-gba-machine prepared_block_memory_`: passed.
+- `cargo test --workspace`: passed.
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --scenario tap-a-start --duration-seconds 5 --gba-count 2 --step-collection performance-counters --prepared-execution prepared --allow-visual-failures --frame-trace-limit 3`: passed with VisibleProgress for both scenarios.
+- `git diff --check`: passed.
+
+Notes:
+- Existing untracked captures, `profile.txt`, and runtime failure logs were left untouched.
+- Smoke counters show the direction we wanted: prepared static execution-block span runs dropped while avg instructions/blocks per prepared decision rose.
