@@ -1,0 +1,26 @@
+Checkpoint: prioritized dynamic DirectMemory loop imports over longer static fallthrough imports.
+
+Context:
+- Continued the prepared-execution loop from README/dependency rules/prepared-execution.md and the latest logs.
+- The previous two experiments, single-entry BlockMemory wrapper and tiny Thumb copy-loop sidecar, were rejected and stayed backed out.
+- The active hot loop PCs remain around thumb 087FF254/087FF26C/087FF270, with direct-safe work and branch-head runtime suppression still visible.
+
+Change:
+- Updated prepared block-memory import merge ordering so same-address DirectMemory imports with dynamic exits survive ahead of longer static fallthrough imports.
+- This preserves the poll-loop-shaped import, e.g. load/cmp/back-branch, instead of letting a larger straight-line memory import at the same PC discard it.
+- Added a focused runtime-gba-session unit test covering the collision: a 2-op dynamic DirectMemory poll import now beats a 3-op static DirectMemory import at 087FF254.
+
+Validation:
+- `cargo test -p runtime-gba-session direct_memory_dynamic_exit_imports_beat_longer_static_fallthrough_imports`
+- `cargo test --workspace`
+- Release 2-GBA prepared smoke, 5s idle and tap-a-start, with performance counters.
+
+Smoke notes:
+- Against the immediate pre-change run from this session, idle old-path instructions improved from about 6759/frame to 6063/frame.
+- Tap-a-start old-path instructions improved from about 6984/frame to 6615/frame.
+- Direct-safe pressure also fell in both scenarios, though the hot poll PCs still appear in the direct-safe list.
+- Runtime-suppressed branch heads at thumb 087FF270/087FF258/087FF26E remain, so this is a checkpoint win, not the full poll-loop fix.
+
+Next:
+- Continue from the remaining branch-head suppression and direct-safe work at 087FF254/087FF26C.
+- The DirectMemory loop import is now less likely to be thrown away during merge; the next target is why execution still reaches branch-head scalar/runtime-suppressed paths instead of staying in the prepared-owned loop.
