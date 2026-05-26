@@ -2,6 +2,7 @@ use common_errors::DolrusError;
 
 use crate::gba_machine::GbaMachine;
 use crate::gba_machine::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedExecutionBlockSpan;
+use crate::gba_machine::arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedExecutionBackendKind;
 use crate::gba_machine::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
 use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::{
     GbaMachineArm7tdmiPreparedStaticBlockEntrySource, GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
@@ -34,6 +35,21 @@ pub(super) enum GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContr
     Span(GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract),
 }
 
+fn prepared_static_span_is_register_only(span: &GbaMachineArm7tdmiPreparedExecutionBlockSpan) -> bool {
+    if span.is_empty() || span.count() == 0 {
+        return false;
+    }
+    let mut member_index = 0_u16;
+    while member_index < span.count() {
+        let span_member = span.member_at_offset(member_index);
+        if span_member.is_dummy() || span_member.backend_kind() != GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly {
+            return false;
+        }
+        member_index = member_index.saturating_add(1);
+    }
+    true
+}
+
 impl GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract {
     pub(super) fn from_prepared_static_source_after_entry_source_guard(
         machine: &GbaMachine,
@@ -41,11 +57,15 @@ impl GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract {
         prepared_static_span_for_run: Option<GbaMachineArm7tdmiPreparedExecutionBlockSpan>,
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
     ) -> Option<Self> {
-        if let Some(register_run_contract) = GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockRunContract::from_entry_source_after_entry_source_guard(
-            machine,
-            prepared_static_source,
-            runtime_window_lease,
-        ) {
+        if prepared_static_span_for_run
+            .as_ref()
+            .map_or(true, prepared_static_span_is_register_only)
+            && let Some(register_run_contract) = GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockRunContract::from_entry_source_after_entry_source_guard(
+                machine,
+                prepared_static_source,
+                runtime_window_lease,
+            )
+        {
             return Some(Self::RegisterEntry(register_run_contract));
         }
         if let Some(direct_memory_run_contract) =

@@ -12,22 +12,34 @@ use crate::gba_machine::arm7tdmi_prepared_static_execution_block_trusted_exit::{
     GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit, trusted_static_exit_for_execution_block_member,
 };
 
+use super::GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT;
+use super::prepared_static_cycle_budget::prepared_static_min_cycle_budget_for_span_member_within_cycle_budget;
 use super::prepared_static_execution_block_run_facts::{
     GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts, record_prepared_static_execution_block_entry_run_facts,
 };
 use super::prepared_static_execution_block_run_step::GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep;
 
+const GBA_ARM7TDMI_PREPARED_STATIC_REGISTER_EXECUTION_BLOCK_MAX_ENTRY_COUNT: usize = GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT as usize;
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockRunContract {
+    entry_runs:
+        [Option<GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockEntryRunContract>; GBA_ARM7TDMI_PREPARED_STATIC_REGISTER_EXECUTION_BLOCK_MAX_ENTRY_COUNT],
+    entry_count: u16,
+    runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockEntryRunContract {
     entry_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
-    entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
+    span_member: crate::gba_machine::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
     prepared_register_payload_handle: ArenaHandle,
     trusted_static_exit: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit>,
     op_count: u16,
 }
 
-impl GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockRunContract {
-    pub(super) fn from_entry_source_after_entry_source_guard(
+impl GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockEntryRunContract {
+    fn from_entry_source_after_entry_source_guard(
         machine: &GbaMachine,
         entry_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
@@ -36,7 +48,6 @@ impl GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockRunContract {
         if entry_member.is_dummy()
             || entry_member.block_op_offset() != 0
             || entry_member.backend_kind() != GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly
-            || entry_source.can_extend_span()
             || !runtime_window_lease.has_cycle_budget()
         {
             return None;
@@ -56,7 +67,7 @@ impl GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockRunContract {
 
         Some(Self {
             entry_source,
-            entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract::trusted_execution_block_member_after_entry_guard(entry_member, runtime_window_lease),
+            span_member: entry_member,
             prepared_register_payload_handle,
             trusted_static_exit: trusted_static_exit.map(|trusted_static_exit| {
                 successor_source_after_entry_completion
@@ -102,25 +113,109 @@ impl GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockRunContract {
     }
 }
 
+impl GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockRunContract {
+    pub(super) fn from_entry_source_after_entry_source_guard(
+        machine: &GbaMachine,
+        entry_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
+        runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
+    ) -> Option<Self> {
+        if !runtime_window_lease.has_cycle_budget() {
+            return None;
+        }
+        let mut entry_runs = [None; GBA_ARM7TDMI_PREPARED_STATIC_REGISTER_EXECUTION_BLOCK_MAX_ENTRY_COUNT];
+        let mut entry_count = 0_u16;
+        let mut next_entry_source = Some(entry_source);
+        while usize::from(entry_count) < entry_runs.len() {
+            let Some(entry_source) = next_entry_source else {
+                break;
+            };
+            let Some(entry_run) = GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockEntryRunContract::from_entry_source_after_entry_source_guard(
+                machine,
+                entry_source,
+                runtime_window_lease,
+            ) else {
+                break;
+            };
+            let entry_index = usize::from(entry_count);
+            entry_runs[entry_index] = Some(entry_run);
+            entry_count = entry_count.checked_add(1)?;
+
+            let Some(trusted_static_exit) = entry_run.trusted_static_exit else {
+                break;
+            };
+            let Some(successor_source) = trusted_static_exit.successor_source() else {
+                break;
+            };
+            if machine.prepared_static_runtime_is_suppressed_for_execution_address(successor_source.instruction_address(), successor_source.execution_mode()) {
+                break;
+            }
+            next_entry_source = Some(successor_source);
+        }
+        (entry_count != 0).then_some(Self {
+            entry_runs,
+            entry_count,
+            runtime_window_lease,
+        })
+    }
+
+    fn entry_run(
+        &self,
+        entry_index: u16,
+    ) -> Option<GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockEntryRunContract> {
+        if entry_index >= self.entry_count {
+            return None;
+        }
+        self.entry_runs.get(usize::from(entry_index)).copied().flatten()
+    }
+}
+
 pub(super) fn execute_prepared_static_register_execution_block_run_after_entry_source_guard(
     machine: &mut GbaMachine,
     run_contract: &GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockRunContract,
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep>, DolrusError> {
-    let Some(prepared_run_step) =
-        machine.execute_prepared_static_register_only_entry_run(run_contract.entry_contract, run_contract.prepared_register_payload_handle)?
-    else {
-        return Ok(None);
-    };
-    let (trusted_static_exit, member_op_count) = run_contract.trusted_static_exit_for_run(machine, &prepared_run_step)?;
     let mut run_facts = GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts::default();
-    record_prepared_static_execution_block_entry_run_facts(
-        machine,
-        &mut run_facts,
-        run_contract.entry_contract,
-        &prepared_run_step,
-        trusted_static_exit,
-        member_op_count,
-    )?;
+    let mut entry_index = 0_u16;
+    while let Some(entry_run) = run_contract.entry_run(entry_index) {
+        let Some(remaining_cycle_budget) = run_facts.remaining_cycle_budget(run_contract.runtime_window_lease) else {
+            if run_facts.has_executed() {
+                run_facts.record_explicit_trusted_successor_source(entry_run.entry_source);
+            }
+            break;
+        };
+        if run_facts.has_executed()
+            && prepared_static_min_cycle_budget_for_span_member_within_cycle_budget(machine, entry_run.span_member, remaining_cycle_budget).is_none()
+        {
+            run_facts.record_explicit_trusted_successor_source(entry_run.entry_source);
+            break;
+        }
+
+        let entry_runtime_window_lease = run_contract
+            .runtime_window_lease
+            .with_cycle_budget(remaining_cycle_budget);
+        let entry_contract =
+            GbaMachineArm7tdmiPreparedStaticEntryContract::trusted_execution_block_member_after_entry_guard(entry_run.span_member, entry_runtime_window_lease);
+        let Some(prepared_run_step) = machine.execute_prepared_static_register_only_entry_run(entry_contract, entry_run.prepared_register_payload_handle)?
+        else {
+            if !run_facts.has_executed() {
+                return Ok(None);
+            }
+            break;
+        };
+        let (trusted_static_exit, member_op_count) = entry_run.trusted_static_exit_for_run(machine, &prepared_run_step)?;
+        if record_prepared_static_execution_block_entry_run_facts(
+            machine,
+            &mut run_facts,
+            entry_contract,
+            &prepared_run_step,
+            trusted_static_exit,
+            member_op_count,
+        )? {
+            break;
+        }
+        entry_index = entry_index
+            .checked_add(1)
+            .ok_or_else(|| DolrusError::new("gba machine prepared static register execution-block entry index overflowed"))?;
+    }
     if !run_facts.has_executed() {
         return Ok(None);
     }
