@@ -5825,6 +5825,86 @@ fn prepared_block_memory_entry_accepts_hot_thumb_load_multiple_layout_shape() {
 }
 
 #[test]
+fn prepared_block_memory_foreground_entry_packs_thumb_load_multiple_fallthrough_successor() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const LOAD_ADDRESS: u32 = 0x0200_2000;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0xCB03u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0xCB03u16.to_le_bytes());
+    rom_bytes[4..6].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    let block_memory_layout = EffectGraphMemoryEffectLayout::block_memory_with_kind_and_addressing(
+        EffectGraphMemoryEffectKind::BlockRead,
+        3,
+        (1u16 << 0) | (1u16 << 1),
+        1 << 4,
+        4,
+        2,
+        true,
+        false,
+        true,
+    );
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
+            1,
+            block_memory_layout,
+        ),
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout(
+            ENTRY_ADDRESS + 2,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
+            1,
+            block_memory_layout,
+        ),
+    ]);
+    write_word(&mut machine, LOAD_ADDRESS, 0x1122_3344);
+    write_word(&mut machine, LOAD_ADDRESS + 4, 0x5566_7788);
+    write_word(&mut machine, LOAD_ADDRESS + 8, 0x99AA_BBCC);
+    write_word(&mut machine, LOAD_ADDRESS + 12, 0xDDEE_FF00);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| register_file.write_register(3, LOAD_ADDRESS))
+        .unwrap();
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let prepared_static_source = prepared_static_block_entry_source_for_current_execution_without_recording_lookup(&mut machine);
+    let run_contract = super::GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::from_prepared_static_source_after_entry_source_guard(
+        &machine,
+        prepared_static_source,
+        None,
+        GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(128),
+    )
+    .expect("expected prepared block-memory entry run contract");
+    let super::GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::BlockMemoryEntry(block_memory_run_contract) = &run_contract else {
+        panic!("expected prepared BlockMemory entry run contract");
+    };
+    assert!(block_memory_run_contract.uses_thumb_load_multiple_direct_safe_chain_route());
+
+    let prepared_run_step = super::execute_prepared_static_foreground_execution_block_run_after_entry_source_guard(&mut machine, &run_contract)
+        .unwrap()
+        .expect("expected prepared load-multiple foreground chain to execute")
+        .into_active_block_tail_run_step();
+
+    assert_eq!(prepared_run_step.executed_instruction_count(), 2);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 0x99AA_BBCC);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(1).unwrap(), 0xDDEE_FF00);
+    assert_eq!(machine.arm7tdmi_register_file().read_register(3).unwrap(), LOAD_ADDRESS + 16);
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_entry_execution_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 2);
+    assert_eq!(counters.prepared_effect_block_payload_block_transfer_count(), 1);
+    assert_eq!(counters.prepared_effect_block_payload_block_transfer_byte_count(), 16);
+    assert_eq!(counters.prepared_static_execution_block_span_run_count(), 1);
+    assert_eq!(counters.prepared_static_execution_block_span_block_count(), 2);
+}
+
+#[test]
 fn prepared_block_memory_thumb_load_multiple_self_loop_repeats_under_budget() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     const LOAD_ADDRESS: u32 = 0x0200_2000;

@@ -1,0 +1,31 @@
+Prepared execution checkpoint.
+
+Context:
+- Continued from the direct-safe Thumb store-multiple chain pack.
+- Targeted the symmetric direct-safe Thumb load-multiple case while leaving PC-load/POP and dynamic exits on the existing backend.
+
+Changes:
+- Added a ThumbLoadMultipleDirectSafeChain foreground route.
+- Straight-line direct-safe Thumb load-multiple chains now execute multiple fused entries as one packed prepared payload path:
+  - validates the no-PC, Thumb LDMIA-compatible shape,
+  - proves each load surface before progress,
+  - keeps a working register file across entries,
+  - applies writeback and sequential PC advance per entry,
+  - preserves runtime-window/min-cycle-budget stops and successor facts,
+  - records one BlockMemory payload run for the packed chain while keeping per-entry run facts.
+- Added a two-entry LDMIA fallthrough test covering route choice, loaded register values, writeback, span facts, and payload counters.
+- Updated prepared-execution.md to mark straight-line direct-safe store/load-multiple chains complete and keep push/pop-PC, dynamic loop store-multiple, and copy-pair packing as active work.
+
+Validation:
+- `cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_packs_thumb_load_multiple_fallthrough_successor`
+- `cargo test -p emulation-gba-machine prepared_block_memory_`
+- `cargo test --workspace`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --scenario tap-a-start --duration-seconds 5 --gba-count 2 --step-collection performance-counters --prepared-execution prepared --allow-visual-failures --frame-trace-limit 3`
+
+Smoke result:
+- idle: VisibleProgress
+- tap-a-start: VisibleProgress
+
+Next:
+- The next high-value BlockMemory pack should focus on dynamic-loop store-multiple only if the branch/timing state can stay explicit.
+- Otherwise pack Thumb single-register copy-pair chains, which should be lower risk and still reduce per-entry dispatch.
