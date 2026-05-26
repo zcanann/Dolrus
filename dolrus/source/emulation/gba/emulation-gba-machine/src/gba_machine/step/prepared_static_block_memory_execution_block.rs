@@ -1,6 +1,6 @@
 use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbBlockDataTransferRegisterWalkPlan};
-use emulation_arm_core::ArmExecutionMode;
+use emulation_arm_core::{ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode};
 use emulation_common_effect_graph_representations::{EffectGraphMemoryEffectLayout, EffectGraphPreparedExitContract};
 
 use crate::gba_machine::GbaMachine;
@@ -1187,10 +1187,7 @@ fn thumb_store_multiple_direct_safe_chain_entry_is_packable(entry_run: GbaMachin
         || memory_effect_layout.source_start_offset() != 0
         || memory_effect_layout.destination_start_offset() != 0
         || !memory_effect_layout.block_transfer_writes_back()
-        || !memory_effect_layout.block_transfer_increments_address()
-        || memory_effect_layout.block_transfer_pre_indexes()
         || memory_effect_layout.data_register_mask() == 0
-        || memory_effect_layout.data_register_mask() & !0x00FF != 0
     {
         return false;
     }
@@ -1200,7 +1197,18 @@ fn thumb_store_multiple_direct_safe_chain_entry_is_packable(entry_run: GbaMachin
     let Some(destination_base_register_index) = memory_effect_layout.destination_base_register_index() else {
         return false;
     };
-    if source_base_register_index != destination_base_register_index || destination_base_register_index > 7 {
+    if source_base_register_index != destination_base_register_index {
+        return false;
+    }
+    let is_store_multiple = destination_base_register_index <= 7
+        && memory_effect_layout.block_transfer_increments_address()
+        && !memory_effect_layout.block_transfer_pre_indexes()
+        && memory_effect_layout.data_register_mask() & !0x00FF == 0;
+    let is_push = destination_base_register_index == ARM_STACK_POINTER_REGISTER_INDEX as u8
+        && !memory_effect_layout.block_transfer_increments_address()
+        && memory_effect_layout.block_transfer_pre_indexes()
+        && memory_effect_layout.data_register_mask() & !((1u16 << 14) | 0x00FF) == 0;
+    if !is_store_multiple && !is_push {
         return false;
     }
     let transfer_word_count = memory_effect_layout.transfer_count();
