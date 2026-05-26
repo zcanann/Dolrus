@@ -45,10 +45,10 @@ The latest `profile.txt` says the bottleneck is foreground execution shape, not 
 Hot signals:
 - `execute_arm7tdmi_instruction_budget` is still the dominant parent.
 - `try_execute_prepared_static_foreground_run` remains hot.
-- Prepared serial span/member execution and block-memory effect-block entry contracts are still hot.
+- Prepared serial span/member execution is still hot, especially where runs retire too little work before returning.
 - `execute_runtime_safe_active_block_tail_loop`, direct-safe cursor spans, and scalar cached instruction execution are still material.
 - Runtime-boundary and exact-cycle service are still too visible because prepared runs retire too little guest work before returning.
-- DirectMemory now has a compact prepared execution-block bridge and is no longer the main blocker.
+- DirectMemory and foreground BlockMemory entries now have compact prepared execution-block bridges and are no longer the main blocker by themselves.
 
 Do not spend the next sessions on prepared-source lookup, span-head cache polish, startup sharding, suppression-source decoding, DirectMemory naming, or scheduler/Rayon polish unless a fresh profile moves those costs back to the top.
 
@@ -59,23 +59,20 @@ Treat these as guardrails, not active priorities:
 - Broad prepared-source lookup and span-head recovery have been reduced enough to stop being the lead target.
 - Common runtime-suppression yes/no checks are cheaper.
 - DirectMemory entries bypass generic span dispatch, record entry facts directly, and use execution-block-member scoped contracts/exits.
-- A naive BlockMemory shortcut already failed active 2-GBA smoke despite passing tests; retry only with a real block artifact carrying validation, lease, exit, and successor ownership facts.
+- BlockMemory foreground entries bypass generic span/member dispatch, own validation/lease/exit/successor facts, and passed active 2-GBA idle plus tap-a-start smoke.
+- A naive BlockMemory shortcut already failed active 2-GBA smoke despite passing tests; keep future BlockMemory changes on artifact-owned validation, lease, exit, and successor facts.
 
 ## Immediate Work
 
-1. Remove block-memory span/member and effect-contract dispatch from successful foreground prepared execution.
+1. Fuse foreground BlockMemory beyond one entry.
 
-The next meaningful win is to make BlockMemory run as a prepared execution-block backend payload, not as:
-
-```text
-span member -> span-member run contract -> effect-block entry contract -> backend
-```
+The next meaningful win is to stop returning after one BlockMemory entry when the analyzed path already has a trusted successor. The foreground artifact should carry a small packed run of compatible BlockMemory entries, not repeatedly re-enter the prepared decision loop.
 
 Acceptance:
-- Successful prepared BlockMemory hits do not call `execute_prepared_static_span_member_run_after_span_entry_guard`.
-- Successful prepared BlockMemory hits do not call block-memory effect-block entry contract dispatch.
-- The prepared block artifact owns the facts currently recovered through member, contract, timing, exit, and source chains.
-- The old span/member path remains only as fallback/rescue.
+- A successful hot BlockMemory path can retire multiple analyzed entries from one foreground prepared decision.
+- Successor handles, lease budget, static exits, runtime flush flags, and post-instruction DMA/audio fences stay owned by the prepared artifact.
+- Existing single-entry BlockMemory route remains the fallback for shapes that cannot safely fuse.
+- No shared image mutation, allocation, import, lowering, or span-head construction occurs in the foreground path.
 
 2. Give hot Thumb poll loops prepared-owned block payloads.
 
@@ -86,7 +83,7 @@ Acceptance:
 - Known fallthrough and branch successors continue by cached prepared successor handle when guards/generation hold.
 - Runtime-budget failure is a cheap miss/fallback, not a prepared success.
 
-3. Publish fused execution blocks with successors, leases, and fences.
+3. Publish general fused execution blocks with successors, leases, and fences.
 
 Execution blocks should own:
 - entry PC/mode/generation/proof-domain key.

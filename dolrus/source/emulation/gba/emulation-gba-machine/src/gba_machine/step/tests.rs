@@ -2007,15 +2007,21 @@ fn prepared_block_memory_entry_source_executes_and_advances_pc() {
     let prepared_static_source = instruction_source
         .prepared_static_block_entry_source()
         .expect("expected PC-keyed prepared block-memory source");
-    let span_run_contract = super::prepared_static_execution_block_span_run_contract_for_source(
+    let run_contract = super::GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::from_prepared_static_source_after_entry_source_guard(
         &machine,
         prepared_static_source,
+        None,
         GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(64),
     )
-    .expect("expected prepared block-memory span contract");
-    let prepared_run_step = super::execute_prepared_static_execution_block_span_run(&mut machine, span_run_contract)
+    .expect("expected prepared block-memory entry run contract");
+    assert!(matches!(
+        run_contract,
+        super::GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::BlockMemoryEntry(_)
+    ));
+    let prepared_run_step = super::execute_prepared_static_foreground_execution_block_run_after_entry_source_guard(&mut machine, &run_contract)
         .unwrap()
-        .expect("expected prepared block-memory run to execute");
+        .expect("expected prepared block-memory entry run to execute")
+        .into_active_block_tail_run_step();
 
     assert_eq!(prepared_run_step.executed_instruction_count(), 1);
     assert_eq!(read_word(&machine, STORE_ADDRESS), 0x1122_3344);

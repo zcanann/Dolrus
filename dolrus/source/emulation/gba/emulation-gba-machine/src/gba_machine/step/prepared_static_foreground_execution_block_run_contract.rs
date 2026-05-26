@@ -7,6 +7,9 @@ use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::{
     GbaMachineArm7tdmiPreparedStaticBlockEntrySource, GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
 };
 
+use super::prepared_static_block_memory_execution_block::{
+    GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract, execute_prepared_static_block_memory_execution_block_run_after_entry_source_guard,
+};
 use super::prepared_static_direct_memory_execution_block::{
     GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract, execute_prepared_static_direct_memory_execution_block_run_after_entry_source_guard,
 };
@@ -19,6 +22,7 @@ use super::prepared_static_span_execution::{
 #[derive(Debug, Eq, PartialEq)]
 pub(super) enum GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract {
     DirectMemoryEntry(GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract),
+    BlockMemoryEntry(GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract),
     Span(GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract),
 }
 
@@ -38,6 +42,15 @@ impl GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract {
         {
             return Some(Self::DirectMemoryEntry(direct_memory_run_contract));
         }
+        if let Some(block_memory_run_contract) =
+            GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract::from_entry_source_after_entry_source_guard(
+                machine,
+                prepared_static_source,
+                runtime_window_lease,
+            )
+        {
+            return Some(Self::BlockMemoryEntry(block_memory_run_contract));
+        }
 
         let prepared_static_span =
             prepared_static_span_for_run.unwrap_or_else(|| prepared_static_execution_block_span_for_source(machine, prepared_static_source));
@@ -52,6 +65,9 @@ pub(super) fn execute_prepared_static_foreground_execution_block_run_after_entry
     match run_contract {
         GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::DirectMemoryEntry(direct_memory_run_contract) => {
             execute_prepared_static_direct_memory_execution_block_run_after_entry_source_guard(machine, direct_memory_run_contract)
+        }
+        GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::BlockMemoryEntry(block_memory_run_contract) => {
+            execute_prepared_static_block_memory_execution_block_run_after_entry_source_guard(machine, block_memory_run_contract)
         }
         GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::Span(span_run_contract) => {
             execute_prepared_static_execution_block_span_run_after_entry_source_guard(machine, span_run_contract)

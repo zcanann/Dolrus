@@ -1,0 +1,29 @@
+Checkpoint: add foreground BlockMemory execution-block entry route
+
+Context:
+- Continued the prepared-execution performance plan after the plan refresh.
+- The active target was removing successful foreground BlockMemory hits from the generic span-member/effect-contract route without repeating the earlier blank-frame smoke regression.
+
+Changes:
+- Added `prepared_static_block_memory_execution_block.rs`.
+  - New foreground BlockMemory run contract owns the entry source, trusted entry contract, layout, backend route, exit contract, lease-derived budget, trusted static exit, and successor source.
+  - Execution records prepared execution-block facts directly, matching the DirectMemory bridge shape.
+- Added a `BlockMemoryEntry` foreground run-contract variant.
+  - Successful foreground BlockMemory entries now bypass `execute_prepared_static_span_member_run_after_span_entry_guard`.
+- Split BlockMemory and DenseMemory entry execution in `arm7tdmi_prepared_effect_entry_backend.rs`.
+  - BlockMemory no longer enters through the old block-memory effect-block entry contract dispatcher.
+  - DenseMemory keeps its existing table-init/bulk fallback behavior.
+- Updated the BlockMemory entry regression to assert the foreground `BlockMemoryEntry` route.
+- Refreshed `docs/architecture/plans/prepared-execution.md`.
+  - Marked the BlockMemory entry bridge as completed baseline.
+  - Reprioritized the next work toward fusing multiple foreground BlockMemory entries behind one prepared decision.
+
+Validation:
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_source_executes_and_advances_pc`: passed.
+- `cargo test --workspace`: passed.
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --scenario tap-a-start --duration-seconds 5 --gba-count 2 --step-collection performance-counters --prepared-execution prepared --allow-visual-failures --frame-trace-limit 3`: passed with VisibleProgress for both scenarios.
+- `git diff --check`: passed.
+
+Notes:
+- Existing untracked captures, `profile.txt`, and runtime failure logs were left untouched.
+- The next best slice is a packed/fused BlockMemory foreground artifact that can retire multiple compatible BlockMemory entries per prepared decision while preserving successor handles, leases, and runtime fences.
