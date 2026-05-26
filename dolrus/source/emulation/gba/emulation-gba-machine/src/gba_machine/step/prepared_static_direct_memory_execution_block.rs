@@ -10,7 +10,7 @@ use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::{
     GbaMachineArm7tdmiPreparedStaticBlockEntrySource, GbaMachineArm7tdmiPreparedStaticEntryContract,
 };
 use crate::gba_machine::arm7tdmi_prepared_static_execution_block_trusted_exit::{
-    GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit, trusted_static_exit_for_execution_block_span_member,
+    GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit, trusted_static_exit_for_execution_block_member,
 };
 
 use super::prepared_static_execution_block_run_facts::{
@@ -36,33 +36,33 @@ impl GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract {
         entry_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
     ) -> Option<Self> {
-        let span_member = entry_source.entry_member();
-        if span_member.is_dummy()
-            || span_member.block_op_offset() != 0
-            || span_member.memory_entry_kind() != GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory
+        let entry_member = entry_source.entry_member();
+        if entry_member.is_dummy()
+            || entry_member.block_op_offset() != 0
+            || entry_member.memory_entry_kind() != GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory
             || !runtime_window_lease.has_cycle_budget()
         {
             return None;
         }
 
-        let op_count = span_member.op_count();
+        let op_count = entry_member.op_count();
         if op_count == 0 {
             return None;
         }
-        let trusted_static_exit = trusted_static_exit_for_execution_block_span_member(span_member);
+        let trusted_static_exit = trusted_static_exit_for_execution_block_member(entry_member);
         let successor_source_after_entry_completion = if entry_source.can_extend_span() {
-            machine.static_prepared_execution_block_successor_source_for_member(span_member)
+            machine.static_prepared_execution_block_successor_source_for_member(entry_member)
         } else {
             None
         };
 
         Some(Self {
             entry_source,
-            entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract::trusted_execution_block_member_after_entry_guard(span_member, runtime_window_lease),
-            memory_effect_layout: span_member.memory_effect_layout(),
-            exit_contract: span_member.exit_contract(),
-            prepared_direct_memory_payload_handle: span_member.prepared_direct_memory_payload_handle(),
-            direct_memory_payload_route: span_member.direct_memory_payload_route(),
+            entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract::trusted_execution_block_member_after_entry_guard(entry_member, runtime_window_lease),
+            memory_effect_layout: entry_member.memory_effect_layout(),
+            exit_contract: entry_member.exit_contract(),
+            prepared_direct_memory_payload_handle: entry_member.prepared_direct_memory_payload_handle(),
+            direct_memory_payload_route: entry_member.direct_memory_payload_route(),
             trusted_static_exit: trusted_static_exit.map(|trusted_static_exit| {
                 successor_source_after_entry_completion
                     .filter(|successor_source| {

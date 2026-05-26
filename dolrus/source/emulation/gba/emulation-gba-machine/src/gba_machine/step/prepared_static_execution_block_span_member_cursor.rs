@@ -11,7 +11,7 @@ use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::{
     GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract, GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract,
 };
 use crate::gba_machine::arm7tdmi_prepared_static_execution_block_trusted_exit::{
-    GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit, trusted_static_exit_for_execution_block_span_member,
+    GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit, trusted_static_exit_for_execution_block_member,
 };
 
 use super::prepared_static_cycle_budget::prepared_static_min_cycle_budget_for_span_member_within_cycle_budget;
@@ -49,7 +49,7 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPendingMember {
     }
 
     pub(super) fn trusted_static_exit(&self) -> Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit> {
-        trusted_static_exit_for_execution_block_span_member(self.span_member)
+        trusted_static_exit_for_execution_block_member(self.span_member)
     }
 }
 

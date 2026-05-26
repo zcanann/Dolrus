@@ -1,0 +1,20 @@
+Checkpoint: make trusted exits execution-block-member scoped
+
+Context:
+- Continued removing span-only wording from DirectMemory prepared execution-block entry code.
+- The trusted-exit helper described execution-block members as span members even when DirectMemory used it outside the serial span path.
+
+Changes:
+- Renamed `trusted_static_exit_for_execution_block_span_member` to `trusted_static_exit_for_execution_block_member`.
+- Updated DirectMemory, span-member cursor, and entry contract imports/call sites.
+- Renamed the DirectMemory bridge local from `span_member` to `entry_member` so the direct entry path reads independently from span dispatch.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine direct_memory -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Existing untracked captures, `profile.txt`, and runtime failure logs were left untouched.
+- This is a small cleanup, but it helps preserve the architectural split: DirectMemory now depends on execution-block member facts without borrowing span-path terminology.

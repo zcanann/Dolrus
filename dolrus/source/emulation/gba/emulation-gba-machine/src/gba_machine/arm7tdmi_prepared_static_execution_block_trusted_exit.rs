@@ -47,14 +47,14 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit {
     }
 }
 
-pub(super) const fn trusted_static_exit_for_execution_block_span_member(
-    span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember
+pub(super) const fn trusted_static_exit_for_execution_block_member(
+    execution_block_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember
 ) -> Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit> {
-    if !span_member.allows_trusted_static_exit() {
+    if !execution_block_member.allows_trusted_static_exit() {
         return None;
     }
     Some(GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit::new(
-        span_member.static_exit_program_counter(),
-        span_member.execution_mode(),
+        execution_block_member.static_exit_program_counter(),
+        execution_block_member.execution_mode(),
     ))
 }
