@@ -1,0 +1,23 @@
+Session: 2026-05-25 20:26:40
+
+Goal:
+- Continue prepared-execution cleanup toward larger fused ARM7TDMI prepared blocks.
+
+Completed:
+- Prototyped a single-entry BlockMemory foreground route to bypass the generic entry-chain shell for one-entry prepared BlockMemory runs.
+- Rejected and backed out the route after active smoke regressed old-path pressure.
+- Updated `prepared-execution.md` to record that wrapper-only single-entry BlockMemory routing is a losing shape unless it also changes payload/backend work.
+
+Validation:
+- Focused tests passed before rejection:
+  - `cargo test -p emulation-gba-machine prepared_block_memory_foreground_single_entry_uses_single_entry_route -- --nocapture`
+  - `cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_packs_thumb_single_register_copy_fallthrough_successor -- --nocapture`
+  - `cargo test -p emulation-gba-machine prepared_block_memory_entry_executes_thumb_single_register_block_copy_pairs -- --nocapture`
+- `cargo test --workspace` passed before rejection.
+- Rejected release 2-GBA smoke:
+  - idle: old_path_instr/frame=6915.11, register_only/frame=4306.45, runtime_quiet_queries/frame=6368.52, span avg=16.08.
+  - tap-a-start: old_path_instr/frame=6177.51, register_only/frame=3853.05, runtime_quiet_queries/frame=5742.44, span avg=16.67.
+  - Accepted baseline from 20:07 remained better: idle old_path_instr/frame=6092.02, tap-a-start old_path_instr/frame=5846.24.
+
+Next:
+- Keep attacking the hot BlockMemory copy backend and hot Thumb poll/control loops with fused payload work, not wrapper-only foreground route changes.

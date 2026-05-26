@@ -54,6 +54,8 @@ Do not spend the next sessions on prepared-source lookup, span-head cache polish
 
 Also do not add a generic mixed-span foreground loop that only replays register/direct/block/control entries from an inline array. That shape passed unit tests but regressed active 2-GBA smoke by lowering span compression and raising old-path instructions. Mixed execution only deserves to land when it owns a genuinely fused payload, stronger successor facts, or another measured reduction in foreground work.
 
+Do not split single-entry BlockMemory foreground runs into a separate wrapper-only route. That also passed tests but regressed active smoke by raising old-path instructions. The next BlockMemory win needs a genuinely packed payload or less backend work, not a thinner shell around the same entry.
+
 ## Completed Baseline
 
 Treat these as guardrails, not active priorities:
