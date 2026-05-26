@@ -1,0 +1,34 @@
+Session focus:
+- Continued prepared ARM/GBA execution work on the hot Thumb poll-loop path.
+- Revisited the previous DirectMemory dynamic-exit floor rejection with fixed-frame validation instead of duration-final-frame hash only.
+
+Changes:
+- Added a DirectMemory-read-specific dynamic-exit entry floor of 12 cycles.
+- Kept the global dynamic-exit floor at 32 cycles for non-DirectMemory/read entries.
+- Kept DirectMemory self-loop continuation reserve at 32 cycles.
+- Added a unit test proving a Thumb load/cmp/back-branch DirectMemory poll entry uses the 12-cycle entry floor.
+
+Why this is safe:
+- The terminal branch backend already refuses to execute if prefix cycles plus branch cycles exceed the current run contract budget.
+- The lower floor only admits a single prepared DirectMemory read dynamic-exit attempt sooner; it does not allow repeated self-loop continuation under the old conservative reserve.
+
+Validation:
+- `cargo test -p emulation-gba-machine prepared_direct_memory_poll_branch_min_cycle_budget_uses_read_entry_floor`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_entry_repeats_hot_thumb_poll_self_loop_under_budget`
+- Fixed-frame 240 compare, idle, 2 GBA, prepared vs disabled:
+  - status_match=true, hash_match=true
+  - final hash 0x9E06B125A2607B6D, nonblack 2513
+- Fixed-frame 240 compare, tap-a-start, 2 GBA, prepared vs disabled:
+  - status_match=true, hash_match=true
+  - final hash 0x9E06B125A2607B6D, nonblack 2513
+- Active 5s smoke, 2 GBA, prepared mode:
+  - idle frames 236, final hash 0x9E06B125A2607B6D, old_path_instr/frame 5855.85, direct_safe/frame 2354.29
+  - tap-a-start frames 242, old_path_instr/frame 6154.81, direct_safe/frame 2623.13
+  - duration final hash can differ when more frames are emulated; fixed-frame compare is the correctness gate.
+- `cargo test --workspace`
+
+Plan update:
+- Clarified `prepared-execution.md`: the rejected shortcut is lowering self-loop continuation or admitting tiny Register dynamic-exit fragments. The accepted change is narrower: shorter entry admission for DirectMemory read dynamic exits with exact branch budget enforcement still intact.
+
+Next work:
+- Continue reducing the remaining runtime_suppressed branch heads at 087FF258/087FF26E/087FF270 by building a fused poll/control block or improving control package selection, not by fragmenting Register dynamic exits.

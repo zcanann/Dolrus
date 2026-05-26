@@ -22,6 +22,7 @@ use crate::gba_machine_arm7tdmi_performance_counters::{
 
 pub(super) const GBA_ARM7TDMI_STATIC_EXECUTABLE_REGION_GENERATION: u32 = 0;
 pub(super) const GBA_ARM7TDMI_PREPARED_STATIC_DYNAMIC_EXIT_MIN_CYCLE_BUDGET: u32 = 32;
+const GBA_ARM7TDMI_PREPARED_STATIC_DIRECT_MEMORY_DYNAMIC_EXIT_MIN_CYCLE_BUDGET: u32 = 12;
 const GBA_ARM7TDMI_STATIC_ROM_BASE_ADDRESS: u32 = 0x0800_0000;
 const GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_BYTE_COUNT: usize = 4096;
 pub(super) const GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_SLOT_COUNT: usize = GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_BYTE_COUNT / 2;
@@ -5380,7 +5381,12 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             u32::from(op_count).saturating_add(Self::prepared_static_memory_layout_cycle_floor(memory_effect_layout))
         };
 
-        if exit_contract.has_dynamic_exit() {
+        if exit_contract.has_dynamic_exit()
+            && memory_entry_kind == GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory
+            && memory_effect_layout.is_read_effect()
+        {
+            min_cycle_budget.max(GBA_ARM7TDMI_PREPARED_STATIC_DIRECT_MEMORY_DYNAMIC_EXIT_MIN_CYCLE_BUDGET)
+        } else if exit_contract.has_dynamic_exit() {
             min_cycle_budget.max(GBA_ARM7TDMI_PREPARED_STATIC_DYNAMIC_EXIT_MIN_CYCLE_BUDGET)
         } else {
             min_cycle_budget
