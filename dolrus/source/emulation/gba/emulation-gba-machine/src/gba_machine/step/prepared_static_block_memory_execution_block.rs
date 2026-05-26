@@ -13,6 +13,7 @@ use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::{
 use crate::gba_machine::arm7tdmi_prepared_static_execution_block_trusted_exit::{
     GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit, trusted_static_exit_for_execution_block_member,
 };
+use crate::gba_machine_arm7tdmi_performance_counters::GbaMachineArm7tdmiPreparedEffectBlockEntryClass;
 
 use super::GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT;
 use super::prepared_static_cycle_budget::prepared_static_min_cycle_budget_for_span_member_within_cycle_budget;
@@ -28,7 +29,15 @@ pub(super) struct GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunCo
     entry_runs: [Option<GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockEntryRunContract>;
         GBA_ARM7TDMI_PREPARED_STATIC_BLOCK_MEMORY_EXECUTION_BLOCK_MAX_ENTRY_COUNT],
     entry_count: u16,
+    execution_route: GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute,
     runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+enum GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute {
+    #[default]
+    GenericEntries,
+    ThumbStoreMultipleChain,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -160,6 +169,7 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract {
             next_entry_source = Some(successor_source);
         }
         (entry_count != 0).then_some(Self {
+            execution_route: Self::execution_route_for_entries(&entry_runs, entry_count),
             entry_runs,
             entry_count,
             runtime_window_lease,
@@ -175,11 +185,73 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract {
         }
         self.entry_runs.get(usize::from(entry_index)).copied().flatten()
     }
+
+    #[cfg(test)]
+    pub(super) const fn uses_thumb_store_multiple_chain_route(&self) -> bool {
+        matches!(
+            self.execution_route,
+            GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute::ThumbStoreMultipleChain
+        )
+    }
+
+    fn execution_route_for_entries(
+        entry_runs: &[Option<GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockEntryRunContract>;
+             GBA_ARM7TDMI_PREPARED_STATIC_BLOCK_MEMORY_EXECUTION_BLOCK_MAX_ENTRY_COUNT],
+        entry_count: u16,
+    ) -> GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute {
+        if entry_count <= 1 {
+            return GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute::GenericEntries;
+        }
+        let mut entry_index = 0_u16;
+        while entry_index < entry_count {
+            let Some(entry_run) = entry_runs.get(usize::from(entry_index)).copied().flatten() else {
+                return GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute::GenericEntries;
+            };
+            if entry_run.block_memory_backend_route != GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::ThumbStoreMultiple {
+                return GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute::GenericEntries;
+            }
+            entry_index = entry_index.saturating_add(1);
+        }
+        GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute::ThumbStoreMultipleChain
+    }
 }
 
 pub(super) fn execute_prepared_static_block_memory_execution_block_run_after_entry_source_guard(
     machine: &mut GbaMachine,
     run_contract: &GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract,
+) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep>, DolrusError> {
+    match run_contract.execution_route {
+        GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute::GenericEntries => {
+            execute_prepared_static_block_memory_generic_entry_chain_after_entry_source_guard(machine, run_contract)
+        }
+        GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute::ThumbStoreMultipleChain => {
+            execute_prepared_static_thumb_store_multiple_chain_after_entry_source_guard(machine, run_contract)
+        }
+    }
+}
+
+fn execute_prepared_static_block_memory_generic_entry_chain_after_entry_source_guard(
+    machine: &mut GbaMachine,
+    run_contract: &GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract,
+) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep>, DolrusError> {
+    execute_prepared_static_block_memory_entry_chain_after_entry_source_guard(machine, run_contract, execute_prepared_static_block_memory_entry_run)
+}
+
+fn execute_prepared_static_thumb_store_multiple_chain_after_entry_source_guard(
+    machine: &mut GbaMachine,
+    run_contract: &GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract,
+) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep>, DolrusError> {
+    execute_prepared_static_block_memory_entry_chain_after_entry_source_guard(machine, run_contract, execute_prepared_static_thumb_store_multiple_entry_run)
+}
+
+fn execute_prepared_static_block_memory_entry_chain_after_entry_source_guard(
+    machine: &mut GbaMachine,
+    run_contract: &GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract,
+    execute_entry_run: fn(
+        &mut GbaMachine,
+        GbaMachineArm7tdmiPreparedStaticEntryContract,
+        GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockEntryRunContract,
+    ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError>,
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep>, DolrusError> {
     let mut run_facts = GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts::default();
     let mut entry_index = 0_u16;
@@ -201,13 +273,7 @@ pub(super) fn execute_prepared_static_block_memory_execution_block_run_after_ent
             .runtime_window_lease
             .with_cycle_budget(remaining_cycle_budget);
         let entry_contract = entry_run.entry_contract(entry_runtime_window_lease);
-        let Some(prepared_run_step) = machine.execute_prepared_static_block_memory_entry_run(
-            entry_contract,
-            entry_run.memory_effect_layout,
-            entry_run.block_memory_backend_route,
-            entry_run.exit_contract,
-        )?
-        else {
+        let Some(prepared_run_step) = execute_entry_run(machine, entry_contract, entry_run)? else {
             if !run_facts.has_executed() {
                 return Ok(None);
             }
@@ -233,4 +299,47 @@ pub(super) fn execute_prepared_static_block_memory_execution_block_run_after_ent
     }
     run_facts.record_performance_counters(machine);
     Ok(Some(run_facts.into_run_step()))
+}
+
+fn execute_prepared_static_block_memory_entry_run(
+    machine: &mut GbaMachine,
+    entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
+    entry_run: GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockEntryRunContract,
+) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
+    machine.execute_prepared_static_block_memory_entry_run(
+        entry_contract,
+        entry_run.memory_effect_layout,
+        entry_run.block_memory_backend_route,
+        entry_run.exit_contract,
+    )
+}
+
+fn execute_prepared_static_thumb_store_multiple_entry_run(
+    machine: &mut GbaMachine,
+    entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
+    entry_run: GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockEntryRunContract,
+) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
+    let prepared_run_attempt = machine.try_execute_prepared_static_thumb_store_multiple_layout_effect_block_entry_run(
+        entry_contract,
+        entry_run.memory_effect_layout,
+        entry_run.exit_contract,
+    )?;
+    match prepared_run_attempt {
+        crate::gba_machine::arm7tdmi_prepared_block_memory_backend::GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Executed(prepared_run_step) => {
+            Ok(Some(prepared_run_step))
+        }
+        crate::gba_machine::arm7tdmi_prepared_block_memory_backend::GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Rejected(reason) => {
+            machine
+                .arm7tdmi_performance_counters
+                .record_prepared_effect_block_entry_fallback_reason_with_class(
+                    reason,
+                    GbaMachineArm7tdmiPreparedEffectBlockEntryClass::BlockMemory,
+                    entry_contract.instruction_address(),
+                );
+            Ok(None)
+        }
+        crate::gba_machine::arm7tdmi_prepared_block_memory_backend::GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined => {
+            execute_prepared_static_block_memory_entry_run(machine, entry_contract, entry_run)
+        }
+    }
 }

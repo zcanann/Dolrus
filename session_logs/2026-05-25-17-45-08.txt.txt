@@ -1,0 +1,26 @@
+Prepared execution checkpoint.
+
+Context:
+- Continued from the foreground BlockMemory chain checkpoint.
+- The current plan still points at packing fused BlockMemory chains into one backend payload; this session took the smaller safe enabling slice first.
+
+Changes:
+- Added a prepared BlockMemory execution-block route enum.
+- Homogeneous multi-entry Thumb store-multiple chains now preselect a ThumbStoreMultipleChain route when the foreground chain artifact is built.
+- The specialized route bypasses generic per-entry BlockMemory backend-route dispatch and calls the Thumb store-multiple backend attempt directly, while preserving runtime-window leasing, cycle-budget gates, fallback accounting, exit facts, successor facts, and the generic fallback for declined attempts.
+- Added a test assertion that the fused fallthrough BlockMemory contract selects the Thumb store-multiple chain route.
+- Updated prepared-execution.md to make clear that route preselection is complete but true single-payload BlockMemory chain execution remains the next target.
+
+Validation:
+- `cargo test -p emulation-gba-machine prepared_block_memory_`
+- `cargo test --workspace`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --scenario tap-a-start --duration-seconds 5 --gba-count 2 --step-collection performance-counters --prepared-execution prepared --allow-visual-failures --frame-trace-limit 3`
+- `git diff --check`
+
+Smoke result:
+- idle: VisibleProgress
+- tap-a-start: VisibleProgress
+
+Next:
+- Convert the preselected homogeneous BlockMemory chain route into a packed backend payload that can time/commit/account multiple safe entries as one run.
+- Keep the existing per-entry fused route as fallback for shapes that cannot preserve fences, runtime flushes, DMA/audio boundaries, or writeback ordering.

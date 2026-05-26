@@ -2090,10 +2090,10 @@ fn prepared_block_memory_foreground_entry_fuses_fallthrough_successor() {
         GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(128),
     )
     .expect("expected prepared block-memory entry run contract");
-    assert!(matches!(
-        run_contract,
-        super::GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::BlockMemoryEntry(_)
-    ));
+    let super::GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::BlockMemoryEntry(block_memory_run_contract) = &run_contract else {
+        panic!("expected prepared BlockMemory entry run contract");
+    };
+    assert!(block_memory_run_contract.uses_thumb_store_multiple_chain_route());
 
     let prepared_run_step = super::execute_prepared_static_foreground_execution_block_run_after_entry_source_guard(&mut machine, &run_contract)
         .unwrap()
