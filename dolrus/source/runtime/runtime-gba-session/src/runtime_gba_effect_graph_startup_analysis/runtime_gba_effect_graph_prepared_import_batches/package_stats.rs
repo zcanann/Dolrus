@@ -172,6 +172,10 @@ impl RuntimeGbaEffectGraphPreparedPackageCandidate {
         self.has_block_memory_imports && !self.has_backend_owned_memory_imports && (self.has_register_imports || self.has_dynamic_exit)
     }
 
+    const fn is_dynamic_direct_memory_package(self) -> bool {
+        self.is_dependency_complete_direct_memory_package() && self.has_dynamic_exit
+    }
+
     pub(super) const fn is_dependency_complete_memory_package(self) -> bool {
         self.has_block_memory_imports
             && (self.has_register_imports || self.has_self_contained_block_memory_imports || self.is_dependency_complete_direct_memory_package())
@@ -341,6 +345,13 @@ impl RuntimeGbaEffectGraphPreparedPackageStats {
             &mut handled_candidates,
             &mut selected_indices,
             &mut selected_instruction_count,
+            candidate_is_dynamic_direct_memory_priority,
+        );
+        select_candidate_indices_by_priority(
+            candidates,
+            &mut handled_candidates,
+            &mut selected_indices,
+            &mut selected_instruction_count,
             candidate_is_dependency_complete_direct_memory_priority,
         );
         select_candidate_indices_by_priority(
@@ -416,6 +427,7 @@ impl RuntimeGbaEffectGraphPreparedPackageStats {
             candidate_is_dependency_complete_backend_owned_memory_priority,
             PREPARED_PACKAGE_BACKEND_OWNED_MEMORY_SELECTION_INSTRUCTION_BUDGET,
         );
+        self.select_candidates_by_priority(candidates, &mut handled_candidates, candidate_is_dynamic_direct_memory_priority);
         self.select_candidates_by_priority(candidates, &mut handled_candidates, candidate_is_dependency_complete_direct_memory_priority);
         self.select_candidates_by_priority(candidates, &mut handled_candidates, candidate_is_dependency_complete_memory_priority);
         self.select_candidates_by_priority(candidates, &mut handled_candidates, candidate_is_control_priority);
@@ -572,6 +584,10 @@ fn candidate_is_dependency_complete_backend_owned_memory_priority(candidate: Run
     candidate.is_dependency_complete_backend_owned_memory_package()
 }
 
+fn candidate_is_dynamic_direct_memory_priority(candidate: RuntimeGbaEffectGraphPreparedPackageCandidate) -> bool {
+    candidate.is_dynamic_direct_memory_package()
+}
+
 fn candidate_is_dependency_complete_direct_memory_priority(candidate: RuntimeGbaEffectGraphPreparedPackageCandidate) -> bool {
     candidate.is_dependency_complete_direct_memory_package()
 }
@@ -641,6 +657,24 @@ mod tests {
         assert_eq!(package_stats.selected_memory_package_count(), 1);
         assert_eq!(package_stats.skipped_dependency_package_count(), 0);
         assert_eq!(package_stats.selected_package_import_instruction_count(), 4);
+    }
+
+    #[test]
+    fn prepared_package_selection_prioritizes_dynamic_direct_memory_before_static_direct_memory() {
+        let candidates = [
+            RuntimeGbaEffectGraphPreparedPackageCandidate::from_test_direct_memory_parts(true, 1),
+            RuntimeGbaEffectGraphPreparedPackageCandidate::from_test_dynamic_direct_memory_parts(false, PREPARED_PACKAGE_SELECTION_INSTRUCTION_BUDGET),
+        ];
+
+        let selected_candidate_indices = RuntimeGbaEffectGraphPreparedPackageStats::selected_candidate_indices(&candidates);
+        let package_stats = RuntimeGbaEffectGraphPreparedPackageStats::from_candidates(&candidates);
+
+        assert_eq!(selected_candidate_indices.as_ref(), &[1]);
+        assert_eq!(package_stats.selected_memory_package_count(), 1);
+        assert_eq!(package_stats.selected_dynamic_exit_package_count(), 1);
+        assert_eq!(package_stats.selected_package_import_instruction_count(), PREPARED_PACKAGE_SELECTION_INSTRUCTION_BUDGET);
+        assert_eq!(package_stats.skipped_budget_package_count(), 1);
+        assert_eq!(package_stats.skipped_budget_import_instruction_count(), 1);
     }
 
     #[test]

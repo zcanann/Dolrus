@@ -1,0 +1,31 @@
+Prepared execution continuation.
+
+Context:
+- Continued from 28c36947 toward prepared ARM/GBA blocks and away from per-instruction foreground work.
+- Read README, dependency rules, prepared-execution plan, and the two newest session logs.
+- Left existing untracked captures/profile/runtime-failure files alone.
+
+Kept change:
+- Reordered prepared package selection so dynamic DirectMemory packages are selected before static DirectMemory packages within the existing 256K instruction budget.
+- This keeps hot load/cmp/branch poll-loop packages from losing budget to static direct reads without adding a broad control reserve or increasing startup publication size.
+- Added a package-selection test proving dynamic DirectMemory can consume the budget ahead of a smaller static DirectMemory package.
+
+Rejected experiment:
+- Tried making DirectMemory read dynamic-exit descriptors all-or-fallback when the terminal branch could not run under the lease.
+- Unit tests passed, but active smoke regressed badly because the hot loop fell back to scalar too often.
+- Reverted that experiment. The next backend win still needs a real fused poll/control block or stronger lease/successor facts, not scalar fallback on tight leases.
+
+Validation:
+- `cargo test -p runtime-gba-session prepared_package_selection`
+- `cargo test -p runtime-gba-session static_thumb_special_imports_package_direct_memory_poll_loops_for_selection`
+- `cargo test --workspace`
+- Fixed-frame-style compare for `2 Games in 1 - Brother Bear & The Lion King (E) (M8)` with the extracted `.gba`:
+  - status_match=true, hash_match=true
+  - prepared final hash 0x9E06B125A2607B6D, disabled final hash 0x9E06B125A2607B6D
+  - prepared old_path/frame 5088.84, direct_safe/frame 2059.75
+  - selected packages shifted to 80,802 memory packages, 0 control packages, 67,546 dynamic-exit packages, still 262,144 selected instructions.
+- Active 5s prepared smoke stayed visually alive; counters showed much lower old-path/direct-safe per frame, though wall-clock/frame count remains noisy under startup/cache timing.
+
+Next:
+- Continue from the remaining hot runtime-suppressed tails at 087FF26E/087FF270/087FF258.
+- The next durable win should fuse the poll/control tail itself or give the DirectMemory poll descriptor a fuller prepared-owned successor/lease contract, not broad control reserves or rollback-to-scalar behavior.
