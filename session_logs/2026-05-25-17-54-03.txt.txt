@@ -1,0 +1,32 @@
+Prepared execution checkpoint.
+
+Context:
+- Continued immediately after the Thumb store-multiple route-specialization checkpoint.
+- Targeted the first true packed BlockMemory chain backend slice, without taking on safe-IO, push, load-multiple, or dynamic-loop packing yet.
+
+Changes:
+- Added a ThumbStoreMultipleDirectSafeChain foreground route for homogeneous straight-line Thumb store-multiple chains.
+- The new route executes multiple fused direct-safe STMIA entries in one packed prepared payload path:
+  - validates the fixed chain shape up front,
+  - keeps a working register file across entries,
+  - computes per-instruction timing and prefetch state,
+  - commits direct-safe word stores/writeback/program-counter advances,
+  - preserves runtime-window and min-cycle-budget stops,
+  - records per-entry run facts while recording one BlockMemory payload execution for the packed chain.
+- Left safe-IO stores, PUSH, dynamic loop-control store-multiple, and non-packable shapes on the existing specialized/generic fallback path.
+- Updated the fused BlockMemory test to require the direct-safe chain route and to assert one payload run retires two entries.
+- Updated prepared-execution.md so fresh sessions see the direct-safe STMIA slice as completed and the remaining packed-chain work as the priority.
+
+Validation:
+- `cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_fuses_fallthrough_successor`
+- `cargo test -p emulation-gba-machine prepared_block_memory_`
+- `cargo test --workspace`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --scenario tap-a-start --duration-seconds 5 --gba-count 2 --step-collection performance-counters --prepared-execution prepared --allow-visual-failures --frame-trace-limit 3`
+
+Smoke result:
+- idle: VisibleProgress
+- tap-a-start: VisibleProgress
+
+Next:
+- Pack the next highest-value BlockMemory shapes: Thumb load-multiple and dynamic-loop store-multiple are the likely next candidates.
+- Keep the same rule: only pack shapes whose timing, writeback, fences, and successor facts can stay explicit; otherwise fall back to the existing per-entry route.

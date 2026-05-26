@@ -61,7 +61,8 @@ Treat these as guardrails, not active priorities:
 - DirectMemory entries bypass generic span dispatch, record entry facts directly, and use execution-block-member scoped contracts/exits.
 - BlockMemory foreground entries bypass generic span/member dispatch, own validation/lease/exit/successor facts, and passed active 2-GBA idle plus tap-a-start smoke.
 - Compatible fallthrough BlockMemory entries can fuse into one foreground prepared decision with a fixed inline artifact and no foreground allocation.
-- Homogeneous Thumb store-multiple BlockMemory chains preselect a foreground route that bypasses generic per-entry backend route selection; the chain is not yet one backend payload.
+- Homogeneous Thumb store-multiple BlockMemory chains preselect a foreground route that bypasses generic per-entry backend route selection.
+- Straight-line direct-safe Thumb store-multiple chains can now execute multiple fused entries as one prepared payload run; safe-IO, push, dynamic-loop, and load-multiple chains still use the fallback path.
 - A naive BlockMemory shortcut already failed active 2-GBA smoke despite passing tests; keep future BlockMemory changes on artifact-owned validation, lease, exit, and successor facts.
 
 ## Immediate Work
@@ -71,7 +72,7 @@ Treat these as guardrails, not active priorities:
 The foreground artifact can now retire multiple compatible BlockMemory entries from one prepared decision, but execution still invokes the per-entry backend path. The next win is a packed BlockMemory payload that times, commits, and accounts the whole chain as one backend run where the footprints and fences allow it.
 
 Acceptance:
-- Compatible Thumb store/load-multiple and copy-pair chains avoid per-entry backend dispatch.
+- Compatible Thumb load-multiple, push, dynamic-loop store-multiple, and copy-pair chains avoid per-entry backend dispatch.
 - Timing and writeback remain instruction-accurate, with runtime flush/DMA/audio fences preserved as explicit chain exits.
 - The fixed inline chain remains ZII/no-allocation; zero entries are a miss.
 - Existing fused decision route remains the fallback for shapes that cannot safely pack.

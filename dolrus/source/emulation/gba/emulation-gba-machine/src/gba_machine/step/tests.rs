@@ -2094,6 +2094,7 @@ fn prepared_block_memory_foreground_entry_fuses_fallthrough_successor() {
         panic!("expected prepared BlockMemory entry run contract");
     };
     assert!(block_memory_run_contract.uses_thumb_store_multiple_chain_route());
+    assert!(block_memory_run_contract.uses_thumb_store_multiple_direct_safe_chain_route());
 
     let prepared_run_step = super::execute_prepared_static_foreground_execution_block_run_after_entry_source_guard(&mut machine, &run_contract)
         .unwrap()
@@ -2107,7 +2108,10 @@ fn prepared_block_memory_foreground_entry_fuses_fallthrough_successor() {
     assert_eq!(read_word(&machine, STORE_ADDRESS + 12), 0x5566_7788);
     assert_eq!(machine.arm7tdmi_register_file().read_register(3).unwrap(), STORE_ADDRESS + 16);
     let counters = machine.arm7tdmi_performance_counters();
-    assert_eq!(counters.prepared_effect_block_entry_execution_count(), 2);
+    assert_eq!(counters.prepared_effect_block_entry_execution_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 2);
+    assert_eq!(counters.prepared_effect_block_payload_block_transfer_count(), 1);
+    assert_eq!(counters.prepared_effect_block_payload_block_transfer_byte_count(), 16);
     assert_eq!(counters.prepared_static_execution_block_span_run_count(), 1);
     assert_eq!(counters.prepared_static_execution_block_span_block_count(), 2);
 }
