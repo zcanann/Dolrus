@@ -83,17 +83,27 @@ impl GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract {
         prepared_run_step: &GbaMachineArm7tdmiActiveBlockTailRunStep,
     ) -> Result<(Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit>, u16), DolrusError> {
         if prepared_run_step.executed_instruction_count() == u32::from(self.op_count) {
-            return Ok((self.trusted_static_exit, self.op_count));
+            if self.trusted_static_exit.is_some() {
+                return Ok((self.trusted_static_exit, self.op_count));
+            }
+            let current_execution_source = machine.standard_arm7tdmi_execution_source_for_current_execution()?;
+            return Ok((
+                trusted_static_exit_for_direct_memory_current_successor(machine, current_execution_source),
+                self.op_count,
+            ));
         }
         let current_execution_source = machine.standard_arm7tdmi_execution_source_for_current_execution()?;
-        if current_execution_source.instruction_address() != self.entry_source.instruction_address()
-            || current_execution_source.execution_mode() != self.entry_source.execution_mode()
-        {
-            return Ok((None, self.op_count));
-        }
         let Ok(executed_instruction_count) = u16::try_from(prepared_run_step.executed_instruction_count()) else {
             return Ok((None, self.op_count));
         };
+        if current_execution_source.instruction_address() != self.entry_source.instruction_address()
+            || current_execution_source.execution_mode() != self.entry_source.execution_mode()
+        {
+            return Ok((
+                trusted_static_exit_for_direct_memory_current_successor(machine, current_execution_source),
+                executed_instruction_count,
+            ));
+        }
         let static_exit_program_counter = current_execution_source.instruction_address().wrapping_add(
             current_execution_source
                 .execution_mode()
@@ -105,6 +115,22 @@ impl GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract {
                 .with_successor_source(self.entry_source);
         Ok((Some(trusted_static_exit), executed_instruction_count))
     }
+}
+
+fn trusted_static_exit_for_direct_memory_current_successor(
+    machine: &GbaMachine,
+    current_execution_source: crate::gba_machine::arm7tdmi_standard_execution_source::GbaMachineArm7tdmiStandardExecutionSource,
+) -> Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit> {
+    let instruction_address = current_execution_source.instruction_address();
+    let execution_mode = current_execution_source.execution_mode();
+    if machine.prepared_static_runtime_is_suppressed_for_execution_address(instruction_address, execution_mode) {
+        return None;
+    }
+    let execution_block_handle = machine.execution_block_handle_for_execution_address(instruction_address, execution_mode);
+    let successor_source =
+        machine.static_prepared_execution_block_entry_source_for_execution_block_handle(instruction_address, execution_mode, execution_block_handle)?;
+    let static_exit_program_counter = instruction_address.wrapping_add(execution_mode.instruction_width_bytes().wrapping_mul(2));
+    Some(GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit::new(static_exit_program_counter, execution_mode).with_successor_source(successor_source))
 }
 
 pub(super) fn execute_prepared_static_direct_memory_execution_block_run_after_entry_source_guard(

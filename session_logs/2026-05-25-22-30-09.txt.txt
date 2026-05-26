@@ -1,0 +1,31 @@
+Prepared execution continuation.
+
+Context:
+- Continued from a6107d81 after reading the active prepared-execution plan and recent logs.
+- Goal remains prepared ARM/GBA blocks with ZII handles, no hot-path allocation/import/lowering, and deletion of losing shapes.
+
+Changes kept:
+- DirectMemory foreground runs now recover a trusted successor source from the machine's current execution source when a run advances to a different prepared PC without an import-time trusted exit.
+- This covers partial DirectMemory runs that commit a prefix and land on a prepared linear/control successor, instead of forcing the next foreground loop to rediscover it through the normal lookup path.
+- Added `prepared_direct_memory_partial_run_carries_linear_successor_source` to lock this contract.
+
+Experiments pruned:
+- Tried a startup prepared-package control reserve to publish more control-only branch entries before DirectMemory consumed the publication budget.
+- 32K reserve published 16,384 control entries and reduced steady-state old-path/direct-safe counters, but active 5s smoke regressed badly because startup/import ballooned and tap-a-start failed to reach the later screen within the window.
+- 4K additional reserve avoided the worst startup size but worsened fixed-frame old-path/direct-safe counters.
+- Reverted the reserve entirely. The next control win should be a fused poll/control payload, not generic control-entry selection tuning.
+
+Validation:
+- `cargo test -p emulation-gba-machine prepared_direct_memory_partial_run_carries_linear_successor_source`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_entry_carries_fallthrough_successor_source_without_span_dispatch`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_singleton_carries_self_loop_successor_source`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_poll_branch_min_cycle_budget_uses_read_entry_floor`
+- `cargo test -p runtime-gba-session prepared_package_selection`
+- `cargo test --workspace`
+- Fixed-frame compare for `2 Games in 1 - Brother Bear & The Lion King (E) (M8)` with the kept DirectMemory successor change: status/hash matched disabled at frame 240.
+- Active 5s prepared smoke for idle/tap-a-start with the kept DirectMemory successor change stayed visually bootable, but did not durably reduce the remaining hot runtime-suppressed poll/control heads.
+
+Next:
+- Stop trying to solve `087FF26E/087FF270` with scalar successor lookup or broad control selection.
+- Build the hot Thumb poll/control loop as a prepared-owned fused block: DirectMemory read + register compare + terminal branch with correct lease, dynamic exits, and cached successor facts.
+- Acceptance should be active-smoke old-path/direct-safe drop without startup/import growth large enough to reduce visible progress.

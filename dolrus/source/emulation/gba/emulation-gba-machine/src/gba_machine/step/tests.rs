@@ -4943,6 +4943,117 @@ fn prepared_direct_memory_entry_carries_fallthrough_successor_source_without_spa
 }
 
 #[test]
+fn prepared_direct_memory_partial_run_carries_linear_successor_source() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const SUCCESSOR_ADDRESS: u32 = ENTRY_ADDRESS + 2;
+    const LOAD_BASE_ADDRESS: u32 = 0x0200_2000;
+
+    fn build_machine() -> GbaMachine {
+        let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+        rom_bytes[0..2].copy_from_slice(&0x6851u16.to_le_bytes());
+        rom_bytes[2..4].copy_from_slice(&0xE7FEu16.to_le_bytes());
+        rom_bytes[4..6].copy_from_slice(&0xE7FEu16.to_le_bytes());
+        let mut machine = GbaMachine::new().unwrap();
+        machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+        machine.set_execution_diagnostics_enabled(false);
+        let block_memory_entries = [
+            GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout_and_exit_contract(
+                ENTRY_ADDRESS,
+                ArmExecutionMode::Thumb,
+                GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+                1,
+                EffectGraphMemoryEffectLayout::direct_read(2, 1, 4, 4),
+                EffectGraphPreparedExitContract::unconditional_branch(u64::from(SUCCESSOR_ADDRESS), 0xE7FE, u64::from(SUCCESSOR_ADDRESS + 4)),
+            ),
+        ];
+        let control_entries = [
+            GbaMachineArm7tdmiPreparedControlEntryImport::new_terminal_branch(
+                SUCCESSOR_ADDRESS,
+                ArmExecutionMode::Thumb,
+                1,
+                EffectGraphPreparedExitContract::unconditional_branch(u64::from(SUCCESSOR_ADDRESS), 0xE7FE, u64::from(SUCCESSOR_ADDRESS + 4)),
+            ),
+        ];
+        let payload_imports = machine.build_static_arm7tdmi_prepared_payload_imports(&[], &block_memory_entries, &control_entries);
+        machine.import_static_arm7tdmi_prepared_payloads(&payload_imports);
+        initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+        write_word(&mut machine, LOAD_BASE_ADDRESS + 4, 0x1111_2222);
+        machine
+            .with_arm7tdmi_register_file_mut(|register_file| register_file.write_register(2, LOAD_BASE_ADDRESS))
+            .unwrap();
+        machine
+    }
+
+    let mut full_budget_machine = build_machine();
+    let full_budget_static_source = prepared_static_block_entry_source_for_current_execution_without_recording_lookup(&mut full_budget_machine);
+    let full_budget_contract =
+        super::GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::from_prepared_static_source_after_entry_source_guard(
+            &full_budget_machine,
+            full_budget_static_source,
+            None,
+            GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(64),
+        )
+        .expect("expected full-budget direct-memory entry run contract");
+    let full_budget_run_step =
+        super::execute_prepared_static_foreground_execution_block_run_after_entry_source_guard(&mut full_budget_machine, &full_budget_contract)
+            .unwrap()
+            .expect("expected full-budget direct-memory entry to execute");
+    assert_eq!(
+        full_budget_run_step
+            .active_block_tail_run_step()
+            .executed_instruction_count(),
+        2
+    );
+
+    let mut prefix_run = None;
+    for cycle_budget in 1..full_budget_run_step.active_block_tail_run_step().cycle_count() {
+        let mut prefix_budget_machine = build_machine();
+        let prefix_budget_static_source = prepared_static_block_entry_source_for_current_execution_without_recording_lookup(&mut prefix_budget_machine);
+        let Some(prefix_budget_contract) =
+            super::GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::from_prepared_static_source_after_entry_source_guard(
+                &prefix_budget_machine,
+                prefix_budget_static_source,
+                None,
+                GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(cycle_budget),
+            )
+        else {
+            continue;
+        };
+        let Some(prefix_run_step) =
+            super::execute_prepared_static_foreground_execution_block_run_after_entry_source_guard(&mut prefix_budget_machine, &prefix_budget_contract)
+                .unwrap()
+        else {
+            continue;
+        };
+        if prefix_run_step
+            .active_block_tail_run_step()
+            .executed_instruction_count()
+            == 1
+        {
+            prefix_run = Some((prefix_budget_machine, prefix_run_step));
+            break;
+        }
+    }
+
+    let (prefix_budget_machine, prefix_run_step) = prefix_run.expect("expected a budget that commits one direct-memory op");
+    let current_execution_source = prefix_budget_machine
+        .standard_arm7tdmi_execution_source_for_current_execution()
+        .expect("expected current execution source");
+    assert_eq!(current_execution_source.instruction_address(), SUCCESSOR_ADDRESS);
+    assert!(
+        !prefix_budget_machine
+            .execution_block_handle_for_execution_address(SUCCESSOR_ADDRESS, ArmExecutionMode::Thumb)
+            .is_dummy()
+    );
+    let successor_source = prefix_run_step
+        .trusted_static_exit()
+        .and_then(|trusted_static_exit| trusted_static_exit.successor_source())
+        .expect("expected partial direct-memory run to carry the prepared suffix source");
+    assert_eq!(successor_source.instruction_address(), SUCCESSOR_ADDRESS);
+    assert_eq!(successor_source.execution_mode(), ArmExecutionMode::Thumb);
+}
+
+#[test]
 fn prepared_direct_memory_entry_executes_thumb_dma_control_poll_terminal_branch() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     let dma3_control_address = GBA_IO_START_ADDRESS + u32::from(GBA_IO_REGISTER_DMA3CNT_HI_OFFSET);
