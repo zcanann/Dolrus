@@ -1,0 +1,30 @@
+Session focus:
+- Continued prepared ARM/GBA execution work after the startup bulk-plan visual fix.
+- Investigated remaining 2 Games in 1 hot-path leakage around Thumb poll/control loops at 087FF254/087FF26C and branch heads at 087FF258/087FF26E/087FF270.
+
+Changes:
+- Kept scalar-sized register/no-op snippets suppressed, but stopped treating one-op prepared Control entries with dynamic exits as unprofitable scalar singletons.
+- This lets prepared terminal branch/control entries remain PC-keyed prepared sources at lookup time instead of being immediately runtime-suppressed as PreparedBackendDeclined.
+- Updated the lookup test to assert dynamic control singletons stay available.
+
+Validation:
+- cargo test -p emulation-gba-machine prepared_effect_block_source_keeps_dynamic_control_singletons_available_at_lookup
+- cargo test -p emulation-gba-machine prepared_control_entry_source_executes_terminal_thumb_branch_without_span_member_dispatch
+- cargo test --workspace
+- 2 Games in 1 boot smoke, 2 GBA, 5s, idle + tap-a-start, prepared mode, performance counters:
+  - final hash remained 0x9E06B125A2607B6D, nonblack 2513.
+  - prepared_backend_declined dropped sharply compared with the previous no-startup-bulk-plans smoke:
+    - idle: about 121k -> about 24k
+    - tap-a-start: about 122k -> about 25k
+  - tap-a-start old_path_instr/frame improved from about 6391 to about 5828.
+  - idle old_path_instr/frame was roughly flat/slightly worse at about 6131 vs about 6097, so this is a targeted suppression cleanup rather than the 10x step.
+
+Rejected experiment:
+- Temporarily tried keeping all dynamic-exit register entries out of scalar suppression too.
+- That made prepared_backend_declined nearly disappear, but exact runtime boundary churn exploded and old_path_instr/frame regressed to about 12k.
+- Reverted that experiment. The remaining hot poll-loop work should fuse or specialize the load/cmp/branch shape instead of letting tiny register dynamic-exit entries run as independent prepared fragments.
+
+Next work:
+- Keep startup bulk plans disabled by default; they were the visual font bug source.
+- Attack the remaining direct_safe pressure at 087FF254/087FF26C by making the full Thumb poll loop a prepared-owned direct-memory/control unit, not by admitting many tiny register branch fragments.
+- Investigate why selected startup packages still include only one control entry while refinement publishes 158 control entries; useful control entries likely need package selection/fusion priority, not broad singleton admission.

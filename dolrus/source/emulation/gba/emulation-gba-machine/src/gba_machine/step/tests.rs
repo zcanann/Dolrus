@@ -389,7 +389,7 @@ fn prepared_effect_block_source_suppresses_unprofitable_scalar_singletons_at_loo
 }
 
 #[test]
-fn prepared_effect_block_source_suppresses_unprofitable_scalar_control_singletons_at_lookup() {
+fn prepared_effect_block_source_keeps_dynamic_control_singletons_available_at_lookup() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
     rom_bytes[0..2].copy_from_slice(&0xE7FEu16.to_le_bytes());
@@ -419,17 +419,17 @@ fn prepared_effect_block_source_suppresses_unprofitable_scalar_control_singleton
             ArmExecutionMode::Thumb,
             super::GbaMachineArm7tdmiPreparedStaticLookupRecording::RecordHitAndMiss,
         )
-        .is_none()
+        .is_some()
     );
 
     let counters = machine.arm7tdmi_performance_counters();
     assert_eq!(counters.prepared_effect_block_entry_lookup_count(), 1);
-    assert_eq!(counters.prepared_effect_block_entry_hit_count(), 0);
-    assert_eq!(counters.prepared_effect_block_entry_activation_miss_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_hit_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_activation_miss_count(), 0);
     assert_eq!(
         counters.prepared_effect_block_entry_runtime_suppression_reason_counts()
             [GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::PreparedBackendDeclined.index()],
-        1
+        0
     );
 }
 
