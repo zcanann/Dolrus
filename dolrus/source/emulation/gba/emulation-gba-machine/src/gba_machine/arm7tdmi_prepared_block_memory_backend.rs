@@ -79,27 +79,6 @@ fn thumb_single_register_block_transfer_shape(
     })
 }
 
-fn thumb_subtract_compare_immediate_loop_register(
-    subtract_opcode: u16,
-    compare_opcode: u16,
-) -> Option<usize> {
-    let ThumbDataProcessingEffect::SubtractImmediate {
-        register_index: subtract_register_index,
-        immediate: subtract_immediate,
-    } = ThumbDataProcessingEffect::from_opcode_bits(subtract_opcode)?
-    else {
-        return None;
-    };
-    let ThumbDataProcessingEffect::CompareImmediate {
-        register_index: compare_register_index,
-        immediate: compare_immediate,
-    } = ThumbDataProcessingEffect::from_opcode_bits(compare_opcode)?
-    else {
-        return None;
-    };
-    (subtract_register_index == compare_register_index && subtract_immediate > compare_immediate).then_some(subtract_register_index)
-}
-
 impl GbaMachine {
     fn reject_prepared_block_memory_runtime_guard(
         &mut self,
@@ -201,23 +180,47 @@ impl GbaMachine {
                 return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
             }
         }
-        if loop_control_op_count == 2 {
+        let copy_loop_control_effects = if loop_control_op_count == 2 {
             let Some(sub_opcode_bits) = self.static_prepared_thumb_opcode_bits_for_op_index(run_contract, pair_op_count)? else {
                 return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
             };
             let Some(cmp_opcode_bits) = self.static_prepared_thumb_opcode_bits_for_op_index(run_contract, pair_op_count + 1)? else {
                 return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
             };
-            let Some(loop_register_index) = thumb_subtract_compare_immediate_loop_register(sub_opcode_bits, cmp_opcode_bits) else {
+            let Some(subtract_effect) = ThumbDataProcessingEffect::from_opcode_bits(sub_opcode_bits) else {
                 return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
             };
+            let ThumbDataProcessingEffect::SubtractImmediate {
+                register_index: subtract_register_index,
+                immediate: subtract_immediate,
+            } = subtract_effect
+            else {
+                return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
+            };
+            let Some(compare_effect) = ThumbDataProcessingEffect::from_opcode_bits(cmp_opcode_bits) else {
+                return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
+            };
+            let ThumbDataProcessingEffect::CompareImmediate {
+                register_index: compare_register_index,
+                immediate: compare_immediate,
+            } = compare_effect
+            else {
+                return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
+            };
+            if subtract_register_index != compare_register_index || subtract_immediate <= compare_immediate {
+                return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
+            }
+            let loop_register_index = subtract_register_index;
             if loop_register_index == usize::from(source_base_register_index)
                 || loop_register_index == usize::from(destination_base_register_index)
                 || loop_register_index == usize::from(data_register_index)
             {
                 return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
             }
-        }
+            Some([subtract_effect, compare_effect])
+        } else {
+            None
+        };
 
         let transfer_word_count = pair_op_count / 2;
         let mut source_address = self
@@ -409,13 +412,16 @@ impl GbaMachine {
                 let Some(working_register_file) = working_register_file.as_mut() else {
                     return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
                 };
-                for op_index in pair_op_count..pair_op_count + 2 {
-                    let Some(opcode_bits) = self.static_prepared_thumb_opcode_bits_for_op_index(run_contract, op_index)? else {
-                        return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
-                    };
-                    let Some(effect) = ThumbDataProcessingEffect::from_opcode_bits(opcode_bits) else {
-                        return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
-                    };
+                let Some(copy_loop_control_effects) = copy_loop_control_effects else {
+                    return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
+                };
+                for (control_effect_index, effect) in copy_loop_control_effects.into_iter().enumerate() {
+                    let op_index = pair_op_count
+                        .checked_add(
+                            u16::try_from(control_effect_index)
+                                .map_err(|_| DolrusError::new("gba machine prepared Thumb copy-loop control index exceeded u16"))?,
+                        )
+                        .ok_or_else(|| DolrusError::new("gba machine prepared Thumb copy-loop control op index overflowed"))?;
                     let instruction_address = run_contract.instruction_address_for_op_index(op_index)?;
                     let timing_plan = run_contract.instruction_fetch_timing_plan_for_op_index(op_index)?;
                     let timing_outcome = register_only_materialized_instruction_timing_outcome(

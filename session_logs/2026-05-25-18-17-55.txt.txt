@@ -1,0 +1,26 @@
+# Session Log - 2026-05-25 18:17:55
+
+Focus:
+- Reduce hot prepared BlockMemory copy-loop overhead without changing the prepared execution architecture.
+
+Changes:
+- Hoisted Thumb copy-loop subtract/compare opcode decoding out of the dynamic copy-loop iteration.
+- The backend still validates the same loop-control shape, timing, register independence, budget stops, terminal branch behavior, safe-IO fences, and runtime guards.
+- Removed the now-unneeded helper that decoded the same subtract/compare pair for validation only.
+
+Validation:
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_executes_thumb_single_register_block_copy_loop_until_exit`
+- `cargo test -p emulation-gba-machine prepared_thumb_copy_loop_body_commits_when_terminal_branch_exceeds_budget`
+- `cargo test -p emulation-gba-machine prepared_block_memory_`
+- `cargo test --workspace`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --scenario tap-a-start --duration-seconds 5 --gba-count 2 --step-collection performance-counters --prepared-execution prepared --allow-visual-failures --frame-trace-limit 3`
+- `git diff --check`
+
+Smoke result:
+- Idle and tap-a-start both reached `VisibleProgress`.
+- Idle reported prepared payload bytes `5952036`, copy bytes `4740356`, prepared instruction share `83.38%`.
+- Tap-a-start reported prepared payload bytes `6771296`, copy bytes `5314092`, prepared instruction share `82.97%`.
+
+Next:
+- Move from backend-internal hoists toward prepared-owned loop/control blocks so hot poll/copy loops stop redoing foreground contract and boundary work.
