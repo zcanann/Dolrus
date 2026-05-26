@@ -1,0 +1,21 @@
+Checkpoint: remove span wording from trusted entry contract construction
+
+Context:
+- Continued cleaning the ownership boundary between prepared execution-block entries and serial span-member fallback execution.
+- DirectMemory already runs as an execution-block entry after the entry-source guard, but it still called an entry-contract constructor named for trusted span members.
+
+Changes:
+- Renamed `GbaMachineArm7tdmiPreparedStaticEntryContract::trusted_span_member` to `trusted_execution_block_member_after_entry_guard`.
+- Updated DirectMemory entry execution and the span-member cursor to use the new constructor name.
+- Removed the old `trusted_span_member` API.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_entry_carries_fallthrough_successor_source_without_span_dispatch -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Existing untracked captures, `profile.txt`, and runtime failure logs were left untouched.
+- This is another small stale-architecture cut: DirectMemory no longer has to speak through a span-named entry contract constructor once the prepared entry guard has selected the execution-block path.

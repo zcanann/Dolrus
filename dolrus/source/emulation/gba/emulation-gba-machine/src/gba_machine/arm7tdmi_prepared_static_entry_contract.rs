@@ -475,7 +475,7 @@ impl GbaMachineArm7tdmiPreparedStaticEntryContract {
         }
     }
 
-    pub(super) fn trusted_span_member(
+    pub(super) fn trusted_execution_block_member_after_entry_guard(
         span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
     ) -> Self {

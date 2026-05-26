@@ -58,7 +58,7 @@ impl GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract {
 
         Some(Self {
             entry_source,
-            entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract::trusted_span_member(span_member, runtime_window_lease),
+            entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract::trusted_execution_block_member_after_entry_guard(span_member, runtime_window_lease),
             memory_effect_layout: span_member.memory_effect_layout(),
             exit_contract: span_member.exit_contract(),
             prepared_direct_memory_payload_handle: span_member.prepared_direct_memory_payload_handle(),

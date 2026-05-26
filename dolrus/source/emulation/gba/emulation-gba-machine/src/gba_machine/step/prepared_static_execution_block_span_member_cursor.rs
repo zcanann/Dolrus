@@ -111,7 +111,7 @@ impl<'span> GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor<'span
         Some(GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPendingMember {
             op_count,
             span_member,
-            entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract::trusted_span_member(span_member, runtime_window_lease),
+            entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract::trusted_execution_block_member_after_entry_guard(span_member, runtime_window_lease),
             runtime_window_lease,
         })
     }
