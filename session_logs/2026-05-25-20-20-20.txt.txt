@@ -1,0 +1,23 @@
+Session: 2026-05-25 20:20:20
+
+Goal:
+- Continue prepared-execution work toward larger ARM7TDMI prepared blocks and avoid preserving routes that regress active smoke.
+
+Completed:
+- Validated the scalar-Control profitability-gate experiment left in progress from the previous loop.
+- Rejected and backed it out after release 2-GBA smoke regressed old-path pressure.
+- Added a regression test that tiny prepared Control entries remain suppressed as unprofitable scalar singletons unless they are part of a larger fused prepared block.
+
+Validation:
+- Rejected scalar-Control gate smoke:
+  - idle: old_path_instr/frame=6406.56, register_only/frame=3842.21, runtime_quiet_queries/frame=5358.08, span avg=14.53.
+  - tap-a-start: old_path_instr/frame=6585.83, register_only/frame=4250.06, runtime_quiet_queries/frame=5507.55, span avg=11.49.
+  - Accepted baseline from 20:07 remained better: idle old_path_instr/frame=6092.02, tap-a-start old_path_instr/frame=5846.24.
+- `cargo fmt --all`
+- `cargo test -p emulation-gba-machine prepared_effect_block_source_suppresses_unprofitable_scalar_control_singletons_at_lookup -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_effect_block_source_suppresses_unprofitable_scalar_singletons_at_lookup -- --nocapture`
+- `cargo test --workspace`
+
+Next:
+- Do not reopen scalar Control singleton publication as a standalone fix for the `087FF270/087FF258` branch PCs.
+- Continue with prepared-owned fused payloads: either the hot Thumb poll loop must become one PC-keyed block with loop-back/dynamic exits, or the remaining hot BlockMemory copy path must bypass serial span/member dispatch with a packed payload.

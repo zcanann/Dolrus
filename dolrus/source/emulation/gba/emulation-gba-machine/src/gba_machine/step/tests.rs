@@ -389,6 +389,51 @@ fn prepared_effect_block_source_suppresses_unprofitable_scalar_singletons_at_loo
 }
 
 #[test]
+fn prepared_effect_block_source_suppresses_unprofitable_scalar_control_singletons_at_lookup() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    let payload_imports = machine.build_static_arm7tdmi_prepared_payload_imports(
+        &[],
+        &[],
+        &[
+            GbaMachineArm7tdmiPreparedControlEntryImport::new_terminal_branch(
+                ENTRY_ADDRESS,
+                ArmExecutionMode::Thumb,
+                1,
+                EffectGraphPreparedExitContract::unconditional_branch(u64::from(ENTRY_ADDRESS), 0xE7FE, u64::from(ENTRY_ADDRESS + 4)),
+            ),
+        ],
+    );
+    machine.import_static_arm7tdmi_prepared_payloads(&payload_imports);
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    assert!(
+        super::prepared_static_instruction_execution_source_for_address_and_mode(
+            &mut machine,
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            super::GbaMachineArm7tdmiPreparedStaticLookupRecording::RecordHitAndMiss,
+        )
+        .is_none()
+    );
+
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_entry_lookup_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_hit_count(), 0);
+    assert_eq!(counters.prepared_effect_block_entry_activation_miss_count(), 1);
+    assert_eq!(
+        counters.prepared_effect_block_entry_runtime_suppression_reason_counts()
+            [GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::PreparedBackendDeclined.index()],
+        1
+    );
+}
+
+#[test]
 fn prepared_effect_block_source_ignores_unprepared_register_run_at_current_pc() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
