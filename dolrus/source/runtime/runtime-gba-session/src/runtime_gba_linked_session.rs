@@ -65,12 +65,29 @@ const GBA_EXECUTION_DIAGNOSTICS_ENV_VAR: &str = "DOLRUS_GBA_EXEC_DIAGNOSTICS";
 pub enum RuntimeGbaLinkedSessionPreparedExecutionMode {
     Enabled,
     EnabledWithoutStaticPublication,
+    EnabledWithAllStaticPublication,
+    EnabledWithStaticBulkMemoryPlansOnly,
+    EnabledWithStaticRegisterEntriesOnly,
+    EnabledWithStaticBlockMemoryEntriesOnly,
+    EnabledWithStaticControlEntriesOnly,
     Disabled,
 }
 
 impl RuntimeGbaLinkedSessionPreparedExecutionMode {
     pub const fn static_publication_enabled(self) -> bool {
-        matches!(self, Self::Enabled)
+        !matches!(self.static_publication_filter(), RuntimeGbaLinkedSessionStaticPreparedPublicationFilter::None)
+    }
+
+    const fn static_publication_filter(self) -> RuntimeGbaLinkedSessionStaticPreparedPublicationFilter {
+        match self {
+            Self::Enabled => RuntimeGbaLinkedSessionStaticPreparedPublicationFilter::EntriesOnly,
+            Self::EnabledWithAllStaticPublication => RuntimeGbaLinkedSessionStaticPreparedPublicationFilter::All,
+            Self::EnabledWithStaticBulkMemoryPlansOnly => RuntimeGbaLinkedSessionStaticPreparedPublicationFilter::BulkMemoryPlansOnly,
+            Self::EnabledWithStaticRegisterEntriesOnly => RuntimeGbaLinkedSessionStaticPreparedPublicationFilter::RegisterEntriesOnly,
+            Self::EnabledWithStaticBlockMemoryEntriesOnly => RuntimeGbaLinkedSessionStaticPreparedPublicationFilter::BlockMemoryEntriesOnly,
+            Self::EnabledWithStaticControlEntriesOnly => RuntimeGbaLinkedSessionStaticPreparedPublicationFilter::ControlEntriesOnly,
+            Self::EnabledWithoutStaticPublication | Self::Disabled => RuntimeGbaLinkedSessionStaticPreparedPublicationFilter::None,
+        }
     }
 
     pub const fn effective_step_collection(
@@ -78,9 +95,44 @@ impl RuntimeGbaLinkedSessionPreparedExecutionMode {
         requested_step_collection: GbaMachineStepCollection,
     ) -> GbaMachineStepCollection {
         match self {
-            Self::Enabled | Self::EnabledWithoutStaticPublication => requested_step_collection,
+            Self::Enabled
+            | Self::EnabledWithoutStaticPublication
+            | Self::EnabledWithAllStaticPublication
+            | Self::EnabledWithStaticBulkMemoryPlansOnly
+            | Self::EnabledWithStaticRegisterEntriesOnly
+            | Self::EnabledWithStaticBlockMemoryEntriesOnly
+            | Self::EnabledWithStaticControlEntriesOnly => requested_step_collection,
             Self::Disabled => GbaMachineStepCollection::SingleInstruction,
         }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum RuntimeGbaLinkedSessionStaticPreparedPublicationFilter {
+    None,
+    All,
+    EntriesOnly,
+    BulkMemoryPlansOnly,
+    RegisterEntriesOnly,
+    BlockMemoryEntriesOnly,
+    ControlEntriesOnly,
+}
+
+impl RuntimeGbaLinkedSessionStaticPreparedPublicationFilter {
+    const fn includes_bulk_memory_plans(self) -> bool {
+        matches!(self, Self::All | Self::BulkMemoryPlansOnly)
+    }
+
+    const fn includes_register_entries(self) -> bool {
+        matches!(self, Self::All | Self::EntriesOnly | Self::RegisterEntriesOnly)
+    }
+
+    const fn includes_block_memory_entries(self) -> bool {
+        matches!(self, Self::All | Self::EntriesOnly | Self::BlockMemoryEntriesOnly)
+    }
+
+    const fn includes_control_entries(self) -> bool {
+        matches!(self, Self::All | Self::EntriesOnly | Self::ControlEntriesOnly)
     }
 }
 
@@ -604,8 +656,9 @@ fn run_linked_session_worker(
     let collect_arm7tdmi_performance_counters = effective_step_collection.collect_arm7tdmi_performance_counters();
     let mut effect_graph_refinement_worker = None;
     let mut last_effect_graph_refinement_seed_addresses = None;
+    let static_publication_filter = prepared_execution_mode.static_publication_filter();
     let startup_static_import_stats = if prepared_execution_mode.static_publication_enabled() {
-        record_effect_graph_startup_static_imports(linked_session, startup_analysis)?
+        record_effect_graph_startup_static_imports(linked_session, startup_analysis, static_publication_filter)?
     } else {
         emulation_session_orchestrator::GbaLinkedSessionStaticPreparedPayloadPublicationStats::default()
     };
@@ -736,7 +789,7 @@ fn run_linked_session_worker(
             if let Some(outcome) =
                 record_completed_effect_graph_refinement_publication_worker(&mut effect_graph_refinement_worker, &mut diagnostics_accumulator)
             {
-                record_effect_graph_refinement_static_imports(linked_session, &mut diagnostics_accumulator, outcome)?;
+                record_effect_graph_refinement_static_imports(linked_session, &mut diagnostics_accumulator, outcome, static_publication_filter)?;
             }
             diagnostics_accumulator.refresh_effect_graph_refinement_publication_state(effect_graph_refinement_worker.is_some());
             let diagnostics_snapshot = diagnostics_accumulator.snapshot();
@@ -830,7 +883,7 @@ fn run_linked_session_worker(
         if let Some(outcome) =
             record_effect_graph_refinement_publication_worker_join_result(effect_graph_refinement_worker.join(), &mut diagnostics_accumulator)
         {
-            record_effect_graph_refinement_static_imports(linked_session, &mut diagnostics_accumulator, outcome)?;
+            record_effect_graph_refinement_static_imports(linked_session, &mut diagnostics_accumulator, outcome, static_publication_filter)?;
         }
     }
 
@@ -881,6 +934,7 @@ fn effect_graph_refinement_seed_addresses_are_refined_published(
 fn record_effect_graph_startup_static_imports(
     linked_session: &mut GbaLinkedSession,
     analysis: &RuntimeGbaEffectGraphStartupAnalysis,
+    static_publication_filter: RuntimeGbaLinkedSessionStaticPreparedPublicationFilter,
 ) -> Result<emulation_session_orchestrator::GbaLinkedSessionStaticPreparedPayloadPublicationStats, String> {
     let full_publication_exceeds_budget = startup_static_prepared_entry_publication_exceeds_budget(
         analysis.static_prepared_register_entry_imports().len(),
@@ -889,7 +943,7 @@ fn record_effect_graph_startup_static_imports(
     );
     if !full_publication_exceeds_budget {
         let publication_imports = RuntimeGbaEffectGraphStartupPreparedPublicationImports::from_startup_analysis(analysis);
-        return record_effect_graph_static_imports(linked_session, publication_imports.as_view(), "startup");
+        return record_effect_graph_static_imports(linked_session, publication_imports.as_view(), static_publication_filter, "startup");
     }
 
     let selected_batches = analysis
@@ -920,6 +974,7 @@ fn record_effect_graph_startup_static_imports(
                 batch.static_prepared_control_entry_imports(),
             )
         }),
+        static_publication_filter,
         "startup-selected",
     )
 }
@@ -987,6 +1042,7 @@ fn prepared_entry_import_batch_entry_counts(batches: &[crate::RuntimeGbaEffectGr
 fn record_effect_graph_static_imports(
     linked_session: &mut GbaLinkedSession,
     publication_imports: RuntimeGbaEffectGraphPreparedPublicationImportView<'_>,
+    static_publication_filter: RuntimeGbaLinkedSessionStaticPreparedPublicationFilter,
     import_context: &str,
 ) -> Result<emulation_session_orchestrator::GbaLinkedSessionStaticPreparedPayloadPublicationStats, String> {
     record_effect_graph_static_import_slices(
@@ -994,6 +1050,7 @@ fn record_effect_graph_static_imports(
         publication_imports.bulk_memory_plan_import_batch_slices(),
         publication_imports.bulk_memory_plan_import_summary(),
         publication_imports.prepared_payload_entry_import_batches(),
+        static_publication_filter,
         import_context,
     )
 }
@@ -1009,16 +1066,31 @@ fn record_effect_graph_static_import_slices<'a, B>(
             &'a [GbaMachineArm7tdmiPreparedControlEntryImport],
         ),
     >,
+    static_publication_filter: RuntimeGbaLinkedSessionStaticPreparedPublicationFilter,
     import_context: &str,
 ) -> Result<emulation_session_orchestrator::GbaLinkedSessionStaticPreparedPayloadPublicationStats, String>
 where
     B: AsRef<[GbaMachineArm7tdmiBulkMemoryPlanImport]> + Sync,
 {
+    let filtered_plan_import_batches = if static_publication_filter.includes_bulk_memory_plans() {
+        plan_import_batches
+    } else {
+        &[]
+    };
+    let filtered_prepared_entry_import_batches = prepared_entry_import_batches
+        .into_iter()
+        .map(|(register_entries, block_memory_entries, control_entries)| {
+            (
+                filtered_static_prepared_register_entries(register_entries, static_publication_filter),
+                filtered_static_prepared_block_memory_entries(block_memory_entries, static_publication_filter),
+                filtered_static_prepared_control_entries(control_entries, static_publication_filter),
+            )
+        });
     let stats = linked_session
         .publish_static_arm7tdmi_prepared_payload_and_bulk_memory_plan_batch_slices_with_summary_for_all_machines_with_stats(
-            plan_import_batches,
+            filtered_plan_import_batches,
             plan_import_summary,
-            prepared_entry_import_batches,
+            filtered_prepared_entry_import_batches,
         )
         .map_err(|error| {
             format!(
@@ -1028,6 +1100,39 @@ where
         })?;
 
     Ok(stats)
+}
+
+fn filtered_static_prepared_register_entries<'a>(
+    register_entries: &'a [GbaMachineArm7tdmiPreparedRegisterEntryImport],
+    static_publication_filter: RuntimeGbaLinkedSessionStaticPreparedPublicationFilter,
+) -> &'a [GbaMachineArm7tdmiPreparedRegisterEntryImport] {
+    if static_publication_filter.includes_register_entries() {
+        register_entries
+    } else {
+        &[]
+    }
+}
+
+fn filtered_static_prepared_block_memory_entries<'a>(
+    block_memory_entries: &'a [GbaMachineArm7tdmiPreparedBlockMemoryEntryImport],
+    static_publication_filter: RuntimeGbaLinkedSessionStaticPreparedPublicationFilter,
+) -> &'a [GbaMachineArm7tdmiPreparedBlockMemoryEntryImport] {
+    if static_publication_filter.includes_block_memory_entries() {
+        block_memory_entries
+    } else {
+        &[]
+    }
+}
+
+fn filtered_static_prepared_control_entries<'a>(
+    control_entries: &'a [GbaMachineArm7tdmiPreparedControlEntryImport],
+    static_publication_filter: RuntimeGbaLinkedSessionStaticPreparedPublicationFilter,
+) -> &'a [GbaMachineArm7tdmiPreparedControlEntryImport] {
+    if static_publication_filter.includes_control_entries() {
+        control_entries
+    } else {
+        &[]
+    }
 }
 
 fn record_completed_effect_graph_refinement_publication_worker(
@@ -1071,11 +1176,17 @@ fn record_effect_graph_refinement_static_imports(
     linked_session: &mut GbaLinkedSession,
     diagnostics_accumulator: &mut RuntimeGbaLinkedSessionDiagnosticsAccumulator,
     outcome: RuntimeGbaEffectGraphRefinementPublicationWorkerOutcome,
+    static_publication_filter: RuntimeGbaLinkedSessionStaticPreparedPublicationFilter,
 ) -> Result<(), String> {
     if !outcome.published {
         return Ok(());
     }
-    let stats = record_effect_graph_static_imports(linked_session, outcome.prepared_publication_imports.as_view(), "refined")?;
+    let stats = record_effect_graph_static_imports(
+        linked_session,
+        outcome.prepared_publication_imports.as_view(),
+        static_publication_filter,
+        "refined",
+    )?;
     diagnostics_accumulator.record_effect_graph_refinement_static_import_publication(stats);
     Ok(())
 }

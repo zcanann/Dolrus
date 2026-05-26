@@ -13,7 +13,7 @@ use emulation_gba_machine::{
     GbaMachineArm7tdmiRejectedProofRuntimeFlushSource, GbaMachineArm7tdmiRuntimeBoundaryLiveReconcileSource, GbaMachineArm7tdmiThumbBlockDataTransferShape,
     GbaMachineArm7tdmiThumbLoadStoreDmaAlignmentBucket, GbaMachineArm7tdmiThumbLoadStoreDmaControlBucket, GbaMachineArm7tdmiThumbLoadStoreDmaPendingBucket,
     GbaMachineArm7tdmiThumbLoadStoreDmaRegisterBucket, GbaMachineArm7tdmiThumbLoadStoreIoAddressBucket, GbaMachineArm7tdmiThumbLoadStoreShape,
-    GbaMachineStepCollection,
+    GbaMachineStepCollection, GbaMachineVisibleFrame,
 };
 use runtime_gba_session::{
     RuntimeGbaEffectGraphBuildPhaseStats, RuntimeGbaEffectGraphRefinementProjection, RuntimeGbaEffectGraphStartupSummarySample,
@@ -125,6 +125,7 @@ impl BootSmokeScenario {
 pub struct BootSmokeOptions {
     allow_visual_failures: bool,
     duration: Duration,
+    final_frame_dump_directory: Option<PathBuf>,
     frame_trace_limit: usize,
     gba_count: usize,
     json_output_path: Option<PathBuf>,
@@ -141,6 +142,7 @@ pub struct BootSmokeOptions {
     step_collection: BootSmokeStepCollection,
     tap_press_milliseconds: u64,
     tap_release_milliseconds: u64,
+    target_frame_serial: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
@@ -177,6 +179,11 @@ impl BootSmokeStepCollection {
 pub enum BootSmokePreparedExecutionSelection {
     Prepared,
     PreparedNoStatic,
+    PreparedStaticAll,
+    PreparedStaticBulkMemoryPlansOnly,
+    PreparedStaticRegisterOnly,
+    PreparedStaticBlockMemoryOnly,
+    PreparedStaticControlOnly,
     Disabled,
     Compare,
     CompareNoStatic,
@@ -187,6 +194,11 @@ impl BootSmokePreparedExecutionSelection {
         match value {
             "prepared" | "enabled" | "on" => Ok(Self::Prepared),
             "prepared-no-static" | "prepared-no-static-publication" | "no-static" => Ok(Self::PreparedNoStatic),
+            "prepared-static-all" | "static-all" => Ok(Self::PreparedStaticAll),
+            "prepared-static-bulk-plans-only" | "static-bulk-plans-only" | "bulk-plans-only" => Ok(Self::PreparedStaticBulkMemoryPlansOnly),
+            "prepared-static-register-only" | "static-register-only" | "register-only" => Ok(Self::PreparedStaticRegisterOnly),
+            "prepared-static-block-memory-only" | "static-block-memory-only" | "block-memory-only" => Ok(Self::PreparedStaticBlockMemoryOnly),
+            "prepared-static-control-only" | "static-control-only" | "control-only" => Ok(Self::PreparedStaticControlOnly),
             "disabled" | "off" | "scalar" | "single-instruction" => Ok(Self::Disabled),
             "compare" | "a-b" | "ab" => Ok(Self::Compare),
             "compare-no-static" | "a-b-no-static" | "ab-no-static" => Ok(Self::CompareNoStatic),
@@ -198,6 +210,11 @@ impl BootSmokePreparedExecutionSelection {
         match self {
             Self::Prepared => &[BootSmokePreparedExecutionLane::Prepared],
             Self::PreparedNoStatic => &[BootSmokePreparedExecutionLane::PreparedNoStatic],
+            Self::PreparedStaticAll => &[BootSmokePreparedExecutionLane::PreparedStaticAll],
+            Self::PreparedStaticBulkMemoryPlansOnly => &[BootSmokePreparedExecutionLane::PreparedStaticBulkMemoryPlansOnly],
+            Self::PreparedStaticRegisterOnly => &[BootSmokePreparedExecutionLane::PreparedStaticRegisterOnly],
+            Self::PreparedStaticBlockMemoryOnly => &[BootSmokePreparedExecutionLane::PreparedStaticBlockMemoryOnly],
+            Self::PreparedStaticControlOnly => &[BootSmokePreparedExecutionLane::PreparedStaticControlOnly],
             Self::Disabled => &[BootSmokePreparedExecutionLane::Disabled],
             Self::Compare => &[
                 BootSmokePreparedExecutionLane::Prepared,
@@ -220,6 +237,11 @@ impl BootSmokePreparedExecutionSelection {
 pub enum BootSmokePreparedExecutionLane {
     Prepared,
     PreparedNoStatic,
+    PreparedStaticAll,
+    PreparedStaticBulkMemoryPlansOnly,
+    PreparedStaticRegisterOnly,
+    PreparedStaticBlockMemoryOnly,
+    PreparedStaticControlOnly,
     Disabled,
 }
 
@@ -228,12 +250,17 @@ impl BootSmokePreparedExecutionLane {
         match self {
             Self::Prepared => RuntimeGbaLinkedSessionPreparedExecutionMode::Enabled,
             Self::PreparedNoStatic => RuntimeGbaLinkedSessionPreparedExecutionMode::EnabledWithoutStaticPublication,
+            Self::PreparedStaticAll => RuntimeGbaLinkedSessionPreparedExecutionMode::EnabledWithAllStaticPublication,
+            Self::PreparedStaticBulkMemoryPlansOnly => RuntimeGbaLinkedSessionPreparedExecutionMode::EnabledWithStaticBulkMemoryPlansOnly,
+            Self::PreparedStaticRegisterOnly => RuntimeGbaLinkedSessionPreparedExecutionMode::EnabledWithStaticRegisterEntriesOnly,
+            Self::PreparedStaticBlockMemoryOnly => RuntimeGbaLinkedSessionPreparedExecutionMode::EnabledWithStaticBlockMemoryEntriesOnly,
+            Self::PreparedStaticControlOnly => RuntimeGbaLinkedSessionPreparedExecutionMode::EnabledWithStaticControlEntriesOnly,
             Self::Disabled => RuntimeGbaLinkedSessionPreparedExecutionMode::Disabled,
         }
     }
 
     const fn is_prepared_lane(self) -> bool {
-        matches!(self, Self::Prepared | Self::PreparedNoStatic)
+        !matches!(self, Self::Disabled)
     }
 }
 
@@ -2380,12 +2407,13 @@ pub fn run_boot_smoke_command(arguments: impl IntoIterator<Item = String>) -> Re
 }
 
 pub fn usage_text() -> &'static str {
-    "Usage: app-headless gba-boot-smoke [--rom <path>]... [--rom-dir <directory>] [--scenario idle|tap-a|tap-a-start|tap-a-start-combo|advance|z-start]... [--duration-seconds <seconds>] [--gba-count <1-4>] [--step-collection diagnostics|live|live-refinement|performance-counters] [--prepared-execution prepared|prepared-no-static|disabled|compare|compare-no-static] [--poll-ms <milliseconds>] [--frame-trace-limit <count>] [--sample-count <count>] [--sample-offset <count>] [--sample-seed <integer>] [--stop-after-failures <count>] [--stop-after-worker-errors <count>] [--allow-visual-failures] [--tap-press-ms <milliseconds>] [--tap-release-ms <milliseconds>] [--json-out <path>]"
+    "Usage: app-headless gba-boot-smoke [--rom <path>]... [--rom-dir <directory>] [--scenario idle|tap-a|tap-a-start|tap-a-start-combo|advance|z-start]... [--duration-seconds <seconds>] [--target-frame-serial <count>] [--gba-count <1-4>] [--step-collection diagnostics|live|live-refinement|performance-counters] [--prepared-execution prepared|prepared-no-static|prepared-static-all|prepared-static-bulk-plans-only|prepared-static-register-only|prepared-static-block-memory-only|prepared-static-control-only|disabled|compare|compare-no-static] [--poll-ms <milliseconds>] [--frame-trace-limit <count>] [--final-frame-dump-dir <path>] [--sample-count <count>] [--sample-offset <count>] [--sample-seed <integer>] [--stop-after-failures <count>] [--stop-after-worker-errors <count>] [--allow-visual-failures] [--tap-press-ms <milliseconds>] [--tap-release-ms <milliseconds>] [--json-out <path>]"
 }
 
 fn parse_boot_smoke_options(arguments: impl IntoIterator<Item = String>) -> Result<BootSmokeOptions> {
     let mut allow_visual_failures = false;
     let mut duration = Duration::from_secs(DEFAULT_DURATION_SECONDS);
+    let mut final_frame_dump_directory = None;
     let mut frame_trace_limit = 0usize;
     let mut gba_count = DEFAULT_BOOT_SMOKE_GBA_COUNT;
     let mut json_output_path = None;
@@ -2402,6 +2430,7 @@ fn parse_boot_smoke_options(arguments: impl IntoIterator<Item = String>) -> Resu
     let mut step_collection = BootSmokeStepCollection::Diagnostics;
     let mut tap_press_milliseconds = DEFAULT_TAP_PRESS_MILLISECONDS;
     let mut tap_release_milliseconds = DEFAULT_TAP_RELEASE_MILLISECONDS;
+    let mut target_frame_serial = None;
 
     let mut arguments = arguments.into_iter();
     while let Some(argument) = arguments.next() {
@@ -2431,6 +2460,16 @@ fn parse_boot_smoke_options(arguments: impl IntoIterator<Item = String>) -> Resu
                     .context("Missing value after --duration-seconds.")?;
                 duration = Duration::from_secs(parse_u64_argument(&seconds, "--duration-seconds")?);
             }
+            "--target-frame-serial" | "--target-frames" | "--stop-after-frames" => {
+                let count = arguments
+                    .next()
+                    .context("Missing value after --target-frame-serial.")?;
+                let parsed_count = parse_u64_argument(&count, "--target-frame-serial")?;
+                if parsed_count == 0 {
+                    bail!("--target-frame-serial must be greater than zero.");
+                }
+                target_frame_serial = Some(parsed_count);
+            }
             "--gba-count" | "--gba-machine-count" => {
                 let count = arguments.next().context("Missing value after --gba-count.")?;
                 gba_count = parse_usize_argument(&count, "--gba-count")?;
@@ -2447,6 +2486,12 @@ fn parse_boot_smoke_options(arguments: impl IntoIterator<Item = String>) -> Resu
                     .next()
                     .context("Missing value after --frame-trace-limit.")?;
                 frame_trace_limit = parse_usize_argument(&count, "--frame-trace-limit")?;
+            }
+            "--final-frame-dump-dir" | "--frame-dump-dir" => {
+                let path = arguments
+                    .next()
+                    .context("Missing path after --final-frame-dump-dir.")?;
+                final_frame_dump_directory = Some(PathBuf::from(path));
             }
             "--step-collection" => {
                 let collection = arguments
@@ -2528,6 +2573,7 @@ fn parse_boot_smoke_options(arguments: impl IntoIterator<Item = String>) -> Resu
     Ok(BootSmokeOptions {
         allow_visual_failures,
         duration,
+        final_frame_dump_directory,
         frame_trace_limit,
         gba_count,
         json_output_path,
@@ -2544,6 +2590,7 @@ fn parse_boot_smoke_options(arguments: impl IntoIterator<Item = String>) -> Resu
         step_collection,
         tap_press_milliseconds,
         tap_release_milliseconds,
+        target_frame_serial,
     })
 }
 
@@ -2602,6 +2649,7 @@ fn run_boot_smoke_case(
     let mut last_observed_frame_serial = None;
     let mut max_captured_scanline_count = 0u16;
     let mut max_non_black_pixel_count = 0u32;
+    let mut final_observed_frame = None;
     let mut final_observed_frame_fingerprint = None;
     let mut frame_observations = Vec::new();
     let mut unique_frame_fingerprints = HashSet::<BootSmokeFrameFingerprint>::new();
@@ -2620,11 +2668,12 @@ fn run_boot_smoke_case(
         if let Some(frame_stats) = session
             .with_frame_state(|frame_serial, published_frames| {
                 let first_frame = published_frames.first()?;
-                Some((frame_serial, fingerprint_visible_frame(first_frame.visible_frame())))
+                let visible_frame = first_frame.visible_frame();
+                Some((frame_serial, visible_frame.clone(), fingerprint_visible_frame(visible_frame)))
             })
             .flatten()
         {
-            let (frame_serial, fingerprint) = frame_stats;
+            let (frame_serial, visible_frame, fingerprint) = frame_stats;
             if last_observed_frame_serial != Some(frame_serial) {
                 frame_serial_updates_observed = frame_serial_updates_observed.saturating_add(1);
                 last_observed_frame_serial = Some(frame_serial);
@@ -2639,6 +2688,7 @@ fn run_boot_smoke_case(
 
             max_captured_scanline_count = max_captured_scanline_count.max(fingerprint.captured_scanline_count);
             max_non_black_pixel_count = max_non_black_pixel_count.max(fingerprint.non_black_pixel_count);
+            final_observed_frame = Some(visible_frame);
             final_observed_frame_fingerprint = Some(fingerprint);
             unique_frame_fingerprints.insert(fingerprint);
             if fingerprint.non_black_pixel_count != 0 {
@@ -2646,6 +2696,13 @@ fn run_boot_smoke_case(
                 if first_non_blank_frame_milliseconds.is_none() {
                     first_non_blank_frame_milliseconds = Some(elapsed.as_millis() as u64);
                 }
+            }
+
+            if options
+                .target_frame_serial
+                .is_some_and(|target_frame_serial| frame_serial >= target_frame_serial)
+            {
+                break;
             }
         }
 
@@ -2657,6 +2714,13 @@ fn run_boot_smoke_case(
         worker_error_message = session.stop_worker_and_take_error_message();
     } else {
         let _ = session.stop_worker_and_take_error_message();
+    }
+
+    if let (Some(final_frame_dump_directory), Some(final_observed_frame), Some(final_frame_serial)) =
+        (&options.final_frame_dump_directory, final_observed_frame.as_ref(), last_observed_frame_serial)
+    {
+        let dump_path = boot_smoke_final_frame_dump_path(final_frame_dump_directory, rom_path, scenario, prepared_execution, final_frame_serial);
+        write_visible_frame_ppm(&dump_path, final_observed_frame)?;
     }
 
     let diagnostics_snapshot = session.diagnostics_snapshot();
@@ -4046,6 +4110,11 @@ fn prepared_execution_label(prepared_execution: BootSmokePreparedExecutionLane) 
     match prepared_execution {
         BootSmokePreparedExecutionLane::Prepared => "prepared",
         BootSmokePreparedExecutionLane::PreparedNoStatic => "prepared-no-static",
+        BootSmokePreparedExecutionLane::PreparedStaticAll => "prepared-static-all",
+        BootSmokePreparedExecutionLane::PreparedStaticBulkMemoryPlansOnly => "prepared-static-bulk-plans-only",
+        BootSmokePreparedExecutionLane::PreparedStaticRegisterOnly => "prepared-static-register-only",
+        BootSmokePreparedExecutionLane::PreparedStaticBlockMemoryOnly => "prepared-static-block-memory-only",
+        BootSmokePreparedExecutionLane::PreparedStaticControlOnly => "prepared-static-control-only",
         BootSmokePreparedExecutionLane::Disabled => "disabled",
     }
 }
@@ -4090,6 +4159,94 @@ fn format_optional_bool(raw_value: Option<bool>) -> String {
     raw_value
         .map(|raw_value| raw_value.to_string())
         .unwrap_or_else(|| "-".to_string())
+}
+
+fn boot_smoke_final_frame_dump_path(
+    final_frame_dump_directory: &Path,
+    rom_path: &Path,
+    scenario: BootSmokeScenario,
+    prepared_execution: BootSmokePreparedExecutionLane,
+    frame_serial: u64,
+) -> PathBuf {
+    let rom_stem = rom_path.file_stem().and_then(OsStr::to_str).unwrap_or("rom");
+    let file_name = format!(
+        "{}-{}-{}-frame-{}.ppm",
+        sanitize_frame_dump_name_part(rom_stem),
+        scenario_label(scenario),
+        prepared_execution_label(prepared_execution),
+        frame_serial,
+    );
+    final_frame_dump_directory.join(file_name)
+}
+
+fn sanitize_frame_dump_name_part(raw_value: &str) -> String {
+    let mut sanitized = String::with_capacity(raw_value.len());
+    for character in raw_value.chars() {
+        if character.is_ascii_alphanumeric() || matches!(character, '-' | '_') {
+            sanitized.push(character);
+        } else if !sanitized.ends_with('-') {
+            sanitized.push('-');
+        }
+    }
+
+    let trimmed = sanitized.trim_matches('-');
+    if trimmed.is_empty() { "rom".to_string() } else { trimmed.to_string() }
+}
+
+fn write_visible_frame_ppm(
+    output_path: &Path,
+    frame: &GbaMachineVisibleFrame,
+) -> Result<()> {
+    let parent_directory = output_path
+        .parent()
+        .filter(|parent_directory| !parent_directory.as_os_str().is_empty());
+    if let Some(parent_directory) = parent_directory {
+        fs::create_dir_all(parent_directory).with_context(|| format!("Failed to create final frame dump directory {}.", parent_directory.display()))?;
+    }
+
+    let mut output_file = fs::File::create(output_path).with_context(|| format!("Failed to create final frame dump file {}.", output_path.display()))?;
+    write!(
+        output_file,
+        "P6\n{} {}\n255\n",
+        GbaMachineVisibleFrame::VISIBLE_HORIZONTAL_PIXEL_COUNT,
+        GbaMachineVisibleFrame::VISIBLE_SCANLINE_COUNT
+    )
+    .with_context(|| format!("Failed to write final frame dump header {}.", output_path.display()))?;
+
+    let mut rgb_row = [0u8; GbaMachineVisibleFrame::VISIBLE_HORIZONTAL_PIXEL_COUNT * 3];
+    for scanline_index in 0..GbaMachineVisibleFrame::VISIBLE_SCANLINE_COUNT {
+        for pixel_index in 0..GbaMachineVisibleFrame::VISIBLE_HORIZONTAL_PIXEL_COUNT {
+            let raw_color = frame
+                .color(scanline_index as u16, pixel_index as u16)
+                .map(|color| color.raw_value())
+                .unwrap_or(0);
+            let [red, green, blue] = gba_bgr555_to_rgb8(raw_color);
+            let rgb_byte_index = pixel_index * 3;
+            rgb_row[rgb_byte_index] = red;
+            rgb_row[rgb_byte_index + 1] = green;
+            rgb_row[rgb_byte_index + 2] = blue;
+        }
+        output_file
+            .write_all(&rgb_row)
+            .with_context(|| format!("Failed to write final frame dump pixels {}.", output_path.display()))?;
+    }
+
+    Ok(())
+}
+
+fn gba_bgr555_to_rgb8(raw_color: u16) -> [u8; 3] {
+    let red_5 = (raw_color & 0x001F) as u8;
+    let green_5 = ((raw_color >> 5) & 0x001F) as u8;
+    let blue_5 = ((raw_color >> 10) & 0x001F) as u8;
+    [
+        expand_5_bit_color_to_8_bit(red_5),
+        expand_5_bit_color_to_8_bit(green_5),
+        expand_5_bit_color_to_8_bit(blue_5),
+    ]
+}
+
+const fn expand_5_bit_color_to_8_bit(value: u8) -> u8 {
+    (value << 3) | (value >> 2)
 }
 
 #[cfg(test)]
@@ -4188,6 +4345,22 @@ mod tests {
     }
 
     #[test]
+    fn parse_boot_smoke_options_accepts_target_frame_serial_and_frame_dump_dir() {
+        let options = parse_boot_smoke_options([
+            "--rom".to_string(),
+            "test.gba".to_string(),
+            "--target-frame-serial".to_string(),
+            "180".to_string(),
+            "--final-frame-dump-dir".to_string(),
+            "captures/frames".to_string(),
+        ])
+        .expect("boot smoke frame-target diagnostics should parse");
+
+        assert_eq!(options.target_frame_serial, Some(180));
+        assert_eq!(options.final_frame_dump_directory, Some(PathBuf::from("captures/frames")));
+    }
+
+    #[test]
     fn parse_boot_smoke_options_accepts_live_step_collection() {
         let options = parse_boot_smoke_options([
             "--rom".to_string(),
@@ -4256,6 +4429,23 @@ mod tests {
                 BootSmokePreparedExecutionLane::PreparedNoStatic,
                 BootSmokePreparedExecutionLane::Disabled
             ]
+        );
+    }
+
+    #[test]
+    fn parse_boot_smoke_options_accepts_static_prepared_publication_filters() {
+        let options = parse_boot_smoke_options([
+            "--rom".to_string(),
+            "test.gba".to_string(),
+            "--prepared-execution".to_string(),
+            "prepared-static-block-memory-only".to_string(),
+        ])
+        .expect("boot smoke static prepared publication filter should parse");
+
+        assert_eq!(options.prepared_execution, BootSmokePreparedExecutionSelection::PreparedStaticBlockMemoryOnly);
+        assert_eq!(
+            options.prepared_execution.lanes(),
+            &[BootSmokePreparedExecutionLane::PreparedStaticBlockMemoryOnly]
         );
     }
 
@@ -4945,6 +5135,7 @@ mod tests {
         BootSmokeOptions {
             allow_visual_failures: false,
             duration: Duration::from_secs(1),
+            final_frame_dump_directory: None,
             frame_trace_limit: 0,
             gba_count: DEFAULT_BOOT_SMOKE_GBA_COUNT,
             json_output_path: None,
@@ -4961,6 +5152,7 @@ mod tests {
             step_collection: BootSmokeStepCollection::Diagnostics,
             tap_press_milliseconds: DEFAULT_TAP_PRESS_MILLISECONDS,
             tap_release_milliseconds: DEFAULT_TAP_RELEASE_MILLISECONDS,
+            target_frame_serial: None,
         }
     }
 

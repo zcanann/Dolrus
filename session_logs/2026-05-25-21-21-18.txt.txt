@@ -1,0 +1,33 @@
+Session: 2026-05-25 21:21:18
+
+Goal:
+- Diagnose the `2 Games in 1 - Brother Bear & The Lion King` visual corruption where prepared execution reached the licensing/title screen with broken/missing font/logo pixels.
+
+Findings:
+- A wall-clock prepared-vs-disabled smoke hash mismatch was not enough because lanes can land on different emulated frames.
+- Added boot-smoke support for stopping after a target published frame serial and optional final-frame PPM dumps.
+- At frame 240 in live mode, full prepared diverged from disabled: prepared showed only a few orange strips, while disabled showed the Brother Bear / Lion King licensing screen.
+- `prepared-no-static` matched disabled exactly at frame 240.
+- Static publication filters isolated the culprit:
+  - static bulk memory plans only reproduced the bad render.
+  - static register entries only matched disabled.
+  - static block-memory entries only matched disabled.
+  - static control entries only matched disabled.
+
+Change:
+- Default prepared execution now publishes static prepared entries but skips startup static bulk memory plan publication.
+- Kept explicit diagnostic modes for `prepared-static-all`, `prepared-static-bulk-plans-only`, `prepared-static-register-only`, `prepared-static-block-memory-only`, and `prepared-static-control-only`.
+- Frame-target and final-frame dump options remain in `gba-boot-smoke` for deterministic visual A/B work.
+
+Validation:
+- Fixed-frame live compare at frame 240 now matches prepared to disabled exactly:
+  - final hash `0x9E06B125A2607B6D`
+  - final non-black pixels `2513`
+- `cargo test --workspace`
+- 2-GBA 5s performance smoke after disabling startup bulk plans:
+  - idle old_path_instr/frame ~= 6097.37, bulk_executor_bytes=0
+  - tap-a-start old_path_instr/frame ~= 6390.70, bulk_executor_bytes=0
+
+Next:
+- Keep static bulk memory plans out of the default path until their memory/timing proofs are made correctness-grade.
+- Continue the real perf work around runtime-suppressed branch heads and direct-safe pressure at thumb `087FF254` / `087FF26C`; bulk plans were a correctness hazard and not a meaningful contributor to the current 10x path.
