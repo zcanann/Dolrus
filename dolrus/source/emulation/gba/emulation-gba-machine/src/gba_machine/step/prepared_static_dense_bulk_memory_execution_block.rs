@@ -2,7 +2,7 @@ use common_errors::DolrusError;
 
 use super::GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT;
 use super::prepared_static_execution_block_run_facts::{
-    GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun, GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts,
+    GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts, GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberRun,
 };
 use super::prepared_static_execution_block_span_member_cursor::{
     GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor, GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPendingMember,
@@ -40,14 +40,14 @@ impl GbaMachineArm7tdmiPreparedStaticDenseBulkMemoryExecutionBlockMemberRunContr
     fn member_run_with_step(
         &self,
         prepared_run_step: GbaMachineArm7tdmiActiveBlockTailRunStep,
-    ) -> GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun {
-        GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun::new(self.entry_contract, prepared_run_step, self.trusted_static_exit)
+    ) -> GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberRun {
+        GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberRun::new(self.entry_contract, prepared_run_step, self.trusted_static_exit)
     }
 
     fn fused_member_run(
         &self,
         run_cycle_count: u32,
-    ) -> GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun {
+    ) -> GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberRun {
         self.member_run_with_step(GbaMachineArm7tdmiActiveBlockTailRunStep::new(
             run_cycle_count,
             self.static_bulk_run_contract.executed_instruction_count(),
@@ -218,7 +218,7 @@ fn prepare_prepared_static_dense_bulk_memory_execution_block_member_run_contract
 fn execute_prepared_static_dense_bulk_memory_execution_block_member_run_contract(
     machine: &mut GbaMachine,
     run_contract: &GbaMachineArm7tdmiPreparedStaticDenseBulkMemoryExecutionBlockMemberRunContract,
-) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun>, DolrusError> {
+) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberRun>, DolrusError> {
     let expected_instruction_count = run_contract
         .static_bulk_run_contract
         .executed_instruction_count();

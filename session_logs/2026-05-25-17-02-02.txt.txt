@@ -1,0 +1,20 @@
+Checkpoint: name remaining member runs as span-only
+
+Context:
+- Continued separating prepared execution-block entry handling from older span-member machinery.
+- DirectMemory now records entry facts directly, leaving the member-run wrapper exclusively in serial and dense span execution.
+
+Changes:
+- Renamed `GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun` to `GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberRun`.
+- Renamed the span-member fact recorder accordingly.
+- Renamed internal fact aggregation helpers from member wording to step wording so DirectMemory entry recording no longer inherits stale span terminology.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_static -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Existing untracked captures, `profile.txt`, and runtime failure logs were left untouched.
+- This is a naming/ownership cleanup, but it matters architecturally: DirectMemory prepared-block entry execution no longer shares a generic "member run" concept with span dispatch, and the remaining wrapper now clearly belongs to the fallback span path.

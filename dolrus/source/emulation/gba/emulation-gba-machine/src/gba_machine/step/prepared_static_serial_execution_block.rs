@@ -1,7 +1,7 @@
 use common_errors::DolrusError;
 
 use super::prepared_static_execution_block_run_facts::{
-    GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun, GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts,
+    GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts, GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberRun,
 };
 use super::prepared_static_execution_block_span_member_cursor::{
     GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor, GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPendingMember,
@@ -33,11 +33,15 @@ pub(super) fn execute_prepared_static_serial_execution_block_span_member_runs(
 fn execute_prepared_static_serial_execution_block_pending_member_run(
     machine: &mut GbaMachine,
     pending_member: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPendingMember,
-) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun>, DolrusError> {
+) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberRun>, DolrusError> {
     let run_contract = pending_member.into_span_member_run_contract();
     Ok(machine
         .execute_prepared_static_span_member_run_after_span_entry_guard(&run_contract)?
         .map(|prepared_run_step| {
-            GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun::new(*run_contract.entry_contract(), prepared_run_step, run_contract.trusted_static_exit())
+            GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberRun::new(
+                *run_contract.entry_contract(),
+                prepared_run_step,
+                run_contract.trusted_static_exit(),
+            )
         }))
 }

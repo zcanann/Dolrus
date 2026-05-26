@@ -28,13 +28,13 @@ pub(super) struct GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts {
     audio_mmio_replay_step: Option<GbaMachineArm7tdmiRunAudioMmioReplayStep>,
 }
 
-pub(super) struct GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun {
+pub(super) struct GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberRun {
     entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
     prepared_run_step: GbaMachineArm7tdmiActiveBlockTailRunStep,
     trusted_static_exit: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit>,
 }
 
-impl GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun {
+impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberRun {
     pub(super) fn new(
         entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
         prepared_run_step: GbaMachineArm7tdmiActiveBlockTailRunStep,
@@ -63,14 +63,14 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts {
             .filter(|remaining_cycle_budget| *remaining_cycle_budget != 0)
     }
 
-    fn record_executed_member(
+    fn record_executed_step(
         &mut self,
         prepared_run_step: &GbaMachineArm7tdmiActiveBlockTailRunStep,
     ) -> Result<u32, DolrusError> {
         let run_cycle_count = prepared_run_step.cycle_count();
         if run_cycle_count == 0 {
             return Err(DolrusError::new(
-                "gba machine ARM7TDMI timing recorded a zero-cycle prepared static execution block span member",
+                "gba machine ARM7TDMI timing recorded a zero-cycle prepared static execution block step",
             ));
         }
 
@@ -78,36 +78,36 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts {
         self.total_cycle_count = self
             .total_cycle_count
             .checked_add(run_cycle_count)
-            .ok_or_else(|| DolrusError::new("gba machine prepared static execution block span cycle count overflowed"))?;
+            .ok_or_else(|| DolrusError::new("gba machine prepared static execution block cycle count overflowed"))?;
         self.total_executed_instruction_count = self
             .total_executed_instruction_count
             .checked_add(prepared_run_step.executed_instruction_count())
-            .ok_or_else(|| DolrusError::new("gba machine prepared static execution block span instruction count overflowed"))?;
+            .ok_or_else(|| DolrusError::new("gba machine prepared static execution block instruction count overflowed"))?;
         self.executed_block_count = self
             .executed_block_count
             .checked_add(1)
-            .ok_or_else(|| DolrusError::new("gba machine prepared static execution block span block count overflowed"))?;
+            .ok_or_else(|| DolrusError::new("gba machine prepared static execution block step count overflowed"))?;
         self.requires_runtime_flush_after_read = prepared_run_step.requires_runtime_flush_after_read();
         self.requires_post_instruction_dma_service = prepared_run_step.requires_post_instruction_dma_service();
         if let Some(member_audio_mmio_replay_step) = prepared_run_step.audio_mmio_replay_step() {
             self.audio_mmio_replay_step = Some(
                 member_audio_mmio_replay_step
                     .with_preceding_cycle_count_offset(member_preceding_cycle_count)
-                    .ok_or_else(|| DolrusError::new("gba machine prepared static execution block span audio MMIO replay cycle offset overflowed"))?,
+                    .ok_or_else(|| DolrusError::new("gba machine prepared static execution block audio MMIO replay cycle offset overflowed"))?,
             );
         }
 
         Ok(run_cycle_count)
     }
 
-    fn should_stop_after_member(
+    fn should_stop_after_step(
         &self,
         prepared_run_step: &GbaMachineArm7tdmiActiveBlockTailRunStep,
-        member_op_count: u16,
+        op_count: u16,
     ) -> bool {
         self.requires_runtime_flush_after_read
             || self.requires_post_instruction_dma_service
-            || prepared_run_step.executed_instruction_count() != member_op_count as u32
+            || prepared_run_step.executed_instruction_count() != op_count as u32
     }
 
     fn record_trusted_static_exit_after_step(
@@ -176,10 +176,10 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts {
     }
 }
 
-pub(super) fn record_prepared_static_execution_block_member_run_facts(
+pub(super) fn record_prepared_static_execution_block_span_member_run_facts(
     machine: &mut GbaMachine,
     run_facts: &mut GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts,
-    member_run: &GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun,
+    member_run: &GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberRun,
     op_count: u16,
 ) -> Result<bool, DolrusError> {
     record_prepared_static_execution_block_entry_run_facts(
@@ -200,7 +200,7 @@ pub(super) fn record_prepared_static_execution_block_entry_run_facts(
     trusted_static_exit: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit>,
     op_count: u16,
 ) -> Result<bool, DolrusError> {
-    let run_cycle_count = run_facts.record_executed_member(prepared_run_step)?;
+    let run_cycle_count = run_facts.record_executed_step(prepared_run_step)?;
     run_facts.record_trusted_static_exit_after_step(prepared_run_step, trusted_static_exit, op_count);
     if prepared_run_step.suppresses_prepared_static_entry_after_run() {
         machine.record_prepared_static_entry_runtime_reject_until_suppressed_with_source_for_entry_contract(
@@ -210,5 +210,5 @@ pub(super) fn record_prepared_static_execution_block_entry_run_facts(
     } else {
         machine.record_prepared_static_entry_runtime_success_for_entry_contract(&entry_contract, run_cycle_count);
     }
-    Ok(run_facts.should_stop_after_member(prepared_run_step, op_count))
+    Ok(run_facts.should_stop_after_step(prepared_run_step, op_count))
 }

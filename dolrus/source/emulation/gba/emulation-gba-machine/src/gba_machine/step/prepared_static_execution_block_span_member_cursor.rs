@@ -16,8 +16,8 @@ use crate::gba_machine::arm7tdmi_prepared_static_execution_block_trusted_exit::{
 
 use super::prepared_static_cycle_budget::prepared_static_min_cycle_budget_for_span_member_within_cycle_budget;
 use super::prepared_static_execution_block_run_facts::{
-    GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun, GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts,
-    record_prepared_static_execution_block_member_run_facts,
+    GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts, GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberRun,
+    record_prepared_static_execution_block_span_member_run_facts,
 };
 
 pub(super) struct GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPendingMember {
@@ -119,10 +119,10 @@ impl<'span> GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor<'span
     pub(super) fn record_member_run(
         &mut self,
         machine: &mut GbaMachine,
-        member_run: GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun,
+        member_run: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberRun,
         op_count: u16,
     ) -> Result<bool, DolrusError> {
-        if record_prepared_static_execution_block_member_run_facts(machine, &mut self.span_run_facts, &member_run, op_count)? {
+        if record_prepared_static_execution_block_span_member_run_facts(machine, &mut self.span_run_facts, &member_run, op_count)? {
             return Ok(true);
         }
         self.advance_after_member(op_count)
@@ -131,10 +131,10 @@ impl<'span> GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor<'span
     pub(super) fn record_already_advanced_member_run(
         &mut self,
         machine: &mut GbaMachine,
-        member_run: GbaMachineArm7tdmiPreparedStaticExecutionBlockMemberRun,
+        member_run: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberRun,
         op_count: u16,
     ) -> Result<bool, DolrusError> {
-        record_prepared_static_execution_block_member_run_facts(machine, &mut self.span_run_facts, &member_run, op_count)
+        record_prepared_static_execution_block_span_member_run_facts(machine, &mut self.span_run_facts, &member_run, op_count)
     }
 
     pub(super) fn advance_after_accumulated_member(
