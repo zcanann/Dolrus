@@ -1,0 +1,30 @@
+Session: 2026-05-26 21:06
+
+Focus
+- Continued the prepared-execution performance push after the profile showed the routed Thumb copy-loop backend itself was hot.
+- Chose a contained backend-body improvement rather than adding another foreground route wrapper.
+
+Changes
+- Added a no-allocation same-region direct-safe bulk copy helper for EWRAM->EWRAM and IWRAM->IWRAM.
+- Kept the existing allocating bulk copy helper for cross-region and ROM cases, but the prepared hot path now calls only the no-allocation helper and falls back to scalar copy when it cannot use it.
+- Added a prepared Thumb single-register copy-loop fast body path that:
+  - uses the bulk surface only when the whole copy body fits the current cycle budget.
+  - preserves exact per-instruction timing and terminal-branch behavior.
+  - leaves partial-budget and safe-IO cases on the existing scalar backend.
+  - updates copied byte counters, register writeback, PC advancement, fetch state, and decode invalidation without foreground allocation.
+- Added memory-map coverage for same-work-RAM-region no-allocation bulk copy and cross-region refusal.
+
+Validation
+- `cargo fmt -p emulation-gba-memory -p emulation-gba-machine`
+- `cargo test -p emulation-gba-memory direct_safe_bulk_copy_can_copy_same_work_ram_region_without_allocation -- --nocapture`
+- `cargo test -p emulation-gba-machine copy_loop -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check` only reported the repository's CRLF normalization warnings.
+- 2-GBA `2 Games in 1 - Brother Bear & The Lion King` prepared boot smoke, idle plus tap-a-start, 5 seconds:
+  - idle: `VisibleProgress`, final hash `0x9E06B125A2607B6D`, prepared instruction share `79.26%`, old path about `7406.91 instr/frame`.
+  - tap-a-start: `VisibleProgress`, final hash `0x9E06B125A2607B6D`, prepared instruction share `77.40%`, old path about `7982.90 instr/frame`.
+  - capture left untracked at `captures/linked-stepper-2games-copy-loop-noalloc-bulk-5s.json`.
+
+Next work
+- Re-profile to see whether the copy-loop backend body fell; if not, the remaining cost is likely timing/control service rather than memory movement.
+- The top structural target remains collapsing active-tail/direct-safe fallback into prepared execution blocks, especially the hot DirectMemory poll loop PCs.

@@ -1079,6 +1079,45 @@ impl GbaMemoryMap {
         }
     }
 
+    pub fn try_copy_direct_safe_bulk_value_without_allocation(
+        &mut self,
+        surface: GbaMemoryMapDirectSafeBulkCopySurface,
+        access_width: Arm7tdmiMemoryAccessWidth,
+        transfer_count: u32,
+    ) -> Result<bool, DolrusError> {
+        let transfer_byte_count =
+            transfer_byte_count(access_width, transfer_count).ok_or_else(|| DolrusError::new("GBA memory map direct-safe bulk copy byte count overflowed"))?;
+        let byte_count =
+            usize::try_from(transfer_byte_count).map_err(|_| DolrusError::new("GBA memory map direct-safe bulk copy byte count exceeded host usize"))?;
+        match (surface.source(), surface.destination()) {
+            (
+                GbaMemoryMapDirectSafeBulkCopySourceSurface::Ewram {
+                    local_address: source_local_address,
+                },
+                GbaMemoryMapDirectSafeBulkCopyDestinationSurface::Ewram {
+                    local_address: destination_local_address,
+                },
+            ) => {
+                self.ewram_mut()?
+                    .copy_local_bytes_within(source_local_address, destination_local_address, byte_count)?;
+                Ok(true)
+            }
+            (
+                GbaMemoryMapDirectSafeBulkCopySourceSurface::Iwram {
+                    local_address: source_local_address,
+                },
+                GbaMemoryMapDirectSafeBulkCopyDestinationSurface::Iwram {
+                    local_address: destination_local_address,
+                },
+            ) => {
+                self.iwram_mut()?
+                    .copy_local_bytes_within(source_local_address, destination_local_address, byte_count)?;
+                Ok(true)
+            }
+            _ => Ok(false),
+        }
+    }
+
     pub fn opcode_prefetch_requires_materialized_bits(
         &self,
         instruction_address: u32,

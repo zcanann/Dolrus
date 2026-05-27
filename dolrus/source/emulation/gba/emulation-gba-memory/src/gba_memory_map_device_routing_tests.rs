@@ -184,6 +184,47 @@ fn direct_safe_bulk_copy_copies_contiguous_work_ram_words() {
 }
 
 #[test]
+fn direct_safe_bulk_copy_can_copy_same_work_ram_region_without_allocation() {
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+    memory_map
+        .store(0x0200_0010, Arm7tdmiMemoryAccessWidth::Word, 0x1122_3344)
+        .unwrap();
+    memory_map
+        .store(0x0200_0014, Arm7tdmiMemoryAccessWidth::Word, 0x5566_7788)
+        .unwrap();
+
+    let same_region_surface = memory_map
+        .direct_safe_bulk_copy_surface(0x0200_0010, 0x0200_0040, Arm7tdmiMemoryAccessWidth::Word, 2)
+        .unwrap();
+    assert!(
+        memory_map
+            .try_copy_direct_safe_bulk_value_without_allocation(same_region_surface, Arm7tdmiMemoryAccessWidth::Word, 2)
+            .unwrap()
+    );
+    assert_eq!(
+        memory_map
+            .load(0x0200_0040, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap(),
+        0x1122_3344
+    );
+    assert_eq!(
+        memory_map
+            .load(0x0200_0044, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap(),
+        0x5566_7788
+    );
+
+    let cross_region_surface = memory_map
+        .direct_safe_bulk_copy_surface(0x0200_0010, 0x0300_0040, Arm7tdmiMemoryAccessWidth::Word, 2)
+        .unwrap();
+    assert!(
+        !memory_map
+            .try_copy_direct_safe_bulk_value_without_allocation(cross_region_surface, Arm7tdmiMemoryAccessWidth::Word, 2)
+            .unwrap()
+    );
+}
+
+#[test]
 fn direct_safe_bulk_copy_copies_common_case_rom_to_work_ram_words() {
     let mut memory_map = GbaMemoryMap::new().unwrap();
     let mut rom_bytes = build_test_cartridge_rom(0x0002_0000);

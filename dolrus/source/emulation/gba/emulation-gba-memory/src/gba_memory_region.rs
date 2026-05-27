@@ -139,6 +139,38 @@ impl GbaMemoryRegion {
         Ok(())
     }
 
+    pub(crate) fn copy_local_bytes_within(
+        &mut self,
+        source_local_address: u32,
+        destination_local_address: u32,
+        byte_count: usize,
+    ) -> Result<(), DolrusError> {
+        if self.write_policy == GbaMemoryWritePolicy::ReadOnly {
+            return Err(DolrusError::new(format!(
+                "{} is read-only at local address 0x{destination_local_address:08X}",
+                self.region_name
+            )));
+        }
+
+        let source_local_index = source_local_address as usize;
+        let source_local_end_index = source_local_index
+            .checked_add(byte_count)
+            .ok_or_else(|| DolrusError::new(format!("{} copy source byte count overflowed", self.region_name)))?;
+        let destination_local_index = destination_local_address as usize;
+        let destination_local_end_index = destination_local_index
+            .checked_add(byte_count)
+            .ok_or_else(|| DolrusError::new(format!("{} copy destination byte count overflowed", self.region_name)))?;
+        self.bytes
+            .get(source_local_index..source_local_end_index)
+            .ok_or_else(|| out_of_range_error(self.region_name, source_local_address))?;
+        self.bytes
+            .get(destination_local_index..destination_local_end_index)
+            .ok_or_else(|| out_of_range_error(self.region_name, destination_local_address))?;
+        self.bytes
+            .copy_within(source_local_index..source_local_end_index, destination_local_index);
+        Ok(())
+    }
+
     pub(crate) fn write_local_halfword_aligned(
         &mut self,
         local_address: u32,
