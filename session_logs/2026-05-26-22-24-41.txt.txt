@@ -1,0 +1,27 @@
+Session: 2026-05-26 22:24
+
+Focus
+- Continued prepared-execution architecture cleanup after the profile and recent logs showed active-tail/direct-safe fallback remained the largest drain.
+- Chose to prune a stale preproved DirectMemory active-tail side channel instead of adding another foreground probe or wrapper.
+
+Changes
+- Removed the dormant active-tail DirectMemory executable-run bridge from the runtime-safe active-tail decision path.
+- Active-tail direct-safe execution now observes the current cursor and builds the live direct-safe span directly before falling back to register-only probing.
+- Removed the DirectMemory side-channel field from `GbaMachineArm7tdmiActiveTailExecutableEffectBlockRuns`.
+- Removed the special DirectSafeExecutableSpan source tracking that only existed to distinguish the stale preproved DirectMemory bridge.
+- Tightened now-dead preproved direct-safe recorder hooks and a cursor accessor to test-only.
+- Updated tests so active-tail run bundles assert the remaining runtime-safe run count rather than the deleted DirectMemory side-channel.
+
+Validation
+- `cargo fmt -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine active_tail -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check` only reported the repository's CRLF normalization warnings.
+
+Result
+- Production active-tail/direct-safe execution no longer consults a zero-hit preproved DirectMemory bridge.
+- Net cleanup was 156 deletions against 19 additions in the GBA machine crate.
+
+Next work
+- Continue pruning the leftover preproved-memory-tail storage and diagnostics now that the hot active-tail consumer is gone.
+- Larger prepared-execution target remains replacing active-tail/direct-safe fallback with real prepared execution blocks that own successors, leases, and fences.

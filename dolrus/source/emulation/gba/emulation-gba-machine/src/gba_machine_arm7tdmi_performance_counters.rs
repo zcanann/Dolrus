@@ -3557,6 +3557,8 @@ impl GbaMachineArm7tdmiPerformanceCounters {
     }
 
     #[inline]
+    #[cfg(test)]
+    #[cfg(test)]
     pub(crate) fn record_runtime_safe_active_block_tail_preproved_direct_safe_cursor_hit(
         &mut self,
         instruction_count: u16,
@@ -3576,6 +3578,8 @@ impl GbaMachineArm7tdmiPerformanceCounters {
     }
 
     #[inline]
+    #[cfg(test)]
+    #[cfg(test)]
     pub(crate) fn record_runtime_safe_active_block_tail_preproved_direct_safe_cursor_proof_miss(&mut self) {
         if self.enabled {
             self.runtime_safe_active_block_tail_preproved_direct_safe_cursor_proof_miss_count = self
@@ -3585,6 +3589,8 @@ impl GbaMachineArm7tdmiPerformanceCounters {
     }
 
     #[inline]
+    #[cfg(test)]
+    #[cfg(test)]
     pub(crate) fn record_runtime_safe_active_block_tail_preproved_direct_safe_span_candidate(
         &mut self,
         instruction_count: u16,
@@ -3626,6 +3632,8 @@ impl GbaMachineArm7tdmiPerformanceCounters {
     }
 
     #[inline]
+    #[cfg(test)]
+    #[cfg(test)]
     pub(crate) fn record_runtime_safe_active_block_tail_preproved_direct_safe_span_run(
         &mut self,
         instruction_count: u32,

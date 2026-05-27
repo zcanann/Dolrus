@@ -403,6 +403,8 @@ impl GbaMachineArm7tdmiActiveBlockTailCursor {
         self.preproved_runtime_safe_run_op_count
     }
 
+    #[cfg(test)]
+    #[cfg(test)]
     pub(super) const fn preproved_memory_tail_direct_safe_run_op_count(self) -> u16 {
         self.preproved_memory_tail_direct_safe_run_op_count
     }

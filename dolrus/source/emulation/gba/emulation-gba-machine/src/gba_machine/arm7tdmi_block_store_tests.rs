@@ -933,9 +933,7 @@ fn preproved_memory_tail_warmup_reports_entry_direct_safe_memory_run_count() {
     assert_eq!(
         second_machine
             .executable_effect_block_runs_for_active_tail_cursor(active_tail_cursor)
-            .direct_memory_plan()
-            .map(GbaMachineArm7tdmiExecutableEffectBlockRun::op_count)
-            .unwrap_or_default(),
+            .runtime_safe_op_count(),
         1
     );
 }

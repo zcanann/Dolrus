@@ -1853,7 +1853,6 @@ impl GbaMachineArm7tdmiExecutableEffectBlockRun {
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiActiveTailExecutableEffectBlockRuns {
-    direct_memory_plan: Option<GbaMachineArm7tdmiExecutableEffectBlockRun>,
     register_tape: Option<GbaMachineArm7tdmiExecutableEffectBlockRun>,
     bulk_memory_plan: EffectGraphBulkMemoryPlan,
     runtime_safe_op_count: u16,
@@ -1861,21 +1860,15 @@ pub(super) struct GbaMachineArm7tdmiActiveTailExecutableEffectBlockRuns {
 
 impl GbaMachineArm7tdmiActiveTailExecutableEffectBlockRuns {
     pub(super) const fn new(
-        direct_memory_plan: Option<GbaMachineArm7tdmiExecutableEffectBlockRun>,
         register_tape: Option<GbaMachineArm7tdmiExecutableEffectBlockRun>,
         bulk_memory_plan: EffectGraphBulkMemoryPlan,
         runtime_safe_op_count: u16,
     ) -> Self {
         Self {
-            direct_memory_plan,
             register_tape,
             bulk_memory_plan,
             runtime_safe_op_count,
         }
-    }
-
-    pub(super) const fn direct_memory_plan(self) -> Option<GbaMachineArm7tdmiExecutableEffectBlockRun> {
-        self.direct_memory_plan
     }
 
     pub(super) const fn register_tape(self) -> Option<GbaMachineArm7tdmiExecutableEffectBlockRun> {
