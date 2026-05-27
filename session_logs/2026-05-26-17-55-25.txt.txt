@@ -1,0 +1,27 @@
+Prepared execution continuation.
+
+Context:
+- Continued from 5e05fc11 after reading README, dependency rules, prepared-execution plan, and the two newest session logs.
+- Goal remains larger prepared ARM/Thumb execution blocks, less scalar/direct-safe fallback, and no foreground import/lowering/allocation.
+- Reverted the uncommitted broad trusted-continuation variant from scratch work: it preserved fixed-frame correctness but worsened old-path, direct-safe, and runtime quiet counters.
+- Left existing untracked captures, profile data, and runtime failure logs alone.
+
+Kept change:
+- Removed redundant current-execution validation from packed Thumb BlockMemory direct-safe chain loops.
+- These routes are entered only after the foreground entry source guard, and the per-entry contracts are trusted fallthrough contracts. Rechecking current execution inside each fused loop was no-op foreground work in the payload path.
+- The edit affects Thumb store-multiple, load-multiple, and single-register copy direct-safe chains.
+
+Validation:
+- `cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_packs_thumb_single_register_copy_fallthrough_successor`
+- `cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_packs_thumb_load_multiple_fallthrough_successor`
+- `cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_fuses_fallthrough_successor`
+- `cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_packs_thumb_push_fallthrough_successor`
+- `cargo test --workspace`
+- Fixed-frame 2-GBA compare for `2 Games in 1 - Brother Bear & The Lion King (E) (M8)`: warm rerun status_match=true, hash_match=true, final hash `0x9E06B125A2607B6D`.
+- First fixed-frame prepared-lane run matched the prior 111-frame checkpoint hash and slightly reduced old-path/direct-safe counters: old_path/frame 4464.84, direct_safe/frame 1809.71. Runtime quiet was slightly higher at 3938.94/frame, so treat this as a small cleanup win rather than the real 10x move.
+- Active 5s 2-GBA prepared smoke stayed VisibleProgress for idle and tap-a-start.
+
+Next:
+- The real bottleneck is still hot poll/control and residual direct-safe execution around `087FF254`/`087FF26C` and suppressed compare/branch tails around `087FF256`/`087FF26E`.
+- Do not revive broad trusted-continuation admission of tiny Register entries; it was correctness-safe but slower.
+- Build a backend-owned fused poll/control continuation or a DirectMemory continuation payload that consumes the compare/branch tail as one unit.

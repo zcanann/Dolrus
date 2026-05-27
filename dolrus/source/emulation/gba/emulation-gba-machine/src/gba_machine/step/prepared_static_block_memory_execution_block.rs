@@ -472,12 +472,6 @@ fn try_execute_prepared_static_thumb_store_multiple_direct_safe_chain_after_entr
             .runtime_window_lease
             .with_cycle_budget(remaining_cycle_budget);
         let entry_contract = entry_run.entry_contract(entry_runtime_window_lease);
-        if !entry_contract.validate_current_execution(machine)? {
-            if !run_facts.has_executed() {
-                return Ok(None);
-            }
-            break;
-        }
 
         let memory_effect_layout = entry_run.memory_effect_layout;
         let Some(destination_base_register_index) = memory_effect_layout.destination_base_register_index() else {
@@ -655,12 +649,6 @@ fn try_execute_prepared_static_thumb_load_multiple_direct_safe_chain_after_entry
             .runtime_window_lease
             .with_cycle_budget(remaining_cycle_budget);
         let entry_contract = entry_run.entry_contract(entry_runtime_window_lease);
-        if !entry_contract.validate_current_execution(machine)? {
-            if !run_facts.has_executed() {
-                return Ok(None);
-            }
-            break;
-        }
 
         let memory_effect_layout = entry_run.memory_effect_layout;
         let Some(source_base_register_index) = memory_effect_layout.source_base_register_index() else {
@@ -835,12 +823,6 @@ fn try_execute_prepared_static_thumb_single_register_copy_direct_safe_chain_afte
             .runtime_window_lease
             .with_cycle_budget(remaining_cycle_budget);
         let entry_contract = entry_run.entry_contract(entry_runtime_window_lease);
-        if !entry_contract.validate_current_execution(machine)? {
-            if !run_facts.has_executed() {
-                return Ok(None);
-            }
-            break;
-        }
         #[cfg(any(test, debug_assertions))]
         {
             if !thumb_single_register_copy_direct_safe_chain_entry_opcodes_match(machine, entry_contract, entry_run)? {
