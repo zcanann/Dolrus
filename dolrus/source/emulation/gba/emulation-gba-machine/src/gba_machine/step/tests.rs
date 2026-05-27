@@ -27,7 +27,7 @@ use crate::gba_machine_arm7tdmi_performance_counters::{
     GBA_MACHINE_ARM7TDMI_PREPARED_EFFECT_BLOCK_ACTIVATION_MISS_THUMB_PC_SAMPLE_FLAG, GbaMachineArm7tdmiPreparedBlockMemoryRuntimeGuardReason,
     GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason, GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason,
     GbaMachineArm7tdmiPreparedEffectBlockEntryClass, GbaMachineArm7tdmiPreparedEffectBlockFallbackReason, GbaMachineArm7tdmiPreparedRuntimeSuppressionReason,
-    GbaMachineArm7tdmiRejectedProofRuntimeFlushReason,
+    GbaMachineArm7tdmiPreparedRuntimeSuppressionSource, GbaMachineArm7tdmiRejectedProofRuntimeFlushReason,
 };
 
 use super::super::{
@@ -4940,6 +4940,75 @@ fn prepared_direct_memory_entry_carries_fallthrough_successor_source_without_spa
         .expect("expected direct-memory fallthrough to carry its prepared successor");
     assert_eq!(successor_source.instruction_address(), SUCCESSOR_ADDRESS);
     assert_eq!(successor_source.execution_mode(), ArmExecutionMode::Thumb);
+}
+
+#[test]
+fn prepared_direct_memory_trusted_successor_reopens_stale_unprofitable_span() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const SUCCESSOR_ADDRESS: u32 = ENTRY_ADDRESS + 2;
+    const LOAD_BASE_ADDRESS: u32 = 0x0200_2000;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0x8818u16.to_le_bytes());
+    for instruction_offset in (2..10).step_by(2) {
+        rom_bytes[instruction_offset..instruction_offset + 2].copy_from_slice(&0x1C00u16.to_le_bytes());
+    }
+    rom_bytes[10..12].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+            1,
+            EffectGraphMemoryEffectLayout::direct_read(3, 0, 0, 0),
+        ),
+    ]);
+    machine.import_static_arm7tdmi_prepared_register_entries(&[
+        GbaMachineArm7tdmiPreparedRegisterEntryImport::new(SUCCESSOR_ADDRESS, ArmExecutionMode::Thumb, 1),
+        GbaMachineArm7tdmiPreparedRegisterEntryImport::new(SUCCESSOR_ADDRESS + 2, ArmExecutionMode::Thumb, 3),
+    ]);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    write_halfword(&mut machine, LOAD_BASE_ADDRESS, 0x0000);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| register_file.write_register(3, LOAD_BASE_ADDRESS))
+        .unwrap();
+
+    let successor_source = prepared_static_block_entry_source_for_execution_address(&machine, SUCCESSOR_ADDRESS, ArmExecutionMode::Thumb);
+    assert!(successor_source.can_extend_span());
+    let suppression_source = GbaMachineArm7tdmiPreparedRuntimeSuppressionSource::new(
+        GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::PreparedBackendDeclined,
+        GbaMachineArm7tdmiPreparedEffectBlockEntryClass::RegisterPayload,
+    );
+    for _ in 0..8 {
+        machine.record_prepared_static_entry_runtime_reject_for_source_with_suppression_source(successor_source, 64, suppression_source);
+    }
+    assert!(machine.prepared_static_runtime_is_suppressed_for_execution_address(SUCCESSOR_ADDRESS, ArmExecutionMode::Thumb));
+
+    let prepared_static_source = prepared_static_block_entry_source_for_current_execution_without_recording_lookup(&mut machine);
+    let run_contract = super::GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::from_prepared_static_source_after_entry_source_guard(
+        &machine,
+        prepared_static_source,
+        None,
+        GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(64),
+    )
+    .expect("expected direct-memory entry run contract");
+    let prepared_run_step = super::execute_prepared_static_foreground_execution_block_run_after_entry_source_guard(&mut machine, &run_contract)
+        .unwrap()
+        .expect("expected direct-memory entry to execute");
+    let trusted_static_exit = prepared_run_step
+        .trusted_static_exit()
+        .expect("expected direct-memory entry to carry trusted exit");
+
+    let instruction_source = super::prepared_static_or_standard_instruction_execution_source_for_trusted_static_exit(&mut machine, trusted_static_exit)
+        .expect("expected trusted successor source lookup");
+
+    let GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(prepared_successor_source) = instruction_source else {
+        panic!("expected trusted prepared successor source despite stale singleton suppression");
+    };
+    assert_eq!(prepared_successor_source.instruction_address(), SUCCESSOR_ADDRESS);
+    assert!(prepared_successor_source.can_extend_span());
 }
 
 #[test]

@@ -1,0 +1,27 @@
+Prepared execution continuation.
+
+Context:
+- Continued from 0c0078a6 after reading README, dependency rules, prepared-execution plan, and the two newest session logs.
+- Goal remains larger prepared ARM/Thumb execution blocks, less scalar/direct-safe fallback, and no foreground import/lowering/allocation.
+- Left existing untracked captures, profile data, and runtime failure logs alone.
+
+Kept change:
+- Trusted prepared exits now reuse a known successor source when the successor is only suppressed by stale `PreparedBackendDeclined` feedback and is not a scalar-sized singleton.
+- This keeps broad PC/mode lookup suppression intact, but lets a successful prepared predecessor carry an extendable prepared continuation instead of falling back to scalar because that address previously looked unprofitable in isolation.
+- Added a regression test for a DirectMemory fallthrough successor that had been runtime-suppressed as an unprofitable register payload but can now extend into a larger prepared span.
+
+Validation:
+- `cargo test -p emulation-gba-machine prepared_direct_memory_trusted_successor_reopens_stale_unprofitable_span`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_entry_executes_hot_thumb_poll_terminal_branch`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_entry_repeats_hot_thumb_poll_self_loop_under_budget`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_partial_run_carries_linear_successor_source`
+- `cargo test -p emulation-gba-machine step_carries_known_prepared_successor_when_span_budget_stops_before_next_member`
+- `cargo test --workspace`
+- Fixed-frame 2-GBA compare for `2 Games in 1 - Brother Bear & The Lion King (E) (M8)`: status_match=true, hash_match=true, final hash `0x9E06B125A2607B6D`.
+- Fixed-frame counters improved versus the previous comparable 2-GBA checkpoint: old_path/frame 4485.93, direct_safe/frame 1849.50, runtime_quiet_queries/frame 3910.14.
+- Active 5s 2-GBA prepared smoke stayed VisibleProgress for idle and tap-a-start.
+
+Next:
+- The hot compare/branch loop is still not fully fused: selected_control remains 0, and runtime-suppressed compare/branch PCs still appear.
+- Build the real backend-owned fused poll/control continuation next, or give DirectMemory a packaged continuation payload that consumes the compare/branch tail as one prepared unit.
+- Do not revive import-only tail sidecars; this session only reopened trusted stale continuation feedback and did not solve selected control coverage.

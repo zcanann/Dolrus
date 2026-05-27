@@ -67,6 +67,23 @@ pub(super) fn prepared_static_source_is_scalar_sized_singleton(prepared_static_s
     )
 }
 
+fn prepared_static_trusted_successor_source_is_runtime_allowed(
+    machine: &GbaMachine,
+    successor_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
+) -> bool {
+    let runtime_suppression =
+        machine.prepared_static_runtime_suppression_for_execution_address(successor_source.instruction_address(), successor_source.execution_mode());
+    if !runtime_suppression.is_suppressed() {
+        return true;
+    }
+    if prepared_static_source_is_scalar_sized_singleton(successor_source) {
+        return false;
+    }
+    runtime_suppression
+        .source()
+        .is_some_and(|suppression_source| suppression_source.reason() == GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::PreparedBackendDeclined)
+}
+
 fn prepared_static_span_is_scalar_sized_register_or_control_only(span: &GbaMachineArm7tdmiPreparedExecutionBlockSpan) -> bool {
     if span.is_empty() || span.count() == 0 {
         return false;
@@ -277,7 +294,7 @@ fn prepared_static_source_matches_current_execution(
         && current_execution_source.execution_mode() == prepared_static_source.execution_mode())
 }
 
-fn prepared_static_or_standard_instruction_execution_source_for_trusted_static_exit(
+pub(super) fn prepared_static_or_standard_instruction_execution_source_for_trusted_static_exit(
     machine: &mut GbaMachine,
     trusted_static_exit: GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit,
 ) -> Result<GbaMachineArm7tdmiInstructionExecutionSource, DolrusError> {
@@ -288,7 +305,7 @@ fn prepared_static_or_standard_instruction_execution_source_for_trusted_static_e
         return prepared_static_or_standard_instruction_execution_source_for_current_execution(machine);
     }
     if let Some(successor_source) = trusted_static_exit.successor_source()
-        && !machine.prepared_static_runtime_is_suppressed_for_execution_address(instruction_address, execution_mode)
+        && prepared_static_trusted_successor_source_is_runtime_allowed(machine, successor_source)
     {
         *machine.arm7tdmi_cached_prepared_static_source = successor_source;
         return Ok(GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(successor_source));
