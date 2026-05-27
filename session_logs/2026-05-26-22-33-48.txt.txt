@@ -1,0 +1,25 @@
+Focus:
+- Continue the prepared-block cleanup after pruning the active-tail DirectMemory bridge.
+- Remove remaining stale memory-tail preproof storage that no longer feeds the hot active-tail/direct-safe span path.
+
+Changes:
+- Removed the test-only `arm7tdmi_preproved_run` module and its memory-tail marking helper.
+- Removed `preproved_memory_tail_direct_safe_run_op_count` from active-tail cursors and continuations.
+- Removed the shared ROM preproof memory-tail array and the local decoded-op slab memory-tail column.
+- Simplified memory-effect warmup to read the already-prepared direct-safe memory-plan run length from block metadata instead of mutating a secondary preproof column.
+- Updated block-store tests to verify prepared DirectMemory imports and runtime-safe preproof counts without asserting the removed side channel.
+
+Validation:
+- `cargo fmt -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine memory_effect_warmup_reports_entry_direct_safe_memory_run_count -- --nocapture`
+- `cargo test -p emulation-gba-machine active_tail -- --nocapture`
+- `cargo test -p emulation-gba-machine shared_rom_metadata_publishes_without_preproof_mutation_hooks -- --nocapture`
+- `cargo test --workspace`
+
+Result:
+- Workspace tests pass.
+- Active-tail cursors and shared block metadata are leaner, and prepared DirectMemory warmup now depends on the live direct-safe run metadata rather than stale preproved memory-tail state.
+
+Next:
+- Continue reducing duplicated DirectMemory/prepared-entry publication paths.
+- Re-profile the linked two-game run and look for remaining hot branches in `execute_runtime_safe_active_block_tail_loop`, `try_execute_prepared_static_foreground_run`, and direct-safe span entry selection.

@@ -52,8 +52,6 @@ use super::arm7tdmi_effect_block::{
     GbaMachineArm7tdmiStaticPreparedImageIdentity, prepared_register_entry_page_slot,
 };
 use super::arm7tdmi_prepared_static_entry_contract::{GbaMachineArm7tdmiPreparedStaticBlockEntrySource, GbaMachineArm7tdmiPreparedStaticEntryContract};
-#[cfg(test)]
-use super::arm7tdmi_preproved_run::mark_preproved_memory_tail_direct_safe_run_op_counts;
 use super::arm7tdmi_rom_block_warmup::GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT;
 #[cfg(test)]
 use super::arm7tdmi_rom_block_warmup::{GbaMachineArm7tdmiRomBlockWarmupCandidate, GbaMachineArm7tdmiRomBlockWarmupOutcome};
@@ -994,14 +992,12 @@ impl Arm7tdmiSharedRomBlockPreparedMetadata {
 #[derive(Clone, Debug)]
 struct Arm7tdmiSharedRomBlockPreproofMetadata {
     runtime_safe_run_op_counts: Arc<[u16]>,
-    memory_tail_direct_safe_run_op_counts: Arc<[u16]>,
 }
 
 impl Arm7tdmiSharedRomBlockPreproofMetadata {
     fn empty(op_count: usize) -> Self {
         Self {
             runtime_safe_run_op_counts: Arc::from(vec![0; op_count].into_boxed_slice()),
-            memory_tail_direct_safe_run_op_counts: Arc::from(vec![0; op_count].into_boxed_slice()),
         }
     }
 }
@@ -1312,7 +1308,6 @@ struct DecodedBlockOpSlab {
     register_only_run_op_counts: Vec<u16>,
     direct_safe_memory_plan_run_op_counts: Vec<u16>,
     preproved_runtime_safe_run_op_counts: Vec<u16>,
-    preproved_memory_tail_direct_safe_run_op_counts: Vec<u16>,
 }
 
 impl DecodedBlockOpSlab {
@@ -1341,7 +1336,6 @@ impl DecodedBlockOpSlab {
         reserve_vec_min_capacity(&mut self.register_only_run_op_counts, min_capacity);
         reserve_vec_min_capacity(&mut self.direct_safe_memory_plan_run_op_counts, min_capacity);
         reserve_vec_min_capacity(&mut self.preproved_runtime_safe_run_op_counts, min_capacity);
-        reserve_vec_min_capacity(&mut self.preproved_memory_tail_direct_safe_run_op_counts, min_capacity);
     }
 
     fn push(
@@ -1356,7 +1350,6 @@ impl DecodedBlockOpSlab {
         register_only_run_op_count: u16,
         direct_safe_memory_plan_run_op_count: u16,
         preproved_runtime_safe_run_op_count: u16,
-        preproved_memory_tail_direct_safe_run_op_count: u16,
     ) {
         self.instruction_addresses.push(block_op.instruction_address);
         self.raw_opcode_bits.push(block_op.raw_opcode_bits);
@@ -1384,8 +1377,6 @@ impl DecodedBlockOpSlab {
             .push(direct_safe_memory_plan_run_op_count);
         self.preproved_runtime_safe_run_op_counts
             .push(preproved_runtime_safe_run_op_count);
-        self.preproved_memory_tail_direct_safe_run_op_counts
-            .push(preproved_memory_tail_direct_safe_run_op_count);
     }
 
     fn extend_from_slice(
@@ -1412,7 +1403,6 @@ impl DecodedBlockOpSlab {
                 arm_register_only_effect,
                 thumb_register_only_effect,
                 memory_plan_kind,
-                0,
                 0,
                 0,
                 0,
@@ -1479,7 +1469,6 @@ impl DecodedBlockOpSlab {
                 prepared_op.register_only_run_op_count,
                 prepared_op.direct_safe_memory_plan_run_op_count,
                 preproof_metadata.runtime_safe_run_op_counts[block_op_offset],
-                preproof_metadata.memory_tail_direct_safe_run_op_counts[block_op_offset],
             );
         }
     }
@@ -1543,16 +1532,6 @@ impl DecodedBlockOpSlab {
     }
 
     #[cfg(test)]
-    fn preproved_memory_tail_direct_safe_run_op_count(
-        &self,
-        block_op_index: usize,
-    ) -> Option<u16> {
-        self.preproved_memory_tail_direct_safe_run_op_counts
-            .get(block_op_index)
-            .copied()
-    }
-
-    #[cfg(test)]
     fn mark_preproved_runtime_safe_run_op_count(
         &mut self,
         block_op_index: usize,
@@ -1563,19 +1542,6 @@ impl DecodedBlockOpSlab {
             .get_mut(block_op_index)?;
         *preproved_runtime_safe_run_op_count = (*preproved_runtime_safe_run_op_count).max(runtime_safe_op_count);
         Some(*preproved_runtime_safe_run_op_count)
-    }
-
-    #[cfg(test)]
-    fn mark_preproved_memory_tail_direct_safe_run_op_count(
-        &mut self,
-        block_op_index: usize,
-        direct_safe_memory_plan_run_op_count: u16,
-    ) -> Option<u16> {
-        mark_preproved_memory_tail_direct_safe_run_op_counts(
-            &mut self.preproved_memory_tail_direct_safe_run_op_counts,
-            block_op_index,
-            direct_safe_memory_plan_run_op_count,
-        )
     }
 
     fn register_only_run_op(
@@ -1646,9 +1612,6 @@ impl DecodedBlockOpSlab {
             remaining_register_only_run_op_count,
             remaining_direct_safe_memory_plan_run_op_count: *self.direct_safe_memory_plan_run_op_counts.get(block_op_index)?,
             preproved_runtime_safe_run_op_count: *self.preproved_runtime_safe_run_op_counts.get(block_op_index)?,
-            preproved_memory_tail_direct_safe_run_op_count: *self
-                .preproved_memory_tail_direct_safe_run_op_counts
-                .get(block_op_index)?,
         })
     }
 
@@ -1794,52 +1757,6 @@ impl GbaMachineArm7tdmiBlockStore {
     ) -> Option<u16> {
         let (_, block_op_index, _) = self.block_op_index_for_instruction_address(block_handle, instruction_address)?;
         self.ops.direct_safe_memory_plan_run_op_count(block_op_index)
-    }
-
-    #[cfg(test)]
-    fn mark_cached_block_preproved_memory_tail_direct_safe_run_op_count(
-        &mut self,
-        block_handle: ArenaHandle,
-        instruction_address: u32,
-    ) -> Option<u16> {
-        let (_, block_op_index, _) = self.block_op_index_for_instruction_address(block_handle, instruction_address)?;
-        let direct_safe_memory_plan_run_op_count = self.ops.direct_safe_memory_plan_run_op_count(block_op_index)?;
-        self.ops
-            .mark_preproved_memory_tail_direct_safe_run_op_count(block_op_index, direct_safe_memory_plan_run_op_count)
-    }
-
-    #[cfg(test)]
-    fn record_cached_block_preproved_memory_tail_direct_safe_run_op_counts(
-        &mut self,
-        block_handle: ArenaHandle,
-    ) -> Option<()> {
-        if !self.headers.is_valid_handle(block_handle) {
-            return None;
-        }
-
-        let header = *self.headers.get(block_handle);
-        if header.op_count == 0 || !self.execution_region_proof_is_current(header.execution_region_proof) {
-            return None;
-        }
-
-        let first_op_index = usize::try_from(header.first_op_index).ok()?;
-        let end_op_index = first_op_index.checked_add(usize::from(header.op_count))?;
-        for block_op_index in first_op_index..end_op_index {
-            let preproved_memory_tail_direct_safe_run_op_count = self
-                .ops
-                .preproved_memory_tail_direct_safe_run_op_count(block_op_index)?;
-            if preproved_memory_tail_direct_safe_run_op_count == 0 {
-                continue;
-            }
-            let instruction_address = self.ops.instruction_address(block_op_index)?;
-            self.record_executable_effect_block_run(
-                instruction_address,
-                header.execution_mode,
-                GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(preproved_memory_tail_direct_safe_run_op_count),
-            );
-        }
-
-        Some(())
     }
 
     #[cfg(test)]
@@ -2088,19 +2005,12 @@ impl GbaMachineArm7tdmiBlockStore {
         if !self.executable_effect_blocks.has_shared_static_prepared_image() {
             self.executable_effect_blocks
                 .reserve_static_run_capacity(metadata.ops.len());
-            for ((block_op, prepared_op), block_op_offset) in metadata
+            for (block_op_offset, (block_op, prepared_op)) in metadata
                 .ops
                 .iter()
                 .zip(metadata.prepared_metadata.ops.iter())
-                .zip(0..metadata.ops.len())
+                .enumerate()
             {
-                self.record_executable_effect_block_run(
-                    block_op.instruction_address,
-                    metadata.execution_mode,
-                    GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(
-                        metadata.preproof_metadata.memory_tail_direct_safe_run_op_counts[block_op_offset],
-                    ),
-                );
                 self.record_executable_effect_block_run(
                     block_op.instruction_address,
                     metadata.execution_mode,
@@ -4018,15 +3928,13 @@ impl GbaMachine {
         let direct_safe_memory_plan_run_op_count = if candidate.starts_at_memory_effect() {
             let direct_safe_memory_plan_run_op_count = self
                 .arm7tdmi_block_store
-                .mark_cached_block_preproved_memory_tail_direct_safe_run_op_count(block_handle, instruction_address)
+                .cached_block_direct_safe_memory_plan_run_op_count(block_handle, instruction_address)
                 .unwrap_or_default();
             self.arm7tdmi_block_store.record_executable_effect_block_run(
                 instruction_address,
                 candidate.execution_mode(),
                 GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(direct_safe_memory_plan_run_op_count),
             );
-            self.arm7tdmi_block_store
-                .record_cached_block_preproved_memory_tail_direct_safe_run_op_counts(block_handle);
             if let Some(entry_import) = self.static_prepared_direct_memory_entry_import_from_warmup_candidate(
                 instruction_address,
                 candidate.execution_mode(),

@@ -190,32 +190,6 @@ fn cached_rom_block_op_count(
     machine.arm7tdmi_block_store.headers.get(block_handle).op_count
 }
 
-fn cached_rom_block_preproved_memory_tail_direct_safe_run_count(
-    machine: &GbaMachine,
-    instruction_address: u32,
-    execution_mode: ArmExecutionMode,
-    block_op_offset: usize,
-) -> u16 {
-    let (lane_selector, local_address) = arm7tdmi_block_lane_selector_for_execution_address(&machine.memory_map, instruction_address, execution_mode)
-        .unwrap()
-        .unwrap();
-    let block_handle = machine
-        .arm7tdmi_block_store
-        .cached_block_slot_handle(lane_selector, local_address)
-        .unwrap()
-        .unwrap();
-    let header = machine.arm7tdmi_block_store.headers.get(block_handle);
-    let first_op_index = usize::try_from(header.first_op_index)
-        .unwrap()
-        .checked_add(block_op_offset)
-        .unwrap();
-    machine
-        .arm7tdmi_block_store
-        .ops
-        .preproved_memory_tail_direct_safe_run_op_count(first_op_index)
-        .unwrap()
-}
-
 #[test]
 fn executable_effect_block_lookup_exposes_durable_execution_block_handle() {
     let mut machine = GbaMachine::new().unwrap();
@@ -380,13 +354,6 @@ fn shared_rom_metadata_publishes_without_preproof_mutation_hooks() {
     .unwrap();
 
     assert_eq!(metadata.preproof_metadata.runtime_safe_run_op_counts.as_ref(), &[0, 0]);
-    assert_eq!(
-        metadata
-            .preproof_metadata
-            .memory_tail_direct_safe_run_op_counts
-            .as_ref(),
-        &[0, 0]
-    );
 }
 
 #[test]
@@ -780,7 +747,7 @@ fn staged_rom_block_warmup_returns_prepared_imports_without_publishing_them() {
 }
 
 #[test]
-fn preproved_memory_tail_warmup_reports_entry_direct_safe_memory_run_count() {
+fn memory_effect_warmup_reports_entry_direct_safe_memory_run_count() {
     let shared_rom_block_cache = Arc::new(GbaMachineArm7tdmiSharedRomBlockCache::new());
     let mut rom_bytes = build_test_cartridge_rom();
     rom_bytes[0..2].copy_from_slice(&0x6800u16.to_le_bytes());
@@ -798,10 +765,6 @@ fn preproved_memory_tail_warmup_reports_entry_direct_safe_memory_run_count() {
 
     assert!(outcome.warmed());
     assert_eq!(outcome.direct_safe_memory_plan_run_op_count(), 2);
-    assert_eq!(
-        cached_rom_block_preproved_memory_tail_direct_safe_run_count(&machine, 0x0800_0000, ArmExecutionMode::Thumb, 0),
-        2
-    );
     assert_eq!(
         machine
             .arm7tdmi_block_store
@@ -823,13 +786,6 @@ fn preproved_memory_tail_warmup_reports_entry_direct_safe_memory_run_count() {
     assert_eq!(
         prepared_direct_memory_payload_op_count_for_execution_block(&machine, 0x0800_0000, ArmExecutionMode::Thumb),
         3
-    );
-    assert_eq!(
-        machine
-            .arm7tdmi_block_store
-            .executable_effect_block_runs(0x0800_0002, ArmExecutionMode::Thumb)
-            .direct_memory_plan(),
-        GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(1)
     );
     let prepared_tail_entry = machine.prepared_memory_entry_for_execution_address(0x0800_0002, ArmExecutionMode::Thumb);
     assert_eq!(prepared_tail_entry.kind(), GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory);
@@ -853,15 +809,6 @@ fn preproved_memory_tail_warmup_reports_entry_direct_safe_memory_run_count() {
     assert_eq!(activated_tail_cursor.instruction_address(), 0x0800_0000);
     assert_eq!(activated_tail_cursor.remaining_runtime_safe_op_count(), 3);
     assert_eq!(activated_tail_cursor.preproved_runtime_safe_run_op_count(), 2);
-    assert_eq!(activated_tail_cursor.preproved_memory_tail_direct_safe_run_op_count(), 2);
-    assert_eq!(
-        cached_rom_block_preproved_memory_tail_direct_safe_run_count(&machine, 0x0800_0000, ArmExecutionMode::Thumb, 1),
-        1
-    );
-    assert_eq!(
-        cached_rom_block_preproved_memory_tail_direct_safe_run_count(&machine, 0x0800_0000, ArmExecutionMode::Thumb, 2),
-        0
-    );
 
     let mut second_machine = GbaMachine::new().unwrap();
     second_machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
@@ -886,22 +833,11 @@ fn preproved_memory_tail_warmup_reports_entry_direct_safe_memory_run_count() {
     assert!(second_machine_outcome.warmed());
     assert_eq!(second_machine_outcome.direct_safe_memory_plan_run_op_count(), 2);
     assert_eq!(
-        cached_rom_block_preproved_memory_tail_direct_safe_run_count(&second_machine, 0x0800_0000, ArmExecutionMode::Thumb, 0),
-        2
-    );
-    assert_eq!(
         second_machine
             .arm7tdmi_block_store
             .executable_effect_block_runs(0x0800_0000, ArmExecutionMode::Thumb)
             .direct_memory_plan(),
         GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(2)
-    );
-    assert_eq!(
-        second_machine
-            .arm7tdmi_block_store
-            .executable_effect_block_runs(0x0800_0002, ArmExecutionMode::Thumb)
-            .direct_memory_plan(),
-        GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(1)
     );
     let second_machine_prepared_entry = second_machine.prepared_memory_entry_for_execution_address(0x0800_0000, ArmExecutionMode::Thumb);
     assert_eq!(second_machine_prepared_entry.kind(), GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory);
@@ -913,28 +849,11 @@ fn preproved_memory_tail_warmup_reports_entry_direct_safe_memory_run_count() {
     );
     assert_eq!(second_machine_prepared_tail_entry.op_count(), 2);
     assert_eq!(
-        cached_rom_block_preproved_memory_tail_direct_safe_run_count(&second_machine, 0x0800_0000, ArmExecutionMode::Thumb, 1),
-        1
-    );
-    assert_eq!(
         second_machine
             .arm7tdmi_block_store
             .ops
             .preproved_runtime_safe_run_op_counts[0..3],
         [2, 1, 0]
-    );
-    second_machine
-        .arm7tdmi_block_store
-        .ops
-        .preproved_memory_tail_direct_safe_run_op_counts[1] = 99;
-    let active_tail_cursor = second_machine
-        .active_arm7tdmi_block_tail_cursor_for_execution(ArmExecutionMode::Thumb, 0x0800_0002)
-        .unwrap();
-    assert_eq!(
-        second_machine
-            .executable_effect_block_runs_for_active_tail_cursor(active_tail_cursor)
-            .runtime_safe_op_count(),
-        1
     );
 }
 

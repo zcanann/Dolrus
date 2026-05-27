@@ -40,7 +40,6 @@ pub(super) struct GbaMachineArm7tdmiActiveBlockTailCursor {
     pub(super) remaining_register_only_run_op_count: u16,
     pub(super) remaining_direct_safe_memory_plan_run_op_count: u16,
     pub(super) preproved_runtime_safe_run_op_count: u16,
-    pub(super) preproved_memory_tail_direct_safe_run_op_count: u16,
     pub(super) next_tail_cursor_after_one_op: Option<GbaMachineArm7tdmiActiveBlockTailCursorContinuation>,
     pub(super) next_tail_cursor_after_two_ops: Option<GbaMachineArm7tdmiActiveBlockTailCursorContinuation>,
 }
@@ -304,7 +303,6 @@ pub(super) struct GbaMachineArm7tdmiActiveBlockTailCursorContinuation {
     pub(super) remaining_register_only_run_op_count: u16,
     pub(super) remaining_direct_safe_memory_plan_run_op_count: u16,
     pub(super) preproved_runtime_safe_run_op_count: u16,
-    pub(super) preproved_memory_tail_direct_safe_run_op_count: u16,
 }
 
 impl GbaMachineArm7tdmiActiveBlockTailCursorContinuation {
@@ -330,7 +328,6 @@ impl GbaMachineArm7tdmiActiveBlockTailCursorContinuation {
             remaining_register_only_run_op_count: self.remaining_register_only_run_op_count,
             remaining_direct_safe_memory_plan_run_op_count: self.remaining_direct_safe_memory_plan_run_op_count,
             preproved_runtime_safe_run_op_count: self.preproved_runtime_safe_run_op_count,
-            preproved_memory_tail_direct_safe_run_op_count: self.preproved_memory_tail_direct_safe_run_op_count,
             next_tail_cursor_after_one_op,
             next_tail_cursor_after_two_ops,
         }
@@ -401,12 +398,6 @@ impl GbaMachineArm7tdmiActiveBlockTailCursor {
 
     pub(super) const fn preproved_runtime_safe_run_op_count(self) -> u16 {
         self.preproved_runtime_safe_run_op_count
-    }
-
-    #[cfg(test)]
-    #[cfg(test)]
-    pub(super) const fn preproved_memory_tail_direct_safe_run_op_count(self) -> u16 {
-        self.preproved_memory_tail_direct_safe_run_op_count
     }
 
     pub(super) fn trusted_next_tail_cursor_after_one_op(self) -> Option<Self> {
@@ -525,7 +516,6 @@ impl GbaMachineArm7tdmiActiveBlockTailCursor {
             && self.remaining_register_only_run_op_count == other.remaining_register_only_run_op_count
             && self.remaining_direct_safe_memory_plan_run_op_count == other.remaining_direct_safe_memory_plan_run_op_count
             && self.preproved_runtime_safe_run_op_count == other.preproved_runtime_safe_run_op_count
-            && self.preproved_memory_tail_direct_safe_run_op_count == other.preproved_memory_tail_direct_safe_run_op_count
     }
 
     pub(super) fn trusted_register_only_run(

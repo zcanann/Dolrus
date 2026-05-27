@@ -51,8 +51,6 @@ pub(crate) mod arm7tdmi_prepared_runtime_window_lease;
 mod arm7tdmi_prepared_static_entry_contract;
 mod arm7tdmi_prepared_static_execution_block_trusted_exit;
 mod arm7tdmi_prepared_terminal_branch_backend;
-#[cfg(test)]
-mod arm7tdmi_preproved_run;
 mod arm7tdmi_register_only_cached_instruction;
 mod arm7tdmi_register_only_cached_run;
 mod arm7tdmi_rom_block_warmup;
