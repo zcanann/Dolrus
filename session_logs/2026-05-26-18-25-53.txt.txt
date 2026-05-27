@@ -1,0 +1,35 @@
+DirectMemory Thumb poll fast path checkpoint.
+
+Context:
+- Continued the prepared-execution loop after the packed terminal pop-PC checkpoint.
+- The current hot 2-GBA path still spends heavily around the Thumb poll loops at `087FF254` and `087FF26C`: `ldrh r0,[r3]`, `cmp r0,#0xA1`, conditional branch back.
+- The importer already creates a two-op DirectMemory prepared entry for this shape. The remaining opportunity was backend execution cost inside the generic composed DirectMemory loop.
+
+Changed:
+- Added a narrow backend-owned fast path for exact Thumb direct-read poll loops:
+  - one known direct read,
+  - one compare-immediate against the loaded register,
+  - dynamic conditional exit,
+  - branch-taken contract returning to the same prepared entry convention.
+- The fast path executes repeated poll iterations in one prepared run under the existing cycle budget:
+  - materializes direct-safe load timing,
+  - performs the load,
+  - applies the compare effect,
+  - executes the terminal Thumb branch exit,
+  - continues same-entry taken branches while budget remains.
+- Kept route selection generic (`LayoutSingleMemoryOp`) and dispatch the fast path opportunistically only when the exact static contract matches. This prevents unrelated `load; cmp; branch` entries from being stranded behind a too-specific cached route.
+
+Validation:
+- `cargo test -p emulation-gba-machine prepared_direct_memory_entry_executes_hot_thumb_poll_terminal_branch -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_entry_repeats_hot_thumb_poll_self_loop_under_budget -- --nocapture`
+- `cargo test --workspace`
+- 2-GBA fixed-frame compare on `2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba`:
+  - `status_match=true`
+  - `hash_match=true`
+  - final hash `0x9E06B125A2607B6D`
+- 2-GBA 5s prepared smoke on idle and tap-a-start:
+  - both `VisibleProgress`
+
+Notes:
+- This is a scoped backend fast path, not the full 10x lever by itself.
+- The next high-value work is still reducing runtime boundary/exact-boundary tax and prepared backend declines around the hot compare/branch tails, while keeping admission narrow enough to avoid the slower broad trusted-continuation variant.
