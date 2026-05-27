@@ -1,0 +1,28 @@
+Session: 2026-05-26 22:50
+
+Focus:
+- Continue the prepared-execution cleanup loop after deleting the stale DirectMemoryPlan run bridge.
+- Remove the now-dead active-tail `preproved_direct_safe` diagnostic family, which was no longer recorded outside test scaffolding and showed zero in recent linked-stepper captures.
+
+Changes:
+- Removed `runtime_safe_active_block_tail_preproved_direct_safe_*` fields, getters, and test-only record helpers from `GbaMachineArm7tdmiPerformanceCounters`.
+- Removed the matching boot-smoke diagnostic fields and print placeholders.
+- Kept the live `runtime_safe_active_block_tail_direct_safe_span_run_*` counters and stop-reason summary; these are the counters for the active direct-safe span path that still matters.
+- Trimmed performance counter reset tests so they validate the remaining live active-tail counters.
+
+Validation:
+- `cargo fmt -p emulation-gba-machine -p app-headless`
+- `cargo test -p emulation-gba-machine runtime_safe_active_tail_stitch_counters_reset_while_preserving_enabled_flag -- --nocapture`
+- `cargo test -p app-headless boot_smoke_command -- --nocapture`
+- `cargo check -p app-headless`
+- `cargo test --workspace`
+- `git diff --check` passed with only CRLF normalization warnings.
+
+Result:
+- Workspace tests pass.
+- Boot-smoke output no longer reports permanent-zero active-tail preproved-direct-safe counters.
+- The active-tail direct-safe diagnostic surface now points at the live span-run path.
+
+Next:
+- Reprofile linked two-game prepared execution after the three bridge deletions.
+- Look for remaining hot-path branches in `execute_runtime_safe_active_block_tail_loop` and prepared foreground entry selection that can be promoted to per-block or per-span state.
