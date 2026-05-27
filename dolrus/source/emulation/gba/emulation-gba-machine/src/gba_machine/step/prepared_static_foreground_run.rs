@@ -8,7 +8,7 @@ use crate::gba_machine_arm7tdmi_performance_counters::{
 
 use super::prepared_static_direct_memory_execution_block::{
     GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailRunContract, GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailSource,
-    execute_prepared_static_direct_memory_poll_tail_run,
+    execute_prepared_static_direct_memory_poll_tail_run, prepared_static_direct_memory_poll_tail_source_for_execution_address,
 };
 use super::prepared_static_foreground_execution_block_run_contract::{
     GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract, execute_prepared_static_foreground_execution_block_run_after_entry_source_guard,
@@ -243,6 +243,7 @@ fn complete_batched_prepared_static_foreground_run(
     run_cycle_count: u32,
     prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
     trusted_static_exit: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit>,
+    allow_current_source_reuse: bool,
     step_collection: GbaMachineStepCollection,
 ) -> Result<GbaMachinePreparedStaticForegroundRunOutcome, DolrusError> {
     prepared_static_runtime_window.record_batched_cycles(run_cycle_count, "gba machine batched prepared static runtime cycle count overflowed")?;
@@ -252,7 +253,7 @@ fn complete_batched_prepared_static_foreground_run(
     if prepared_static_runtime_window.has_remaining_cycle_budget(*available_cycles) {
         *current_instruction_source = match trusted_static_exit {
             Some(trusted_static_exit) => prepared_static_or_standard_instruction_execution_source_for_trusted_static_exit(machine, trusted_static_exit)?,
-            None if prepared_static_source_matches_current_execution(machine, prepared_static_source)? => {
+            None if allow_current_source_reuse && prepared_static_source_matches_current_execution(machine, prepared_static_source)? => {
                 GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(prepared_static_source)
             }
             None => prepared_static_or_standard_instruction_execution_source_for_current_execution(machine)?,
@@ -315,6 +316,13 @@ pub(super) fn prepared_static_or_standard_instruction_execution_source_for_trust
     let current_execution_source = machine.standard_arm7tdmi_execution_source_for_current_execution()?;
     if current_execution_source.instruction_address() != instruction_address || current_execution_source.execution_mode() != execution_mode {
         return prepared_static_or_standard_instruction_execution_source_for_current_execution(machine);
+    }
+    if machine.prepared_static_runtime_is_suppressed_for_execution_address(instruction_address, execution_mode)
+        && let Some(poll_tail_source) = prepared_static_direct_memory_poll_tail_source_for_execution_address(machine, instruction_address, execution_mode)
+    {
+        return Ok(GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTail(
+            poll_tail_source,
+        ));
     }
     if let Some(successor_source) = trusted_static_exit.successor_source()
         && prepared_static_trusted_successor_source_is_runtime_allowed(machine, successor_source)
@@ -446,6 +454,7 @@ pub(super) fn try_execute_prepared_static_foreground_run(
             prepared_run_facts.cycle_count,
             poll_tail_source.head_source(),
             prepared_run_step.trusted_static_exit(),
+            false,
             step_collection,
         );
     }
@@ -600,6 +609,7 @@ pub(super) fn try_execute_prepared_static_foreground_run(
         prepared_run_facts.cycle_count,
         prepared_static_source,
         prepared_run_step.trusted_static_exit(),
+        true,
         step_collection,
     )
 }

@@ -1,0 +1,38 @@
+Session: 2026-05-26 19:37
+
+Focus
+- Continued prepared execution work on the hot Thumb poll loops in the 2 Games in 1 GBA ROM.
+- Goal was to recover more suppressed compare/branch poll tails without letting stale head suppressions force the whole loop back through scalar execution.
+
+Changes
+- Let the DirectMemory poll-tail resolver reopen a proven poll-loop head when the head was suppressed for `PreparedBackendDeclined`, `CycleBudget`, or `RuntimeGuard`.
+- Kept runtime-guard safety by changing poll-tail completion to re-enter the loop head through normal source lookup instead of forcibly reusing the head source. If the load head is still runtime-suppressed, it remains scalar; the compare/branch tail can still be prepared-owned.
+- Taught the standard/trusted-exit source helper to return `PreparedStaticDirectMemoryPollTail` for suppressed compare/branch tail PCs instead of immediately falling to scalar.
+- Added tests for a runtime-guard-suppressed head recovered from a compare tail, and for the standard/trusted-exit helper recovering a suppressed poll tail.
+
+Validation
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine poll_tail -- --nocapture`
+- `cargo test -p emulation-gba-machine compare_tail -- --nocapture`
+- `cargo test --workspace`
+- 2-GBA frame-240 compare smoke, idle scenario:
+  - `status_match=true`
+  - `hash_match=true`
+  - final hash `0x9E06B125A2607B6D`
+  - prepared instruction share about `77.85%`
+  - old path about `7729.17 instr/frame`
+- 2-GBA frame-240 compare smoke, tap-a-start scenario:
+  - `status_match=true`
+  - `hash_match=true`
+  - final hash `0x9E06B125A2607B6D`
+  - prepared instruction share about `78.78%`
+  - old path about `7456.80 instr/frame`
+
+Observed impact
+- This is a meaningful step toward the prepared-execution target shape. The prior checkpoint was around `57%` prepared share and `15.3K old-path instr/frame` on the idle frame-240 compare; this pass is around `78%` prepared share and roughly half the old-path instruction volume.
+- The previous hot runtime-suppressed compare/branch tail PCs (`087FF26E`, `087FF270`) no longer dominate activation misses.
+
+Next work
+- The remaining hot pressure is DirectMemory head fallback/cycle-budget traffic, especially `thumb:087FF254` and `thumb:087FF26C`.
+- Next useful work should make the DirectMemory poll head cheaper when the budget is below the load floor, or carry a prepared successor/tail contract that avoids repeatedly rediscovering the scalar load then prepared compare/branch pattern.
+- Avoid broad scalar tail admission; keep moving toward a single fused prepared poll block with explicit load-head fallback, compare/branch tail ownership, cached successors, and cheap budget misses.

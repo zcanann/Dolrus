@@ -235,11 +235,7 @@ fn prepared_static_direct_memory_poll_tail_source_for_head_delta(
     let head_instruction_address = instruction_address.checked_sub(head_delta)?;
     let head_runtime_suppression =
         machine.prepared_static_runtime_suppression_for_execution_address(head_instruction_address, emulation_arm_core::ArmExecutionMode::Thumb);
-    if head_runtime_suppression.is_suppressed()
-        && !head_runtime_suppression
-            .source()
-            .is_some_and(|suppression_source| suppression_source.reason() == GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::PreparedBackendDeclined)
-    {
+    if head_runtime_suppression.is_suppressed() && !prepared_static_direct_memory_poll_tail_can_reopen_head_suppression(head_runtime_suppression) {
         return None;
     }
     let execution_block_handle = machine.execution_block_handle_for_execution_address(head_instruction_address, emulation_arm_core::ArmExecutionMode::Thumb);
@@ -264,6 +260,21 @@ fn prepared_static_direct_memory_poll_tail_source_for_head_delta(
         entry_member.exit_contract(),
     )
     .then(|| GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailSource::new(head_source, start, instruction_address))
+}
+
+fn prepared_static_direct_memory_poll_tail_can_reopen_head_suppression(
+    head_runtime_suppression: crate::gba_machine::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedStaticRuntimeSuppression
+) -> bool {
+    head_runtime_suppression
+        .source()
+        .is_some_and(|suppression_source| {
+            matches!(
+                suppression_source.reason(),
+                GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::PreparedBackendDeclined
+                    | GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::CycleBudget
+                    | GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::RuntimeGuard
+            )
+        })
 }
 
 pub(super) fn execute_prepared_static_direct_memory_poll_tail_run(

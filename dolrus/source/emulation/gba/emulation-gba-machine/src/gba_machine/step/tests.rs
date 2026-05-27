@@ -48,6 +48,7 @@ use super::super::{
         GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice,
     },
     arm7tdmi_rom_block_warmup::GbaMachineArm7tdmiRomBlockWarmupCandidate,
+    arm7tdmi_standard_execution_source::GbaMachineArm7tdmiStandardExecutionSource,
     dma_service::GbaMachineDmaServiceSummary,
 };
 use super::{
@@ -4970,6 +4971,119 @@ fn prepared_direct_memory_poll_compare_tail_uses_head_backend_after_scalar_suppr
     assert_eq!(counters.prepared_effect_block_entry_execution_count(), 1);
     assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 2);
     assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
+}
+
+#[test]
+fn prepared_direct_memory_poll_compare_tail_recovers_when_head_is_runtime_guard_suppressed() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const COMPARE_ADDRESS: u32 = ENTRY_ADDRESS + 2;
+    const LOAD_BASE_ADDRESS: u32 = 0x0200_2000;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0x8818u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0x28A1u16.to_le_bytes());
+    rom_bytes[4..6].copy_from_slice(&0xD1FCu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout_and_exit_contract(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+            2,
+            EffectGraphMemoryEffectLayout::direct_read(3, 0, 2, 0),
+            EffectGraphPreparedExitContract::conditional_branch(
+                u64::from(ENTRY_ADDRESS + 4),
+                0xD1FC,
+                u64::from(ENTRY_ADDRESS + 10),
+                u64::from(ENTRY_ADDRESS + 4),
+            ),
+        ),
+    ]);
+    machine.import_static_arm7tdmi_prepared_register_entries(&[GbaMachineArm7tdmiPreparedRegisterEntryImport::new(
+        COMPARE_ADDRESS,
+        ArmExecutionMode::Thumb,
+        1,
+    )]);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, COMPARE_ADDRESS);
+    write_halfword(&mut machine, LOAD_BASE_ADDRESS, 0x0000);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, 0x00A1)?;
+            register_file.write_register(3, LOAD_BASE_ADDRESS)
+        })
+        .unwrap();
+    let head_source = prepared_static_block_entry_source_for_execution_address(&machine, ENTRY_ADDRESS, ArmExecutionMode::Thumb);
+    let compare_source = prepared_static_block_entry_source_for_execution_address(&machine, COMPARE_ADDRESS, ArmExecutionMode::Thumb);
+    let head_suppression_source = GbaMachineArm7tdmiPreparedRuntimeSuppressionSource::new(
+        GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::RuntimeGuard,
+        GbaMachineArm7tdmiPreparedEffectBlockEntryClass::DirectMemory,
+    );
+    let compare_suppression_source = GbaMachineArm7tdmiPreparedRuntimeSuppressionSource::new(
+        GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::PreparedBackendDeclined,
+        GbaMachineArm7tdmiPreparedEffectBlockEntryClass::RegisterPayload,
+    );
+    for _ in 0..8 {
+        machine.record_prepared_static_entry_runtime_reject_for_source_with_suppression_source(head_source, 64, head_suppression_source);
+        machine.record_prepared_static_entry_runtime_reject_for_source_with_suppression_source(compare_source, 64, compare_suppression_source);
+    }
+    assert!(machine.prepared_static_runtime_is_suppressed_for_execution_address(ENTRY_ADDRESS, ArmExecutionMode::Thumb));
+    assert!(machine.prepared_static_runtime_is_suppressed_for_execution_address(COMPARE_ADDRESS, ArmExecutionMode::Thumb));
+
+    let instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap();
+    assert!(matches!(
+        instruction_source,
+        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTail(_)
+    ));
+}
+
+#[test]
+fn prepared_static_or_standard_source_recovers_suppressed_poll_tail() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const COMPARE_ADDRESS: u32 = ENTRY_ADDRESS + 2;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0x8818u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0x28A1u16.to_le_bytes());
+    rom_bytes[4..6].copy_from_slice(&0xD1FCu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout_and_exit_contract(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+            2,
+            EffectGraphMemoryEffectLayout::direct_read(3, 0, 2, 0),
+            EffectGraphPreparedExitContract::conditional_branch(
+                u64::from(ENTRY_ADDRESS + 4),
+                0xD1FC,
+                u64::from(ENTRY_ADDRESS + 10),
+                u64::from(ENTRY_ADDRESS + 4),
+            ),
+        ),
+    ]);
+    machine.import_static_arm7tdmi_prepared_register_entries(&[GbaMachineArm7tdmiPreparedRegisterEntryImport::new(
+        COMPARE_ADDRESS,
+        ArmExecutionMode::Thumb,
+        1,
+    )]);
+    let compare_source = prepared_static_block_entry_source_for_execution_address(&machine, COMPARE_ADDRESS, ArmExecutionMode::Thumb);
+    let suppression_source = GbaMachineArm7tdmiPreparedRuntimeSuppressionSource::new(
+        GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::PreparedBackendDeclined,
+        GbaMachineArm7tdmiPreparedEffectBlockEntryClass::RegisterPayload,
+    );
+    for _ in 0..8 {
+        machine.record_prepared_static_entry_runtime_reject_for_source_with_suppression_source(compare_source, 64, suppression_source);
+    }
+
+    let instruction_source = super::prepared_static_or_standard_instruction_execution_source_for_standard_execution_source(
+        &mut machine,
+        GbaMachineArm7tdmiStandardExecutionSource::new(COMPARE_ADDRESS, ArmExecutionMode::Thumb),
+    );
+    assert!(matches!(
+        instruction_source,
+        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTail(_)
+    ));
 }
 
 #[test]

@@ -219,6 +219,9 @@ pub(super) fn prepared_static_or_standard_instruction_execution_source_for_stand
     }
 
     if machine.prepared_static_runtime_is_suppressed_for_execution_address(instruction_address, execution_mode) {
+        if let Some(poll_tail_source) = prepared_static_direct_memory_poll_tail_source_for_execution_address(machine, instruction_address, execution_mode) {
+            return GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTail(poll_tail_source);
+        }
         return GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(standard_execution_source);
     }
 
