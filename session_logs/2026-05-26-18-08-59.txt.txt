@@ -1,0 +1,26 @@
+Session focus:
+- Continued prepared-execution BlockMemory packing work from the latest checkpoint.
+- Targeted the remaining "compatible Thumb pop-PC" gap called out in prepared-execution.md: chains of prepared Thumb load-multiple entries could pack low-register loads, but a terminal pop-PC forced the whole chain back through generic per-entry BlockMemory dispatch.
+
+Changes:
+- Extended the packed Thumb load-multiple direct-safe chain route to admit stack-pop shapes, including a terminal pop {..., pc} only when it is the final member of the prepared chain.
+- Added packed-chain execution support for terminal Thumb pop-PC:
+  - Uses the instruction cycle counter path for block-transfer PC-load refill timing.
+  - Loads through direct-safe proofs, writes back SP, prepares the Thumb control-transfer PC, clears the active cursor, and clears the sequential queue just like the single-entry backend path.
+- Added a regression that builds a two-entry prepared BlockMemory chain: LDMIA followed by POP {r2, pc}. The test asserts it selects the packed Thumb load-multiple route and records one prepared payload execution for both entries.
+
+Validation:
+- `cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_packs_thumb_load_multiple_terminal_pop_program_counter -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_packs_thumb_load_multiple -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_accepts_hot_thumb_pop_program_counter_layout_shape -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_aligns_misaligned_thumb_pop_program_counter_transfer_address -- --nocapture`
+- `cargo test --workspace`
+- Fixed-frame 2-GBA compare for 2 Games in 1, idle, frame 240:
+  - First run showed `status_match=true` / `hash_match=false`, but the prepared hash matched the subsequent known-good hash.
+  - Temporarily disabling terminal pop-PC admission produced `hash_match=true`.
+  - Restoring terminal pop-PC admission and rerunning produced `hash_match=true`, prepared and disabled final hash `0x9E06B125A2607B6D`.
+- 5s active prepared smoke for 2 Games in 1, idle and tap-a-start: both `VisibleProgress`.
+
+Notes:
+- This is not the big hot poll/control win yet. It is a correctness-covered step toward the prepared-execution shape we want: contiguous compatible BlockMemory control flow stays inside one prepared-owned packed payload instead of redispatching each member.
+- The hot poll/control bottleneck remains: direct-safe around `087FF254`/`087FF26C`, suppressed compare/branch tails around `087FF256`/`087FF26E`, selected_control still effectively absent. Next high-value work should continue toward a backend-owned fused poll/control continuation rather than reviving broad tiny Register admission.
