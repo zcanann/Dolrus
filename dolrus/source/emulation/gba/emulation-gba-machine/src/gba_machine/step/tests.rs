@@ -6243,6 +6243,73 @@ fn prepared_block_memory_entry_executes_hot_thumb_store_multiple_loop() {
 }
 
 #[test]
+fn prepared_block_memory_foreground_entry_routes_thumb_store_multiple_loop_directly() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const STORE_ADDRESS: u32 = 0x0200_2000;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0xC004u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0x3904u16.to_le_bytes());
+    rom_bytes[4..6].copy_from_slice(&0xD1FCu16.to_le_bytes());
+    rom_bytes[6..8].copy_from_slice(&0x4770u16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout_and_exit_contract(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory,
+            2,
+            EffectGraphMemoryEffectLayout::block_memory_with_kind(EffectGraphMemoryEffectKind::BlockWrite, 0, 1u16 << 2, 2, 4, 1),
+            EffectGraphPreparedExitContract::conditional_branch(
+                u64::from(ENTRY_ADDRESS + 4),
+                0xD1FC,
+                u64::from(ENTRY_ADDRESS + 10),
+                u64::from(ENTRY_ADDRESS + 4),
+            ),
+        ),
+    ]);
+    machine.set_execution_diagnostics_enabled(false);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, STORE_ADDRESS)?;
+            register_file.write_register(1, 12)?;
+            register_file.write_register(2, 0x1122_3344)
+        })
+        .unwrap();
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let prepared_static_source = prepared_static_block_entry_source_for_current_execution_without_recording_lookup(&mut machine);
+    let run_contract = super::GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::from_prepared_static_source_after_entry_source_guard(
+        &machine,
+        prepared_static_source,
+        None,
+        GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(512),
+    )
+    .expect("expected prepared store-multiple loop run contract");
+    let super::GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::BlockMemoryEntry(block_memory_run_contract) = &run_contract else {
+        panic!("expected prepared BlockMemory entry run contract");
+    };
+    assert!(block_memory_run_contract.uses_thumb_store_multiple_loop_route());
+
+    let prepared_run_step = super::execute_prepared_static_foreground_execution_block_run_after_entry_source_guard(&mut machine, &run_contract)
+        .unwrap()
+        .expect("expected prepared Thumb store-multiple loop foreground route to execute")
+        .into_active_block_tail_run_step();
+
+    assert_eq!(prepared_run_step.executed_instruction_count(), 9);
+    assert_eq!(read_word(&machine, STORE_ADDRESS), 0x1122_3344);
+    assert_eq!(read_word(&machine, STORE_ADDRESS + 4), 0x1122_3344);
+    assert_eq!(read_word(&machine, STORE_ADDRESS + 8), 0x1122_3344);
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_entry_execution_count(), 1);
+    assert_eq!(counters.prepared_static_execution_block_span_run_count(), 1);
+    assert_eq!(counters.prepared_static_execution_block_span_block_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
+}
+
+#[test]
 fn prepared_block_memory_thumb_store_multiple_loop_stops_before_partial_tail_iteration() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     const STORE_ADDRESS: u32 = 0x0200_2000;
