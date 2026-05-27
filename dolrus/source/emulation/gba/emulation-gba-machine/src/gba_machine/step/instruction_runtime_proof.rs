@@ -6,7 +6,8 @@ pub(super) fn instruction_source_is_runtime_prebatchable(
 ) -> bool {
     match instruction_source {
         GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { .. }
-        | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(_) => true,
+        | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(_)
+        | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTail(_) => true,
         GbaMachineArm7tdmiInstructionExecutionSource::Standard
         | GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(_)
         | GbaMachineArm7tdmiInstructionExecutionSource::TrustedActiveBlockTail(_)
@@ -20,7 +21,8 @@ pub(super) fn instruction_source_can_carry_runtime_quiet_window(
 ) -> bool {
     match instruction_source {
         GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { .. }
-        | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(_) => true,
+        | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(_)
+        | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTail(_) => true,
         GbaMachineArm7tdmiInstructionExecutionSource::Standard
         | GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(_)
         | GbaMachineArm7tdmiInstructionExecutionSource::TrustedActiveBlockTail(_)
@@ -38,7 +40,8 @@ pub(super) fn instruction_source_is_dma_quiet(
 ) -> bool {
     match instruction_source {
         GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { .. }
-        | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(_) => true,
+        | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(_)
+        | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTail(_) => true,
         GbaMachineArm7tdmiInstructionExecutionSource::Standard
         | GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(_)
         | GbaMachineArm7tdmiInstructionExecutionSource::TrustedActiveBlockTail(_)

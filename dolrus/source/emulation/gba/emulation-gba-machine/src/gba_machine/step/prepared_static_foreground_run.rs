@@ -6,6 +6,10 @@ use crate::gba_machine_arm7tdmi_performance_counters::{
     GbaMachineArm7tdmiPreparedEffectBlockEntryClass, GbaMachineArm7tdmiPreparedRuntimeSuppressionReason, GbaMachineArm7tdmiPreparedRuntimeSuppressionSource,
 };
 
+use super::prepared_static_direct_memory_execution_block::{
+    GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailRunContract, GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailSource,
+    execute_prepared_static_direct_memory_poll_tail_run,
+};
 use super::prepared_static_foreground_execution_block_run_contract::{
     GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract, execute_prepared_static_foreground_execution_block_run_after_entry_source_guard,
 };
@@ -114,6 +118,14 @@ fn prepared_static_span_is_scalar_sized_register_or_control_only(span: &GbaMachi
         member_index = member_index.saturating_add(1);
     }
     true
+}
+
+fn prepared_static_min_cycle_budget_for_poll_tail_source(
+    machine: &GbaMachine,
+    poll_tail_source: GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailSource,
+    cycle_budget: u32,
+) -> Option<u32> {
+    prepared_static_min_cycle_budget_for_span_member_within_cycle_budget(machine, poll_tail_source.head_source().entry_member(), cycle_budget)
 }
 
 fn fall_through_scalar_for_unprofitable_prepared_static_scalar_run(
@@ -324,6 +336,119 @@ pub(super) fn try_execute_prepared_static_foreground_run(
     state: GbaMachinePreparedStaticForegroundRunState<'_>,
     step_collection: GbaMachineStepCollection,
 ) -> Result<GbaMachinePreparedStaticForegroundRunOutcome, DolrusError> {
+    if let GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTail(poll_tail_source) = *state.current_instruction_source {
+        let Some(prepared_static_min_cycle_budget) = prepared_static_min_cycle_budget_for_poll_tail_source(machine, poll_tail_source, *state.available_cycles)
+        else {
+            *state.current_instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(
+                GbaMachineArm7tdmiStandardExecutionSource::new(poll_tail_source.instruction_address(), poll_tail_source.execution_mode()),
+            );
+            return Ok(GbaMachinePreparedStaticForegroundRunOutcome::FallThroughToScalar);
+        };
+        let mut prepared_static_runtime_window =
+            GbaMachineInstructionRuntimeWindow::new(state.batched_prepared_static_runtime_cycle_count, 0, state.prepared_static_runtime_quiet_window);
+        prepared_static_runtime_window.open_quiet_window(machine, *state.available_cycles, true)?;
+        let prepared_static_cycle_budget = prepared_static_runtime_window.cycle_budget(*state.available_cycles);
+        #[cfg(test)]
+        let prepared_static_runtime_window_lease = GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region_with_stop_kind(
+            prepared_static_cycle_budget,
+            prepared_static_runtime_window_lease_stop_kind(prepared_static_runtime_window.quiet_window()),
+        );
+        #[cfg(not(test))]
+        let prepared_static_runtime_window_lease = GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(prepared_static_cycle_budget);
+        let prepared_run_step = if prepared_static_cycle_budget < prepared_static_min_cycle_budget {
+            None
+        } else {
+            GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailRunContract::from_tail_source(machine, poll_tail_source, prepared_static_runtime_window_lease)
+                .map(|run_contract| execute_prepared_static_direct_memory_poll_tail_run(machine, &run_contract))
+                .transpose()?
+                .flatten()
+        };
+        let Some(prepared_run_step) = prepared_run_step else {
+            if prepared_static_runtime_window.has_batched_cycles() {
+                flush_prepared_static_runtime_window_batches(
+                    machine,
+                    machine_step_outcome,
+                    arm7tdmi_step_summary,
+                    runtime_boundary_accumulator,
+                    &mut prepared_static_runtime_window,
+                    step_collection,
+                )?;
+            } else if state.batched_instruction_runtime_cycle_count == 0 {
+                *state.batched_instruction_runtime_quiet_window = prepared_static_runtime_window.quiet_window();
+            }
+            *state.current_instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(
+                GbaMachineArm7tdmiStandardExecutionSource::new(poll_tail_source.instruction_address(), poll_tail_source.execution_mode()),
+            );
+            return Ok(GbaMachinePreparedStaticForegroundRunOutcome::FallThroughToScalar);
+        };
+
+        let prepared_run_facts = record_prepared_static_foreground_run_facts(
+            arm7tdmi_step_summary,
+            &mut prepared_static_runtime_window,
+            prepared_run_step.active_block_tail_run_step(),
+            *state.available_cycles,
+        )?;
+        let post_instruction_dma_service_summary = service_post_instruction_dma_after_prepared_static_run(
+            machine,
+            arm7tdmi_step_summary,
+            prepared_run_facts.requires_post_instruction_dma_service,
+            step_collection,
+        )?;
+        let post_instruction_dma_service_did_work = post_instruction_dma_service_summary.is_some_and(|summary| !summary.matches_idle_summary());
+        if prepared_run_facts.audio_mmio_replay_step.is_some() || prepared_run_facts.requires_runtime_flush_after_read || post_instruction_dma_service_did_work
+        {
+            flush_prepared_static_runtime_window_batches(
+                machine,
+                machine_step_outcome,
+                arm7tdmi_step_summary,
+                runtime_boundary_accumulator,
+                &mut prepared_static_runtime_window,
+                step_collection,
+            )?;
+            consume_machine_active_cycles(machine, arm7tdmi_step_summary, prepared_run_facts.cycle_count)?;
+            if let Some(run_audio_mmio_replay_step) = prepared_run_facts.audio_mmio_replay_step {
+                service_prepared_run_audio_mmio_replay_runtime_boundaries(
+                    machine,
+                    machine_step_outcome,
+                    arm7tdmi_step_summary,
+                    runtime_boundary_accumulator,
+                    run_audio_mmio_replay_step,
+                    prepared_run_facts.cycle_count,
+                    post_instruction_dma_service_summary,
+                    step_collection,
+                    Some(state.prepared_static_runtime_quiet_window),
+                )?;
+            } else {
+                prepared_static_runtime_window.service_rejected_cycles_with_proven_quiet_window(
+                    machine,
+                    machine_step_outcome,
+                    arm7tdmi_step_summary,
+                    runtime_boundary_accumulator,
+                    prepared_run_facts.cycle_count,
+                    step_collection,
+                    GbaMachineArm7tdmiRejectedProofRuntimeFlushSource::BatchedInstructionRuntime,
+                )?;
+            }
+            *state.available_cycles -= prepared_run_facts.cycle_count;
+            return Ok(GbaMachinePreparedStaticForegroundRunOutcome::BreakInstructionLoop);
+        }
+
+        return complete_batched_prepared_static_foreground_run(
+            machine,
+            machine_step_outcome,
+            arm7tdmi_step_summary,
+            runtime_boundary_accumulator,
+            &mut prepared_static_runtime_window,
+            &mut *state.current_instruction_source,
+            &mut *state.available_cycles,
+            state.batched_instruction_runtime_cycle_count,
+            &mut *state.batched_instruction_runtime_quiet_window,
+            prepared_run_facts.cycle_count,
+            poll_tail_source.head_source(),
+            prepared_run_step.trusted_static_exit(),
+            step_collection,
+        );
+    }
     let Some(prepared_static_source) = (*state.current_instruction_source).prepared_static_block_entry_source() else {
         return Ok(GbaMachinePreparedStaticForegroundRunOutcome::FallThroughToScalar);
     };

@@ -13,6 +13,7 @@ pub(super) fn instruction_source_can_carry_runtime_quiet_window_with_safe_io_sto
         instruction_source,
         GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { .. }
             | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(_)
+            | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTail(_)
     ) {
         return Ok(false);
     }

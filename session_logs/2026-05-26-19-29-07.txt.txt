@@ -1,0 +1,33 @@
+Session: 2026-05-26 19:29
+
+Focus
+- Continued prepared execution work for hot Thumb direct-memory poll loops in the 2 Games in 1 GBA ROM.
+- Goal was to keep poll-loop compare/terminal tails owned by the DirectMemory prepared backend instead of falling back to scalar singleton paths after those tails become runtime-suppressed.
+
+Changes
+- Fixed the Thumb direct-memory poll-loop recognizer. It now validates the exit contract terminal instruction address against the terminal instruction address, not the post-compare static exit PC. The old check made the specialized poll-loop recognizer miss real `load; cmp; branch` entries.
+- Added a DirectMemory poll-tail source for suppressed Thumb compare/terminal-branch tail PCs. The resolver maps a tail PC back to its DirectMemory poll head and proves the head still has the exact supported poll-loop shape.
+- Added a tail-entry DirectMemory executor that can start from the compare or terminal branch without replaying earlier instructions.
+- Foreground prepared execution now runs `PreparedStaticDirectMemoryPollTail` sources through the DirectMemory backend, records normal prepared run facts, handles runtime flush/DMA cases, and falls back to scalar only when the prepared tail run cannot execute.
+- Tail reopening is intentionally narrow: it only reopens a suppressed head when the suppression source was `PreparedBackendDeclined`; runtime guard and cycle-budget suppressions remain respected.
+- Added a unit test covering a runtime-suppressed compare singleton that is recovered and executed as a DirectMemory poll tail.
+
+Validation
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_poll_compare_tail_uses_head_backend_after_scalar_suppression -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_entry_executes_hot_thumb_poll_terminal_branch -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_entry_repeats_hot_thumb_poll_self_loop_under_budget -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_hot_thumb_poll_rejects_budget_before_partial_tail -- --nocapture`
+- `cargo test --workspace`
+- 2-GBA prepared smoke for `2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba`: idle and tap-a-start reached VisibleProgress with final hash `0x9E06B125A2607B6D`.
+- Frame-240 prepared-vs-disabled compare smoke matched status and hash: prepared `VisibleProgress`, disabled `VisibleProgress`, final hash `0x9E06B125A2607B6D`.
+
+Observed impact
+- Prepared share for the frame-240 compare smoke was about 57.12%.
+- Prepared payload was about 25.6KB/frame.
+- Old path remained about 15.3K instr/frame, so this is progress but still far from the desired 10x direction.
+
+Next work
+- Runtime-suppressed hot poll PCs still dominate activation misses, especially `thumb:087FF26E`, `thumb:087FF26C`, and `thumb:087FF270`.
+- Diagnose why the recovered tail path does not eliminate more of those misses. Start with PC-specific counters for the poll-tail resolver: no matching head, head suppressed for non-backend-declined reason, unsupported head shape, or foreground run fallback.
+- Keep ownership moving toward larger DirectMemory prepared regions rather than admitting scalar compare/branch tails as independent prepared entries.

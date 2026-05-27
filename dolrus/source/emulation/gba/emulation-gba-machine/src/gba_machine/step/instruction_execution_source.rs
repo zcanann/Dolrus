@@ -6,6 +6,9 @@ use common_types::ArenaHandle;
 
 use crate::gba_machine::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedStaticRuntimeSuppression;
 
+use super::prepared_static_direct_memory_execution_block::{
+    GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailSource, prepared_static_direct_memory_poll_tail_source_for_execution_address,
+};
 use super::*;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -15,6 +18,7 @@ pub(super) enum GbaMachineArm7tdmiInstructionExecutionSource {
     ActiveBlockTail(GbaMachineArm7tdmiActiveBlockTailCursor),
     TrustedActiveBlockTail(GbaMachineArm7tdmiActiveBlockTailCursor),
     PreparedStaticBlockEntry(GbaMachineArm7tdmiPreparedStaticBlockEntrySource),
+    PreparedStaticDirectMemoryPollTail(GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailSource),
     RuntimeSafeActiveBlockTail {
         cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
         remaining_op_count: u16,
@@ -59,6 +63,7 @@ impl GbaMachineArm7tdmiInstructionExecutionSource {
             Self::PreparedStaticBlockEntry(prepared_static_source) => {
                 Some((prepared_static_source.instruction_address(), prepared_static_source.execution_mode()))
             }
+            Self::PreparedStaticDirectMemoryPollTail(tail_source) => Some((tail_source.instruction_address(), tail_source.execution_mode())),
             Self::RuntimeSafeActiveBlockTail { cursor, .. } => Some((cursor.instruction_address(), cursor.execution_mode())),
         }
     }
@@ -349,6 +354,16 @@ pub(super) fn prepared_static_instruction_execution_source_for_address_and_mode(
     }
     let runtime_suppression = machine.prepared_static_runtime_suppression_for_execution_address(instruction_address, execution_mode);
     if runtime_suppression.is_suppressed() {
+        if let Some(poll_tail_source) = prepared_static_direct_memory_poll_tail_source_for_execution_address(machine, instruction_address, execution_mode) {
+            if lookup_recording.records_hit() {
+                machine
+                    .arm7tdmi_performance_counters
+                    .record_prepared_effect_block_entry_lookup(1);
+            }
+            return Some(GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTail(
+                poll_tail_source,
+            ));
+        }
         if lookup_recording.records_miss() {
             record_runtime_suppressed_prepared_static_activation_miss(machine, execution_mode, instruction_address, runtime_suppression);
         }
@@ -374,6 +389,11 @@ pub(super) fn silent_prepared_static_instruction_execution_source_for_address_an
         return None;
     }
     if machine.prepared_static_runtime_is_suppressed_for_execution_address(instruction_address, execution_mode) {
+        if let Some(poll_tail_source) = prepared_static_direct_memory_poll_tail_source_for_execution_address(machine, instruction_address, execution_mode) {
+            return Some(GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTail(
+                poll_tail_source,
+            ));
+        }
         return None;
     }
 
@@ -414,6 +434,16 @@ pub(super) fn prepared_static_instruction_execution_source_for_address_mode_and_
     }
     let runtime_suppression = machine.prepared_static_runtime_suppression_for_execution_address(instruction_address, execution_mode);
     if runtime_suppression.is_suppressed() {
+        if let Some(poll_tail_source) = prepared_static_direct_memory_poll_tail_source_for_execution_address(machine, instruction_address, execution_mode) {
+            if lookup_recording.records_hit() {
+                machine
+                    .arm7tdmi_performance_counters
+                    .record_prepared_effect_block_entry_lookup(1);
+            }
+            return Some(GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTail(
+                poll_tail_source,
+            ));
+        }
         if lookup_recording.records_miss() {
             record_runtime_suppressed_prepared_static_activation_miss(machine, execution_mode, instruction_address, runtime_suppression);
         }

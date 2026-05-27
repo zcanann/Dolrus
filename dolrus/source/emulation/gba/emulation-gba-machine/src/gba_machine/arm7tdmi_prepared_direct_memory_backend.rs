@@ -156,7 +156,14 @@ const fn prepared_direct_memory_self_loop_has_continuation_budget(
     total_cycle_count.saturating_add(PREPARED_DIRECT_MEMORY_SELF_LOOP_CONTINUATION_MIN_CYCLE_COUNT) <= max_cycle_count
 }
 
-fn prepared_static_thumb_direct_memory_poll_loop_entry_is_supported(
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart {
+    Entry,
+    CompareTail,
+    TerminalBranchTail,
+}
+
+pub(super) fn prepared_static_thumb_direct_memory_poll_loop_entry_is_supported(
     run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
     memory_effect_layout: EffectGraphMemoryEffectLayout,
     direct_memory_payload: GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload,
@@ -175,7 +182,10 @@ fn prepared_static_thumb_direct_memory_poll_loop_entry_is_supported(
         || !memory_effect_layout.is_read_effect()
         || memory_effect_layout.is_write_effect()
         || memory_effect_layout.transfer_count() != 1
-        || u32::try_from(exit_contract.terminal_instruction_address()).unwrap_or(0) != run_contract.static_exit_program_counter()
+        || u32::try_from(exit_contract.terminal_instruction_address()).unwrap_or(0)
+            != run_contract
+                .instruction_address()
+                .wrapping_add(u32::from(run_contract.op_count()) * u32::from(run_contract.execution_mode().instruction_width_bytes()))
         || u32::try_from(exit_contract.taken_program_counter()).unwrap_or(0) != run_contract.instruction_address().wrapping_add(4)
     {
         return false;
@@ -805,6 +815,43 @@ impl GbaMachine {
         direct_memory_payload: GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload,
         exit_contract: EffectGraphPreparedExitContract,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
+        self.try_execute_prepared_static_thumb_direct_memory_poll_loop_entry_run_from_start(
+            run_contract,
+            memory_effect_layout,
+            direct_memory_payload,
+            exit_contract,
+            GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart::Entry,
+        )
+    }
+
+    pub(super) fn try_execute_prepared_static_thumb_direct_memory_poll_loop_tail_entry_run(
+        &mut self,
+        run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
+        memory_effect_layout: EffectGraphMemoryEffectLayout,
+        direct_memory_payload: GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload,
+        exit_contract: EffectGraphPreparedExitContract,
+        start: GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart,
+    ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
+        if start == GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart::Entry {
+            return Ok(None);
+        }
+        self.try_execute_prepared_static_thumb_direct_memory_poll_loop_entry_run_from_start(
+            run_contract,
+            memory_effect_layout,
+            direct_memory_payload,
+            exit_contract,
+            start,
+        )
+    }
+
+    fn try_execute_prepared_static_thumb_direct_memory_poll_loop_entry_run_from_start(
+        &mut self,
+        run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
+        memory_effect_layout: EffectGraphMemoryEffectLayout,
+        direct_memory_payload: GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload,
+        exit_contract: EffectGraphPreparedExitContract,
+        start: GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart,
+    ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
         if self.execution_diagnostics_enabled()
             || run_contract.execution_mode() != ArmExecutionMode::Thumb
             || run_contract.max_cycle_count() == 0
@@ -851,7 +898,15 @@ impl GbaMachine {
         if taken_program_counter != run_contract.instruction_address().wrapping_add(4) {
             return Ok(None);
         }
-        if !run_contract.validate_current_execution(self)? {
+        let expected_current_instruction_address = run_contract.instruction_address().wrapping_add(match start {
+            GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart::Entry => 0,
+            GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart::CompareTail => 2,
+            GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart::TerminalBranchTail => 4,
+        });
+        let current_execution_source = self.standard_arm7tdmi_execution_source_for_current_execution()?;
+        if current_execution_source.execution_mode() != ArmExecutionMode::Thumb
+            || current_execution_source.instruction_address() != expected_current_instruction_address
+        {
             self.record_prepared_direct_memory_runtime_guard(
                 run_contract,
                 GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::CurrentExecutionMismatch,
@@ -869,7 +924,7 @@ impl GbaMachine {
         };
         if first_load_fetch_kind == GbaMachineArm7tdmiFetchKind::NonSequential || self.arm7tdmi_sequential_fetch_queue.is_empty() {
             self.arm7tdmi_sequential_fetch_queue
-                .prime_prefetched_future_window(&mut self.memory_map, run_contract.execution_mode(), run_contract.instruction_address());
+                .prime_prefetched_future_window(&mut self.memory_map, run_contract.execution_mode(), expected_current_instruction_address);
         }
 
         let mut working_register_file = self.arm7tdmi_register_file.clone();
@@ -877,6 +932,7 @@ impl GbaMachine {
         let mut total_cycle_count = 0u32;
         let mut executed_instruction_count = 0u32;
         let mut pending_same_entry_terminal_branch_exit = None;
+        let mut start_for_iteration = start;
 
         let terminal_branch_exit = loop {
             if !prepared_direct_memory_self_loop_has_continuation_budget(total_cycle_count, run_contract.max_cycle_count()) {
@@ -890,119 +946,144 @@ impl GbaMachine {
                 }
                 break pending_same_entry_terminal_branch_exit;
             }
-            let source_base_address = working_register_file.read_register(usize::from(source_base_register_index))?;
-            let data_address = source_base_address.wrapping_add(memory_effect_layout.source_start_offset());
-            if data_address != access_width.aligned_address(data_address) {
-                self.record_prepared_direct_memory_runtime_guard(
-                    run_contract,
-                    GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::UnalignedAddress,
-                    Some(data_address),
-                );
-                return Ok(None);
-            }
-            let load_instruction_address = run_contract.instruction_address_for_op_index(0)?;
-            let load_timing_plan = run_contract.instruction_fetch_timing_plan_for_op_index(0)?;
-            let load_timing_outcome = direct_safe_load_materialized_instruction_timing_outcome(
-                first_load_fetch_kind,
-                load_instruction_address,
-                load_timing_plan,
-                load_timing_plan.access_width(),
-                data_address,
-                access_width,
-                game_pak_prefetch_state,
-                timing_surface,
-            )?;
-            let load_cycle_count = load_timing_outcome.total_cycle_count();
-            if load_cycle_count == 0 {
-                return Err(DolrusError::new(
-                    "gba machine prepared Thumb poll loop direct-memory load recorded a zero-cycle instruction",
-                ));
-            }
-            let next_total_cycle_count = total_cycle_count
-                .checked_add(load_cycle_count)
-                .ok_or_else(|| DolrusError::new("gba machine prepared Thumb poll loop load cycle count overflowed"))?;
-            if next_total_cycle_count > run_contract.max_cycle_count() {
-                if executed_instruction_count == 0 {
-                    self.record_prepared_direct_memory_runtime_cycle_floor(&run_contract, load_cycle_count);
+            if start_for_iteration == GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart::Entry {
+                let source_base_address = working_register_file.read_register(usize::from(source_base_register_index))?;
+                let data_address = source_base_address.wrapping_add(memory_effect_layout.source_start_offset());
+                if data_address != access_width.aligned_address(data_address) {
                     self.record_prepared_direct_memory_runtime_guard(
                         run_contract,
-                        GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::CycleBudgetBeforeProgress,
+                        GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::UnalignedAddress,
                         Some(data_address),
                     );
                     return Ok(None);
                 }
-                break pending_same_entry_terminal_branch_exit;
+                let load_instruction_address = run_contract.instruction_address_for_op_index(0)?;
+                let load_timing_plan = run_contract.instruction_fetch_timing_plan_for_op_index(0)?;
+                let load_timing_outcome = direct_safe_load_materialized_instruction_timing_outcome(
+                    first_load_fetch_kind,
+                    load_instruction_address,
+                    load_timing_plan,
+                    load_timing_plan.access_width(),
+                    data_address,
+                    access_width,
+                    game_pak_prefetch_state,
+                    timing_surface,
+                )?;
+                let load_cycle_count = load_timing_outcome.total_cycle_count();
+                if load_cycle_count == 0 {
+                    return Err(DolrusError::new(
+                        "gba machine prepared Thumb poll loop direct-memory load recorded a zero-cycle instruction",
+                    ));
+                }
+                let next_total_cycle_count = total_cycle_count
+                    .checked_add(load_cycle_count)
+                    .ok_or_else(|| DolrusError::new("gba machine prepared Thumb poll loop load cycle count overflowed"))?;
+                if next_total_cycle_count > run_contract.max_cycle_count() {
+                    if executed_instruction_count == 0 {
+                        self.record_prepared_direct_memory_runtime_cycle_floor(&run_contract, load_cycle_count);
+                        self.record_prepared_direct_memory_runtime_guard(
+                            run_contract,
+                            GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::CycleBudgetBeforeProgress,
+                            Some(data_address),
+                        );
+                        return Ok(None);
+                    }
+                    break pending_same_entry_terminal_branch_exit;
+                }
+                let Some(load_surface) = self
+                    .memory_map
+                    .direct_safe_load_surface(data_address, access_width)?
+                else {
+                    self.record_prepared_direct_memory_runtime_guard(
+                        run_contract,
+                        GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::LoadSurfaceUnavailable,
+                        Some(data_address),
+                    );
+                    return Ok(None);
+                };
+                if !prepared_direct_memory_load_surface_is_runtime_quiet(load_surface, self.dma_controller.pending_channel().is_some()) {
+                    self.record_prepared_direct_memory_runtime_guard(
+                        run_contract,
+                        GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::LoadSurfaceRuntimeEventful,
+                        Some(data_address),
+                    );
+                    return Ok(None);
+                }
+                let loaded_value = self
+                    .memory_map
+                    .load_direct_safe_value(load_surface, access_width)?;
+                working_register_file.write_register(usize::from(data_register_index), loaded_value)?;
+                advance_program_counter_for_sequential_execution(&mut working_register_file, run_contract.execution_mode())?;
+                total_cycle_count = next_total_cycle_count;
+                game_pak_prefetch_state = load_timing_outcome.game_pak_prefetch_state();
+                executed_instruction_count = executed_instruction_count.saturating_add(1);
+                pending_same_entry_terminal_branch_exit = None;
             }
-            let Some(load_surface) = self
-                .memory_map
-                .direct_safe_load_surface(data_address, access_width)?
-            else {
-                self.record_prepared_direct_memory_runtime_guard(
-                    run_contract,
-                    GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::LoadSurfaceUnavailable,
-                    Some(data_address),
-                );
-                return Ok(None);
-            };
-            if !prepared_direct_memory_load_surface_is_runtime_quiet(load_surface, self.dma_controller.pending_channel().is_some()) {
-                self.record_prepared_direct_memory_runtime_guard(
-                    run_contract,
-                    GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::LoadSurfaceRuntimeEventful,
-                    Some(data_address),
-                );
-                return Ok(None);
-            }
-            let loaded_value = self
-                .memory_map
-                .load_direct_safe_value(load_surface, access_width)?;
-            working_register_file.write_register(usize::from(data_register_index), loaded_value)?;
-            advance_program_counter_for_sequential_execution(&mut working_register_file, run_contract.execution_mode())?;
-            total_cycle_count = next_total_cycle_count;
-            game_pak_prefetch_state = load_timing_outcome.game_pak_prefetch_state();
-            executed_instruction_count = executed_instruction_count.saturating_add(1);
-            pending_same_entry_terminal_branch_exit = None;
 
-            let compare_instruction_address = run_contract.instruction_address_for_op_index(1)?;
-            let compare_timing_plan = run_contract.instruction_fetch_timing_plan_for_op_index(1)?;
-            let compare_timing_outcome = register_only_materialized_instruction_timing_outcome(
-                GbaMachineArm7tdmiFetchKind::Sequential,
-                compare_instruction_address,
-                compare_timing_plan,
-                game_pak_prefetch_state,
-                timing_surface,
-                0,
-            )?;
-            let compare_cycle_count = compare_timing_outcome.total_cycle_count();
-            if compare_cycle_count == 0 {
-                return Err(DolrusError::new(
-                    "gba machine prepared Thumb poll loop compare recorded a zero-cycle instruction",
-                ));
-            }
-            let next_total_cycle_count = total_cycle_count
-                .checked_add(compare_cycle_count)
-                .ok_or_else(|| DolrusError::new("gba machine prepared Thumb poll loop compare cycle count overflowed"))?;
-            if next_total_cycle_count > run_contract.max_cycle_count() {
-                break pending_same_entry_terminal_branch_exit;
-            }
-            compare_effect.apply(&mut working_register_file)?;
-            advance_program_counter_for_sequential_execution(&mut working_register_file, run_contract.execution_mode())?;
-            total_cycle_count = next_total_cycle_count;
-            game_pak_prefetch_state = compare_timing_outcome.game_pak_prefetch_state();
-            executed_instruction_count = executed_instruction_count.saturating_add(1);
+            if start_for_iteration != GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart::TerminalBranchTail {
+                let compare_instruction_address = run_contract.instruction_address_for_op_index(1)?;
+                let compare_timing_plan = run_contract.instruction_fetch_timing_plan_for_op_index(1)?;
+                let compare_fetch_kind = if start_for_iteration == GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart::CompareTail {
+                    first_load_fetch_kind
+                } else {
+                    GbaMachineArm7tdmiFetchKind::Sequential
+                };
+                let compare_timing_outcome = register_only_materialized_instruction_timing_outcome(
+                    compare_fetch_kind,
+                    compare_instruction_address,
+                    compare_timing_plan,
+                    game_pak_prefetch_state,
+                    timing_surface,
+                    0,
+                )?;
+                let compare_cycle_count = compare_timing_outcome.total_cycle_count();
+                if compare_cycle_count == 0 {
+                    return Err(DolrusError::new(
+                        "gba machine prepared Thumb poll loop compare recorded a zero-cycle instruction",
+                    ));
+                }
+                let next_total_cycle_count = total_cycle_count
+                    .checked_add(compare_cycle_count)
+                    .ok_or_else(|| DolrusError::new("gba machine prepared Thumb poll loop compare cycle count overflowed"))?;
+                if next_total_cycle_count > run_contract.max_cycle_count() {
+                    if executed_instruction_count == 0 {
+                        self.record_prepared_direct_memory_runtime_cycle_floor(&run_contract, compare_cycle_count);
+                        self.record_prepared_direct_memory_runtime_guard(
+                            run_contract,
+                            GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::CycleBudgetBeforeProgress,
+                            None,
+                        );
+                        return Ok(None);
+                    }
+                    break pending_same_entry_terminal_branch_exit;
+                }
+                compare_effect.apply(&mut working_register_file)?;
+                advance_program_counter_for_sequential_execution(&mut working_register_file, run_contract.execution_mode())?;
+                total_cycle_count = next_total_cycle_count;
+                game_pak_prefetch_state = compare_timing_outcome.game_pak_prefetch_state();
+                executed_instruction_count = executed_instruction_count.saturating_add(1);
 
-            let actual_exit_address = working_register_file.read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)?;
-            if actual_exit_address != run_contract.static_exit_program_counter() {
-                self.record_prepared_direct_memory_runtime_guard(
-                    run_contract,
-                    GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::StaticExitMismatch,
-                    Some(actual_exit_address),
-                );
-                return Ok(None);
+                let actual_exit_address = working_register_file.read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)?;
+                if actual_exit_address != run_contract.static_exit_program_counter() {
+                    self.record_prepared_direct_memory_runtime_guard(
+                        run_contract,
+                        GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::StaticExitMismatch,
+                        Some(actual_exit_address),
+                    );
+                    return Ok(None);
+                }
             }
             let terminal_branch_exit = if total_cycle_count < run_contract.max_cycle_count() {
-                Self::try_execute_prepared_thumb_terminal_branch_exit(
+                let terminal_fetch_kind = if start_for_iteration == GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart::TerminalBranchTail {
+                    first_load_fetch_kind
+                } else {
+                    GbaMachineArm7tdmiFetchKind::Sequential
+                };
+                Self::try_execute_prepared_thumb_terminal_branch_exit_at_op_index(
                     run_contract,
                     exit_contract,
+                    2,
+                    terminal_fetch_kind,
                     &mut working_register_file,
                     game_pak_prefetch_state,
                     timing_surface,
@@ -1022,9 +1103,18 @@ impl GbaMachine {
                 {
                     pending_same_entry_terminal_branch_exit = Some(terminal_branch_exit);
                     first_load_fetch_kind = GbaMachineArm7tdmiFetchKind::Sequential;
+                    start_for_iteration = GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart::Entry;
                     continue;
                 }
                 break Some(terminal_branch_exit);
+            }
+            if executed_instruction_count == 0 {
+                self.record_prepared_direct_memory_runtime_guard(
+                    run_contract,
+                    GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::CycleBudgetBeforeProgress,
+                    None,
+                );
+                return Ok(None);
             }
             break pending_same_entry_terminal_branch_exit;
         };
