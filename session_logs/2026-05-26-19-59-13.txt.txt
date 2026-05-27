@@ -1,0 +1,37 @@
+Session: 2026-05-26 19:59
+
+Focus
+- Continued prepared execution work from the DirectMemory poll-tail checkpoint.
+- The fresh profile showed `prepared_static_block_memory_execution_block` generic entry chaining and the Thumb single-register copy backend as hot, so this pass targeted a hot BlockMemory foreground shape instead of more poll-head fragments.
+
+Changes
+- Added a dedicated foreground route for a single Thumb single-register copy loop BlockMemory entry.
+- The route calls the existing fused copy-loop backend directly instead of walking the generic BlockMemory entry-chain/backend dispatch path first.
+- Kept the generic preflight safety that mattered: empty budget/op-count and pending DMA now bail out before the direct route executes.
+- Added a regression that the foreground contract selects the copy-loop route and executes the full loop as one prepared BlockMemory run.
+
+Validation
+- `cargo fmt -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_routes_thumb_single_register_copy_loop_directly -- --nocapture`
+- `cargo test -p emulation-gba-machine copy_loop -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check`
+- 2-GBA frame-240 compare smoke, idle scenario:
+  - first attempt without pending-DMA preflight produced `status_match=true` but `hash_match=false`; that unsafe route was fixed before checkpointing.
+  - final run with DMA preflight: `status_match=true`, `hash_match=true`, final hash `0x9E06B125A2607B6D`.
+  - prepared instruction share about `77.44%`, old path about `7963.60 instr/frame`.
+- 2-GBA frame-240 compare smoke, tap-a-start scenario:
+  - `status_match=true`
+  - `hash_match=true`
+  - final hash `0x9E06B125A2607B6D`
+  - prepared instruction share about `77.44%`, old path about `7829.99 instr/frame`.
+
+Observed impact
+- This is a foreground-shape cleanup, not the 10x win. It moves the hot Thumb copy-loop path away from generic BlockMemory entry-chain dispatch and toward a direct prepared-owned backend route.
+- The smoke metrics are correctness-stable but not a clear old-path improvement versus the previous poll-tail checkpoint. The value is reducing one profiled generic-dispatch parent; a fresh CPU profile should confirm whether that parent falls.
+- The DirectMemory poll heads (`thumb:087FF254`, `thumb:087FF26C`) remain the largest old-path pressure, and direct-safe copy-loop PCs still show up in compression-gap diagnostics.
+
+Next work
+- Profile after this route to see whether `execute_prepared_static_block_memory_generic_entry_chain_after_entry_source_guard` actually falls.
+- If BlockMemory remains hot, pack the remaining dynamic store-multiple/pop-PC shapes into route-owned backend payloads with the same pending-DMA/event-fence preflights.
+- Do not revive the failed poll-head min-budget/prefix ideas; the next poll win still needs a fused prepared unit or cached continuation contract, not smaller fragments.
