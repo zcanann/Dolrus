@@ -197,7 +197,7 @@ fn executable_effect_block_lookup_exposes_durable_execution_block_handle() {
     machine.arm7tdmi_block_store.record_executable_effect_block_run(
         0x0800_0010,
         ArmExecutionMode::Thumb,
-        GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(5),
+        GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(5),
     );
 
     let execution_block_handle = machine.execution_block_handle_for_execution_address(0x0800_0010, ArmExecutionMode::Thumb);
@@ -208,13 +208,13 @@ fn executable_effect_block_lookup_exposes_durable_execution_block_handle() {
     assert_eq!(
         machine
             .execution_block_for_execution_block_handle(execution_block_handle)
-            .direct_memory_plan(),
-        GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(5)
+            .register_tape(),
+        GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(5)
     );
     assert_eq!(
         machine
             .execution_block_for_execution_block_handle(missing_execution_block_handle)
-            .direct_memory_plan(),
+            .register_tape(),
         None
     );
 }
@@ -463,7 +463,7 @@ fn executable_effect_block_run_recording_keeps_installed_static_prepared_image_s
         .record_executable_effect_block_run(
             0x0800_0200,
             ArmExecutionMode::Thumb,
-            GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(2),
+            GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(2),
         );
 
     assert!(
@@ -765,13 +765,6 @@ fn memory_effect_warmup_reports_entry_direct_safe_memory_run_count() {
 
     assert!(outcome.warmed());
     assert_eq!(outcome.direct_safe_memory_plan_run_op_count(), 2);
-    assert_eq!(
-        machine
-            .arm7tdmi_block_store
-            .executable_effect_block_runs(0x0800_0000, ArmExecutionMode::Thumb)
-            .direct_memory_plan(),
-        GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(2)
-    );
     let prepared_entry = machine.prepared_memory_entry_for_execution_address(0x0800_0000, ArmExecutionMode::Thumb);
     assert_eq!(prepared_entry.kind(), GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory);
     assert_eq!(prepared_entry.op_count(), 3);
@@ -832,13 +825,6 @@ fn memory_effect_warmup_reports_entry_direct_safe_memory_run_count() {
 
     assert!(second_machine_outcome.warmed());
     assert_eq!(second_machine_outcome.direct_safe_memory_plan_run_op_count(), 2);
-    assert_eq!(
-        second_machine
-            .arm7tdmi_block_store
-            .executable_effect_block_runs(0x0800_0000, ArmExecutionMode::Thumb)
-            .direct_memory_plan(),
-        GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(2)
-    );
     let second_machine_prepared_entry = second_machine.prepared_memory_entry_for_execution_address(0x0800_0000, ArmExecutionMode::Thumb);
     assert_eq!(second_machine_prepared_entry.kind(), GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory);
     assert_eq!(second_machine_prepared_entry.op_count(), 3);

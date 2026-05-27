@@ -1,0 +1,32 @@
+Session: 2026-05-26 22:42
+
+Focus:
+- Continue prepared-execution cleanup after removing the stale active-tail DirectMemory bridge and memory-tail preproof storage.
+- Remove the remaining foreground diagnostic lookup that still treated standard direct-safe fallback as if it needed the old preproved DirectMemory side channel.
+
+Changes:
+- Removed the standard direct-safe prepared DirectMemory/preproved-tail performance counters.
+- Removed the execution-block lookup from standard direct-safe cached-instruction execution that existed only to feed that stale counter.
+- Deleted the obsolete `DirectMemoryPlan` executable-effect run kind, the execution-block side-channel field, and its record/read helpers.
+- Stopped memory-effect warmup from recording a DirectMemoryPlan executable-effect run; prepared DirectMemory entry import remains the durable prepared path.
+- Removed the stale boot-smoke diagnostic fields and print placeholders for the deleted counter.
+- Updated tests to validate register-tape run storage and prepared DirectMemory imports without the removed DirectMemoryPlan bridge.
+
+Validation:
+- `cargo fmt -p emulation-gba-machine -p app-headless`
+- `cargo test -p emulation-gba-machine runtime_safe_active_tail_stitch_counters_reset_while_preserving_enabled_flag -- --nocapture`
+- `cargo check -p app-headless`
+- `cargo test -p emulation-gba-machine executable_effect_block_table_keeps_largest_static_runs_by_execution_block -- --nocapture`
+- `cargo test -p emulation-gba-machine memory_effect_warmup_reports_entry_direct_safe_memory_run_count -- --nocapture`
+- `cargo test -p emulation-gba-machine executable_effect_block_lookup_exposes_durable_execution_block_handle -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check` passed with only the repository's CRLF normalization warnings.
+
+Result:
+- Workspace tests pass.
+- The standard direct-safe fallback no longer performs a prepared execution-block lookup for a deleted diagnostic.
+- The executable-effect block table now only carries live run kinds; DirectMemory execution is represented by prepared memory entries and payloads, not the stale run side channel.
+
+Next:
+- Reprofile the linked two-game run to verify active-tail/direct-safe and prepared-foreground shares after the bridge deletions.
+- Continue toward fused prepared DirectMemory poll blocks or packed copy-loop backend payloads; avoid adding another side-channel import unless it produces a larger executable prepared block.

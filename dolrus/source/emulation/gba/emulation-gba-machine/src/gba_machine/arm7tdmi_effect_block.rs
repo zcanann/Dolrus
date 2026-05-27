@@ -194,7 +194,6 @@ impl GbaMachineArm7tdmiExecutableEffectBlockKey {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum GbaMachineArm7tdmiExecutableEffectBlockKind {
-    DirectMemoryPlan,
     RegisterTape,
 }
 
@@ -1834,10 +1833,6 @@ impl GbaMachineArm7tdmiExecutableEffectBlockRun {
         if op_count == 0 { None } else { Some(Self { kind, op_count }) }
     }
 
-    pub(super) const fn direct_memory_plan(op_count: u16) -> Option<Self> {
-        Self::new(GbaMachineArm7tdmiExecutableEffectBlockKind::DirectMemoryPlan, op_count)
-    }
-
     pub(super) const fn register_tape(op_count: u16) -> Option<Self> {
         Self::new(GbaMachineArm7tdmiExecutableEffectBlockKind::RegisterTape, op_count)
     }
@@ -1993,7 +1988,6 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockCachedMemberFacts {
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiExecutionBlock {
-    direct_memory_plan_op_count: u16,
     register_tape_op_count: u16,
     prepared_register_op_count: u16,
     prepared_memory_effect_layout: EffectGraphMemoryEffectLayout,
@@ -2010,22 +2004,7 @@ pub(super) struct GbaMachineArm7tdmiExecutionBlock {
 impl GbaMachineArm7tdmiExecutionBlock {
     const fn from_run(run: GbaMachineArm7tdmiExecutableEffectBlockRun) -> Self {
         match run.kind() {
-            GbaMachineArm7tdmiExecutableEffectBlockKind::DirectMemoryPlan => Self {
-                direct_memory_plan_op_count: run.op_count(),
-                register_tape_op_count: 0,
-                prepared_register_op_count: 0,
-                prepared_memory_effect_layout: EffectGraphMemoryEffectLayout::none(),
-                prepared_exit_contract: EffectGraphPreparedExitContract::none(),
-                prepared_memory_entry: GbaMachineArm7tdmiPreparedMemoryEntry { packed: 0 },
-                prepared_control_instruction_count: 0,
-                prepared_register_payload_handle: ArenaHandle::dummy(),
-                prepared_direct_memory_payload_handle: ArenaHandle::dummy(),
-                prepared_memory_payload_handle: ArenaHandle::dummy(),
-                prepared_bulk_memory_plan_handle: ArenaHandle::dummy(),
-                cached_prepared_member_facts: GbaMachineArm7tdmiPreparedExecutionBlockCachedMemberFacts::dummy(),
-            },
             GbaMachineArm7tdmiExecutableEffectBlockKind::RegisterTape => Self {
-                direct_memory_plan_op_count: 0,
                 register_tape_op_count: run.op_count(),
                 prepared_register_op_count: 0,
                 prepared_memory_effect_layout: EffectGraphMemoryEffectLayout::none(),
@@ -2039,10 +2018,6 @@ impl GbaMachineArm7tdmiExecutionBlock {
                 cached_prepared_member_facts: GbaMachineArm7tdmiPreparedExecutionBlockCachedMemberFacts::dummy(),
             },
         }
-    }
-
-    pub(super) const fn direct_memory_plan(self) -> Option<GbaMachineArm7tdmiExecutableEffectBlockRun> {
-        GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(self.direct_memory_plan_op_count)
     }
 
     pub(super) const fn register_tape(self) -> Option<GbaMachineArm7tdmiExecutableEffectBlockRun> {
@@ -2112,9 +2087,6 @@ impl GbaMachineArm7tdmiExecutionBlock {
         run: GbaMachineArm7tdmiExecutableEffectBlockRun,
     ) {
         match run.kind() {
-            GbaMachineArm7tdmiExecutableEffectBlockKind::DirectMemoryPlan => {
-                self.direct_memory_plan_op_count = self.direct_memory_plan_op_count.max(run.op_count());
-            }
             GbaMachineArm7tdmiExecutableEffectBlockKind::RegisterTape => {
                 self.register_tape_op_count = self.register_tape_op_count.max(run.op_count());
             }
@@ -6965,21 +6937,6 @@ mod tests {
         table.record_static_run(
             0x0800_0000,
             ArmExecutionMode::Thumb,
-            GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(2).unwrap(),
-        );
-        table.record_static_run(
-            0x0800_0000,
-            ArmExecutionMode::Thumb,
-            GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(4).unwrap(),
-        );
-        table.record_static_run(
-            0x0800_0000,
-            ArmExecutionMode::Thumb,
-            GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(3).unwrap(),
-        );
-        table.record_static_run(
-            0x0800_0000,
-            ArmExecutionMode::Thumb,
             GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(1).unwrap(),
         );
         table.record_static_run(
@@ -6996,17 +6953,7 @@ mod tests {
         assert_eq!(table.keys.len(), table.execution_block_handles.len());
         assert!(table.keys.is_empty());
         let stored_runs = table.static_runs(0x0800_0000, ArmExecutionMode::Thumb);
-        assert_eq!(
-            stored_runs.direct_memory_plan(),
-            GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(4)
-        );
         assert_eq!(stored_runs.register_tape(), GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(5));
-        assert_eq!(
-            table
-                .static_runs(0x0800_0002, ArmExecutionMode::Thumb)
-                .direct_memory_plan(),
-            None
-        );
         assert_eq!(
             table
                 .static_runs(0x0800_0002, ArmExecutionMode::Thumb)
@@ -7019,16 +6966,6 @@ mod tests {
     fn prepared_register_entry_op_count_ignores_register_tape_until_payload_is_published() {
         let mut table = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
 
-        table.record_static_run(
-            0x0800_0000,
-            ArmExecutionMode::Thumb,
-            GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(8).unwrap(),
-        );
-        table.record_static_run(
-            0x0800_0002,
-            ArmExecutionMode::Thumb,
-            GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(8).unwrap(),
-        );
         table.record_static_run(
             0x0800_0002,
             ArmExecutionMode::Thumb,
@@ -7067,21 +7004,12 @@ mod tests {
         table.record_static_run(
             0x0800_0004,
             ArmExecutionMode::Thumb,
-            GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(6).unwrap(),
-        );
-        table.record_static_run(
-            0x0800_0004,
-            ArmExecutionMode::Thumb,
             GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(2).unwrap(),
         );
         table.keys.clear();
         table.execution_block_handles.clear();
 
         let stored_runs = table.static_runs(0x0800_0004, ArmExecutionMode::Thumb);
-        assert_eq!(
-            stored_runs.direct_memory_plan(),
-            GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(6)
-        );
         assert_eq!(stored_runs.register_tape(), GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(2));
         assert_eq!(
             table.static_runs(0x0800_0006, ArmExecutionMode::Thumb),
@@ -7096,7 +7024,7 @@ mod tests {
         table.record_static_run(
             0x0800_0008,
             ArmExecutionMode::Thumb,
-            GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(3).unwrap(),
+            GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(3).unwrap(),
         );
         let first_handle = table.static_run_handle(0x0800_0008, ArmExecutionMode::Thumb);
 
@@ -7108,10 +7036,6 @@ mod tests {
 
         assert!(!first_handle.is_dummy());
         assert_eq!(table.static_run_handle(0x0800_0008, ArmExecutionMode::Thumb), first_handle);
-        assert_eq!(
-            table.execution_block(first_handle).direct_memory_plan(),
-            GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(3)
-        );
         assert_eq!(
             table.execution_block(first_handle).register_tape(),
             GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(4)
@@ -7982,7 +7906,7 @@ mod tests {
         table.record_static_run(
             0x0800_0000,
             ArmExecutionMode::Thumb,
-            GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(2).unwrap(),
+            GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(2).unwrap(),
         );
         let execution_block_capacity = table.execution_block_arena.capacity();
 
@@ -7990,15 +7914,15 @@ mod tests {
         table.record_static_run(
             0x0800_0000,
             ArmExecutionMode::Thumb,
-            GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(3).unwrap(),
+            GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(3).unwrap(),
         );
 
         assert_eq!(table.execution_block_arena.capacity(), execution_block_capacity);
         assert_eq!(
             table
                 .static_runs(0x0800_0000, ArmExecutionMode::Thumb)
-                .direct_memory_plan(),
-            GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(3)
+                .register_tape(),
+            GbaMachineArm7tdmiExecutableEffectBlockRun::register_tape(3)
         );
     }
 

@@ -131,15 +131,6 @@ impl GbaMachine {
         if !direct_safe_plan.proof_is_current(self)? {
             return Ok(None);
         }
-        let execution_block_handle = self.execution_block_handle_for_execution_address(instruction_address, execution_mode);
-        let executable_direct_memory_plan_run_op_count = self
-            .execution_block_for_execution_block_handle(execution_block_handle)
-            .direct_memory_plan()
-            .map(|run| run.op_count())
-            .unwrap_or_default();
-        self.arm7tdmi_performance_counters
-            .record_standard_direct_safe_preproved_memory_tail_hit(executable_direct_memory_plan_run_op_count);
-
         let (instruction_step, _) = self
             .execute_proven_direct_safe_arm7tdmi_memory_plan_from_cached_instruction(
                 cached_decoded_instruction,

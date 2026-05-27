@@ -3930,11 +3930,6 @@ impl GbaMachine {
                 .arm7tdmi_block_store
                 .cached_block_direct_safe_memory_plan_run_op_count(block_handle, instruction_address)
                 .unwrap_or_default();
-            self.arm7tdmi_block_store.record_executable_effect_block_run(
-                instruction_address,
-                candidate.execution_mode(),
-                GbaMachineArm7tdmiExecutableEffectBlockRun::direct_memory_plan(direct_safe_memory_plan_run_op_count),
-            );
             if let Some(entry_import) = self.static_prepared_direct_memory_entry_import_from_warmup_candidate(
                 instruction_address,
                 candidate.execution_mode(),
