@@ -1,0 +1,27 @@
+Opcode-direct Thumb poll fast path refinement.
+
+Context:
+- After adding the DirectMemory Thumb poll fast path, a focused test showed the hot poll-loop imports still route as `OpcodeDirect`.
+- That meant the previous fast path was architecturally right but missed the imported ROM-special poll entries that matter most.
+
+Changed:
+- Let exact Thumb direct-read poll loops use the fused fast path before falling back to opcode-direct replay, even when the cached DirectMemory payload route is `OpcodeDirect`.
+- Kept all non-matching opcode-direct entries on the existing opcode replay backend.
+- Added a regression that confirms an opcode-direct poll entry with an insufficient lease declines before mutating registers or advancing PC.
+- Added a conservative pre-iteration budget guard in the fused poll loop so budget failure is a miss before progress rather than a partial prepared success.
+
+Validation:
+- `cargo test -p emulation-gba-machine prepared_direct_memory_hot_thumb_poll_rejects_budget_before_partial_tail -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_entry_repeats_hot_thumb_poll_self_loop_under_budget -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_entry_executes_hot_thumb_poll_terminal_branch -- --nocapture`
+- `cargo test --workspace`
+- 2-GBA fixed-frame compare on `2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba`:
+  - `status_match=true`
+  - `hash_match=true`
+  - final hash `0x9E06B125A2607B6D`
+- 2-GBA 5s prepared smoke on idle and tap-a-start:
+  - both `VisibleProgress`
+
+Notes:
+- The active 5s path still reports hot runtime-suppressed compare/branch tail PCs, especially `087FF26E`, `087FF258`, and `087FF270`.
+- The next larger win is not more DirectMemory micro-routing; it is a continuation/successor contract that consumes or bypasses those hot tails without broadly admitting tiny register entries.

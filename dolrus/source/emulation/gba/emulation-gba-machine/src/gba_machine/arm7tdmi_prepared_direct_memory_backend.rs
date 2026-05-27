@@ -879,6 +879,17 @@ impl GbaMachine {
         let mut pending_same_entry_terminal_branch_exit = None;
 
         let terminal_branch_exit = loop {
+            if !prepared_direct_memory_self_loop_has_continuation_budget(total_cycle_count, run_contract.max_cycle_count()) {
+                if executed_instruction_count == 0 {
+                    self.record_prepared_direct_memory_runtime_guard(
+                        run_contract,
+                        GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::CycleBudgetBeforeProgress,
+                        None,
+                    );
+                    return Ok(None);
+                }
+                break pending_same_entry_terminal_branch_exit;
+            }
             let source_base_address = working_register_file.read_register(usize::from(source_base_register_index))?;
             let data_address = source_base_address.wrapping_add(memory_effect_layout.source_start_offset());
             if data_address != access_width.aligned_address(data_address) {
@@ -1047,12 +1058,8 @@ impl GbaMachine {
         direct_memory_payload_route: GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute,
         exit_contract: EffectGraphPreparedExitContract,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
-        match direct_memory_payload_route {
-            GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute::None => return Ok(None),
-            GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute::OpcodeDirect => {
-                return self.try_execute_prepared_static_opcode_direct_memory_effect_block_entry_run(run_contract, direct_memory_payload, exit_contract);
-            }
-            GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute::LayoutSingleMemoryOp => {}
+        if direct_memory_payload_route == GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute::None {
+            return Ok(None);
         }
         if prepared_static_thumb_direct_memory_poll_loop_entry_is_supported(run_contract, memory_effect_layout, direct_memory_payload, exit_contract) {
             return self.try_execute_prepared_static_thumb_direct_memory_poll_loop_entry_run(
@@ -1061,6 +1068,13 @@ impl GbaMachine {
                 direct_memory_payload,
                 exit_contract,
             );
+        }
+        match direct_memory_payload_route {
+            GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute::None => unreachable!("handled above"),
+            GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute::OpcodeDirect => {
+                return self.try_execute_prepared_static_opcode_direct_memory_effect_block_entry_run(run_contract, direct_memory_payload, exit_contract);
+            }
+            GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute::LayoutSingleMemoryOp => {}
         }
         if self.execution_diagnostics_enabled()
             || run_contract.max_cycle_count() == 0

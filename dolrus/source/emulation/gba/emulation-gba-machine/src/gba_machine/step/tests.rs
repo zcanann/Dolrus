@@ -4817,6 +4817,70 @@ fn prepared_direct_memory_entry_repeats_hot_thumb_poll_self_loop_under_budget() 
 }
 
 #[test]
+fn prepared_direct_memory_hot_thumb_poll_rejects_budget_before_partial_tail() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const LOAD_BASE_ADDRESS: u32 = 0x0200_2000;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0x8818u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0x28A1u16.to_le_bytes());
+    rom_bytes[4..6].copy_from_slice(&0xD1FCu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout_and_exit_contract(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+            2,
+            EffectGraphMemoryEffectLayout::direct_read(3, 0, 0, 0),
+            EffectGraphPreparedExitContract::conditional_branch(
+                u64::from(ENTRY_ADDRESS + 4),
+                0xD1FC,
+                u64::from(ENTRY_ADDRESS + 10),
+                u64::from(ENTRY_ADDRESS + 4),
+            ),
+        ),
+    ]);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    write_halfword(&mut machine, LOAD_BASE_ADDRESS, 0x00A1);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| register_file.write_register(3, LOAD_BASE_ADDRESS))
+        .unwrap();
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let prepared_static_source = prepared_static_block_entry_source_for_current_execution_without_recording_lookup(&mut machine);
+    let entry_member = prepared_static_source.entry_member();
+    assert_eq!(entry_member.op_count(), 2);
+    assert_eq!(
+        entry_member.direct_memory_payload_route(),
+        crate::gba_machine::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute::OpcodeDirect
+    );
+    let entry_contract = prepared_static_entry_contract_for_source(&machine, prepared_static_source, 1);
+    assert_eq!(entry_contract.max_cycle_count(), 1);
+    let prepared_run_step = machine
+        .execute_prepared_static_direct_memory_entry_run(
+            entry_contract,
+            entry_member.memory_effect_layout(),
+            entry_member.exit_contract(),
+            entry_member.prepared_direct_memory_payload_handle(),
+            entry_member.direct_memory_payload_route(),
+        )
+        .unwrap();
+
+    assert!(prepared_run_step.is_none());
+    assert_eq!(machine.arm7tdmi_register_file().read_register(0).unwrap(), 0);
+    assert_eq!(
+        machine
+            .arm7tdmi_register_file()
+            .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
+            .unwrap(),
+        ENTRY_ADDRESS + 4
+    );
+}
+
+#[test]
 fn prepared_direct_memory_singleton_carries_self_loop_successor_source() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     const LOAD_BASE_ADDRESS: u32 = 0x0200_2000;
