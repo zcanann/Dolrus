@@ -1,0 +1,17 @@
+Updated `docs/architecture/plans/prepared-execution.md` from the latest `profile.txt`.
+
+Profile read:
+- `execute_runtime_safe_active_block_tail_loop` is now the largest emulator-side child under instruction budget.
+- Prepared foreground is still hot, with source/contract construction and instruction-source lookup visible.
+- The generic BlockMemory chain parent is reduced, but the routed Thumb copy-loop backend is still hot.
+- DirectMemory poll-tail lookup/run and direct poll-loop start remain visible, but prior tiny fragment work did not provide the next step.
+
+Plan changes:
+- Removed stale wording that dynamic copy/store loops still use the fallback path.
+- Marked DirectMemory poll-tail recovery plus Thumb copy-loop/store-loop routing as completed baseline.
+- Reprioritized immediate work toward collapsing active-tail/direct-safe fallback into prepared execution blocks, reducing copy-loop backend body cost, and building fused DirectMemory poll blocks.
+- Added non-goals against more wrapper-only BlockMemory route work or poll-tail lookup cleanup unless it fuses meaningful execution.
+
+Verification:
+- `git diff --check` only reported the repository's CRLF normalization warning for the edited markdown file.
+- No Rust tests were run; this was documentation-only.
