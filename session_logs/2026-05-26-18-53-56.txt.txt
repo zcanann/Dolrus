@@ -1,0 +1,31 @@
+Packed singleton BlockMemory route checkpoint.
+
+Context:
+- Continued from the opcode-routed Thumb poll fast path checkpoint after reading README, dependency rules, prepared-execution plan, and the two newest session logs.
+- The fresh profile still shows foreground prepared execution as the main CPU shape problem, with BlockMemory chain/entry execution hotter than the newly fused DirectMemory poll loop path.
+
+Changed:
+- Let singleton BlockMemory entries choose existing packed direct-safe routes when the entry is already packable.
+- This removes the previous unconditional singleton fallthrough to the generic BlockMemory backend for hot shapes such as a two-instruction Thumb single-register copy pair.
+- Kept fallback behavior intact: if the direct-safe packed route cannot own the current surfaces or eventful target, it still falls back to the existing generic/special backend path.
+- Added a regression that a single Thumb copy pair takes the packed foreground route and records one prepared copy payload run.
+
+Validation:
+- `cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_packs_single_thumb_copy_pair -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_executes_thumb_single_register_copy_pair_to_safe_io_timer_word -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_accepts_hot_thumb_load_multiple_shape -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_accepts_hot_thumb_store_multiple_shape -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_packs_thumb_load_multiple_terminal_pop_program_counter -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_thumb_store_multiple_runtime_reject_counts_runtime_guard -- --nocapture`
+- `cargo test --workspace`
+- 2-GBA 5s prepared smoke on `2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba`:
+  - idle and tap-a-start both VisibleProgress.
+  - prepared payload counters are active: copy payloads now account for singleton copy-pair work.
+- 2-GBA fixed-frame compare at target frame 240:
+  - `status_match=true`
+  - `hash_match=true`
+  - final hash `0x9E06B125A2607B6D`
+
+Notes:
+- This is a small structural cleanup toward the prepared-execution target shape: singleton no longer automatically means generic dispatch when the existing packed route is more precise.
+- The hot runtime-suppressed Thumb compare/branch tail PCs remain; the next work should still attack them through a fused owner block or a tightly scoped continuation contract, not broad scalar admission.

@@ -249,7 +249,7 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract {
              GBA_ARM7TDMI_PREPARED_STATIC_BLOCK_MEMORY_EXECUTION_BLOCK_MAX_ENTRY_COUNT],
         entry_count: u16,
     ) -> GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute {
-        if entry_count <= 1 {
+        if entry_count == 0 {
             return GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute::GenericEntries;
         }
         let mut entry_index = 0_u16;
