@@ -293,12 +293,13 @@ pub(super) fn execute_prepared_static_direct_memory_poll_tail_run(
         return Ok(None);
     };
     let mut run_facts = GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts::default();
+    let trusted_static_exit = trusted_static_exit_for_direct_memory_poll_tail_current_successor(machine, run_contract.tail_source)?;
     record_prepared_static_execution_block_entry_run_facts(
         machine,
         &mut run_facts,
         run_contract.entry_contract,
         &prepared_run_step,
-        None,
+        trusted_static_exit,
         prepared_run_step.executed_instruction_count() as u16,
     )?;
     if !run_facts.has_executed() {
@@ -306,6 +307,23 @@ pub(super) fn execute_prepared_static_direct_memory_poll_tail_run(
     }
     run_facts.record_performance_counters(machine);
     Ok(Some(run_facts.into_run_step()))
+}
+
+fn trusted_static_exit_for_direct_memory_poll_tail_current_successor(
+    machine: &GbaMachine,
+    tail_source: GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailSource,
+) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit>, DolrusError> {
+    let current_execution_source = machine.standard_arm7tdmi_execution_source_for_current_execution()?;
+    let instruction_address = current_execution_source.instruction_address();
+    let execution_mode = current_execution_source.execution_mode();
+    let head_source = tail_source.head_source();
+    if instruction_address == head_source.instruction_address() && execution_mode == head_source.execution_mode() {
+        let static_exit_program_counter = instruction_address.wrapping_add(execution_mode.instruction_width_bytes().wrapping_mul(2));
+        return Ok(Some(
+            GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit::new(static_exit_program_counter, execution_mode).with_successor_source(head_source),
+        ));
+    }
+    Ok(trusted_static_exit_for_direct_memory_current_successor(machine, current_execution_source))
 }
 
 fn trusted_static_exit_for_direct_memory_current_successor(

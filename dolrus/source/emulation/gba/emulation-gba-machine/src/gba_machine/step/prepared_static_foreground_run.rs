@@ -83,6 +83,20 @@ fn prepared_static_trusted_successor_source_is_runtime_allowed(
     if prepared_static_source_is_scalar_sized_singleton(successor_source) {
         return false;
     }
+    let entry_member = successor_source.entry_member();
+    if !entry_member.is_dummy()
+        && entry_member.memory_entry_kind() == crate::gba_machine::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory
+        && runtime_suppression.source().is_some_and(|suppression_source| {
+            matches!(
+                suppression_source.reason(),
+                GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::PreparedBackendDeclined
+                    | GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::CycleBudget
+                    | GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::RuntimeGuard
+            )
+        })
+    {
+        return true;
+    }
     runtime_suppression
         .source()
         .is_some_and(|suppression_source| suppression_source.reason() == GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::PreparedBackendDeclined)

@@ -1,0 +1,26 @@
+Session: 2026-05-26 21:17
+
+Focus
+- Continued prepared-execution performance work at the DirectMemory poll loop continuation path.
+- Chose a continuation-carry fix rather than another poll-tail lookup cleanup.
+
+Changes
+- DirectMemory poll-tail runs now compute a trusted static exit after execution.
+- When the taken tail branch returns to the DirectMemory head, the run step carries the head prepared source as an explicit successor.
+- Trusted successor selection can reopen suppressed DirectMemory heads for suppression sources that are already eligible for poll-tail recovery: prepared-backend declined, cycle-budget, and runtime-guard.
+- Added coverage for a suppressed head plus suppressed compare tail where the poll tail branches back to the head and the trusted continuation reopens the fused head source.
+
+Validation
+- `cargo fmt -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_poll_tail_carries_suppressed_head_successor_on_taken_branch -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_poll -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check` only reported the repository's CRLF normalization warnings.
+- 2-GBA `2 Games in 1 - Brother Bear & The Lion King` prepared boot smoke, idle plus tap-a-start, 5 seconds:
+  - idle: `VisibleProgress`, final hash `0x9E06B125A2607B6D`, prepared instruction share `77.29%`, old path about `7871.76 instr/frame`.
+  - tap-a-start: `VisibleProgress`, final hash `0x9E06B125A2607B6D`, prepared instruction share `80.69%`, old path about `6649.26 instr/frame`.
+  - capture left untracked at `captures/linked-stepper-2games-poll-tail-trusted-head-5s.json`.
+
+Next work
+- Re-profile app-desktop to see whether poll-tail lookup/run drops and whether DirectMemory cycle-budget guards are now mostly true low-budget cases.
+- The larger structural target remains collapsing active-tail/direct-safe fallback into prepared blocks; `preproved_direct_safe_*` counters remain zero and look like stale/incomplete bridge work.
