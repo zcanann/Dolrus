@@ -33,7 +33,6 @@ mod arm7tdmi_low_power_state;
 mod arm7tdmi_memory;
 mod arm7tdmi_performance_handler_kind;
 mod arm7tdmi_prepared_block_memory_backend;
-mod arm7tdmi_prepared_block_memory_layout;
 mod arm7tdmi_prepared_bulk_active_tail_backend;
 mod arm7tdmi_prepared_bulk_execution;
 mod arm7tdmi_prepared_bulk_runtime_contract;

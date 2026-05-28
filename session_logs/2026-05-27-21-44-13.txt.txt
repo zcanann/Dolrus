@@ -1,0 +1,31 @@
+Session: 2026-05-27 21:44:13
+
+Focus:
+- Promoted ARM prepared BlockMemory block-transfer execution onto cached run facts.
+
+Capability advanced:
+- Prepared ARM7TDMI ARM block-transfer execution. Execution-block entries now cache validated ARM block-transfer shape facts and use a facts-backed run contract before falling back to the generic layout backend.
+
+Changed:
+- Added `GbaMachineArm7tdmiPreparedStaticArmBlockTransferRunFacts` and `GbaMachineArm7tdmiPreparedStaticArmBlockTransferRunContract`.
+- Cached ARM block-transfer base register, register mask, transfer count, direction, addressing, and writeback facts on BlockMemory execution-block entries.
+- Moved current-opcode ARM block-transfer matching onto the cached facts object.
+- Changed execution-block BlockMemory entry execution to try the cached ARM block-transfer contract before the generic memory-layout backend.
+- Deleted the stale `arm7tdmi_prepared_block_memory_layout` helper module after its only remaining check moved into cached facts.
+
+Why:
+- This continues the prepared-execution plan's push away from successful hits rebuilding contracts from source/layout data.
+- ARM block-transfer hits no longer need to revalidate `EffectGraphMemoryEffectLayout`, re-count ordered registers, or call a separate layout helper before executing.
+- The cached fact object keeps ZII behavior: default facts are inert and just fall through to compatibility fallback.
+
+Validation:
+- `cargo fmt -p emulation-gba-machine`
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_accepts_hot_arm_store_multiple_layout_shape -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_accepts_hot_arm_load_multiple_layout_shape -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_accepts_arm_load_multiple_base_in_list_without_writeback -- --nocapture`
+- `cargo test -p runtime-gba-session startup_analysis_imports_small_arm_store_multiple_block_memory_entry -- --nocapture`
+- `cargo test --workspace`
+
+Next:
+- Continue collapsing remaining BlockMemory compatibility adapters into cached contracts only where successful hits still rebuild source/layout proof. The next larger win is likely a true execution-block artifact handle that stores these ARM/Thumb run contracts directly instead of deriving them from entry-run structs.

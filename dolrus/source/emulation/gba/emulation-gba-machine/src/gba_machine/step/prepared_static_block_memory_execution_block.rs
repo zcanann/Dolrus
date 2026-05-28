@@ -18,7 +18,8 @@ use crate::gba_machine::arm7tdmi_effect_block::{
 };
 use crate::gba_machine::arm7tdmi_instruction_addressing::advance_program_counter_for_sequential_execution;
 use crate::gba_machine::arm7tdmi_prepared_block_memory_backend::{
-    GbaMachineArm7tdmiPreparedStaticThumbBlockTransferRunFacts, GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterBlockCopyRunFacts,
+    GbaMachineArm7tdmiPreparedStaticArmBlockTransferRunFacts, GbaMachineArm7tdmiPreparedStaticThumbBlockTransferRunFacts,
+    GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterBlockCopyRunFacts,
 };
 use crate::gba_machine::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
 use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::{
@@ -78,6 +79,7 @@ struct GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockEntryRunContract
     memory_effect_layout: EffectGraphMemoryEffectLayout,
     block_memory_backend_route: GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute,
     exit_contract: EffectGraphPreparedExitContract,
+    arm_block_transfer_run_facts: GbaMachineArm7tdmiPreparedStaticArmBlockTransferRunFacts,
     thumb_block_transfer_run_facts: GbaMachineArm7tdmiPreparedStaticThumbBlockTransferRunFacts,
     thumb_single_register_block_copy_run_facts: GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterBlockCopyRunFacts,
     trusted_static_exit: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit>,
@@ -105,6 +107,11 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockEntryRunContract {
         let memory_effect_layout = entry_member.memory_effect_layout();
         let block_memory_backend_route = entry_member.block_memory_backend_route();
         let exit_contract = entry_member.exit_contract();
+        let arm_block_transfer_run_facts = if block_memory_backend_route == GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::ArmBlockTransfer {
+            machine.prepared_static_arm_block_transfer_run_facts(entry_member.execution_mode(), op_count, memory_effect_layout)
+        } else {
+            GbaMachineArm7tdmiPreparedStaticArmBlockTransferRunFacts::default()
+        };
         let thumb_block_transfer_run_facts = match block_memory_backend_route {
             GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::ThumbLoadMultiple | GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::ThumbStoreMultiple => {
                 machine.prepared_static_thumb_block_transfer_run_facts(
@@ -143,6 +150,7 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockEntryRunContract {
             memory_effect_layout,
             block_memory_backend_route,
             exit_contract,
+            arm_block_transfer_run_facts,
             thumb_block_transfer_run_facts,
             thumb_single_register_block_copy_run_facts,
             trusted_static_exit: trusted_static_exit.map(|trusted_static_exit| {
@@ -1433,6 +1441,16 @@ fn execute_prepared_static_block_memory_entry_run(
     entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
     entry_run: GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockEntryRunContract,
 ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
+    if entry_run.block_memory_backend_route == GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::ArmBlockTransfer {
+        if let Some(arm_block_transfer_run_contract) = entry_run
+            .arm_block_transfer_run_facts
+            .with_entry_contract(entry_contract)
+        {
+            if let Some(prepared_run_step) = machine.try_execute_prepared_static_arm_block_transfer_run_contract(arm_block_transfer_run_contract)? {
+                return Ok(Some(prepared_run_step));
+            }
+        }
+    }
     machine.execute_prepared_static_block_memory_entry_run(
         entry_contract,
         entry_run.memory_effect_layout,
