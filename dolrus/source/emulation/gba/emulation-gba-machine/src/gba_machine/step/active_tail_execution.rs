@@ -783,15 +783,14 @@ fn execute_active_tail_effect_block_run(
     })
 }
 
-fn prepared_static_instruction_execution_source_matches_active_tail_cursor(
+pub(super) fn prepared_static_instruction_execution_source_matches_active_tail_cursor(
     prepared_instruction_source: GbaMachineArm7tdmiInstructionExecutionSource,
     active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
 ) -> bool {
     prepared_instruction_source
-        .prepared_static_block_entry_source()
-        .is_some_and(|prepared_static_source| {
-            prepared_static_source.instruction_address() == active_block_tail_cursor.instruction_address()
-                && prepared_static_source.execution_mode() == active_block_tail_cursor.execution_mode()
+        .prepared_static_execution_address_and_mode()
+        .is_some_and(|(instruction_address, execution_mode)| {
+            instruction_address == active_block_tail_cursor.instruction_address() && execution_mode == active_block_tail_cursor.execution_mode()
         })
 }
 

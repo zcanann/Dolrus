@@ -53,6 +53,16 @@ impl GbaMachineArm7tdmiInstructionExecutionSource {
         }
     }
 
+    pub(super) const fn prepared_static_execution_address_and_mode(self) -> Option<(u32, ArmExecutionMode)> {
+        match self {
+            Self::PreparedStaticBlockEntry(prepared_static_source) => {
+                Some((prepared_static_source.instruction_address(), prepared_static_source.execution_mode()))
+            }
+            Self::PreparedStaticDirectMemoryPollTail(tail_source) => Some((tail_source.instruction_address(), tail_source.execution_mode())),
+            _ => None,
+        }
+    }
+
     pub(super) const fn effect_graph_refinement_sample_source(self) -> Option<(u32, ArmExecutionMode)> {
         match self {
             Self::Standard => None,

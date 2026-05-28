@@ -1,0 +1,27 @@
+Focus:
+- Preserved pending prepared DirectMemory poll-tail sources through active-tail handoff.
+
+Changes:
+- Added a prepared-static address/mode accessor that covers normal prepared block entries and DirectMemory poll-tail sources.
+- Updated the active-tail pending-source matcher to accept either prepared entry shape instead of only prepared block entries.
+- Added a regression test for the suppressed compare-tail path where source selection returns a poll-tail source and active-tail handoff advances from the poll head to that compare tail.
+
+Why:
+- The prepared source lookup could find a useful DirectMemory poll-tail source before active-tail execution, then the handoff matcher discarded it because poll tails are not normal block-entry sources.
+- Keeping that source avoids falling back into another block-store index/poll-tail lookup after active-tail handoff and moves more of the hot poll path toward prepared block continuity.
+
+Validation:
+- cargo fmt -p emulation-gba-machine
+- cargo test -p emulation-gba-machine active_tail_pending_prepared_source_matches_direct_memory_poll_tail -- --nocapture
+- cargo test -p emulation-gba-machine prepared_static_or_standard_source_recovers_suppressed_poll_tail -- --nocapture
+- cargo test -p emulation-gba-machine prepared_direct_memory_poll_compare_tail_uses_head_backend_after_scalar_suppression -- --nocapture
+- cargo test -p emulation-gba-machine active_tail_direct_safe_run_caps_before_nearby_prepared_entry -- --nocapture
+- cargo check -p emulation-gba-machine
+- cargo test --workspace
+- git diff --check (line-ending warnings only)
+
+Result:
+- Prepared active-tail handoff now carries DirectMemory poll-tail sources instead of treating them as mismatches.
+
+Next:
+- Reprofile DirectMemory poll-tail handoff cost and look for a backend-owned successor/lease fact that can remove more poll-tail lookup work from the hot run path.

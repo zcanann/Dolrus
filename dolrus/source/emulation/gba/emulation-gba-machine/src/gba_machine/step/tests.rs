@@ -5186,6 +5186,70 @@ fn prepared_static_or_standard_source_recovers_suppressed_poll_tail() {
 }
 
 #[test]
+fn active_tail_pending_prepared_source_matches_direct_memory_poll_tail() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const COMPARE_ADDRESS: u32 = ENTRY_ADDRESS + 2;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0x8818u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0x28A1u16.to_le_bytes());
+    rom_bytes[4..6].copy_from_slice(&0xD1FCu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    machine
+        .stage_arm7tdmi_rom_block_cache_for_execution_candidate_with_outcome(
+            GbaMachineArm7tdmiRomBlockWarmupCandidate::new(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 3).with_memory_effect_start(),
+        )
+        .unwrap();
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout_and_exit_contract(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+            2,
+            EffectGraphMemoryEffectLayout::direct_read(3, 0, 2, 0),
+            EffectGraphPreparedExitContract::conditional_branch(
+                u64::from(ENTRY_ADDRESS + 4),
+                0xD1FC,
+                u64::from(ENTRY_ADDRESS + 10),
+                u64::from(ENTRY_ADDRESS + 4),
+            ),
+        ),
+    ]);
+    machine.import_static_arm7tdmi_prepared_register_entries(&[GbaMachineArm7tdmiPreparedRegisterEntryImport::new(
+        COMPARE_ADDRESS,
+        ArmExecutionMode::Thumb,
+        1,
+    )]);
+    let compare_source = prepared_static_block_entry_source_for_execution_address(&machine, COMPARE_ADDRESS, ArmExecutionMode::Thumb);
+    let suppression_source = GbaMachineArm7tdmiPreparedRuntimeSuppressionSource::new(
+        GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::PreparedBackendDeclined,
+        GbaMachineArm7tdmiPreparedEffectBlockEntryClass::RegisterPayload,
+    );
+    for _ in 0..8 {
+        machine.record_prepared_static_entry_runtime_reject_for_source_with_suppression_source(compare_source, 64, suppression_source);
+    }
+    let instruction_source = super::prepared_static_or_standard_instruction_execution_source_for_standard_execution_source(
+        &mut machine,
+        GbaMachineArm7tdmiStandardExecutionSource::new(COMPARE_ADDRESS, ArmExecutionMode::Thumb),
+    );
+    assert!(matches!(
+        instruction_source,
+        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTail(_)
+    ));
+
+    machine.clear_active_arm7tdmi_block_cursor();
+    let active_tail_cursor = machine
+        .activate_arm7tdmi_block_tail_cursor_for_execution(ArmExecutionMode::Thumb, ENTRY_ADDRESS)
+        .unwrap()
+        .expect("expected active tail cursor for poll head")
+        .trusted_next_tail_cursor_after_one_op()
+        .expect("expected trusted compare tail cursor");
+
+    assert!(super::active_tail_execution::prepared_static_instruction_execution_source_matches_active_tail_cursor(instruction_source, active_tail_cursor));
+}
+
+#[test]
 fn prepared_direct_memory_singleton_carries_self_loop_successor_source() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     const LOAD_BASE_ADDRESS: u32 = 0x0200_2000;
