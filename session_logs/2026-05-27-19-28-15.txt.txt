@@ -1,0 +1,21 @@
+Session: 2026-05-27 19:28:15
+
+Focus:
+- Recalibrated `docs/architecture/plans/prepared-execution.md` from the updated local `profile.txt`.
+
+Profile lessons:
+- The leading CPU-prepared work is no longer source lookup or poll-tail polish. `try_execute_prepared_static_foreground_run` and `execute_runtime_safe_active_block_tail_loop` are still each around a quarter of sampled CPU.
+- Successful prepared hits still rebuild too much: foreground execution-block contract creation, entry-source lookup, span-head recovery, and direct-safe proof/timing materialization remain visible.
+- Runtime-boundary/exact-cycle service remains a top cost, so prepared blocks need to own split points, leases, exits, and schedules.
+- Thumb copy-loop PC advancement and packed run facts are completed baseline work; remaining copy-loop effort should cache the larger prepared block contract/payload and reduce per-hit proof/service/backend churn.
+- DirectMemory poll-tail lookup/run is no longer the lead target; keep it only as a complete fused head/body/tail prepared block effort.
+
+Changed:
+- Rewrote current diagnosis with the new hot signals and an explicit "what the profile teaches" answer.
+- Moved finished copy-loop and poll-tail-successor work into completed baseline.
+- Reordered immediate work toward active-tail/direct-safe promotion, foreground contract caching, runtime-boundary ownership, copy-loop prepared payload completion, and only then complete DirectMemory poll blocks.
+- Tightened non-goals against wrapper-only routes, tiny copy-loop sidecars, and profile-unjustified PPU/scheduler/startup polish.
+
+Validation:
+- `git diff --check` passed with only the existing CRLF conversion warning for the edited Markdown file.
+- No Rust tests run; this was a documentation-only recalibration.
