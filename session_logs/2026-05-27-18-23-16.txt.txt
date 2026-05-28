@@ -1,0 +1,30 @@
+Session focus:
+- Continued from the range-invalidation checkpoints into the active-tail prepared-entry handoff path highlighted by profiling.
+
+Changes:
+- Split active-tail prepared-entry run capping into:
+  - a test/general checked wrapper that still verifies static prepared entries exist
+  - a hot helper for callers that already know static prepared entries exist
+- Updated direct-memory and register-tape active-tail paths to use the hot helper.
+
+Why this matters:
+- The active-tail loop already computes whether static prepared entries exist once for the loop.
+- Avoiding a repeated global prepared-entry presence query keeps the prepared handoff path slightly leaner and makes the code express the known invariant more clearly.
+
+Validation:
+- cargo fmt -p emulation-gba-machine
+- cargo check -p emulation-gba-machine
+- cargo test -p emulation-gba-machine active_tail_direct_safe_run_caps_before_nearby_prepared_entry -- --nocapture
+- cargo test -p emulation-gba-machine active_tail_static_prepared_lookup_ignores_unindexed_cursor_handle -- --nocapture
+- cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_routes_thumb_single_register_copy_loop_directly -- --nocapture
+- cargo test --workspace
+- git diff --check
+
+Result:
+- All validation passed.
+- The first workspace run surfaced a dead-code warning for the wrapper after production callers moved to the hot helper; marking the wrapper test-only removed it.
+- git diff --check only reported line-ending normalization warnings for the edited Rust file.
+
+Next:
+- Reprofile active-tail prepared handoff after these small hot-path cleanups.
+- Look for opportunities to carry prepared entry/source facts through trusted exits without re-querying the block-store index.

@@ -735,7 +735,7 @@ fn execute_active_tail_effect_block_run(
             });
         }
         let (direct_memory_max_op_count, prepared_instruction_source_after_run) = if has_static_prepared_entries {
-            active_tail_run_op_count_capped_before_prepared_entry(machine, active_block_tail_cursor, remaining_op_count)
+            active_tail_run_op_count_capped_before_prepared_entry_when_entries_exist(machine, active_block_tail_cursor, remaining_op_count)
         } else {
             (remaining_op_count, None)
         };
@@ -767,7 +767,7 @@ fn execute_active_tail_effect_block_run(
             remaining_op_count.min(executable_register_tape_run.op_count())
         });
     let (register_tape_remaining_op_count, prepared_instruction_source_after_run) = if has_static_prepared_entries {
-        active_tail_run_op_count_capped_before_prepared_entry(machine, active_block_tail_cursor, register_tape_remaining_op_count)
+        active_tail_run_op_count_capped_before_prepared_entry_when_entries_exist(machine, active_block_tail_cursor, register_tape_remaining_op_count)
     } else {
         (register_tape_remaining_op_count, None)
     };
@@ -823,12 +823,25 @@ fn prepared_static_instruction_execution_source_after_active_tail_run(
         .then_some(prepared_instruction_source)
 }
 
+#[cfg(test)]
 pub(super) fn active_tail_run_op_count_capped_before_prepared_entry(
     machine: &mut GbaMachine,
     active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
     run_op_count: u16,
 ) -> (u16, Option<GbaMachineArm7tdmiInstructionExecutionSource>) {
     if run_op_count <= 1 || !machine.has_static_arm7tdmi_prepared_entries() {
+        return (run_op_count, None);
+    }
+
+    active_tail_run_op_count_capped_before_prepared_entry_when_entries_exist(machine, active_block_tail_cursor, run_op_count)
+}
+
+fn active_tail_run_op_count_capped_before_prepared_entry_when_entries_exist(
+    machine: &mut GbaMachine,
+    active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    run_op_count: u16,
+) -> (u16, Option<GbaMachineArm7tdmiInstructionExecutionSource>) {
+    if run_op_count <= 1 {
         return (run_op_count, None);
     }
 
