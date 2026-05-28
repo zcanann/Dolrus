@@ -23,13 +23,12 @@ const GBA_ARM7TDMI_PREPARED_STATIC_REGISTER_EXECUTION_BLOCK_MAX_ENTRY_COUNT: usi
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockRunContract {
-    entry_runs:
-        [Option<GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockEntryRunContract>; GBA_ARM7TDMI_PREPARED_STATIC_REGISTER_EXECUTION_BLOCK_MAX_ENTRY_COUNT],
+    entry_runs: [GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockEntryRunContract; GBA_ARM7TDMI_PREPARED_STATIC_REGISTER_EXECUTION_BLOCK_MAX_ENTRY_COUNT],
     entry_count: u16,
     runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 struct GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockEntryRunContract {
     entry_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
     span_member: crate::gba_machine::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
@@ -122,7 +121,8 @@ impl GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockRunContract {
         if !runtime_window_lease.has_cycle_budget() {
             return None;
         }
-        let mut entry_runs = [None; GBA_ARM7TDMI_PREPARED_STATIC_REGISTER_EXECUTION_BLOCK_MAX_ENTRY_COUNT];
+        let mut entry_runs = [GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockEntryRunContract::default();
+            GBA_ARM7TDMI_PREPARED_STATIC_REGISTER_EXECUTION_BLOCK_MAX_ENTRY_COUNT];
         let mut entry_count = 0_u16;
         let mut next_entry_source = Some(entry_source);
         while usize::from(entry_count) < entry_runs.len() {
@@ -137,7 +137,7 @@ impl GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockRunContract {
                 break;
             };
             let entry_index = usize::from(entry_count);
-            entry_runs[entry_index] = Some(entry_run);
+            entry_runs[entry_index] = entry_run;
             entry_count = entry_count.checked_add(1)?;
 
             let Some(trusted_static_exit) = entry_run.trusted_static_exit else {
@@ -165,7 +165,7 @@ impl GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockRunContract {
         if entry_index >= self.entry_count {
             return None;
         }
-        self.entry_runs.get(usize::from(entry_index)).copied().flatten()
+        self.entry_runs.get(usize::from(entry_index)).copied()
     }
 }
 

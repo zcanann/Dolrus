@@ -49,8 +49,8 @@ const THUMB_BLOCK_DATA_TRANSFER_TARGET_MASK: u32 = 0xFFFF_FFFE;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract {
-    entry_runs: [Option<GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockEntryRunContract>;
-        GBA_ARM7TDMI_PREPARED_STATIC_BLOCK_MEMORY_EXECUTION_BLOCK_MAX_ENTRY_COUNT],
+    entry_runs:
+        [GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockEntryRunContract; GBA_ARM7TDMI_PREPARED_STATIC_BLOCK_MEMORY_EXECUTION_BLOCK_MAX_ENTRY_COUNT],
     entry_count: u16,
     execution_route: GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute,
     runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
@@ -68,7 +68,7 @@ enum GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute {
     ThumbStoreMultipleChain,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 struct GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockEntryRunContract {
     entry_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
     span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
@@ -169,7 +169,8 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract {
         if !runtime_window_lease.has_cycle_budget() {
             return None;
         }
-        let mut entry_runs = [None; GBA_ARM7TDMI_PREPARED_STATIC_BLOCK_MEMORY_EXECUTION_BLOCK_MAX_ENTRY_COUNT];
+        let mut entry_runs = [GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockEntryRunContract::default();
+            GBA_ARM7TDMI_PREPARED_STATIC_BLOCK_MEMORY_EXECUTION_BLOCK_MAX_ENTRY_COUNT];
         let mut entry_count = 0_u16;
         let mut next_entry_source = Some(entry_source);
         while usize::from(entry_count) < entry_runs.len() {
@@ -182,7 +183,7 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract {
                 break;
             };
             let entry_index = usize::from(entry_count);
-            entry_runs[entry_index] = Some(entry_run);
+            entry_runs[entry_index] = entry_run;
             entry_count = entry_count.checked_add(1)?;
 
             let Some(trusted_static_exit) = entry_run.trusted_static_exit else {
@@ -211,7 +212,7 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract {
         if entry_index >= self.entry_count {
             return None;
         }
-        self.entry_runs.get(usize::from(entry_index)).copied().flatten()
+        self.entry_runs.get(usize::from(entry_index)).copied()
     }
 
     #[cfg(test)]
@@ -265,7 +266,7 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract {
     }
 
     fn execution_route_for_entries(
-        entry_runs: &[Option<GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockEntryRunContract>;
+        entry_runs: &[GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockEntryRunContract;
              GBA_ARM7TDMI_PREPARED_STATIC_BLOCK_MEMORY_EXECUTION_BLOCK_MAX_ENTRY_COUNT],
         entry_count: u16,
     ) -> GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute {
@@ -282,7 +283,7 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract {
         let mut all_entries_are_thumb_single_register_copy = true;
         let mut all_entries_are_thumb_store_multiple = true;
         while entry_index < entry_count {
-            let Some(entry_run) = entry_runs.get(usize::from(entry_index)).copied().flatten() else {
+            let Some(entry_run) = entry_runs.get(usize::from(entry_index)).copied() else {
                 return GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute::GenericEntries;
             };
             match entry_run.block_memory_backend_route {

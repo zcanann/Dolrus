@@ -1,0 +1,30 @@
+Session: 2026-05-27 20:12:46
+
+Focus:
+- Removed nullable prepared entry slots from foreground block-memory and register execution-block run contracts.
+
+Capability advanced:
+- Prepared ARM7TDMI execution performance and ZII consistency. Prepared block/register foreground contracts now carry dense fixed arrays of default dummy entry records, with `entry_count` defining the live prefix.
+
+Changed:
+- Replaced `[Option<EntryRunContract>; N]` in the prepared static block-memory execution-block run contract with `[EntryRunContract; N]`.
+- Derived `Default` for the block-memory entry run contract so zero/default entries are dummy no-op records.
+- Replaced `[Option<EntryRunContract>; N]` in the prepared static register execution-block run contract with `[EntryRunContract; N]`.
+- Derived `Default` for the register entry run contract so zero/default entries are dummy no-op records.
+- Kept route selection and execution loops bounded by `entry_count`, preserving current chaining semantics while removing per-slot `Option` tags.
+
+Why:
+- The current profile still shows block-memory/copy-loop and prepared foreground contract work as hot.
+- The prepared execution architecture wants packed fixed-shape data and ZII handles/default records rather than nullable scaffolding in hot contracts.
+- This is a small durable cleanup that moves prepared hits closer to reading immutable run facts from dense arrays.
+
+Validation:
+- `cargo fmt -p emulation-gba-machine`
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_routes_thumb_single_register_copy_loop_directly -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_register_entry_source_executes_multi_op_thumb_payload_without_span_member_dispatch -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check` passed with only CRLF conversion warnings.
+
+Next:
+- Continue pushing immutable prepared run facts into block-memory/copy-loop artifacts, then return to active-tail/direct-safe promotion so observed hot tails become prepared blocks instead of remaining fallback lanes.
