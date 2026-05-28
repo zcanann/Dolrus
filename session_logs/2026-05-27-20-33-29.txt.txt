@@ -1,0 +1,33 @@
+Session: 2026-05-27 20:33:29
+
+Focus:
+- Hoisted Thumb single-register copy facts into the prepared BlockMemory foreground entry run contract.
+
+Capability advanced:
+- Prepared ARM7TDMI copy-loop execution. The routed BlockMemory foreground path now caches decoded copy-pair/copy-loop facts on the entry run contract and builds the budgeted backend run contract directly from those facts.
+
+Changed:
+- Split `GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterBlockCopyRunFacts` out of the budgeted Thumb single-register block-copy run contract.
+- Added ZII/default behavior for copy facts: default facts are not valid and produce no backend contract.
+- Kept the older layout-to-run-contract builder for the generic effect-entry fallback, implemented through the new facts builder.
+- Added cached copy facts to `GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockEntryRunContract`.
+- Changed Thumb copy-pair/copy-loop route selection to read cached facts instead of repeating memory-layout shape checks.
+- Changed the routed copy-loop foreground executor to call `with_entry_contract` on cached facts rather than rebuilding facts from `memory_effect_layout` and `exit_contract`.
+
+Why:
+- The current prepared-execution plan says successful copy-loop hits should stop reconstructing contracts and rediscovering route shape from generic layouts.
+- This moves decoded copy registers, transfer counts, exit contract, and loop-control facts closer to the immutable entry artifact used by foreground execution.
+- The remaining runtime-specific piece is now the entry contract's cycle budget/lease, which is attached at execution time without re-decoding copy facts.
+
+Validation:
+- `cargo fmt -p emulation-gba-machine`
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_routes_thumb_single_register_copy_loop_directly -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_packs_single_thumb_copy_pair -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_executes_thumb_single_register_block_copy_loop_until_exit -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_thumb_copy_loop_body_commits_when_terminal_branch_exceeds_budget -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check` passed with only CRLF conversion warnings.
+
+Next:
+- Continue converting prepared foreground success paths from source-to-contract adapters into handle/facts reads. The larger next target remains cached prepared payload handles for copy-loop timing/footprint/successor/fence facts, plus active-tail/direct-safe promotion.

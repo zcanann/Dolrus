@@ -17,6 +17,7 @@ use super::arm7tdmi_block_transfer_surface_set::{
     empty_direct_safe_arm_block_transfer_load_proofs, empty_direct_safe_arm_block_transfer_store_surfaces,
     empty_direct_safe_thumb_block_transfer_store_surfaces,
 };
+use super::arm7tdmi_instruction_addressing::static_instruction_address_for_op;
 use super::arm7tdmi_instruction_addressing::{advance_program_counter_for_sequential_execution, advance_program_counter_for_sequential_execution_count};
 use super::arm7tdmi_prepared_block_memory_layout::prepared_arm_block_transfer_layout_matches_current_instruction;
 use super::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticEntryContract;
@@ -50,6 +51,11 @@ pub(in crate::gba_machine) enum GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(in crate::gba_machine) struct GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterBlockCopyRunContract {
     entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
+    facts: GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterBlockCopyRunFacts,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(in crate::gba_machine) struct GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterBlockCopyRunFacts {
     exit_contract: EffectGraphPreparedExitContract,
     source_base_register_index: u8,
     destination_base_register_index: u8,
@@ -57,6 +63,26 @@ pub(in crate::gba_machine) struct GbaMachineArm7tdmiPreparedStaticThumbSingleReg
     transfer_word_count: u16,
     pair_op_count: u16,
     copy_loop_control_effects: GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterCopyLoopControlEffects,
+}
+
+impl GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterBlockCopyRunFacts {
+    pub(in crate::gba_machine) const fn is_valid(self) -> bool {
+        self.transfer_word_count != 0 && self.pair_op_count != 0
+    }
+
+    pub(in crate::gba_machine) const fn is_copy_loop(self) -> bool {
+        self.is_valid() && self.copy_loop_control_effects.has_control_effects()
+    }
+
+    pub(in crate::gba_machine) const fn with_entry_contract(
+        self,
+        entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
+    ) -> Option<GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterBlockCopyRunContract> {
+        if !self.is_valid() || entry_contract.max_cycle_count() == 0 {
+            return None;
+        }
+        Some(GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterBlockCopyRunContract { entry_contract, facts: self })
+    }
 }
 
 const fn prepared_thumb_dynamic_block_loop_has_continuation_budget(
@@ -168,32 +194,40 @@ impl GbaMachine {
         self.record_prepared_static_entry_runtime_cycle_floor_for_entry_contract(run_contract, cycle_count);
     }
 
+    fn static_prepared_thumb_opcode_bits_for_static_op_index(
+        &self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        op_index: u16,
+    ) -> Option<u16> {
+        let instruction_address = static_instruction_address_for_op(instruction_address, execution_mode, u32::from(op_index)).ok()?;
+        self.memory_map
+            .load_common_visible_rom_opcode_bits(instruction_address, Arm7tdmiMemoryAccessWidth::Halfword)
+            .ok()
+            .map(|opcode_bits| opcode_bits as u16)
+    }
+
     fn static_prepared_thumb_opcode_bits_for_op_index(
         &self,
         run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
         op_index: u16,
     ) -> Result<Option<u16>, DolrusError> {
-        let instruction_address = run_contract.instruction_address_for_op_index(op_index)?;
-        Ok(self
-            .memory_map
-            .load_common_visible_rom_opcode_bits(instruction_address, Arm7tdmiMemoryAccessWidth::Halfword)
-            .ok()
-            .map(|opcode_bits| opcode_bits as u16))
+        Ok(self.static_prepared_thumb_opcode_bits_for_static_op_index(run_contract.instruction_address(), run_contract.execution_mode(), op_index))
     }
 
-    pub(in crate::gba_machine) fn prepared_static_thumb_single_register_block_copy_run_contract(
+    pub(in crate::gba_machine) fn prepared_static_thumb_single_register_block_copy_run_facts(
         &self,
-        entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        op_count: u16,
         memory_effect_layout: emulation_common_effect_graph_representations::EffectGraphMemoryEffectLayout,
         exit_contract: EffectGraphPreparedExitContract,
-    ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterBlockCopyRunContract>, DolrusError> {
-        let pair_op_count = u16::try_from(memory_effect_layout.transfer_count().saturating_mul(2))
-            .map_err(|_| DolrusError::new("gba machine prepared Thumb copy-pair op count exceeded u16"))?;
-        let loop_control_op_count = entry_contract.op_count().saturating_sub(pair_op_count);
+    ) -> Option<GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterBlockCopyRunFacts> {
+        let pair_op_count = u16::try_from(memory_effect_layout.transfer_count().saturating_mul(2)).ok()?;
+        let loop_control_op_count = op_count.saturating_sub(pair_op_count);
         if self.execution_diagnostics_enabled()
-            || entry_contract.execution_mode() != ArmExecutionMode::Thumb
-            || entry_contract.max_cycle_count() == 0
-            || entry_contract.op_count() < 2
+            || execution_mode != ArmExecutionMode::Thumb
+            || op_count < 2
             || !memory_effect_layout.is_known()
             || memory_effect_layout.is_block_effect()
             || !memory_effect_layout.is_read_effect()
@@ -204,99 +238,102 @@ impl GbaMachine {
             || memory_effect_layout.source_start_offset() != 0
             || memory_effect_layout.destination_start_offset() != 0
         {
-            return Ok(None);
+            return None;
         }
 
         let Some(source_base_register_index) = memory_effect_layout.source_base_register_index() else {
-            return Ok(None);
+            return None;
         };
         let Some(destination_base_register_index) = memory_effect_layout.destination_base_register_index() else {
-            return Ok(None);
+            return None;
         };
         let Some(data_register_index) = memory_effect_layout.data_register_index() else {
-            return Ok(None);
+            return None;
         };
         if source_base_register_index == destination_base_register_index
             || data_register_index == source_base_register_index
             || data_register_index == destination_base_register_index
             || memory_effect_layout.data_register_mask() != (1u16 << data_register_index)
         {
-            return Ok(None);
+            return None;
         }
 
         #[cfg(any(test, debug_assertions))]
         {
             for pair_index in 0..pair_op_count / 2 {
-                let Some(load_opcode_bits) = self.static_prepared_thumb_opcode_bits_for_op_index(entry_contract, pair_index * 2)? else {
-                    return Ok(None);
+                let Some(load_opcode_bits) = self.static_prepared_thumb_opcode_bits_for_static_op_index(instruction_address, execution_mode, pair_index * 2)
+                else {
+                    return None;
                 };
                 let Some(load_shape) = thumb_single_register_block_transfer_shape(load_opcode_bits, THUMB_LOAD_MULTIPLE_OPCODE_BITS) else {
-                    return Ok(None);
+                    return None;
                 };
-                let Some(store_opcode_bits) = self.static_prepared_thumb_opcode_bits_for_op_index(entry_contract, pair_index * 2 + 1)? else {
-                    return Ok(None);
+                let Some(store_opcode_bits) =
+                    self.static_prepared_thumb_opcode_bits_for_static_op_index(instruction_address, execution_mode, pair_index * 2 + 1)
+                else {
+                    return None;
                 };
                 let Some(store_shape) = thumb_single_register_block_transfer_shape(store_opcode_bits, THUMB_STORE_MULTIPLE_OPCODE_BITS) else {
-                    return Ok(None);
+                    return None;
                 };
                 if load_shape.base_register_index != source_base_register_index
                     || store_shape.base_register_index != destination_base_register_index
                     || load_shape.data_register_index != data_register_index
                     || store_shape.data_register_index != data_register_index
                 {
-                    return Ok(None);
+                    return None;
                 }
             }
         }
         let copy_loop_control_effects = if loop_control_op_count == 2 {
-            let Some(sub_opcode_bits) = self.static_prepared_thumb_opcode_bits_for_op_index(entry_contract, pair_op_count)? else {
-                return Ok(None);
+            let Some(sub_opcode_bits) = self.static_prepared_thumb_opcode_bits_for_static_op_index(instruction_address, execution_mode, pair_op_count) else {
+                return None;
             };
-            let Some(cmp_opcode_bits) = self.static_prepared_thumb_opcode_bits_for_op_index(entry_contract, pair_op_count + 1)? else {
-                return Ok(None);
+            let Some(cmp_opcode_bits) = self.static_prepared_thumb_opcode_bits_for_static_op_index(instruction_address, execution_mode, pair_op_count + 1)
+            else {
+                return None;
             };
             let Some(subtract_effect) = ThumbDataProcessingEffect::from_opcode_bits(sub_opcode_bits) else {
-                return Ok(None);
+                return None;
             };
             let ThumbDataProcessingEffect::SubtractImmediate {
                 register_index: subtract_register_index,
                 immediate: subtract_immediate,
             } = subtract_effect
             else {
-                return Ok(None);
+                return None;
             };
             let Some(compare_effect) = ThumbDataProcessingEffect::from_opcode_bits(cmp_opcode_bits) else {
-                return Ok(None);
+                return None;
             };
             let ThumbDataProcessingEffect::CompareImmediate {
                 register_index: compare_register_index,
                 immediate: compare_immediate,
             } = compare_effect
             else {
-                return Ok(None);
+                return None;
             };
             if subtract_register_index != compare_register_index || subtract_immediate <= compare_immediate {
-                return Ok(None);
+                return None;
             }
             let loop_register_index = subtract_register_index;
             if loop_register_index == usize::from(source_base_register_index)
                 || loop_register_index == usize::from(destination_base_register_index)
                 || loop_register_index == usize::from(data_register_index)
             {
-                return Ok(None);
+                return None;
             }
             let Some(copy_loop_control_effects) =
                 GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterCopyLoopControlEffects::new(loop_register_index, subtract_immediate, compare_immediate)
             else {
-                return Ok(None);
+                return None;
             };
             copy_loop_control_effects
         } else {
             GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterCopyLoopControlEffects::default()
         };
 
-        Ok(Some(GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterBlockCopyRunContract {
-            entry_contract,
+        Some(GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterBlockCopyRunFacts {
             exit_contract,
             source_base_register_index,
             destination_base_register_index,
@@ -304,7 +341,24 @@ impl GbaMachine {
             transfer_word_count: pair_op_count / 2,
             pair_op_count,
             copy_loop_control_effects,
-        }))
+        })
+    }
+
+    pub(in crate::gba_machine) fn prepared_static_thumb_single_register_block_copy_run_contract(
+        &self,
+        entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
+        memory_effect_layout: emulation_common_effect_graph_representations::EffectGraphMemoryEffectLayout,
+        exit_contract: EffectGraphPreparedExitContract,
+    ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterBlockCopyRunContract>, DolrusError> {
+        Ok(self
+            .prepared_static_thumb_single_register_block_copy_run_facts(
+                entry_contract.instruction_address(),
+                entry_contract.execution_mode(),
+                entry_contract.op_count(),
+                memory_effect_layout,
+                exit_contract,
+            )
+            .and_then(|copy_run_facts| copy_run_facts.with_entry_contract(entry_contract)))
     }
 
     pub(in crate::gba_machine) fn try_execute_prepared_static_thumb_single_register_block_copy_effect_block_entry_run(
@@ -325,17 +379,18 @@ impl GbaMachine {
         copy_run_contract: GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterBlockCopyRunContract,
     ) -> Result<GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt, DolrusError> {
         let run_contract = copy_run_contract.entry_contract;
+        let copy_run_facts = copy_run_contract.facts;
         if !run_contract.validate_current_execution(self)? {
             return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
         }
-        let source_base_register_index = copy_run_contract.source_base_register_index;
-        let destination_base_register_index = copy_run_contract.destination_base_register_index;
-        let data_register_index = copy_run_contract.data_register_index;
-        let transfer_word_count = copy_run_contract.transfer_word_count;
-        let pair_op_count = copy_run_contract.pair_op_count;
+        let source_base_register_index = copy_run_facts.source_base_register_index;
+        let destination_base_register_index = copy_run_facts.destination_base_register_index;
+        let data_register_index = copy_run_facts.data_register_index;
+        let transfer_word_count = copy_run_facts.transfer_word_count;
+        let pair_op_count = copy_run_facts.pair_op_count;
         let loop_control_op_count = run_contract.op_count().saturating_sub(pair_op_count);
-        let copy_loop_control_effects = copy_run_contract.copy_loop_control_effects;
-        let exit_contract = copy_run_contract.exit_contract;
+        let copy_loop_control_effects = copy_run_facts.copy_loop_control_effects;
+        let exit_contract = copy_run_facts.exit_contract;
         let mut source_address = self
             .arm7tdmi_register_file
             .read_register(usize::from(source_base_register_index))?;
