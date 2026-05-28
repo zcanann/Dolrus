@@ -262,12 +262,10 @@ impl GbaMachine {
         transfer_count: u32,
     ) -> Result<(), DolrusError> {
         let access_byte_width = u32::from(access_width.byte_count());
-        for transfer_ordinal in 0..transfer_count {
-            let destination_address = destination_start_address
-                .checked_add(transfer_ordinal.saturating_mul(access_byte_width))
-                .ok_or_else(|| DolrusError::new("gba machine serial bulk memory destination invalidation address overflowed"))?;
-            self.invalidate_arm7tdmi_decode_cache_for_work_ram_write(destination_address, access_width);
-        }
+        let transfer_byte_count = transfer_count
+            .checked_mul(access_byte_width)
+            .ok_or_else(|| DolrusError::new("gba machine serial bulk memory destination invalidation byte count overflowed"))?;
+        self.invalidate_arm7tdmi_decode_cache_for_work_ram_write_range(destination_start_address, transfer_byte_count);
 
         Ok(())
     }

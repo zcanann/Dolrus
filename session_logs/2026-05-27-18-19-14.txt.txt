@@ -1,0 +1,29 @@
+Session focus:
+- Continued the prepared-execution range-invalidation cleanup after the first checkpoint.
+- Looked for other prepared bulk paths still paying per-transfer invalidation cost after a contiguous commit.
+
+Changes:
+- Updated serial prepared effect-group bulk memory commits to invalidate the destination as one range.
+- Preserved overflow handling by checking the computed byte count before invalidating.
+
+Why this matters:
+- Static and active-tail prepared bulk commits already execute memory as a block through the serial bulk commit bridge.
+- Decode/block invalidation now follows that same block shape instead of looping once per transfer.
+- This further reduces per-instruction-style bookkeeping from prepared memory paths.
+
+Validation:
+- cargo fmt -p emulation-gba-machine
+- cargo test -p emulation-gba-machine guarded_bulk_plan_execution_records_candidate_then_prepared_fill -- --nocapture
+- cargo test -p emulation-gba-machine prepared_bulk_fill_run_writes_once_and_advances_over_original_store_ops -- --nocapture
+- cargo test -p emulation-gba-machine prepared_bulk_copy_run_copies_once_and_advances_over_original_load_store_pairs -- --nocapture
+- cargo test -p emulation-gba-machine prepared_block_memory_entry_executes_thumb_single_register_block_copy_loop_until_exit -- --nocapture
+- cargo test --workspace
+- git diff --check
+
+Result:
+- All validation passed.
+- git diff --check only reported line-ending normalization warnings for the edited Rust file.
+
+Next:
+- Continue profiling active-tail and prepared foreground routing.
+- The next likely target is reducing repeated cursor/source lookup work around active-tail prepared-entry handoff.
