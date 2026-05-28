@@ -1,0 +1,32 @@
+Focus: Added initial ZII arena plumbing for BlockMemory execution-block payloads.
+
+Capability advanced:
+- BlockMemory execution-block payloads can now be stored behind generational arena handles and recovered through the prepared execution-block member path.
+- Zero/dummy handles read back as the default payload and fall back to local payload construction, preserving ZII semantics.
+
+Changed:
+- Added a per-machine boxed arena for prepared static BlockMemory execution-block payloads.
+- Carried BlockMemory execution payload handles through execution blocks and span members.
+- Added local test import plumbing that prebuilds BlockMemory execution payloads after prepared entry import and records their handles on execution blocks.
+- Split BlockMemory run-fact builders so payload import can ignore live execution diagnostics while foreground execution still honors them.
+- Reset the payload arena when ROM block stores are reset or replaced by a shared ROM cache.
+
+Why:
+- This moves prepared BlockMemory data closer to the target architecture: packed payloads in arena storage, cheap handle propagation, and dummy-handle no-op/default behavior.
+- Boxing the arena keeps GbaMachine below the stack-size guard while still avoiding hot-path allocations for prebuilt local payloads.
+- The test-only local import path proves the handle route without trying to put machine-local arena handles into shared imported images.
+
+Validation:
+- cargo fmt -p emulation-gba-machine
+- cargo check -p emulation-gba-machine
+- cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_routes_thumb_store_multiple_loop_directly -- --nocapture
+- cargo test -p emulation-gba-machine prepared_block_memory_entry_accepts_hot_thumb_store_multiple_shape -- --nocapture
+- cargo test -p emulation-gba-machine prepared_block_memory_entry_executes_hot_thumb_store_multiple_loop -- --nocapture
+- cargo test -p emulation-gba-machine gba_machine_keeps_large_frame_buffers_off_the_stack -- --nocapture
+- cargo test --workspace
+- git diff --check
+  - Note: Git reported only LF-to-CRLF warnings for touched files.
+
+Next:
+- Decide whether BlockMemory execution payloads should live in shared imported prepared images, or remain machine-local and be produced by a non-shared warmup path.
+- Extend the same payload-handle shape to the next prepared execution-block family once the ownership boundary is settled.

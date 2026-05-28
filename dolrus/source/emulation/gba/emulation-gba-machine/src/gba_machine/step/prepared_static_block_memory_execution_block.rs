@@ -1,4 +1,5 @@
 use common_errors::DolrusError;
+use common_types::ArenaHandle;
 use emulation_arm_arm7tdmi::{Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbBlockDataTransferRegisterWalkPlan};
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode};
 use emulation_arm_interpreter::prepare_program_counter_for_control_transfer;
@@ -54,11 +55,12 @@ const THUMB_BLOCK_DATA_TRANSFER_TARGET_MASK: u32 = 0xFFFF_FFFE;
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract {
     payload: GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockPayload,
+    payload_handle: ArenaHandle,
     runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
-struct GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockPayload {
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(in crate::gba_machine) struct GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockPayload {
     entry_runs:
         [GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockEntryRunContract; GBA_ARM7TDMI_PREPARED_STATIC_BLOCK_MEMORY_EXECUTION_BLOCK_MAX_ENTRY_COUNT],
     entry_count: u16,
@@ -95,6 +97,7 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockEntryRunContract {
     fn from_entry_source_after_entry_source_guard(
         machine: &GbaMachine,
         entry_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
+        ignore_execution_diagnostics: bool,
     ) -> Option<Self> {
         let entry_member = entry_source.entry_member();
         if entry_member.is_dummy()
@@ -113,33 +116,63 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockEntryRunContract {
         let block_memory_backend_route = entry_member.block_memory_backend_route();
         let exit_contract = entry_member.exit_contract();
         let arm_block_transfer_run_facts = if block_memory_backend_route == GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::ArmBlockTransfer {
-            machine.prepared_static_arm_block_transfer_run_facts(entry_member.execution_mode(), op_count, memory_effect_layout)
+            if ignore_execution_diagnostics {
+                machine.prepared_static_arm_block_transfer_run_facts_for_execution_block_payload_import(
+                    entry_member.execution_mode(),
+                    op_count,
+                    memory_effect_layout,
+                )
+            } else {
+                machine.prepared_static_arm_block_transfer_run_facts(entry_member.execution_mode(), op_count, memory_effect_layout)
+            }
         } else {
             GbaMachineArm7tdmiPreparedStaticArmBlockTransferRunFacts::default()
         };
         let thumb_block_transfer_run_facts = match block_memory_backend_route {
             GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::ThumbLoadMultiple | GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::ThumbStoreMultiple => {
-                machine.prepared_static_thumb_block_transfer_run_facts(
-                    entry_member.instruction_address(),
-                    entry_member.execution_mode(),
-                    op_count,
-                    memory_effect_layout,
-                    exit_contract,
-                )
-            }
-            _ => GbaMachineArm7tdmiPreparedStaticThumbBlockTransferRunFacts::default(),
-        };
-        let thumb_single_register_block_copy_run_facts =
-            if block_memory_backend_route == GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::ThumbSingleRegisterCopy {
-                machine
-                    .prepared_static_thumb_single_register_block_copy_run_facts(
+                if ignore_execution_diagnostics {
+                    machine.prepared_static_thumb_block_transfer_run_facts_for_execution_block_payload_import(
                         entry_member.instruction_address(),
                         entry_member.execution_mode(),
                         op_count,
                         memory_effect_layout,
                         exit_contract,
                     )
-                    .unwrap_or_default()
+                } else {
+                    machine.prepared_static_thumb_block_transfer_run_facts(
+                        entry_member.instruction_address(),
+                        entry_member.execution_mode(),
+                        op_count,
+                        memory_effect_layout,
+                        exit_contract,
+                    )
+                }
+            }
+            _ => GbaMachineArm7tdmiPreparedStaticThumbBlockTransferRunFacts::default(),
+        };
+        let thumb_single_register_block_copy_run_facts =
+            if block_memory_backend_route == GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::ThumbSingleRegisterCopy {
+                if ignore_execution_diagnostics {
+                    machine
+                        .prepared_static_thumb_single_register_block_copy_run_facts_for_execution_block_payload_import(
+                            entry_member.instruction_address(),
+                            entry_member.execution_mode(),
+                            op_count,
+                            memory_effect_layout,
+                            exit_contract,
+                        )
+                        .unwrap_or_default()
+                } else {
+                    machine
+                        .prepared_static_thumb_single_register_block_copy_run_facts(
+                            entry_member.instruction_address(),
+                            entry_member.execution_mode(),
+                            op_count,
+                            memory_effect_layout,
+                            exit_contract,
+                        )
+                        .unwrap_or_default()
+                }
             } else {
                 GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterBlockCopyRunFacts::default()
             };
@@ -221,9 +254,16 @@ impl Default for GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockPayloa
 }
 
 impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockPayload {
+    pub(in crate::gba_machine) const fn is_dummy(&self) -> bool {
+        self.entry_count == 0
+    }
+}
+
+impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockPayload {
     fn from_entry_source_after_entry_source_guard(
         machine: &GbaMachine,
         entry_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
+        ignore_execution_diagnostics: bool,
     ) -> Option<Self> {
         let mut entry_runs = [GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockEntryRunContract::default();
             GBA_ARM7TDMI_PREPARED_STATIC_BLOCK_MEMORY_EXECUTION_BLOCK_MAX_ENTRY_COUNT];
@@ -233,9 +273,11 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockPayload {
             let Some(entry_source) = next_entry_source else {
                 break;
             };
-            let Some(entry_run) =
-                GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockEntryRunContract::from_entry_source_after_entry_source_guard(machine, entry_source)
-            else {
+            let Some(entry_run) = GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockEntryRunContract::from_entry_source_after_entry_source_guard(
+                machine,
+                entry_source,
+                ignore_execution_diagnostics,
+            ) else {
                 break;
             };
             let entry_index = usize::from(entry_count);
@@ -248,6 +290,12 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockPayload {
             let Some(successor_source) = trusted_static_exit.successor_source() else {
                 break;
             };
+            if successor_source.instruction_address() == entry_source.instruction_address()
+                && successor_source.execution_mode() == entry_source.execution_mode()
+                && successor_source.execution_block_handle() == entry_source.execution_block_handle()
+            {
+                break;
+            }
             if machine.prepared_static_runtime_is_suppressed_for_execution_address(successor_source.instruction_address(), successor_source.execution_mode()) {
                 break;
             }
@@ -345,8 +393,28 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract {
         if !runtime_window_lease.has_cycle_budget() {
             return None;
         }
-        let payload = GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockPayload::from_entry_source_after_entry_source_guard(machine, entry_source)?;
-        Some(Self { payload, runtime_window_lease })
+        let payload_handle = entry_source
+            .entry_member()
+            .prepared_block_memory_execution_payload_handle();
+        let payload = machine.prepared_static_block_memory_execution_block_payload_for_handle(payload_handle);
+        let (payload, payload_handle) = if payload.is_dummy() {
+            (
+                GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockPayload::from_entry_source_after_entry_source_guard(machine, entry_source, false)?,
+                ArenaHandle::dummy(),
+            )
+        } else {
+            (payload, payload_handle)
+        };
+        Some(Self {
+            payload,
+            payload_handle,
+            runtime_window_lease,
+        })
+    }
+
+    #[cfg(test)]
+    pub(super) const fn has_cached_payload_handle(&self) -> bool {
+        !self.payload_handle.is_dummy()
     }
 
     fn entry_run(
@@ -412,6 +480,52 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract {
             self.payload.execution_route,
             GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute::ThumbSingleRegisterCopyLoop
         )
+    }
+}
+
+impl GbaMachine {
+    pub(in crate::gba_machine) fn reset_prepared_static_block_memory_execution_block_payloads(&mut self) {
+        self.arm7tdmi_prepared_static_block_memory_execution_block_payload_arena
+            .reset();
+    }
+
+    pub(in crate::gba_machine) fn prepared_static_block_memory_execution_block_payload_for_handle(
+        &self,
+        payload_handle: ArenaHandle,
+    ) -> GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockPayload {
+        *self
+            .arm7tdmi_prepared_static_block_memory_execution_block_payload_arena
+            .get(payload_handle)
+    }
+
+    #[cfg(test)]
+    pub(in crate::gba_machine) fn record_prepared_static_block_memory_execution_block_payload_for_source(
+        &mut self,
+        entry_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
+    ) -> ArenaHandle {
+        let Some(payload) =
+            GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockPayload::from_entry_source_after_entry_source_guard(self, entry_source, true)
+        else {
+            return ArenaHandle::dummy();
+        };
+        if payload.is_dummy() {
+            return ArenaHandle::dummy();
+        }
+        self.arm7tdmi_prepared_static_block_memory_execution_block_payload_arena
+            .insert(payload)
+    }
+
+    #[cfg(test)]
+    pub(in crate::gba_machine) fn reserve_prepared_static_block_memory_execution_block_payload_capacity(
+        &mut self,
+        additional_payload_count: usize,
+    ) {
+        self.arm7tdmi_prepared_static_block_memory_execution_block_payload_arena
+            .ensure_min_capacity(
+                self.arm7tdmi_prepared_static_block_memory_execution_block_payload_arena
+                    .len()
+                    .saturating_add(additional_payload_count),
+            );
     }
 }
 

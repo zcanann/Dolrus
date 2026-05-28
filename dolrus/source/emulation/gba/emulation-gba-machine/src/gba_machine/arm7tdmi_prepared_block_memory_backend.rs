@@ -675,7 +675,26 @@ impl GbaMachine {
         op_count: u16,
         memory_effect_layout: EffectGraphMemoryEffectLayout,
     ) -> GbaMachineArm7tdmiPreparedStaticArmBlockTransferRunFacts {
-        if self.execution_diagnostics_enabled() || execution_mode != ArmExecutionMode::Arm || op_count != 1 {
+        self.prepared_static_arm_block_transfer_run_facts_with_diagnostics_policy(execution_mode, op_count, memory_effect_layout, false)
+    }
+
+    pub(in crate::gba_machine) fn prepared_static_arm_block_transfer_run_facts_for_execution_block_payload_import(
+        &self,
+        execution_mode: ArmExecutionMode,
+        op_count: u16,
+        memory_effect_layout: EffectGraphMemoryEffectLayout,
+    ) -> GbaMachineArm7tdmiPreparedStaticArmBlockTransferRunFacts {
+        self.prepared_static_arm_block_transfer_run_facts_with_diagnostics_policy(execution_mode, op_count, memory_effect_layout, true)
+    }
+
+    fn prepared_static_arm_block_transfer_run_facts_with_diagnostics_policy(
+        &self,
+        execution_mode: ArmExecutionMode,
+        op_count: u16,
+        memory_effect_layout: EffectGraphMemoryEffectLayout,
+        ignore_execution_diagnostics: bool,
+    ) -> GbaMachineArm7tdmiPreparedStaticArmBlockTransferRunFacts {
+        if (!ignore_execution_diagnostics && self.execution_diagnostics_enabled()) || execution_mode != ArmExecutionMode::Arm || op_count != 1 {
             return GbaMachineArm7tdmiPreparedStaticArmBlockTransferRunFacts::default();
         }
         GbaMachineArm7tdmiPreparedStaticArmBlockTransferRunFacts::from_memory_effect_layout(memory_effect_layout)
@@ -689,7 +708,44 @@ impl GbaMachine {
         memory_effect_layout: EffectGraphMemoryEffectLayout,
         exit_contract: EffectGraphPreparedExitContract,
     ) -> GbaMachineArm7tdmiPreparedStaticThumbBlockTransferRunFacts {
-        if self.execution_diagnostics_enabled() || execution_mode != ArmExecutionMode::Thumb || op_count == 0 {
+        self.prepared_static_thumb_block_transfer_run_facts_with_diagnostics_policy(
+            instruction_address,
+            execution_mode,
+            op_count,
+            memory_effect_layout,
+            exit_contract,
+            false,
+        )
+    }
+
+    pub(in crate::gba_machine) fn prepared_static_thumb_block_transfer_run_facts_for_execution_block_payload_import(
+        &self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        op_count: u16,
+        memory_effect_layout: EffectGraphMemoryEffectLayout,
+        exit_contract: EffectGraphPreparedExitContract,
+    ) -> GbaMachineArm7tdmiPreparedStaticThumbBlockTransferRunFacts {
+        self.prepared_static_thumb_block_transfer_run_facts_with_diagnostics_policy(
+            instruction_address,
+            execution_mode,
+            op_count,
+            memory_effect_layout,
+            exit_contract,
+            true,
+        )
+    }
+
+    fn prepared_static_thumb_block_transfer_run_facts_with_diagnostics_policy(
+        &self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        op_count: u16,
+        memory_effect_layout: EffectGraphMemoryEffectLayout,
+        exit_contract: EffectGraphPreparedExitContract,
+        ignore_execution_diagnostics: bool,
+    ) -> GbaMachineArm7tdmiPreparedStaticThumbBlockTransferRunFacts {
+        if (!ignore_execution_diagnostics && self.execution_diagnostics_enabled()) || execution_mode != ArmExecutionMode::Thumb || op_count == 0 {
             return GbaMachineArm7tdmiPreparedStaticThumbBlockTransferRunFacts::default();
         }
         let block_transfer_facts = GbaMachineArm7tdmiPreparedStaticThumbBlockTransferRunFacts::from_memory_effect_layout(memory_effect_layout);
@@ -732,12 +788,49 @@ impl GbaMachine {
         memory_effect_layout: emulation_common_effect_graph_representations::EffectGraphMemoryEffectLayout,
         exit_contract: EffectGraphPreparedExitContract,
     ) -> Option<GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterBlockCopyRunFacts> {
+        self.prepared_static_thumb_single_register_block_copy_run_facts_with_diagnostics_policy(
+            instruction_address,
+            execution_mode,
+            op_count,
+            memory_effect_layout,
+            exit_contract,
+            false,
+        )
+    }
+
+    pub(in crate::gba_machine) fn prepared_static_thumb_single_register_block_copy_run_facts_for_execution_block_payload_import(
+        &self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        op_count: u16,
+        memory_effect_layout: emulation_common_effect_graph_representations::EffectGraphMemoryEffectLayout,
+        exit_contract: EffectGraphPreparedExitContract,
+    ) -> Option<GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterBlockCopyRunFacts> {
+        self.prepared_static_thumb_single_register_block_copy_run_facts_with_diagnostics_policy(
+            instruction_address,
+            execution_mode,
+            op_count,
+            memory_effect_layout,
+            exit_contract,
+            true,
+        )
+    }
+
+    fn prepared_static_thumb_single_register_block_copy_run_facts_with_diagnostics_policy(
+        &self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        op_count: u16,
+        memory_effect_layout: emulation_common_effect_graph_representations::EffectGraphMemoryEffectLayout,
+        exit_contract: EffectGraphPreparedExitContract,
+        ignore_execution_diagnostics: bool,
+    ) -> Option<GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterBlockCopyRunFacts> {
         let pair_op_count = u16::try_from(memory_effect_layout.transfer_count().saturating_mul(2)).ok()?;
         if op_count < pair_op_count {
             return None;
         }
         let loop_control_op_count = op_count - pair_op_count;
-        if self.execution_diagnostics_enabled()
+        if (!ignore_execution_diagnostics && self.execution_diagnostics_enabled())
             || execution_mode != ArmExecutionMode::Thumb
             || op_count < 2
             || !memory_effect_layout.is_known()

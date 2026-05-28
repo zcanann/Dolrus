@@ -3278,11 +3278,13 @@ impl GbaMachine {
         shared_rom: Arc<GbaMachineArm7tdmiSharedRomBlockCache>,
     ) {
         self.arm7tdmi_block_store.set_shared_rom_block_cache(shared_rom);
+        self.reset_prepared_static_block_memory_execution_block_payloads();
     }
 
     pub(super) fn reset_arm7tdmi_rom_block_store(&mut self) {
         self.arm7tdmi_active_block_cursor = GbaMachineArm7tdmiActiveBlockCursor::default();
         self.arm7tdmi_block_store.reset_rom_lanes();
+        self.reset_prepared_static_block_memory_execution_block_payloads();
     }
 
     pub(super) fn reset_arm7tdmi_rom_block_runtime_state_preserving_static_imports(&mut self) {
@@ -3742,6 +3744,37 @@ impl GbaMachine {
         let block_store = &mut self.arm7tdmi_block_store;
         let executable_effect_blocks = &mut block_store.executable_effect_blocks;
         executable_effect_blocks.import_static_prepared_payloads_after_capacity_reserve(payload_imports);
+        self.import_static_arm7tdmi_prepared_block_memory_execution_block_payloads(payload_imports);
+    }
+
+    #[cfg(test)]
+    fn import_static_arm7tdmi_prepared_block_memory_execution_block_payloads(
+        &mut self,
+        payload_imports: &GbaMachineArm7tdmiPreparedPayloadImports,
+    ) {
+        let block_memory_payload_imports = payload_imports.block_memory_payload_imports();
+        if block_memory_payload_imports.is_empty() {
+            return;
+        }
+        self.reserve_prepared_static_block_memory_execution_block_payload_capacity(block_memory_payload_imports.len());
+        for payload_import in block_memory_payload_imports.iter().copied() {
+            let entry_import = payload_import.entry_import();
+            let execution_block_handle = self.execution_block_handle_for_execution_address(entry_import.instruction_address(), entry_import.execution_mode());
+            if execution_block_handle.is_dummy() {
+                continue;
+            }
+            let Some(entry_source) = self.static_prepared_execution_block_entry_source_for_execution_block_handle(
+                entry_import.instruction_address(),
+                entry_import.execution_mode(),
+                execution_block_handle,
+            ) else {
+                continue;
+            };
+            let payload_handle = self.record_prepared_static_block_memory_execution_block_payload_for_source(entry_source);
+            self.arm7tdmi_block_store
+                .executable_effect_blocks
+                .record_static_prepared_block_memory_execution_payload_handle(execution_block_handle, payload_handle);
+        }
     }
 
     pub fn build_static_arm7tdmi_imported_prepared_image_from_payload_batch_groups_with_identity<I>(

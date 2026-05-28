@@ -98,6 +98,7 @@ mod arm7tdmi_memory_tests;
 mod machine_integration_tests;
 
 use common_errors::DolrusError;
+use common_types::Arena;
 use emulation_arm_core::{ArmExecutionMode, ArmProgramStatusRegister, ArmRegisterFile};
 use emulation_gba_audio::GbaAudioController;
 use emulation_gba_dma::{GbaDmaChannelId, GbaDmaController};
@@ -132,6 +133,7 @@ use self::audio_mmio_replay::GbaMachinePendingInstructionAudioMmioReplay;
 use self::frame_store::GbaMachineFrameStore;
 use self::runtime_deadline_cache::GbaMachineRuntimeDeadlineCache;
 use self::runtime_scratch::GbaMachineRuntimeScratch;
+use self::step::prepared_static_block_memory_execution_block::GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockPayload;
 use crate::gba_machine_arm7tdmi_performance_counters::GbaMachineArm7tdmiPerformanceCounters;
 
 #[derive(Debug)]
@@ -175,6 +177,7 @@ pub struct GbaMachine {
     arm7tdmi_irq_entry_delay_remaining_cycles: Option<u32>,
     arm7tdmi_execution_diagnostics: GbaMachineArm7tdmiExecutionDiagnostics,
     arm7tdmi_block_store: GbaMachineArm7tdmiBlockStore,
+    arm7tdmi_prepared_static_block_memory_execution_block_payload_arena: Box<Arena<GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockPayload>>,
     arm7tdmi_static_prepared_image_identity: Option<GbaMachineArm7tdmiStaticPreparedImageIdentity>,
     arm7tdmi_cached_prepared_static_source: Box<GbaMachineArm7tdmiPreparedStaticBlockEntrySource>,
     arm7tdmi_active_block_cursor: GbaMachineArm7tdmiActiveBlockCursor,
@@ -308,6 +311,7 @@ impl GbaMachine {
             arm7tdmi_irq_entry_delay_remaining_cycles: None,
             arm7tdmi_execution_diagnostics: GbaMachineArm7tdmiExecutionDiagnostics::new(),
             arm7tdmi_block_store: GbaMachineArm7tdmiBlockStore::new(),
+            arm7tdmi_prepared_static_block_memory_execution_block_payload_arena: Box::new(Arena::new()),
             arm7tdmi_static_prepared_image_identity: None,
             arm7tdmi_cached_prepared_static_source: Box::new(GbaMachineArm7tdmiPreparedStaticBlockEntrySource::default()),
             arm7tdmi_active_block_cursor: GbaMachineArm7tdmiActiveBlockCursor::default(),
