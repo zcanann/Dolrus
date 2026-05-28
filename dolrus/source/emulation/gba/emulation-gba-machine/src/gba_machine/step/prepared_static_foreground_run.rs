@@ -389,7 +389,7 @@ pub(super) fn try_execute_prepared_static_foreground_run(
         let prepared_run_step = if prepared_static_cycle_budget < prepared_static_min_cycle_budget {
             None
         } else {
-            GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailRunContract::from_tail_source(machine, poll_tail_source, prepared_static_runtime_window_lease)
+            GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailRunContract::from_tail_source(poll_tail_source, prepared_static_runtime_window_lease)
                 .map(|run_contract| execute_prepared_static_direct_memory_poll_tail_run(machine, &run_contract))
                 .transpose()?
                 .flatten()

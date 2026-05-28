@@ -1,0 +1,25 @@
+Focus:
+- Trimmed redundant DirectMemory poll-tail run-contract validation.
+
+Changes:
+- Removed the extra poll-loop support check from `GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailRunContract::from_tail_source`.
+- Dropped the `GbaMachine` borrow from poll-tail run-contract construction.
+- Updated foreground execution and direct tests to use the smaller contract builder.
+
+Why:
+- Poll-tail source construction already verifies the prepared DirectMemory poll-loop shape, and the backend run still performs the authoritative static/dynamic guard checks before mutating machine state.
+- The middle check reloaded the DirectMemory payload and repeated shape tests on the hot prepared poll-tail path without adding a new safety boundary.
+
+Validation:
+- cargo fmt -p emulation-gba-machine
+- cargo test -p emulation-gba-machine prepared_direct_memory_poll_tail_carries_suppressed_head_successor_on_taken_branch -- --nocapture
+- cargo test -p emulation-gba-machine prepared_direct_memory_poll_compare_tail_recovers_when_head_is_runtime_guard_suppressed -- --nocapture
+- cargo check -p emulation-gba-machine
+- cargo test --workspace
+- git diff --check (line-ending warnings only)
+
+Result:
+- Poll-tail run setup now trusts the prepared source fact and avoids one repeated payload/support pass before dispatching to the backend.
+
+Next:
+- Keep collapsing remaining poll-tail run cost by moving immutable shape facts into the prepared source/contract and leaving only true runtime guards in the backend path.

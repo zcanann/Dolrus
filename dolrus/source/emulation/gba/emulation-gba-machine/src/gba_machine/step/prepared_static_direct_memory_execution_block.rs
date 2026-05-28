@@ -169,7 +169,6 @@ impl GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract {
 
 impl GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailRunContract {
     pub(super) fn from_tail_source(
-        machine: &GbaMachine,
         tail_source: GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailSource,
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
     ) -> Option<Self> {
@@ -181,17 +180,8 @@ impl GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailRunContract {
         {
             return None;
         }
-        let direct_memory_payload = machine.prepared_direct_memory_effect_payload_for_payload_handle(entry_member.prepared_direct_memory_payload_handle());
         let entry_contract =
             GbaMachineArm7tdmiPreparedStaticEntryContract::trusted_execution_block_member_after_entry_guard(entry_member, runtime_window_lease);
-        if !prepared_static_thumb_direct_memory_poll_loop_entry_is_supported(
-            entry_contract,
-            entry_member.memory_effect_layout(),
-            direct_memory_payload,
-            entry_member.exit_contract(),
-        ) {
-            return None;
-        }
         Some(Self {
             tail_source,
             entry_contract,

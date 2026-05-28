@@ -4943,7 +4943,6 @@ fn prepared_direct_memory_poll_compare_tail_uses_head_backend_after_scalar_suppr
     };
     let tail_run_contract =
         super::prepared_static_direct_memory_execution_block::GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailRunContract::from_tail_source(
-            &machine,
             tail_source,
             GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(64),
         )
@@ -5036,7 +5035,6 @@ fn prepared_direct_memory_poll_tail_carries_suppressed_head_successor_on_taken_b
     };
     let tail_run_contract =
         super::prepared_static_direct_memory_execution_block::GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailRunContract::from_tail_source(
-            &machine,
             tail_source,
             GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(96),
         )
