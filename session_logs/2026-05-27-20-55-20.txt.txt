@@ -1,0 +1,38 @@
+Session: 2026-05-27 20:55:20
+
+Focus:
+- Moved Thumb store-multiple loop execution onto cached prepared block-transfer facts.
+
+Capability advanced:
+- Prepared ARM7TDMI Thumb store-multiple loops. The routed foreground loop path now builds a backend run contract from prepared entry facts rather than passing a generic memory layout back into the backend for shape validation and opcode decoding.
+
+Changed:
+- Moved `GbaMachineArm7tdmiPreparedStaticThumbBlockTransferRunFacts` into the BlockMemory backend module so both foreground route selection and backend execution share one prepared fact type.
+- Added packed Thumb store-multiple loop-control facts for the subtract instruction.
+- Added `GbaMachineArm7tdmiPreparedStaticThumbStoreMultipleRunContract`.
+- Added `prepared_static_thumb_block_transfer_run_facts` so entry construction caches load/store block-transfer facts plus store-loop control when the static shape proves safe.
+- Changed the routed Thumb store-multiple loop wrapper to call `try_execute_prepared_static_thumb_store_multiple_run_contract` with cached facts.
+- Kept the old layout adapter as compatibility fallback for generic effect-entry execution, implemented through the same cached-facts builder.
+- Removed the now-unused per-hit Thumb opcode helper used by the old store-loop path.
+
+Why:
+- The prepared-execution plan calls out wrapper-only routes as stale debt unless they remove per-hit contract work.
+- This removes repeated layout validation, ordered-register walking, and subtract opcode decode from successful routed Thumb store-multiple loop hits.
+- The facts object keeps ZII behavior: zero/default facts decline cleanly and route to fallback instead of needing nullable scaffolding.
+
+Validation:
+- `cargo fmt -p emulation-gba-machine`
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_routes_thumb_store_multiple_loop_directly -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_executes_hot_thumb_store_multiple_loop -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_thumb_store_multiple_loop_stops_before_partial_tail_iteration -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_thumb_store_multiple_runtime_reject_counts_runtime_guard -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_packs_thumb_load_multiple_fallthrough_successor -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_packs_thumb_push_fallthrough_successor -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_accepts_hot_thumb_store_multiple_shape -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_accepts_thumb_store_multiple_base_in_list -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check` passed with only CRLF conversion warnings.
+
+Next:
+- Continue promoting prepared facts into backend-owned payload contracts. The next useful target is either cached Thumb load-multiple backend facts or a larger prepared execution-block artifact that stores the whole run contract behind a ZII handle instead of rebuilding from entry sources.
