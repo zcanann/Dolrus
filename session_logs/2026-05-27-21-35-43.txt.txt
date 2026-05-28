@@ -1,0 +1,41 @@
+Session: 2026-05-27 21:35:43
+
+Focus:
+- Promoted Thumb load-multiple prepared BlockMemory execution to cached run contracts and removed one remaining store-multiple layout adapter from the routed entry chain.
+
+Capability advanced:
+- Prepared ARM7TDMI Thumb block-transfer execution. Successful routed Thumb load/store multiple entry-chain hits now consume cached prepared block-transfer facts from the execution-block entry instead of rebuilding the same shape proof from `EffectGraphMemoryEffectLayout`.
+
+Changed:
+- Added `GbaMachineArm7tdmiPreparedStaticThumbLoadMultipleRunContract`.
+- Added `with_thumb_load_multiple_entry_contract` on cached Thumb block-transfer facts.
+- Changed the Thumb load-multiple layout backend path to build the cached contract once and call the shared cached-contract executor.
+- Added `try_execute_prepared_static_thumb_load_multiple_run_contract` so routed execution-block entries can bypass layout-to-facts recovery.
+- Routed Thumb load-multiple chain fallback through cached prepared facts after direct-safe chain fallback declines.
+- Changed Thumb store-multiple chain entries to call `with_thumb_store_multiple_entry_contract` from cached facts instead of the layout-backed compatibility adapter.
+- Kept the old layout-backed load/store adapters available for the generic effect-entry backend.
+
+Why:
+- The prepared-execution plan calls out successful hits that reconstruct contracts from source/layout data as architectural debt.
+- This keeps moving BlockMemory routes toward immutable prepared payload facts and ZII-style dummy facts that decline cleanly without nullable scaffolding.
+- It removes repeated layout validation, transfer count checks, and register walk proof from successful routed Thumb load/store multiple chain hits.
+
+Validation:
+- `cargo fmt -p emulation-gba-machine`
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_packs_thumb_load_multiple_fallthrough_successor -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_packs_thumb_load_multiple_terminal_pop_program_counter -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_thumb_load_multiple_self_loop_repeats_under_budget -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_thumb_load_multiple_cycle_budget_reject_records_runtime_cycle_floor -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_thumb_load_multiple_runtime_reject_counts_runtime_guard -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_executes_thumb_load_multiple_base_in_list_without_writeback -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_routes_thumb_store_multiple_loop_directly -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_executes_hot_thumb_store_multiple_loop -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_thumb_store_multiple_loop_stops_before_partial_tail_iteration -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_thumb_store_multiple_runtime_reject_counts_runtime_guard -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_packs_thumb_push_fallthrough_successor -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check` passed with only CRLF conversion warnings.
+
+Next:
+- Continue moving prepared BlockMemory routes from per-hit entry/source/layout adapters to backend-owned cached payload contracts. The next likely target is a larger execution-block artifact that stores load/store multiple contract handles directly, or a fused copy-loop payload that owns loop, timing, writeback, successor, and fence facts behind a ZII handle.

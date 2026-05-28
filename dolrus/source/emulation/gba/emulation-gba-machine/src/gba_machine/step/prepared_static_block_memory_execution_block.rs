@@ -410,6 +410,13 @@ fn execute_prepared_static_thumb_store_multiple_chain_after_entry_source_guard(
     execute_prepared_static_block_memory_entry_chain_after_entry_source_guard(machine, run_contract, execute_prepared_static_thumb_store_multiple_entry_run)
 }
 
+fn execute_prepared_static_thumb_load_multiple_chain_after_entry_source_guard(
+    machine: &mut GbaMachine,
+    run_contract: &GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract,
+) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep>, DolrusError> {
+    execute_prepared_static_block_memory_entry_chain_after_entry_source_guard(machine, run_contract, execute_prepared_static_thumb_load_multiple_entry_run)
+}
+
 fn execute_prepared_static_thumb_store_multiple_direct_safe_chain_after_entry_source_guard(
     machine: &mut GbaMachine,
     run_contract: &GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract,
@@ -507,7 +514,7 @@ fn execute_prepared_static_thumb_load_multiple_direct_safe_chain_after_entry_sou
     if let Some(packed_run_step) = try_execute_prepared_static_thumb_load_multiple_direct_safe_chain_after_entry_source_guard(machine, run_contract)? {
         return Ok(Some(packed_run_step));
     }
-    execute_prepared_static_block_memory_generic_entry_chain_after_entry_source_guard(machine, run_contract)
+    execute_prepared_static_thumb_load_multiple_chain_after_entry_source_guard(machine, run_contract)
 }
 
 fn execute_prepared_static_thumb_single_register_copy_direct_safe_chain_after_entry_source_guard(
@@ -1439,11 +1446,45 @@ fn execute_prepared_static_thumb_store_multiple_entry_run(
     entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
     entry_run: GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockEntryRunContract,
 ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
-    let prepared_run_attempt = machine.try_execute_prepared_static_thumb_store_multiple_layout_effect_block_entry_run(
-        entry_contract,
-        entry_run.memory_effect_layout,
-        entry_run.exit_contract,
-    )?;
+    let Some(store_multiple_run_contract) = entry_run
+        .thumb_block_transfer_run_facts
+        .with_thumb_store_multiple_entry_contract(entry_contract, entry_run.exit_contract)
+    else {
+        return execute_prepared_static_block_memory_entry_run(machine, entry_contract, entry_run);
+    };
+    let prepared_run_attempt = machine.try_execute_prepared_static_thumb_store_multiple_run_contract(store_multiple_run_contract)?;
+    match prepared_run_attempt {
+        crate::gba_machine::arm7tdmi_prepared_block_memory_backend::GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Executed(prepared_run_step) => {
+            Ok(Some(prepared_run_step))
+        }
+        crate::gba_machine::arm7tdmi_prepared_block_memory_backend::GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Rejected(reason) => {
+            machine
+                .arm7tdmi_performance_counters
+                .record_prepared_effect_block_entry_fallback_reason_with_class(
+                    reason,
+                    GbaMachineArm7tdmiPreparedEffectBlockEntryClass::BlockMemory,
+                    entry_contract.instruction_address(),
+                );
+            Ok(None)
+        }
+        crate::gba_machine::arm7tdmi_prepared_block_memory_backend::GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined => {
+            execute_prepared_static_block_memory_entry_run(machine, entry_contract, entry_run)
+        }
+    }
+}
+
+fn execute_prepared_static_thumb_load_multiple_entry_run(
+    machine: &mut GbaMachine,
+    entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
+    entry_run: GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockEntryRunContract,
+) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
+    let Some(load_multiple_run_contract) = entry_run
+        .thumb_block_transfer_run_facts
+        .with_thumb_load_multiple_entry_contract(entry_contract, entry_run.exit_contract)
+    else {
+        return execute_prepared_static_block_memory_entry_run(machine, entry_contract, entry_run);
+    };
+    let prepared_run_attempt = machine.try_execute_prepared_static_thumb_load_multiple_run_contract(load_multiple_run_contract)?;
     match prepared_run_attempt {
         crate::gba_machine::arm7tdmi_prepared_block_memory_backend::GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Executed(prepared_run_step) => {
             Ok(Some(prepared_run_step))
