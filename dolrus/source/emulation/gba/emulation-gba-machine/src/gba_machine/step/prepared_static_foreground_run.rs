@@ -321,6 +321,14 @@ fn prepared_static_source_matches_current_execution(
         && current_execution_source.execution_mode() == prepared_static_source.execution_mode())
 }
 
+fn trusted_static_exit_successor_source_matches_current_execution(
+    successor_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
+    instruction_address: u32,
+    execution_mode: emulation_arm_core::ArmExecutionMode,
+) -> bool {
+    successor_source.instruction_address() == instruction_address && successor_source.execution_mode() == execution_mode
+}
+
 pub(super) fn prepared_static_or_standard_instruction_execution_source_for_trusted_static_exit(
     machine: &mut GbaMachine,
     trusted_static_exit: GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit,
@@ -331,18 +339,19 @@ pub(super) fn prepared_static_or_standard_instruction_execution_source_for_trust
     if current_execution_source.instruction_address() != instruction_address || current_execution_source.execution_mode() != execution_mode {
         return prepared_static_or_standard_instruction_execution_source_for_current_execution(machine);
     }
+    if let Some(successor_source) = trusted_static_exit.successor_source()
+        && trusted_static_exit_successor_source_matches_current_execution(successor_source, instruction_address, execution_mode)
+        && prepared_static_trusted_successor_source_is_runtime_allowed(machine, successor_source)
+    {
+        *machine.arm7tdmi_cached_prepared_static_source = successor_source;
+        return Ok(GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(successor_source));
+    }
     if machine.prepared_static_runtime_is_suppressed_for_execution_address(instruction_address, execution_mode)
         && let Some(poll_tail_source) = prepared_static_direct_memory_poll_tail_source_for_execution_address(machine, instruction_address, execution_mode)
     {
         return Ok(GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTail(
             poll_tail_source,
         ));
-    }
-    if let Some(successor_source) = trusted_static_exit.successor_source()
-        && prepared_static_trusted_successor_source_is_runtime_allowed(machine, successor_source)
-    {
-        *machine.arm7tdmi_cached_prepared_static_source = successor_source;
-        return Ok(GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(successor_source));
     }
     Ok(prepared_static_or_standard_instruction_execution_source_for_standard_execution_source(
         machine,

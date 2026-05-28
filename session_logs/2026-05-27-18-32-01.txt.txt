@@ -1,0 +1,26 @@
+Focus:
+- Removed an unnecessary poll-tail source lookup after trusted DirectMemory poll-tail exits.
+
+Changes:
+- Let trusted static-exit successor sources win first when the successor source matches the current instruction address/mode and is runtime-allowed.
+- Kept the suppressed-address DirectMemory poll-tail recovery lookup as the fallback for exits that do not carry a usable successor source.
+- Added an explicit match helper so successor facts cannot be applied to a mismatched PC/mode.
+
+Why:
+- Poll-tail runs that branch back to a suppressed DirectMemory head already carry the head source in the trusted exit.
+- The foreground selector was still probing for a generic poll tail at the head address before using that carried source, adding hot lookup work on the prepared self-loop path.
+
+Validation:
+- cargo fmt -p emulation-gba-machine
+- cargo test -p emulation-gba-machine prepared_direct_memory_poll_tail_carries_suppressed_head_successor_on_taken_branch -- --nocapture
+- cargo test -p emulation-gba-machine prepared_direct_memory_poll_compare_tail_recovers_when_head_is_runtime_guard_suppressed -- --nocapture
+- cargo test -p emulation-gba-machine prepared_static_or_standard_source_recovers_suppressed_poll_tail -- --nocapture
+- cargo check -p emulation-gba-machine
+- cargo test --workspace
+- git diff --check (line-ending warnings only)
+
+Result:
+- Trusted poll-tail self-loop successors now re-enter prepared execution without first doing the generic poll-tail backscan.
+
+Next:
+- Continue reducing DirectMemory poll-tail run cost, especially the current-successor reconstruction inside the run contract and any remaining support rechecks that can become prepared source facts.
