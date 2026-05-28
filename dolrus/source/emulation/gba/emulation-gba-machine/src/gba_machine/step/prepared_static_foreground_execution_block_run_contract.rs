@@ -1,7 +1,7 @@
 use common_errors::DolrusError;
 
 use crate::gba_machine::GbaMachine;
-use crate::gba_machine::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedExecutionBlockSpan;
+use crate::gba_machine::arm7tdmi_effect_block::{GbaMachineArm7tdmiPreparedExecutionBlockSpan, GbaMachineArm7tdmiPreparedMemoryEntryKind};
 use crate::gba_machine::arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedExecutionBackendKind;
 use crate::gba_machine::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
 use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::{
@@ -57,45 +57,58 @@ impl GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract {
         prepared_static_span_for_run: Option<GbaMachineArm7tdmiPreparedExecutionBlockSpan>,
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
     ) -> Option<Self> {
-        if prepared_static_span_for_run
-            .as_ref()
-            .map_or(true, prepared_static_span_is_register_only)
-            && let Some(register_run_contract) = GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockRunContract::from_entry_source_after_entry_source_guard(
-                machine,
-                prepared_static_source,
-                runtime_window_lease,
-            )
-        {
-            return Some(Self::RegisterEntry(register_run_contract));
-        }
-        if let Some(direct_memory_run_contract) =
-            GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract::from_entry_source_after_entry_source_guard(
-                machine,
-                prepared_static_source,
-                runtime_window_lease,
-            )
-        {
-            return Some(Self::DirectMemoryEntry(direct_memory_run_contract));
-        }
-        if let Some(block_memory_run_contract) =
-            GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract::from_entry_source_after_entry_source_guard(
-                machine,
-                prepared_static_source,
-                runtime_window_lease,
-            )
-        {
-            return Some(Self::BlockMemoryEntry(block_memory_run_contract));
-        }
-        if let Some(control_run_contract) = GbaMachineArm7tdmiPreparedStaticControlExecutionBlockRunContract::from_entry_source_after_entry_source_guard(
-            prepared_static_source,
-            runtime_window_lease,
-        ) {
-            return Some(Self::ControlEntry(control_run_contract));
+        let entry_member = prepared_static_source.entry_member();
+        if entry_member.is_dummy() || !runtime_window_lease.has_cycle_budget() {
+            return None;
         }
 
-        let prepared_static_span =
-            prepared_static_span_for_run.unwrap_or_else(|| prepared_static_execution_block_span_for_source(machine, prepared_static_source));
-        prepared_static_execution_block_span_run_contract_for_span(machine, prepared_static_span, runtime_window_lease).map(Self::Span)
+        match entry_member.memory_entry_kind() {
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory => {
+                GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract::from_entry_source_after_entry_source_guard(
+                    machine,
+                    prepared_static_source,
+                    runtime_window_lease,
+                )
+                .map(Self::DirectMemoryEntry)
+            }
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory => {
+                GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract::from_entry_source_after_entry_source_guard(
+                    machine,
+                    prepared_static_source,
+                    runtime_window_lease,
+                )
+                .map(Self::BlockMemoryEntry)
+            }
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory => {
+                let prepared_static_span =
+                    prepared_static_span_for_run.unwrap_or_else(|| prepared_static_execution_block_span_for_source(machine, prepared_static_source));
+                prepared_static_execution_block_span_run_contract_for_span(machine, prepared_static_span, runtime_window_lease).map(Self::Span)
+            }
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::None => {
+                if entry_member.backend_kind() == GbaMachineArm7tdmiPreparedExecutionBackendKind::Control {
+                    return GbaMachineArm7tdmiPreparedStaticControlExecutionBlockRunContract::from_entry_source_after_entry_source_guard(
+                        prepared_static_source,
+                        runtime_window_lease,
+                    )
+                    .map(Self::ControlEntry);
+                }
+                if prepared_static_span_for_run
+                    .as_ref()
+                    .map_or(true, prepared_static_span_is_register_only)
+                {
+                    return GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockRunContract::from_entry_source_after_entry_source_guard(
+                        machine,
+                        prepared_static_source,
+                        runtime_window_lease,
+                    )
+                    .map(Self::RegisterEntry);
+                }
+
+                let prepared_static_span =
+                    prepared_static_span_for_run.unwrap_or_else(|| prepared_static_execution_block_span_for_source(machine, prepared_static_source));
+                prepared_static_execution_block_span_run_contract_for_span(machine, prepared_static_span, runtime_window_lease).map(Self::Span)
+            }
+        }
     }
 }
 

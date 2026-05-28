@@ -1,0 +1,31 @@
+Session: 2026-05-27 19:48:15
+
+Focus:
+- Reduced foreground prepared execution-block contract probe work.
+
+Capability advanced:
+- Prepared ARM7TDMI execution performance. This moves successful prepared hits closer to reading immutable prepared member facts and dispatching the selected block route directly.
+
+Changed:
+- Updated `GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::from_prepared_static_source_after_entry_source_guard` to route from the prepared entry member's memory-entry/backend kind instead of probing register, direct-memory, block-memory, and control contracts in sequence.
+- Kept dense-memory and mixed-span paths on the span contract fallback.
+- Preserved ZII behavior by treating dummy entry members and zero-budget leases as immediate no-run results.
+
+Why:
+- The latest profile shows foreground execution-block contract construction as hot.
+- The prepared entry member already carries the route facts needed to avoid failed per-hit contract probes.
+- This is an incremental step toward prepared hits resolving one prepared artifact and executing it without rediscovering route shape.
+
+Validation:
+- `cargo fmt -p emulation-gba-machine`
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine prepared_register_entry_source_executes_multi_op_thumb_payload_without_span_member_dispatch -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_source_executes_and_advances_pc -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_control_entry_source_executes_terminal_thumb_branch_without_span_member_dispatch -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_entry_carries_fallthrough_successor_source_without_span_dispatch -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_routes_thumb_single_register_copy_loop_directly -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check` passed with only CRLF conversion warnings.
+
+Next:
+- Continue moving foreground contracts toward direct prepared-artifact reads, especially the copy-loop/block-memory contract body and active-tail/direct-safe prepared-block promotion.
