@@ -1573,12 +1573,12 @@ impl GbaMachineArm7tdmiPreparedRegisterEffectPayload {
         Self { op_count, ops, exit_contract }
     }
 
-    pub(super) const fn op_count(self) -> u16 {
+    pub(super) const fn op_count(&self) -> u16 {
         self.op_count
     }
 
     pub(super) fn op(
-        self,
+        &self,
         op_offset: usize,
     ) -> GbaMachineArm7tdmiPreparedRegisterEffectOp {
         if op_offset >= usize::from(self.op_count) {
@@ -1587,7 +1587,7 @@ impl GbaMachineArm7tdmiPreparedRegisterEffectPayload {
         self.ops[op_offset]
     }
 
-    pub(super) const fn exit_contract(self) -> EffectGraphPreparedExitContract {
+    pub(super) const fn exit_contract(&self) -> EffectGraphPreparedExitContract {
         self.exit_contract
     }
 }
@@ -1632,35 +1632,35 @@ impl GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload {
         }
     }
 
-    pub(super) const fn op_count(self) -> u16 {
+    pub(super) const fn op_count(&self) -> u16 {
         self.op_count
     }
 
-    pub(super) const fn memory_op_offset(self) -> u16 {
+    pub(super) const fn memory_op_offset(&self) -> u16 {
         self.memory_op_mask.trailing_zeros() as u16
     }
 
-    pub(super) const fn memory_op_count(self) -> u16 {
+    pub(super) const fn memory_op_count(&self) -> u16 {
         self.memory_op_mask.count_ones() as u16
     }
 
     pub(super) const fn is_memory_op_offset(
-        self,
+        &self,
         op_offset: u16,
     ) -> bool {
         op_offset < u64::BITS as u16 && self.memory_op_mask & (1u64 << op_offset) != 0
     }
 
-    pub(super) const fn register_op_start_offset(self) -> u16 {
+    pub(super) const fn register_op_start_offset(&self) -> u16 {
         self.register_op_start_offset
     }
 
-    pub(super) const fn requires_opcode_direct_execution(self) -> bool {
+    pub(super) const fn requires_opcode_direct_execution(&self) -> bool {
         self.requires_opcode_direct_execution
     }
 
-    pub(super) const fn register_ops(self) -> GbaMachineArm7tdmiPreparedRegisterEffectPayload {
-        self.register_ops
+    pub(super) const fn register_ops(&self) -> &GbaMachineArm7tdmiPreparedRegisterEffectPayload {
+        &self.register_ops
     }
 }
 

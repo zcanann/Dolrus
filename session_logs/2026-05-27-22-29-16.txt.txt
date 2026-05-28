@@ -1,0 +1,33 @@
+Session focus:
+- Continued prepared-execution cleanup after cached BlockMemory payload-copy removal.
+- Looked for sibling payload/plan copy patterns in DirectMemory and dense bulk execution paths.
+
+Changes:
+- Changed prepared register payload readers to borrow the payload instead of taking the full payload by value:
+  - op_count
+  - op
+  - exit_contract
+- Changed prepared direct-memory payload readers to borrow the payload instead of taking the full payload by value:
+  - op_count
+  - memory_op_offset
+  - memory_op_count
+  - is_memory_op_offset
+  - register_op_start_offset
+  - requires_opcode_direct_execution
+  - register_ops
+
+Why:
+- Prepared register/direct-memory payloads are packed execution artifacts and can contain fixed arrays of prepared ops.
+- Taking self by value made every simple fact read copy the whole payload, especially inside hot prepared DirectMemory backend guards and execution loops.
+- Borrowing keeps the existing ZII/copy-at-arena-boundary behavior while stopping repeated accidental payload copies during prepared block execution.
+
+Verification:
+- cargo check -p emulation-gba-machine
+- cargo fmt -p emulation-gba-machine
+- cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_routes_thumb_single_register_copy_loop_directly -- --nocapture
+- cargo test -p emulation-gba-machine prepared_direct_memory -- --nocapture
+- git diff --check
+- cargo test --workspace
+
+Follow-up:
+- Continue reducing prepared execution artifacts that are copied out of arenas because mutable machine execution currently owns too much state to borrow prepared storage directly.
