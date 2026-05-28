@@ -15,6 +15,21 @@ pub(in crate::gba_machine) fn advance_program_counter_for_sequential_execution(
     register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, next_program_counter)
 }
 
+pub(in crate::gba_machine) fn advance_program_counter_for_sequential_execution_count(
+    register_file: &mut ArmRegisterFile,
+    execution_mode: ArmExecutionMode,
+    instruction_count: u32,
+) -> Result<(), DolrusError> {
+    let next_program_counter = register_file
+        .read_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX)?
+        .wrapping_add(
+            execution_mode
+                .instruction_width_bytes()
+                .wrapping_mul(instruction_count),
+        );
+    register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, next_program_counter)
+}
+
 #[inline]
 pub(in crate::gba_machine) fn instruction_address_for_execution(
     register_file: &ArmRegisterFile,

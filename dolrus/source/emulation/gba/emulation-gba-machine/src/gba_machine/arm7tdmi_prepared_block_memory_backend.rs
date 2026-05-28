@@ -17,7 +17,7 @@ use super::arm7tdmi_block_transfer_surface_set::{
     empty_direct_safe_arm_block_transfer_load_proofs, empty_direct_safe_arm_block_transfer_store_surfaces,
     empty_direct_safe_thumb_block_transfer_store_surfaces,
 };
-use super::arm7tdmi_instruction_addressing::advance_program_counter_for_sequential_execution;
+use super::arm7tdmi_instruction_addressing::{advance_program_counter_for_sequential_execution, advance_program_counter_for_sequential_execution_count};
 use super::arm7tdmi_prepared_block_memory_layout::prepared_arm_block_transfer_layout_matches_current_instruction;
 use super::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticEntryContract;
 use super::arm7tdmi_safe_io_store::{safe_io_thumb_store_requires_post_instruction_dma_service, safe_io_thumb_store_requires_runtime_flush_after_store};
@@ -423,9 +423,11 @@ impl GbaMachine {
                                 working_register_file.write_register(usize::from(source_base_register_index), source_address)?;
                                 destination_address = destination_address.wrapping_add(transfer_byte_count);
                                 working_register_file.write_register(usize::from(destination_base_register_index), destination_address)?;
-                                for _ in 0..pair_op_count {
-                                    advance_program_counter_for_sequential_execution(&mut *working_register_file, run_contract.execution_mode())?;
-                                }
+                                advance_program_counter_for_sequential_execution_count(
+                                    &mut *working_register_file,
+                                    run_contract.execution_mode(),
+                                    u32::from(pair_op_count),
+                                )?;
                                 total_cycle_count = bulk_total_cycle_count;
                                 game_pak_prefetch_state = bulk_game_pak_prefetch_state;
                                 last_prepared_body_instruction_address = Some(run_contract.instruction_address_for_op_index(pair_op_count - 1)?);

@@ -1,0 +1,24 @@
+Focus:
+- Reduced per-op PC maintenance in the packed Thumb copy-loop backend body.
+
+Changes:
+- Added a counted sequential PC advance helper for ARM7TDMI instruction addressing.
+- Replaced the fast bulk-copy body path's per-instruction PC advance loop with one counted PC update after the body commits.
+
+Why:
+- The copy-loop fast path already commits the entire copied body as a prepared block body.
+- Advancing the guest PC one instruction at a time after a successful packed body reintroduced per-op host work inside the prepared backend.
+
+Validation:
+- cargo fmt -p emulation-gba-machine
+- cargo test -p emulation-gba-machine prepared_block_memory_entry_executes_thumb_single_register_block_copy_loop_until_exit -- --nocapture
+- cargo test -p emulation-gba-machine prepared_thumb_copy_loop_body_commits_when_terminal_branch_exceeds_budget -- --nocapture
+- cargo check -p emulation-gba-machine
+- cargo test --workspace
+- git diff --check (line-ending warnings only)
+
+Result:
+- Successful fast copy-loop bodies now advance PC once per prepared body instead of once per retired load/store instruction.
+
+Next:
+- Continue trimming repeated op-index address/timing-plan derivation from the copy-loop body, or move the next hot active-tail/direct-safe span into a prepared block if profiling shows that is larger.
