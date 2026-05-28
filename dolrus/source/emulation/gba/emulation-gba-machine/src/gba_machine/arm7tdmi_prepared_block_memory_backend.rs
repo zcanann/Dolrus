@@ -56,7 +56,7 @@ pub(in crate::gba_machine) struct GbaMachineArm7tdmiPreparedStaticThumbSingleReg
     data_register_index: u8,
     transfer_word_count: u16,
     pair_op_count: u16,
-    copy_loop_control_effects: Option<[ThumbDataProcessingEffect; 2]>,
+    copy_loop_control_effects: GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterCopyLoopControlEffects,
 }
 
 const fn prepared_thumb_dynamic_block_loop_has_continuation_budget(
@@ -64,6 +64,58 @@ const fn prepared_thumb_dynamic_block_loop_has_continuation_budget(
     max_cycle_count: u32,
 ) -> bool {
     total_cycle_count.saturating_add(PREPARED_THUMB_DYNAMIC_BLOCK_LOOP_CONTINUATION_MIN_CYCLE_COUNT) <= max_cycle_count
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+struct GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterCopyLoopControlEffects {
+    loop_register_index_plus_one: u8,
+    subtract_immediate: u8,
+    compare_immediate: u8,
+}
+
+impl GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterCopyLoopControlEffects {
+    const fn new(
+        loop_register_index: usize,
+        subtract_immediate: u8,
+        compare_immediate: u8,
+    ) -> Option<Self> {
+        if loop_register_index >= 16 {
+            return None;
+        }
+        Some(Self {
+            loop_register_index_plus_one: loop_register_index as u8 + 1,
+            subtract_immediate,
+            compare_immediate,
+        })
+    }
+
+    const fn has_control_effects(self) -> bool {
+        self.loop_register_index_plus_one != 0
+    }
+
+    const fn loop_register_index(self) -> usize {
+        self.loop_register_index_plus_one.saturating_sub(1) as usize
+    }
+
+    const fn effect_for_control_index(
+        self,
+        control_effect_index: usize,
+    ) -> Option<ThumbDataProcessingEffect> {
+        if !self.has_control_effects() {
+            return None;
+        }
+        match control_effect_index {
+            0 => Some(ThumbDataProcessingEffect::SubtractImmediate {
+                register_index: self.loop_register_index(),
+                immediate: self.subtract_immediate,
+            }),
+            1 => Some(ThumbDataProcessingEffect::CompareImmediate {
+                register_index: self.loop_register_index(),
+                immediate: self.compare_immediate,
+            }),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -233,9 +285,14 @@ impl GbaMachine {
             {
                 return Ok(None);
             }
-            Some([subtract_effect, compare_effect])
+            let Some(copy_loop_control_effects) =
+                GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterCopyLoopControlEffects::new(loop_register_index, subtract_immediate, compare_immediate)
+            else {
+                return Ok(None);
+            };
+            copy_loop_control_effects
         } else {
-            None
+            GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterCopyLoopControlEffects::default()
         };
 
         Ok(Some(GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterBlockCopyRunContract {
@@ -594,10 +651,10 @@ impl GbaMachine {
                 let Some(working_register_file) = working_register_file.as_mut() else {
                     return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
                 };
-                let Some(copy_loop_control_effects) = copy_loop_control_effects else {
+                if !copy_loop_control_effects.has_control_effects() {
                     return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
-                };
-                for (control_effect_index, effect) in copy_loop_control_effects.into_iter().enumerate() {
+                }
+                for control_effect_index in 0..usize::from(loop_control_op_count) {
                     let op_index = pair_op_count
                         .checked_add(
                             u16::try_from(control_effect_index)
@@ -628,6 +685,9 @@ impl GbaMachine {
                         completed_copy_body = false;
                         break;
                     }
+                    let Some(effect) = copy_loop_control_effects.effect_for_control_index(control_effect_index) else {
+                        return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
+                    };
                     effect.apply(&mut *working_register_file)?;
                     advance_program_counter_for_sequential_execution(&mut *working_register_file, run_contract.execution_mode())?;
                     game_pak_prefetch_state = timing_outcome.game_pak_prefetch_state();

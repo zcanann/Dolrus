@@ -1,0 +1,30 @@
+Session: 2026-05-27 20:20:51
+
+Focus:
+- Packed Thumb single-register copy-loop control facts inside the prepared BlockMemory backend contract.
+
+Capability advanced:
+- Prepared ARM7TDMI copy-loop execution. The routed copy-loop backend now carries compact ZII control facts instead of an `Option` around two full interpreter effects.
+
+Changed:
+- Added `GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterCopyLoopControlEffects`, a small default/no-op record that stores the loop register as register-plus-one plus subtract/compare immediates.
+- Replaced `Option<[ThumbDataProcessingEffect; 2]>` in `GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterBlockCopyRunContract` with the packed control-facts record.
+- Kept the exact proven shape: loop control is still accepted only for `sub imm` followed by `cmp imm` on the same non-copy register with `sub_imm > cmp_imm`.
+- Materialized the two `ThumbDataProcessingEffect` values only at the two execution points where timing/budget has already admitted the control instruction.
+
+Why:
+- The current plan says the copy-loop route should behave more like a real prepared payload and less like a contract rebuilt from generic interpreter effects.
+- This removes nullable scaffolding and shrinks the hot run contract while preserving instruction-accurate flag/register behavior through the existing interpreter effect application.
+- It is a small step toward immutable cached copy-loop payload facts: decoded loop control is now represented as packed data rather than an optional generic effect array.
+
+Validation:
+- `cargo fmt -p emulation-gba-machine`
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_routes_thumb_single_register_copy_loop_directly -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_executes_thumb_single_register_block_copy_loop_until_exit -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_thumb_copy_loop_body_commits_when_terminal_branch_exceeds_budget -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check` passed with only CRLF conversion warnings.
+
+Next:
+- Keep pulling copy-loop/block-memory run facts out of generic per-hit reconstruction. The next larger target is using cached prepared payload handles for loop/timing/footprint/successor facts, then returning to active-tail/direct-safe promotion.
