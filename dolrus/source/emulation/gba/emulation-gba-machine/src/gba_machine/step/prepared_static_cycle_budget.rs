@@ -24,24 +24,14 @@ pub(super) fn prepared_static_min_cycle_budget_for_span_member_within_cycle_budg
     span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
     cycle_budget: u32,
 ) -> Option<u32> {
-    let instruction_address = span_member.instruction_address();
-    let execution_mode = span_member.execution_mode();
-    let static_min_cycle_budget_floor = span_member.static_min_cycle_budget_floor();
-    if cycle_budget < static_min_cycle_budget_floor {
-        return None;
-    }
-
-    let runtime_min_cycle_count = machine.prepared_static_runtime_min_cycle_count_for_execution_address(instruction_address, execution_mode);
-    let mut min_cycle_budget = static_min_cycle_budget_floor.max(runtime_min_cycle_count);
-    if cycle_budget < min_cycle_budget {
-        return None;
-    }
+    let mut min_cycle_budget = prepared_static_base_min_cycle_budget_for_span_member_within_cycle_budget(machine, span_member, cycle_budget)?;
 
     let direct_memory_first_op_cycle_floor_descriptor = span_member.direct_memory_first_op_cycle_floor();
     if !direct_memory_first_op_cycle_floor_descriptor.has_runtime_floor() {
         return Some(min_cycle_budget);
     }
 
+    let instruction_address = span_member.instruction_address();
     let direct_memory_first_op_cycle_floor = machine
         .prepared_static_direct_memory_first_op_cycle_floor_for_span_member(
             instruction_address,
@@ -50,6 +40,26 @@ pub(super) fn prepared_static_min_cycle_budget_for_span_member_within_cycle_budg
         )
         .unwrap_or(0);
     min_cycle_budget = min_cycle_budget.max(direct_memory_first_op_cycle_floor);
+    if cycle_budget < min_cycle_budget {
+        return None;
+    }
+
+    Some(min_cycle_budget)
+}
+
+pub(super) fn prepared_static_base_min_cycle_budget_for_span_member_within_cycle_budget(
+    machine: &GbaMachine,
+    span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
+    cycle_budget: u32,
+) -> Option<u32> {
+    let static_min_cycle_budget_floor = span_member.static_min_cycle_budget_floor();
+    if cycle_budget < static_min_cycle_budget_floor {
+        return None;
+    }
+
+    let runtime_min_cycle_count =
+        machine.prepared_static_runtime_min_cycle_count_for_execution_address(span_member.instruction_address(), span_member.execution_mode());
+    let min_cycle_budget = static_min_cycle_budget_floor.max(runtime_min_cycle_count);
     if cycle_budget < min_cycle_budget {
         return None;
     }

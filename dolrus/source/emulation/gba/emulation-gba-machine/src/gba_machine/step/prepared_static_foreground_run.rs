@@ -502,11 +502,9 @@ pub(super) fn try_execute_prepared_static_foreground_run(
         );
         return Ok(GbaMachinePreparedStaticForegroundRunOutcome::FallThroughToScalar);
     }
-    let Some(prepared_static_min_cycle_budget) =
-        prepared_static_min_cycle_budget_for_span_member_within_cycle_budget(machine, entry_member, *state.available_cycles)
-    else {
+    if prepared_static_base_min_cycle_budget_for_span_member_within_cycle_budget(machine, entry_member, *state.available_cycles).is_none() {
         return Ok(GbaMachinePreparedStaticForegroundRunOutcome::FallThroughToScalar);
-    };
+    }
     let mut prepared_static_span_for_run = None;
     if prepared_static_source.can_extend_span() && entry_member.memory_entry_kind().is_noop() {
         let prepared_static_span = prepared_static_execution_block_span_for_source(machine, prepared_static_source);
@@ -534,23 +532,23 @@ pub(super) fn try_execute_prepared_static_foreground_run(
     );
     #[cfg(not(test))]
     let prepared_static_runtime_window_lease = GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(prepared_static_cycle_budget);
-    let prepared_run_step = if prepared_static_cycle_budget < prepared_static_min_cycle_budget {
-        None
-    } else if let Some(execution_block_run_contract) =
-        GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::from_prepared_static_source_after_entry_source_guard(
-            machine,
-            prepared_static_source,
-            prepared_static_span_for_run,
-            prepared_static_runtime_window_lease,
-        )
-    {
+    let prepared_static_min_cycle_budget =
+        prepared_static_min_cycle_budget_for_span_member_within_cycle_budget(machine, entry_member, prepared_static_cycle_budget);
+    let prepared_run_step = if prepared_static_min_cycle_budget.is_some()
+        && let Some(execution_block_run_contract) =
+            GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::from_prepared_static_source_after_entry_source_guard(
+                machine,
+                prepared_static_source,
+                prepared_static_span_for_run,
+                prepared_static_runtime_window_lease,
+            ) {
         execute_prepared_static_foreground_execution_block_run_after_entry_source_guard(machine, &execution_block_run_contract)?
     } else {
         None
     };
 
     let Some(prepared_run_step) = prepared_run_step else {
-        if prepared_static_cycle_budget >= prepared_static_min_cycle_budget {
+        if prepared_static_min_cycle_budget.is_some() {
             machine.record_prepared_static_entry_runtime_reject_for_source(prepared_static_source, prepared_static_cycle_budget);
         }
         if prepared_static_runtime_window.has_batched_cycles() {

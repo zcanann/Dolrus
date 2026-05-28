@@ -1,0 +1,32 @@
+Session: 2026-05-27 19:54:06
+
+Focus:
+- Split prepared static cycle-budget gating into cheap base-floor screening and exact runtime-window-budget validation.
+
+Capability advanced:
+- Prepared ARM7TDMI execution performance. This reduces avoidable foreground work before a prepared block has a real runtime-window lease.
+
+Changed:
+- Added `prepared_static_base_min_cycle_budget_for_span_member_within_cycle_budget` for the static prepared member floor plus recorded runtime suppression floor.
+- Kept `prepared_static_min_cycle_budget_for_span_member_within_cycle_budget` as the exact gate that also evaluates direct-memory first-op runtime floors.
+- Updated the foreground prepared run path to use the cheaper base floor before opening the runtime window, then run the exact floor check against the actual lease budget before building/executing the prepared contract.
+
+Why:
+- The prepared member already carries static cycle floor data.
+- Direct-memory first-op floor calculation can touch runtime/memory timing state, so doing it before the real prepared runtime-window budget exists is unnecessary foreground work for entries that will miss on lease budget anyway.
+- The exact guard remains immediately before execution, preserving runtime-boundary and direct-memory first-op correctness.
+
+Validation:
+- `cargo fmt -p emulation-gba-machine`
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_min_cycle_budget_uses_register_prefix_first_op_floor -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_poll_branch_min_cycle_budget_uses_read_entry_floor -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_cycle_budget_reject_records_runtime_cycle_floor -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_entry_carries_fallthrough_successor_source_without_span_dispatch -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_routes_thumb_single_register_copy_loop_directly -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_register_entry_source_executes_multi_op_thumb_payload_without_span_member_dispatch -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check` passed with only CRLF conversion warnings.
+
+Next:
+- Continue moving exact per-entry facts into immutable prepared artifacts. The next likely targets are the copy-loop/block-memory run contract body and active-tail/direct-safe promotion into prepared blocks.
