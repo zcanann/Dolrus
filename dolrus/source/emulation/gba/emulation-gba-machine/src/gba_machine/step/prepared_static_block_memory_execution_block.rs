@@ -1089,16 +1089,17 @@ fn try_execute_prepared_static_thumb_single_register_copy_direct_safe_chain_afte
             }
         }
 
-        let memory_effect_layout = entry_run.memory_effect_layout;
-        let Some(source_base_register_index) = memory_effect_layout.source_base_register_index() else {
+        let copy_run_facts = entry_run.thumb_single_register_block_copy_run_facts;
+        if !copy_run_facts.is_valid() {
+            if !run_facts.has_executed() {
+                return Ok(None);
+            }
+            run_facts.record_explicit_trusted_successor_source(entry_run.entry_source);
             break;
-        };
-        let Some(destination_base_register_index) = memory_effect_layout.destination_base_register_index() else {
-            break;
-        };
-        let Some(data_register_index) = memory_effect_layout.data_register_index() else {
-            break;
-        };
+        }
+        let source_base_register_index = copy_run_facts.source_base_register_index();
+        let destination_base_register_index = copy_run_facts.destination_base_register_index();
+        let data_register_index = copy_run_facts.data_register_index();
 
         let source_address = working_register_file.read_register(usize::from(source_base_register_index))?;
         let destination_address = working_register_file.read_register(usize::from(destination_base_register_index))?;
@@ -1242,16 +1243,13 @@ fn thumb_single_register_copy_direct_safe_chain_entry_opcodes_match(
     entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
     entry_run: GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockEntryRunContract,
 ) -> Result<bool, DolrusError> {
-    let memory_effect_layout = entry_run.memory_effect_layout;
-    let Some(source_base_register_index) = memory_effect_layout.source_base_register_index() else {
+    let copy_run_facts = entry_run.thumb_single_register_block_copy_run_facts;
+    if !copy_run_facts.is_valid() {
         return Ok(false);
-    };
-    let Some(destination_base_register_index) = memory_effect_layout.destination_base_register_index() else {
-        return Ok(false);
-    };
-    let Some(data_register_index) = memory_effect_layout.data_register_index() else {
-        return Ok(false);
-    };
+    }
+    let source_base_register_index = copy_run_facts.source_base_register_index();
+    let destination_base_register_index = copy_run_facts.destination_base_register_index();
+    let data_register_index = copy_run_facts.data_register_index();
 
     let load_instruction_address = entry_contract.instruction_address_for_op_index(0)?;
     let Some(load_opcode_bits) = machine
@@ -1313,7 +1311,8 @@ fn thumb_single_register_copy_direct_safe_chain_entry_is_packable(
     if entry_run.span_member.execution_mode() != ArmExecutionMode::Thumb || entry_run.span_member.op_count() != 2 {
         return false;
     }
-    entry_run.thumb_single_register_block_copy_run_facts.is_valid()
+    let copy_run_facts = entry_run.thumb_single_register_block_copy_run_facts;
+    copy_run_facts.is_valid() && copy_run_facts.transfer_word_count() == 1 && copy_run_facts.pair_op_count() == 2
 }
 
 fn thumb_single_register_copy_loop_entry_is_packable(entry_run: GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockEntryRunContract) -> bool {

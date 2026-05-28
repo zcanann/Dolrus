@@ -1,0 +1,31 @@
+Session: 2026-05-27 20:39:49
+
+Focus:
+- Converted the Thumb single-register copy-pair direct-safe foreground chain to consume cached copy facts from the prepared BlockMemory entry.
+
+Capability advanced:
+- Prepared ARM7TDMI copy-pair execution. The direct-safe multi-entry foreground route no longer re-discovers source, destination, and data registers from the generic memory-effect layout on each entry hit.
+
+Changed:
+- Added small ZII-friendly accessors to `GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterBlockCopyRunFacts`.
+- Changed the Thumb copy-pair direct-safe chain executor to read source base, destination base, and data register indexes from cached facts.
+- Changed the debug opcode verifier for that route to compare against cached facts rather than the generic layout.
+- Tightened direct-safe copy-pair route packing to require exactly one transfer word and exactly two prepared operations.
+- Replaced a saturating `op_count - pair_op_count` calculation in the copy facts builder with an explicit rejection when the analyzed copy shape claims more pair operations than the prepared entry contains.
+
+Why:
+- The prepared-execution plan says successful foreground routes should stop rebuilding contracts or re-proving route shape from generic representations.
+- The previous checkpoint cached copy facts on each entry; this checkpoint makes the sibling direct-safe copy chain use those facts in the hot loop.
+- The explicit op-count rejection prevents malformed analyzed copy facts from escaping as a plausible zero-control copy route.
+
+Validation:
+- `cargo fmt -p emulation-gba-machine`
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_packs_single_thumb_copy_pair -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_packs_thumb_single_register_copy_fallthrough_successor -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_routes_thumb_single_register_copy_loop_directly -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check` passed with only CRLF conversion warnings.
+
+Next:
+- Continue turning prepared foreground success paths into cached fact/payload reads. The next likely areas are cached facts for Thumb block load/store direct-safe routes or another active-tail/direct-safe promotion that removes repeated per-hit contract reconstruction.

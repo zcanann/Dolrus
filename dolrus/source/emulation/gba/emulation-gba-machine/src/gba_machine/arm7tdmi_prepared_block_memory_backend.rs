@@ -70,6 +70,26 @@ impl GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterBlockCopyRunFacts {
         self.transfer_word_count != 0 && self.pair_op_count != 0
     }
 
+    pub(in crate::gba_machine) const fn source_base_register_index(self) -> u8 {
+        self.source_base_register_index
+    }
+
+    pub(in crate::gba_machine) const fn destination_base_register_index(self) -> u8 {
+        self.destination_base_register_index
+    }
+
+    pub(in crate::gba_machine) const fn data_register_index(self) -> u8 {
+        self.data_register_index
+    }
+
+    pub(in crate::gba_machine) const fn transfer_word_count(self) -> u16 {
+        self.transfer_word_count
+    }
+
+    pub(in crate::gba_machine) const fn pair_op_count(self) -> u16 {
+        self.pair_op_count
+    }
+
     pub(in crate::gba_machine) const fn is_copy_loop(self) -> bool {
         self.is_valid() && self.copy_loop_control_effects.has_control_effects()
     }
@@ -224,7 +244,10 @@ impl GbaMachine {
         exit_contract: EffectGraphPreparedExitContract,
     ) -> Option<GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterBlockCopyRunFacts> {
         let pair_op_count = u16::try_from(memory_effect_layout.transfer_count().saturating_mul(2)).ok()?;
-        let loop_control_op_count = op_count.saturating_sub(pair_op_count);
+        if op_count < pair_op_count {
+            return None;
+        }
+        let loop_control_op_count = op_count - pair_op_count;
         if self.execution_diagnostics_enabled()
             || execution_mode != ArmExecutionMode::Thumb
             || op_count < 2
