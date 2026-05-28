@@ -1,0 +1,35 @@
+Session: 2026-05-27 20:45:06
+
+Focus:
+- Cached Thumb load/store multiple block-transfer facts on prepared BlockMemory foreground entries.
+
+Capability advanced:
+- Prepared ARM7TDMI Thumb load/store multiple direct-safe execution. The foreground direct-safe chains now read compact prepared facts for base register, transfer mask, transfer counts, writeback/indexing, direction, and PC-load shape instead of repeatedly decoding those from `EffectGraphMemoryEffectLayout`.
+
+Changed:
+- Added `GbaMachineArm7tdmiPreparedStaticThumbBlockTransferRunFacts` with a default dummy state for invalid/non-Thumb-block-transfer entries.
+- Populated block-transfer facts when building prepared BlockMemory entry run contracts for Thumb load/store multiple entries.
+- Changed Thumb load/store multiple direct-safe chain executors to consume cached facts for base register, transfer word count, byte count, mask, writeback, increment, pre-index, and PC-load checks.
+- Changed the Thumb load/store direct-safe and store-loop pack predicates to use cached facts, removing repeated transfer-count and ordered-register-walk validation from route selection.
+
+Why:
+- This follows the prepared-execution plan's direction: route shape and static layout proof should become entry facts, not work repeated in foreground execution.
+- The facts object honors ZII: zero/default facts are inert and simply make routes decline.
+- It keeps the direct-safe load/store chains moving toward cached prepared payloads while preserving the generic layout fallback path.
+
+Validation:
+- `cargo fmt -p emulation-gba-machine`
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_packs_thumb_load_multiple_fallthrough_successor -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_packs_thumb_load_multiple_terminal_pop_program_counter -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_packs_thumb_push_fallthrough_successor -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_routes_thumb_store_multiple_loop_directly -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_executes_hot_thumb_store_multiple_loop -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_entry_executes_thumb_load_multiple_base_in_list_without_writeback -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_thumb_load_multiple_runtime_reject_counts_runtime_guard -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_thumb_store_multiple_runtime_reject_counts_runtime_guard -- --nocapture`
+- `cargo test --workspace`
+- `git diff --check` passed with only CRLF conversion warnings.
+
+Next:
+- Keep shrinking foreground BlockMemory routes that still fall back to generic layout contracts. The next candidate is to move more backend Thumb load/store loop contracts behind cached prepared facts/payload handles instead of route wrappers.
