@@ -498,7 +498,6 @@ impl GbaMachine {
             .get(payload_handle)
     }
 
-    #[cfg(test)]
     pub(in crate::gba_machine) fn record_prepared_static_block_memory_execution_block_payload_for_source(
         &mut self,
         entry_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
@@ -515,7 +514,6 @@ impl GbaMachine {
             .insert(payload)
     }
 
-    #[cfg(test)]
     pub(in crate::gba_machine) fn reserve_prepared_static_block_memory_execution_block_payload_capacity(
         &mut self,
         additional_payload_count: usize,

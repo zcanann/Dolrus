@@ -1,0 +1,28 @@
+Prepared execution checkpoint: shared BlockMemory execution payload handles are now machine-local.
+
+Context:
+- Previous checkpoint cached BlockMemory execution-block payloads behind ZII arena handles, but the handle lived on execution blocks.
+- That was wrong for shared imported static prepared images because execution blocks and cached span heads are immutable shared image data, while payload handles point into a per-machine arena.
+
+Changes:
+- Added a per-machine local BlockMemory execution payload handle table keyed by execution-block arena handle.
+- Installed shared prepared images now reset the per-machine BlockMemory execution payload arena and seed local payload handles from the installed static entries.
+- Local test/static import seeding now uses the same static-entry scan path instead of rewalking only the import batch.
+- Shared image span-head materialization scrubs BlockMemory execution payload handles so imported images do not carry source-machine arena handles.
+- Shared span-head lookup resolves local BlockMemory execution payload handles back into span members before foreground run contracts are built.
+- Removed the now-stale BlockMemory execution payload handle field/mutator from immutable execution blocks.
+- Made BlockMemory execution payload arena record/reserve helpers available outside test-only import paths so production shared-image install can seed the local handles.
+- Added a regression test proving a shared imported Thumb store-multiple loop produces a foreground BlockMemory run contract with a cached local payload handle and executes without fallback.
+
+Verification:
+- `cargo fmt -p emulation-gba-machine`
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine prepared_block_memory_shared_image_foreground_entry_uses_local_payload_handle -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_routes_thumb_store_multiple_loop_directly -- --nocapture`
+- `cargo test -p emulation-gba-machine gba_machine_keeps_large_frame_buffers_off_the_stack -- --nocapture`
+- `git diff --check` passed with existing LF-to-CRLF warnings.
+- `cargo test --workspace`
+
+Next:
+- Extend this local-handle/shared-image split to any remaining prepared payloads that must stay machine-local.
+- Continue moving hot BlockMemory routes toward install-time or warmup-time payload construction so foreground execution only leases, resolves handles, runs, and commits.

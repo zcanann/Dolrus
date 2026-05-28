@@ -3744,32 +3744,19 @@ impl GbaMachine {
         let block_store = &mut self.arm7tdmi_block_store;
         let executable_effect_blocks = &mut block_store.executable_effect_blocks;
         executable_effect_blocks.import_static_prepared_payloads_after_capacity_reserve(payload_imports);
-        self.import_static_arm7tdmi_prepared_block_memory_execution_block_payloads(payload_imports);
+        self.seed_prepared_static_block_memory_execution_block_payloads_from_static_entries();
     }
 
-    #[cfg(test)]
-    fn import_static_arm7tdmi_prepared_block_memory_execution_block_payloads(
-        &mut self,
-        payload_imports: &GbaMachineArm7tdmiPreparedPayloadImports,
-    ) {
-        let block_memory_payload_imports = payload_imports.block_memory_payload_imports();
-        if block_memory_payload_imports.is_empty() {
+    fn seed_prepared_static_block_memory_execution_block_payloads_from_static_entries(&mut self) {
+        let payload_sources = self
+            .arm7tdmi_block_store
+            .executable_effect_blocks
+            .static_prepared_block_memory_execution_payload_sources();
+        if payload_sources.is_empty() {
             return;
         }
-        self.reserve_prepared_static_block_memory_execution_block_payload_capacity(block_memory_payload_imports.len());
-        for payload_import in block_memory_payload_imports.iter().copied() {
-            let entry_import = payload_import.entry_import();
-            let execution_block_handle = self.execution_block_handle_for_execution_address(entry_import.instruction_address(), entry_import.execution_mode());
-            if execution_block_handle.is_dummy() {
-                continue;
-            }
-            let Some(entry_source) = self.static_prepared_execution_block_entry_source_for_execution_block_handle(
-                entry_import.instruction_address(),
-                entry_import.execution_mode(),
-                execution_block_handle,
-            ) else {
-                continue;
-            };
+        self.reserve_prepared_static_block_memory_execution_block_payload_capacity(payload_sources.len());
+        for (execution_block_handle, entry_source) in payload_sources {
             let payload_handle = self.record_prepared_static_block_memory_execution_block_payload_for_source(entry_source);
             self.arm7tdmi_block_store
                 .executable_effect_blocks
@@ -3807,9 +3794,15 @@ impl GbaMachine {
         image: Arc<GbaMachineArm7tdmiImportedStaticPreparedImage>,
     ) -> bool {
         let current_identity = self.static_arm7tdmi_prepared_image_identity();
-        self.arm7tdmi_block_store
+        let installed = self
+            .arm7tdmi_block_store
             .executable_effect_blocks
-            .install_imported_static_prepared_image(image, current_identity)
+            .install_imported_static_prepared_image(image, current_identity);
+        if installed {
+            self.reset_prepared_static_block_memory_execution_block_payloads();
+            self.seed_prepared_static_block_memory_execution_block_payloads_from_static_entries();
+        }
+        installed
     }
 
     #[cfg(test)]
