@@ -1906,20 +1906,33 @@ impl GbaMachineArm7tdmiBlockStore {
         address: u32,
         access_width: Arm7tdmiMemoryAccessWidth,
     ) {
-        let byte_count = access_width.byte_count();
+        self.invalidate_work_ram_write_range(address, access_width.byte_count());
+    }
+
+    pub(super) fn invalidate_work_ram_write_range(
+        &mut self,
+        address: u32,
+        byte_count: u32,
+    ) {
         if let Some(ewram_local_address) = ewram_local_address(address) {
-            self.thumb_ewram
-                .invalidate_local_address_range(ewram_local_address, byte_count);
-            self.arm_ewram
-                .invalidate_local_address_range(ewram_local_address, byte_count);
+            invalidate_work_ram_lane_range(
+                &mut self.thumb_ewram,
+                &mut self.arm_ewram,
+                ewram_local_address,
+                byte_count,
+                GBA_EWRAM_BYTE_COUNT,
+            );
             return;
         }
 
         if let Some(iwram_local_address) = iwram_local_address(address) {
-            self.thumb_iwram
-                .invalidate_local_address_range(iwram_local_address, byte_count);
-            self.arm_iwram
-                .invalidate_local_address_range(iwram_local_address, byte_count);
+            invalidate_work_ram_lane_range(
+                &mut self.thumb_iwram,
+                &mut self.arm_iwram,
+                iwram_local_address,
+                byte_count,
+                GBA_IWRAM_BYTE_COUNT,
+            );
         }
     }
 
@@ -1930,6 +1943,18 @@ impl GbaMachineArm7tdmiBlockStore {
         access_width: Arm7tdmiMemoryAccessWidth,
     ) {
         self.invalidate_work_ram_write(address, access_width);
+        if !self.active_block_cursor_is_current(*active_block_cursor) {
+            *active_block_cursor = GbaMachineArm7tdmiActiveBlockCursor::default();
+        }
+    }
+
+    pub(super) fn invalidate_work_ram_write_range_and_preserve_current_active_cursor(
+        &mut self,
+        active_block_cursor: &mut GbaMachineArm7tdmiActiveBlockCursor,
+        address: u32,
+        byte_count: u32,
+    ) {
+        self.invalidate_work_ram_write_range(address, byte_count);
         if !self.active_block_cursor_is_current(*active_block_cursor) {
             *active_block_cursor = GbaMachineArm7tdmiActiveBlockCursor::default();
         }
@@ -5295,6 +5320,29 @@ const fn iwram_local_address(address: u32) -> Option<u32> {
     }
 
     Some(address.wrapping_sub(GBA_IWRAM_START_ADDRESS) % GBA_IWRAM_BYTE_COUNT)
+}
+
+fn invalidate_work_ram_lane_range(
+    thumb_lane: &mut Arm7tdmiBlockLookupLane,
+    arm_lane: &mut Arm7tdmiBlockLookupLane,
+    local_address: u32,
+    byte_count: u32,
+    region_byte_count: u32,
+) {
+    if byte_count == 0 {
+        return;
+    }
+    let first_byte_count = byte_count.min(region_byte_count.saturating_sub(local_address));
+    thumb_lane.invalidate_local_address_range(local_address, first_byte_count);
+    arm_lane.invalidate_local_address_range(local_address, first_byte_count);
+
+    let remaining_byte_count = byte_count.saturating_sub(first_byte_count);
+    if remaining_byte_count == 0 {
+        return;
+    }
+    let wrapped_byte_count = remaining_byte_count.min(region_byte_count);
+    thumb_lane.invalidate_local_address_range(0, wrapped_byte_count);
+    arm_lane.invalidate_local_address_range(0, wrapped_byte_count);
 }
 
 #[cfg(test)]

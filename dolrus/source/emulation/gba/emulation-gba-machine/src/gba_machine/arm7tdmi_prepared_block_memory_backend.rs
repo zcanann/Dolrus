@@ -368,12 +368,7 @@ impl GbaMachine {
                                     transfer_word_count_u32,
                                 )?
                             {
-                                for pair_index in 0..transfer_word_count {
-                                    self.invalidate_arm7tdmi_decode_cache_for_work_ram_write(
-                                        destination_address.wrapping_add(u32::from(pair_index).saturating_mul(4)),
-                                        Arm7tdmiMemoryAccessWidth::Word,
-                                    );
-                                }
+                                self.invalidate_arm7tdmi_decode_cache_for_work_ram_write_range(destination_address, transfer_byte_count);
                                 let working_register_file = working_register_file.get_or_insert_with(|| self.arm7tdmi_register_file.clone());
                                 working_register_file.write_register(usize::from(data_register_index), last_loaded_value)?;
                                 source_address = source_address.wrapping_add(transfer_byte_count);

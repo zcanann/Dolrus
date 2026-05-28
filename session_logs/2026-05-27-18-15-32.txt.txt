@@ -1,0 +1,30 @@
+Session focus:
+- Continued the prepared-execution performance path after reading the recent logs and commit history.
+- Chose a small structural hot-path improvement in the prepared Thumb single-register block copy backend rather than adding another wrapper route.
+
+Changes:
+- Added range-based work RAM invalidation APIs for the ARM7TDMI block store and decode cache.
+- Preserved active-block cursor invalidation semantics for range writes.
+- Updated the prepared Thumb single-register copy-loop bulk-copy backend to invalidate one contiguous destination range after a successful direct-safe copy instead of invalidating one word at a time.
+
+Why this matters:
+- The copy-loop backend already commits a contiguous prepared memory effect as a block.
+- The invalidation side now matches that block-level shape, reducing per-word overhead in a path that showed up in profiling.
+- This keeps moving toward prepared blocks that raise checks and bookkeeping out of line-by-line execution.
+
+Validation:
+- cargo fmt -p emulation-gba-machine
+- cargo check -p emulation-gba-machine
+- cargo test -p emulation-gba-machine prepared_block_memory_entry_executes_thumb_single_register_block_copy_loop_until_exit -- --nocapture
+- cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_routes_thumb_single_register_copy_loop_directly -- --nocapture
+- cargo test -p emulation-gba-machine prepared_thumb_copy_loop_body_commits_when_terminal_branch_exceeds_budget -- --nocapture
+- cargo test --workspace
+- git diff --check
+
+Result:
+- All validation passed.
+- git diff --check only reported existing line-ending normalization warnings for edited files.
+
+Next:
+- Reprofile the prepared foreground path and look for the next remaining branch/bookkeeping costs in active-tail execution and prepared block-memory routing.
+- Favor changes that make contiguous prepared effects own their validation, memory commits, and invalidation as block-level work.

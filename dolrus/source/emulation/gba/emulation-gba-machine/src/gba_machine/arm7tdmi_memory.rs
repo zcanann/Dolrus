@@ -350,10 +350,18 @@ impl GbaMachine {
         address: u32,
         access_width: Arm7tdmiMemoryAccessWidth,
     ) {
+        self.invalidate_arm7tdmi_decode_cache_for_work_ram_write_range(address, access_width.byte_count());
+    }
+
+    pub(super) fn invalidate_arm7tdmi_decode_cache_for_work_ram_write_range(
+        &mut self,
+        address: u32,
+        byte_count: u32,
+    ) {
         self.arm7tdmi_block_store
-            .invalidate_work_ram_write_and_preserve_current_active_cursor(&mut self.arm7tdmi_active_block_cursor, address, access_width);
+            .invalidate_work_ram_write_range_and_preserve_current_active_cursor(&mut self.arm7tdmi_active_block_cursor, address, byte_count);
         self.arm7tdmi_decode_cache
-            .invalidate_work_ram_write(address, access_width);
+            .invalidate_work_ram_write_range(address, byte_count);
     }
 
     #[cfg(test)]
@@ -1223,10 +1231,18 @@ impl GbaMachineArm7tdmiMemoryView<'_> {
         address: u32,
         access_width: Arm7tdmiMemoryAccessWidth,
     ) {
+        self.invalidate_arm7tdmi_decode_cache_for_work_ram_write_range(address, access_width.byte_count());
+    }
+
+    pub(super) fn invalidate_arm7tdmi_decode_cache_for_work_ram_write_range(
+        &mut self,
+        address: u32,
+        byte_count: u32,
+    ) {
         self.arm7tdmi_block_store
-            .invalidate_work_ram_write_and_preserve_current_active_cursor(self.arm7tdmi_active_block_cursor, address, access_width);
+            .invalidate_work_ram_write_range_and_preserve_current_active_cursor(self.arm7tdmi_active_block_cursor, address, byte_count);
         self.arm7tdmi_decode_cache
-            .invalidate_work_ram_write(address, access_width);
+            .invalidate_work_ram_write_range(address, byte_count);
     }
 
     fn request_game_pak_interrupt_from_memory_side_effect(
