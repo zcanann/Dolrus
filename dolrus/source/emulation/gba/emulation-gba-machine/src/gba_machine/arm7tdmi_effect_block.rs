@@ -1499,19 +1499,19 @@ impl GbaMachineArm7tdmiPreparedMemoryEffectPayload {
         }
     }
 
-    pub(super) const fn kind(self) -> GbaMachineArm7tdmiPreparedMemoryEntryKind {
+    pub(super) const fn kind(&self) -> GbaMachineArm7tdmiPreparedMemoryEntryKind {
         self.kind
     }
 
-    pub(super) const fn op_count(self) -> u16 {
+    pub(super) const fn op_count(&self) -> u16 {
         self.op_count
     }
 
-    pub(super) const fn memory_effect_layout(self) -> EffectGraphMemoryEffectLayout {
+    pub(super) const fn memory_effect_layout(&self) -> EffectGraphMemoryEffectLayout {
         self.memory_effect_layout
     }
 
-    pub(super) const fn exit_contract(self) -> EffectGraphPreparedExitContract {
+    pub(super) const fn exit_contract(&self) -> EffectGraphPreparedExitContract {
         self.exit_contract
     }
 }
