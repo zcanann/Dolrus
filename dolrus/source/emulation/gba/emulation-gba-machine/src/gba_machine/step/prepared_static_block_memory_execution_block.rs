@@ -53,11 +53,16 @@ const THUMB_BLOCK_DATA_TRANSFER_TARGET_MASK: u32 = 0xFFFF_FFFE;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract {
+    payload: GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockPayload,
+    runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockPayload {
     entry_runs:
         [GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockEntryRunContract; GBA_ARM7TDMI_PREPARED_STATIC_BLOCK_MEMORY_EXECUTION_BLOCK_MAX_ENTRY_COUNT],
     entry_count: u16,
     execution_route: GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute,
-    runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -204,15 +209,22 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockEntryRunContract {
     }
 }
 
-impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract {
-    pub(super) fn from_entry_source_after_entry_source_guard(
+impl Default for GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockPayload {
+    fn default() -> Self {
+        Self {
+            entry_runs: [GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockEntryRunContract::default();
+                GBA_ARM7TDMI_PREPARED_STATIC_BLOCK_MEMORY_EXECUTION_BLOCK_MAX_ENTRY_COUNT],
+            entry_count: 0,
+            execution_route: GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute::default(),
+        }
+    }
+}
+
+impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockPayload {
+    fn from_entry_source_after_entry_source_guard(
         machine: &GbaMachine,
         entry_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
-        runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
     ) -> Option<Self> {
-        if !runtime_window_lease.has_cycle_budget() {
-            return None;
-        }
         let mut entry_runs = [GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockEntryRunContract::default();
             GBA_ARM7TDMI_PREPARED_STATIC_BLOCK_MEMORY_EXECUTION_BLOCK_MAX_ENTRY_COUNT];
         let mut entry_count = 0_u16;
@@ -245,7 +257,6 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract {
             execution_route: Self::execution_route_for_entries(&entry_runs, entry_count),
             entry_runs,
             entry_count,
-            runtime_window_lease,
         })
     }
 
@@ -257,56 +268,6 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract {
             return None;
         }
         self.entry_runs.get(usize::from(entry_index)).copied()
-    }
-
-    #[cfg(test)]
-    pub(super) const fn uses_thumb_store_multiple_chain_route(&self) -> bool {
-        matches!(
-            self.execution_route,
-            GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute::ThumbStoreMultipleChain
-                | GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute::ThumbStoreMultipleDirectSafeChain
-                | GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute::ThumbStoreMultipleLoop
-        )
-    }
-
-    #[cfg(test)]
-    pub(super) const fn uses_thumb_store_multiple_direct_safe_chain_route(&self) -> bool {
-        matches!(
-            self.execution_route,
-            GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute::ThumbStoreMultipleDirectSafeChain
-        )
-    }
-
-    #[cfg(test)]
-    pub(super) const fn uses_thumb_store_multiple_loop_route(&self) -> bool {
-        matches!(
-            self.execution_route,
-            GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute::ThumbStoreMultipleLoop
-        )
-    }
-
-    #[cfg(test)]
-    pub(super) const fn uses_thumb_load_multiple_direct_safe_chain_route(&self) -> bool {
-        matches!(
-            self.execution_route,
-            GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute::ThumbLoadMultipleDirectSafeChain
-        )
-    }
-
-    #[cfg(test)]
-    pub(super) const fn uses_thumb_single_register_copy_direct_safe_chain_route(&self) -> bool {
-        matches!(
-            self.execution_route,
-            GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute::ThumbSingleRegisterCopyDirectSafeChain
-        )
-    }
-
-    #[cfg(test)]
-    pub(super) const fn uses_thumb_single_register_copy_loop_route(&self) -> bool {
-        matches!(
-            self.execution_route,
-            GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute::ThumbSingleRegisterCopyLoop
-        )
     }
 
     fn execution_route_for_entries(
@@ -375,11 +336,90 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract {
     }
 }
 
+impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract {
+    pub(super) fn from_entry_source_after_entry_source_guard(
+        machine: &GbaMachine,
+        entry_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
+        runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
+    ) -> Option<Self> {
+        if !runtime_window_lease.has_cycle_budget() {
+            return None;
+        }
+        let payload = GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockPayload::from_entry_source_after_entry_source_guard(machine, entry_source)?;
+        Some(Self { payload, runtime_window_lease })
+    }
+
+    fn entry_run(
+        &self,
+        entry_index: u16,
+    ) -> Option<GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockEntryRunContract> {
+        self.payload.entry_run(entry_index)
+    }
+
+    fn entry_count(&self) -> u16 {
+        self.payload.entry_count
+    }
+
+    fn execution_route(&self) -> GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute {
+        self.payload.execution_route
+    }
+
+    #[cfg(test)]
+    pub(super) const fn uses_thumb_store_multiple_chain_route(&self) -> bool {
+        matches!(
+            self.payload.execution_route,
+            GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute::ThumbStoreMultipleChain
+                | GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute::ThumbStoreMultipleDirectSafeChain
+                | GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute::ThumbStoreMultipleLoop
+        )
+    }
+
+    #[cfg(test)]
+    pub(super) const fn uses_thumb_store_multiple_direct_safe_chain_route(&self) -> bool {
+        matches!(
+            self.payload.execution_route,
+            GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute::ThumbStoreMultipleDirectSafeChain
+        )
+    }
+
+    #[cfg(test)]
+    pub(super) const fn uses_thumb_store_multiple_loop_route(&self) -> bool {
+        matches!(
+            self.payload.execution_route,
+            GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute::ThumbStoreMultipleLoop
+        )
+    }
+
+    #[cfg(test)]
+    pub(super) const fn uses_thumb_load_multiple_direct_safe_chain_route(&self) -> bool {
+        matches!(
+            self.payload.execution_route,
+            GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute::ThumbLoadMultipleDirectSafeChain
+        )
+    }
+
+    #[cfg(test)]
+    pub(super) const fn uses_thumb_single_register_copy_direct_safe_chain_route(&self) -> bool {
+        matches!(
+            self.payload.execution_route,
+            GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute::ThumbSingleRegisterCopyDirectSafeChain
+        )
+    }
+
+    #[cfg(test)]
+    pub(super) const fn uses_thumb_single_register_copy_loop_route(&self) -> bool {
+        matches!(
+            self.payload.execution_route,
+            GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute::ThumbSingleRegisterCopyLoop
+        )
+    }
+}
+
 pub(super) fn execute_prepared_static_block_memory_execution_block_run_after_entry_source_guard(
     machine: &mut GbaMachine,
     run_contract: &GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract,
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep>, DolrusError> {
-    match run_contract.execution_route {
+    match run_contract.execution_route() {
         GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute::GenericEntries => {
             execute_prepared_static_block_memory_generic_entry_chain_after_entry_source_guard(machine, run_contract)
         }
@@ -709,7 +749,7 @@ fn try_execute_prepared_static_thumb_store_multiple_direct_safe_chain_after_entr
     let mut executed_store_byte_count = 0_u64;
     let mut last_instruction_address = None;
 
-    while entry_index < run_contract.entry_count {
+    while entry_index < run_contract.entry_count() {
         let Some(remaining_cycle_budget) = run_facts.remaining_cycle_budget(run_contract.runtime_window_lease) else {
             if let Some(entry_run) = run_contract.entry_run(entry_index) {
                 run_facts.record_explicit_trusted_successor_source(entry_run.entry_source);
@@ -890,7 +930,7 @@ fn try_execute_prepared_static_thumb_load_multiple_direct_safe_chain_after_entry
     let mut last_instruction_address = None;
     let mut completed_with_program_counter_load = false;
 
-    while entry_index < run_contract.entry_count {
+    while entry_index < run_contract.entry_count() {
         let Some(remaining_cycle_budget) = run_facts.remaining_cycle_budget(run_contract.runtime_window_lease) else {
             if let Some(entry_run) = run_contract.entry_run(entry_index) {
                 run_facts.record_explicit_trusted_successor_source(entry_run.entry_source);
@@ -1110,7 +1150,7 @@ fn try_execute_prepared_static_thumb_single_register_copy_direct_safe_chain_afte
     let mut executed_copy_byte_count = 0_u64;
     let mut last_instruction_address = None;
 
-    while entry_index < run_contract.entry_count {
+    while entry_index < run_contract.entry_count() {
         let Some(remaining_cycle_budget) = run_facts.remaining_cycle_budget(run_contract.runtime_window_lease) else {
             if let Some(entry_run) = run_contract.entry_run(entry_index) {
                 run_facts.record_explicit_trusted_successor_source(entry_run.entry_source);

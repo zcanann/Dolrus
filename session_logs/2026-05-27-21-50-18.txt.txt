@@ -1,0 +1,31 @@
+Focus: Extracted the BlockMemory execution-block payload from the run contract.
+
+Capability advanced:
+- Moved the prepared BlockMemory execution facts toward a first-class prepared artifact shape.
+- Route selection, entry count, and packed entry run contracts now live in a payload object that can later move behind a ZII arena handle without dragging the runtime window lease with it.
+
+Changed:
+- Added GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockPayload with a zero/default dummy state.
+- Moved BlockMemory entry-run construction, entry lookup, and route selection into the payload.
+- Kept GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract as the short-lived runtime wrapper over payload plus runtime window lease.
+- Routed execution through accessors instead of reaching into scattered run-contract fields.
+
+Why:
+- This keeps prepared execution data packed together and makes the contract less like an owning bag of mutable facts.
+- It is a behavior-preserving step toward storing prepared block payloads in arenas and passing generational handles through the hot path.
+- It avoids introducing an ad-hoc acceleration path while still preparing the code for per-block execution instead of per-instruction fetching/checking.
+
+Validation:
+- cargo fmt -p emulation-gba-machine
+- cargo check -p emulation-gba-machine
+- cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_packs_thumb_load_multiple_fallthrough_successor -- --nocapture
+- cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_routes_thumb_store_multiple_loop_directly -- --nocapture
+- cargo test -p emulation-gba-machine prepared_block_memory_entry_accepts_hot_arm_load_multiple_layout_shape -- --nocapture
+- cargo test -p emulation-gba-machine prepared_block_memory_entry_accepts_hot_thumb_store_multiple_loop -- --nocapture
+  - Note: this filter matched no current tests.
+- cargo test --workspace
+- git diff --check
+  - Note: Git reported only the existing LF-to-CRLF warning for the touched Rust file.
+
+Next:
+- Move this payload behind a ZII arena handle, or do the same payload extraction for the next prepared execution-block family before introducing the common arena-owned prepared artifact layer.
