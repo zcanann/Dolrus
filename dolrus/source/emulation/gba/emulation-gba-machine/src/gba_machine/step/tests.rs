@@ -5854,6 +5854,80 @@ fn prepared_dense_memory_span_run_executes_imported_bulk_fill_plan() {
 }
 
 #[test]
+fn prepared_dense_memory_shared_image_span_run_uses_local_bulk_plan_handle() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const STORE_BASE_ADDRESS: u32 = 0x0200_2000;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0x6011u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0x6051u16.to_le_bytes());
+    rom_bytes[4..6].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    let bulk_plan = build_test_thumb_bulk_fill_plan(ENTRY_ADDRESS);
+    let dense_memory_entries = [GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_dense_memory(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 2)];
+
+    let mut source_machine = GbaMachine::new().unwrap();
+    source_machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    source_machine.import_static_arm7tdmi_bulk_memory_plans(&[
+        GbaMachineArm7tdmiBulkMemoryPlanImport::new(ENTRY_ADDRESS + 0x100, ArmExecutionMode::Thumb, bulk_plan),
+        GbaMachineArm7tdmiBulkMemoryPlanImport::new(ENTRY_ADDRESS, ArmExecutionMode::Thumb, bulk_plan),
+    ]);
+    let payload_imports = source_machine.build_static_arm7tdmi_prepared_payload_imports(&[], &dense_memory_entries, &[]);
+    let payload_import_summary = payload_imports.summary();
+    let imported_image = GbaMachine::build_static_arm7tdmi_imported_prepared_image_from_payload_batch_groups_with_identity(
+        [GbaMachineArm7tdmiPreparedPayloadImportBatchGroup::new(
+            vec![payload_imports],
+            1,
+        )],
+        payload_import_summary,
+        source_machine.static_arm7tdmi_prepared_image_identity(),
+    );
+
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    machine.import_static_arm7tdmi_bulk_memory_plans(&[GbaMachineArm7tdmiBulkMemoryPlanImport::new(
+        ENTRY_ADDRESS,
+        ArmExecutionMode::Thumb,
+        bulk_plan,
+    )]);
+    assert!(machine.install_static_arm7tdmi_imported_prepared_image(imported_image));
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(1, 0x1122_3344)?;
+            register_file.write_register(2, STORE_BASE_ADDRESS)
+        })
+        .unwrap();
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let prepared_static_source = prepared_static_block_entry_source_for_execution_address(&machine, ENTRY_ADDRESS, ArmExecutionMode::Thumb);
+    let span_run_contract = super::prepared_static_execution_block_span_run_contract_for_source(
+        &machine,
+        prepared_static_source,
+        GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(64),
+    )
+    .expect("expected dense prepared shared-image static span run contract");
+    assert_eq!(
+        span_run_contract.backend_choice(),
+        GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice::DenseMemorySerial
+    );
+    machine.clear_static_arm7tdmi_bulk_memory_plan_lookup_for_test(ArmExecutionMode::Thumb);
+
+    let prepared_run_step = super::execute_prepared_static_execution_block_span_run(&mut machine, span_run_contract)
+        .unwrap()
+        .expect("expected prepared shared-image dense memory span to execute through the local bulk plan handle");
+
+    assert_eq!(prepared_run_step.executed_instruction_count(), 2);
+    assert_eq!(read_word(&machine, STORE_BASE_ADDRESS), 0x1122_3344);
+    assert_eq!(read_word(&machine, STORE_BASE_ADDRESS + 4), 0x1122_3344);
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_entry_execution_count(), 1);
+    assert_eq!(counters.prepared_effect_block_payload_fill_count(), 1);
+    assert_eq!(counters.runtime_safe_active_block_tail_bulk_memory_plan_execution_prepared_fill_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
+}
+
+#[test]
 fn prepared_dense_memory_span_run_executes_adjacent_bulk_fill_members() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     const STORE_BASE_ADDRESS: u32 = 0x0200_2000;

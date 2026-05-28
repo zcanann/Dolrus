@@ -2124,6 +2124,15 @@ impl GbaMachineArm7tdmiBlockStore {
             .static_plan(instruction_address, execution_mode)
     }
 
+    fn static_bulk_memory_plan_handle(
+        &self,
+        instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+    ) -> ArenaHandle {
+        self.bulk_memory_plans
+            .static_plan_handle(instruction_address, execution_mode)
+    }
+
     fn static_bulk_memory_plan_for_handle(
         &self,
         plan_handle: ArenaHandle,
@@ -3757,6 +3766,14 @@ impl GbaMachine {
         }
         self.reserve_prepared_static_block_memory_execution_block_payload_capacity(payload_sources.len());
         for (execution_block_handle, entry_source) in payload_sources {
+            if entry_source.entry_member().memory_entry_kind() == GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory {
+                let plan_handle = self
+                    .arm7tdmi_block_store
+                    .static_bulk_memory_plan_handle(entry_source.instruction_address(), entry_source.execution_mode());
+                self.arm7tdmi_block_store
+                    .executable_effect_blocks
+                    .record_static_prepared_bulk_memory_plan_handle(execution_block_handle, plan_handle);
+            }
             let payload_handle = self.record_prepared_static_block_memory_execution_block_payload_for_source(entry_source);
             self.arm7tdmi_block_store
                 .executable_effect_blocks

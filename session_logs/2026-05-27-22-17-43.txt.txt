@@ -1,0 +1,27 @@
+Prepared execution checkpoint: dense-memory bulk plan handles now follow the shared-image ownership rule.
+
+Context:
+- The previous checkpoint moved BlockMemory execution payload handles out of immutable shared execution blocks and into a machine-local handle table.
+- DenseMemory entries had the same stale-shared-handle hazard for prepared bulk-memory plan handles, because those handles point into each installed machine's bulk plan table.
+
+Changes:
+- Generalized the local execution-block-handle slot used by prepared execution lookup.
+- Added a machine-local prepared bulk-memory plan handle table keyed by execution-block handle.
+- Installed/shared span-head lookup now resolves both local BlockMemory execution payload handles and local bulk-memory plan handles into span members before building run contracts.
+- Shared image span-head materialization now scrubs both local-only handle families.
+- Shared imported image install/local static import seeding now records the installed machine's bulk-plan handle for DenseMemory static entries by static address/mode.
+- Static prepared span candidate construction ignores producer bulk-plan handles when a shared image is installed.
+- Added a regression test where the source machine deliberately gives the dense-memory bulk plan a different arena handle than the target machine, proving the shared-image span run uses the target machine's local plan handle.
+
+Verification:
+- `cargo fmt -p emulation-gba-machine`
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine prepared_dense_memory_shared_image_span_run_uses_local_bulk_plan_handle -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_block_memory_shared_image_foreground_entry_uses_local_payload_handle -- --nocapture`
+- `cargo test -p emulation-gba-machine prepared_dense_memory_span_run_executes_imported_bulk_fill_plan -- --nocapture`
+- `git diff --check` passed with existing LF-to-CRLF warnings.
+- `cargo test --workspace`
+
+Next:
+- Continue scanning shared prepared-image members for any remaining producer-local handles or mutable runtime state.
+- Push more foreground prepared execution toward handle resolution and fused payload dispatch with no per-instruction rebuild work.
