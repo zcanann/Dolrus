@@ -502,11 +502,19 @@ fn execute_prepared_static_thumb_single_register_copy_loop_after_entry_source_gu
             );
         return Ok(None);
     }
-    let prepared_run_attempt = machine.try_execute_prepared_static_thumb_single_register_block_copy_effect_block_entry_run(
-        entry_contract,
-        entry_run.memory_effect_layout,
-        entry_run.exit_contract,
-    )?;
+    let Some(copy_run_contract) =
+        machine.prepared_static_thumb_single_register_block_copy_run_contract(entry_contract, entry_run.memory_effect_layout, entry_run.exit_contract)?
+    else {
+        machine
+            .arm7tdmi_performance_counters
+            .record_prepared_effect_block_entry_fallback_reason_with_class(
+                GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::PreparedBackendDeclined,
+                GbaMachineArm7tdmiPreparedEffectBlockEntryClass::BlockMemory,
+                entry_contract.instruction_address(),
+            );
+        return Ok(None);
+    };
+    let prepared_run_attempt = machine.try_execute_prepared_static_thumb_single_register_block_copy_run_contract(copy_run_contract)?;
     match prepared_run_attempt {
         crate::gba_machine::arm7tdmi_prepared_block_memory_backend::GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Executed(prepared_run_step) => {
             let mut run_facts = GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts::default();

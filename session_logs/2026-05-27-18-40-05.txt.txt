@@ -1,0 +1,29 @@
+Focus:
+- Packed immutable Thumb single-register copy-loop facts before backend execution.
+
+Changes:
+- Added `GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterBlockCopyRunContract` for prepared copy-loop runs.
+- Moved copy-loop static shape validation, source/destination/data register extraction, transfer counts, and loop sub/cmp decoding into contract construction.
+- Routed the prepared BlockMemory copy-loop path through the packed contract so the backend executes from decoded facts and only revalidates current execution before runtime guards/effects.
+- Kept the older entry-effect backend API as a wrapper for the remaining legacy caller.
+
+Why:
+- The profile shows the Thumb single-register copy-loop backend body as one of the major prepared BlockMemory costs.
+- Successful copy-loop hits were still rebuilding immutable shape facts and decoding loop-control opcodes before running the block body.
+- This moves the path toward prepared blocks owning decoded payload/contract facts instead of asking the backend to rediscover them.
+
+Validation:
+- cargo fmt -p emulation-gba-machine
+- cargo check -p emulation-gba-machine
+- cargo test -p emulation-gba-machine prepared_block_memory_entry_executes_thumb_single_register_block_copy_loop_until_exit -- --nocapture
+- cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_routes_thumb_single_register_copy_loop_directly -- --nocapture
+- cargo test -p emulation-gba-machine prepared_thumb_copy_loop_body_commits_when_terminal_branch_exceeds_budget -- --nocapture
+- cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_packs_thumb_single_register_copy_fallthrough_successor -- --nocapture
+- cargo test --workspace
+- git diff --check (line-ending warnings only)
+
+Result:
+- The hot prepared copy-loop route now hands the backend a decoded run contract instead of rebuilding the copy-loop shape inside the execution body.
+
+Next:
+- Continue pushing copy-loop timing/address facts into the packed contract, especially repeated op-index address/timing-plan derivation inside the loop body.
