@@ -217,23 +217,14 @@ impl GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockRunContract {
         false
     }
 
-    fn payload<'a>(
-        &'a self,
-        machine: &'a GbaMachine,
-    ) -> Option<&'a GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockPayload> {
-        let payload = machine.prepared_static_register_execution_block_payload_ref_for_handle(self.payload_handle);
-        if payload.is_dummy() {
-            return None;
-        }
-        Some(payload)
-    }
-
     fn entry_run(
         &self,
         machine: &GbaMachine,
         entry_index: u16,
     ) -> Option<GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockEntryRunContract> {
-        self.payload(machine)?.entry_run(entry_index)
+        machine
+            .prepared_static_register_execution_block_payload_ref_for_handle(self.payload_handle)
+            .entry_run(entry_index)
     }
 }
 

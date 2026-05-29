@@ -1,0 +1,23 @@
+Focus:
+- Continued trimming successful prepared foreground hit work for BlockMemory and Register execution-block payloads.
+- Kept the work scoped to payload-owned run artifacts and ZII arena behavior.
+
+Changes:
+- Removed per-entry dummy-payload validation helpers from BlockMemory and Register execution-block run contracts.
+- Entry-run access now reads the payload through the ZII arena handle and asks the payload directly for the indexed packed entry.
+- Generic BlockMemory chains now use the cached contract `entry_count` as the loop bound, avoiding the extra end-of-chain sentinel payload lookup.
+
+Why:
+- The constructor already validates/caches enough payload shape for these run contracts, and ZII arena handles return a dummy payload on invalid/stale access.
+- Successful prepared hits should spend less time revalidating payload containers and more time executing packed entries.
+
+Validation:
+- `cargo test -p emulation-gba-machine prepared_block_memory`
+- `cargo test -p emulation-gba-machine prepared_register`
+- `cargo test -p emulation-gba-machine prepared_static`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+- `git diff --check -- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step/prepared_static_block_memory_execution_block.rs dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step/prepared_static_register_execution_block.rs`
+
+Notes:
+- Existing untracked captures, `profile.txt`, and runtime failure artifacts were left untouched.
