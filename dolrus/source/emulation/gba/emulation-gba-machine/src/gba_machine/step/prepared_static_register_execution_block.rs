@@ -23,7 +23,6 @@ const GBA_ARM7TDMI_PREPARED_STATIC_REGISTER_EXECUTION_BLOCK_MAX_ENTRY_COUNT: usi
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockRunContract {
-    uncached_payload: GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockPayload,
     payload_handle: ArenaHandle,
     runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
 }
@@ -198,16 +197,10 @@ impl GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockRunContract {
         }
         let payload_handle = machine.prepared_static_register_execution_block_payload_handle_for_source(entry_source);
         let payload = machine.prepared_static_register_execution_block_payload_ref_for_handle(payload_handle);
-        let (uncached_payload, payload_handle) = if payload.is_dummy() {
-            (
-                GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockPayload::from_entry_source_after_entry_source_guard(machine, entry_source)?,
-                ArenaHandle::dummy(),
-            )
-        } else {
-            (GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockPayload::default(), payload_handle)
-        };
+        if payload.is_dummy() {
+            return None;
+        }
         Some(Self {
-            uncached_payload,
             payload_handle,
             runtime_window_lease,
         })
@@ -220,20 +213,18 @@ impl GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockRunContract {
 
     #[cfg(test)]
     pub(super) const fn has_uncached_inline_payload(&self) -> bool {
-        !self.uncached_payload.is_dummy()
+        false
     }
 
     fn payload<'a>(
         &'a self,
         machine: &'a GbaMachine,
-    ) -> &'a GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockPayload {
-        if !self.payload_handle.is_dummy() {
-            let payload = machine.prepared_static_register_execution_block_payload_ref_for_handle(self.payload_handle);
-            if !payload.is_dummy() {
-                return payload;
-            }
+    ) -> Option<&'a GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockPayload> {
+        let payload = machine.prepared_static_register_execution_block_payload_ref_for_handle(self.payload_handle);
+        if payload.is_dummy() {
+            return None;
         }
-        &self.uncached_payload
+        Some(payload)
     }
 
     fn entry_run(
@@ -241,7 +232,7 @@ impl GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockRunContract {
         machine: &GbaMachine,
         entry_index: u16,
     ) -> Option<GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockEntryRunContract> {
-        self.payload(machine).entry_run(entry_index)
+        self.payload(machine)?.entry_run(entry_index)
     }
 }
 

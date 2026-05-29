@@ -54,7 +54,6 @@ const THUMB_BLOCK_DATA_TRANSFER_TARGET_MASK: u32 = 0xFFFF_FFFE;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract {
-    uncached_payload: GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockPayload,
     payload_handle: ArenaHandle,
     execution_route: GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute,
     runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
@@ -401,22 +400,12 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract {
             .entry_member()
             .prepared_block_memory_execution_payload_handle();
         let payload = machine.prepared_static_block_memory_execution_block_payload_ref_for_handle(payload_handle);
-        let (uncached_payload, payload_handle, execution_route) = if payload.is_dummy() {
-            let uncached_payload =
-                GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockPayload::from_entry_source_after_entry_source_guard(machine, entry_source, false)?;
-            let execution_route = uncached_payload.execution_route;
-            (uncached_payload, ArenaHandle::dummy(), execution_route)
-        } else {
-            (
-                GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockPayload::default(),
-                payload_handle,
-                payload.execution_route,
-            )
-        };
+        if payload.is_dummy() {
+            return None;
+        }
         Some(Self {
-            uncached_payload,
             payload_handle,
-            execution_route,
+            execution_route: payload.execution_route,
             runtime_window_lease,
         })
     }
@@ -428,20 +417,18 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract {
 
     #[cfg(test)]
     pub(super) const fn has_uncached_inline_payload(&self) -> bool {
-        !self.uncached_payload.is_dummy()
+        false
     }
 
     fn payload<'a>(
         &'a self,
         machine: &'a GbaMachine,
-    ) -> &'a GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockPayload {
-        if !self.payload_handle.is_dummy() {
-            let payload = machine.prepared_static_block_memory_execution_block_payload_ref_for_handle(self.payload_handle);
-            if !payload.is_dummy() {
-                return payload;
-            }
+    ) -> Option<&'a GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockPayload> {
+        let payload = machine.prepared_static_block_memory_execution_block_payload_ref_for_handle(self.payload_handle);
+        if payload.is_dummy() {
+            return None;
         }
-        &self.uncached_payload
+        Some(payload)
     }
 
     fn entry_run(
@@ -449,14 +436,14 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract {
         machine: &GbaMachine,
         entry_index: u16,
     ) -> Option<GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockEntryRunContract> {
-        self.payload(machine).entry_run(entry_index)
+        self.payload(machine)?.entry_run(entry_index)
     }
 
     fn entry_count(
         &self,
         machine: &GbaMachine,
     ) -> u16 {
-        self.payload(machine).entry_count
+        self.payload(machine).map_or(0, |payload| payload.entry_count)
     }
 
     fn execution_route(&self) -> GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute {

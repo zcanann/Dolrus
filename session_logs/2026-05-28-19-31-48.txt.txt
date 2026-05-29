@@ -1,0 +1,21 @@
+Session checkpoint:
+- Continued from cached span member route/class metadata.
+- Removed foreground inline payload rebuild fallback from prepared Register, DirectMemory, Control, and BlockMemory execution-block run contracts.
+- Dummy/zero payload handles now behave as prepared misses for these entry routes instead of constructing an uncached payload on the foreground path.
+- The route-specific payload builders remain available for generation/import seeding, where payload arenas are reserved and populated.
+
+Why:
+- This directly supports the prepared-execution target shape: a successful foreground hit reads immutable prepared payload data by handle instead of building payloads from entry sources.
+- It preserves ZII semantics by treating zero/dummy handles as default no-op/miss state.
+- It removes stale hot-path architecture where a missing arena payload silently rebuilt the same contract/payload data during execution.
+
+Verification:
+- `cargo fmt -p emulation-gba-machine`
+- `cargo check -p emulation-gba-machine --tests`
+- `git diff --check`
+- `cargo test -p emulation-gba-machine prepared_static --lib`
+- `cargo test --workspace`
+
+Notes:
+- Pre-existing untracked capture/profile/runtime-failure files were left untouched.
+- Span payload construction still has a foreground build-and-record fallback; that is the next obvious payload-building cleanup if coverage stays green.

@@ -20,7 +20,6 @@ use super::prepared_static_execution_block_run_step::GbaMachineArm7tdmiPreparedS
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedStaticControlExecutionBlockRunContract {
-    uncached_payload: GbaMachineArm7tdmiPreparedStaticControlExecutionBlockPayload,
     payload_handle: ArenaHandle,
     runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
 }
@@ -123,16 +122,10 @@ impl GbaMachineArm7tdmiPreparedStaticControlExecutionBlockRunContract {
         }
         let payload_handle = machine.prepared_static_control_execution_block_payload_handle_for_source(entry_source);
         let payload = machine.prepared_static_control_execution_block_payload_ref_for_handle(payload_handle);
-        let (uncached_payload, payload_handle) = if payload.is_dummy() {
-            (
-                GbaMachineArm7tdmiPreparedStaticControlExecutionBlockPayload::from_entry_source_after_entry_source_guard(entry_source)?,
-                ArenaHandle::dummy(),
-            )
-        } else {
-            (GbaMachineArm7tdmiPreparedStaticControlExecutionBlockPayload::default(), payload_handle)
-        };
+        if payload.is_dummy() {
+            return None;
+        }
         Some(Self {
-            uncached_payload,
             payload_handle,
             runtime_window_lease,
         })
@@ -145,20 +138,18 @@ impl GbaMachineArm7tdmiPreparedStaticControlExecutionBlockRunContract {
 
     #[cfg(test)]
     pub(super) const fn has_uncached_inline_payload(&self) -> bool {
-        !self.uncached_payload.is_dummy()
+        false
     }
 
     fn payload<'a>(
         &'a self,
         machine: &'a GbaMachine,
-    ) -> &'a GbaMachineArm7tdmiPreparedStaticControlExecutionBlockPayload {
-        if !self.payload_handle.is_dummy() {
-            let payload = machine.prepared_static_control_execution_block_payload_ref_for_handle(self.payload_handle);
-            if !payload.is_dummy() {
-                return payload;
-            }
+    ) -> Option<&'a GbaMachineArm7tdmiPreparedStaticControlExecutionBlockPayload> {
+        let payload = machine.prepared_static_control_execution_block_payload_ref_for_handle(self.payload_handle);
+        if payload.is_dummy() {
+            return None;
         }
-        &self.uncached_payload
+        Some(payload)
     }
 }
 
@@ -214,7 +205,9 @@ pub(super) fn execute_prepared_static_control_execution_block_run_after_entry_so
     machine: &mut GbaMachine,
     run_contract: &GbaMachineArm7tdmiPreparedStaticControlExecutionBlockRunContract,
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep>, DolrusError> {
-    let payload = *run_contract.payload(machine);
+    let Some(payload) = run_contract.payload(machine).copied() else {
+        return Ok(None);
+    };
     let entry_contract = payload.entry_contract(run_contract.runtime_window_lease);
     let Some(prepared_run_step) = machine.execute_prepared_static_control_entry_run(entry_contract, payload.exit_contract)? else {
         return Ok(None);
