@@ -141,20 +141,8 @@ impl GbaMachine {
         }
 
         let executed_instruction_count = run_outcome.executed_instruction_count as usize;
-        let next_tail_cursor_advance = if executed_instruction_count == run.op_count() {
-            let next_tail_cursor_after_full_run = run.trusted_next_tail_cursor_after_full_run();
-            if !next_tail_cursor_after_full_run.is_untrusted() {
-                self.advance_active_arm7tdmi_block_tail_cursor_after_trusted_full_run(
-                    active_block_tail_cursor,
-                    executed_instruction_count,
-                    next_tail_cursor_after_full_run,
-                )
-            } else {
-                self.advance_active_arm7tdmi_block_tail_cursor_after_trusted_run(active_block_tail_cursor, executed_instruction_count)
-            }
-        } else {
-            self.advance_active_arm7tdmi_block_tail_cursor_after_trusted_run(active_block_tail_cursor, executed_instruction_count)
-        };
+        let next_tail_cursor_advance =
+            self.advance_active_arm7tdmi_block_tail_cursor_after_trusted_run(active_block_tail_cursor, executed_instruction_count);
         let next_tail_cursor = match next_tail_cursor_advance {
             GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Untrusted => return Ok(None),
             GbaMachineArm7tdmiActiveBlockTailCursorAdvance::BlockEnd => None,

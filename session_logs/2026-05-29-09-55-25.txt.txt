@@ -1,0 +1,27 @@
+Session: 2026-05-29 09:55:25
+
+Context:
+- Continued from b37d41f0, still working down active-tail prepared execution hot-path payload movement.
+- Previous checkpoints reduced accidental cursor/run copies. This checkpoint removes a stale eager successor-cursor path from register-only active-tail runs.
+
+Change:
+- Removed GbaMachineArm7tdmiActiveBlockTailRun's eager next_tail_cursor_after_full_run payload.
+- Removed the trusted full-run advance path that accepted a prebuilt successor cursor.
+- Register-only cached run execution now always advances from the original active-tail cursor plus executed instruction count.
+- Removed the helper that built short-count successor cursors only to store them inside runs.
+- Updated tests away from the old "run owns successor cursor" contract.
+
+Why:
+- A run should describe the block work to execute, not carry a fat optional successor cursor snapshot before the run has actually executed.
+- The block store already knows how to reconstruct successor active-tail state from the active block cursor, block op index, and executed count.
+- This removes one more stale per-instruction-ish continuation payload from the hot prepared path and moves the architecture closer to compact handle/offset state.
+
+Validation:
+- cargo test -p emulation-gba-machine register_only
+- cargo test -p emulation-gba-machine active_tail
+- cargo test -p emulation-gba-machine prepared_static
+- cargo test --workspace
+- git diff --check
+
+Next:
+- Continue shrinking active-tail cursor handoff itself. The remaining big item is replacing Option<GbaMachineArm7tdmiActiveBlockTailCursor> in run steps/instruction sources with a compact active-block cursor/offset token and reconstructing full metadata only at block boundaries.
