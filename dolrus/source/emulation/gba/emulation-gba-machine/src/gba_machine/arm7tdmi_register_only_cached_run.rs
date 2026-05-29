@@ -122,10 +122,10 @@ impl GbaMachine {
         let game_pak_prefetch_state = self.arm7tdmi_game_pak_prefetch_state;
         let run_outcome = match run.execution_mode() {
             ArmExecutionMode::Arm => {
-                self.execute_register_only_cached_active_block_tail_arm_run_core(run, max_cycle_count, fetch_kind, game_pak_prefetch_state, timing_surface)?
+                self.execute_register_only_cached_active_block_tail_arm_run_core(&run, max_cycle_count, fetch_kind, game_pak_prefetch_state, timing_surface)?
             }
             ArmExecutionMode::Thumb => {
-                self.execute_register_only_cached_active_block_tail_thumb_run_core(run, max_cycle_count, fetch_kind, game_pak_prefetch_state, timing_surface)?
+                self.execute_register_only_cached_active_block_tail_thumb_run_core(&run, max_cycle_count, fetch_kind, game_pak_prefetch_state, timing_surface)?
             }
         };
 
@@ -181,7 +181,7 @@ impl GbaMachine {
 
     fn execute_register_only_cached_active_block_tail_arm_run_core(
         &mut self,
-        run: GbaMachineArm7tdmiActiveBlockTailRun,
+        run: &GbaMachineArm7tdmiActiveBlockTailRun,
         max_cycle_count: u32,
         fetch_kind: GbaMachineArm7tdmiFetchKind,
         game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
@@ -209,7 +209,7 @@ impl GbaMachine {
 
     fn execute_arm_register_only_effect_tape_active_block_tail_run(
         &mut self,
-        run: GbaMachineArm7tdmiActiveBlockTailRun,
+        run: &GbaMachineArm7tdmiActiveBlockTailRun,
         max_cycle_count: u32,
         mut fetch_kind: GbaMachineArm7tdmiFetchKind,
         mut game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
@@ -327,7 +327,7 @@ impl GbaMachine {
 
     fn execute_register_only_cached_active_block_tail_thumb_run_core(
         &mut self,
-        run: GbaMachineArm7tdmiActiveBlockTailRun,
+        run: &GbaMachineArm7tdmiActiveBlockTailRun,
         max_cycle_count: u32,
         fetch_kind: GbaMachineArm7tdmiFetchKind,
         game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
@@ -346,7 +346,7 @@ impl GbaMachine {
 
     fn execute_thumb_register_only_effect_tape_active_block_tail_run(
         &mut self,
-        run: GbaMachineArm7tdmiActiveBlockTailRun,
+        run: &GbaMachineArm7tdmiActiveBlockTailRun,
         max_cycle_count: u32,
         mut fetch_kind: GbaMachineArm7tdmiFetchKind,
         mut game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,

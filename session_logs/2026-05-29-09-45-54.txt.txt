@@ -1,0 +1,24 @@
+Session: 2026-05-29 09:45:54
+
+Context:
+- Continued immediately after commit 68a261a0, still targeting execution-time regressions in the prepared active-tail path.
+- The active-tail cursor/run types remain fat because they can carry continuation cursors and decoded/effect metadata.
+
+Change:
+- Changed GbaMachine::active_arm7tdmi_block_tail_run_op to borrow GbaMachineArm7tdmiActiveBlockTailRun.
+- Changed cached register-only ARM/Thumb run execution helpers to borrow the run while executing.
+- This prevents the inner per-op lookup in cached register-only runs from taking the whole run by value each iteration.
+
+Why:
+- execute_register_only_cached_arm7tdmi_active_block_tail_run is on the prepared execution path.
+- GbaMachineArm7tdmiActiveBlockTailRun can contain a carried next-tail cursor, so copying it in the per-op loop works against the current performance goal.
+- Borrowing the run preserves the current architecture and keeps the next step open: replacing carried cursor payloads with compact handle/offset state.
+
+Validation:
+- cargo test -p emulation-gba-machine active_tail
+- cargo test -p emulation-gba-machine register_only
+- cargo test --workspace
+- git diff --check
+
+Next:
+- Continue reducing active-tail cursor/run payload movement, especially Option<GbaMachineArm7tdmiActiveBlockTailCursor> carried through run steps and instruction sources.

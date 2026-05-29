@@ -3385,7 +3385,7 @@ impl GbaMachine {
 
     pub(super) fn active_arm7tdmi_block_tail_run_op(
         &self,
-        run: GbaMachineArm7tdmiActiveBlockTailRun,
+        run: &GbaMachineArm7tdmiActiveBlockTailRun,
         run_op_offset: usize,
     ) -> Option<GbaMachineArm7tdmiActiveBlockTailRunOp> {
         if run_op_offset >= run.op_count() {
