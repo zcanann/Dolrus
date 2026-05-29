@@ -125,6 +125,24 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpanItem {
     const fn requires_post_instruction_dma_service(&self) -> bool {
         self.plan.requires_post_instruction_dma_service()
     }
+
+    fn execute_from_trusted_active_block_tail_cursor(
+        &self,
+        machine: &mut GbaMachine,
+        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    ) -> Result<Option<GbaMachineArm7tdmiDirectSafeExecutableSpanStep>, DolrusError> {
+        let Some(active_tail_instruction_step) = self
+            .plan()
+            .execute_from_active_block_tail_cursor(machine, active_block_tail_cursor)?
+        else {
+            return Ok(None);
+        };
+
+        Ok(Some(GbaMachineArm7tdmiDirectSafeExecutableSpanStep {
+            active_tail_instruction_step,
+            requires_post_instruction_dma_service: self.requires_post_instruction_dma_service(),
+        }))
+    }
 }
 
 impl GbaMachineArm7tdmiDirectSafeExecutableSpan {
@@ -208,18 +226,13 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpan {
         self.direct_safe_item.as_ref()
     }
 
-    fn prepare_current_op(
+    fn direct_safe_item_for_cursor(
         &self,
-        machine: &mut GbaMachine,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
-    ) -> Result<Option<GbaMachineArm7tdmiDirectSafeExecutableSpanOp<'_>>, DolrusError> {
-        if !self.can_continue_from(active_block_tail_cursor) {
-            return Ok(None);
-        }
-        let Some(direct_safe_item) = self.direct_safe_item() else {
-            return Ok(None);
-        };
-        GbaMachineArm7tdmiDirectSafeExecutableSpanOp::prepare(machine, active_block_tail_cursor, direct_safe_item).map(Some)
+    ) -> Option<&GbaMachineArm7tdmiDirectSafeExecutableSpanItem> {
+        self.can_continue_from(active_block_tail_cursor)
+            .then(|| self.direct_safe_item())
+            .flatten()
     }
 
     fn consume_first_plan_proof_trust(&mut self) -> bool {
@@ -278,53 +291,6 @@ pub(super) enum GbaMachineArm7tdmiPreRegisterDirectSafeObservation {
 impl GbaMachineArm7tdmiPreRegisterDirectSafeObservation {
     pub(super) const fn should_skip_register_only_probe(self) -> bool {
         matches!(self, Self::DirectSafeCursorIneligible | Self::SpanObserved)
-    }
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct GbaMachineArm7tdmiDirectSafeExecutableSpanOp<'a> {
-    direct_safe_item: &'a GbaMachineArm7tdmiDirectSafeExecutableSpanItem,
-}
-
-impl<'a> GbaMachineArm7tdmiDirectSafeExecutableSpanOp<'a> {
-    fn prepare(
-        machine: &mut GbaMachine,
-        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
-        direct_safe_item: &'a GbaMachineArm7tdmiDirectSafeExecutableSpanItem,
-    ) -> Result<Self, DolrusError> {
-        let _ = machine;
-        let _ = active_block_tail_cursor;
-        Ok(Self { direct_safe_item })
-    }
-
-    fn execute_from_active_block_tail_cursor(
-        &self,
-        machine: &mut GbaMachine,
-        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
-    ) -> Result<Option<GbaMachineArm7tdmiDirectSafeExecutableSpanStep>, DolrusError> {
-        if !self.direct_safe_item.proof_is_current(machine)? {
-            return Ok(None);
-        }
-        self.execute_from_trusted_active_block_tail_cursor(machine, active_block_tail_cursor)
-    }
-
-    fn execute_from_trusted_active_block_tail_cursor(
-        &self,
-        machine: &mut GbaMachine,
-        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
-    ) -> Result<Option<GbaMachineArm7tdmiDirectSafeExecutableSpanStep>, DolrusError> {
-        let Some(active_tail_instruction_step) = self
-            .direct_safe_item
-            .plan()
-            .execute_from_active_block_tail_cursor(machine, active_block_tail_cursor)?
-        else {
-            return Ok(None);
-        };
-
-        Ok(Some(GbaMachineArm7tdmiDirectSafeExecutableSpanStep {
-            active_tail_instruction_step,
-            requires_post_instruction_dma_service: self.direct_safe_item.requires_post_instruction_dma_service(),
-        }))
     }
 }
 
@@ -788,10 +754,13 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
         let Some(direct_safe_span) = self.direct_safe_span.as_ref() else {
             return Ok(GbaMachineArm7tdmiDirectSafeExecutableSpanStepAttempt::Unavailable);
         };
-        let Some(span_op) = direct_safe_span.prepare_current_op(machine, active_block_tail_cursor)? else {
+        let Some(direct_safe_item) = direct_safe_span.direct_safe_item_for_cursor(active_block_tail_cursor) else {
             return Ok(GbaMachineArm7tdmiDirectSafeExecutableSpanStepAttempt::Unavailable);
         };
-        let Some(span_step) = span_op.execute_from_active_block_tail_cursor(machine, active_block_tail_cursor)? else {
+        if !direct_safe_item.proof_is_current(machine)? {
+            return Ok(GbaMachineArm7tdmiDirectSafeExecutableSpanStepAttempt::Blocked);
+        }
+        let Some(span_step) = direct_safe_item.execute_from_trusted_active_block_tail_cursor(machine, active_block_tail_cursor)? else {
             return Ok(GbaMachineArm7tdmiDirectSafeExecutableSpanStepAttempt::Blocked);
         };
 
@@ -806,10 +775,10 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
         let Some(direct_safe_span) = self.direct_safe_span.as_ref() else {
             return Ok(GbaMachineArm7tdmiDirectSafeExecutableSpanStepAttempt::Unavailable);
         };
-        let Some(span_op) = direct_safe_span.prepare_current_op(machine, active_block_tail_cursor)? else {
+        let Some(direct_safe_item) = direct_safe_span.direct_safe_item_for_cursor(active_block_tail_cursor) else {
             return Ok(GbaMachineArm7tdmiDirectSafeExecutableSpanStepAttempt::Unavailable);
         };
-        let Some(span_step) = span_op.execute_from_trusted_active_block_tail_cursor(machine, active_block_tail_cursor)? else {
+        let Some(span_step) = direct_safe_item.execute_from_trusted_active_block_tail_cursor(machine, active_block_tail_cursor)? else {
             return Ok(GbaMachineArm7tdmiDirectSafeExecutableSpanStepAttempt::Blocked);
         };
 

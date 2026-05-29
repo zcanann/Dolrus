@@ -1,0 +1,25 @@
+Session: 2026-05-29 15:45:43
+
+Goal
+- Continue reducing direct-safe active-tail span overhead in the runtime GBA CPU path.
+
+Context
+- After removing effect summaries, GbaMachineArm7tdmiDirectSafeExecutableSpanOp was left as a no-op wrapper around the current direct-safe span item.
+- Its prepare step ignored the machine and cursor and only returned the already-stored item, adding an extra foreground hop inside trusted direct-safe span stepping.
+
+Changes
+- Removed GbaMachineArm7tdmiDirectSafeExecutableSpanOp.
+- Moved trusted span-item execution onto GbaMachineArm7tdmiDirectSafeExecutableSpanItem.
+- Replaced prepare_current_op with direct_safe_item_for_cursor, which only checks cursor continuity and returns the current item.
+- Updated trusted and proof-checked step execution to call the current span item directly.
+
+Validation
+- cargo test -p emulation-gba-machine direct_safe_executable_span
+- cargo test -p emulation-gba-machine direct_safe
+- cargo test -p emulation-gba-machine active_tail
+- cargo test --workspace
+- git diff --check
+
+Notes
+- git diff --check only reported the expected LF-to-CRLF working-tree warning for the edited Rust file.
+- Existing untracked captures, profile.txt, and runtime failure logs were left untouched.
