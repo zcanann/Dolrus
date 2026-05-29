@@ -818,11 +818,20 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
                 break;
             };
             let next_cursor = span_step.record_into_run(&mut direct_safe_run)?;
-            self.consume_next_cursor(machine, next_cursor.as_ref())?;
             let Some(next_cursor) = next_cursor else {
+                self.clear();
                 direct_safe_run.record_stop_reason(GbaMachineArm7tdmiDirectSafeExecutableRunStopReason::TailEnded);
                 break;
             };
+            if !direct_safe_run.can_accept_next_step() {
+                self.clear();
+                break;
+            }
+            self.consume_next_cursor(machine, Some(&next_cursor))?;
+            if self.remaining_direct_safe_op_count() == 0 {
+                direct_safe_run.record_stop_reason(GbaMachineArm7tdmiDirectSafeExecutableRunStopReason::SpanBlocked);
+                break;
+            }
             active_block_tail_cursor = next_cursor;
         }
         if direct_safe_run.can_accept_next_step() && self.remaining_direct_safe_op_count() != 0 {

@@ -1,0 +1,25 @@
+Session: 2026-05-29 15:23:35
+
+Goal
+- Continue the runtime-first prepared-execution push from the recalibrated plan, focusing on the active-tail/direct-safe fallback path identified by profile.txt.
+
+Context
+- The updated profile put execute_runtime_safe_active_block_tail_loop and direct-safe cursor span execution at the top of the actionable GBA CPU runtime costs.
+- Direct-safe span runs eagerly prepared the next span item after every executed step, even when that step had already hit the run's stop condition.
+- When the stop was an op cap before a prepared entry, a runtime cycle cap, a runtime-flush read, DMA service, or tail end, that next-plan proof could be wasted by an immediate prepared hit or boundary exit.
+
+Changes
+- Changed GbaMachineArm7tdmiActiveTailExecutableSpanCandidate::execute_direct_safe_cursor_span_run so it only consumes/proves the next direct-safe cursor while the current span run can still accept another step.
+- Terminal direct-safe steps now carry the next cursor in the active-tail run result without eagerly proving a continuation plan.
+- Cleared stale direct-safe span state at terminal stops so any later continuation reproves from the current cursor instead of reusing an old span head.
+
+Validation
+- cargo test -p emulation-gba-machine direct_safe_executable_span
+- cargo test -p emulation-gba-machine active_tail
+- cargo test -p emulation-gba-machine direct_safe
+- cargo test --workspace
+- git diff --check
+
+Notes
+- git diff --check reports only the repo's LF/CRLF warning for the touched Rust file, with no whitespace errors.
+- Owner-provided untracked captures/profile/runtime failure logs were left untouched.
