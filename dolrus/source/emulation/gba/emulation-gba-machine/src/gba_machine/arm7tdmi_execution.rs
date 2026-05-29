@@ -46,7 +46,7 @@ struct CachedDecodedInstructionExecutionSource {
 
 impl CachedDecodedInstructionExecutionSource {
     #[inline]
-    const fn from_consumed_active_block_tail_cursor(consumed_tail_cursor: GbaMachineArm7tdmiConsumedActiveBlockTailCursor) -> Self {
+    const fn from_consumed_active_block_tail_cursor(consumed_tail_cursor: &GbaMachineArm7tdmiConsumedActiveBlockTailCursor) -> Self {
         Self {
             decoded_instruction: consumed_tail_cursor.decoded_instruction(),
             fetch_facts: Some(CachedDecodedInstructionFetchFacts {
@@ -154,10 +154,10 @@ impl GbaMachine {
                 .saturating_add(1);
         }
 
-        let cached_decoded_instruction_source = CachedDecodedInstructionExecutionSource::from_consumed_active_block_tail_cursor(consumed_tail_cursor);
+        let cached_decoded_instruction_source = CachedDecodedInstructionExecutionSource::from_consumed_active_block_tail_cursor(&consumed_tail_cursor);
         debug_assert_eq!(cached_decoded_instruction_source.decoded_instruction, cached_decoded_instruction);
 
-        let standard_execution_source = standard_execution_source_from_consumed_active_block_tail_cursor(consumed_tail_cursor);
+        let standard_execution_source = standard_execution_source_from_consumed_active_block_tail_cursor(&consumed_tail_cursor);
         let (instruction_step, _) = self.execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_source_and_hint(
             Some(cached_decoded_instruction_source),
             None,
@@ -184,10 +184,10 @@ impl GbaMachine {
                 .saturating_add(1);
         }
 
-        let cached_decoded_instruction_source = CachedDecodedInstructionExecutionSource::from_consumed_active_block_tail_cursor(consumed_tail_cursor);
+        let cached_decoded_instruction_source = CachedDecodedInstructionExecutionSource::from_consumed_active_block_tail_cursor(&consumed_tail_cursor);
         debug_assert_eq!(cached_decoded_instruction_source.decoded_instruction, cached_decoded_instruction);
 
-        let standard_execution_source = standard_execution_source_from_consumed_active_block_tail_cursor(consumed_tail_cursor);
+        let standard_execution_source = standard_execution_source_from_consumed_active_block_tail_cursor(&consumed_tail_cursor);
         let (instruction_step, _) = self.execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_source_and_hint(
             Some(cached_decoded_instruction_source),
             None,
@@ -246,8 +246,8 @@ impl GbaMachine {
                 .map(|instruction_step| Some(GbaMachineArm7tdmiActiveBlockTailInstructionStep::new(instruction_step, next_tail_cursor)));
         }
 
-        let cached_decoded_instruction_source = CachedDecodedInstructionExecutionSource::from_consumed_active_block_tail_cursor(consumed_tail_cursor);
-        let standard_execution_source = standard_execution_source_from_consumed_active_block_tail_cursor(consumed_tail_cursor);
+        let cached_decoded_instruction_source = CachedDecodedInstructionExecutionSource::from_consumed_active_block_tail_cursor(&consumed_tail_cursor);
+        let standard_execution_source = standard_execution_source_from_consumed_active_block_tail_cursor(&consumed_tail_cursor);
         let (instruction_step, _) = self.execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_source_and_hint(
             Some(cached_decoded_instruction_source),
             None,

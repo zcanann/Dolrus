@@ -1,0 +1,23 @@
+Session: 2026-05-29 10:17:09
+
+Context
+- Continued the hot execution cleanup after borrowing direct-safe span next cursors.
+- Focus stayed on reducing unnecessary active-tail cursor copies in execution paths while preserving current prepared execution behavior.
+
+Changes
+- Changed `CachedDecodedInstructionExecutionSource::from_consumed_active_block_tail_cursor` to borrow the consumed tail cursor.
+- Changed `standard_execution_source_from_consumed_active_block_tail_cursor` to borrow the consumed tail cursor.
+- Updated generic active-tail instruction execution paths to build cached-decoded and standard execution sources from references instead of passing the consumed cursor by value twice.
+
+Why
+- `GbaMachineArm7tdmiConsumedActiveBlockTailCursor` carries the next-tail cursor, so by-value helper calls copy more state than these source builders need.
+- Borrowing keeps the current ownership handoff intact while trimming repeated descriptor traffic in the generic active-tail fallback path.
+
+Validation
+- `cargo test -p emulation-gba-machine active_tail`
+- `cargo test --workspace`
+- `git diff --check` passed, with only existing CRLF normalization warnings from Git.
+
+Next
+- Continue reducing owned next-tail cursor movement in direct memory, block transfer, safe IO, and condition-failed paths.
+- Candidate follow-up: split consumed cursor facts from successor cursor ownership so source construction, diagnostics, and instruction-step construction do not all traffic the same fat object.
