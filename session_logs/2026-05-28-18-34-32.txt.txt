@@ -1,0 +1,26 @@
+Session: Cache foreground entry-contract templates
+
+Context:
+- Continued the prepared ARM execution-block work after commit ce544f6c.
+- Looked for remaining hot-path reconstruction around trusted exits, successor sources, and entry contracts.
+
+Changes:
+- Made GbaMachineArm7tdmiPreparedStaticEntryContract ZII-friendly by exposing DUMMY, Default, and a budget patch helper.
+- Exposed the zero-budget trusted member entry-contract constructor to sibling prepared execution modules.
+- Cached zero-budget entry-contract templates in foreground static payloads for register, direct memory, control, and block memory execution blocks.
+- Changed foreground dispatch paths to stamp the current runtime cycle budget onto cached templates instead of rebuilding entry contracts from span members.
+
+Why:
+- Foreground payloads now mirror the new span-member payload direction: cold path builds the member/static metadata once, hot dispatch patches only runtime budget.
+- This trims repeated instruction-address/fetch-plan/exit-PC reconstruction from singleton and chained prepared block execution.
+
+Verification:
+- cargo fmt -p emulation-gba-machine
+- cargo check -p emulation-gba-machine --tests
+- cargo test -p emulation-gba-machine prepared_static --lib
+- git diff --check
+- cargo test --workspace
+
+Follow-up:
+- Continue collapsing foreground payload duplication into reusable member payload helpers where it reduces actual hot-path work.
+- Look at direct-memory poll-tail sources, which still build entry contracts at runtime because the source is discovered dynamically.

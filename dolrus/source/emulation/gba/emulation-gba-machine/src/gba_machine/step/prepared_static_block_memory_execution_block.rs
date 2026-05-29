@@ -84,6 +84,7 @@ enum GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute {
 struct GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockEntryRunContract {
     entry_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
     span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
+    entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
     memory_effect_layout: EffectGraphMemoryEffectLayout,
     block_memory_backend_route: GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute,
     exit_contract: EffectGraphPreparedExitContract,
@@ -186,6 +187,7 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockEntryRunContract {
         Some(Self {
             entry_source,
             span_member: entry_member,
+            entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract::trusted_execution_block_member_after_entry_guard_with_cycle_budget(entry_member, 0),
             memory_effect_layout,
             block_memory_backend_route,
             exit_contract,
@@ -210,7 +212,8 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockEntryRunContract {
         &self,
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
     ) -> GbaMachineArm7tdmiPreparedStaticEntryContract {
-        GbaMachineArm7tdmiPreparedStaticEntryContract::trusted_execution_block_member_after_entry_guard(self.span_member, runtime_window_lease)
+        self.entry_contract
+            .with_max_cycle_count(runtime_window_lease.cycle_budget())
     }
 
     fn trusted_static_exit_for_run(

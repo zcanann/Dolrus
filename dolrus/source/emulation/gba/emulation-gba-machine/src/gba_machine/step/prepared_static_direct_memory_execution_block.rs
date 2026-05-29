@@ -32,6 +32,7 @@ pub(super) struct GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunC
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(in crate::gba_machine) struct GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockPayload {
     entry_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
+    entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
     memory_effect_layout: EffectGraphMemoryEffectLayout,
     exit_contract: EffectGraphPreparedExitContract,
     prepared_direct_memory_payload_handle: ArenaHandle,
@@ -90,6 +91,7 @@ impl Default for GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockPaylo
     fn default() -> Self {
         Self {
             entry_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource::default(),
+            entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract::DUMMY,
             memory_effect_layout: EffectGraphMemoryEffectLayout::default(),
             exit_contract: EffectGraphPreparedExitContract::none(),
             prepared_direct_memory_payload_handle: ArenaHandle::dummy(),
@@ -130,6 +132,7 @@ impl GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockPayload {
 
         Some(Self {
             entry_source,
+            entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract::trusted_execution_block_member_after_entry_guard_with_cycle_budget(entry_member, 0),
             memory_effect_layout: entry_member.memory_effect_layout(),
             exit_contract: entry_member.exit_contract(),
             prepared_direct_memory_payload_handle: entry_member.prepared_direct_memory_payload_handle(),
@@ -152,7 +155,8 @@ impl GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockPayload {
         &self,
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
     ) -> GbaMachineArm7tdmiPreparedStaticEntryContract {
-        GbaMachineArm7tdmiPreparedStaticEntryContract::trusted_execution_block_member_after_entry_guard(self.entry_source.entry_member(), runtime_window_lease)
+        self.entry_contract
+            .with_max_cycle_count(runtime_window_lease.cycle_budget())
     }
 
     fn trusted_static_exit_for_run(

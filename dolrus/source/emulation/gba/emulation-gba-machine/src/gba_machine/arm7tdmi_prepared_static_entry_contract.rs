@@ -579,8 +579,14 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanExecutionRoute {
     }
 }
 
+impl Default for GbaMachineArm7tdmiPreparedStaticEntryContract {
+    fn default() -> Self {
+        Self::DUMMY
+    }
+}
+
 impl GbaMachineArm7tdmiPreparedStaticEntryContract {
-    const DUMMY: Self = Self {
+    pub(super) const DUMMY: Self = Self {
         instruction_address: 0,
         execution_mode: ArmExecutionMode::Arm,
         instruction_fetch_timing_plan: static_instruction_fetch_timing_plan(0, ArmExecutionMode::Arm),
@@ -658,7 +664,7 @@ impl GbaMachineArm7tdmiPreparedStaticEntryContract {
         }
     }
 
-    const fn with_max_cycle_count(
+    pub(super) const fn with_max_cycle_count(
         self,
         max_cycle_count: u32,
     ) -> Self {
@@ -680,7 +686,7 @@ impl GbaMachineArm7tdmiPreparedStaticEntryContract {
         Self::trusted_execution_block_member_after_entry_guard_with_cycle_budget(span_member, runtime_window_lease.cycle_budget())
     }
 
-    const fn trusted_execution_block_member_after_entry_guard_with_cycle_budget(
+    pub(super) const fn trusted_execution_block_member_after_entry_guard_with_cycle_budget(
         span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
         cycle_budget: u32,
     ) -> Self {

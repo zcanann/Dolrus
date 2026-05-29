@@ -38,6 +38,7 @@ pub(in crate::gba_machine) struct GbaMachineArm7tdmiPreparedStaticRegisterExecut
 struct GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockEntryRunContract {
     entry_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
     span_member: crate::gba_machine::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
+    entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
     prepared_register_payload_handle: ArenaHandle,
     trusted_static_exit: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit>,
     op_count: u16,
@@ -73,6 +74,7 @@ impl GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockEntryRunContract {
         Some(Self {
             entry_source,
             span_member: entry_member,
+            entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract::trusted_execution_block_member_after_entry_guard_with_cycle_budget(entry_member, 0),
             prepared_register_payload_handle,
             trusted_static_exit: trusted_static_exit.map(|trusted_static_exit| {
                 successor_source_after_entry_completion
@@ -86,6 +88,14 @@ impl GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockEntryRunContract {
             }),
             op_count,
         })
+    }
+
+    fn entry_contract(
+        self,
+        runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
+    ) -> GbaMachineArm7tdmiPreparedStaticEntryContract {
+        self.entry_contract
+            .with_max_cycle_count(runtime_window_lease.cycle_budget())
     }
 
     fn trusted_static_exit_for_run(
@@ -321,8 +331,7 @@ pub(super) fn execute_prepared_static_register_execution_block_run_after_entry_s
         let entry_runtime_window_lease = run_contract
             .runtime_window_lease
             .with_cycle_budget(remaining_cycle_budget);
-        let entry_contract =
-            GbaMachineArm7tdmiPreparedStaticEntryContract::trusted_execution_block_member_after_entry_guard(entry_run.span_member, entry_runtime_window_lease);
+        let entry_contract = entry_run.entry_contract(entry_runtime_window_lease);
         let Some(prepared_run_step) = machine.execute_prepared_static_register_only_entry_run(entry_contract, entry_run.prepared_register_payload_handle)?
         else {
             if !run_facts.has_executed() {

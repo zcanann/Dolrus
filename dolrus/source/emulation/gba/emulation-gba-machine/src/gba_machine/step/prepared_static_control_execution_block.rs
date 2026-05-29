@@ -28,6 +28,7 @@ pub(super) struct GbaMachineArm7tdmiPreparedStaticControlExecutionBlockRunContra
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(in crate::gba_machine) struct GbaMachineArm7tdmiPreparedStaticControlExecutionBlockPayload {
     entry_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
+    entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
     exit_contract: EffectGraphPreparedExitContract,
     trusted_static_exit: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit>,
     op_count: u16,
@@ -37,6 +38,7 @@ impl Default for GbaMachineArm7tdmiPreparedStaticControlExecutionBlockPayload {
     fn default() -> Self {
         Self {
             entry_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource::default(),
+            entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract::DUMMY,
             exit_contract: EffectGraphPreparedExitContract::none(),
             trusted_static_exit: None,
             op_count: 0,
@@ -65,6 +67,7 @@ impl GbaMachineArm7tdmiPreparedStaticControlExecutionBlockPayload {
 
         Some(Self {
             entry_source,
+            entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract::trusted_execution_block_member_after_entry_guard_with_cycle_budget(entry_member, 0),
             exit_contract: entry_member.exit_contract(),
             trusted_static_exit: trusted_static_exit_for_execution_block_member(entry_member),
             op_count,
@@ -75,7 +78,8 @@ impl GbaMachineArm7tdmiPreparedStaticControlExecutionBlockPayload {
         &self,
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
     ) -> GbaMachineArm7tdmiPreparedStaticEntryContract {
-        GbaMachineArm7tdmiPreparedStaticEntryContract::trusted_execution_block_member_after_entry_guard(self.entry_source.entry_member(), runtime_window_lease)
+        self.entry_contract
+            .with_max_cycle_count(runtime_window_lease.cycle_budget())
     }
 
     fn trusted_static_exit_for_run(
