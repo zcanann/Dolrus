@@ -112,15 +112,14 @@ impl GbaMachineArm7tdmiPreparedStaticControlExecutionBlockPayload {
 }
 
 impl GbaMachineArm7tdmiPreparedStaticControlExecutionBlockRunContract {
-    pub(super) fn from_entry_source_after_entry_source_guard(
+    pub(super) fn from_payload_handle(
         machine: &GbaMachine,
-        entry_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
+        payload_handle: ArenaHandle,
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
     ) -> Option<Self> {
         if !runtime_window_lease.has_cycle_budget() {
             return None;
         }
-        let payload_handle = machine.prepared_static_control_execution_block_payload_handle_for_source(entry_source);
         let payload = machine.prepared_static_control_execution_block_payload_ref_for_handle(payload_handle);
         if payload.is_dummy() {
             return None;
@@ -157,13 +156,6 @@ impl GbaMachine {
     pub(in crate::gba_machine) fn reset_prepared_static_control_execution_block_payloads(&mut self) {
         self.arm7tdmi_prepared_static_control_execution_block_payload_arena
             .reset();
-    }
-
-    pub(in crate::gba_machine) fn prepared_static_control_execution_block_payload_handle_for_source(
-        &self,
-        entry_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
-    ) -> ArenaHandle {
-        self.prepared_static_control_execution_block_payload_handle_for_execution_block_handle(entry_source.execution_block_handle())
     }
 
     pub(in crate::gba_machine) fn prepared_static_control_execution_block_payload_ref_for_handle(

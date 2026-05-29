@@ -48,22 +48,17 @@ impl GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract {
             return None;
         }
 
+        let execution_block_handle = prepared_static_source.execution_block_handle();
         match entry_member.foreground_entry_route() {
             GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute::DirectMemoryEntry => {
-                GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract::from_entry_source_after_entry_source_guard(
-                    machine,
-                    prepared_static_source,
-                    runtime_window_lease,
-                )
-                .map(Self::DirectMemoryEntry)
+                let payload_handle = machine.prepared_static_direct_memory_execution_block_payload_handle_for_execution_block_handle(execution_block_handle);
+                GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract::from_payload_handle(machine, payload_handle, runtime_window_lease)
+                    .map(Self::DirectMemoryEntry)
             }
             GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute::BlockMemoryEntry => {
-                GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract::from_entry_source_after_entry_source_guard(
-                    machine,
-                    prepared_static_source,
-                    runtime_window_lease,
-                )
-                .map(Self::BlockMemoryEntry)
+                let payload_handle = entry_member.prepared_block_memory_execution_payload_handle();
+                GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract::from_payload_handle(machine, payload_handle, runtime_window_lease)
+                    .map(Self::BlockMemoryEntry)
             }
             GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute::Span => {
                 if !prepared_static_span_payload_handle_for_run.is_dummy() {
@@ -79,12 +74,9 @@ impl GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract {
                     .map(Self::Span)
             }
             GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute::ControlEntry => {
-                GbaMachineArm7tdmiPreparedStaticControlExecutionBlockRunContract::from_entry_source_after_entry_source_guard(
-                    machine,
-                    prepared_static_source,
-                    runtime_window_lease,
-                )
-                .map(Self::ControlEntry)
+                let payload_handle = machine.prepared_static_control_execution_block_payload_handle_for_execution_block_handle(execution_block_handle);
+                GbaMachineArm7tdmiPreparedStaticControlExecutionBlockRunContract::from_payload_handle(machine, payload_handle, runtime_window_lease)
+                    .map(Self::ControlEntry)
             }
             GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute::RegisterOrSpan => {
                 let prepared_static_span_payload_handle_for_run = if prepared_static_span_payload_handle_for_run.is_dummy() {
@@ -107,9 +99,10 @@ impl GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract {
                 }
 
                 if prepared_static_span_payload_for_run.is_dummy() || prepared_static_span_payload_for_run.is_register_only() {
-                    return GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockRunContract::from_entry_source_after_entry_source_guard(
+                    let payload_handle = machine.prepared_static_register_execution_block_payload_handle_for_execution_block_handle(execution_block_handle);
+                    return GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockRunContract::from_payload_handle(
                         machine,
-                        prepared_static_source,
+                        payload_handle,
                         runtime_window_lease,
                     )
                     .map(Self::RegisterEntry);

@@ -1,0 +1,38 @@
+Session: 2026-05-28 21:27:23
+
+Goal
+- Continue the prepared ARM execution-block work from the previous runtime-window flush retry checkpoint.
+- Reduce successful prepared-hit foreground reconstruction, especially source/member-to-contract adapter work.
+- Preserve ZII handle behavior and avoid growing GbaMachine.
+
+Context Read
+- README.md.
+- docs/architecture/dependency-rules.md.
+- docs/architecture/plans/prepared-execution.md.
+- Recent session logs:
+  - session_logs/2026-05-28-21-15-24.txt.txt
+  - session_logs/2026-05-28-20-56-30.txt.txt
+
+Change
+- Pruned the route-specific run-contract constructors that rebuilt from entry sources for successful foreground hits.
+- Register, DirectMemory, Control, and BlockMemory execution-block run contracts now expose payload-handle constructors.
+- Foreground prepared dispatch now resolves Register, DirectMemory, and Control run contracts from execution-block-keyed cached payload handles.
+- BlockMemory remains intentionally sourced from the prepared span member's carried payload handle. A table-only lookup experiment missed live shared-image BlockMemory payloads and collapsed prepared payload execution, so it was backed out before checkpointing.
+- Removed the now-dead per-source run-contract adapters and per-source cached handle helpers.
+
+Validation
+- `cargo test -p emulation-gba-machine prepared_direct_memory --lib` passed.
+- `cargo check -p emulation-gba-machine` passed during the intermediate compile check.
+- `cargo test --workspace` passed after final edits.
+- 5s linked smoke, final warm run:
+  - Command: `cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 5 --gba-count 4 --step-collection performance-counters --prepared-execution prepared --allow-visual-failures --json-out "..\captures\linked-stepper-2games-payload-handle-dispatch-block-member-rerun-5s.json"`
+  - Status: VisibleProgress.
+  - Prepared payload: 1,327,124 bytes / 65,307 runs.
+  - Prepared instructions: 1,136,703 / 106,237 prepared runs.
+  - DirectSafe: 998,082 total, about 9,785.11 instr/frame.
+  - Prepared effect KPI: `prepared_effects_may_be_performance_relevant`.
+
+Notes
+- A cold smoke immediately before the final warm run reached prepared payloads but ended on a blank/no-progress frame. The warm rerun was healthy and materially better than the previous checkpoint's prepared-payload and prepared-instruction counts.
+- The failed BlockMemory table-only experiment is a useful architecture note: BlockMemory local execution payload handles currently ride through the prepared span member. Do not replace that with only an execution-block table lookup unless shared-image/local-handle publication is fixed first.
+- Remaining work: continue collapsing the top-level foreground route match into a true prepared execution-block artifact/descriptor. The current change removes backend source adapters but still uses entry-member route selection and span/register choice logic in foreground.

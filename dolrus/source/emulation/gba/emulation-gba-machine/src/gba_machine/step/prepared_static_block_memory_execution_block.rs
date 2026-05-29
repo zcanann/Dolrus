@@ -388,17 +388,14 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockPayload {
 }
 
 impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract {
-    pub(super) fn from_entry_source_after_entry_source_guard(
+    pub(super) fn from_payload_handle(
         machine: &GbaMachine,
-        entry_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
+        payload_handle: ArenaHandle,
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
     ) -> Option<Self> {
         if !runtime_window_lease.has_cycle_budget() {
             return None;
         }
-        let payload_handle = entry_source
-            .entry_member()
-            .prepared_block_memory_execution_payload_handle();
         let payload = machine.prepared_static_block_memory_execution_block_payload_ref_for_handle(payload_handle);
         if payload.is_dummy() {
             return None;
