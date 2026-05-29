@@ -348,6 +348,24 @@ pub(super) fn try_execute_prepared_static_foreground_run(
             None
         };
         let Some(prepared_run_step) = prepared_run_step else {
+            if prepared_static_min_cycle_budget.is_none()
+                && prepared_static_cycle_budget < *state.available_cycles
+                && prepared_static_runtime_window.has_batched_cycles()
+            {
+                flush_prepared_static_runtime_window_batches(
+                    machine,
+                    machine_step_outcome,
+                    arm7tdmi_step_summary,
+                    runtime_boundary_accumulator,
+                    &mut prepared_static_runtime_window,
+                    step_collection,
+                )?;
+                return Ok(if *state.available_cycles == 0 {
+                    GbaMachinePreparedStaticForegroundRunOutcome::BreakInstructionLoop
+                } else {
+                    GbaMachinePreparedStaticForegroundRunOutcome::ContinueInstructionLoop
+                });
+            }
             if prepared_static_runtime_window.has_batched_cycles() {
                 flush_prepared_static_runtime_window_batches(
                     machine,
@@ -509,6 +527,20 @@ pub(super) fn try_execute_prepared_static_foreground_run(
     let Some(prepared_run_step) = prepared_run_step else {
         if prepared_static_min_cycle_budget.is_some() {
             machine.record_prepared_static_entry_runtime_reject_for_source(prepared_static_source, prepared_static_cycle_budget);
+        } else if prepared_static_cycle_budget < *state.available_cycles && prepared_static_runtime_window.has_batched_cycles() {
+            flush_prepared_static_runtime_window_batches(
+                machine,
+                machine_step_outcome,
+                arm7tdmi_step_summary,
+                runtime_boundary_accumulator,
+                &mut prepared_static_runtime_window,
+                step_collection,
+            )?;
+            return Ok(if *state.available_cycles == 0 {
+                GbaMachinePreparedStaticForegroundRunOutcome::BreakInstructionLoop
+            } else {
+                GbaMachinePreparedStaticForegroundRunOutcome::ContinueInstructionLoop
+            });
         }
         if prepared_static_runtime_window.has_batched_cycles() {
             flush_prepared_static_runtime_window_batches(

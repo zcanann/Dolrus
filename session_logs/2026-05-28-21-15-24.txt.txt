@@ -1,0 +1,42 @@
+Session: 2026-05-28 21:15:24
+
+Goal
+- Continue moving prepared ARM execution toward block/path execution rather than line-by-line scalar fallback.
+- Preserve ZII/hot-path constraints and avoid growing GbaMachine or adding hot allocations.
+
+Context Read
+- README.md, dependency-rules.md, and the two latest session logs were already read in this run.
+- Followed up on the previous checkpoint: the 32-cycle DirectMemory poll-loop floor is necessary for live progress, but the hot poll PCs were still spending too much time in DirectSafe.
+
+Change
+- Updated prepared foreground execution to flush an exhausted prepared-static runtime window and retry the prepared source when:
+  - the refreshed min-cycle-budget check fails,
+  - the current prepared runtime window budget is smaller than the outer available cycle budget, and
+  - there are already batched prepared cycles to flush.
+- Applied this to both DirectMemory poll-tail sources and regular prepared-static entry sources.
+- This avoids falling through to scalar for one instruction at every quiet-window boundary when the prepared source itself is still usable.
+
+Diagnostics / Findings
+- A temporary diagnostic counter experiment proved that the remaining hot DirectSafe PCs were dominated by runtime-window min-budget skips:
+  - 1,250,164 prepared min-budget skips in the 5s diagnostic smoke.
+  - 1,231,415 were runtime-window-cycle-budget skips.
+  - Hot PCs matched the DirectSafe residue: thumb 087FF26C, 087FF254, 087FF260 and neighbors.
+- The in-machine diagnostic counters were not kept because even a small counter addition pushed GbaMachine over the 64 KiB stack-size guard. Permanent diagnostics for this should live outside GbaMachine, likely in step/outcome diagnostics or another off-machine accumulator.
+
+Validation
+- `cargo test -p emulation-gba-machine gba_machine_keeps_large_frame_buffers_off_the_stack --lib` passed after removing the temporary counters.
+- `cargo test -p emulation-gba-machine prepared_direct_memory --lib` passed.
+- `cargo check -p app-headless` passed.
+- `cargo test --workspace` passed.
+- 5s linked smoke:
+  - Command: `cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 5 --gba-count 4 --step-collection performance-counters --prepared-execution prepared --allow-visual-failures --json-out "..\captures\linked-stepper-2games-flush-retry-no-machine-counters-5s.json"`
+  - Status: VisibleProgress.
+  - Prepared payload: 1,030,796 bytes / 51,433 runs.
+  - Prepared instructions: 949,528, prepared runs: 91,246.
+  - DirectSafe: 966,142 total, about 10,388.62 instr/frame.
+  - Prepared effects KPI flipped to `prepared_effects_may_be_performance_relevant`.
+
+Notes
+- The earlier no-retry baseline capture in this run had zero prepared payload and about 13,964 DirectSafe instr/frame.
+- The committed change is intentionally only the behavioral retry. It does not add permanent diagnostics or grow GbaMachine.
+- Remaining work: continue reducing runtime-window pressure and DirectSafe residue, but route new diagnostics through non-GbaMachine storage.
