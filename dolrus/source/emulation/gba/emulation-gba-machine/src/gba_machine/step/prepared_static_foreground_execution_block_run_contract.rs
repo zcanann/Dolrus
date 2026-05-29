@@ -50,8 +50,7 @@ impl GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract {
 
         match entry_member.foreground_entry_route() {
             GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute::DirectMemoryEntry => {
-                let execution_block_handle = prepared_static_source.execution_block_handle();
-                let payload_handle = machine.prepared_static_direct_memory_execution_block_payload_handle_for_execution_block_handle(execution_block_handle);
+                let payload_handle = entry_member.prepared_direct_memory_execution_payload_handle();
                 GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract::from_payload_handle(machine, payload_handle, runtime_window_lease)
                     .map(Self::DirectMemoryEntry)
             }

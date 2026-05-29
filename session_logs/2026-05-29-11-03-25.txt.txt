@@ -1,0 +1,23 @@
+Focus:
+- Continued prepared-execution hot-path cleanup after the span successor/payload-handle work.
+- Removed another successful foreground-entry machine lookup by carrying DirectMemory execution payload handles on prepared span members.
+
+Changes:
+- Added `prepared_direct_memory_execution_payload_handle` to `GbaMachineArm7tdmiPreparedExecutionBlockSpanMember`, separate from the DirectMemory effect payload handle.
+- Populated that handle when building static prepared span members and restored it when rebasing members with local prepared payload handles.
+- Cleared the handle in dummy/local-stripped members to preserve ZII behavior.
+- Changed the DirectMemory foreground entry route to open its run contract from the carried member handle instead of looking up the payload through `GbaMachine` by execution block handle.
+- Removed the now-dead `GbaMachine::prepared_static_direct_memory_execution_block_payload_handle_for_execution_block_handle` wrapper.
+- Added a regression asserting DirectMemory span members carry the execution payload handle separately from the effect payload handle.
+
+Validation:
+- `cargo test -p emulation-gba-machine static_rom_prepared_execution_block_span_members_pack_direct_memory_first_op_facts`
+- `cargo test -p emulation-gba-machine prepared_direct_memory`
+- `cargo test -p emulation-gba-machine prepared_static`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+- `git diff --check -- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_block_store.rs dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_effect_block.rs dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step/prepared_static_foreground_execution_block_run_contract.rs`
+
+Notes:
+- Existing untracked capture/profile/runtime-failure artifacts were left untouched.
+- Next useful cleanup target: inspect remaining prepared foreground entry routes, especially ControlEntry, for the same execution-payload handle recovery pattern.
