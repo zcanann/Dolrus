@@ -706,6 +706,9 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
         {
             return Ok(GbaMachineArm7tdmiPreRegisterDirectSafeObservation::NoDirectSafeCursor);
         }
+        if active_tail_cursor_is_condition_failed_arm_memory_plan(active_block_tail_cursor, machine.arm7tdmi_register_file.program_status_register()) {
+            return Ok(GbaMachineArm7tdmiPreRegisterDirectSafeObservation::DirectSafeCursorIneligible);
+        }
 
         let Some(candidate_span) = GbaMachineArm7tdmiDirectSafeExecutableSpan::from_trusted_active_tail_cursor(machine, active_block_tail_cursor)? else {
             return Ok(GbaMachineArm7tdmiPreRegisterDirectSafeObservation::DirectSafeCursorIneligible);

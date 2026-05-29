@@ -1,0 +1,24 @@
+Session: 2026-05-29 15:29:49
+
+Goal
+- Continue reducing runtime-safe active-tail/direct-safe fallback proof work in the GBA CPU runtime path.
+
+Context
+- The pre-register direct-safe observation path runs before register-only active-tail probing.
+- The normal direct-safe observer already rejected condition-failed ARM memory plans before trying to prove a direct-safe span.
+- The pre-register observer was missing that early rejection, so condition-failed ARM memory-plan cursors could still enter trusted direct-safe span proof before falling back to the single-step condition-failed path.
+
+Changes
+- Added the same carried cursor/status condition-failed ARM memory-plan rejection to observe_direct_safe_cursor_before_register_only_probe.
+- Condition-failed ARM memory-plan cursors now skip trusted direct-safe span proof and proceed to the existing single-step condition-failed active-tail execution route.
+
+Validation
+- cargo test -p emulation-gba-machine condition_failed
+- cargo test -p emulation-gba-machine active_tail
+- cargo test -p emulation-gba-machine direct_safe
+- cargo test --workspace
+- git diff --check
+
+Notes
+- git diff --check reports only the repo's LF/CRLF warning for the touched Rust file, with no whitespace errors.
+- Owner-provided untracked captures/profile/runtime failure logs were left untouched.
