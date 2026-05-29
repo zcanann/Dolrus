@@ -1,0 +1,23 @@
+Session: prepared-execution plan recalibration from updated runtime profile.
+
+Context:
+- Read the current prepared-execution plan, the updated profile.txt, recent session logs, and recent commits.
+- Recent work had already removed sparse span-head binary search from shared prepared lookup and removed repeated poll-tail support proof from trusted min-budget checks.
+
+Profile signal:
+- `execute_arm7tdmi_instruction_budget` remains the dominant runtime parent at about 82.4%.
+- The largest emulator runtime costs are foreground prepared execution, scalar cached execution, runtime boundary service, and active-tail execution.
+- Runtime-boundary/exact-cycle service is now co-equal with foreground prepared work and should be treated as block-shaping debt.
+- Thumb single-register copy loops remain a real backend/runtime cost, but the next useful move is cached prepared payload ownership.
+- Startup/import/static package/Rayon costs are visible around the low single digits, but they are not the target while post-boot GBA execution dominates.
+
+Changes:
+- Recalibrated `docs/architecture/plans/prepared-execution.md` around GBA runtime execution rather than startup time.
+- Moved runtime boundary ownership ahead of lower-value lookup cleanup.
+- Kept successful foreground hits and artifact-owned payloads as the first priority.
+- Added explicit non-goals for startup/import/Rayon sharding, span-head cache cleanup, and poll-tail proof cleanup unless a fresh runtime profile changes the ordering.
+- Added a measurement-gate note that startup/import time alone does not justify prepared-runtime changes in this phase.
+
+Verification:
+- `git diff --check` completed with no whitespace errors; Git only reported the existing LF-to-CRLF warning for the edited markdown file.
+- No Rust code changed, so `cargo test --workspace` was not run.
