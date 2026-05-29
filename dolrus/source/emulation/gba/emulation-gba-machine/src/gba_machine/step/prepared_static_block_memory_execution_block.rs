@@ -57,6 +57,7 @@ pub(super) struct GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunCo
     payload_handle: ArenaHandle,
     entry_count: u16,
     execution_route: GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute,
+    thumb_single_register_copy_loop_run_parts: Option<GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterCopyLoopRunParts>,
     runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
 }
 
@@ -455,10 +456,12 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract {
         if payload.is_dummy() {
             return None;
         }
+        let thumb_single_register_copy_loop_run_parts = payload.thumb_single_register_copy_loop_run_parts(runtime_window_lease);
         Some(Self {
             payload_handle,
             entry_count: payload.entry_count,
             execution_route: payload.execution_route,
+            thumb_single_register_copy_loop_run_parts,
             runtime_window_lease,
         })
     }
@@ -483,13 +486,8 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract {
             .entry_run(entry_index)
     }
 
-    fn thumb_single_register_copy_loop_run_parts(
-        &self,
-        machine: &GbaMachine,
-    ) -> Option<GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterCopyLoopRunParts> {
-        machine
-            .prepared_static_block_memory_execution_block_payload_ref_for_handle(self.payload_handle)
-            .thumb_single_register_copy_loop_run_parts(self.runtime_window_lease)
+    const fn thumb_single_register_copy_loop_run_parts(&self) -> Option<GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterCopyLoopRunParts> {
+        self.thumb_single_register_copy_loop_run_parts
     }
 
     const fn entry_count(&self) -> u16 {
@@ -758,7 +756,7 @@ fn execute_prepared_static_thumb_single_register_copy_loop_after_entry_source_gu
     machine: &mut GbaMachine,
     run_contract: &GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract,
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep>, DolrusError> {
-    let Some(run_parts) = run_contract.thumb_single_register_copy_loop_run_parts(machine) else {
+    let Some(run_parts) = run_contract.thumb_single_register_copy_loop_run_parts() else {
         return Ok(None);
     };
     let entry_contract = run_parts.entry_contract;

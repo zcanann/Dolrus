@@ -1,0 +1,23 @@
+Session: 2026-05-29 12:47:36
+
+Goal
+- Continue moving hot GBA prepared execution toward artifact-owned successful hits, focused on runtime execution rather than startup/import work.
+
+Context
+- The current profile still shows Thumb single-register copy-loop routing/backend work as a hot specific prepared body.
+- The BlockMemory foreground run contract already opened the prepared payload to copy route/count, but the copy-loop executor reopened the same payload to rebuild narrow run parts on every successful hit.
+
+Changes
+- Packed GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterCopyLoopRunParts into GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract when the payload handle is converted to a run contract.
+- Changed the copy-loop route to consume those carried run parts directly, avoiding a second payload table read/source-to-run adapter during the successful copy-loop hit.
+
+Validation
+- cargo test -p emulation-gba-machine thumb_single_register
+- cargo test -p emulation-gba-machine prepared_block_memory
+- cargo test --workspace
+- git diff --check
+
+Notes
+- This is intentionally not a new foreground probe or another copy-loop sidecar; it keeps moving the existing cached payload path toward owning the run facts needed by the backend.
+- git diff --check still prints the repo's LF/CRLF warning for the touched Rust file, but reports no whitespace errors.
+- Owner-provided untracked captures/profile/runtime failure logs were left untouched.
