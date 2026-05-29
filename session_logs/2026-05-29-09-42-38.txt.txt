@@ -1,0 +1,43 @@
+Session: 2026-05-29 09:42:38
+
+Read:
+- README.md
+- docs/architecture/dependency-rules.md
+- latest existing session logs:
+  - session_logs/2026-05-29-00-09-21.txt.txt
+  - session_logs/2026-05-29-00-02-12.txt.txt
+
+Note:
+- docs/architecture/prepared-execution.md was referenced by the owner prompt, but no matching file exists in this checkout. Continued from README, dependency rules, profile.txt, and the recent prepared execution session logs.
+
+Context:
+- profile.txt still shows the active-tail/direct-safe execution route as the real runtime problem:
+  - execute_arm7tdmi_instruction_budget dominates samples.
+  - execute_runtime_safe_active_block_tail_loop and execute_active_tail_observed_effect_block_run remain hot.
+  - direct-safe span work is still visible.
+  - vcruntime memcpy-like samples are consistent with unnecessary copies of fat cursor/run structs.
+- The immediate goal is GBA execution-time improvement, not startup cost.
+
+Change:
+- Converted read-only active-tail cursor, consumed cursor, and active-tail run accessors from by-value receivers to borrowed receivers.
+- Updated call sites that compared debug-equivalent cursors/runs or used method references so they pass borrowed values explicitly.
+- Kept data layout, publication behavior, and execution semantics unchanged.
+
+Why:
+- GbaMachineArm7tdmiActiveBlockTailCursor carries decoded/effect metadata plus continuation snapshots. Passing it by value for simple field reads invites copies on the hot execution path.
+- This is a small mechanical cleanup that reduces copy pressure now and makes the next architectural step clearer: shrinking active-tail state into handle/offset views instead of carrying full continuation payloads through every step.
+- No allocations were added, and the change stays aligned with the prepared-block direction and ZII handle discipline.
+
+Validation:
+- cargo test -p emulation-gba-machine active_tail
+- cargo test -p emulation-gba-machine direct_safe
+- cargo test -p emulation-gba-machine prepared_static
+- cargo test --workspace
+- git diff --check
+
+Not run:
+- No release smoke/profile capture in this checkpoint. This was a mechanical receiver-copy reduction; workspace and targeted tests passed.
+
+Next:
+- Shrink the actual active-tail cursor/run representation so hot-path advancement carries handles/offsets and compact metadata instead of full continuation snapshots.
+- Keep removing stale per-instruction-shaped surfaces when they block prepared-block execution or force hot-path copies/checks.

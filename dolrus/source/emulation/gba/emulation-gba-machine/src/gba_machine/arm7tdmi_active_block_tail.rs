@@ -335,35 +335,35 @@ impl GbaMachineArm7tdmiActiveBlockTailCursorContinuation {
 }
 
 impl GbaMachineArm7tdmiActiveBlockTailCursor {
-    pub(super) const fn active_block_cursor(self) -> GbaMachineArm7tdmiActiveBlockCursor {
+    pub(super) const fn active_block_cursor(&self) -> GbaMachineArm7tdmiActiveBlockCursor {
         self.active_block_cursor
     }
 
-    pub(super) const fn execution_block_handle(self) -> ArenaHandle {
+    pub(super) const fn execution_block_handle(&self) -> ArenaHandle {
         self.active_block_cursor.header_handle
     }
 
-    pub(super) const fn decoded_instruction(self) -> CachedDecodedInstruction {
+    pub(super) const fn decoded_instruction(&self) -> CachedDecodedInstruction {
         self.decoded_instruction
     }
 
-    pub(super) const fn execution_mode(self) -> ArmExecutionMode {
+    pub(super) const fn execution_mode(&self) -> ArmExecutionMode {
         self.execution_mode
     }
 
-    pub(super) const fn instruction_address(self) -> u32 {
+    pub(super) const fn instruction_address(&self) -> u32 {
         self.instruction_address
     }
 
-    pub(super) const fn instruction_address_is_common_visible_rom(self) -> bool {
+    pub(super) const fn instruction_address_is_common_visible_rom(&self) -> bool {
         matches!(self.instruction_address >> 24, 0x08 | 0x09)
     }
 
-    pub(super) const fn memory_plan_kind(self) -> GbaMachineArm7tdmiBlockMemoryPlanKind {
+    pub(super) const fn memory_plan_kind(&self) -> GbaMachineArm7tdmiBlockMemoryPlanKind {
         self.memory_plan_kind
     }
 
-    pub(super) const fn register_only_run_op(self) -> GbaMachineArm7tdmiActiveBlockTailRunOp {
+    pub(super) const fn register_only_run_op(&self) -> GbaMachineArm7tdmiActiveBlockTailRunOp {
         GbaMachineArm7tdmiActiveBlockTailRunOp::from_slab_parts(
             self.decoded_instruction.raw_opcode_bits,
             self.register_only_internal_wait_kind,
@@ -375,32 +375,32 @@ impl GbaMachineArm7tdmiActiveBlockTailCursor {
     }
 
     #[cfg(test)]
-    pub(super) const fn instruction_access_region(self) -> GbaMachineArm7tdmiAccessRegion {
+    pub(super) const fn instruction_access_region(&self) -> GbaMachineArm7tdmiAccessRegion {
         self.instruction_fetch_timing_plan.access_region()
     }
 
     #[cfg(test)]
-    pub(super) const fn instruction_access_width(self) -> Arm7tdmiMemoryAccessWidth {
+    pub(super) const fn instruction_access_width(&self) -> Arm7tdmiMemoryAccessWidth {
         self.instruction_fetch_timing_plan.access_width()
     }
 
-    pub(super) const fn remaining_runtime_safe_op_count(self) -> u16 {
+    pub(super) const fn remaining_runtime_safe_op_count(&self) -> u16 {
         self.remaining_runtime_safe_op_count
     }
 
-    pub(super) const fn remaining_register_only_run_op_count(self) -> u16 {
+    pub(super) const fn remaining_register_only_run_op_count(&self) -> u16 {
         self.remaining_register_only_run_op_count
     }
 
-    pub(super) const fn remaining_direct_safe_memory_plan_run_op_count(self) -> u16 {
+    pub(super) const fn remaining_direct_safe_memory_plan_run_op_count(&self) -> u16 {
         self.remaining_direct_safe_memory_plan_run_op_count
     }
 
-    pub(super) const fn preproved_runtime_safe_run_op_count(self) -> u16 {
+    pub(super) const fn preproved_runtime_safe_run_op_count(&self) -> u16 {
         self.preproved_runtime_safe_run_op_count
     }
 
-    pub(super) fn trusted_next_tail_cursor_after_one_op(self) -> Option<Self> {
+    pub(super) fn trusted_next_tail_cursor_after_one_op(&self) -> Option<Self> {
         let next_op_offset = self.active_block_cursor.next_op_offset.checked_add(1)?;
         self.next_tail_cursor_after_one_op.map(|continuation| {
             continuation.into_cursor_with_next(
@@ -414,11 +414,11 @@ impl GbaMachineArm7tdmiActiveBlockTailCursor {
         })
     }
 
-    pub(super) const fn has_trusted_next_tail_cursor_after_one_op(self) -> bool {
+    pub(super) const fn has_trusted_next_tail_cursor_after_one_op(&self) -> bool {
         self.next_tail_cursor_after_one_op.is_some()
     }
 
-    pub(super) fn trusted_consumed_with_next(self) -> GbaMachineArm7tdmiConsumedActiveBlockTailCursor {
+    pub(super) fn trusted_consumed_with_next(&self) -> GbaMachineArm7tdmiConsumedActiveBlockTailCursor {
         GbaMachineArm7tdmiConsumedActiveBlockTailCursor {
             decoded_instruction: self.decoded_instruction,
             instruction_fetch_timing_plan: self.instruction_fetch_timing_plan,
@@ -430,11 +430,11 @@ impl GbaMachineArm7tdmiActiveBlockTailCursor {
 
     #[cfg(test)]
     pub(super) fn trusted_next_tail_cursor_after_op_count(
-        self,
+        &self,
         op_count: u16,
     ) -> GbaMachineArm7tdmiActiveBlockTailCursorAdvance {
         match op_count {
-            0 => GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Cursor(self),
+            0 => GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Cursor(*self),
             1 => GbaMachineArm7tdmiActiveBlockTailCursorAdvance::from_trusted_cursor(self.trusted_next_tail_cursor_after_one_op()),
             2 => {
                 let Some(next_op_offset) = self.active_block_cursor.next_op_offset.checked_add(2) else {
@@ -456,11 +456,11 @@ impl GbaMachineArm7tdmiActiveBlockTailCursor {
     }
 
     fn trusted_next_tail_cursor_after_short_op_count(
-        self,
+        &self,
         op_count: usize,
     ) -> GbaMachineArm7tdmiActiveBlockTailCursorAdvance {
         match op_count {
-            0 => GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Cursor(self),
+            0 => GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Cursor(*self),
             1 => GbaMachineArm7tdmiActiveBlockTailCursorAdvance::from_trusted_cursor(self.trusted_next_tail_cursor_after_one_op()),
             2 => {
                 let Some(next_op_offset) = self.active_block_cursor.next_op_offset.checked_add(2) else {
@@ -482,7 +482,7 @@ impl GbaMachineArm7tdmiActiveBlockTailCursor {
     }
 
     pub(super) const fn trusted_instruction_address_and_mode_after_op_count(
-        self,
+        &self,
         op_count: u16,
     ) -> Option<(u32, ArmExecutionMode)> {
         match op_count {
@@ -500,8 +500,8 @@ impl GbaMachineArm7tdmiActiveBlockTailCursor {
     }
 
     pub(super) fn debug_execution_equivalent_to(
-        self,
-        other: Self,
+        &self,
+        other: &Self,
     ) -> bool {
         self.active_block_cursor == other.active_block_cursor
             && self.block_op_index == other.block_op_index
@@ -519,7 +519,7 @@ impl GbaMachineArm7tdmiActiveBlockTailCursor {
     }
 
     pub(super) fn trusted_register_only_run(
-        self,
+        &self,
         max_op_count: u16,
     ) -> Option<GbaMachineArm7tdmiActiveBlockTailRun> {
         let max_run_op_count = usize::from(max_op_count).min(usize::from(self.remaining_register_only_run_op_count));
@@ -653,12 +653,12 @@ pub(super) struct GbaMachineArm7tdmiActiveBlockTailRun {
 }
 
 impl GbaMachineArm7tdmiActiveBlockTailRun {
-    pub(super) const fn first_block_op_index(self) -> usize {
+    pub(super) const fn first_block_op_index(&self) -> usize {
         self.first_block_op_index
     }
 
     pub(super) const fn run_op(
-        self,
+        &self,
         run_op_offset: usize,
     ) -> Option<GbaMachineArm7tdmiActiveBlockTailRunOp> {
         match run_op_offset {
@@ -668,7 +668,7 @@ impl GbaMachineArm7tdmiActiveBlockTailRun {
         }
     }
 
-    pub(super) const fn trusted_next_tail_cursor_after_full_run(self) -> GbaMachineArm7tdmiActiveBlockTailCursorAdvance {
+    pub(super) const fn trusted_next_tail_cursor_after_full_run(&self) -> GbaMachineArm7tdmiActiveBlockTailCursorAdvance {
         if self.trusted_next_tail_cursor_after_full_run {
             GbaMachineArm7tdmiActiveBlockTailCursorAdvance::from_trusted_cursor(self.next_tail_cursor_after_full_run)
         } else {
@@ -678,8 +678,8 @@ impl GbaMachineArm7tdmiActiveBlockTailRun {
 
     #[cfg(debug_assertions)]
     pub(super) fn debug_execution_equivalent_to(
-        self,
-        other: Self,
+        &self,
+        other: &Self,
     ) -> bool {
         self.first_block_op_index == other.first_block_op_index
             && self.first_run_op == other.first_run_op
@@ -689,45 +689,45 @@ impl GbaMachineArm7tdmiActiveBlockTailRun {
             && self.handler_kind == other.handler_kind
     }
 
-    pub(super) const fn op_count(self) -> usize {
+    pub(super) const fn op_count(&self) -> usize {
         self.op_count
     }
 
-    pub(super) const fn execution_mode(self) -> ArmExecutionMode {
+    pub(super) const fn execution_mode(&self) -> ArmExecutionMode {
         self.execution_mode
     }
 
-    pub(super) const fn handler_kind(self) -> DecodedHandlerKind {
+    pub(super) const fn handler_kind(&self) -> DecodedHandlerKind {
         self.handler_kind
     }
 }
 
 impl GbaMachineArm7tdmiConsumedActiveBlockTailCursor {
-    pub(super) const fn decoded_instruction(self) -> CachedDecodedInstruction {
+    pub(super) const fn decoded_instruction(&self) -> CachedDecodedInstruction {
         self.decoded_instruction
     }
 
-    pub(super) const fn execution_mode(self) -> ArmExecutionMode {
+    pub(super) const fn execution_mode(&self) -> ArmExecutionMode {
         self.execution_mode
     }
 
-    pub(super) const fn instruction_address(self) -> u32 {
+    pub(super) const fn instruction_address(&self) -> u32 {
         self.instruction_address
     }
 
-    pub(super) const fn instruction_access_region(self) -> GbaMachineArm7tdmiAccessRegion {
+    pub(super) const fn instruction_access_region(&self) -> GbaMachineArm7tdmiAccessRegion {
         self.instruction_fetch_timing_plan.access_region()
     }
 
-    pub(super) const fn instruction_access_width(self) -> Arm7tdmiMemoryAccessWidth {
+    pub(super) const fn instruction_access_width(&self) -> Arm7tdmiMemoryAccessWidth {
         self.instruction_fetch_timing_plan.access_width()
     }
 
-    pub(super) const fn instruction_fetch_timing_plan(self) -> GbaMachineArm7tdmiInstructionFetchTimingPlan {
+    pub(super) const fn instruction_fetch_timing_plan(&self) -> GbaMachineArm7tdmiInstructionFetchTimingPlan {
         self.instruction_fetch_timing_plan
     }
 
-    pub(super) const fn next_tail_cursor(self) -> Option<GbaMachineArm7tdmiActiveBlockTailCursor> {
+    pub(super) const fn next_tail_cursor(&self) -> Option<GbaMachineArm7tdmiActiveBlockTailCursor> {
         self.next_tail_cursor
     }
 }

@@ -2357,7 +2357,7 @@ impl GbaMachineArm7tdmiBlockStore {
                 debug_assert!(
                     self.ops
                         .active_block_tail_cursor(*active_block_cursor, next_block_op_index, next_op_offset, header)
-                        .is_some_and(|slab_next_tail_cursor| carried_next_tail_cursor.debug_execution_equivalent_to(slab_next_tail_cursor))
+                        .is_some_and(|slab_next_tail_cursor| carried_next_tail_cursor.debug_execution_equivalent_to(&slab_next_tail_cursor))
                 );
             }
             carried_next_tail_cursor.or_else(|| {
@@ -2504,7 +2504,7 @@ impl GbaMachineArm7tdmiBlockStore {
                 debug_assert!(
                     self.ops
                         .active_block_tail_cursor(*active_block_cursor, next_block_op_index, next_op_offset, header)
-                        .is_some_and(|slab_next_tail_cursor| carried_next_tail_cursor.debug_execution_equivalent_to(slab_next_tail_cursor))
+                        .is_some_and(|slab_next_tail_cursor| carried_next_tail_cursor.debug_execution_equivalent_to(&slab_next_tail_cursor))
                 );
             }
             if let Some(carried_next_tail_cursor) = carried_next_tail_cursor {
@@ -2609,7 +2609,7 @@ impl GbaMachineArm7tdmiBlockStore {
             });
         let resolved_next_tail_cursor_after_full_run = match (next_tail_cursor_after_full_run, expected_next_tail_cursor_after_full_run) {
             (GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Cursor(trusted_next_tail_cursor), Some(expected_next_tail_cursor))
-                if trusted_next_tail_cursor.debug_execution_equivalent_to(expected_next_tail_cursor) =>
+                if trusted_next_tail_cursor.debug_execution_equivalent_to(&expected_next_tail_cursor) =>
             {
                 GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Cursor(trusted_next_tail_cursor)
             }
@@ -2632,7 +2632,7 @@ impl GbaMachineArm7tdmiBlockStore {
                 (
                     GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Cursor(trusted_next_tail_cursor),
                     GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Cursor(expected_next_tail_cursor),
-                ) => debug_assert!(trusted_next_tail_cursor.debug_execution_equivalent_to(expected_next_tail_cursor)),
+                ) => debug_assert!(trusted_next_tail_cursor.debug_execution_equivalent_to(&expected_next_tail_cursor)),
                 (trusted_next_tail_cursor, expected_next_tail_cursor) => debug_assert_eq!(trusted_next_tail_cursor, expected_next_tail_cursor),
             }
         }
@@ -3367,7 +3367,7 @@ impl GbaMachine {
             let trusted_run = active_block_tail_cursor.trusted_register_only_run(max_op_count);
             debug_assert_eq!(checked_run.is_some(), trusted_run.is_some());
             if let (Some(checked_run), Some(trusted_run)) = (checked_run, trusted_run) {
-                debug_assert!(checked_run.debug_execution_equivalent_to(trusted_run));
+                debug_assert!(checked_run.debug_execution_equivalent_to(&trusted_run));
             }
         }
 
@@ -3501,7 +3501,7 @@ impl GbaMachine {
         let instruction_address = biased_program_counter.wrapping_sub(instruction_width_bytes.wrapping_mul(2));
 
         self.active_arm7tdmi_block_tail_cursor_for_execution(execution_mode, instruction_address)
-            .map(GbaMachineArm7tdmiActiveBlockTailCursor::remaining_runtime_safe_op_count)
+            .map(|active_block_tail_cursor| active_block_tail_cursor.remaining_runtime_safe_op_count())
             .unwrap_or(0)
     }
 

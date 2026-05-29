@@ -999,7 +999,7 @@ impl GbaMachine {
         let consumed_tail_cursor = active_block_tail_cursor.trusted_consumed_with_next();
         self.arm7tdmi_active_block_cursor = consumed_tail_cursor
             .next_tail_cursor()
-            .map_or(Default::default(), GbaMachineArm7tdmiActiveBlockTailCursor::active_block_cursor);
+            .map_or(Default::default(), |next_tail_cursor| next_tail_cursor.active_block_cursor());
 
         #[cfg(debug_assertions)]
         {
