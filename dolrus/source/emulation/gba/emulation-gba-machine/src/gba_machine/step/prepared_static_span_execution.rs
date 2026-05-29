@@ -38,7 +38,7 @@ pub(super) fn prepared_static_execution_block_span_run_contract_for_span(
 }
 
 pub(super) fn prepared_static_execution_block_span_run_contract_for_source_after_entry_source_guard(
-    machine: &mut GbaMachine,
+    machine: &GbaMachine,
     prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
     runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
 ) -> Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract> {

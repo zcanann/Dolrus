@@ -1,0 +1,16 @@
+Session checkpoint:
+- Tightened prepared static foreground/span run contract construction to take immutable `GbaMachine` references.
+- This documents in the type signatures that cached foreground run contract selection no longer imports, records, allocates, or mutates span payload state.
+
+Why:
+- Keeps the contract layer aligned with the prepared-execution hot-path rule that successful foreground hits read prepared artifacts by handle.
+- Makes future accidental foreground mutation harder to reintroduce.
+
+Verification:
+- cargo fmt -p emulation-gba-machine
+- cargo check -p emulation-gba-machine --tests
+- git diff --check
+- cargo test --workspace
+
+Notes:
+- Pre-existing untracked capture/profile/runtime-failure files were left untouched.

@@ -38,7 +38,7 @@ pub(super) enum GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContr
 
 impl GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract {
     pub(super) fn from_prepared_static_source_after_entry_source_guard(
-        machine: &mut GbaMachine,
+        machine: &GbaMachine,
         prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
         prepared_static_span_payload_handle_for_run: ArenaHandle,
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
