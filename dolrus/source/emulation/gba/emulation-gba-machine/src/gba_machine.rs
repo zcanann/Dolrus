@@ -134,6 +134,7 @@ use self::frame_store::GbaMachineFrameStore;
 use self::runtime_deadline_cache::GbaMachineRuntimeDeadlineCache;
 use self::runtime_scratch::GbaMachineRuntimeScratch;
 use self::step::prepared_static_block_memory_execution_block::GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockPayload;
+use self::step::prepared_static_control_execution_block::GbaMachineArm7tdmiPreparedStaticControlExecutionBlockPayload;
 use self::step::prepared_static_direct_memory_execution_block::GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockPayload;
 use self::step::prepared_static_register_execution_block::GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockPayload;
 use crate::gba_machine_arm7tdmi_performance_counters::GbaMachineArm7tdmiPerformanceCounters;
@@ -181,6 +182,7 @@ pub struct GbaMachine {
     arm7tdmi_block_store: GbaMachineArm7tdmiBlockStore,
     arm7tdmi_prepared_static_register_execution_block_payload_arena: Box<Arena<GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockPayload>>,
     arm7tdmi_prepared_static_direct_memory_execution_block_payload_arena: Box<Arena<GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockPayload>>,
+    arm7tdmi_prepared_static_control_execution_block_payload_arena: Box<Arena<GbaMachineArm7tdmiPreparedStaticControlExecutionBlockPayload>>,
     arm7tdmi_prepared_static_block_memory_execution_block_payload_arena: Box<Arena<GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockPayload>>,
     arm7tdmi_static_prepared_image_identity: Option<GbaMachineArm7tdmiStaticPreparedImageIdentity>,
     arm7tdmi_cached_prepared_static_source: Box<GbaMachineArm7tdmiPreparedStaticBlockEntrySource>,
@@ -317,6 +319,7 @@ impl GbaMachine {
             arm7tdmi_block_store: GbaMachineArm7tdmiBlockStore::new(),
             arm7tdmi_prepared_static_register_execution_block_payload_arena: Box::new(Arena::new()),
             arm7tdmi_prepared_static_direct_memory_execution_block_payload_arena: Box::new(Arena::new()),
+            arm7tdmi_prepared_static_control_execution_block_payload_arena: Box::new(Arena::new()),
             arm7tdmi_prepared_static_block_memory_execution_block_payload_arena: Box::new(Arena::new()),
             arm7tdmi_static_prepared_image_identity: None,
             arm7tdmi_cached_prepared_static_source: Box::new(GbaMachineArm7tdmiPreparedStaticBlockEntrySource::default()),

@@ -2277,6 +2277,11 @@ fn prepared_control_entry_source_executes_terminal_thumb_branch_without_span_mem
         run_contract,
         super::GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::ControlEntry(_)
     ));
+    let super::GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::ControlEntry(control_run_contract) = &run_contract else {
+        panic!("expected prepared control entry run contract");
+    };
+    assert!(control_run_contract.has_cached_payload_handle());
+    assert!(!control_run_contract.has_uncached_inline_payload());
     let prepared_run_step = super::execute_prepared_static_foreground_execution_block_run_after_entry_source_guard(&mut machine, &run_contract)
         .unwrap()
         .expect("expected prepared control entry run to execute")

@@ -3290,6 +3290,7 @@ impl GbaMachine {
         self.arm7tdmi_block_store.set_shared_rom_block_cache(shared_rom);
         self.reset_prepared_static_register_execution_block_payloads();
         self.reset_prepared_static_direct_memory_execution_block_payloads();
+        self.reset_prepared_static_control_execution_block_payloads();
         self.reset_prepared_static_block_memory_execution_block_payloads();
     }
 
@@ -3298,6 +3299,7 @@ impl GbaMachine {
         self.arm7tdmi_block_store.reset_rom_lanes();
         self.reset_prepared_static_register_execution_block_payloads();
         self.reset_prepared_static_direct_memory_execution_block_payloads();
+        self.reset_prepared_static_control_execution_block_payloads();
         self.reset_prepared_static_block_memory_execution_block_payloads();
     }
 
@@ -3764,6 +3766,7 @@ impl GbaMachine {
     fn seed_prepared_static_execution_block_payloads_from_static_entries(&mut self) {
         self.seed_prepared_static_register_execution_block_payloads_from_static_entries();
         self.seed_prepared_static_direct_memory_execution_block_payloads_from_static_entries();
+        self.seed_prepared_static_control_execution_block_payloads_from_static_entries();
         self.seed_prepared_static_block_memory_execution_block_payloads_from_static_entries();
     }
 
@@ -3818,6 +3821,32 @@ impl GbaMachine {
         self.arm7tdmi_block_store
             .executable_effect_blocks
             .prepared_static_direct_memory_execution_payload_handle_for_execution_block_handle(execution_block_handle)
+    }
+
+    fn seed_prepared_static_control_execution_block_payloads_from_static_entries(&mut self) {
+        let payload_sources = self
+            .arm7tdmi_block_store
+            .executable_effect_blocks
+            .static_prepared_control_execution_payload_sources();
+        if payload_sources.is_empty() {
+            return;
+        }
+        self.reserve_prepared_static_control_execution_block_payload_capacity(payload_sources.len());
+        for (execution_block_handle, entry_source) in payload_sources {
+            let payload_handle = self.record_prepared_static_control_execution_block_payload_for_source(entry_source);
+            self.arm7tdmi_block_store
+                .executable_effect_blocks
+                .record_static_prepared_control_execution_payload_handle(execution_block_handle, payload_handle);
+        }
+    }
+
+    pub(in crate::gba_machine) fn prepared_static_control_execution_block_payload_handle_for_execution_block_handle(
+        &self,
+        execution_block_handle: ArenaHandle,
+    ) -> ArenaHandle {
+        self.arm7tdmi_block_store
+            .executable_effect_blocks
+            .prepared_static_control_execution_payload_handle_for_execution_block_handle(execution_block_handle)
     }
 
     fn seed_prepared_static_block_memory_execution_block_payloads_from_static_entries(&mut self) {
@@ -3882,6 +3911,7 @@ impl GbaMachine {
         if installed {
             self.reset_prepared_static_register_execution_block_payloads();
             self.reset_prepared_static_direct_memory_execution_block_payloads();
+            self.reset_prepared_static_control_execution_block_payloads();
             self.reset_prepared_static_block_memory_execution_block_payloads();
             self.seed_prepared_static_execution_block_payloads_from_static_entries();
         }

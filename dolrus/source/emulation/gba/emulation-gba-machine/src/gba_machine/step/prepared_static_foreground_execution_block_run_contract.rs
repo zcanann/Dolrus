@@ -87,6 +87,7 @@ impl GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract {
             GbaMachineArm7tdmiPreparedMemoryEntryKind::None => {
                 if entry_member.backend_kind() == GbaMachineArm7tdmiPreparedExecutionBackendKind::Control {
                     return GbaMachineArm7tdmiPreparedStaticControlExecutionBlockRunContract::from_entry_source_after_entry_source_guard(
+                        machine,
                         prepared_static_source,
                         runtime_window_lease,
                     )

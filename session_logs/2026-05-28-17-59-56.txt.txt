@@ -1,0 +1,27 @@
+Session focus:
+- Continued eliminating foreground prepared-execution contract rebuilding.
+- Targeted Control foreground execution after Register, DirectMemory, and BlockMemory were moved to cached payload handles.
+
+Changes:
+- Added a machine-local arena for cached prepared static Control execution-block payloads.
+- Added ZII accessors so zero/stale Control execution payload handles resolve to the dummy payload.
+- Changed Control foreground run contracts to carry a cached payload handle plus the current runtime lease, with inline payload fallback only for uncached/dummy cases.
+- Seeded Control execution payload handles after static payload import and imported static image install.
+- Added execution-block-handle to Control execution-payload-handle slots in the executable effect-block table.
+- Updated the foreground dispatcher to construct Control contracts through the machine-backed payload lookup.
+- Added a focused assertion that imported Control foreground contracts use cached payload handles and do not carry inline payload data.
+
+Why:
+- Control foreground hits still rebuilt entry contracts, exit contracts, trusted-exit facts, and op count from the entry source on every successful hit.
+- This finishes the first pass over the foreground single-entry backends so Register, DirectMemory, BlockMemory, and Control all resolve immutable machine-owned payloads by handle.
+
+Verification:
+- cargo check -p emulation-gba-machine
+- cargo test -p emulation-gba-machine prepared_control_entry_source_executes_terminal_thumb_branch_without_span_member_dispatch -- --nocapture
+- cargo fmt -p emulation-gba-machine
+- git diff --check
+- cargo test --workspace
+
+Follow-up:
+- The foreground single-entry backends now share a repeated payload-arena/handle-slot shape. The next useful cleanup is likely extracting just enough shared local-payload handle plumbing to reduce duplication without hiding backend-specific hot-path payloads.
+- Span and poll-tail paths still deserve review for stale source-derived facts, but they are less obviously the same shape as the single-entry foreground backends.
