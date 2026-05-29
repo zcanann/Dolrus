@@ -1,13 +1,11 @@
-#[cfg(test)]
 use super::arm7tdmi_effect_block::{GbaMachineArm7tdmiPreparedBlockMemoryEntryImport, GbaMachineArm7tdmiPreparedRegisterEntryImport};
-#[cfg(test)]
 use emulation_arm_core::ArmExecutionMode;
 
 pub(super) const GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT: usize = 64;
-#[cfg(test)]
+#[allow(dead_code)]
 const GBA_ARM7TDMI_MAX_ROM_BLOCK_WARMUP_OP_COUNT: usize = 128;
 
-#[cfg(test)]
+#[allow(dead_code)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct GbaMachineArm7tdmiRomBlockWarmupCandidate {
     instruction_address: u32,
@@ -17,7 +15,7 @@ pub(crate) struct GbaMachineArm7tdmiRomBlockWarmupCandidate {
     starts_at_memory_effect: bool,
 }
 
-#[cfg(test)]
+#[allow(dead_code)]
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct GbaMachineArm7tdmiRomBlockWarmupOutcome {
     warmed: bool,
@@ -26,7 +24,7 @@ pub(crate) struct GbaMachineArm7tdmiRomBlockWarmupOutcome {
     prepared_block_memory_entry_imports: Vec<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport>,
 }
 
-#[cfg(test)]
+#[allow(dead_code)]
 impl GbaMachineArm7tdmiRomBlockWarmupOutcome {
     pub(super) fn success(
         direct_safe_memory_plan_run_op_count: u16,
@@ -58,7 +56,7 @@ impl GbaMachineArm7tdmiRomBlockWarmupOutcome {
     }
 }
 
-#[cfg(test)]
+#[allow(dead_code)]
 impl GbaMachineArm7tdmiRomBlockWarmupCandidate {
     pub const fn new(
         instruction_address: u32,

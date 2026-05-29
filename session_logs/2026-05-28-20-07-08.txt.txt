@@ -1,0 +1,23 @@
+Session focus:
+- Continued the prepared ARM7TDMI execution work after reading the latest logs, README, dependency rules, and prepared-execution plan.
+- Rechecked the current hot profile/captures. Active-tail and direct-safe cursor/span execution are still the main fallback drain; current captures show many dynamic direct-safe span runs while the direct-safe warmup/import path is not active in production.
+
+Changes:
+- Made `GbaMachineArm7tdmiRomBlockWarmupCandidate` and `GbaMachineArm7tdmiRomBlockWarmupOutcome` available outside `cfg(test)`.
+- Kept the heavier staged import helpers test-only after confirming they still depend on a broader test-only import island. Pulling those into production needs to move the import/payload capacity path as one deliberate pipeline change, not piecemeal foreground-visible helpers.
+
+Why this matters:
+- This exposes the non-hot warmup request/result representation that can be used by startup/refinement code to seed direct-memory prepared entries from analyzed ROM blocks.
+- It preserves the prepared-execution rule that foreground execution must not import, mutate shared prepared images, or add another probe lane.
+
+Verification:
+- `cargo check -p emulation-gba-machine`.
+- `cargo check -p emulation-gba-machine --tests`.
+- `cargo test -p emulation-gba-machine rom_block_warmup --lib`.
+- `cargo test -p emulation-gba-machine prepared_direct_memory --lib`.
+- `git diff --check`.
+- `cargo test --workspace`.
+
+Next:
+- Move the staged warmup import/payload-capacity path out of its test island as a complete non-foreground production pipeline, then have startup/refinement feed hot direct-safe memory starts into it.
+- Once that is callable, measure whether direct-safe span run counts fall and prepared direct-memory/block entries rise for the same hot PCs.
