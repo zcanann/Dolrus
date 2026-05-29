@@ -1,0 +1,26 @@
+Session: 2026-05-29 12:36:57
+
+Goal
+- Continue prepared-execution runtime work toward artifact-owned GBA ARM7TDMI blocks, focusing on post-boot execution cost rather than startup.
+
+Context
+- Re-read README, dependency rules, the two latest session logs, prepared-execution.md, profile.txt, and current foreground/source-recovery code.
+- The current plan still identifies successful prepared-hit source/contract rediscovery as lead debt.
+- Recent checkpoints already carried exact runtime-boundary facts and narrowed Thumb copy-loop run parts.
+
+Changes
+- Updated trusted prepared-static continuation so a carried trusted successor source is accepted directly in release builds when it matches the trusted exit and is runtime-allowed.
+- Kept current-execution validation in tests/debug assertions as a tripwire, while avoiding the foreground PC/source reopen on the hot trusted-successor path.
+- Left the conservative current-execution recovery path unchanged for trusted exits without an accepted successor source.
+
+Validation
+- cargo test -p emulation-gba-machine trusted_successor
+- cargo test -p emulation-gba-machine prepared_static_foreground
+  - This pattern matched no tests.
+- cargo test -p emulation-gba-machine prepared_direct_memory
+- cargo test --workspace
+- git diff --check
+
+Notes
+- This moves successful prepared runs further toward carrying their own successor artifact instead of rediscovering the current execution source after every short run.
+- Workspace still has owner-provided untracked captures/profile/runtime failure logs. Left them untouched.

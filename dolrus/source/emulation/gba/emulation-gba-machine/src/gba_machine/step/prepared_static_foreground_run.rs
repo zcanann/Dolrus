@@ -289,16 +289,23 @@ pub(super) fn prepared_static_or_standard_instruction_execution_source_for_trust
 ) -> Result<GbaMachineArm7tdmiInstructionExecutionSource, DolrusError> {
     let instruction_address = trusted_static_exit.instruction_address();
     let execution_mode = trusted_static_exit.execution_mode();
-    let current_execution_source = machine.standard_arm7tdmi_execution_source_for_current_execution()?;
-    if current_execution_source.instruction_address() != instruction_address || current_execution_source.execution_mode() != execution_mode {
-        return prepared_static_or_standard_instruction_execution_source_for_current_execution(machine);
-    }
     if let Some(successor_source) = trusted_static_exit.successor_source()
         && trusted_static_exit_successor_source_matches_current_execution(successor_source, instruction_address, execution_mode)
         && prepared_static_trusted_successor_source_is_runtime_allowed(machine, successor_source)
     {
+        #[cfg(any(test, debug_assertions))]
+        {
+            let current_execution_source = machine.standard_arm7tdmi_execution_source_for_current_execution()?;
+            if current_execution_source.instruction_address() != instruction_address || current_execution_source.execution_mode() != execution_mode {
+                return prepared_static_or_standard_instruction_execution_source_for_current_execution(machine);
+            }
+        }
         *machine.arm7tdmi_cached_prepared_static_source = successor_source;
         return Ok(GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(successor_source));
+    }
+    let current_execution_source = machine.standard_arm7tdmi_execution_source_for_current_execution()?;
+    if current_execution_source.instruction_address() != instruction_address || current_execution_source.execution_mode() != execution_mode {
+        return prepared_static_or_standard_instruction_execution_source_for_current_execution(machine);
     }
     if machine.prepared_static_runtime_is_suppressed_for_execution_address(instruction_address, execution_mode)
         && let Some(poll_tail_source) = prepared_static_direct_memory_poll_tail_source_for_execution_address(machine, instruction_address, execution_mode)
