@@ -5589,6 +5589,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             instruction_address,
             execution_mode,
             execution_block_handle,
+            self.prepared_static_span_execution_payload_handle_for_execution_block_handle(execution_block_handle),
             span_head,
         ))
     }
@@ -5753,6 +5754,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             successor_member.instruction_address(),
             successor_member.execution_mode(),
             successor_member.execution_block_handle(),
+            self.prepared_static_span_execution_payload_handle_for_execution_block_handle(successor_member.execution_block_handle()),
             successor_span_head,
         ))
     }
@@ -7708,6 +7710,11 @@ mod tests {
         let first_handle = table.static_run_handle(0x0800_0008, ArmExecutionMode::Thumb);
         let second_handle = table.static_run_handle(0x0800_000A, ArmExecutionMode::Thumb);
         let skipped_slot_handle = table.static_run_handle(0x0800_000C, ArmExecutionMode::Thumb);
+        let span_payload_handle = ArenaHandle::new(7, 105);
+        table.record_static_prepared_span_execution_payload_handle(first_handle, span_payload_handle);
+        let source = table
+            .static_prepared_execution_block_entry_source_from_handle(0x0800_0008, ArmExecutionMode::Thumb, first_handle)
+            .expect("span source should be available");
         let span = table.static_prepared_execution_block_span(0x0800_0008, ArmExecutionMode::Thumb, 8);
         let capped_span = table.static_prepared_execution_block_span(0x0800_0008, ArmExecutionMode::Thumb, 1);
         let dummy_span = table.static_prepared_execution_block_span(0x0800_000C, ArmExecutionMode::Thumb, 8);
@@ -7727,6 +7734,7 @@ mod tests {
         assert_eq!(span.member_at_offset(0).block_op_offset(), 0);
         assert_eq!(span.member_at_offset(0).instruction_address(), 0x0800_0008);
         assert_eq!(span.member_at_offset(0).static_exit_program_counter(), 0x0800_000E);
+        assert_eq!(source.prepared_span_execution_payload_handle(), span_payload_handle);
         assert!(!second_handle.is_dummy());
         assert_eq!(skipped_slot_handle, ArenaHandle::dummy());
         assert_eq!(capped_span.count(), 1);
@@ -7745,6 +7753,7 @@ mod tests {
             0x0800_0008,
             ArmExecutionMode::Thumb,
             first_handle,
+            ArenaHandle::dummy(),
             table.static_prepared_execution_block_span_head_from_handle(0x0800_0008, ArmExecutionMode::Thumb, first_handle),
         );
         let span_head = source.span_head();
@@ -7801,6 +7810,7 @@ mod tests {
             0x0800_0008,
             ArmExecutionMode::Thumb,
             first_handle,
+            ArenaHandle::dummy(),
             table.static_prepared_execution_block_span_head_from_handle(0x0800_0008, ArmExecutionMode::Thumb, first_handle),
         );
         let span_head = source.span_head();

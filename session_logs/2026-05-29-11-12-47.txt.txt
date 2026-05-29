@@ -1,0 +1,21 @@
+Focus:
+- Continued reducing prepared foreground dispatch handle recovery after the DirectMemory and ControlEntry checkpoints.
+- Moved cached span payload handle ownership closer to the analyzed prepared source.
+
+Changes:
+- Added `prepared_span_execution_payload_handle` to `GbaMachineArm7tdmiPreparedStaticBlockEntrySource`.
+- Filled that handle when the executable-effect block table builds entry sources and prepared successor sources from table state.
+- Kept dummy-handle behavior for inline span-member-derived successor sources, with the existing machine/table lookup retained as a fallback.
+- Changed cached span payload handle resolution to use the carried source handle first.
+- Added a regression asserting table-built prepared sources carry the span execution payload handle.
+
+Validation:
+- `cargo test -p emulation-gba-machine static_rom_run_page_slots_expose_conservative_prepared_execution_block_spans`
+- `cargo test -p emulation-gba-machine prepared_static`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+- `git diff --check -- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_effect_block.rs dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_prepared_static_entry_contract.rs dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step/prepared_static_span_execution.rs`
+
+Notes:
+- Existing untracked capture/profile/runtime-failure artifacts were left untouched.
+- Remaining prepared span payload fallback is deliberate for sources synthesized inside inline span payloads that do not have table-local payload handle context.

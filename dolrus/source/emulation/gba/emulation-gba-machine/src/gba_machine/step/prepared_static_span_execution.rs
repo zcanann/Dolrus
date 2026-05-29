@@ -51,6 +51,10 @@ pub(super) fn prepared_static_execution_block_cached_span_payload_handle_for_sou
     machine: &GbaMachine,
     prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
 ) -> ArenaHandle {
+    let payload_handle = prepared_static_source.prepared_span_execution_payload_handle();
+    if !payload_handle.is_dummy() {
+        return payload_handle;
+    }
     machine.prepared_static_span_execution_block_payload_handle_for_source(prepared_static_source)
 }
 

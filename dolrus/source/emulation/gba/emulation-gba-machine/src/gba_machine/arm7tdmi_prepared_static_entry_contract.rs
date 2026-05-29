@@ -31,6 +31,7 @@ pub(super) struct GbaMachineArm7tdmiPreparedStaticBlockEntrySource {
     instruction_address: u32,
     execution_mode: ArmExecutionMode,
     execution_block_handle: ArenaHandle,
+    prepared_span_execution_payload_handle: ArenaHandle,
     op_count: u16,
     span_head: GbaMachineArm7tdmiPreparedExecutionBlockSpanHead,
 }
@@ -41,6 +42,7 @@ impl Default for GbaMachineArm7tdmiPreparedStaticBlockEntrySource {
             instruction_address: 0,
             execution_mode: ArmExecutionMode::Arm,
             execution_block_handle: ArenaHandle::dummy(),
+            prepared_span_execution_payload_handle: ArenaHandle::dummy(),
             op_count: 0,
             span_head: GbaMachineArm7tdmiPreparedExecutionBlockSpanHead::default(),
         }
@@ -52,12 +54,14 @@ impl GbaMachineArm7tdmiPreparedStaticBlockEntrySource {
         instruction_address: u32,
         execution_mode: ArmExecutionMode,
         execution_block_handle: ArenaHandle,
+        prepared_span_execution_payload_handle: ArenaHandle,
         span_head: GbaMachineArm7tdmiPreparedExecutionBlockSpanHead,
     ) -> Self {
         Self {
             instruction_address,
             execution_mode,
             execution_block_handle,
+            prepared_span_execution_payload_handle,
             op_count: span_head.member().op_count(),
             span_head,
         }
@@ -71,6 +75,7 @@ impl GbaMachineArm7tdmiPreparedStaticBlockEntrySource {
             entry_member.instruction_address(),
             entry_member.execution_mode(),
             entry_member.execution_block_handle(),
+            ArenaHandle::dummy(),
             GbaMachineArm7tdmiPreparedExecutionBlockSpanHead::new(entry_member, successor_member),
         )
     }
@@ -89,6 +94,10 @@ impl GbaMachineArm7tdmiPreparedStaticBlockEntrySource {
 
     pub(super) const fn execution_block_handle(&self) -> ArenaHandle {
         self.execution_block_handle
+    }
+
+    pub(super) const fn prepared_span_execution_payload_handle(&self) -> ArenaHandle {
+        self.prepared_span_execution_payload_handle
     }
 
     pub(super) const fn op_count(&self) -> u16 {
