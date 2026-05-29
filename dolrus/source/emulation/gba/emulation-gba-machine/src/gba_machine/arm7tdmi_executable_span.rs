@@ -830,24 +830,40 @@ fn prove_direct_safe_executable_span_plan_for_cursor(
     machine: &mut GbaMachine,
     active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
 ) -> Result<Option<GbaMachineArm7tdmiDirectSafeExecutableSpanPlan>, DolrusError> {
-    if active_block_tail_cursor.memory_plan_kind() == GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbBlockDataTransfer {
-        if let Some(plan) = machine.safe_io_thumb_block_store_plan_for_active_tail_cursor(active_block_tail_cursor)? {
-            return Ok(Some(GbaMachineArm7tdmiDirectSafeExecutableSpanPlan::SafeIoThumbBlockStore(plan)));
+    match active_block_tail_cursor.memory_plan_kind() {
+        GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbBlockDataTransfer => {
+            if let Some(plan) = machine.safe_io_thumb_block_store_plan_for_active_tail_cursor(active_block_tail_cursor)? {
+                return Ok(Some(GbaMachineArm7tdmiDirectSafeExecutableSpanPlan::SafeIoThumbBlockStore(plan)));
+            }
+            return machine
+                .prove_current_executable_direct_safe_thumb_block_transfer_plan_for_cursor(active_block_tail_cursor)
+                .map(|plan| plan.map(GbaMachineArm7tdmiDirectSafeExecutableSpanPlan::ThumbBlockTransfer));
         }
-        return machine
-            .prove_current_executable_direct_safe_thumb_block_transfer_plan_for_cursor(active_block_tail_cursor)
-            .map(|plan| plan.map(GbaMachineArm7tdmiDirectSafeExecutableSpanPlan::ThumbBlockTransfer));
-    }
-    if active_block_tail_cursor.memory_plan_kind() == GbaMachineArm7tdmiBlockMemoryPlanKind::ArmBlockDataTransfer {
-        return machine
-            .prove_current_executable_direct_safe_arm_block_transfer_plan_for_cursor(active_block_tail_cursor)
-            .map(|plan| plan.map(GbaMachineArm7tdmiDirectSafeExecutableSpanPlan::ArmBlockTransfer));
-    }
-    if let Some(plan) = machine.safe_io_arm_halfword_store_plan_for_active_tail_cursor(active_block_tail_cursor)? {
-        return Ok(Some(GbaMachineArm7tdmiDirectSafeExecutableSpanPlan::SafeIoArmHalfwordStore(plan)));
-    }
-    if let Some(plan) = machine.safe_io_thumb_store_plan_for_active_tail_cursor(active_block_tail_cursor)? {
-        return Ok(Some(GbaMachineArm7tdmiDirectSafeExecutableSpanPlan::SafeIoThumbStore(plan)));
+        GbaMachineArm7tdmiBlockMemoryPlanKind::ArmBlockDataTransfer => {
+            return machine
+                .prove_current_executable_direct_safe_arm_block_transfer_plan_for_cursor(active_block_tail_cursor)
+                .map(|plan| plan.map(GbaMachineArm7tdmiDirectSafeExecutableSpanPlan::ArmBlockTransfer));
+        }
+        GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordStoreImmediate | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordStoreRegisterOffset => {
+            if let Some(plan) = machine.safe_io_arm_halfword_store_plan_for_active_tail_cursor(active_block_tail_cursor)? {
+                return Ok(Some(GbaMachineArm7tdmiDirectSafeExecutableSpanPlan::SafeIoArmHalfwordStore(plan)));
+            }
+        }
+        GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreImmediateOffset | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreRegisterOffset => {
+            if let Some(plan) = machine.safe_io_thumb_store_plan_for_active_tail_cursor(active_block_tail_cursor)? {
+                return Ok(Some(GbaMachineArm7tdmiDirectSafeExecutableSpanPlan::SafeIoThumbStore(plan)));
+            }
+        }
+        GbaMachineArm7tdmiBlockMemoryPlanKind::None
+        | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadImmediate
+        | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadRegisterOffset
+        | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleStoreImmediate
+        | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleStoreRegisterOffset
+        | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadImmediate
+        | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadRegisterOffset
+        | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLiteralLoad
+        | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset
+        | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadRegisterOffset => {}
     }
 
     machine
@@ -859,24 +875,40 @@ fn prove_direct_safe_executable_span_plan_for_trusted_cursor(
     machine: &mut GbaMachine,
     active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
 ) -> Result<Option<GbaMachineArm7tdmiDirectSafeExecutableSpanPlan>, DolrusError> {
-    if active_block_tail_cursor.memory_plan_kind() == GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbBlockDataTransfer {
-        if let Some(plan) = machine.safe_io_thumb_block_store_plan_for_active_tail_cursor(active_block_tail_cursor)? {
-            return Ok(Some(GbaMachineArm7tdmiDirectSafeExecutableSpanPlan::SafeIoThumbBlockStore(plan)));
+    match active_block_tail_cursor.memory_plan_kind() {
+        GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbBlockDataTransfer => {
+            if let Some(plan) = machine.safe_io_thumb_block_store_plan_for_active_tail_cursor(active_block_tail_cursor)? {
+                return Ok(Some(GbaMachineArm7tdmiDirectSafeExecutableSpanPlan::SafeIoThumbBlockStore(plan)));
+            }
+            return machine
+                .prove_trusted_executable_direct_safe_thumb_block_transfer_plan_for_cursor(active_block_tail_cursor)
+                .map(|plan| plan.map(GbaMachineArm7tdmiDirectSafeExecutableSpanPlan::ThumbBlockTransfer));
         }
-        return machine
-            .prove_trusted_executable_direct_safe_thumb_block_transfer_plan_for_cursor(active_block_tail_cursor)
-            .map(|plan| plan.map(GbaMachineArm7tdmiDirectSafeExecutableSpanPlan::ThumbBlockTransfer));
-    }
-    if active_block_tail_cursor.memory_plan_kind() == GbaMachineArm7tdmiBlockMemoryPlanKind::ArmBlockDataTransfer {
-        return machine
-            .prove_trusted_executable_direct_safe_arm_block_transfer_plan_for_cursor(active_block_tail_cursor)
-            .map(|plan| plan.map(GbaMachineArm7tdmiDirectSafeExecutableSpanPlan::ArmBlockTransfer));
-    }
-    if let Some(plan) = machine.safe_io_arm_halfword_store_plan_for_active_tail_cursor(active_block_tail_cursor)? {
-        return Ok(Some(GbaMachineArm7tdmiDirectSafeExecutableSpanPlan::SafeIoArmHalfwordStore(plan)));
-    }
-    if let Some(plan) = machine.safe_io_thumb_store_plan_for_active_tail_cursor(active_block_tail_cursor)? {
-        return Ok(Some(GbaMachineArm7tdmiDirectSafeExecutableSpanPlan::SafeIoThumbStore(plan)));
+        GbaMachineArm7tdmiBlockMemoryPlanKind::ArmBlockDataTransfer => {
+            return machine
+                .prove_trusted_executable_direct_safe_arm_block_transfer_plan_for_cursor(active_block_tail_cursor)
+                .map(|plan| plan.map(GbaMachineArm7tdmiDirectSafeExecutableSpanPlan::ArmBlockTransfer));
+        }
+        GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordStoreImmediate | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordStoreRegisterOffset => {
+            if let Some(plan) = machine.safe_io_arm_halfword_store_plan_for_active_tail_cursor(active_block_tail_cursor)? {
+                return Ok(Some(GbaMachineArm7tdmiDirectSafeExecutableSpanPlan::SafeIoArmHalfwordStore(plan)));
+            }
+        }
+        GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreImmediateOffset | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreRegisterOffset => {
+            if let Some(plan) = machine.safe_io_thumb_store_plan_for_active_tail_cursor(active_block_tail_cursor)? {
+                return Ok(Some(GbaMachineArm7tdmiDirectSafeExecutableSpanPlan::SafeIoThumbStore(plan)));
+            }
+        }
+        GbaMachineArm7tdmiBlockMemoryPlanKind::None
+        | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadImmediate
+        | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleLoadRegisterOffset
+        | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleStoreImmediate
+        | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmSingleStoreRegisterOffset
+        | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadImmediate
+        | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordSignedLoadRegisterOffset
+        | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLiteralLoad
+        | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset
+        | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadRegisterOffset => {}
     }
 
     let Some(direct_safe_plan) = machine.prove_direct_safe_arm7tdmi_block_memory_plan_for_trusted_cursor(active_block_tail_cursor)? else {

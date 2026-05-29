@@ -643,9 +643,6 @@ impl GbaMachine {
         &self,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
     ) -> Result<Option<GbaMachineArm7tdmiSafeIoThumbStorePlan>, DolrusError> {
-        if self.execution_diagnostics_enabled() || !self.direct_safe_active_tail_cursor_matches_current_execution(active_block_tail_cursor)? {
-            return Ok(None);
-        }
         if active_block_tail_cursor.execution_mode() != ArmExecutionMode::Thumb {
             return Ok(None);
         }
@@ -653,6 +650,9 @@ impl GbaMachine {
             active_block_tail_cursor.memory_plan_kind(),
             GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreImmediateOffset | GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreRegisterOffset
         ) {
+            return Ok(None);
+        }
+        if self.execution_diagnostics_enabled() || !self.direct_safe_active_tail_cursor_matches_current_execution(active_block_tail_cursor)? {
             return Ok(None);
         }
 
@@ -744,9 +744,6 @@ impl GbaMachine {
         &self,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
     ) -> Result<Option<GbaMachineArm7tdmiSafeIoArmHalfwordStorePlan>, DolrusError> {
-        if self.execution_diagnostics_enabled() || !self.direct_safe_active_tail_cursor_matches_current_execution(active_block_tail_cursor)? {
-            return Ok(None);
-        }
         if active_block_tail_cursor.execution_mode() != ArmExecutionMode::Arm {
             return Ok(None);
         }
@@ -754,6 +751,9 @@ impl GbaMachine {
             active_block_tail_cursor.memory_plan_kind(),
             GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordStoreImmediate | GbaMachineArm7tdmiBlockMemoryPlanKind::ArmHalfwordStoreRegisterOffset
         ) {
+            return Ok(None);
+        }
+        if self.execution_diagnostics_enabled() || !self.direct_safe_active_tail_cursor_matches_current_execution(active_block_tail_cursor)? {
             return Ok(None);
         }
         if !should_execute_arm_opcode(
@@ -836,10 +836,13 @@ impl GbaMachine {
         &self,
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
     ) -> Result<Option<GbaMachineArm7tdmiSafeIoThumbBlockStorePlan>, DolrusError> {
-        if self.execution_diagnostics_enabled() || !self.direct_safe_active_tail_cursor_matches_current_execution(active_block_tail_cursor)? {
+        if active_block_tail_cursor.execution_mode() != ArmExecutionMode::Thumb {
             return Ok(None);
         }
-        if active_block_tail_cursor.execution_mode() != ArmExecutionMode::Thumb {
+        if active_block_tail_cursor.memory_plan_kind() != GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbBlockDataTransfer {
+            return Ok(None);
+        }
+        if self.execution_diagnostics_enabled() || !self.direct_safe_active_tail_cursor_matches_current_execution(active_block_tail_cursor)? {
             return Ok(None);
         }
 

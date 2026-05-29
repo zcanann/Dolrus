@@ -1,0 +1,28 @@
+Session: 2026-05-29 15:52:37
+
+Goal
+- Continue reducing GBA runtime active-tail/direct-safe fallback cost toward prepared execution blocks.
+
+Context
+- The current plan/profile still point at active-tail/direct-safe span proof and runtime-boundary churn as the lead post-boot GBA runtime problem.
+- Direct-safe span proof still tried safe-IO store planners broadly before reaching the normal direct-safe proof path.
+- Those safe-IO planners guarded themselves, but their first guard included current-execution validation, so load and unrelated memory-plan cursors could still pay an avoidable current-PC/mode check just to reject an impossible safe-IO store shape.
+
+Changes
+- Routed direct-safe executable span proof by the already-decoded active-tail memory-plan kind before probing safe-IO plans.
+- Preserved safe-IO priority for Thumb block stores, ARM halfword stores, and Thumb stores.
+- Sent loads, ordinary ARM single stores, and unrelated cursor kinds straight to their direct-safe block-memory proof path.
+- Reordered safe-IO active-tail plan guards so cheap execution-mode and memory-plan-kind rejection happens before current-execution validation.
+- Added an explicit ThumbBlockDataTransfer kind guard to the safe-IO Thumb block-store planner.
+
+Validation
+- cargo test -p emulation-gba-machine direct_safe_executable_span
+- cargo test -p emulation-gba-machine safe_io
+- cargo test -p emulation-gba-machine direct_safe
+- cargo test -p emulation-gba-machine active_tail
+- cargo test --workspace
+- git diff --check
+
+Notes
+- git diff --check only reported the expected LF-to-CRLF working-tree warnings.
+- Existing untracked captures, profile.txt, and runtime failure logs were left untouched.
