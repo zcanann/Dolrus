@@ -1,0 +1,31 @@
+Session checkpoint: elided fresh direct-safe proof rechecks on the ARM7TDMI hot path.
+
+Context:
+- `profile.txt` points at execution time, not startup:
+  - `execute_arm7tdmi_instruction_budget` about 85% CPU.
+  - `execute_runtime_safe_active_block_tail_loop` about 57%.
+  - `execute_active_tail_observed_effect_block_run` about 41%.
+  - direct-safe cursor span work about 25%.
+  - proof/cursor helpers and visible memcpy-like runtime are material in the profile.
+
+Change:
+- Removed immediate `proof_is_current` rechecks after creating fresh direct-safe block-memory plans.
+- A direct-safe block-memory plan is built from the current region/timing facts and then immediately used; rechecking those same facts before first use repeats work on the hot path.
+- Kept stale-proof validation for reused/cached direct-safe span items. The span's existing first-proof trust flag still gets consumed once, and later reused plans still validate before execution.
+
+Why this fits the architecture:
+- This reduces per-instruction hot-path validation while keeping the prepared/active-tail execution model intact.
+- It does not add allocation, does not widen startup publication, and does not weaken carried-plan stale checks.
+
+Validation:
+- `cargo test -p emulation-gba-machine direct_safe` passed.
+- `cargo test -p emulation-gba-machine prepared_static` passed.
+- `cargo test --workspace` passed.
+
+Runtime smoke:
+- Ran 4-GBA release prepared/performance-counter smoke twice after the change.
+- Results were inconclusive/noisy: one run reached 90 frames with prepared payload bytes; the rerun reached 62 frames and reported zero prepared payload bytes in the measured window.
+- I am not claiming this smoke as a throughput win. The accepted value of this checkpoint is removing duplicated proof work shown in the profile's direct-safe hot path.
+
+Next target:
+- The larger remaining issue is cursor size/copy cost in active-tail/direct-safe execution. `GbaMachineArm7tdmiActiveBlockTailCursor` carries full decoded/effect metadata plus two continuations and is copied through hot loops and return structs. The next long-term fix should shrink hot cursors toward packed slab handles/offsets and pull metadata by handle when needed, instead of passing large cursor values around.

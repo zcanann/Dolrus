@@ -990,9 +990,6 @@ fn prove_direct_safe_executable_span_plan_for_trusted_cursor(
     {
         return Ok(None);
     }
-    if !direct_safe_plan.proof_is_current(machine)? {
-        return Ok(None);
-    }
 
     Ok(Some(GbaMachineArm7tdmiDirectSafeExecutableSpanPlan::BlockMemory(direct_safe_plan)))
 }
