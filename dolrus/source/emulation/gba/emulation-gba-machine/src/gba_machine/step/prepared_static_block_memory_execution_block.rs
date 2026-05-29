@@ -94,6 +94,15 @@ struct GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockEntryRunContract
     op_count: u16,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterCopyLoopRunParts {
+    entry_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
+    entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
+    thumb_single_register_block_copy_run_facts: GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterBlockCopyRunFacts,
+    trusted_static_exit: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit>,
+    op_count: u16,
+}
+
 impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockEntryRunContract {
     fn from_entry_source_after_entry_source_guard(
         machine: &GbaMachine,
@@ -220,29 +229,61 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockEntryRunContract {
         machine: &GbaMachine,
         prepared_run_step: &GbaMachineArm7tdmiActiveBlockTailRunStep,
     ) -> Result<(Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit>, u16), DolrusError> {
-        if prepared_run_step.executed_instruction_count() == u32::from(self.op_count) {
-            return Ok((self.trusted_static_exit, self.op_count));
-        }
-        let current_execution_source = machine.standard_arm7tdmi_execution_source_for_current_execution()?;
-        if current_execution_source.instruction_address() != self.entry_source.instruction_address()
-            || current_execution_source.execution_mode() != self.entry_source.execution_mode()
-        {
-            return Ok((None, self.op_count));
-        }
-        let Ok(executed_instruction_count) = u16::try_from(prepared_run_step.executed_instruction_count()) else {
-            return Ok((None, self.op_count));
-        };
-        let static_exit_program_counter = current_execution_source.instruction_address().wrapping_add(
-            current_execution_source
-                .execution_mode()
-                .instruction_width_bytes()
-                .wrapping_mul(2),
-        );
-        let trusted_static_exit =
-            GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit::new(static_exit_program_counter, current_execution_source.execution_mode())
-                .with_successor_source(self.entry_source);
-        Ok((Some(trusted_static_exit), executed_instruction_count))
+        trusted_static_exit_for_block_memory_run(
+            machine,
+            prepared_run_step,
+            self.entry_source,
+            self.trusted_static_exit,
+            self.op_count,
+        )
     }
+}
+
+impl GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterCopyLoopRunParts {
+    fn trusted_static_exit_for_run(
+        self,
+        machine: &GbaMachine,
+        prepared_run_step: &GbaMachineArm7tdmiActiveBlockTailRunStep,
+    ) -> Result<(Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit>, u16), DolrusError> {
+        trusted_static_exit_for_block_memory_run(
+            machine,
+            prepared_run_step,
+            self.entry_source,
+            self.trusted_static_exit,
+            self.op_count,
+        )
+    }
+}
+
+fn trusted_static_exit_for_block_memory_run(
+    machine: &GbaMachine,
+    prepared_run_step: &GbaMachineArm7tdmiActiveBlockTailRunStep,
+    entry_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
+    trusted_static_exit: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit>,
+    op_count: u16,
+) -> Result<(Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit>, u16), DolrusError> {
+    if prepared_run_step.executed_instruction_count() == u32::from(op_count) {
+        return Ok((trusted_static_exit, op_count));
+    }
+    let current_execution_source = machine.standard_arm7tdmi_execution_source_for_current_execution()?;
+    if current_execution_source.instruction_address() != entry_source.instruction_address()
+        || current_execution_source.execution_mode() != entry_source.execution_mode()
+    {
+        return Ok((None, op_count));
+    }
+    let Ok(executed_instruction_count) = u16::try_from(prepared_run_step.executed_instruction_count()) else {
+        return Ok((None, op_count));
+    };
+    let static_exit_program_counter = current_execution_source.instruction_address().wrapping_add(
+        current_execution_source
+            .execution_mode()
+            .instruction_width_bytes()
+            .wrapping_mul(2),
+    );
+    let trusted_static_exit =
+        GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit::new(static_exit_program_counter, current_execution_source.execution_mode())
+            .with_successor_source(entry_source);
+    Ok((Some(trusted_static_exit), executed_instruction_count))
 }
 
 impl Default for GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockPayload {
@@ -317,6 +358,23 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockPayload {
             return None;
         }
         self.entry_runs.get(usize::from(entry_index)).copied()
+    }
+
+    fn thumb_single_register_copy_loop_run_parts(
+        &self,
+        runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
+    ) -> Option<GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterCopyLoopRunParts> {
+        if self.entry_count != 1 || self.execution_route != GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute::ThumbSingleRegisterCopyLoop {
+            return None;
+        }
+        let entry_run = self.entry_runs.first()?;
+        Some(GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterCopyLoopRunParts {
+            entry_source: entry_run.entry_source,
+            entry_contract: entry_run.entry_contract(runtime_window_lease),
+            thumb_single_register_block_copy_run_facts: entry_run.thumb_single_register_block_copy_run_facts,
+            trusted_static_exit: entry_run.trusted_static_exit,
+            op_count: entry_run.op_count,
+        })
     }
 
     fn execution_route_for_entries(
@@ -423,6 +481,15 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract {
         machine
             .prepared_static_block_memory_execution_block_payload_ref_for_handle(self.payload_handle)
             .entry_run(entry_index)
+    }
+
+    fn thumb_single_register_copy_loop_run_parts(
+        &self,
+        machine: &GbaMachine,
+    ) -> Option<GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterCopyLoopRunParts> {
+        machine
+            .prepared_static_block_memory_execution_block_payload_ref_for_handle(self.payload_handle)
+            .thumb_single_register_copy_loop_run_parts(self.runtime_window_lease)
     }
 
     const fn entry_count(&self) -> u16 {
@@ -691,10 +758,10 @@ fn execute_prepared_static_thumb_single_register_copy_loop_after_entry_source_gu
     machine: &mut GbaMachine,
     run_contract: &GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract,
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep>, DolrusError> {
-    let Some(entry_run) = run_contract.entry_run(machine, 0) else {
+    let Some(run_parts) = run_contract.thumb_single_register_copy_loop_run_parts(machine) else {
         return Ok(None);
     };
-    let entry_contract = entry_run.entry_contract(run_contract.runtime_window_lease);
+    let entry_contract = run_parts.entry_contract;
     if entry_contract.max_cycle_count() == 0 || entry_contract.op_count() == 0 {
         machine
             .arm7tdmi_performance_counters
@@ -715,7 +782,7 @@ fn execute_prepared_static_thumb_single_register_copy_loop_after_entry_source_gu
             );
         return Ok(None);
     }
-    let Some(copy_run_contract) = entry_run
+    let Some(copy_run_contract) = run_parts
         .thumb_single_register_block_copy_run_facts
         .with_entry_contract(entry_contract)
     else {
@@ -732,7 +799,7 @@ fn execute_prepared_static_thumb_single_register_copy_loop_after_entry_source_gu
     match prepared_run_attempt {
         crate::gba_machine::arm7tdmi_prepared_block_memory_backend::GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Executed(prepared_run_step) => {
             let mut run_facts = GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts::default();
-            let (trusted_static_exit, member_op_count) = entry_run.trusted_static_exit_for_run(machine, &prepared_run_step)?;
+            let (trusted_static_exit, member_op_count) = run_parts.trusted_static_exit_for_run(machine, &prepared_run_step)?;
             record_prepared_static_execution_block_entry_run_facts(
                 machine,
                 &mut run_facts,

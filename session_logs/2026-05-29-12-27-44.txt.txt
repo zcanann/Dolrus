@@ -1,0 +1,25 @@
+Session: 2026-05-29 12:27:44
+
+Goal
+- Continue moving prepared execution toward artifact-owned runtime blocks, focusing on GBA execution runtime cost rather than startup.
+
+Context
+- After checkpointing exact-boundary fact carrying, I inspected active-tail handoff and the Thumb single-register copy-loop path from the current profile.
+- Active-tail already carries pending prepared sources through runs, so I avoided a tiny lookup shuffle there.
+- The copy-loop route remained a concrete hot path: foreground BlockMemory execution pulled a full cached entry-run record for the Thumb copy-loop route even though that route needs only copy-loop facts, the prepared entry contract, the entry source, trusted exit, and op count.
+
+Changes
+- Added a narrow cached `GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterCopyLoopRunParts` view for the Thumb single-register copy-loop route.
+- Updated `execute_prepared_static_thumb_single_register_copy_loop_after_entry_source_guard` to read these route-specific run parts from the cached BlockMemory payload instead of copying the full BlockMemory entry-run contract.
+- Shared trusted-exit repair through `trusted_static_exit_for_block_memory_run` so the narrow path does not duplicate exit reconstruction logic.
+- Kept incidental `cargo fmt` line-wrap changes out of the final diff.
+
+Validation
+- cargo test -p emulation-gba-machine thumb_single_register
+- cargo test -p emulation-gba-machine prepared_block_memory
+- cargo test --workspace
+- git diff --check
+
+Notes
+- This is not the final cached copy-loop artifact shape, but it moves the route toward the prepared-execution.md direction: hot copy-loop hits consume route-owned packed facts instead of dragging unrelated per-entry data through the foreground path.
+- Workspace still has owner-provided untracked captures/profile/runtime failure logs. Left them untouched.
