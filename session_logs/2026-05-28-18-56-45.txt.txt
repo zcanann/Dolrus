@@ -1,0 +1,28 @@
+Session: Cache prepared span shape facts
+
+Context:
+- Continued prepared ARM execution-block work from the latest checkpoints and prepared-execution.md.
+- The foreground path still recomputed simple span shape facts from members after span payloads had already been built.
+
+Changes:
+- Added cached shape facts to GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPayload:
+  - register-only span.
+  - register/control no-op span without dynamic Control exits.
+  - summed register/control no-op op count.
+- Replaced foreground member scans for register-only and scalar-sized register/control spans with payload fact reads.
+- Removed the no-longer-needed public span accessor from the prepared static span payload.
+
+Why:
+- Successful prepared hits should consume immutable prepared payload facts instead of reopening member arrays for selection decisions.
+- This keeps foreground selection closer to handle-read/guard/run and trims another small source-to-span adapter from the hot path.
+
+Verification:
+- cargo fmt -p emulation-gba-machine
+- cargo check -p emulation-gba-machine --tests
+- git diff --check
+- cargo test -p emulation-gba-machine prepared_static --lib
+- cargo test --workspace
+
+Follow-up:
+- Keep moving foreground run selection toward cached artifact descriptors rather than entry-source and member-kind branching.
+- Look for run-contract construction paths that still depend on runtime-only checks during payload creation.

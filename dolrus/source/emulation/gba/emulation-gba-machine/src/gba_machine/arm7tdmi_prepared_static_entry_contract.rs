@@ -148,6 +148,9 @@ pub(in crate::gba_machine) struct GbaMachineArm7tdmiPreparedStaticExecutionBlock
     execution_route: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanExecutionRoute,
     successor_source_after_span_completion: Option<GbaMachineArm7tdmiPreparedStaticBlockEntrySource>,
     member_payloads: [GbaMachineArm7tdmiPreparedStaticSpanMemberPayload; GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_INLINE_MEMBER_COUNT],
+    register_only: bool,
+    register_or_control_noop_without_dynamic_control_exit: bool,
+    register_or_control_noop_op_count: u16,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -438,12 +441,33 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPayload {
         let backend_choice = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice::for_descriptor(span.descriptor());
         let execution_route = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanExecutionRoute::for_span(&span, backend_choice);
         let mut member_payloads = [GbaMachineArm7tdmiPreparedStaticSpanMemberPayload::DUMMY; GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_INLINE_MEMBER_COUNT];
+        let mut register_only = !span.is_empty() && span.count() != 0;
+        let mut register_or_control_noop_without_dynamic_control_exit = !span.is_empty() && span.count() != 0;
+        let mut register_or_control_noop_op_count = 0_u16;
         let mut member_offset = 0_u16;
         while member_offset < span.count() {
             if let Some(member_payload) = GbaMachineArm7tdmiPreparedStaticSpanMemberPayload::for_span_member_offset(&span, member_offset)
                 && let Some(payload_slot) = member_payloads.get_mut(usize::from(member_offset))
             {
                 *payload_slot = member_payload;
+            }
+            let span_member = span.member_at_offset(member_offset);
+            if span_member.is_dummy() || span_member.backend_kind() != GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly {
+                register_only = false;
+            }
+            if span_member.is_dummy()
+                || !span_member.memory_entry_kind().is_noop()
+                || !matches!(
+                    span_member.backend_kind(),
+                    GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly | GbaMachineArm7tdmiPreparedExecutionBackendKind::Control
+                )
+                || (span_member.backend_kind() == GbaMachineArm7tdmiPreparedExecutionBackendKind::Control && span_member.exit_contract().has_dynamic_exit())
+            {
+                register_or_control_noop_without_dynamic_control_exit = false;
+            } else if let Some(next_op_count) = register_or_control_noop_op_count.checked_add(span_member.op_count()) {
+                register_or_control_noop_op_count = next_op_count;
+            } else {
+                register_or_control_noop_without_dynamic_control_exit = false;
             }
             member_offset = member_offset.saturating_add(1);
         }
@@ -453,6 +477,9 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPayload {
             execution_route,
             successor_source_after_span_completion,
             member_payloads,
+            register_only,
+            register_or_control_noop_without_dynamic_control_exit,
+            register_or_control_noop_op_count,
         }
     }
 
@@ -460,8 +487,15 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPayload {
         self.span.is_empty()
     }
 
-    pub(in crate::gba_machine) const fn span(&self) -> &GbaMachineArm7tdmiPreparedExecutionBlockSpan {
-        &self.span
+    pub(in crate::gba_machine) const fn is_register_only(&self) -> bool {
+        self.register_only
+    }
+
+    pub(in crate::gba_machine) const fn is_scalar_sized_register_or_control_only(
+        &self,
+        scalar_singleton_op_count_floor: u16,
+    ) -> bool {
+        self.register_or_control_noop_without_dynamic_control_exit && self.register_or_control_noop_op_count < scalar_singleton_op_count_floor
     }
 
     fn member_payload_at_offset(

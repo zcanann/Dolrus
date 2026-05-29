@@ -1,5 +1,5 @@
 use crate::gba_machine::arm7tdmi_active_block_tail::{GbaMachineArm7tdmiActiveBlockTailRunStep, GbaMachineArm7tdmiRunAudioMmioReplayStep};
-use crate::gba_machine::arm7tdmi_effect_block::{GbaMachineArm7tdmiPreparedExecutionBlockSpan, GbaMachineArm7tdmiPreparedExecutionBlockSpanMember};
+use crate::gba_machine::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedExecutionBlockSpanMember;
 use crate::gba_machine::arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedExecutionBackendKind;
 use crate::gba_machine::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
 use crate::gba_machine_arm7tdmi_performance_counters::{
@@ -100,38 +100,6 @@ fn prepared_static_trusted_successor_source_is_runtime_allowed(
     runtime_suppression
         .source()
         .is_some_and(|suppression_source| suppression_source.reason() == GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::PreparedBackendDeclined)
-}
-
-fn prepared_static_span_is_scalar_sized_register_or_control_only(span: &GbaMachineArm7tdmiPreparedExecutionBlockSpan) -> bool {
-    if span.is_empty() || span.count() == 0 {
-        return false;
-    }
-    let mut member_index = 0_u16;
-    let mut op_count = 0_u16;
-    while member_index < span.count() {
-        let span_member = span.member_at_offset(member_index);
-        if span_member.is_dummy() || !span_member.memory_entry_kind().is_noop() {
-            return false;
-        }
-        if !matches!(
-            span_member.backend_kind(),
-            GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly | GbaMachineArm7tdmiPreparedExecutionBackendKind::Control
-        ) {
-            return false;
-        }
-        if span_member.backend_kind() == GbaMachineArm7tdmiPreparedExecutionBackendKind::Control && span_member.exit_contract().has_dynamic_exit() {
-            return false;
-        }
-        let Some(next_op_count) = op_count.checked_add(span_member.op_count()) else {
-            return false;
-        };
-        op_count = next_op_count;
-        if op_count >= GBA_ARM7TDMI_PREPARED_STATIC_MIN_SCALAR_SINGLETON_OP_COUNT {
-            return false;
-        }
-        member_index = member_index.saturating_add(1);
-    }
-    true
 }
 
 fn prepared_static_min_cycle_budget_for_poll_tail_source(
@@ -513,7 +481,7 @@ pub(super) fn try_execute_prepared_static_foreground_run(
             cached_prepared_static_span_payload.or_else(|| prepared_static_execution_block_span_payload_for_source(machine, prepared_static_source));
         if prepared_static_span_payload
             .as_ref()
-            .is_some_and(|payload| prepared_static_span_is_scalar_sized_register_or_control_only(payload.span()))
+            .is_some_and(|payload| payload.is_scalar_sized_register_or_control_only(GBA_ARM7TDMI_PREPARED_STATIC_MIN_SCALAR_SINGLETON_OP_COUNT))
         {
             fall_through_scalar_for_unprofitable_prepared_static_scalar_run(
                 machine,

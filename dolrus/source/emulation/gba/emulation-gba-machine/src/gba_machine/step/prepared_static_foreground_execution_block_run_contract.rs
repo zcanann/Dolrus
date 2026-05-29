@@ -1,7 +1,7 @@
 use common_errors::DolrusError;
 
 use crate::gba_machine::GbaMachine;
-use crate::gba_machine::arm7tdmi_effect_block::{GbaMachineArm7tdmiPreparedExecutionBlockSpan, GbaMachineArm7tdmiPreparedMemoryEntryKind};
+use crate::gba_machine::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedMemoryEntryKind;
 use crate::gba_machine::arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedExecutionBackendKind;
 use crate::gba_machine::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
 use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::{
@@ -34,21 +34,6 @@ pub(super) enum GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContr
     BlockMemoryEntry(GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract),
     ControlEntry(GbaMachineArm7tdmiPreparedStaticControlExecutionBlockRunContract),
     Span(GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract),
-}
-
-fn prepared_static_span_is_register_only(span: &GbaMachineArm7tdmiPreparedExecutionBlockSpan) -> bool {
-    if span.is_empty() || span.count() == 0 {
-        return false;
-    }
-    let mut member_index = 0_u16;
-    while member_index < span.count() {
-        let span_member = span.member_at_offset(member_index);
-        if span_member.is_dummy() || span_member.backend_kind() != GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly {
-            return false;
-        }
-        member_index = member_index.saturating_add(1);
-    }
-    true
 }
 
 impl GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract {
@@ -100,7 +85,7 @@ impl GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract {
                 }
                 if prepared_static_span_payload_for_run
                     .as_ref()
-                    .map_or(true, |payload| prepared_static_span_is_register_only(payload.span()))
+                    .map_or(true, |payload| payload.is_register_only())
                 {
                     return GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockRunContract::from_entry_source_after_entry_source_guard(
                         machine,
