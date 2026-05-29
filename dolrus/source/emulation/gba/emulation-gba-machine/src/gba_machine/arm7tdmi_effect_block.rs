@@ -1964,6 +1964,7 @@ struct GbaMachineArm7tdmiPreparedExecutionBlockCachedMemberFacts {
     direct_memory_payload_route: GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute,
     foreground_entry_route: GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute,
     register_or_control_noop_without_dynamic_control_exit: bool,
+    entry_class: GbaMachineArm7tdmiPreparedEffectBlockEntryClass,
     exit_contract: EffectGraphPreparedExitContract,
     descriptor_instruction_count: u16,
     prepared_execution_exit_kind: GbaMachineArm7tdmiPreparedExecutionExitKind,
@@ -1989,6 +1990,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockCachedMemberFacts {
             direct_memory_payload_route: GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute::None,
             foreground_entry_route: GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute::None,
             register_or_control_noop_without_dynamic_control_exit: false,
+            entry_class: GbaMachineArm7tdmiPreparedEffectBlockEntryClass::Unknown,
             exit_contract: EffectGraphPreparedExitContract::none(),
             descriptor_instruction_count: 0,
             prepared_execution_exit_kind: GbaMachineArm7tdmiPreparedExecutionExitKind::StaticFallthrough,
@@ -2013,6 +2015,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockCachedMemberFacts {
         let block_memory_backend_route = GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute::for_entry(execution_mode, memory_entry_kind, memory_effect_layout);
         let foreground_entry_route = GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute::for_entry(backend_kind, memory_entry_kind);
         let register_or_control_noop_without_dynamic_control_exit = foreground_entry_route.register_or_control_noop_without_dynamic_control_exit(exit_contract);
+        let entry_class = foreground_entry_route.entry_class();
         let (direct_memory_payload_route, direct_memory_first_op_cycle_floor) = if memory_entry_kind == GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory
         {
             let direct_memory_payload = direct_memory_payload.unwrap_or_default();
@@ -2044,6 +2047,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockCachedMemberFacts {
             direct_memory_payload_route,
             foreground_entry_route,
             register_or_control_noop_without_dynamic_control_exit,
+            entry_class,
             exit_contract,
             descriptor_instruction_count,
             prepared_execution_exit_kind: GbaMachineArm7tdmiExecutableEffectBlockTable::prepared_static_entry_prepared_execution_exit_kind(
@@ -2278,6 +2282,7 @@ pub(super) struct GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
     direct_memory_payload_route: GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute,
     foreground_entry_route: GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute,
     register_or_control_noop_without_dynamic_control_exit: bool,
+    entry_class: GbaMachineArm7tdmiPreparedEffectBlockEntryClass,
     exit_contract: EffectGraphPreparedExitContract,
     block_op_offset: u16,
     instruction_address: u32,
@@ -2339,6 +2344,16 @@ impl GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute {
             Self::RegisterOrSpan => true,
             Self::ControlEntry => !exit_contract.has_dynamic_exit(),
             _ => false,
+        }
+    }
+
+    const fn entry_class(self) -> GbaMachineArm7tdmiPreparedEffectBlockEntryClass {
+        match self {
+            Self::RegisterOrSpan => GbaMachineArm7tdmiPreparedEffectBlockEntryClass::RegisterPayload,
+            Self::DirectMemoryEntry => GbaMachineArm7tdmiPreparedEffectBlockEntryClass::DirectMemory,
+            Self::BlockMemoryEntry => GbaMachineArm7tdmiPreparedEffectBlockEntryClass::BlockMemory,
+            Self::Span => GbaMachineArm7tdmiPreparedEffectBlockEntryClass::TableInit,
+            Self::ControlEntry | Self::None => GbaMachineArm7tdmiPreparedEffectBlockEntryClass::Unknown,
         }
     }
 }
@@ -2570,6 +2585,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
         direct_memory_payload_route: GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute::None,
         foreground_entry_route: GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute::None,
         register_or_control_noop_without_dynamic_control_exit: false,
+        entry_class: GbaMachineArm7tdmiPreparedEffectBlockEntryClass::Unknown,
         exit_contract: EffectGraphPreparedExitContract::none(),
         block_op_offset: 0,
         instruction_address: 0,
@@ -2597,6 +2613,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
         direct_memory_payload_route: GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute,
         foreground_entry_route: GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute,
         register_or_control_noop_without_dynamic_control_exit: bool,
+        entry_class: GbaMachineArm7tdmiPreparedEffectBlockEntryClass,
         exit_contract: EffectGraphPreparedExitContract,
         block_op_offset: u16,
         instruction_address: u32,
@@ -2623,6 +2640,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
             direct_memory_payload_route,
             foreground_entry_route,
             register_or_control_noop_without_dynamic_control_exit,
+            entry_class,
             exit_contract,
             block_op_offset,
             instruction_address,
@@ -2656,6 +2674,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
             GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute::None,
             GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute::RegisterOrSpan,
             true,
+            GbaMachineArm7tdmiPreparedEffectBlockEntryClass::RegisterPayload,
             EffectGraphPreparedExitContract::none(),
             handle_offset,
             0,
@@ -2743,6 +2762,10 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
 
     pub(super) const fn register_or_control_noop_without_dynamic_control_exit(&self) -> bool {
         self.register_or_control_noop_without_dynamic_control_exit
+    }
+
+    pub(super) const fn entry_class(&self) -> GbaMachineArm7tdmiPreparedEffectBlockEntryClass {
+        self.entry_class
     }
 
     pub(super) const fn exit_contract(&self) -> EffectGraphPreparedExitContract {
@@ -5715,6 +5738,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             member_facts.direct_memory_payload_route,
             member_facts.foreground_entry_route,
             member_facts.register_or_control_noop_without_dynamic_control_exit,
+            member_facts.entry_class,
             member_facts.exit_contract,
             block_op_offset,
             instruction_address,

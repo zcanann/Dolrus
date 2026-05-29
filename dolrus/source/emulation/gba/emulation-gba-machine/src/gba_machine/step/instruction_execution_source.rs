@@ -505,7 +505,7 @@ fn prepared_static_instruction_execution_source_for_static_address_and_execution
         if lookup_recording.records_miss() && prepared_static_source_is_scalar_sized_singleton(prepared_static_source) {
             let suppression_source = GbaMachineArm7tdmiPreparedRuntimeSuppressionSource::new(
                 GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::PreparedBackendDeclined,
-                prepared_static_entry_class_for_backend(entry_member.backend_kind()),
+                entry_member.entry_class(),
             );
             machine.record_prepared_static_entry_runtime_reject_for_source_with_suppression_source(prepared_static_source, u32::MAX, suppression_source);
             machine

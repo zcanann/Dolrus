@@ -1,9 +1,8 @@
 use crate::gba_machine::arm7tdmi_active_block_tail::{GbaMachineArm7tdmiActiveBlockTailRunStep, GbaMachineArm7tdmiRunAudioMmioReplayStep};
 use crate::gba_machine::arm7tdmi_effect_block::{GbaMachineArm7tdmiPreparedExecutionBlockSpanMember, GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute};
-use crate::gba_machine::arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedExecutionBackendKind;
 use crate::gba_machine::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
 use crate::gba_machine_arm7tdmi_performance_counters::{
-    GbaMachineArm7tdmiPreparedEffectBlockEntryClass, GbaMachineArm7tdmiPreparedRuntimeSuppressionReason, GbaMachineArm7tdmiPreparedRuntimeSuppressionSource,
+    GbaMachineArm7tdmiPreparedRuntimeSuppressionReason, GbaMachineArm7tdmiPreparedRuntimeSuppressionSource,
 };
 
 use super::prepared_static_direct_memory_execution_block::{
@@ -39,16 +38,6 @@ struct GbaMachinePreparedStaticForegroundRunFacts<'run> {
     requires_runtime_flush_after_read: bool,
     requires_post_instruction_dma_service: bool,
     audio_mmio_replay_step: Option<&'run GbaMachineArm7tdmiRunAudioMmioReplayStep>,
-}
-
-pub(super) fn prepared_static_entry_class_for_backend(
-    backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind
-) -> GbaMachineArm7tdmiPreparedEffectBlockEntryClass {
-    match backend_kind {
-        GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly => GbaMachineArm7tdmiPreparedEffectBlockEntryClass::RegisterPayload,
-        GbaMachineArm7tdmiPreparedExecutionBackendKind::BlockMemory => GbaMachineArm7tdmiPreparedEffectBlockEntryClass::BlockMemory,
-        GbaMachineArm7tdmiPreparedExecutionBackendKind::Control => GbaMachineArm7tdmiPreparedEffectBlockEntryClass::Unknown,
-    }
 }
 
 pub(super) fn prepared_static_source_is_scalar_sized_singleton(prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource) -> bool {
@@ -113,7 +102,7 @@ fn fall_through_scalar_for_unprofitable_prepared_static_scalar_run(
         available_cycles,
         GbaMachineArm7tdmiPreparedRuntimeSuppressionSource::new(
             GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::PreparedBackendDeclined,
-            prepared_static_entry_class_for_backend(span_member.backend_kind()),
+            span_member.entry_class(),
         ),
     );
     *current_instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(GbaMachineArm7tdmiStandardExecutionSource::new(

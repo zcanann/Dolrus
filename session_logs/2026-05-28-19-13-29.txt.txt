@@ -1,0 +1,20 @@
+Session checkpoint:
+- Continued the prepared execution hot-path cleanup after cached foreground route/scalar facts.
+- Added cached prepared effect entry class to prepared execution block member facts and span members.
+- Removed the foreground helper that mapped backend kind to rejection class at runtime.
+- Runtime suppression/rejection paths now read the class directly from the prepared member.
+
+Why:
+- This keeps moving hit/reject bookkeeping from derived foreground shape checks into immutable prepared metadata.
+- It also keeps ZII behavior intact: dummy members classify as `Unknown` and remain no-op/miss-compatible.
+
+Verification:
+- `cargo fmt -p emulation-gba-machine`
+- `cargo check -p emulation-gba-machine --tests`
+- `git diff --check`
+- `cargo test -p emulation-gba-machine prepared_static --lib`
+- `cargo test --workspace`
+
+Notes:
+- Pre-existing untracked capture/profile/runtime-failure files were left untouched.
+- Remaining `backend_kind()` checks in register/control route constructors are validation guards; the next larger cleanup should pack route-specific run contracts instead of shaving those guards one by one.
