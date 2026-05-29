@@ -3292,6 +3292,7 @@ impl GbaMachine {
         self.reset_prepared_static_direct_memory_execution_block_payloads();
         self.reset_prepared_static_control_execution_block_payloads();
         self.reset_prepared_static_block_memory_execution_block_payloads();
+        self.reset_prepared_static_span_execution_block_payloads();
     }
 
     pub(super) fn reset_arm7tdmi_rom_block_store(&mut self) {
@@ -3301,6 +3302,7 @@ impl GbaMachine {
         self.reset_prepared_static_direct_memory_execution_block_payloads();
         self.reset_prepared_static_control_execution_block_payloads();
         self.reset_prepared_static_block_memory_execution_block_payloads();
+        self.reset_prepared_static_span_execution_block_payloads();
     }
 
     pub(super) fn reset_arm7tdmi_rom_block_runtime_state_preserving_static_imports(&mut self) {
@@ -3913,6 +3915,7 @@ impl GbaMachine {
             self.reset_prepared_static_direct_memory_execution_block_payloads();
             self.reset_prepared_static_control_execution_block_payloads();
             self.reset_prepared_static_block_memory_execution_block_payloads();
+            self.reset_prepared_static_span_execution_block_payloads();
             self.seed_prepared_static_execution_block_payloads_from_static_entries();
         }
         installed
@@ -4395,6 +4398,25 @@ impl GbaMachine {
         self.arm7tdmi_block_store
             .executable_effect_blocks
             .static_prepared_execution_block_successor_source_for_member(span_member)
+    }
+
+    pub(super) fn prepared_static_span_execution_payload_handle_for_execution_block_handle(
+        &self,
+        execution_block_handle: ArenaHandle,
+    ) -> ArenaHandle {
+        self.arm7tdmi_block_store
+            .executable_effect_blocks
+            .prepared_static_span_execution_payload_handle_for_execution_block_handle(execution_block_handle)
+    }
+
+    pub(super) fn record_static_prepared_span_execution_payload_handle(
+        &mut self,
+        execution_block_handle: ArenaHandle,
+        payload_handle: ArenaHandle,
+    ) {
+        self.arm7tdmi_block_store
+            .executable_effect_blocks
+            .record_static_prepared_span_execution_payload_handle(execution_block_handle, payload_handle);
     }
 
     #[cfg(test)]

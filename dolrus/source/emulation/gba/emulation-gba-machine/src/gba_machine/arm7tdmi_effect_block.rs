@@ -2729,7 +2729,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
     }
 }
 
-#[derive(Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedExecutionBlockSpan {
     count: u16,
     descriptor: GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor,
@@ -4005,6 +4005,7 @@ pub(super) struct GbaMachineArm7tdmiExecutableEffectBlockTable {
     prepared_control_execution_payload_handles: GbaMachineArm7tdmiPreparedLocalArenaHandleSlots,
     prepared_block_memory_execution_payload_handles: GbaMachineArm7tdmiPreparedLocalArenaHandleSlots,
     prepared_bulk_memory_plan_handles: GbaMachineArm7tdmiPreparedLocalArenaHandleSlots,
+    prepared_span_execution_payload_handles: GbaMachineArm7tdmiPreparedLocalArenaHandleSlots,
     prepared_static_runtime_feedback: GbaMachineArm7tdmiPreparedStaticRuntimeFeedbackTable,
 }
 
@@ -4028,6 +4029,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         self.prepared_control_execution_payload_handles.clear();
         self.prepared_block_memory_execution_payload_handles.clear();
         self.prepared_bulk_memory_plan_handles.clear();
+        self.prepared_span_execution_payload_handles.clear();
     }
 
     fn assert_no_shared_static_prepared_image_for_mutation(&self) {
@@ -4112,6 +4114,14 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         execution_block_handle: ArenaHandle,
     ) -> ArenaHandle {
         self.prepared_bulk_memory_plan_handles
+            .payload_handle_for_owner_handle(execution_block_handle)
+    }
+
+    pub(super) fn prepared_static_span_execution_payload_handle_for_execution_block_handle(
+        &self,
+        execution_block_handle: ArenaHandle,
+    ) -> ArenaHandle {
+        self.prepared_span_execution_payload_handles
             .payload_handle_for_owner_handle(execution_block_handle)
     }
 
@@ -6982,6 +6992,21 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         }
         self.prepared_bulk_memory_plan_handles
             .record_payload_handle_for_owner_handle(execution_block_handle, plan_handle);
+    }
+
+    pub(super) fn record_static_prepared_span_execution_payload_handle(
+        &mut self,
+        execution_block_handle: ArenaHandle,
+        payload_handle: ArenaHandle,
+    ) {
+        if !self
+            .execution_block_arena()
+            .is_valid_handle(execution_block_handle)
+        {
+            return;
+        }
+        self.prepared_span_execution_payload_handles
+            .record_payload_handle_for_owner_handle(execution_block_handle, payload_handle);
     }
 
     fn record_static_run_page_entry(

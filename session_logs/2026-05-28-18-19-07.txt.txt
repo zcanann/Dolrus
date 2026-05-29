@@ -1,0 +1,29 @@
+Cached prepared static span payloads.
+
+Context:
+- Continued the prepared-execution push after centralizing local arena handle slots.
+- The foreground span path still rebuilt span descriptors, backend route selection, and successor-source metadata from static prepared entries on repeated hits.
+
+Changes:
+- Added `GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPayload` as the reusable raised span artifact.
+- Added a machine-owned generational arena for prepared static span payloads.
+- Keyed span payload handles from execution-block owner handles through the ZII local handle-slot table.
+- Taught foreground span contract construction to reuse cached span payloads and only record a payload after the span is actually going to run.
+- Kept the scalar-decline path allocation-free by probing an uncached span payload before committing it to the arena.
+- Reset span payload arenas with the same lifecycle as the existing prepared Register, DirectMemory, Control, and BlockMemory execution payload arenas.
+
+Architecture notes:
+- Zero/dummy handles still resolve to default no-op payloads through the arena and local slot helper.
+- Span run contracts now become runtime-window wrappers over a cached prepared payload instead of the primary owner of span route metadata.
+- This moves the span path closer to prepared/fused block execution by caching the contiguous path artifact rather than rebuilding it from individual entry records.
+
+Verification:
+- `cargo fmt -p emulation-gba-machine`
+- `cargo check -p emulation-gba-machine --tests`
+- `cargo test -p emulation-gba-machine prepared_static_span --lib`
+- `git diff --check`
+- `cargo test --workspace`
+
+Follow-up:
+- Add counters or diagnostics for prepared span payload cache hits/misses if profiling needs visibility.
+- Continue pushing more member execution metadata into cached payloads so serial span execution has less per-member reconstruction work.

@@ -252,7 +252,7 @@ fn prepared_register_entry_source_executes_multi_op_thumb_payload_without_span_m
         .prepared_static_block_entry_source()
         .expect("expected PC-keyed prepared register source");
     let run_contract = super::GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::from_prepared_static_source_after_entry_source_guard(
-        &machine,
+        &mut machine,
         prepared_static_source,
         None,
         GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(64),
@@ -319,7 +319,7 @@ fn prepared_register_entry_source_executes_adjacent_thumb_payloads_without_span_
         .prepared_static_block_entry_source()
         .expect("expected PC-keyed prepared register source");
     let run_contract = super::GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::from_prepared_static_source_after_entry_source_guard(
-        &machine,
+        &mut machine,
         prepared_static_source,
         None,
         GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(64),
@@ -2206,7 +2206,7 @@ fn prepared_block_memory_entry_source_executes_and_advances_pc() {
         .prepared_static_block_entry_source()
         .expect("expected PC-keyed prepared block-memory source");
     let run_contract = super::GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::from_prepared_static_source_after_entry_source_guard(
-        &machine,
+        &mut machine,
         prepared_static_source,
         None,
         GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(64),
@@ -2267,7 +2267,7 @@ fn prepared_control_entry_source_executes_terminal_thumb_branch_without_span_mem
         .prepared_static_block_entry_source()
         .expect("expected PC-keyed prepared control source");
     let run_contract = super::GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::from_prepared_static_source_after_entry_source_guard(
-        &machine,
+        &mut machine,
         prepared_static_source,
         None,
         GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(64),
@@ -2346,7 +2346,7 @@ fn prepared_block_memory_foreground_entry_fuses_fallthrough_successor() {
 
     let prepared_static_source = prepared_static_block_entry_source_for_current_execution_without_recording_lookup(&mut machine);
     let run_contract = super::GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::from_prepared_static_source_after_entry_source_guard(
-        &machine,
+        &mut machine,
         prepared_static_source,
         None,
         GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(128),
@@ -2439,7 +2439,7 @@ fn prepared_block_memory_foreground_entry_packs_thumb_push_fallthrough_successor
 
     let prepared_static_source = prepared_static_block_entry_source_for_current_execution_without_recording_lookup(&mut machine);
     let run_contract = super::GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::from_prepared_static_source_after_entry_source_guard(
-        &machine,
+        &mut machine,
         prepared_static_source,
         None,
         GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(128),
@@ -5296,7 +5296,7 @@ fn prepared_direct_memory_singleton_carries_self_loop_successor_source() {
 
     let prepared_static_source = prepared_static_block_entry_source_for_current_execution_without_recording_lookup(&mut machine);
     let run_contract = super::GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::from_prepared_static_source_after_entry_source_guard(
-        &machine,
+        &mut machine,
         prepared_static_source,
         None,
         GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(512),
@@ -5364,7 +5364,7 @@ fn prepared_direct_memory_entry_carries_fallthrough_successor_source_without_spa
     let prepared_static_source = prepared_static_block_entry_source_for_current_execution_without_recording_lookup(&mut machine);
     assert!(prepared_static_source.can_extend_span());
     let run_contract = super::GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::from_prepared_static_source_after_entry_source_guard(
-        &machine,
+        &mut machine,
         prepared_static_source,
         None,
         GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(64),
@@ -5444,7 +5444,7 @@ fn prepared_direct_memory_trusted_successor_reopens_stale_unprofitable_span() {
 
     let prepared_static_source = prepared_static_block_entry_source_for_current_execution_without_recording_lookup(&mut machine);
     let run_contract = super::GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::from_prepared_static_source_after_entry_source_guard(
-        &machine,
+        &mut machine,
         prepared_static_source,
         None,
         GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(64),
@@ -5513,7 +5513,7 @@ fn prepared_direct_memory_partial_run_carries_linear_successor_source() {
     let full_budget_static_source = prepared_static_block_entry_source_for_current_execution_without_recording_lookup(&mut full_budget_machine);
     let full_budget_contract =
         super::GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::from_prepared_static_source_after_entry_source_guard(
-            &full_budget_machine,
+            &mut full_budget_machine,
             full_budget_static_source,
             None,
             GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(64),
@@ -5536,7 +5536,7 @@ fn prepared_direct_memory_partial_run_carries_linear_successor_source() {
         let prefix_budget_static_source = prepared_static_block_entry_source_for_current_execution_without_recording_lookup(&mut prefix_budget_machine);
         let Some(prefix_budget_contract) =
             super::GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::from_prepared_static_source_after_entry_source_guard(
-                &prefix_budget_machine,
+                &mut prefix_budget_machine,
                 prefix_budget_static_source,
                 None,
                 GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(cycle_budget),
@@ -6542,7 +6542,7 @@ fn prepared_block_memory_foreground_entry_routes_thumb_store_multiple_loop_direc
 
     let prepared_static_source = prepared_static_block_entry_source_for_current_execution_without_recording_lookup(&mut machine);
     let run_contract = super::GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::from_prepared_static_source_after_entry_source_guard(
-        &machine,
+        &mut machine,
         prepared_static_source,
         None,
         GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(512),
@@ -6625,7 +6625,7 @@ fn prepared_block_memory_shared_image_foreground_entry_uses_local_payload_handle
 
     let prepared_static_source = prepared_static_block_entry_source_for_current_execution_without_recording_lookup(&mut machine);
     let run_contract = super::GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::from_prepared_static_source_after_entry_source_guard(
-        &machine,
+        &mut machine,
         prepared_static_source,
         None,
         GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(512),
@@ -7079,7 +7079,7 @@ fn prepared_block_memory_foreground_entry_packs_thumb_load_multiple_fallthrough_
 
     let prepared_static_source = prepared_static_block_entry_source_for_current_execution_without_recording_lookup(&mut machine);
     let run_contract = super::GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::from_prepared_static_source_after_entry_source_guard(
-        &machine,
+        &mut machine,
         prepared_static_source,
         None,
         GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(128),
@@ -7175,7 +7175,7 @@ fn prepared_block_memory_foreground_entry_packs_thumb_load_multiple_terminal_pop
 
     let prepared_static_source = prepared_static_block_entry_source_for_current_execution_without_recording_lookup(&mut machine);
     let run_contract = super::GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::from_prepared_static_source_after_entry_source_guard(
-        &machine,
+        &mut machine,
         prepared_static_source,
         None,
         GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(160),
@@ -8087,7 +8087,7 @@ fn prepared_block_memory_foreground_entry_packs_single_thumb_copy_pair() {
 
     let prepared_static_source = prepared_static_block_entry_source_for_current_execution_without_recording_lookup(&mut machine);
     let run_contract = super::GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::from_prepared_static_source_after_entry_source_guard(
-        &machine,
+        &mut machine,
         prepared_static_source,
         None,
         GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(64),
@@ -8163,7 +8163,7 @@ fn prepared_block_memory_foreground_entry_packs_thumb_single_register_copy_fallt
 
     let prepared_static_source = prepared_static_block_entry_source_for_current_execution_without_recording_lookup(&mut machine);
     let run_contract = super::GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::from_prepared_static_source_after_entry_source_guard(
-        &machine,
+        &mut machine,
         prepared_static_source,
         None,
         GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(128),
@@ -8500,7 +8500,7 @@ fn prepared_block_memory_foreground_entry_routes_thumb_single_register_copy_loop
 
     let prepared_static_source = prepared_static_block_entry_source_for_current_execution_without_recording_lookup(&mut machine);
     let run_contract = super::GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::from_prepared_static_source_after_entry_source_guard(
-        &machine,
+        &mut machine,
         prepared_static_source,
         None,
         GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(512),

@@ -126,7 +126,9 @@ pub use self::arm7tdmi_effect_block::{
 use self::arm7tdmi_execution_diagnostics::GbaMachineArm7tdmiExecutionDiagnostics;
 use self::arm7tdmi_low_power_state::GbaMachineArm7tdmiLowPowerState;
 use self::arm7tdmi_memory::GbaMachineArm7tdmiInstructionRuntimeState;
-use self::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticBlockEntrySource;
+use self::arm7tdmi_prepared_static_entry_contract::{
+    GbaMachineArm7tdmiPreparedStaticBlockEntrySource, GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPayload,
+};
 use self::arm7tdmi_sequential_fetch_queue::GbaMachineArm7tdmiSequentialFetchQueue;
 use self::arm7tdmi_timing::{GbaMachineArm7tdmiGamePakPrefetchState, GbaMachineArm7tdmiTimingSurface};
 use self::audio_mmio_replay::GbaMachinePendingInstructionAudioMmioReplay;
@@ -184,6 +186,7 @@ pub struct GbaMachine {
     arm7tdmi_prepared_static_direct_memory_execution_block_payload_arena: Box<Arena<GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockPayload>>,
     arm7tdmi_prepared_static_control_execution_block_payload_arena: Box<Arena<GbaMachineArm7tdmiPreparedStaticControlExecutionBlockPayload>>,
     arm7tdmi_prepared_static_block_memory_execution_block_payload_arena: Box<Arena<GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockPayload>>,
+    arm7tdmi_prepared_static_span_execution_block_payload_arena: Box<Arena<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPayload>>,
     arm7tdmi_static_prepared_image_identity: Option<GbaMachineArm7tdmiStaticPreparedImageIdentity>,
     arm7tdmi_cached_prepared_static_source: Box<GbaMachineArm7tdmiPreparedStaticBlockEntrySource>,
     arm7tdmi_active_block_cursor: GbaMachineArm7tdmiActiveBlockCursor,
@@ -321,6 +324,7 @@ impl GbaMachine {
             arm7tdmi_prepared_static_direct_memory_execution_block_payload_arena: Box::new(Arena::new()),
             arm7tdmi_prepared_static_control_execution_block_payload_arena: Box::new(Arena::new()),
             arm7tdmi_prepared_static_block_memory_execution_block_payload_arena: Box::new(Arena::new()),
+            arm7tdmi_prepared_static_span_execution_block_payload_arena: Box::new(Arena::new()),
             arm7tdmi_static_prepared_image_identity: None,
             arm7tdmi_cached_prepared_static_source: Box::new(GbaMachineArm7tdmiPreparedStaticBlockEntrySource::default()),
             arm7tdmi_active_block_cursor: GbaMachineArm7tdmiActiveBlockCursor::default(),

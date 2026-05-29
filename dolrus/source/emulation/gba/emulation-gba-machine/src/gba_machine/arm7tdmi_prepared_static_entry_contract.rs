@@ -145,6 +145,14 @@ pub(super) struct GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract 
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(in crate::gba_machine) struct GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPayload {
+    span: GbaMachineArm7tdmiPreparedExecutionBlockSpan,
+    backend_choice: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice,
+    execution_route: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanExecutionRoute,
+    successor_source_after_span_completion: Option<GbaMachineArm7tdmiPreparedStaticBlockEntrySource>,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(super) enum GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice {
     #[default]
     Serial,
@@ -246,6 +254,7 @@ impl GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract {
 }
 
 impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
+    #[cfg(test)]
     pub(super) fn new(
         span: GbaMachineArm7tdmiPreparedExecutionBlockSpan,
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
@@ -261,16 +270,16 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
         }
     }
 
-    pub(super) fn with_successor_source_after_span_completion(
-        self,
-        successor_source_after_span_completion: Option<GbaMachineArm7tdmiPreparedStaticBlockEntrySource>,
+    pub(in crate::gba_machine) fn from_payload(
+        payload: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPayload,
+        runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
     ) -> Self {
         Self {
-            span: self.span,
-            backend_choice: self.backend_choice,
-            execution_route: self.execution_route,
-            runtime_window_lease: self.runtime_window_lease,
-            successor_source_after_span_completion,
+            span: payload.span,
+            backend_choice: payload.backend_choice,
+            execution_route: payload.execution_route,
+            runtime_window_lease,
+            successor_source_after_span_completion: payload.successor_source_after_span_completion,
         }
     }
 
@@ -378,6 +387,41 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
         } else {
             GbaMachineArm7tdmiPreparedStaticEntrySourceValidation::TrustedSpanFallthrough
         }
+    }
+}
+
+impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPayload {
+    pub(in crate::gba_machine) fn new(
+        span: GbaMachineArm7tdmiPreparedExecutionBlockSpan,
+        successor_source_after_span_completion: Option<GbaMachineArm7tdmiPreparedStaticBlockEntrySource>,
+    ) -> Self {
+        let backend_choice = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice::for_descriptor(span.descriptor());
+        let execution_route = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanExecutionRoute::for_span(&span, backend_choice);
+        Self {
+            span,
+            backend_choice,
+            execution_route,
+            successor_source_after_span_completion,
+        }
+    }
+
+    pub(in crate::gba_machine) fn is_dummy(self) -> bool {
+        self.span.is_empty()
+    }
+
+    pub(in crate::gba_machine) const fn span(&self) -> &GbaMachineArm7tdmiPreparedExecutionBlockSpan {
+        &self.span
+    }
+
+    pub(in crate::gba_machine) fn run_contract(
+        self,
+        runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
+    ) -> Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract> {
+        if self.is_dummy() {
+            return None;
+        }
+        let run_contract = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract::from_payload(self, runtime_window_lease);
+        run_contract.is_runnable().then_some(run_contract)
     }
 }
 
