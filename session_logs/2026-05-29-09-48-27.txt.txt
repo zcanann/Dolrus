@@ -1,0 +1,24 @@
+Session: 2026-05-29 09:48:27
+
+Context:
+- Continued after commit 9537589e, still reducing active-tail payload movement in the prepared execution hot path.
+- The next obvious copy was GbaMachineArm7tdmiActiveBlockTailRunStep::next_tail_cursor returning an Option<GbaMachineArm7tdmiActiveBlockTailCursor> copy even when the runtime-safe loop owned the run step.
+
+Change:
+- Added GbaMachineArm7tdmiActiveBlockTailRunStep::into_next_tail_cursor for owned move-out of the carried next cursor.
+- Switched execute_runtime_safe_active_block_tail_loop to cache scalar run-step fields first, then move the next cursor out of the owned step.
+- Marked the old borrowed next_tail_cursor accessor as test-only because normal runtime code now uses the move-out path.
+
+Why:
+- The active-tail next cursor is still fat. Copying it out of an owned run step is unnecessary pressure in the hot loop.
+- This keeps behavior unchanged while moving the codebase toward compact prepared-block state handoff.
+
+Validation:
+- cargo test -p emulation-gba-machine active_tail
+- cargo test -p emulation-gba-machine register_only
+- cargo test --workspace
+- git diff --check
+
+Next:
+- Replace the fat Option<GbaMachineArm7tdmiActiveBlockTailCursor> handoff itself with a compact active block cursor plus lookup/continuation path.
+- Keep direct-safe and register-only runs from carrying full continuation snapshots when a handle/offset can reconstruct the next state.

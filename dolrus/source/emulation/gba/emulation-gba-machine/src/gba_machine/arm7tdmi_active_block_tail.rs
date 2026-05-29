@@ -223,7 +223,12 @@ impl GbaMachineArm7tdmiActiveBlockTailRunStep {
         self.executed_instruction_count
     }
 
+    #[cfg(test)]
     pub(super) const fn next_tail_cursor(&self) -> Option<GbaMachineArm7tdmiActiveBlockTailCursor> {
+        self.next_tail_cursor
+    }
+
+    pub(super) fn into_next_tail_cursor(self) -> Option<GbaMachineArm7tdmiActiveBlockTailCursor> {
         self.next_tail_cursor
     }
 

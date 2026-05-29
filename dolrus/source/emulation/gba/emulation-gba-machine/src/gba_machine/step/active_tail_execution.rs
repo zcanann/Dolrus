@@ -144,25 +144,24 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
             }
         };
         if let Some(runtime_safe_tail_run_step) = runtime_safe_tail_run_step {
+            let run_executed_instruction_count = runtime_safe_tail_run_step.executed_instruction_count();
             if step_collection.collect_step_outcome_effect_graph_refinement_samples() {
                 machine_step_outcome.record_effect_graph_refinement_sequential_samples(
                     active_block_tail_cursor.instruction_address(),
                     active_block_tail_cursor.execution_mode(),
-                    runtime_safe_tail_run_step.executed_instruction_count(),
+                    run_executed_instruction_count,
                 );
             }
             machine
                 .arm7tdmi_performance_counters
                 .record_runtime_safe_active_block_tail_preproved_runtime_safe_run(
-                    runtime_safe_tail_run_step
-                        .executed_instruction_count()
-                        .min(u32::from(effect_block_runs.runtime_safe_op_count())),
+                    run_executed_instruction_count.min(u32::from(effect_block_runs.runtime_safe_op_count())),
                 );
             if prepared_effect_block_entry {
                 machine
                     .arm7tdmi_performance_counters
                     .record_prepared_effect_block_entry_execution_with_class(
-                        runtime_safe_tail_run_step.executed_instruction_count(),
+                        run_executed_instruction_count,
                         GbaMachineArm7tdmiPreparedEffectBlockEntryClass::ActiveTail,
                     );
             }
@@ -177,16 +176,16 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
             {
                 machine.arm7tdmi_runtime_safe_active_block_loop_instruction_count = machine
                     .arm7tdmi_runtime_safe_active_block_loop_instruction_count
-                    .saturating_add(runtime_safe_tail_run_step.executed_instruction_count());
+                    .saturating_add(run_executed_instruction_count);
             }
             let run_requires_runtime_flush_after_read = runtime_safe_tail_run_step.requires_runtime_flush_after_read();
             let run_requires_post_instruction_dma_service = runtime_safe_tail_run_step.requires_post_instruction_dma_service();
-            let mut run_next_tail_cursor = runtime_safe_tail_run_step.next_tail_cursor();
+            let mut run_next_tail_cursor = runtime_safe_tail_run_step.into_next_tail_cursor();
             pending_prepared_instruction_source =
                 prepared_static_instruction_execution_source_after_active_tail_run(pending_prepared_instruction_source, run_next_tail_cursor);
             arm7tdmi_step_summary.executed_instruction_count = arm7tdmi_step_summary
                 .executed_instruction_count
-                .checked_add(runtime_safe_tail_run_step.executed_instruction_count())
+                .checked_add(run_executed_instruction_count)
                 .ok_or_else(|| DolrusError::new("gba machine ARM7TDMI instruction count overflowed during runtime-safe tail run"))?;
             let post_instruction_dma_service_summary = if !run_requires_post_instruction_dma_service || machine.dma_controller.pending_channel().is_none() {
                 None
@@ -253,7 +252,7 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
             }
 
             *available_cycles -= run_cycle_count;
-            let executed_run_op_count = u16::try_from(runtime_safe_tail_run_step.executed_instruction_count())
+            let executed_run_op_count = u16::try_from(run_executed_instruction_count)
                 .map_err(|_| DolrusError::new("gba machine runtime-safe tail run instruction count exceeded tail op range"))?;
             remaining_op_count = remaining_op_count.saturating_sub(executed_run_op_count);
             if !run_can_stay_batched {
