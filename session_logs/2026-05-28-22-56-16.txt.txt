@@ -1,0 +1,26 @@
+Session focus:
+- Responded to stack overflow during game boot on the prepared execution path.
+- Audited recent prepared payload builders for large stack locals.
+
+What changed:
+- Converted prepared static register execution block payload entry storage from an inline `[EntryRun; 16]` array to a heap-backed boxed slice built with `Vec::with_capacity`.
+- Converted prepared static block-memory execution block payload entry storage from an inline `[EntryRun; 16]` array to a heap-backed boxed slice built with `Vec::with_capacity`.
+- The arena dummy path still returns default dummy payloads; dummy payloads now carry empty boxed slices.
+
+Why:
+- Register/block prepared payload construction runs during boot/startup import and can happen on worker threads.
+- Block-memory entry run contracts are large enough that repeatedly constructing `[EntryRun; 16]` on local frames is stack-hostile.
+- This keeps the prepared payloads packed after construction while moving transient construction storage off the call stack.
+
+Rejected/rolled back:
+- Also tried heap-backing span member payloads, but that was a broader semantic/risk surface and was backed out for this checkpoint.
+
+Validation:
+- `cargo test -p emulation-gba-machine prepared_foreground_span_route_uses_cached_payload_when_caller_handle_is_dummy --lib`
+- `cargo test -p emulation-gba-machine prepared_block_memory --lib`
+- `cargo test --workspace`
+- Release boot smoke completed without stack overflow:
+  `captures/linked-stepper-2games-heap-backed-register-block-payloads-5s.json`
+
+Notes:
+- The release smoke still reported `NoFrameObserved` / `quiet-no-runtime-diagnostics`; this session only addresses the stack blow-up. The no-frame startup bucket remains a separate issue.

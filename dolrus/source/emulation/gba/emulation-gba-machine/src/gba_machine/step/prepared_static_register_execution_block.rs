@@ -29,7 +29,7 @@ pub(super) struct GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockRunContr
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(in crate::gba_machine) struct GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockPayload {
-    entry_runs: [GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockEntryRunContract; GBA_ARM7TDMI_PREPARED_STATIC_REGISTER_EXECUTION_BLOCK_MAX_ENTRY_COUNT],
+    entry_runs: Box<[GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockEntryRunContract]>,
     entry_count: u16,
 }
 
@@ -128,8 +128,7 @@ impl GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockEntryRunContract {
 impl Default for GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockPayload {
     fn default() -> Self {
         Self {
-            entry_runs: [GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockEntryRunContract::default();
-                GBA_ARM7TDMI_PREPARED_STATIC_REGISTER_EXECUTION_BLOCK_MAX_ENTRY_COUNT],
+            entry_runs: Box::new([]),
             entry_count: 0,
         }
     }
@@ -144,11 +143,10 @@ impl GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockPayload {
         machine: &GbaMachine,
         entry_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
     ) -> Option<Self> {
-        let mut entry_runs = [GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockEntryRunContract::default();
-            GBA_ARM7TDMI_PREPARED_STATIC_REGISTER_EXECUTION_BLOCK_MAX_ENTRY_COUNT];
+        let mut entry_runs = Vec::with_capacity(GBA_ARM7TDMI_PREPARED_STATIC_REGISTER_EXECUTION_BLOCK_MAX_ENTRY_COUNT);
         let mut entry_count = 0_u16;
         let mut next_entry_source = Some(entry_source);
-        while usize::from(entry_count) < entry_runs.len() {
+        while entry_runs.len() < GBA_ARM7TDMI_PREPARED_STATIC_REGISTER_EXECUTION_BLOCK_MAX_ENTRY_COUNT {
             let Some(entry_source) = next_entry_source else {
                 break;
             };
@@ -157,8 +155,7 @@ impl GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockPayload {
             else {
                 break;
             };
-            let entry_index = usize::from(entry_count);
-            entry_runs[entry_index] = entry_run;
+            entry_runs.push(entry_run);
             entry_count = entry_count.checked_add(1)?;
 
             let Some(trusted_static_exit) = entry_run.trusted_static_exit else {
@@ -172,7 +169,10 @@ impl GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockPayload {
             }
             next_entry_source = Some(successor_source);
         }
-        (entry_count != 0).then_some(Self { entry_runs, entry_count })
+        (entry_count != 0).then_some(Self {
+            entry_runs: entry_runs.into_boxed_slice(),
+            entry_count,
+        })
     }
 
     fn entry_run(
