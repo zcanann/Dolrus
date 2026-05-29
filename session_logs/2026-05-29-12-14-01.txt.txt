@@ -1,0 +1,29 @@
+Session: localized shared prepared span heads for runtime hits.
+
+Context:
+- Continued from the prepared-execution plan after recalibration toward post-boot GBA runtime cost.
+- The updated profile still showed successful prepared static entry-source/span-head recovery and local payload-handle patching on the runtime path.
+
+Changes:
+- Added machine-local localized shared span-head pages after static prepared payload seeding.
+- Shared imported prepared images still store portable span heads without machine-local arena handles.
+- On install/seed, the machine now materializes one localized span-head page set that patches register, direct-memory, control, block-memory, bulk-plan, and span payload handles once.
+- Foreground shared span-head lookup now prefers the localized page and falls back to the shared page plus on-demand patching only when localization is absent.
+- Payload-handle recording invalidates localized pages so stale handles are not reused.
+- Kept localized pages behind one optional heap allocation so `GbaMachine` stays below the stack-size guard.
+- Added a unit test proving installed shared images localize span-head payload handles before foreground lookup.
+
+Why:
+- This moves repeated per-hit local payload-handle patching out of the GBA runtime foreground path and into install/seed time.
+- It preserves the shared imported image model while making successful hits closer to handle-owned prepared artifacts.
+
+Validation:
+- `cargo test -p emulation-gba-machine installed_shared_static_prepared_image_localizes_span_head_payload_handles`
+- `cargo test -p emulation-gba-machine gba_machine_keeps_large_frame_buffers_off_the_stack`
+- `cargo test -p emulation-gba-machine prepared_static`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- The first implementation stored two boxed page slices directly in the machine table and tripped the stack-size test. The final version stores them behind a single optional boxed cache.
+- Existing untracked captures, `profile.txt`, and runtime failure artifacts were left untouched.

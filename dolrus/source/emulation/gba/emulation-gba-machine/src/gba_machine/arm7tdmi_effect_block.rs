@@ -2545,6 +2545,12 @@ struct GbaMachineArm7tdmiMaterializedStaticRunSpanHeadPages {
     span_head_index_pages: Box<[Option<GbaMachineArm7tdmiPreparedExecutionBlockSpanHeadIndexPage>]>,
 }
 
+#[derive(Debug, Default)]
+struct GbaMachineArm7tdmiLocalizedStaticRunSpanHeadPages {
+    arm: Box<[Option<GbaMachineArm7tdmiPreparedExecutionBlockSpanHeadPage>]>,
+    thumb: Box<[Option<GbaMachineArm7tdmiPreparedExecutionBlockSpanHeadPage>]>,
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedExecutionBlockSpanHead {
     member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
@@ -4178,6 +4184,7 @@ pub(super) struct GbaMachineArm7tdmiExecutableEffectBlockTable {
     prepared_block_memory_execution_payload_handles: GbaMachineArm7tdmiPreparedLocalArenaHandleSlots,
     prepared_bulk_memory_plan_handles: GbaMachineArm7tdmiPreparedLocalArenaHandleSlots,
     prepared_span_execution_payload_handles: GbaMachineArm7tdmiPreparedLocalArenaHandleSlots,
+    localized_static_run_span_head_pages: Option<Box<GbaMachineArm7tdmiLocalizedStaticRunSpanHeadPages>>,
     prepared_static_runtime_feedback: GbaMachineArm7tdmiPreparedStaticRuntimeFeedbackTable,
 }
 
@@ -4202,6 +4209,11 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         self.prepared_block_memory_execution_payload_handles.clear();
         self.prepared_bulk_memory_plan_handles.clear();
         self.prepared_span_execution_payload_handles.clear();
+        self.clear_localized_static_run_span_head_pages();
+    }
+
+    fn clear_localized_static_run_span_head_pages(&mut self) {
+        self.localized_static_run_span_head_pages = None;
     }
 
     fn assert_no_shared_static_prepared_image_for_mutation(&self) {
@@ -4412,6 +4424,55 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
                 .successor_member()
                 .without_local_prepared_payload_handles(),
         )
+    }
+
+    fn localized_static_run_span_head_pages(
+        &self,
+        execution_mode: ArmExecutionMode,
+    ) -> Option<&[Option<GbaMachineArm7tdmiPreparedExecutionBlockSpanHeadPage>]> {
+        let localized_static_run_span_head_pages = self.localized_static_run_span_head_pages.as_ref()?;
+        let pages = match execution_mode {
+            ArmExecutionMode::Arm => localized_static_run_span_head_pages.arm.as_ref(),
+            ArmExecutionMode::Thumb => localized_static_run_span_head_pages.thumb.as_ref(),
+        };
+        (!pages.is_empty()).then_some(pages)
+    }
+
+    fn localize_static_run_span_head_pages(
+        &self,
+        pages: &[Option<GbaMachineArm7tdmiPreparedExecutionBlockSpanHeadPage>],
+    ) -> Box<[Option<GbaMachineArm7tdmiPreparedExecutionBlockSpanHeadPage>]> {
+        pages
+            .iter()
+            .map(|page| {
+                page.as_ref().map(|page| {
+                    page.iter()
+                        .copied()
+                        .map(|slot| {
+                            GbaMachineArm7tdmiPreparedExecutionBlockSpanHeadSlot::new(
+                                slot.slot_index,
+                                self.span_head_with_local_prepared_payload_handles(slot.span_head),
+                            )
+                        })
+                        .collect::<Vec<_>>()
+                        .into_boxed_slice()
+                })
+            })
+            .collect::<Vec<_>>()
+            .into_boxed_slice()
+    }
+
+    pub(super) fn materialize_shared_static_run_span_head_pages_with_local_payload_handles(&mut self) {
+        let Some(image) = self.shared_static_prepared_image.as_ref() else {
+            self.clear_localized_static_run_span_head_pages();
+            return;
+        };
+        let arm_static_run_span_head_pages = self.localize_static_run_span_head_pages(&image.arm_static_run_span_head_pages);
+        let thumb_static_run_span_head_pages = self.localize_static_run_span_head_pages(&image.thumb_static_run_span_head_pages);
+        self.localized_static_run_span_head_pages = Some(Box::new(GbaMachineArm7tdmiLocalizedStaticRunSpanHeadPages {
+            arm: arm_static_run_span_head_pages,
+            thumb: thumb_static_run_span_head_pages,
+        }));
     }
 
     #[cfg(test)]
@@ -7122,6 +7183,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         {
             return;
         }
+        self.clear_localized_static_run_span_head_pages();
         self.prepared_block_memory_execution_payload_handles
             .record_payload_handle_for_owner_handle(execution_block_handle, payload_handle);
     }
@@ -7138,6 +7200,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         {
             return;
         }
+        self.clear_localized_static_run_span_head_pages();
         self.prepared_register_execution_payload_handles
             .record_payload_handle_for_owner_handle(execution_block_handle, payload_handle);
     }
@@ -7154,6 +7217,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         {
             return;
         }
+        self.clear_localized_static_run_span_head_pages();
         self.prepared_direct_memory_execution_payload_handles
             .record_payload_handle_for_owner_handle(execution_block_handle, payload_handle);
     }
@@ -7170,6 +7234,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         {
             return;
         }
+        self.clear_localized_static_run_span_head_pages();
         self.prepared_control_execution_payload_handles
             .record_payload_handle_for_owner_handle(execution_block_handle, payload_handle);
     }
@@ -7186,6 +7251,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         {
             return;
         }
+        self.clear_localized_static_run_span_head_pages();
         self.prepared_bulk_memory_plan_handles
             .record_payload_handle_for_owner_handle(execution_block_handle, plan_handle);
     }
@@ -7201,6 +7267,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         {
             return;
         }
+        self.clear_localized_static_run_span_head_pages();
         self.prepared_span_execution_payload_handles
             .record_payload_handle_for_owner_handle(execution_block_handle, payload_handle);
     }
@@ -7340,10 +7407,6 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         if first_handle.is_dummy() {
             return None;
         }
-        let span_head_page = self
-            .shared_static_run_span_head_pages(execution_mode)?
-            .get(page_index)
-            .and_then(Option::as_ref)?;
         let span_head_index = self
             .shared_static_run_span_head_index_pages(execution_mode)?
             .get(page_index)
@@ -7351,6 +7414,20 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             .and_then(|index_page| index_page.get(slot_index))
             .copied()
             .filter(|span_head_index| *span_head_index != GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_HEAD_INDEX_EMPTY)?;
+        if let Some(localized_span_head) = self
+            .localized_static_run_span_head_pages(execution_mode)
+            .and_then(|pages| pages.get(page_index))
+            .and_then(Option::as_ref)
+            .and_then(|span_head_page| span_head_page.get(usize::from(span_head_index)))
+            .map(|slot| slot.span_head)
+            .filter(|span_head| !span_head.is_dummy() && span_head.member().execution_block_handle() == first_handle)
+        {
+            return Some(localized_span_head);
+        }
+        let span_head_page = self
+            .shared_static_run_span_head_pages(execution_mode)?
+            .get(page_index)
+            .and_then(Option::as_ref)?;
         let span_head = span_head_page
             .get(usize::from(span_head_index))
             .map(|slot| slot.span_head)
@@ -7855,6 +7932,50 @@ mod tests {
     }
 
     #[test]
+    fn installed_shared_static_prepared_image_localizes_span_head_payload_handles() {
+        let mut table = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
+
+        table.record_static_prepared_register_effect_payload(0x0800_0008, ArmExecutionMode::Thumb, test_prepared_register_payload(1));
+        table.record_static_prepared_register_effect_payload(0x0800_000A, ArmExecutionMode::Thumb, test_prepared_register_payload(1));
+        let first_handle = table.static_run_handle(0x0800_0008, ArmExecutionMode::Thumb);
+        let first_local_payload_handle = ArenaHandle::new(7, 99);
+        let image = table.imported_static_prepared_image(None);
+        let (page_index, slot_index) = prepared_register_entry_page_slot(0x0800_0008, ArmExecutionMode::Thumb).unwrap();
+
+        let mut installed_table = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
+        assert!(installed_table.install_imported_static_prepared_image(image, None));
+        installed_table.record_static_prepared_register_execution_payload_handle(first_handle, first_local_payload_handle);
+        installed_table.materialize_shared_static_run_span_head_pages_with_local_payload_handles();
+
+        let localized_span_head_index_page = installed_table
+            .shared_static_run_span_head_index_pages(ArmExecutionMode::Thumb)
+            .unwrap()[page_index]
+            .as_ref()
+            .unwrap();
+        let localized_span_head_index = localized_span_head_index_page[slot_index];
+        let localized_span_head_pages = installed_table
+            .localized_static_run_span_head_pages
+            .as_ref()
+            .expect("expected localized static run span-head pages");
+        let localized_span_head = localized_span_head_pages.thumb[page_index].as_ref().unwrap()[usize::from(localized_span_head_index)].span_head;
+
+        assert_ne!(localized_span_head_index, GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_HEAD_INDEX_EMPTY);
+        assert_eq!(
+            localized_span_head
+                .member()
+                .prepared_register_execution_payload_handle(),
+            first_local_payload_handle
+        );
+        assert_eq!(
+            installed_table
+                .static_prepared_execution_block_span_head_from_handle(0x0800_0008, ArmExecutionMode::Thumb, first_handle)
+                .member()
+                .prepared_register_execution_payload_handle(),
+            first_local_payload_handle
+        );
+    }
+
+    #[test]
     fn static_rom_prepared_execution_block_span_head_keeps_isolated_entry_single_member() {
         let mut table = GbaMachineArm7tdmiExecutableEffectBlockTable::default();
 
@@ -8080,7 +8201,10 @@ mod tests {
             span_member.direct_memory_payload_route(),
             GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute::LayoutSingleMemoryOp
         );
-        assert_eq!(span_member.prepared_direct_memory_execution_payload_handle(), direct_memory_execution_payload_handle);
+        assert_eq!(
+            span_member.prepared_direct_memory_execution_payload_handle(),
+            direct_memory_execution_payload_handle
+        );
         assert_ne!(span_member.prepared_direct_memory_payload_handle(), direct_memory_execution_payload_handle);
         assert_eq!(first_op_cycle_floor.kind(), GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloorKind::Store);
         assert_eq!(first_op_cycle_floor.base_register_index(), 2);

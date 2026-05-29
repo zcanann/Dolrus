@@ -3661,6 +3661,9 @@ impl GbaMachine {
         self.seed_prepared_static_control_execution_block_payloads_from_static_entries();
         self.seed_prepared_static_block_memory_execution_block_payloads_from_static_entries();
         self.seed_prepared_static_span_execution_block_payloads_from_static_entries();
+        self.arm7tdmi_block_store
+            .executable_effect_blocks
+            .materialize_shared_static_run_span_head_pages_with_local_payload_handles();
     }
 
     fn seed_prepared_static_register_execution_block_payloads_from_static_entries(&mut self) {
