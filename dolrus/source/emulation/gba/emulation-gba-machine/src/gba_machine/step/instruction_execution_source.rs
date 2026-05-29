@@ -85,6 +85,9 @@ fn record_runtime_suppressed_prepared_static_activation_miss(
     instruction_address: u32,
     runtime_suppression: GbaMachineArm7tdmiPreparedStaticRuntimeSuppression,
 ) {
+    if !machine.arm7tdmi_performance_counters.enabled() {
+        return;
+    }
     machine
         .arm7tdmi_performance_counters
         .record_prepared_effect_block_entry_lookup(0);
@@ -100,6 +103,20 @@ fn record_runtime_suppressed_prepared_static_activation_miss(
             .arm7tdmi_performance_counters
             .record_prepared_effect_block_entry_runtime_suppression_source(suppression_source, execution_mode, instruction_address);
     }
+}
+
+fn should_record_prepared_static_lookup_hit(
+    machine: &GbaMachine,
+    lookup_recording: GbaMachineArm7tdmiPreparedStaticLookupRecording,
+) -> bool {
+    lookup_recording.records_hit() && machine.arm7tdmi_performance_counters.enabled()
+}
+
+fn should_record_prepared_static_lookup_miss_counters(
+    machine: &GbaMachine,
+    lookup_recording: GbaMachineArm7tdmiPreparedStaticLookupRecording,
+) -> bool {
+    lookup_recording.records_miss() && machine.arm7tdmi_performance_counters.enabled()
 }
 
 pub(super) fn arm7tdmi_instruction_execution_source_for_current_execution(
@@ -281,7 +298,7 @@ pub(super) fn record_prepared_static_instruction_execution_source_lookup(
     };
     *machine.arm7tdmi_cached_prepared_static_source = prepared_static_source;
     let op_count = prepared_static_source.op_count();
-    if op_count == 0 {
+    if op_count == 0 || !machine.arm7tdmi_performance_counters.enabled() {
         return;
     }
     machine
@@ -333,7 +350,7 @@ fn cached_prepared_static_instruction_execution_source_for_standard_execution_so
         return None;
     }
 
-    if lookup_recording.records_hit() {
+    if should_record_prepared_static_lookup_hit(machine, lookup_recording) {
         machine
             .arm7tdmi_performance_counters
             .record_prepared_effect_block_entry_lookup(prepared_static_source.op_count());
@@ -351,7 +368,7 @@ pub(super) fn prepared_static_instruction_execution_source_for_address_and_mode(
         return None;
     }
     if !instruction_address_can_have_static_prepared_entry(instruction_address) {
-        if lookup_recording.records_miss() {
+        if should_record_prepared_static_lookup_miss_counters(machine, lookup_recording) {
             machine
                 .arm7tdmi_performance_counters
                 .record_prepared_effect_block_entry_lookup(0);
@@ -368,7 +385,7 @@ pub(super) fn prepared_static_instruction_execution_source_for_address_and_mode(
     let runtime_suppression = machine.prepared_static_runtime_suppression_for_execution_address(instruction_address, execution_mode);
     if runtime_suppression.is_suppressed() {
         if let Some(poll_tail_source) = prepared_static_direct_memory_poll_tail_source_for_execution_address(machine, instruction_address, execution_mode) {
-            if lookup_recording.records_hit() {
+            if should_record_prepared_static_lookup_hit(machine, lookup_recording) {
                 machine
                     .arm7tdmi_performance_counters
                     .record_prepared_effect_block_entry_lookup(1);
@@ -431,7 +448,7 @@ pub(super) fn prepared_static_instruction_execution_source_for_address_mode_and_
         return None;
     }
     if !instruction_address_can_have_static_prepared_entry(instruction_address) {
-        if lookup_recording.records_miss() {
+        if should_record_prepared_static_lookup_miss_counters(machine, lookup_recording) {
             machine
                 .arm7tdmi_performance_counters
                 .record_prepared_effect_block_entry_lookup(0);
@@ -448,7 +465,7 @@ pub(super) fn prepared_static_instruction_execution_source_for_address_mode_and_
     let runtime_suppression = machine.prepared_static_runtime_suppression_for_execution_address(instruction_address, execution_mode);
     if runtime_suppression.is_suppressed() {
         if let Some(poll_tail_source) = prepared_static_direct_memory_poll_tail_source_for_execution_address(machine, instruction_address, execution_mode) {
-            if lookup_recording.records_hit() {
+            if should_record_prepared_static_lookup_hit(machine, lookup_recording) {
                 machine
                     .arm7tdmi_performance_counters
                     .record_prepared_effect_block_entry_lookup(1);
@@ -484,6 +501,8 @@ fn prepared_static_instruction_execution_source_for_static_address_and_execution
             if machine.has_shared_static_arm7tdmi_prepared_image() {
                 machine.record_prepared_static_execution_block_missing_until_suppressed(instruction_address, execution_mode);
             }
+        }
+        if should_record_prepared_static_lookup_miss_counters(machine, lookup_recording) {
             machine
                 .arm7tdmi_performance_counters
                 .record_prepared_effect_block_entry_lookup(0);
@@ -508,30 +527,32 @@ fn prepared_static_instruction_execution_source_for_static_address_and_execution
                 entry_member.entry_class(),
             );
             machine.record_prepared_static_entry_runtime_reject_for_source_with_suppression_source(prepared_static_source, u32::MAX, suppression_source);
-            machine
-                .arm7tdmi_performance_counters
-                .record_prepared_effect_block_entry_lookup(0);
-            machine
-                .arm7tdmi_performance_counters
-                .record_prepared_effect_block_entry_activation_miss(
-                    GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason::RuntimeSuppressed,
-                    execution_mode,
-                    instruction_address,
-                );
-            machine
-                .arm7tdmi_performance_counters
-                .record_prepared_effect_block_entry_runtime_suppression_source(suppression_source, execution_mode, instruction_address);
+            if machine.arm7tdmi_performance_counters.enabled() {
+                machine
+                    .arm7tdmi_performance_counters
+                    .record_prepared_effect_block_entry_lookup(0);
+                machine
+                    .arm7tdmi_performance_counters
+                    .record_prepared_effect_block_entry_activation_miss(
+                        GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason::RuntimeSuppressed,
+                        execution_mode,
+                        instruction_address,
+                    );
+                machine
+                    .arm7tdmi_performance_counters
+                    .record_prepared_effect_block_entry_runtime_suppression_source(suppression_source, execution_mode, instruction_address);
+            }
             return None;
         }
         *machine.arm7tdmi_cached_prepared_static_source = prepared_static_source;
-        if lookup_recording.records_hit() {
+        if should_record_prepared_static_lookup_hit(machine, lookup_recording) {
             machine
                 .arm7tdmi_performance_counters
                 .record_prepared_effect_block_entry_lookup(prepared_entry_op_count);
         }
         return Some(GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(prepared_static_source));
     }
-    if lookup_recording.records_miss() {
+    if should_record_prepared_static_lookup_miss_counters(machine, lookup_recording) {
         machine
             .arm7tdmi_performance_counters
             .record_prepared_effect_block_entry_lookup(0);

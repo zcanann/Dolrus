@@ -1,0 +1,23 @@
+Goal:
+- Continue prepared-execution runtime cleanup by reducing normal prepared-static lookup work when profiling counters are disabled.
+
+Context:
+- `profile.txt` still points at prepared-static source lookup as a visible part of runtime execution after the direct-safe miss-diagnostic cut.
+- Prepared-static lookup must still cache entry sources and still record runtime feedback that suppresses repeatedly bad static entries, but disabled performance counters do not need hit/miss counter calls.
+
+Changes:
+- Added small helpers that combine lookup recording mode with `arm7tdmi_performance_counters.enabled()`.
+- Skipped prepared-static hit and miss counter recording while counters are disabled.
+- Preserved runtime feedback side effects, including shared-image missing-entry suppression and scalar singleton prepared-backend rejection.
+- Kept full prepared-static activation diagnostics available when counters are enabled.
+
+Validation:
+- `cargo test -p emulation-gba-machine prepared_static`
+- `cargo test -p emulation-gba-machine active_tail`
+- `cargo test -p emulation-gba-machine direct_safe`
+- `cargo test --workspace`
+- `git diff --check` only reported the existing LF/CRLF normalization warning for the touched Rust file.
+
+Notes:
+- This is a default runtime-path trim, not a startup/import change.
+- Left untracked captures, `profile.txt`, and runtime failure artifacts untouched.
