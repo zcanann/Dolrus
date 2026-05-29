@@ -44,7 +44,7 @@ impl GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract {
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
     ) -> Option<Self> {
         let entry_member = prepared_static_source.entry_member();
-        if entry_member.is_dummy() || !runtime_window_lease.has_cycle_budget() {
+        if !runtime_window_lease.has_cycle_budget() {
             return None;
         }
 

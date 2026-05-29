@@ -1,0 +1,23 @@
+Focus:
+- Trimmed repeated prepared foreground source/member checks on the successful-hit setup path.
+
+Changes:
+- Added a scalar-sized prepared source helper that can classify an already-loaded span member.
+- Reused the cached foreground entry member instead of rereading it during scalar-size filtering.
+- Let dummy prepared sources fall through through ZII/default member behavior instead of branching on dummy source/member before the min-cycle-budget miss path.
+- Removed the foreground run-contract builder's redundant dummy-member guard; dummy members resolve through their `None` foreground route.
+
+Why:
+- Successful prepared foreground hits should spend less time reopening source/member state and less time proving that dummy handles are harmless.
+- This keeps the foreground path moving toward one source guard, one cached member/payload decision, then backend execution.
+
+Validation:
+- `cargo test -p emulation-gba-machine prepared_static_foreground` (0 matching tests)
+- `cargo test -p emulation-gba-machine prepared_static`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+- `git diff --check -- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step/prepared_static_foreground_run.rs dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step/prepared_static_foreground_execution_block_run_contract.rs`
+
+Notes:
+- `cargo fmt` initially touched unrelated tracked files; those formatting-only edits were manually restored before commit.
+- Existing untracked captures, `profile.txt`, and runtime failure artifacts were left untouched.

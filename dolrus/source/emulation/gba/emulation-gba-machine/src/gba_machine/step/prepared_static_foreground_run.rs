@@ -42,10 +42,16 @@ struct GbaMachinePreparedStaticForegroundRunFacts<'run> {
 }
 
 pub(super) fn prepared_static_source_is_scalar_sized_singleton(prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource) -> bool {
+    prepared_static_span_member_is_scalar_sized_singleton(prepared_static_source, prepared_static_source.entry_member())
+}
+
+fn prepared_static_span_member_is_scalar_sized_singleton(
+    prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
+    span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
+) -> bool {
     if prepared_static_source.can_extend_span() {
         return false;
     }
-    let span_member = prepared_static_source.entry_member();
     if span_member.is_dummy() || span_member.op_count() >= GBA_ARM7TDMI_PREPARED_STATIC_MIN_SCALAR_SINGLETON_OP_COUNT {
         return false;
     }
@@ -61,10 +67,10 @@ fn prepared_static_trusted_successor_source_is_runtime_allowed(
     if !runtime_suppression.is_suppressed() {
         return true;
     }
-    if prepared_static_source_is_scalar_sized_singleton(successor_source) {
+    let entry_member = successor_source.entry_member();
+    if prepared_static_span_member_is_scalar_sized_singleton(successor_source, entry_member) {
         return false;
     }
-    let entry_member = successor_source.entry_member();
     if !entry_member.is_dummy()
         && entry_member.foreground_entry_route() == GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute::DirectMemoryEntry
         && runtime_suppression.source().is_some_and(|suppression_source| {
@@ -455,15 +461,9 @@ pub(super) fn try_execute_prepared_static_foreground_run(
     let Some(prepared_static_source) = (*state.current_instruction_source).prepared_static_block_entry_source() else {
         return Ok(GbaMachinePreparedStaticForegroundRunOutcome::FallThroughToScalar);
     };
-    if prepared_static_source.is_dummy() {
-        return Ok(GbaMachinePreparedStaticForegroundRunOutcome::FallThroughToScalar);
-    }
     let entry_member = prepared_static_source.entry_member();
-    if entry_member.is_dummy() {
-        return Ok(GbaMachinePreparedStaticForegroundRunOutcome::FallThroughToScalar);
-    }
 
-    if prepared_static_source_is_scalar_sized_singleton(prepared_static_source) {
+    if prepared_static_span_member_is_scalar_sized_singleton(prepared_static_source, entry_member) {
         fall_through_scalar_for_unprofitable_prepared_static_scalar_run(
             machine,
             &mut *state.current_instruction_source,
