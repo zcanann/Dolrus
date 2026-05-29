@@ -1,0 +1,22 @@
+Focus:
+- Removed a hot binary search from shared prepared span-head recovery.
+
+Changes:
+- Added compact per-page u16 span-head index pages to imported static prepared images.
+- Changed shared prepared span-head lookup to use the slot-index page for direct lookup instead of binary-searching sparse span-head slots.
+- Kept the sparse span-head slot storage as the payload owner, so this adds a small index side table without duplicating span-head bodies.
+- Extended the shared image span-head materialization test to verify the index page maps directly to the cached span head.
+
+Why:
+- The updated profile shows `static_prepared_execution_block_span_head_from_shared_page` and its binary search under prepared-source recovery.
+- This keeps prepared execution moving toward handle/page indexed reads on successful shared-image hits, with no foreground allocation, import, lowering, or shared image mutation.
+
+Validation:
+- `cargo test -p emulation-gba-machine imported_static_prepared_image_materializes_span_heads_for_runtime_lookup`
+- `cargo test -p emulation-gba-machine prepared_static`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Existing untracked captures, `profile.txt`, and runtime failure artifacts were left untouched.
