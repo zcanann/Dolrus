@@ -24,8 +24,14 @@ use super::prepared_static_execution_block_run_step::GbaMachineArm7tdmiPreparedS
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract {
+    uncached_payload: GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockPayload,
+    payload_handle: ArenaHandle,
+    runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(in crate::gba_machine) struct GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockPayload {
     entry_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
-    entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
     memory_effect_layout: EffectGraphMemoryEffectLayout,
     exit_contract: EffectGraphPreparedExitContract,
     prepared_direct_memory_payload_handle: ArenaHandle,
@@ -80,17 +86,33 @@ impl GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailSource {
     }
 }
 
-impl GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract {
-    pub(super) fn from_entry_source_after_entry_source_guard(
+impl Default for GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockPayload {
+    fn default() -> Self {
+        Self {
+            entry_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource::default(),
+            memory_effect_layout: EffectGraphMemoryEffectLayout::default(),
+            exit_contract: EffectGraphPreparedExitContract::none(),
+            prepared_direct_memory_payload_handle: ArenaHandle::dummy(),
+            direct_memory_payload_route: GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute::default(),
+            trusted_static_exit: None,
+            op_count: 0,
+        }
+    }
+}
+
+impl GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockPayload {
+    pub(in crate::gba_machine) const fn is_dummy(&self) -> bool {
+        self.op_count == 0
+    }
+
+    fn from_entry_source_after_entry_source_guard(
         machine: &GbaMachine,
         entry_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
-        runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
     ) -> Option<Self> {
         let entry_member = entry_source.entry_member();
         if entry_member.is_dummy()
             || entry_member.block_op_offset() != 0
             || entry_member.memory_entry_kind() != GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory
-            || !runtime_window_lease.has_cycle_budget()
         {
             return None;
         }
@@ -108,7 +130,6 @@ impl GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract {
 
         Some(Self {
             entry_source,
-            entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract::trusted_execution_block_member_after_entry_guard(entry_member, runtime_window_lease),
             memory_effect_layout: entry_member.memory_effect_layout(),
             exit_contract: entry_member.exit_contract(),
             prepared_direct_memory_payload_handle: entry_member.prepared_direct_memory_payload_handle(),
@@ -125,6 +146,13 @@ impl GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract {
             }),
             op_count,
         })
+    }
+
+    fn entry_contract(
+        &self,
+        runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
+    ) -> GbaMachineArm7tdmiPreparedStaticEntryContract {
+        GbaMachineArm7tdmiPreparedStaticEntryContract::trusted_execution_block_member_after_entry_guard(self.entry_source.entry_member(), runtime_window_lease)
     }
 
     fn trusted_static_exit_for_run(
@@ -164,6 +192,105 @@ impl GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract {
             GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit::new(static_exit_program_counter, current_execution_source.execution_mode())
                 .with_successor_source(self.entry_source);
         Ok((Some(trusted_static_exit), executed_instruction_count))
+    }
+}
+
+impl GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract {
+    pub(super) fn from_entry_source_after_entry_source_guard(
+        machine: &GbaMachine,
+        entry_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
+        runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
+    ) -> Option<Self> {
+        if !runtime_window_lease.has_cycle_budget() {
+            return None;
+        }
+        let payload_handle = machine.prepared_static_direct_memory_execution_block_payload_handle_for_source(entry_source);
+        let payload = machine.prepared_static_direct_memory_execution_block_payload_ref_for_handle(payload_handle);
+        let (uncached_payload, payload_handle) = if payload.is_dummy() {
+            (
+                GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockPayload::from_entry_source_after_entry_source_guard(machine, entry_source)?,
+                ArenaHandle::dummy(),
+            )
+        } else {
+            (GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockPayload::default(), payload_handle)
+        };
+        Some(Self {
+            uncached_payload,
+            payload_handle,
+            runtime_window_lease,
+        })
+    }
+
+    #[cfg(test)]
+    pub(super) const fn has_cached_payload_handle(&self) -> bool {
+        !self.payload_handle.is_dummy()
+    }
+
+    #[cfg(test)]
+    pub(super) const fn has_uncached_inline_payload(&self) -> bool {
+        !self.uncached_payload.is_dummy()
+    }
+
+    fn payload<'a>(
+        &'a self,
+        machine: &'a GbaMachine,
+    ) -> &'a GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockPayload {
+        if !self.payload_handle.is_dummy() {
+            let payload = machine.prepared_static_direct_memory_execution_block_payload_ref_for_handle(self.payload_handle);
+            if !payload.is_dummy() {
+                return payload;
+            }
+        }
+        &self.uncached_payload
+    }
+}
+
+impl GbaMachine {
+    pub(in crate::gba_machine) fn reset_prepared_static_direct_memory_execution_block_payloads(&mut self) {
+        self.arm7tdmi_prepared_static_direct_memory_execution_block_payload_arena
+            .reset();
+    }
+
+    pub(in crate::gba_machine) fn prepared_static_direct_memory_execution_block_payload_handle_for_source(
+        &self,
+        entry_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
+    ) -> ArenaHandle {
+        self.prepared_static_direct_memory_execution_block_payload_handle_for_execution_block_handle(entry_source.execution_block_handle())
+    }
+
+    pub(in crate::gba_machine) fn prepared_static_direct_memory_execution_block_payload_ref_for_handle(
+        &self,
+        payload_handle: ArenaHandle,
+    ) -> &GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockPayload {
+        self.arm7tdmi_prepared_static_direct_memory_execution_block_payload_arena
+            .get(payload_handle)
+    }
+
+    pub(in crate::gba_machine) fn record_prepared_static_direct_memory_execution_block_payload_for_source(
+        &mut self,
+        entry_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
+    ) -> ArenaHandle {
+        let Some(payload) = GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockPayload::from_entry_source_after_entry_source_guard(self, entry_source)
+        else {
+            return ArenaHandle::dummy();
+        };
+        if payload.is_dummy() {
+            return ArenaHandle::dummy();
+        }
+        self.arm7tdmi_prepared_static_direct_memory_execution_block_payload_arena
+            .insert(payload)
+    }
+
+    pub(in crate::gba_machine) fn reserve_prepared_static_direct_memory_execution_block_payload_capacity(
+        &mut self,
+        additional_payload_count: usize,
+    ) {
+        self.arm7tdmi_prepared_static_direct_memory_execution_block_payload_arena
+            .ensure_min_capacity(
+                self.arm7tdmi_prepared_static_direct_memory_execution_block_payload_arena
+                    .len()
+                    .saturating_add(additional_payload_count),
+            );
     }
 }
 
@@ -336,22 +463,24 @@ pub(super) fn execute_prepared_static_direct_memory_execution_block_run_after_en
     machine: &mut GbaMachine,
     run_contract: &GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract,
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep>, DolrusError> {
+    let payload = *run_contract.payload(machine);
+    let entry_contract = payload.entry_contract(run_contract.runtime_window_lease);
     let Some(prepared_run_step) = machine.execute_prepared_static_direct_memory_entry_run(
-        run_contract.entry_contract,
-        run_contract.memory_effect_layout,
-        run_contract.exit_contract,
-        run_contract.prepared_direct_memory_payload_handle,
-        run_contract.direct_memory_payload_route,
+        entry_contract,
+        payload.memory_effect_layout,
+        payload.exit_contract,
+        payload.prepared_direct_memory_payload_handle,
+        payload.direct_memory_payload_route,
     )?
     else {
         return Ok(None);
     };
-    let (trusted_static_exit, member_op_count) = run_contract.trusted_static_exit_for_run(machine, &prepared_run_step)?;
+    let (trusted_static_exit, member_op_count) = payload.trusted_static_exit_for_run(machine, &prepared_run_step)?;
     let mut run_facts = GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts::default();
     record_prepared_static_execution_block_entry_run_facts(
         machine,
         &mut run_facts,
-        run_contract.entry_contract,
+        entry_contract,
         &prepared_run_step,
         trusted_static_exit,
         member_op_count,

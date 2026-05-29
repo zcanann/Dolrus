@@ -68,7 +68,7 @@ pub(in crate::gba_machine) mod prepared_static_block_memory_execution_block;
 mod prepared_static_control_execution_block;
 mod prepared_static_cycle_budget;
 mod prepared_static_dense_bulk_memory_execution_block;
-mod prepared_static_direct_memory_execution_block;
+pub(in crate::gba_machine) mod prepared_static_direct_memory_execution_block;
 mod prepared_static_execution_block_run_facts;
 mod prepared_static_execution_block_run_step;
 mod prepared_static_execution_block_span_member_cursor;

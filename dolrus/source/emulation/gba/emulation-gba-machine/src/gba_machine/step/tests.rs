@@ -5301,6 +5301,11 @@ fn prepared_direct_memory_singleton_carries_self_loop_successor_source() {
         run_contract,
         super::GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::DirectMemoryEntry(_)
     ));
+    let super::GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::DirectMemoryEntry(direct_memory_run_contract) = &run_contract else {
+        panic!("expected direct-memory entry run contract");
+    };
+    assert!(direct_memory_run_contract.has_cached_payload_handle());
+    assert!(!direct_memory_run_contract.has_uncached_inline_payload());
 
     let prepared_run_step = super::execute_prepared_static_foreground_execution_block_run_after_entry_source_guard(&mut machine, &run_contract)
         .unwrap()
@@ -5364,6 +5369,11 @@ fn prepared_direct_memory_entry_carries_fallthrough_successor_source_without_spa
         run_contract,
         super::GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::DirectMemoryEntry(_)
     ));
+    let super::GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::DirectMemoryEntry(direct_memory_run_contract) = &run_contract else {
+        panic!("expected direct-memory entry run contract");
+    };
+    assert!(direct_memory_run_contract.has_cached_payload_handle());
+    assert!(!direct_memory_run_contract.has_uncached_inline_payload());
 
     let prepared_run_step = super::execute_prepared_static_foreground_execution_block_run_after_entry_source_guard(&mut machine, &run_contract)
         .unwrap()

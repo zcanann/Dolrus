@@ -1,0 +1,28 @@
+Session focus:
+- Continued moving foreground prepared execution contracts toward cached machine-owned artifacts.
+- Targeted DirectMemory foreground execution after the Register and BlockMemory payload-cache checkpoints.
+
+Changes:
+- Added a machine-local arena for cached prepared static DirectMemory execution-block payloads.
+- Added ZII accessors so zero/stale DirectMemory execution payload handles resolve to the dummy payload.
+- Changed DirectMemory foreground run contracts to carry a cached payload handle plus the current runtime lease, with inline payload fallback only for uncached/dummy cases.
+- Seeded DirectMemory execution payload handles after static payload import and imported static image install.
+- Added execution-block-handle to DirectMemory execution-payload-handle slots in the executable effect-block table.
+- Extended DirectMemory payload source enumeration to include page-backed static run entries as well as unpaged entries.
+- Added focused assertions that imported DirectMemory foreground contracts use cached payload handles and do not carry inline payload data.
+
+Why:
+- DirectMemory foreground hits still rebuilt entry contracts, memory layout, route, exit, trusted successor facts, and op count from the entry source on every successful hit.
+- This makes the DirectMemory hit path match the prepared-execution shape used by Register and BlockMemory: resolve one ZII handle, read immutable machine-owned payload facts, then execute with the current runtime lease.
+
+Verification:
+- cargo check -p emulation-gba-machine
+- cargo test -p emulation-gba-machine prepared_direct_memory_singleton_carries_self_loop_successor_source -- --nocapture
+- cargo test -p emulation-gba-machine prepared_direct_memory_entry_carries_fallthrough_successor_source_without_span_dispatch -- --nocapture
+- cargo fmt -p emulation-gba-machine
+- git diff --check
+- cargo test --workspace
+
+Follow-up:
+- Control foreground contracts still rebuild directly from entry sources.
+- Longer-term, Register, DirectMemory, and BlockMemory now have enough common shape to consider a small shared prepared foreground payload-handle abstraction, but only if it reduces duplication without hiding hot-path details.
