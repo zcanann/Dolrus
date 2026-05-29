@@ -1,0 +1,25 @@
+Session: 2026-05-29 15:26:29
+
+Goal
+- Continue reducing active-tail fallback overhead by carrying existing cursor facts further instead of reopening decoded block slabs.
+
+Context
+- Active-tail cursors already carry trusted one-op and two-op continuations.
+- The trusted run-advance path only used the one-op continuation and fell back to the decoded slab for two-op advances.
+- Prepared bulk runtime contracts also ask for trusted active-tail cursor advancement by op count, making short carried continuations useful beyond register-only runs.
+
+Changes
+- Added GbaMachineArm7tdmiActiveBlockTailCursor::trusted_next_tail_cursor_after_two_ops.
+- Changed trusted two-op run advancement to use the carried continuation before reopening the decoded slab.
+- Changed trusted op-count cursor advancement to prefer carried one-op and two-op continuations, while preserving the slab fallback when a carried token is not available.
+
+Validation
+- cargo test -p emulation-gba-machine trusted_register_only_run
+- cargo test -p emulation-gba-machine active_tail
+- cargo test -p emulation-gba-machine prepared_bulk_runtime_contract
+- cargo test --workspace
+- git diff --check
+
+Notes
+- git diff --check reports only the repo's LF/CRLF warning for the touched Rust files, with no whitespace errors.
+- Owner-provided untracked captures/profile/runtime failure logs were left untouched.

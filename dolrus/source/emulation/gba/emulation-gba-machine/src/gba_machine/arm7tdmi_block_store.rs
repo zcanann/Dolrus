@@ -2493,6 +2493,20 @@ impl GbaMachineArm7tdmiBlockStore {
                 return GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Cursor(carried_next_tail_cursor);
             }
         }
+        if executed_op_count == 2 {
+            let carried_next_tail_cursor = active_block_tail_cursor.trusted_next_tail_cursor_after_two_ops();
+            #[cfg(debug_assertions)]
+            if let Some(carried_next_tail_cursor) = carried_next_tail_cursor {
+                debug_assert!(
+                    self.ops
+                        .active_block_tail_cursor(*active_block_cursor, next_block_op_index, next_op_offset, header)
+                        .is_some_and(|slab_next_tail_cursor| carried_next_tail_cursor.debug_execution_equivalent_to(&slab_next_tail_cursor))
+                );
+            }
+            if let Some(carried_next_tail_cursor) = carried_next_tail_cursor {
+                return GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Cursor(carried_next_tail_cursor);
+            }
+        }
         self.ops
             .active_block_tail_cursor(*active_block_cursor, next_block_op_index, next_op_offset, header)
             .map_or(
@@ -2528,6 +2542,16 @@ impl GbaMachineArm7tdmiBlockStore {
         }
         if trusted_op_count == 0 {
             return GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Cursor(active_block_tail_cursor);
+        }
+        if trusted_op_count == 1 {
+            if let Some(carried_next_tail_cursor) = active_block_tail_cursor.trusted_next_tail_cursor_after_one_op() {
+                return GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Cursor(carried_next_tail_cursor);
+            }
+        }
+        if trusted_op_count == 2 {
+            if let Some(carried_next_tail_cursor) = active_block_tail_cursor.trusted_next_tail_cursor_after_two_ops() {
+                return GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Cursor(carried_next_tail_cursor);
+            }
         }
 
         let Some(next_block_op_index) = active_block_tail_cursor

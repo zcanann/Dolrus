@@ -419,6 +419,20 @@ impl GbaMachineArm7tdmiActiveBlockTailCursor {
         })
     }
 
+    pub(super) fn trusted_next_tail_cursor_after_two_ops(&self) -> Option<Self> {
+        let next_op_offset = self.active_block_cursor.next_op_offset.checked_add(2)?;
+        self.next_tail_cursor_after_two_ops.map(|continuation| {
+            continuation.into_cursor_with_next(
+                GbaMachineArm7tdmiActiveBlockCursor {
+                    header_handle: self.active_block_cursor.header_handle,
+                    next_op_offset,
+                },
+                None,
+                None,
+            )
+        })
+    }
+
     pub(super) const fn has_trusted_next_tail_cursor_after_one_op(&self) -> bool {
         self.next_tail_cursor_after_one_op.is_some()
     }
@@ -441,21 +455,7 @@ impl GbaMachineArm7tdmiActiveBlockTailCursor {
         match op_count {
             0 => GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Cursor(*self),
             1 => GbaMachineArm7tdmiActiveBlockTailCursorAdvance::from_trusted_cursor(self.trusted_next_tail_cursor_after_one_op()),
-            2 => {
-                let Some(next_op_offset) = self.active_block_cursor.next_op_offset.checked_add(2) else {
-                    return GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Untrusted;
-                };
-                GbaMachineArm7tdmiActiveBlockTailCursorAdvance::from_trusted_cursor(self.next_tail_cursor_after_two_ops.map(|continuation| {
-                    continuation.into_cursor_with_next(
-                        GbaMachineArm7tdmiActiveBlockCursor {
-                            header_handle: self.active_block_cursor.header_handle,
-                            next_op_offset,
-                        },
-                        None,
-                        None,
-                    )
-                }))
-            }
+            2 => GbaMachineArm7tdmiActiveBlockTailCursorAdvance::from_trusted_cursor(self.trusted_next_tail_cursor_after_two_ops()),
             _ => GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Untrusted,
         }
     }
