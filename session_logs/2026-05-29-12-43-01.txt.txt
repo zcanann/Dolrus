@@ -1,0 +1,25 @@
+Session: 2026-05-29 12:43:01
+
+Goal
+- Continue moving prepared execution toward artifact-owned successful hits with less per-hit source-to-contract reconstruction.
+
+Context
+- The profile still shows DirectMemory poll-tail lookup/run as visible runtime work.
+- After skipping redundant release current-PC validation for already-guarded poll tails, I inspected the remaining poll-tail run-contract construction.
+
+Changes
+- Packed immutable DirectMemory poll-tail backend fields into `GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailSource`:
+  - memory effect layout.
+  - exit contract.
+  - prepared DirectMemory payload handle.
+- Simplified poll-tail run-contract creation to consume the carried tail-source fields instead of re-reading them from the head span member on every prepared poll-tail hit.
+
+Validation
+- cargo test -p emulation-gba-machine prepared_direct_memory_poll
+- cargo test -p emulation-gba-machine prepared_direct_memory
+- cargo test --workspace
+- git diff --check
+
+Notes
+- This is still smaller than a true fused poll block, but it moves the current poll-tail lane in the right direction: carried source data becomes the execution artifact instead of another source-to-contract adapter.
+- Workspace still has owner-provided untracked captures/profile/runtime failure logs. Left them untouched.
