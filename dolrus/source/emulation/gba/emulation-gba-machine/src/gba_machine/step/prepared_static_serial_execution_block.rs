@@ -14,7 +14,7 @@ pub(super) fn execute_prepared_static_serial_execution_block_span_member_runs(
     span_run_contract: &GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts>, DolrusError> {
     let mut span_member_cursor = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor::new(machine, span_run_contract);
-    while let Some(pending_member) = span_member_cursor.next_member(machine) {
+    while let Some(pending_member) = span_member_cursor.next_member(machine)? {
         let pending_op_count = pending_member.op_count();
         let Some(member_run) = execute_prepared_static_serial_execution_block_pending_member_run(machine, pending_member)? else {
             if !span_member_cursor.has_executed() {

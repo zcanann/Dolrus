@@ -1,3 +1,5 @@
+use common_errors::DolrusError;
+
 use crate::gba_machine::GbaMachine;
 use crate::gba_machine::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedExecutionBlockSpanMember;
 #[cfg(test)]
@@ -45,6 +47,19 @@ pub(super) fn prepared_static_min_cycle_budget_for_span_member_within_cycle_budg
     }
 
     Some(min_cycle_budget)
+}
+
+pub(super) fn prepared_static_refreshed_min_cycle_budget_for_span_member_within_cycle_budget(
+    machine: &mut GbaMachine,
+    span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
+    cycle_budget: u32,
+) -> Result<Option<u32>, DolrusError> {
+    machine.refresh_arm7tdmi_timing_surface_from_register_bank_if_needed()?;
+    Ok(prepared_static_min_cycle_budget_for_span_member_within_cycle_budget(
+        machine,
+        span_member,
+        cycle_budget,
+    ))
 }
 
 pub(super) fn prepared_static_base_min_cycle_budget_for_span_member_within_cycle_budget(

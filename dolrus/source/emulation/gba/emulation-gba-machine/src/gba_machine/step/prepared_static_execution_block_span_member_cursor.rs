@@ -11,7 +11,7 @@ use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::{
 };
 use crate::gba_machine::arm7tdmi_prepared_static_execution_block_trusted_exit::GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit;
 
-use super::prepared_static_cycle_budget::prepared_static_min_cycle_budget_for_span_member_within_cycle_budget;
+use super::prepared_static_cycle_budget::prepared_static_refreshed_min_cycle_budget_for_span_member_within_cycle_budget;
 use super::prepared_static_execution_block_run_facts::{
     GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts, GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberRun,
     record_prepared_static_execution_block_span_member_run_facts,
@@ -84,40 +84,45 @@ impl<'span> GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor<'span
 
     pub(super) fn next_member(
         &mut self,
-        machine: &GbaMachine,
-    ) -> Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPendingMember> {
+        machine: &mut GbaMachine,
+    ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPendingMember>, DolrusError> {
         if self.handle_offset >= self.block_count {
-            return None;
+            return Ok(None);
         }
         let member_payload = self
             .span_run_contract
             .member_payload_at_offset(machine, self.handle_offset);
         let span_member = member_payload.span_member();
         if span_member.is_dummy() || span_member.block_op_offset() != self.block_op_offset {
-            return None;
+            return Ok(None);
         }
         let op_count = member_payload.op_count();
         if op_count == 0 {
-            return None;
+            return Ok(None);
         }
         let remaining_cycle_budget = self
             .span_run_facts
-            .remaining_cycle_budget(self.runtime_window_lease)?;
-        if self.has_executed() && prepared_static_min_cycle_budget_for_span_member_within_cycle_budget(machine, span_member, remaining_cycle_budget).is_none() {
+            .remaining_cycle_budget(self.runtime_window_lease);
+        let Some(remaining_cycle_budget) = remaining_cycle_budget else {
+            return Ok(None);
+        };
+        if self.has_executed()
+            && prepared_static_refreshed_min_cycle_budget_for_span_member_within_cycle_budget(machine, span_member, remaining_cycle_budget)?.is_none()
+        {
             if let Some(successor_source) = member_payload.successor_source_after_member() {
                 self.span_run_facts
                     .record_explicit_trusted_successor_source(successor_source);
             }
-            return None;
+            return Ok(None);
         }
         let runtime_window_lease = self
             .runtime_window_lease
             .with_cycle_budget(remaining_cycle_budget);
-        Some(GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPendingMember {
+        Ok(Some(GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPendingMember {
             member_payload,
             entry_contract: member_payload.entry_contract_with_cycle_budget(remaining_cycle_budget),
             runtime_window_lease,
-        })
+        }))
     }
 
     pub(super) fn record_member_run(

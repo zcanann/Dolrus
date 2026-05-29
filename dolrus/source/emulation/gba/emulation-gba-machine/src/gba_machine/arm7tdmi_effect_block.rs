@@ -2421,6 +2421,7 @@ pub(super) enum GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloorKind {
     RegisterPrefix,
     Load,
     Store,
+    OpcodeDirectMemoryAccess,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -2465,6 +2466,15 @@ impl GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloor {
             base_register_index,
             start_offset,
             access_byte_width,
+        }
+    }
+
+    const fn opcode_direct_memory_access() -> Self {
+        Self {
+            kind: GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloorKind::OpcodeDirectMemoryAccess,
+            base_register_index: 0,
+            start_offset: 0,
+            access_byte_width: 0,
         }
     }
 
@@ -5818,17 +5828,20 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         memory_effect_layout: EffectGraphMemoryEffectLayout,
         direct_memory_payload: GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload,
     ) -> GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloor {
-        if memory_entry_kind != GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory
-            || !memory_effect_layout.is_known()
-            || memory_effect_layout.is_block_effect()
-            || direct_memory_payload.op_count() == 0
-            || direct_memory_payload.memory_op_count() != 1
-        {
+        if memory_entry_kind != GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory || direct_memory_payload.op_count() == 0 {
             return GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloor::default();
         }
 
         if !direct_memory_payload.is_memory_op_offset(0) {
             return GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloor::register_prefix();
+        }
+
+        if direct_memory_payload.requires_opcode_direct_execution()
+            || !memory_effect_layout.is_known()
+            || memory_effect_layout.is_block_effect()
+            || direct_memory_payload.memory_op_count() != 1
+        {
+            return GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloor::opcode_direct_memory_access();
         }
 
         if memory_effect_layout.transfer_count() != 1 || memory_effect_layout.is_read_effect() == memory_effect_layout.is_write_effect() {

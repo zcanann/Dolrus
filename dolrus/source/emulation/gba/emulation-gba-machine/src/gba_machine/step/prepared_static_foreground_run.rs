@@ -317,13 +317,12 @@ pub(super) fn try_execute_prepared_static_foreground_run(
     step_collection: GbaMachineStepCollection,
 ) -> Result<GbaMachinePreparedStaticForegroundRunOutcome, DolrusError> {
     if let GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTail(poll_tail_source) = *state.current_instruction_source {
-        let Some(prepared_static_min_cycle_budget) = prepared_static_min_cycle_budget_for_poll_tail_source(machine, poll_tail_source, *state.available_cycles)
-        else {
+        if prepared_static_min_cycle_budget_for_poll_tail_source(machine, poll_tail_source, *state.available_cycles).is_none() {
             *state.current_instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(
                 GbaMachineArm7tdmiStandardExecutionSource::new(poll_tail_source.instruction_address(), poll_tail_source.execution_mode()),
             );
             return Ok(GbaMachinePreparedStaticForegroundRunOutcome::FallThroughToScalar);
-        };
+        }
         let mut prepared_static_runtime_window =
             GbaMachineInstructionRuntimeWindow::new(state.batched_prepared_static_runtime_cycle_count, 0, state.prepared_static_runtime_quiet_window);
         prepared_static_runtime_window.open_quiet_window(machine, *state.available_cycles, true)?;
@@ -335,13 +334,18 @@ pub(super) fn try_execute_prepared_static_foreground_run(
         );
         #[cfg(not(test))]
         let prepared_static_runtime_window_lease = GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(prepared_static_cycle_budget);
-        let prepared_run_step = if prepared_static_cycle_budget < prepared_static_min_cycle_budget {
-            None
-        } else {
+        let prepared_static_min_cycle_budget = prepared_static_refreshed_min_cycle_budget_for_span_member_within_cycle_budget(
+            machine,
+            poll_tail_source.head_source().entry_member(),
+            prepared_static_cycle_budget,
+        )?;
+        let prepared_run_step = if prepared_static_min_cycle_budget.is_some() {
             GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailRunContract::from_tail_source(poll_tail_source, prepared_static_runtime_window_lease)
                 .map(|run_contract| execute_prepared_static_direct_memory_poll_tail_run(machine, &run_contract))
                 .transpose()?
                 .flatten()
+        } else {
+            None
         };
         let Some(prepared_run_step) = prepared_run_step else {
             if prepared_static_runtime_window.has_batched_cycles() {
@@ -488,7 +492,7 @@ pub(super) fn try_execute_prepared_static_foreground_run(
     #[cfg(not(test))]
     let prepared_static_runtime_window_lease = GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(prepared_static_cycle_budget);
     let prepared_static_min_cycle_budget =
-        prepared_static_min_cycle_budget_for_span_member_within_cycle_budget(machine, entry_member, prepared_static_cycle_budget);
+        prepared_static_refreshed_min_cycle_budget_for_span_member_within_cycle_budget(machine, entry_member, prepared_static_cycle_budget)?;
     let prepared_run_step = if prepared_static_min_cycle_budget.is_some()
         && let Some(execution_block_run_contract) =
             GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::from_prepared_static_source_after_entry_source_guard(

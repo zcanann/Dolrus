@@ -1,0 +1,45 @@
+Prepared DirectMemory first-op floors now cover opcode-direct entries and refreshed span-member admission.
+
+Context:
+- Continued from the hot-miss refinement checkpoint. The validation capture after that work showed prepared DirectMemory entries still falling back heavily on `cycle_budget_before_progress`, concentrated at `thumb:087FF254`, `thumb:087FF26C`, and `thumb:087FF278`, with guarded accesses in BIOS.
+- Recent docs/logs still point at the prepared-execution architecture: keep moving cost out of per-instruction dispatch, keep foreground prepared runs immutable, and avoid growing stale direct-safe/interpreter fallback behavior.
+
+Changes:
+- Added `OpcodeDirectMemoryAccess` as a DirectMemory first-op cycle-floor kind.
+- DirectMemory entries now keep a first-op floor descriptor even when their aggregate memory layout is unknown, the payload requires opcode-direct execution, or the payload has more than one memory op.
+- Added runtime decoding for opcode-direct first memory ops when calculating the min-cycle floor:
+  - ARM direct memory opcodes reuse the prepared direct-memory opcode decoder.
+  - Thumb load/store opcodes reuse a shared operation-to-access helper.
+  - The floor calculation computes the current data address from the live register file and current fetch/prefetch state, then asks the same timing helpers used by the backend.
+- Added a refreshed min-cycle budget helper so foreground exact floor checks use the same up-to-date WAITCNT timing surface as the backend.
+- Updated foreground prepared execution and span-member cursor admission to use the refreshed floor before dispatching a member backend with a remaining cycle budget.
+- Made span cursor `next_member` return `Result<Option<_>, DolrusError>` so timing refresh errors propagate instead of being hidden.
+- Added a regression test for unknown-layout opcode-direct DirectMemory first-memory-op floor admission.
+
+Validation:
+- `cargo test -p emulation-gba-machine prepared_direct_memory_opcode_direct_first_memory_op_min_cycle_budget_uses_decoded_floor --lib`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_min_cycle_budget_uses_register_prefix_first_op_floor --lib`
+- `cargo test -p emulation-gba-machine prepared_direct_memory --lib`
+- `cargo test -p emulation-gba-machine prepared_static --lib`
+- `cargo check -p emulation-gba-machine --release`
+- `git diff --check`
+- `cargo test --workspace`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 5 --gba-count 4 --step-collection performance-counters --prepared-execution prepared --allow-visual-failures --json-out "..\captures\linked-stepper-2games-span-member-floor-5s.json"`
+
+Capture notes:
+- Result: `VisibleProgress`.
+- Prepared payload improved materially in the final run:
+  - `prepared_payload_bytes=2976188`
+  - `payload_bytes/frame=22210.35`
+  - `prepared_fallback_rate=13.65%`
+  - `prepared_instr_share=80.94%`
+  - `old_path_instr/frame=7183.91`
+  - `residual_generic/frame=93.11`
+- The DirectMemory guard problem is not solved:
+  - `prepared_direct_memory_runtime_guard_reasons=[cycle_budget_before_progress=86304, unaligned_address=62, store_target_unavailable=1]`
+  - Hot guard PCs remain `thumb:087FF26C=44454`, `thumb:087FF254=41622`, `thumb:087FF278=228`.
+  - Guard region remains `cycle_budget_before_progress:bios=86304`.
+
+Next:
+- The remaining `cycle_budget_before_progress` pattern is likely not missing static floor description anymore. It is probably a run-contract/window issue where BIOS read DirectMemory members are still admitted with too little cycle budget after the floor is known, or where learned runtime floors are not keyed to the member source used by the rejecting backend.
+- Next concrete step: instrument or test the hot DirectMemory member contract path to prove whether backend-recorded runtime cycle floors are applied to the exact source/member that later re-enters the backend. If they are not, route the learned floor to the member/source used by foreground admission rather than letting the backend repeatedly rediscover it.

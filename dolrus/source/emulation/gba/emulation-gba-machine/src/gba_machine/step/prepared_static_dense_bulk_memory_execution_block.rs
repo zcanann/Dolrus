@@ -245,7 +245,7 @@ pub(super) fn execute_prepared_static_dense_bulk_memory_execution_block_span_mem
     let mut span_member_cursor = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor::new(machine, span_run_contract);
     let mut fill_run_accumulator = GbaMachineArm7tdmiPreparedStaticDenseBulkMemoryExecutionBlockFillRunAccumulator::default();
     let mut copy_run_accumulator = GbaMachineArm7tdmiPreparedStaticDenseBulkMemoryExecutionBlockCopyRunAccumulator::default();
-    while let Some(pending_member) = span_member_cursor.next_member(machine) {
+    while let Some(pending_member) = span_member_cursor.next_member(machine)? {
         let Some(run_contract) = prepare_prepared_static_dense_bulk_memory_execution_block_member_run_contract(machine, pending_member)? else {
             if let Some(should_stop) =
                 flush_prepared_static_dense_bulk_memory_span_fill_run_accumulator(machine, &mut span_member_cursor, &mut fill_run_accumulator)?

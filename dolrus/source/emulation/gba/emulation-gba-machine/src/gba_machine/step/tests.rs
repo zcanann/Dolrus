@@ -1151,6 +1151,46 @@ fn prepared_direct_memory_min_cycle_budget_uses_register_prefix_first_op_floor()
 }
 
 #[test]
+fn prepared_direct_memory_opcode_direct_first_memory_op_min_cycle_budget_uses_decoded_floor() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const LOAD_BASE_ADDRESS: u32 = 0x0800_1000;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0x6851u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0x3101u16.to_le_bytes());
+    rom_bytes[4..6].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    let register_payload = GbaMachineArm7tdmiPreparedRegisterEffectPayload::from_ops(&[
+        GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbAddressOperation(ThumbAddressOperationEffect::AddToRegister {
+            destination_register_index: 1,
+            base_register_index: 1,
+            immediate_offset: 1,
+        }),
+    ]);
+    let payload_imports = GbaMachineArm7tdmiPreparedPayloadImports::new(
+        Vec::new(),
+        vec![GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport::new(
+            GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_kind(
+                ENTRY_ADDRESS,
+                ArmExecutionMode::Thumb,
+                GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+                2,
+            ),
+            GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::new_with_opcode_direct_requirement(2, 1, register_payload, false),
+        )],
+    );
+    machine.import_static_arm7tdmi_prepared_payloads(&payload_imports);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| register_file.write_register(2, LOAD_BASE_ADDRESS))
+        .unwrap();
+    let prepared_static_source = prepared_static_block_entry_source_for_current_execution_without_recording_lookup(&mut machine);
+
+    assert!(super::prepared_static_min_cycle_budget(&machine, prepared_static_source) > 2);
+}
+
+#[test]
 fn prepared_effect_block_source_executes_and_advances_pc() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
