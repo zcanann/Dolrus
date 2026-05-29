@@ -1,8 +1,7 @@
 use common_errors::DolrusError;
 
 use crate::gba_machine::GbaMachine;
-use crate::gba_machine::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedMemoryEntryKind;
-use crate::gba_machine::arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedExecutionBackendKind;
+use crate::gba_machine::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute;
 use crate::gba_machine::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
 use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::{
     GbaMachineArm7tdmiPreparedStaticBlockEntrySource, GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPayload,
@@ -48,8 +47,8 @@ impl GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract {
             return None;
         }
 
-        match entry_member.memory_entry_kind() {
-            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory => {
+        match entry_member.foreground_entry_route() {
+            GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute::DirectMemoryEntry => {
                 GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract::from_entry_source_after_entry_source_guard(
                     machine,
                     prepared_static_source,
@@ -57,7 +56,7 @@ impl GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract {
                 )
                 .map(Self::DirectMemoryEntry)
             }
-            GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory => {
+            GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute::BlockMemoryEntry => {
                 GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract::from_entry_source_after_entry_source_guard(
                     machine,
                     prepared_static_source,
@@ -65,7 +64,7 @@ impl GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract {
                 )
                 .map(Self::BlockMemoryEntry)
             }
-            GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory => {
+            GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute::Span => {
                 if let Some(prepared_static_span_payload) = prepared_static_span_payload_for_run {
                     return prepared_static_span_payload
                         .run_contract(runtime_window_lease)
@@ -74,15 +73,15 @@ impl GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract {
                 prepared_static_execution_block_span_run_contract_for_source_after_entry_source_guard(machine, prepared_static_source, runtime_window_lease)
                     .map(Self::Span)
             }
-            GbaMachineArm7tdmiPreparedMemoryEntryKind::None => {
-                if entry_member.backend_kind() == GbaMachineArm7tdmiPreparedExecutionBackendKind::Control {
-                    return GbaMachineArm7tdmiPreparedStaticControlExecutionBlockRunContract::from_entry_source_after_entry_source_guard(
-                        machine,
-                        prepared_static_source,
-                        runtime_window_lease,
-                    )
-                    .map(Self::ControlEntry);
-                }
+            GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute::ControlEntry => {
+                GbaMachineArm7tdmiPreparedStaticControlExecutionBlockRunContract::from_entry_source_after_entry_source_guard(
+                    machine,
+                    prepared_static_source,
+                    runtime_window_lease,
+                )
+                .map(Self::ControlEntry)
+            }
+            GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute::RegisterOrSpan => {
                 if prepared_static_span_payload_for_run
                     .as_ref()
                     .map_or(true, |payload| payload.is_register_only())
@@ -103,6 +102,7 @@ impl GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract {
                 prepared_static_execution_block_span_run_contract_for_source_after_entry_source_guard(machine, prepared_static_source, runtime_window_lease)
                     .map(Self::Span)
             }
+            GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute::None => None,
         }
     }
 }

@@ -1,0 +1,20 @@
+Session checkpoint:
+- Continued the prepared static ARM execution-block path after the recent payload caching work.
+- Added a cached `GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute` to prepared execution block member facts and span members.
+- Routed foreground prepared static dispatch through the cached route instead of reclassifying each entry from memory/backend shape on every hit.
+- Reused the cached route for scalar fallback and direct-memory suppression continuation checks.
+
+Why:
+- This moves another foreground hot-path decision into prepared metadata, matching the prepared-execution plan's direction of raising checks from per-instruction/per-hit work into cached block descriptors.
+- The route is ZII-friendly: the default route is `None`, and dummy members still no-op through the existing dummy guard.
+
+Verification:
+- `cargo fmt -p emulation-gba-machine`
+- `cargo check -p emulation-gba-machine --tests`
+- `git diff --check`
+- `cargo test -p emulation-gba-machine prepared_static --lib`
+- `cargo test --workspace`
+
+Notes:
+- Pre-existing untracked capture/profile/runtime-failure files were left untouched.
+- Next useful step: keep shrinking foreground source/member shape checks, likely by caching scalar-singleton profitability facts or a compact foreground artifact descriptor alongside the route/payload handles.

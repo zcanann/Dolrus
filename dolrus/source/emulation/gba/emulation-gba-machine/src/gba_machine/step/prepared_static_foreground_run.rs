@@ -1,5 +1,5 @@
 use crate::gba_machine::arm7tdmi_active_block_tail::{GbaMachineArm7tdmiActiveBlockTailRunStep, GbaMachineArm7tdmiRunAudioMmioReplayStep};
-use crate::gba_machine::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedExecutionBlockSpanMember;
+use crate::gba_machine::arm7tdmi_effect_block::{GbaMachineArm7tdmiPreparedExecutionBlockSpanMember, GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute};
 use crate::gba_machine::arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedExecutionBackendKind;
 use crate::gba_machine::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
 use crate::gba_machine_arm7tdmi_performance_counters::{
@@ -59,16 +59,11 @@ pub(super) fn prepared_static_source_is_scalar_sized_singleton(prepared_static_s
     if span_member.is_dummy() || span_member.op_count() >= GBA_ARM7TDMI_PREPARED_STATIC_MIN_SCALAR_SINGLETON_OP_COUNT {
         return false;
     }
-    if !span_member.memory_entry_kind().is_noop() {
-        return false;
+    match span_member.foreground_entry_route() {
+        GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute::RegisterOrSpan => true,
+        GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute::ControlEntry => !span_member.exit_contract().has_dynamic_exit(),
+        _ => false,
     }
-    if span_member.backend_kind() == GbaMachineArm7tdmiPreparedExecutionBackendKind::Control && span_member.exit_contract().has_dynamic_exit() {
-        return false;
-    }
-    matches!(
-        span_member.backend_kind(),
-        GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly | GbaMachineArm7tdmiPreparedExecutionBackendKind::Control
-    )
 }
 
 fn prepared_static_trusted_successor_source_is_runtime_allowed(
@@ -85,7 +80,7 @@ fn prepared_static_trusted_successor_source_is_runtime_allowed(
     }
     let entry_member = successor_source.entry_member();
     if !entry_member.is_dummy()
-        && entry_member.memory_entry_kind() == crate::gba_machine::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory
+        && entry_member.foreground_entry_route() == GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute::DirectMemoryEntry
         && runtime_suppression.source().is_some_and(|suppression_source| {
             matches!(
                 suppression_source.reason(),
@@ -474,7 +469,8 @@ pub(super) fn try_execute_prepared_static_foreground_run(
         return Ok(GbaMachinePreparedStaticForegroundRunOutcome::FallThroughToScalar);
     }
     let mut prepared_static_span_payload_for_run = None;
-    if prepared_static_source.can_extend_span() && entry_member.memory_entry_kind().is_noop() {
+    if prepared_static_source.can_extend_span() && entry_member.foreground_entry_route() == GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute::RegisterOrSpan
+    {
         let cached_prepared_static_span_payload =
             prepared_static_execution_block_cached_span_payload_for_source_after_entry_source_guard(machine, prepared_static_source);
         let prepared_static_span_payload =
