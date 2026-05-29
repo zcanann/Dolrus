@@ -2507,7 +2507,7 @@ impl Default for GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
 }
 
 impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
-    const DUMMY: Self = Self {
+    pub(super) const DUMMY: Self = Self {
         execution_block_handle: ArenaHandle::dummy(),
         prepared_register_payload_handle: ArenaHandle::dummy(),
         prepared_direct_memory_payload_handle: ArenaHandle::dummy(),

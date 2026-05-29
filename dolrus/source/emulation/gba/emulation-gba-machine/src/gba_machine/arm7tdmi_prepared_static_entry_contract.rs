@@ -6,9 +6,9 @@ use emulation_common_effect_graph_representations::{EffectGraphMemoryEffectLayou
 use super::GbaMachine;
 use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
 use super::arm7tdmi_effect_block::{
-    GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute, GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute, GbaMachineArm7tdmiPreparedExecutionBlockSpan,
-    GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor, GbaMachineArm7tdmiPreparedExecutionBlockSpanHead,
-    GbaMachineArm7tdmiPreparedExecutionBlockSpanMember, GbaMachineArm7tdmiPreparedMemoryEntryKind,
+    GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_INLINE_MEMBER_COUNT, GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute,
+    GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute, GbaMachineArm7tdmiPreparedExecutionBlockSpan, GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor,
+    GbaMachineArm7tdmiPreparedExecutionBlockSpanHead, GbaMachineArm7tdmiPreparedExecutionBlockSpanMember, GbaMachineArm7tdmiPreparedMemoryEntryKind,
 };
 use super::arm7tdmi_instruction_addressing::{instruction_address_for_execution, static_instruction_address_for_op, static_instruction_fetch_timing_plan};
 #[cfg(any(test, debug_assertions))]
@@ -137,11 +137,8 @@ pub(super) struct GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract {
 
 #[derive(Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
-    span: GbaMachineArm7tdmiPreparedExecutionBlockSpan,
-    backend_choice: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice,
-    execution_route: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanExecutionRoute,
+    payload: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPayload,
     runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
-    successor_source_after_span_completion: Option<GbaMachineArm7tdmiPreparedStaticBlockEntrySource>,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -150,6 +147,21 @@ pub(in crate::gba_machine) struct GbaMachineArm7tdmiPreparedStaticExecutionBlock
     backend_choice: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice,
     execution_route: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanExecutionRoute,
     successor_source_after_span_completion: Option<GbaMachineArm7tdmiPreparedStaticBlockEntrySource>,
+    member_payloads: [GbaMachineArm7tdmiPreparedStaticSpanMemberPayload; GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_INLINE_MEMBER_COUNT],
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(in crate::gba_machine) struct GbaMachineArm7tdmiPreparedStaticSpanMemberPayload {
+    span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
+    entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
+    trusted_static_exit: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit>,
+    successor_source_after_member: Option<GbaMachineArm7tdmiPreparedStaticBlockEntrySource>,
+}
+
+impl Default for GbaMachineArm7tdmiPreparedStaticSpanMemberPayload {
+    fn default() -> Self {
+        Self::DUMMY
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -167,6 +179,7 @@ pub(super) enum GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanExecutionRoute
 }
 
 impl GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract {
+    #[cfg(test)]
     pub(super) const fn new(
         span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
         entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
@@ -187,6 +200,38 @@ impl GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract {
             direct_memory_payload_route: span_member.direct_memory_payload_route(),
             exit_contract: span_member.exit_contract(),
             trusted_static_exit: trusted_static_exit_for_execution_block_member(span_member),
+            #[cfg(any(test, debug_assertions))]
+            execution_image_entry: entry_contract.prepared_execution_image_entry_with_descriptor_instruction_count(
+                backend_kind,
+                span_member.descriptor_instruction_count(),
+                span_member.prepared_execution_exit_kind(),
+            ),
+            #[cfg(any(test, debug_assertions))]
+            runtime_window_lease,
+        }
+    }
+
+    pub(super) const fn new_with_trusted_static_exit(
+        span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
+        entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
+        runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
+        trusted_static_exit: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit>,
+    ) -> Self {
+        let backend_kind = span_member.backend_kind();
+        #[cfg(not(any(test, debug_assertions)))]
+        let _ = runtime_window_lease;
+        Self {
+            prepared_register_payload_handle: span_member.prepared_register_payload_handle(),
+            prepared_direct_memory_payload_handle: span_member.prepared_direct_memory_payload_handle(),
+            prepared_bulk_memory_plan_handle: span_member.prepared_bulk_memory_plan_handle(),
+            entry_contract,
+            backend_kind,
+            memory_entry_kind: span_member.memory_entry_kind(),
+            memory_effect_layout: span_member.memory_effect_layout(),
+            block_memory_backend_route: span_member.block_memory_backend_route(),
+            direct_memory_payload_route: span_member.direct_memory_payload_route(),
+            exit_contract: span_member.exit_contract(),
+            trusted_static_exit,
             #[cfg(any(test, debug_assertions))]
             execution_image_entry: entry_contract.prepared_execution_image_entry_with_descriptor_instruction_count(
                 backend_kind,
@@ -259,45 +304,33 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
         span: GbaMachineArm7tdmiPreparedExecutionBlockSpan,
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
     ) -> Self {
-        let backend_choice = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice::for_descriptor(span.descriptor());
-        let execution_route = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanExecutionRoute::for_span(&span, backend_choice);
-        Self {
-            span,
-            backend_choice,
-            execution_route,
-            runtime_window_lease,
-            successor_source_after_span_completion: None,
-        }
+        let payload = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPayload::new(span, None);
+        Self { payload, runtime_window_lease }
     }
 
     pub(in crate::gba_machine) fn from_payload(
         payload: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPayload,
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
     ) -> Self {
-        Self {
-            span: payload.span,
-            backend_choice: payload.backend_choice,
-            execution_route: payload.execution_route,
-            runtime_window_lease,
-            successor_source_after_span_completion: payload.successor_source_after_span_completion,
-        }
+        Self { payload, runtime_window_lease }
     }
 
+    #[cfg(test)]
     pub(super) fn span(&self) -> &GbaMachineArm7tdmiPreparedExecutionBlockSpan {
-        &self.span
+        &self.payload.span
     }
 
     pub(super) const fn span_descriptor(&self) -> GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor {
-        self.span.descriptor()
+        self.payload.span.descriptor()
     }
 
     #[cfg(test)]
     pub(super) const fn backend_choice(&self) -> GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice {
-        self.backend_choice
+        self.payload.backend_choice
     }
 
     pub(super) const fn execution_route(&self) -> GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanExecutionRoute {
-        self.execution_route
+        self.payload.execution_route
     }
 
     pub(super) const fn runtime_window_lease(&self) -> &GbaMachineArm7tdmiPreparedRuntimeWindowLease {
@@ -305,11 +338,18 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
     }
 
     pub(super) fn is_runnable(&self) -> bool {
-        !self.span.is_empty() && !self.span_descriptor().is_empty() && self.has_structural_span_entry()
+        !self.payload.is_dummy() && !self.span_descriptor().is_empty() && self.has_structural_span_entry()
     }
 
     pub(super) const fn successor_source_after_span_completion(&self) -> Option<GbaMachineArm7tdmiPreparedStaticBlockEntrySource> {
-        self.successor_source_after_span_completion
+        self.payload.successor_source_after_span_completion
+    }
+
+    pub(super) fn member_payload_at_offset(
+        &self,
+        member_offset: u16,
+    ) -> GbaMachineArm7tdmiPreparedStaticSpanMemberPayload {
+        self.payload.member_payload_at_offset(member_offset)
     }
 
     #[cfg(test)]
@@ -320,7 +360,7 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
         if !self.has_structural_span_entry() {
             return Ok(false);
         }
-        let entry_member = self.span.member_at_offset(0);
+        let entry_member = self.payload.member_payload_at_offset(0).span_member();
         self.entry_contract(entry_member, self.runtime_window_lease.cycle_budget())
             .validate_current_execution(machine)
     }
@@ -329,7 +369,7 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
         if !self.runtime_window_lease.has_cycle_budget() {
             return false;
         }
-        let entry_member = self.span.member_at_offset(0);
+        let entry_member = self.payload.member_payload_at_offset(0).span_member();
         !entry_member.is_dummy() && entry_member.block_op_offset() == 0
     }
 
@@ -397,11 +437,22 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPayload {
     ) -> Self {
         let backend_choice = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice::for_descriptor(span.descriptor());
         let execution_route = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanExecutionRoute::for_span(&span, backend_choice);
+        let mut member_payloads = [GbaMachineArm7tdmiPreparedStaticSpanMemberPayload::DUMMY; GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_INLINE_MEMBER_COUNT];
+        let mut member_offset = 0_u16;
+        while member_offset < span.count() {
+            if let Some(member_payload) = GbaMachineArm7tdmiPreparedStaticSpanMemberPayload::for_span_member_offset(&span, member_offset)
+                && let Some(payload_slot) = member_payloads.get_mut(usize::from(member_offset))
+            {
+                *payload_slot = member_payload;
+            }
+            member_offset = member_offset.saturating_add(1);
+        }
         Self {
             span,
             backend_choice,
             execution_route,
             successor_source_after_span_completion,
+            member_payloads,
         }
     }
 
@@ -413,6 +464,19 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPayload {
         &self.span
     }
 
+    fn member_payload_at_offset(
+        &self,
+        member_offset: u16,
+    ) -> GbaMachineArm7tdmiPreparedStaticSpanMemberPayload {
+        if self.is_dummy() || member_offset >= self.span.count() {
+            return GbaMachineArm7tdmiPreparedStaticSpanMemberPayload::DUMMY;
+        }
+        self.member_payloads
+            .get(usize::from(member_offset))
+            .copied()
+            .unwrap_or(GbaMachineArm7tdmiPreparedStaticSpanMemberPayload::DUMMY)
+    }
+
     pub(in crate::gba_machine) fn run_contract(
         self,
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
@@ -422,6 +486,71 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPayload {
         }
         let run_contract = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract::from_payload(self, runtime_window_lease);
         run_contract.is_runnable().then_some(run_contract)
+    }
+}
+
+impl GbaMachineArm7tdmiPreparedStaticSpanMemberPayload {
+    const DUMMY: Self = Self {
+        span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember::DUMMY,
+        entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract::DUMMY,
+        trusted_static_exit: None,
+        successor_source_after_member: None,
+    };
+
+    fn for_span_member_offset(
+        span: &GbaMachineArm7tdmiPreparedExecutionBlockSpan,
+        member_offset: u16,
+    ) -> Option<Self> {
+        let span_member = span.member_at_offset(member_offset);
+        if span_member.is_dummy() {
+            return None;
+        }
+        let successor_offset = member_offset.checked_add(1)?;
+        let successor_member = if successor_offset < span.count() {
+            span.member_at_offset(successor_offset)
+        } else {
+            GbaMachineArm7tdmiPreparedExecutionBlockSpanMember::default()
+        };
+        Some(Self {
+            span_member,
+            entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract::trusted_execution_block_member_after_entry_guard_with_cycle_budget(span_member, 0),
+            trusted_static_exit: trusted_static_exit_for_execution_block_member(span_member),
+            successor_source_after_member: Some(GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new_with_entry_member_and_successor_member(
+                span_member,
+                successor_member,
+            )),
+        })
+    }
+
+    pub(super) const fn span_member(self) -> GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
+        self.span_member
+    }
+
+    pub(super) const fn op_count(self) -> u16 {
+        self.span_member.op_count()
+    }
+
+    pub(super) const fn memory_entry_kind(self) -> GbaMachineArm7tdmiPreparedMemoryEntryKind {
+        self.span_member.memory_entry_kind()
+    }
+
+    pub(super) const fn prepared_bulk_memory_plan_handle(self) -> ArenaHandle {
+        self.span_member.prepared_bulk_memory_plan_handle()
+    }
+
+    pub(super) const fn trusted_static_exit(self) -> Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit> {
+        self.trusted_static_exit
+    }
+
+    pub(super) const fn successor_source_after_member(self) -> Option<GbaMachineArm7tdmiPreparedStaticBlockEntrySource> {
+        self.successor_source_after_member
+    }
+
+    pub(super) const fn entry_contract_with_cycle_budget(
+        self,
+        cycle_budget: u32,
+    ) -> GbaMachineArm7tdmiPreparedStaticEntryContract {
+        self.entry_contract.with_max_cycle_count(cycle_budget)
     }
 }
 
@@ -451,6 +580,16 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanExecutionRoute {
 }
 
 impl GbaMachineArm7tdmiPreparedStaticEntryContract {
+    const DUMMY: Self = Self {
+        instruction_address: 0,
+        execution_mode: ArmExecutionMode::Arm,
+        instruction_fetch_timing_plan: static_instruction_fetch_timing_plan(0, ArmExecutionMode::Arm),
+        max_cycle_count: 0,
+        op_count: 0,
+        static_exit_program_counter: 0,
+        entry_source_validation: GbaMachineArm7tdmiPreparedStaticEntrySourceValidation::CurrentExecution,
+    };
+
     #[cfg(test)]
     pub(super) const fn new(
         instruction_address: u32,
@@ -519,15 +658,37 @@ impl GbaMachineArm7tdmiPreparedStaticEntryContract {
         }
     }
 
+    const fn with_max_cycle_count(
+        self,
+        max_cycle_count: u32,
+    ) -> Self {
+        Self {
+            instruction_address: self.instruction_address,
+            execution_mode: self.execution_mode,
+            instruction_fetch_timing_plan: self.instruction_fetch_timing_plan,
+            max_cycle_count,
+            op_count: self.op_count,
+            static_exit_program_counter: self.static_exit_program_counter,
+            entry_source_validation: self.entry_source_validation,
+        }
+    }
+
     pub(super) fn trusted_execution_block_member_after_entry_guard(
         span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
+    ) -> Self {
+        Self::trusted_execution_block_member_after_entry_guard_with_cycle_budget(span_member, runtime_window_lease.cycle_budget())
+    }
+
+    const fn trusted_execution_block_member_after_entry_guard_with_cycle_budget(
+        span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
+        cycle_budget: u32,
     ) -> Self {
         Self::new_with_instruction_fetch_timing_plan(
             span_member.instruction_address(),
             span_member.execution_mode(),
             span_member.instruction_fetch_timing_plan(),
-            runtime_window_lease.cycle_budget(),
+            cycle_budget,
             span_member.op_count(),
             span_member.static_exit_program_counter(),
         )

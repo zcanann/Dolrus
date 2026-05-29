@@ -1,0 +1,27 @@
+Session: Cache prepared span member metadata
+
+Context:
+- Continued the prepared ARM execution-block work from README.md, dependency-rules.md, prepared-execution.md, and the latest session logs.
+- Goal remained moving hot-path execution from per-instruction reconstruction toward prepared block/span payloads with ZII dummy handles and no hot-path allocation.
+
+Changes:
+- Added per-member payload slots to GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPayload.
+- Cached each span member's base static entry contract, trusted static exit, and successor source beside the prepared span payload.
+- Changed static span run contracts to retain the full cached span payload instead of copying only span-level metadata.
+- Updated the static span member cursor to read member metadata from the span payload and only patch the remaining cycle budget at dispatch time.
+- Removed the old per-cursor successor-source reconstruction helper and trimmed stale run-contract entry points that became test-only.
+- Exposed the prepared span-member dummy constant at the needed module boundary so ZII member payloads can use the canonical no-op member.
+
+Why:
+- This moves another slice of prepared execution metadata out of the serial/dense member cursor and into the cold prepared payload build path.
+- Runtime member dispatch now consumes a cached member payload and a cycle-budget lease, which is closer to the long-term model of block/span execution packets.
+
+Verification:
+- cargo fmt -p emulation-gba-machine
+- cargo check -p emulation-gba-machine --tests
+- git diff --check
+- cargo test --workspace
+
+Follow-up:
+- Continue pushing dense bulk and fused backend contracts into cached span/member payloads.
+- Look for remaining helpers that reconstruct trusted exits, successor sources, or entry contracts during hot span dispatch.
