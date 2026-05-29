@@ -65,23 +65,6 @@ pub(super) enum GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface {
     Store(GbaMachineDirectSafeStoreProof),
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) enum GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind {
-    Load,
-    Store,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) struct GbaMachineArm7tdmiDirectSafeBlockMemoryEffect {
-    memory_plan_kind: GbaMachineArm7tdmiBlockMemoryPlanKind,
-    effect_kind: GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind,
-    address: u32,
-    access_width: Arm7tdmiMemoryAccessWidth,
-    dependencies: GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies,
-    destination_register_index: usize,
-    written_register_mask: u16,
-}
-
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies {
     address_register_mask: u16,
@@ -123,70 +106,14 @@ impl GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies {
         )
     }
 
+    #[cfg(test)]
     pub(super) const fn address_register_mask(self) -> u16 {
         self.address_register_mask
     }
 
+    #[cfg(test)]
     pub(super) const fn address_depends_on_status(self) -> bool {
         self.address_depends_on_status
-    }
-}
-
-impl GbaMachineArm7tdmiDirectSafeBlockMemoryEffect {
-    pub(super) const fn new(
-        memory_plan_kind: GbaMachineArm7tdmiBlockMemoryPlanKind,
-        effect_kind: GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind,
-        address: u32,
-        access_width: Arm7tdmiMemoryAccessWidth,
-        dependencies: GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies,
-        destination_register_index: usize,
-        written_register_mask: u16,
-    ) -> Self {
-        Self {
-            memory_plan_kind,
-            effect_kind,
-            address,
-            access_width,
-            dependencies,
-            destination_register_index,
-            written_register_mask,
-        }
-    }
-
-    #[cfg(test)]
-    pub(super) const fn memory_plan_kind(self) -> GbaMachineArm7tdmiBlockMemoryPlanKind {
-        self.memory_plan_kind
-    }
-
-    pub(super) const fn effect_kind(self) -> GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind {
-        self.effect_kind
-    }
-
-    pub(super) const fn address_register_mask(self) -> u16 {
-        self.dependencies.address_register_mask()
-    }
-
-    pub(super) const fn address_depends_on_status(self) -> bool {
-        self.dependencies.address_depends_on_status()
-    }
-
-    pub(super) const fn written_register_mask(self) -> u16 {
-        self.written_register_mask
-    }
-
-    #[cfg(test)]
-    pub(super) const fn address(self) -> u32 {
-        self.address
-    }
-
-    #[cfg(test)]
-    pub(super) const fn access_width(self) -> Arm7tdmiMemoryAccessWidth {
-        self.access_width
-    }
-
-    #[cfg(test)]
-    pub(super) const fn destination_register_index(self) -> usize {
-        self.destination_register_index
     }
 }
 
@@ -279,34 +206,6 @@ impl GbaMachineArm7tdmiDirectSafeBlockMemoryPlan {
 
     pub(super) const fn surface(&self) -> GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface {
         self.surface
-    }
-
-    pub(super) const fn effect(&self) -> GbaMachineArm7tdmiDirectSafeBlockMemoryEffect {
-        let base_writeback_mask = match self.base_writeback {
-            Some(base_writeback) => direct_safe_memory_plan_register_mask(base_writeback.register_index),
-            None => 0,
-        };
-        let (effect_kind, written_register_mask) = match self.surface {
-            GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Load(_) => (
-                GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Load,
-                direct_safe_memory_plan_register_mask(self.destination_register_index)
-                    | direct_safe_memory_plan_register_mask(ARM_PROGRAM_COUNTER_REGISTER_INDEX)
-                    | base_writeback_mask,
-            ),
-            GbaMachineArm7tdmiDirectSafeBlockMemoryPlanSurface::Store(_) => (
-                GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Store,
-                direct_safe_memory_plan_register_mask(ARM_PROGRAM_COUNTER_REGISTER_INDEX) | base_writeback_mask,
-            ),
-        };
-        GbaMachineArm7tdmiDirectSafeBlockMemoryEffect::new(
-            self.memory_plan_kind,
-            effect_kind,
-            self.address,
-            self.access_width,
-            self.dependencies,
-            self.destination_register_index,
-            written_register_mask,
-        )
     }
 
     #[cfg(test)]

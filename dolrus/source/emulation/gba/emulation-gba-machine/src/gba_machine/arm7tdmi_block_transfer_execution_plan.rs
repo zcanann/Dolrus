@@ -3,12 +3,9 @@ use emulation_arm_arm7tdmi::{
     Arm7tdmiArmBlockDataTransferBaseWriteback, Arm7tdmiArmBlockDataTransferRegisterWalkPlan, Arm7tdmiMemoryAccessWidth,
     Arm7tdmiThumbBlockDataTransferBaseWriteback, Arm7tdmiThumbBlockDataTransferRegisterWalkPlan,
 };
-use emulation_arm_core::ARM_PROGRAM_COUNTER_REGISTER_INDEX;
 use emulation_gba_memory::GbaMemoryMapDirectSafeStoreSurface;
 
-use super::arm7tdmi_block_memory_plan::{
-    GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies, GbaMachineArm7tdmiDirectSafeBlockMemoryEffect, GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind,
-};
+use super::arm7tdmi_block_memory_plan::GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies;
 use super::arm7tdmi_block_store::GbaMachineArm7tdmiBlockMemoryPlanKind;
 use super::arm7tdmi_block_transfer_address::{trusted_block_transfer_word_address, trusted_thumb_block_transfer_word_address};
 use super::arm7tdmi_block_transfer_surface_set::{ARM_BLOCK_TRANSFER_MAX_REGISTER_COUNT, THUMB_BLOCK_TRANSFER_MAX_REGISTER_COUNT};
@@ -87,28 +84,6 @@ pub(super) struct GbaMachineArm7tdmiSafeIoThumbStorePlan {
 }
 
 impl GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan {
-    pub(super) const fn effect(&self) -> GbaMachineArm7tdmiDirectSafeBlockMemoryEffect {
-        let effect_kind = self.surface_set.effect_kind();
-        GbaMachineArm7tdmiDirectSafeBlockMemoryEffect::new(
-            GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbBlockDataTransfer,
-            effect_kind,
-            self.start_address,
-            Arm7tdmiMemoryAccessWidth::Word,
-            GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies::new(direct_safe_thumb_block_transfer_register_mask(self.base_writeback.register_index), false),
-            self.base_writeback.register_index,
-            self.written_register_mask(),
-        )
-    }
-
-    const fn written_register_mask(&self) -> u16 {
-        let base_and_pc_mask = direct_safe_thumb_block_transfer_register_mask(self.base_writeback.register_index)
-            | direct_safe_thumb_block_transfer_register_mask(ARM_PROGRAM_COUNTER_REGISTER_INDEX);
-        match self.surface_set {
-            GbaMachineArm7tdmiDirectSafeBlockTransferSurfaceSet::Load(_) => base_and_pc_mask | self.register_list,
-            GbaMachineArm7tdmiDirectSafeBlockTransferSurfaceSet::Store(_) => base_and_pc_mask,
-        }
-    }
-
     pub(super) const fn is_load(&self) -> bool {
         self.surface_set.is_load()
     }
@@ -137,31 +112,6 @@ impl GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan {
 }
 
 impl GbaMachineArm7tdmiDirectSafeArmBlockTransferPlan {
-    pub(super) const fn effect(&self) -> GbaMachineArm7tdmiDirectSafeBlockMemoryEffect {
-        let effect_kind = self.surface_set.effect_kind();
-        GbaMachineArm7tdmiDirectSafeBlockMemoryEffect::new(
-            GbaMachineArm7tdmiBlockMemoryPlanKind::ArmBlockDataTransfer,
-            effect_kind,
-            self.start_address,
-            Arm7tdmiMemoryAccessWidth::Word,
-            GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies::new(direct_safe_block_transfer_register_mask(self.base_register_index), false),
-            self.base_register_index,
-            self.written_register_mask(),
-        )
-    }
-
-    const fn written_register_mask(&self) -> u16 {
-        let pc_mask = direct_safe_block_transfer_register_mask(ARM_PROGRAM_COUNTER_REGISTER_INDEX);
-        let base_writeback_mask = match self.base_writeback {
-            Some(base_writeback) => direct_safe_block_transfer_register_mask(base_writeback.register_index),
-            None => 0,
-        };
-        match self.surface_set {
-            GbaMachineArm7tdmiDirectSafeBlockTransferSurfaceSet::Load(_) => pc_mask | base_writeback_mask | self.register_list,
-            GbaMachineArm7tdmiDirectSafeBlockTransferSurfaceSet::Store(_) => pc_mask | base_writeback_mask,
-        }
-    }
-
     pub(super) const fn is_load(&self) -> bool {
         self.surface_set.is_load()
     }
@@ -190,13 +140,6 @@ impl GbaMachineArm7tdmiDirectSafeArmBlockTransferPlan {
 }
 
 impl<const REGISTER_COUNT: usize> GbaMachineArm7tdmiDirectSafeBlockTransferSurfaceSet<REGISTER_COUNT> {
-    const fn effect_kind(&self) -> GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind {
-        match self {
-            Self::Load(_) => GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Load,
-            Self::Store(_) => GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Store,
-        }
-    }
-
     const fn is_load(&self) -> bool {
         matches!(self, Self::Load(_))
     }
@@ -213,18 +156,6 @@ impl GbaMachineArm7tdmiSafeIoThumbBlockStorePlan {
     pub(super) const fn requires_post_instruction_dma_service(&self) -> bool {
         self.requires_post_instruction_dma_service
     }
-
-    pub(super) const fn effect(&self) -> GbaMachineArm7tdmiDirectSafeBlockMemoryEffect {
-        GbaMachineArm7tdmiDirectSafeBlockMemoryEffect::new(
-            GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbBlockDataTransfer,
-            GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Store,
-            self.start_address,
-            Arm7tdmiMemoryAccessWidth::Word,
-            GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies::new(safe_io_thumb_register_mask(self.base_writeback.register_index), false),
-            self.base_writeback.register_index,
-            safe_io_thumb_register_mask(self.base_writeback.register_index) | safe_io_thumb_register_mask(ARM_PROGRAM_COUNTER_REGISTER_INDEX),
-        )
-    }
 }
 
 impl GbaMachineArm7tdmiSafeIoThumbStorePlan {
@@ -236,17 +167,6 @@ impl GbaMachineArm7tdmiSafeIoThumbStorePlan {
         self.memory_plan_kind
     }
 
-    pub(super) const fn effect(&self) -> GbaMachineArm7tdmiDirectSafeBlockMemoryEffect {
-        GbaMachineArm7tdmiDirectSafeBlockMemoryEffect::new(
-            self.memory_plan_kind(),
-            GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Store,
-            self.address,
-            self.access_width,
-            self.dependencies,
-            self.data_register_index,
-            safe_io_thumb_register_mask(ARM_PROGRAM_COUNTER_REGISTER_INDEX),
-        )
-    }
 }
 
 impl GbaMachineArm7tdmiSafeIoArmHalfwordStorePlan {
@@ -254,29 +174,6 @@ impl GbaMachineArm7tdmiSafeIoArmHalfwordStorePlan {
         self.memory_plan_kind
     }
 
-    pub(super) const fn effect(&self) -> GbaMachineArm7tdmiDirectSafeBlockMemoryEffect {
-        let base_writeback_mask = match self.base_writeback {
-            Some(base_writeback) => safe_io_arm_register_mask(base_writeback.register_index),
-            None => 0,
-        };
-        GbaMachineArm7tdmiDirectSafeBlockMemoryEffect::new(
-            self.memory_plan_kind(),
-            GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Store,
-            self.address,
-            Arm7tdmiMemoryAccessWidth::Halfword,
-            self.dependencies,
-            self.source_register_index,
-            safe_io_arm_register_mask(ARM_PROGRAM_COUNTER_REGISTER_INDEX) | base_writeback_mask,
-        )
-    }
-}
-
-const fn direct_safe_thumb_block_transfer_register_mask(register_index: usize) -> u16 {
-    if register_index < u16::BITS as usize { 1u16 << register_index } else { 0 }
-}
-
-const fn direct_safe_block_transfer_register_mask(register_index: usize) -> u16 {
-    if register_index < u16::BITS as usize { 1u16 << register_index } else { 0 }
 }
 
 pub(super) const fn safe_io_thumb_register_mask(register_index: usize) -> u16 {

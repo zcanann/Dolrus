@@ -2,9 +2,7 @@ use super::GbaMachine;
 use super::arm7tdmi_active_block_tail::{
     GbaMachineArm7tdmiActiveBlockTailCursor, GbaMachineArm7tdmiActiveBlockTailInstructionStep, GbaMachineArm7tdmiActiveBlockTailRunStep,
 };
-use super::arm7tdmi_block_memory_plan::{
-    GbaMachineArm7tdmiDirectSafeBlockMemoryEffect, GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind, GbaMachineArm7tdmiDirectSafeBlockMemoryPlan,
-};
+use super::arm7tdmi_block_memory_plan::GbaMachineArm7tdmiDirectSafeBlockMemoryPlan;
 use super::arm7tdmi_block_store::GbaMachineArm7tdmiBlockMemoryPlanKind;
 use super::arm7tdmi_block_transfer_execution_plan::{
     GbaMachineArm7tdmiDirectSafeArmBlockTransferPlan, GbaMachineArm7tdmiDirectSafeThumbBlockTransferPlan, GbaMachineArm7tdmiSafeIoArmHalfwordStorePlan,
@@ -37,7 +35,6 @@ enum GbaMachineArm7tdmiDirectSafeExecutableSpanPlan {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct GbaMachineArm7tdmiDirectSafeExecutableSpanItem {
     plan: GbaMachineArm7tdmiDirectSafeExecutableSpanPlan,
-    effect: GbaMachineArm7tdmiDirectSafeBlockMemoryEffect,
 }
 
 impl GbaMachineArm7tdmiDirectSafeExecutableSpanPlan {
@@ -49,17 +46,6 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpanPlan {
             Self::SafeIoThumbBlockStore(_) => GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbBlockDataTransfer,
             Self::SafeIoThumbStore(plan) => plan.memory_plan_kind(),
             Self::ThumbBlockTransfer(_) => GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbBlockDataTransfer,
-        }
-    }
-
-    const fn effect(&self) -> GbaMachineArm7tdmiDirectSafeBlockMemoryEffect {
-        match self {
-            Self::ArmBlockTransfer(plan) => plan.effect(),
-            Self::BlockMemory(plan) => plan.effect(),
-            Self::SafeIoArmHalfwordStore(plan) => plan.effect(),
-            Self::SafeIoThumbBlockStore(plan) => plan.effect(),
-            Self::SafeIoThumbStore(plan) => plan.effect(),
-            Self::ThumbBlockTransfer(plan) => plan.effect(),
         }
     }
 
@@ -122,15 +108,11 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpanPlan {
 
 impl GbaMachineArm7tdmiDirectSafeExecutableSpanItem {
     const fn new(plan: GbaMachineArm7tdmiDirectSafeExecutableSpanPlan) -> Self {
-        Self { plan, effect: plan.effect() }
+        Self { plan }
     }
 
     const fn plan(&self) -> &GbaMachineArm7tdmiDirectSafeExecutableSpanPlan {
         &self.plan
-    }
-
-    const fn effect(&self) -> GbaMachineArm7tdmiDirectSafeBlockMemoryEffect {
-        self.effect
     }
 
     fn proof_is_current(
@@ -341,7 +323,6 @@ impl<'a> GbaMachineArm7tdmiDirectSafeExecutableSpanOp<'a> {
 
         Ok(Some(GbaMachineArm7tdmiDirectSafeExecutableSpanStep {
             active_tail_instruction_step,
-            effect: self.direct_safe_item.effect(),
             requires_post_instruction_dma_service: self.direct_safe_item.requires_post_instruction_dma_service(),
         }))
     }
@@ -350,7 +331,6 @@ impl<'a> GbaMachineArm7tdmiDirectSafeExecutableSpanOp<'a> {
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct GbaMachineArm7tdmiDirectSafeExecutableSpanStep {
     active_tail_instruction_step: GbaMachineArm7tdmiActiveBlockTailInstructionStep,
-    effect: GbaMachineArm7tdmiDirectSafeBlockMemoryEffect,
     requires_post_instruction_dma_service: bool,
 }
 
@@ -369,13 +349,11 @@ impl GbaMachineArm7tdmiDirectSafeExecutableSpanStep {
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailCursor>, DolrusError> {
         let Self {
             active_tail_instruction_step,
-            effect,
             requires_post_instruction_dma_service,
         } = self;
         let requires_runtime_flush_after_read = active_tail_instruction_step.requires_runtime_flush_after_read();
         let (instruction_step, next_tail_cursor) = active_tail_instruction_step.into_parts();
         direct_safe_run.record_step(
-            effect,
             instruction_step,
             next_tail_cursor,
             requires_runtime_flush_after_read,
@@ -468,82 +446,12 @@ impl GbaMachineArm7tdmiDirectSafeExecutableRunBudget {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct GbaMachineArm7tdmiDirectSafeExecutableRun {
     budget: GbaMachineArm7tdmiDirectSafeExecutableRunBudget,
-    effect_summary: GbaMachineArm7tdmiDirectSafeExecutableRunEffectSummary,
     stop_reason: GbaMachineArm7tdmiDirectSafeExecutableRunStopReason,
     total_cycle_count: u32,
     executed_op_count: u16,
     next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
     requires_post_instruction_dma_service: bool,
     requires_runtime_flush_after_read: bool,
-}
-
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-struct GbaMachineArm7tdmiDirectSafeExecutableRunEffectSummary {
-    first_effect: Option<GbaMachineArm7tdmiDirectSafeBlockMemoryEffect>,
-    last_effect: Option<GbaMachineArm7tdmiDirectSafeBlockMemoryEffect>,
-    address_register_mask: u16,
-    address_depends_on_status: bool,
-    written_register_mask: u16,
-    load_count: u16,
-    store_count: u16,
-}
-
-impl GbaMachineArm7tdmiDirectSafeExecutableRunEffectSummary {
-    fn record_effect(
-        &mut self,
-        effect: GbaMachineArm7tdmiDirectSafeBlockMemoryEffect,
-    ) {
-        if self.first_effect.is_none() {
-            self.first_effect = Some(effect);
-        }
-        self.last_effect = Some(effect);
-        self.address_register_mask |= effect.address_register_mask();
-        self.address_depends_on_status |= effect.address_depends_on_status();
-        self.written_register_mask |= effect.written_register_mask();
-        match effect.effect_kind() {
-            GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Load => {
-                self.load_count = self.load_count.saturating_add(1);
-            }
-            GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Store => {
-                self.store_count = self.store_count.saturating_add(1);
-            }
-        }
-    }
-
-    #[cfg(test)]
-    const fn first_effect(self) -> Option<GbaMachineArm7tdmiDirectSafeBlockMemoryEffect> {
-        self.first_effect
-    }
-
-    #[cfg(test)]
-    const fn last_effect(self) -> Option<GbaMachineArm7tdmiDirectSafeBlockMemoryEffect> {
-        self.last_effect
-    }
-
-    #[cfg(test)]
-    const fn address_register_mask(self) -> u16 {
-        self.address_register_mask
-    }
-
-    #[cfg(test)]
-    const fn address_depends_on_status(self) -> bool {
-        self.address_depends_on_status
-    }
-
-    #[cfg(test)]
-    const fn written_register_mask(self) -> u16 {
-        self.written_register_mask
-    }
-
-    #[cfg(test)]
-    const fn load_count(self) -> u16 {
-        self.load_count
-    }
-
-    #[cfg(test)]
-    const fn store_count(self) -> u16 {
-        self.store_count
-    }
 }
 
 impl GbaMachineArm7tdmiDirectSafeExecutableRun {
@@ -553,15 +461,6 @@ impl GbaMachineArm7tdmiDirectSafeExecutableRun {
     ) -> Self {
         Self {
             budget,
-            effect_summary: GbaMachineArm7tdmiDirectSafeExecutableRunEffectSummary {
-                first_effect: None,
-                last_effect: None,
-                address_register_mask: 0,
-                address_depends_on_status: false,
-                written_register_mask: 0,
-                load_count: 0,
-                store_count: 0,
-            },
             stop_reason: budget.stop_reason_after(0, 0),
             total_cycle_count: 0,
             executed_op_count: 0,
@@ -577,13 +476,11 @@ impl GbaMachineArm7tdmiDirectSafeExecutableRun {
 
     fn record_step(
         &mut self,
-        effect: GbaMachineArm7tdmiDirectSafeBlockMemoryEffect,
         instruction_step: GbaMachineArm7tdmiInstructionStep,
         next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
         requires_runtime_flush_after_read: bool,
         requires_post_instruction_dma_service: bool,
     ) -> Result<(), DolrusError> {
-        self.effect_summary.record_effect(effect);
         self.requires_post_instruction_dma_service |= requires_post_instruction_dma_service;
         self.requires_runtime_flush_after_read |= requires_runtime_flush_after_read;
         self.total_cycle_count = self
@@ -1031,14 +928,9 @@ fn prove_direct_safe_executable_span_plan_for_trusted_cursor(
 mod tests {
     use super::{
         GbaMachineArm7tdmiActiveTailExecutableSpanCandidate, GbaMachineArm7tdmiDirectSafeExecutableRunBudget,
-        GbaMachineArm7tdmiDirectSafeExecutableRunEffectSummary, GbaMachineArm7tdmiDirectSafeExecutableRunStopReason,
-        GbaMachineArm7tdmiDirectSafeExecutableSpan,
-    };
-    use crate::gba_machine::arm7tdmi_block_memory_plan::{
-        GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies, GbaMachineArm7tdmiDirectSafeBlockMemoryEffect, GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind,
+        GbaMachineArm7tdmiDirectSafeExecutableRunStopReason, GbaMachineArm7tdmiDirectSafeExecutableSpan,
     };
     use crate::gba_machine::arm7tdmi_block_store::GbaMachineArm7tdmiBlockMemoryPlanKind;
-    use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
 
     #[test]
     fn direct_safe_executable_span_ignores_empty_runs() {
@@ -1104,64 +996,6 @@ mod tests {
         candidate.clear();
 
         assert!(!candidate.should_skip_register_only_probe());
-    }
-
-    #[test]
-    fn direct_safe_executable_run_summary_carries_effect_metadata() {
-        let first_effect = GbaMachineArm7tdmiDirectSafeBlockMemoryEffect::new(
-            GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset,
-            GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Load,
-            0x0200_2404,
-            Arm7tdmiMemoryAccessWidth::Word,
-            GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies::new((1 << 2) | (1 << 3), false),
-            1,
-            1 << 1,
-        );
-        let second_effect = GbaMachineArm7tdmiDirectSafeBlockMemoryEffect::new(
-            GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbStoreImmediateOffset,
-            GbaMachineArm7tdmiDirectSafeBlockMemoryEffectKind::Store,
-            0x0200_2408,
-            Arm7tdmiMemoryAccessWidth::Halfword,
-            GbaMachineArm7tdmiDirectSafeBlockMemoryDependencies::new(1 << 4, false),
-            2,
-            0,
-        );
-        let mut effect_summary = GbaMachineArm7tdmiDirectSafeExecutableRunEffectSummary::default();
-
-        effect_summary.record_effect(first_effect);
-        effect_summary.record_effect(second_effect);
-
-        assert_eq!(effect_summary.first_effect(), Some(first_effect));
-        assert_eq!(effect_summary.last_effect(), Some(second_effect));
-        assert_eq!(effect_summary.address_register_mask(), (1 << 2) | (1 << 3) | (1 << 4));
-        assert!(!effect_summary.address_depends_on_status());
-        assert_eq!(effect_summary.written_register_mask(), 1 << 1);
-        assert_eq!(effect_summary.load_count(), 1);
-        assert_eq!(effect_summary.store_count(), 1);
-        assert_eq!(
-            effect_summary
-                .first_effect()
-                .map(GbaMachineArm7tdmiDirectSafeBlockMemoryEffect::memory_plan_kind),
-            Some(GbaMachineArm7tdmiBlockMemoryPlanKind::ThumbLoadImmediateOffset)
-        );
-        assert_eq!(
-            effect_summary
-                .last_effect()
-                .map(GbaMachineArm7tdmiDirectSafeBlockMemoryEffect::address),
-            Some(0x0200_2408)
-        );
-        assert_eq!(
-            effect_summary
-                .last_effect()
-                .map(GbaMachineArm7tdmiDirectSafeBlockMemoryEffect::access_width),
-            Some(Arm7tdmiMemoryAccessWidth::Halfword)
-        );
-        assert_eq!(
-            effect_summary
-                .last_effect()
-                .map(GbaMachineArm7tdmiDirectSafeBlockMemoryEffect::destination_register_index),
-            Some(2)
-        );
     }
 
     #[test]

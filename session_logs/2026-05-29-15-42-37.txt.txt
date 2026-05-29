@@ -1,0 +1,26 @@
+Session: 2026-05-29 15:42:37
+
+Goal
+- Continue runtime-first prepared execution cleanup by removing stale hot-path metadata from direct-safe active-tail span runs.
+
+Context
+- The latest plan/profile still point at active-tail/direct-safe fallback as the hottest actionable runtime path.
+- Direct-safe executable span runs were aggregating per-op effect summaries during every span execution.
+- That summary was not consumed by runtime code, prepared publication, successor selection, runtime leases, diagnostics, or counters. Only a local unit test read it.
+
+Changes
+- Removed GbaMachineArm7tdmiDirectSafeExecutableRunEffectSummary and its per-step aggregation from direct-safe span runs.
+- Removed the unused effect payload cached in direct-safe span items and direct-safe span steps.
+- Deleted now-dead direct-safe effect constructors and accessors from direct memory/block-transfer plan modules.
+- Kept direct-safe dependency fields used by plan proof/construction, with test-only accessors limited to tests.
+
+Validation
+- cargo test -p emulation-gba-machine direct_safe_executable_span
+- cargo test -p emulation-gba-machine direct_safe
+- cargo test -p emulation-gba-machine active_tail
+- cargo test --workspace
+- git diff --check
+
+Notes
+- git diff --check only reported the expected LF-to-CRLF working-tree warnings for the edited Rust files.
+- Existing untracked captures, profile.txt, and runtime failure logs were left untouched.
