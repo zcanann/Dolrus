@@ -1,0 +1,26 @@
+Session: 2026-05-29 09:59:19
+
+Context:
+- Continued from 37b19d57 after removing eager active-tail run successors.
+- The next low-risk hot-path copy source was active-tail prepared-static helper calls that took the fat tail cursor by value only to inspect address/mode/handle or short lookahead metadata.
+
+Change:
+- Borrowed active-tail cursors in prepared static lookup miss-key generation.
+- Borrowed active-tail cursors in prepared-source match/reuse helpers.
+- Borrowed active-tail cursors in the register-run capping helpers that scan for nearby prepared entries.
+- Updated the one affected test call site.
+
+Why:
+- These helpers sit inside execute_runtime_safe_active_block_tail_loop and can run repeatedly while probing or capping prepared entries.
+- Passing the fat cursor by value there was unnecessary copy pressure and works against the compact handle/offset direction.
+- This is intentionally mechanical: no allocation, no behavior change, and no new per-instruction architecture.
+
+Validation:
+- cargo test -p emulation-gba-machine active_tail
+- cargo test -p emulation-gba-machine prepared_static
+- cargo test -p emulation-gba-machine register_only
+- cargo test --workspace
+- git diff --check
+
+Next:
+- Keep collapsing full cursor payload handoffs. The remaining structural target is to make run steps and instruction execution sources carry compact active-block cursor tokens rather than full GbaMachineArm7tdmiActiveBlockTailCursor snapshots.

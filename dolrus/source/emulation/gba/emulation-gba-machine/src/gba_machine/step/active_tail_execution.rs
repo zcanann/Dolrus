@@ -24,7 +24,7 @@ const ACTIVE_TAIL_PREPARED_STATIC_FORWARD_LOOKUP_OP_COUNT: u16 = 8;
 type GbaMachineArm7tdmiPreparedStaticLookupMissKey = (u32, ArmExecutionMode, ArenaHandle);
 
 fn prepared_static_lookup_miss_key_for_active_tail_cursor(
-    active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor
+    active_block_tail_cursor: &GbaMachineArm7tdmiActiveBlockTailCursor,
 ) -> GbaMachineArm7tdmiPreparedStaticLookupMissKey {
     (
         active_block_tail_cursor.instruction_address(),
@@ -56,18 +56,18 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
     }
     let mut pending_prepared_instruction_source = None;
     let mut prepared_static_lookup_miss_key =
-        has_static_prepared_entries.then(|| prepared_static_lookup_miss_key_for_active_tail_cursor(active_block_tail_cursor));
+        has_static_prepared_entries.then(|| prepared_static_lookup_miss_key_for_active_tail_cursor(&active_block_tail_cursor));
     let mut active_executable_span_candidate = GbaMachineArm7tdmiActiveTailExecutableSpanCandidate::default();
     loop {
         if has_static_prepared_entries {
-            let active_tail_cursor_lookup_miss_key = prepared_static_lookup_miss_key_for_active_tail_cursor(active_block_tail_cursor);
+            let active_tail_cursor_lookup_miss_key = prepared_static_lookup_miss_key_for_active_tail_cursor(&active_block_tail_cursor);
             let active_tail_cursor_lookup_is_known_miss =
                 pending_prepared_instruction_source.is_none() && prepared_static_lookup_miss_key == Some(active_tail_cursor_lookup_miss_key);
             if active_tail_cursor_lookup_is_known_miss {
                 prepared_static_lookup_miss_key = None;
             } else if let Some(prepared_instruction_source) = prepared_static_instruction_execution_source_for_active_tail_cursor_or_pending(
                 machine,
-                active_block_tail_cursor,
+                &active_block_tail_cursor,
                 &mut pending_prepared_instruction_source,
             ) {
                 flush_active_tail_cycles_and_runtime_window(
@@ -182,7 +182,7 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
             let run_requires_post_instruction_dma_service = runtime_safe_tail_run_step.requires_post_instruction_dma_service();
             let mut run_next_tail_cursor = runtime_safe_tail_run_step.into_next_tail_cursor();
             pending_prepared_instruction_source =
-                prepared_static_instruction_execution_source_after_active_tail_run(pending_prepared_instruction_source, run_next_tail_cursor);
+                prepared_static_instruction_execution_source_after_active_tail_run(pending_prepared_instruction_source, run_next_tail_cursor.as_ref());
             arm7tdmi_step_summary.executed_instruction_count = arm7tdmi_step_summary
                 .executed_instruction_count
                 .checked_add(run_executed_instruction_count)
@@ -734,7 +734,7 @@ fn execute_active_tail_effect_block_run(
             });
         }
         let (direct_memory_max_op_count, prepared_instruction_source_after_run) = if has_static_prepared_entries {
-            active_tail_run_op_count_capped_before_prepared_entry_when_entries_exist(machine, active_block_tail_cursor, remaining_op_count)
+            active_tail_run_op_count_capped_before_prepared_entry_when_entries_exist(machine, &active_block_tail_cursor, remaining_op_count)
         } else {
             (remaining_op_count, None)
         };
@@ -766,7 +766,7 @@ fn execute_active_tail_effect_block_run(
             remaining_op_count.min(executable_register_tape_run.op_count())
         });
     let (register_tape_remaining_op_count, prepared_instruction_source_after_run) = if has_static_prepared_entries {
-        active_tail_run_op_count_capped_before_prepared_entry_when_entries_exist(machine, active_block_tail_cursor, register_tape_remaining_op_count)
+        active_tail_run_op_count_capped_before_prepared_entry_when_entries_exist(machine, &active_block_tail_cursor, register_tape_remaining_op_count)
     } else {
         (register_tape_remaining_op_count, None)
     };
@@ -784,7 +784,7 @@ fn execute_active_tail_effect_block_run(
 
 pub(super) fn prepared_static_instruction_execution_source_matches_active_tail_cursor(
     prepared_instruction_source: GbaMachineArm7tdmiInstructionExecutionSource,
-    active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    active_block_tail_cursor: &GbaMachineArm7tdmiActiveBlockTailCursor,
 ) -> bool {
     prepared_instruction_source
         .prepared_static_execution_address_and_mode()
@@ -795,7 +795,7 @@ pub(super) fn prepared_static_instruction_execution_source_matches_active_tail_c
 
 fn prepared_static_instruction_execution_source_for_active_tail_cursor_or_pending(
     machine: &mut GbaMachine,
-    active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    active_block_tail_cursor: &GbaMachineArm7tdmiActiveBlockTailCursor,
     pending_prepared_instruction_source: &mut Option<GbaMachineArm7tdmiInstructionExecutionSource>,
 ) -> Option<GbaMachineArm7tdmiInstructionExecutionSource> {
     if let Some(prepared_instruction_source) = pending_prepared_instruction_source.take()
@@ -806,14 +806,14 @@ fn prepared_static_instruction_execution_source_for_active_tail_cursor_or_pendin
 
     prepared_static_instruction_execution_source_for_active_tail_cursor(
         machine,
-        active_block_tail_cursor,
+        *active_block_tail_cursor,
         GbaMachineArm7tdmiPreparedStaticLookupRecording::Silent,
     )
 }
 
 fn prepared_static_instruction_execution_source_after_active_tail_run(
     prepared_instruction_source: Option<GbaMachineArm7tdmiInstructionExecutionSource>,
-    next_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
+    next_tail_cursor: Option<&GbaMachineArm7tdmiActiveBlockTailCursor>,
 ) -> Option<GbaMachineArm7tdmiInstructionExecutionSource> {
     let prepared_instruction_source = prepared_instruction_source?;
     let next_tail_cursor = next_tail_cursor?;
@@ -831,12 +831,12 @@ pub(super) fn active_tail_run_op_count_capped_before_prepared_entry(
         return (run_op_count, None);
     }
 
-    active_tail_run_op_count_capped_before_prepared_entry_when_entries_exist(machine, active_block_tail_cursor, run_op_count)
+    active_tail_run_op_count_capped_before_prepared_entry_when_entries_exist(machine, &active_block_tail_cursor, run_op_count)
 }
 
 fn active_tail_run_op_count_capped_before_prepared_entry_when_entries_exist(
     machine: &mut GbaMachine,
-    active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    active_block_tail_cursor: &GbaMachineArm7tdmiActiveBlockTailCursor,
     run_op_count: u16,
 ) -> (u16, Option<GbaMachineArm7tdmiInstructionExecutionSource>) {
     if run_op_count <= 1 {
@@ -899,7 +899,7 @@ fn active_tail_run_op_count_capped_before_prepared_entry_when_entries_exist(
 }
 
 fn active_tail_forward_prepared_lookup_can_use_linear_page_scan(
-    active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    active_block_tail_cursor: &GbaMachineArm7tdmiActiveBlockTailCursor,
     max_forward_lookup_op_count: u16,
 ) -> bool {
     let checked_trusted_op_count = max_forward_lookup_op_count.min(2);
@@ -932,7 +932,7 @@ fn active_tail_forward_prepared_lookup_can_use_linear_page_scan(
 }
 
 fn active_tail_run_instruction_address_and_mode_after_op_count(
-    active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    active_block_tail_cursor: &GbaMachineArm7tdmiActiveBlockTailCursor,
     op_count: u16,
     run_op_count: u16,
 ) -> Option<(u32, ArmExecutionMode)> {
@@ -1175,7 +1175,7 @@ fn next_active_block_tail_execution_source_from_carried_cursor_or_pending(
     if machine.has_static_arm7tdmi_prepared_entries() {
         if let Some(prepared_instruction_source) = prepared_static_instruction_execution_source_for_active_tail_cursor_or_pending(
             machine,
-            active_block_tail_cursor,
+            &active_block_tail_cursor,
             &mut pending_prepared_instruction_source,
         ) {
             instruction_runtime_window.flush_with_proven_quiet_window(
