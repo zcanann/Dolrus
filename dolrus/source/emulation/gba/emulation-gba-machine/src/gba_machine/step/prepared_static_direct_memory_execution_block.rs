@@ -44,6 +44,7 @@ pub(in crate::gba_machine) struct GbaMachineArm7tdmiPreparedStaticDirectMemoryEx
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailSource {
     head_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
+    entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
     start: GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart,
     instruction_address: u32,
 }
@@ -68,11 +69,13 @@ impl GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailSource {
 
     fn new(
         head_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
+        entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
         start: GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart,
         instruction_address: u32,
     ) -> Self {
         Self {
             head_source,
+            entry_contract,
             start,
             instruction_address,
         }
@@ -84,6 +87,14 @@ impl GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailSource {
 
     const fn start(self) -> GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart {
         self.start
+    }
+
+    fn entry_contract(
+        self,
+        runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
+    ) -> GbaMachineArm7tdmiPreparedStaticEntryContract {
+        self.entry_contract
+            .with_max_cycle_count(runtime_window_lease.cycle_budget())
     }
 }
 
@@ -311,8 +322,7 @@ impl GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailRunContract {
         {
             return None;
         }
-        let entry_contract =
-            GbaMachineArm7tdmiPreparedStaticEntryContract::trusted_execution_block_member_after_entry_guard(entry_member, runtime_window_lease);
+        let entry_contract = tail_source.entry_contract(runtime_window_lease);
         Some(Self {
             tail_source,
             entry_contract,
@@ -370,17 +380,14 @@ fn prepared_static_direct_memory_poll_tail_source_for_head_delta(
         return None;
     }
     let direct_memory_payload = machine.prepared_direct_memory_effect_payload_for_payload_handle(entry_member.prepared_direct_memory_payload_handle());
-    let entry_contract = GbaMachineArm7tdmiPreparedStaticEntryContract::trusted_execution_block_member_after_entry_guard(
-        entry_member,
-        GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(1),
-    );
+    let entry_contract = GbaMachineArm7tdmiPreparedStaticEntryContract::trusted_execution_block_member_after_entry_guard_with_cycle_budget(entry_member, 0);
     prepared_static_thumb_direct_memory_poll_loop_entry_is_supported(
-        entry_contract,
+        entry_contract.with_max_cycle_count(1),
         entry_member.memory_effect_layout(),
         direct_memory_payload,
         entry_member.exit_contract(),
     )
-    .then(|| GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailSource::new(head_source, start, instruction_address))
+    .then(|| GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailSource::new(head_source, entry_contract, start, instruction_address))
 }
 
 fn prepared_static_direct_memory_poll_tail_can_reopen_head_suppression(

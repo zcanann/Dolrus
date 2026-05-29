@@ -679,13 +679,6 @@ impl GbaMachineArm7tdmiPreparedStaticEntryContract {
         }
     }
 
-    pub(super) fn trusted_execution_block_member_after_entry_guard(
-        span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
-        runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
-    ) -> Self {
-        Self::trusted_execution_block_member_after_entry_guard_with_cycle_budget(span_member, runtime_window_lease.cycle_budget())
-    }
-
     pub(super) const fn trusted_execution_block_member_after_entry_guard_with_cycle_budget(
         span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
         cycle_budget: u32,

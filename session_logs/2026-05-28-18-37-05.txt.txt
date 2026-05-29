@@ -1,0 +1,26 @@
+Session: Cache direct-memory poll-tail entry templates
+
+Context:
+- Continued from commit c53d249a after caching foreground entry-contract templates.
+- The remaining small reconstruction site was the direct-memory poll-tail source, which built a contract while probing support and again when producing a run contract.
+
+Changes:
+- Added a zero-budget entry-contract template to GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailSource.
+- Reused that template for poll-tail support probing by applying a one-cycle budget only for the support check.
+- Changed poll-tail run-contract construction to patch the runtime budget onto the cached tail-source template.
+- Removed the stale trusted_execution_block_member_after_entry_guard helper now that callers use cached templates plus with_max_cycle_count.
+
+Why:
+- Keeps the dynamic poll-tail path aligned with prepared payload execution: cache stable static metadata once per discovered source and only stamp runtime budget when dispatching.
+- Deletes an old reconstruction API that no longer fits the prepared-block direction.
+
+Verification:
+- cargo fmt -p emulation-gba-machine
+- cargo check -p emulation-gba-machine --tests
+- git diff --check
+- cargo test -p emulation-gba-machine prepared_static --lib
+- cargo test --workspace
+
+Follow-up:
+- Continue looking for repeated member-to-contract or member-to-exit reconstruction in specialized backend paths.
+- Consider pulling the common trusted-exit-successor merge pattern into a payload helper if it keeps showing up across foreground payload builders.
