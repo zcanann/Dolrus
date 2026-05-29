@@ -4,7 +4,6 @@ use crate::gba_machine::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7td
 use crate::gba_machine_arm7tdmi_performance_counters::{
     GbaMachineArm7tdmiPreparedRuntimeSuppressionReason, GbaMachineArm7tdmiPreparedRuntimeSuppressionSource,
 };
-use common_types::ArenaHandle;
 
 use super::prepared_static_direct_memory_execution_block::{
     GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailRunContract, GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailSource,
@@ -476,7 +475,7 @@ pub(super) fn try_execute_prepared_static_foreground_run(
     if prepared_static_base_min_cycle_budget_for_span_member_within_cycle_budget(machine, entry_member, *state.available_cycles).is_none() {
         return Ok(GbaMachinePreparedStaticForegroundRunOutcome::FallThroughToScalar);
     }
-    let mut prepared_static_span_payload_handle_for_run = ArenaHandle::dummy();
+    let mut prepared_static_span_payload_handle_for_run = None;
     if prepared_static_source.can_extend_span() && entry_member.foreground_entry_route() == GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute::RegisterOrSpan
     {
         let cached_prepared_static_span_payload_handle =
@@ -493,9 +492,7 @@ pub(super) fn try_execute_prepared_static_foreground_run(
             );
             return Ok(GbaMachinePreparedStaticForegroundRunOutcome::FallThroughToScalar);
         }
-        if !cached_prepared_static_span_payload.is_dummy() {
-            prepared_static_span_payload_handle_for_run = cached_prepared_static_span_payload_handle;
-        }
+        prepared_static_span_payload_handle_for_run = Some(cached_prepared_static_span_payload_handle);
     }
 
     let mut prepared_static_runtime_window =
@@ -513,7 +510,7 @@ pub(super) fn try_execute_prepared_static_foreground_run(
         prepared_static_refreshed_min_cycle_budget_for_span_member_within_cycle_budget(machine, entry_member, prepared_static_cycle_budget)?;
     let prepared_run_step = if prepared_static_min_cycle_budget.is_some()
         && let Some(execution_block_run_contract) =
-            GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::from_prepared_static_source_after_entry_source_guard(
+            GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::from_prepared_static_source_after_entry_source_guard_with_span_payload_probe(
                 machine,
                 prepared_static_source,
                 prepared_static_span_payload_handle_for_run,

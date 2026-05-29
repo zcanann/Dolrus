@@ -1,0 +1,20 @@
+Focus:
+- Carried foreground span-payload probe results into the prepared run-contract builder.
+
+Changes:
+- Added `from_prepared_static_source_after_entry_source_guard_with_span_payload_probe` for production foreground setup.
+- Changed the `RegisterOrSpan` foreground runner path to pass `Some(payload_handle)` after probing the span payload, including the dummy handle case.
+- Kept the older `ArenaHandle` constructor as a test-only compatibility wrapper.
+
+Why:
+- When foreground setup probes a `RegisterOrSpan` span payload and finds the ZII dummy payload, the run-contract builder no longer redoes the same span-payload lookup.
+- This keeps dummy/no-span outcomes as carried prepared data, not another successful-hit table reopen.
+
+Validation:
+- `cargo test -p emulation-gba-machine prepared_static`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+- `git diff --check -- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step/prepared_static_foreground_run.rs dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step/prepared_static_foreground_execution_block_run_contract.rs`
+
+Notes:
+- Existing untracked captures, `profile.txt`, and runtime failure artifacts were left untouched.
