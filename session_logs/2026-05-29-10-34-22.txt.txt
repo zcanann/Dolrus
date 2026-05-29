@@ -1,0 +1,26 @@
+Session: 2026-05-29 10:34:22
+
+Context
+- Recalibrated `docs/architecture/plans/prepared-execution.md` from the updated `profile.txt`.
+- Scope was documentation/planning only; no Rust code changed.
+
+Profile read
+- `execute_arm7tdmi_instruction_budget` remains dominant at about 84.6% sampled CPU.
+- The largest emulator-side costs are now grouped around prepared static foreground execution, runtime quiet/exact boundary service, scalar cached instruction execution, and runtime-safe active-tail execution.
+- DirectMemory poll-tail lookup/run is lower priority than successful prepared-hit overhead, active-tail/direct-safe promotion, runtime-boundary ownership, scalar fallback pressure, and Thumb copy-loop payload ownership.
+- PPU scanline/frame capture is visible but not yet above the prepared CPU path.
+
+Plan changes
+- Reordered immediate work so successful prepared-hit contract/source/span-head elimination is first.
+- Kept active-tail/direct-safe promotion second, but broadened it to include narrower fallback token/cursor traffic.
+- Kept runtime boundaries third and tightened acceptance around avoiding boundary rediscovery after short backend runs.
+- Added an explicit scalar cached execution pressure task.
+- Moved Thumb copy-loop payload completion after the three hotter structural tasks plus scalar fallback classification.
+- Kept DirectMemory poll work only as complete fused poll-block work.
+
+Validation
+- `git diff --check` passed, with only the existing CRLF normalization warning.
+- Did not run `cargo test --workspace` because this was documentation-only.
+
+Next
+- Start implementation from the new top priority: make prepared static foreground hits handle-driven and payload-owned, removing per-hit contract/source/span-head reconstruction.
