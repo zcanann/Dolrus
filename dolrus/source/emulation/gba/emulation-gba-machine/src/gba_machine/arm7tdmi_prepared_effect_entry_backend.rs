@@ -6,11 +6,10 @@ use super::GbaMachine;
 use super::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
 use super::arm7tdmi_effect_block::{
     GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute, GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute, GbaMachineArm7tdmiPreparedMemoryEntryKind,
-    GbaMachineArm7tdmiPreparedRegisterEffectPayload,
+    GbaMachineArm7tdmiPreparedRegisterEffectPayload, GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute,
 };
 use super::arm7tdmi_prepared_block_memory_backend::GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt;
 use super::arm7tdmi_prepared_dense_memory_backend::GbaMachineArm7tdmiPreparedTableInitRunAttempt;
-use super::arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedExecutionBackendKind;
 use super::arm7tdmi_prepared_register_backend::GbaMachineArm7tdmiPreparedRegisterRunAttempt;
 use super::arm7tdmi_prepared_static_entry_contract::{GbaMachineArm7tdmiPreparedStaticEntryContract, GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract};
 use super::arm7tdmi_timing::GbaMachineArm7tdmiFetchKind;
@@ -59,15 +58,14 @@ impl GbaMachine {
         &mut self,
         run_contract: &GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
-        match run_contract.backend_kind() {
-            GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly => self.execute_prepared_static_register_only_span_member_run(run_contract),
-            GbaMachineArm7tdmiPreparedExecutionBackendKind::BlockMemory
-                if run_contract.memory_entry_kind() == GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory =>
-            {
-                self.execute_prepared_static_direct_memory_span_member_run(run_contract)
+        match run_contract.foreground_entry_route() {
+            GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute::RegisterOrSpan => self.execute_prepared_static_register_only_span_member_run(run_contract),
+            GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute::DirectMemoryEntry => self.execute_prepared_static_direct_memory_span_member_run(run_contract),
+            GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute::BlockMemoryEntry | GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute::Span => {
+                self.execute_prepared_static_block_memory_span_member_run(run_contract)
             }
-            GbaMachineArm7tdmiPreparedExecutionBackendKind::BlockMemory => self.execute_prepared_static_block_memory_span_member_run(run_contract),
-            GbaMachineArm7tdmiPreparedExecutionBackendKind::Control => self.execute_prepared_static_control_span_member_run(run_contract),
+            GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute::ControlEntry => self.execute_prepared_static_control_span_member_run(run_contract),
+            GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute::None => self.execute_prepared_static_block_memory_span_member_run(run_contract),
         }
     }
 

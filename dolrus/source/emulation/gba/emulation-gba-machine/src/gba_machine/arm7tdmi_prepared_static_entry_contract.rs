@@ -9,6 +9,7 @@ use super::arm7tdmi_effect_block::{
     GBA_ARM7TDMI_PREPARED_EXECUTION_BLOCK_SPAN_INLINE_MEMBER_COUNT, GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute,
     GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute, GbaMachineArm7tdmiPreparedExecutionBlockSpan, GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor,
     GbaMachineArm7tdmiPreparedExecutionBlockSpanHead, GbaMachineArm7tdmiPreparedExecutionBlockSpanMember, GbaMachineArm7tdmiPreparedMemoryEntryKind,
+    GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute,
 };
 use super::arm7tdmi_instruction_addressing::{instruction_address_for_execution, static_instruction_address_for_op, static_instruction_fetch_timing_plan};
 #[cfg(any(test, debug_assertions))]
@@ -122,7 +123,7 @@ pub(super) struct GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract {
     prepared_direct_memory_payload_handle: ArenaHandle,
     prepared_bulk_memory_plan_handle: ArenaHandle,
     entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
-    backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
+    foreground_entry_route: GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute,
     memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
     memory_effect_layout: EffectGraphMemoryEffectLayout,
     block_memory_backend_route: GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute,
@@ -196,7 +197,7 @@ impl GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract {
             prepared_direct_memory_payload_handle: span_member.prepared_direct_memory_payload_handle(),
             prepared_bulk_memory_plan_handle: span_member.prepared_bulk_memory_plan_handle(),
             entry_contract,
-            backend_kind,
+            foreground_entry_route: span_member.foreground_entry_route(),
             memory_entry_kind: span_member.memory_entry_kind(),
             memory_effect_layout: span_member.memory_effect_layout(),
             block_memory_backend_route: span_member.block_memory_backend_route(),
@@ -228,7 +229,7 @@ impl GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract {
             prepared_direct_memory_payload_handle: span_member.prepared_direct_memory_payload_handle(),
             prepared_bulk_memory_plan_handle: span_member.prepared_bulk_memory_plan_handle(),
             entry_contract,
-            backend_kind,
+            foreground_entry_route: span_member.foreground_entry_route(),
             memory_entry_kind: span_member.memory_entry_kind(),
             memory_effect_layout: span_member.memory_effect_layout(),
             block_memory_backend_route: span_member.block_memory_backend_route(),
@@ -246,8 +247,8 @@ impl GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract {
         }
     }
 
-    pub(super) const fn backend_kind(&self) -> GbaMachineArm7tdmiPreparedExecutionBackendKind {
-        self.backend_kind
+    pub(super) const fn foreground_entry_route(&self) -> GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute {
+        self.foreground_entry_route
     }
 
     pub(super) const fn prepared_register_payload_handle(&self) -> ArenaHandle {
@@ -452,7 +453,7 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPayload {
                 *payload_slot = member_payload;
             }
             let span_member = span.member_at_offset(member_offset);
-            if span_member.is_dummy() || span_member.backend_kind() != GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly {
+            if span_member.is_dummy() || span_member.foreground_entry_route() != GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute::RegisterOrSpan {
                 register_only = false;
             }
             if span_member.is_dummy() || !span_member.register_or_control_noop_without_dynamic_control_exit() {

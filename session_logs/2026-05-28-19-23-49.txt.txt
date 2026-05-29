@@ -1,0 +1,22 @@
+Session checkpoint:
+- Continued the prepared execution route/cache cleanup after cached foreground entry routes and classes.
+- Added cached foreground entry route to prepared static span-member run contracts.
+- Serial span-member dispatch now uses the prepared foreground route instead of rediscovering the backend kind plus DirectMemory memory kind at run time.
+- Span payload register-only classification now uses the cached foreground route, keeping that cached selector authoritative for span/register choice.
+- Removed the old stored backend-kind field from the span-member run contract after route dispatch made it unnecessary.
+
+Why:
+- This moves another successful span-member hit decision onto immutable prepared route metadata.
+- It reduces stale per-hit shape selection in the serial span path without widening the prepared surface or adding another probe lane.
+- The change preserves ZII behavior: dummy/unknown route members continue to fall through the existing block-memory mismatch handling instead of needing nullable checks.
+
+Verification:
+- `cargo fmt -p emulation-gba-machine`
+- `cargo check -p emulation-gba-machine --tests`
+- `git diff --check`
+- `cargo test -p emulation-gba-machine prepared_static --lib`
+- `cargo test --workspace`
+
+Notes:
+- Pre-existing untracked capture/profile/runtime-failure files were left untouched.
+- DirectMemory and BlockMemory entry guards still have old memory-kind checks; those should be retired as part of a larger packed-contract/payload ownership change rather than a standalone guard rename.
