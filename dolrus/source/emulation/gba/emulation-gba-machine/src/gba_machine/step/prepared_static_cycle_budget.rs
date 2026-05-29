@@ -1,7 +1,7 @@
 use common_errors::DolrusError;
 
 use crate::gba_machine::GbaMachine;
-use crate::gba_machine::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedExecutionBlockSpanMember;
+use crate::gba_machine::arm7tdmi_effect_block::{GbaMachineArm7tdmiPreparedExecutionBlockSpanMember, GbaMachineArm7tdmiPreparedMemoryEntryKind};
 use crate::gba_machine::arm7tdmi_prepared_direct_memory_backend::{
     prepared_static_thumb_direct_memory_poll_loop_entry_is_supported, prepared_static_thumb_direct_memory_poll_loop_min_cycle_budget,
 };
@@ -57,6 +57,10 @@ fn prepared_static_direct_memory_poll_loop_min_cycle_budget_for_span_member(
     machine: &GbaMachine,
     span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
 ) -> u32 {
+    if span_member.memory_entry_kind() != GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory {
+        return 0;
+    }
+
     let direct_memory_payload = machine.prepared_direct_memory_effect_payload_for_payload_handle(span_member.prepared_direct_memory_payload_handle());
     let entry_contract = GbaMachineArm7tdmiPreparedStaticEntryContract::trusted_execution_block_member_after_entry_guard_with_cycle_budget(span_member, 1);
     if prepared_static_thumb_direct_memory_poll_loop_entry_is_supported(

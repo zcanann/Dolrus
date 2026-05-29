@@ -24,6 +24,7 @@ const GBA_ARM7TDMI_PREPARED_STATIC_REGISTER_EXECUTION_BLOCK_MAX_ENTRY_COUNT: usi
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockRunContract {
     payload_handle: ArenaHandle,
+    entry_count: u16,
     runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
 }
 
@@ -201,6 +202,7 @@ impl GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockRunContract {
         }
         Some(Self {
             payload_handle,
+            entry_count: payload.entry_count,
             runtime_window_lease,
         })
     }
@@ -283,7 +285,10 @@ pub(super) fn execute_prepared_static_register_execution_block_run_after_entry_s
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep>, DolrusError> {
     let mut run_facts = GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts::default();
     let mut entry_index = 0_u16;
-    while let Some(entry_run) = run_contract.entry_run(machine, entry_index) {
+    while entry_index < run_contract.entry_count {
+        let Some(entry_run) = run_contract.entry_run(machine, entry_index) else {
+            break;
+        };
         let Some(remaining_cycle_budget) = run_facts.remaining_cycle_budget(run_contract.runtime_window_lease) else {
             if run_facts.has_executed() {
                 run_facts.record_explicit_trusted_successor_source(entry_run.entry_source);

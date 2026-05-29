@@ -55,6 +55,7 @@ const THUMB_BLOCK_DATA_TRANSFER_TARGET_MASK: u32 = 0xFFFF_FFFE;
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract {
     payload_handle: ArenaHandle,
+    entry_count: u16,
     execution_route: GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute,
     runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
 }
@@ -398,6 +399,7 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract {
         }
         Some(Self {
             payload_handle,
+            entry_count: payload.entry_count,
             execution_route: payload.execution_route,
             runtime_window_lease,
         })
@@ -432,11 +434,8 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract {
         self.payload(machine)?.entry_run(entry_index)
     }
 
-    fn entry_count(
-        &self,
-        machine: &GbaMachine,
-    ) -> u16 {
-        self.payload(machine).map_or(0, |payload| payload.entry_count)
+    const fn entry_count(&self) -> u16 {
+        self.entry_count
     }
 
     fn execution_route(&self) -> GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute {
@@ -871,14 +870,12 @@ fn try_execute_prepared_static_thumb_store_multiple_direct_safe_chain_after_entr
     let mut executed_store_byte_count = 0_u64;
     let mut last_instruction_address = None;
 
-    while entry_index < run_contract.entry_count(machine) {
-        let Some(remaining_cycle_budget) = run_facts.remaining_cycle_budget(run_contract.runtime_window_lease) else {
-            if let Some(entry_run) = run_contract.entry_run(machine, entry_index) {
-                run_facts.record_explicit_trusted_successor_source(entry_run.entry_source);
-            }
+    while entry_index < run_contract.entry_count() {
+        let Some(entry_run) = run_contract.entry_run(machine, entry_index) else {
             break;
         };
-        let Some(entry_run) = run_contract.entry_run(machine, entry_index) else {
+        let Some(remaining_cycle_budget) = run_facts.remaining_cycle_budget(run_contract.runtime_window_lease) else {
+            run_facts.record_explicit_trusted_successor_source(entry_run.entry_source);
             break;
         };
         let entry_runtime_window_lease = run_contract
@@ -1052,14 +1049,12 @@ fn try_execute_prepared_static_thumb_load_multiple_direct_safe_chain_after_entry
     let mut last_instruction_address = None;
     let mut completed_with_program_counter_load = false;
 
-    while entry_index < run_contract.entry_count(machine) {
-        let Some(remaining_cycle_budget) = run_facts.remaining_cycle_budget(run_contract.runtime_window_lease) else {
-            if let Some(entry_run) = run_contract.entry_run(machine, entry_index) {
-                run_facts.record_explicit_trusted_successor_source(entry_run.entry_source);
-            }
+    while entry_index < run_contract.entry_count() {
+        let Some(entry_run) = run_contract.entry_run(machine, entry_index) else {
             break;
         };
-        let Some(entry_run) = run_contract.entry_run(machine, entry_index) else {
+        let Some(remaining_cycle_budget) = run_facts.remaining_cycle_budget(run_contract.runtime_window_lease) else {
+            run_facts.record_explicit_trusted_successor_source(entry_run.entry_source);
             break;
         };
         let entry_runtime_window_lease = run_contract
@@ -1272,14 +1267,12 @@ fn try_execute_prepared_static_thumb_single_register_copy_direct_safe_chain_afte
     let mut executed_copy_byte_count = 0_u64;
     let mut last_instruction_address = None;
 
-    while entry_index < run_contract.entry_count(machine) {
-        let Some(remaining_cycle_budget) = run_facts.remaining_cycle_budget(run_contract.runtime_window_lease) else {
-            if let Some(entry_run) = run_contract.entry_run(machine, entry_index) {
-                run_facts.record_explicit_trusted_successor_source(entry_run.entry_source);
-            }
+    while entry_index < run_contract.entry_count() {
+        let Some(entry_run) = run_contract.entry_run(machine, entry_index) else {
             break;
         };
-        let Some(entry_run) = run_contract.entry_run(machine, entry_index) else {
+        let Some(remaining_cycle_budget) = run_facts.remaining_cycle_budget(run_contract.runtime_window_lease) else {
+            run_facts.record_explicit_trusted_successor_source(entry_run.entry_source);
             break;
         };
         let entry_runtime_window_lease = run_contract

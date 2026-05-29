@@ -1,0 +1,27 @@
+Focus:
+- Continued the prepared-execution foreground-hit cleanup from the recent payload-handle carry work.
+- Targeted repeated payload/contract work on successful prepared hits rather than startup/import cost.
+
+Changes:
+- `prepared_static_cycle_budget` now skips the DirectMemory poll-loop support path for non-DirectMemory span members before asking for a direct-memory payload.
+- BlockMemory prepared run contracts now carry `entry_count` directly from the payload at contract construction time.
+- Packed direct-safe BlockMemory loops use the cached entry count and load the current entry once per iteration, including the no-budget successor path.
+- Register prepared run contracts now carry `entry_count`, removing the final sentinel payload lookup from successful register execution chains.
+
+Why:
+- These are small foreground hot-path reductions that keep moving successful prepared execution away from per-entry arena reopen/rebuild patterns.
+- The shape stays aligned with ZII handles and the prepared-execution plan: analysis/import owns package shape, while foreground execution consumes compact prepared contracts.
+
+Validation:
+- `cargo test -p emulation-gba-machine prepared_static_min_cycle_budget`
+- `cargo test -p emulation-gba-machine prepared_static`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_poll_loop_min_cycle_budget`
+- `cargo test -p emulation-gba-machine prepared_block_memory`
+- `cargo test -p emulation-gba-machine prepared_register`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+- `git diff --check -- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step/prepared_static_block_memory_execution_block.rs dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step/prepared_static_cycle_budget.rs dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step/prepared_static_register_execution_block.rs`
+
+Notes:
+- The `thumb_store_multiple_direct_safe_chain` filter matched no tests, so the broader prepared block-memory and machine test suites covered the direct-safe chain behavior instead.
+- Existing untracked captures, `profile.txt`, and runtime failure artifacts were left untouched.
