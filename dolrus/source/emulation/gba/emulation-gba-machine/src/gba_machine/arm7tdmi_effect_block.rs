@@ -66,6 +66,43 @@ impl GbaMachineArm7tdmiPreparedLocalArenaHandleSlot {
     }
 }
 
+#[derive(Debug, Default)]
+struct GbaMachineArm7tdmiPreparedLocalArenaHandleSlots {
+    slots: Vec<GbaMachineArm7tdmiPreparedLocalArenaHandleSlot>,
+}
+
+impl GbaMachineArm7tdmiPreparedLocalArenaHandleSlots {
+    fn clear(&mut self) {
+        self.slots.clear();
+    }
+
+    fn payload_handle_for_owner_handle(
+        &self,
+        owner_handle: ArenaHandle,
+    ) -> ArenaHandle {
+        self.slots
+            .get(owner_handle.index())
+            .copied()
+            .map_or_else(ArenaHandle::dummy, |slot| slot.payload_handle_for_owner_handle(owner_handle))
+    }
+
+    fn record_payload_handle_for_owner_handle(
+        &mut self,
+        owner_handle: ArenaHandle,
+        payload_handle: ArenaHandle,
+    ) {
+        if payload_handle.is_dummy() {
+            return;
+        }
+        let handle_index = owner_handle.index();
+        if self.slots.len() <= handle_index {
+            self.slots
+                .resize(handle_index.saturating_add(1), GbaMachineArm7tdmiPreparedLocalArenaHandleSlot::default());
+        }
+        self.slots[handle_index] = GbaMachineArm7tdmiPreparedLocalArenaHandleSlot::new(owner_handle, payload_handle);
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedStaticRuntimeSuppression {
     is_suppressed: bool,
@@ -3963,11 +4000,11 @@ pub(super) struct GbaMachineArm7tdmiExecutableEffectBlockTable {
     static_prepared: GbaMachineArm7tdmiStaticPreparedEffectBlockTable,
     has_local_static_prepared_entries: bool,
     shared_static_prepared_image: Option<Arc<GbaMachineArm7tdmiImportedStaticPreparedImage>>,
-    prepared_register_execution_payload_handles: Vec<GbaMachineArm7tdmiPreparedLocalArenaHandleSlot>,
-    prepared_direct_memory_execution_payload_handles: Vec<GbaMachineArm7tdmiPreparedLocalArenaHandleSlot>,
-    prepared_control_execution_payload_handles: Vec<GbaMachineArm7tdmiPreparedLocalArenaHandleSlot>,
-    prepared_block_memory_execution_payload_handles: Vec<GbaMachineArm7tdmiPreparedLocalArenaHandleSlot>,
-    prepared_bulk_memory_plan_handles: Vec<GbaMachineArm7tdmiPreparedLocalArenaHandleSlot>,
+    prepared_register_execution_payload_handles: GbaMachineArm7tdmiPreparedLocalArenaHandleSlots,
+    prepared_direct_memory_execution_payload_handles: GbaMachineArm7tdmiPreparedLocalArenaHandleSlots,
+    prepared_control_execution_payload_handles: GbaMachineArm7tdmiPreparedLocalArenaHandleSlots,
+    prepared_block_memory_execution_payload_handles: GbaMachineArm7tdmiPreparedLocalArenaHandleSlots,
+    prepared_bulk_memory_plan_handles: GbaMachineArm7tdmiPreparedLocalArenaHandleSlots,
     prepared_static_runtime_feedback: GbaMachineArm7tdmiPreparedStaticRuntimeFeedbackTable,
 }
 
@@ -4043,9 +4080,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         execution_block_handle: ArenaHandle,
     ) -> ArenaHandle {
         self.prepared_block_memory_execution_payload_handles
-            .get(execution_block_handle.index())
-            .copied()
-            .map_or_else(ArenaHandle::dummy, |slot| slot.payload_handle_for_owner_handle(execution_block_handle))
+            .payload_handle_for_owner_handle(execution_block_handle)
     }
 
     pub(super) fn prepared_static_register_execution_payload_handle_for_execution_block_handle(
@@ -4053,9 +4088,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         execution_block_handle: ArenaHandle,
     ) -> ArenaHandle {
         self.prepared_register_execution_payload_handles
-            .get(execution_block_handle.index())
-            .copied()
-            .map_or_else(ArenaHandle::dummy, |slot| slot.payload_handle_for_owner_handle(execution_block_handle))
+            .payload_handle_for_owner_handle(execution_block_handle)
     }
 
     pub(super) fn prepared_static_direct_memory_execution_payload_handle_for_execution_block_handle(
@@ -4063,9 +4096,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         execution_block_handle: ArenaHandle,
     ) -> ArenaHandle {
         self.prepared_direct_memory_execution_payload_handles
-            .get(execution_block_handle.index())
-            .copied()
-            .map_or_else(ArenaHandle::dummy, |slot| slot.payload_handle_for_owner_handle(execution_block_handle))
+            .payload_handle_for_owner_handle(execution_block_handle)
     }
 
     pub(super) fn prepared_static_control_execution_payload_handle_for_execution_block_handle(
@@ -4073,9 +4104,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         execution_block_handle: ArenaHandle,
     ) -> ArenaHandle {
         self.prepared_control_execution_payload_handles
-            .get(execution_block_handle.index())
-            .copied()
-            .map_or_else(ArenaHandle::dummy, |slot| slot.payload_handle_for_owner_handle(execution_block_handle))
+            .payload_handle_for_owner_handle(execution_block_handle)
     }
 
     fn local_prepared_bulk_memory_plan_handle_for_execution_block_handle(
@@ -4083,9 +4112,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         execution_block_handle: ArenaHandle,
     ) -> ArenaHandle {
         self.prepared_bulk_memory_plan_handles
-            .get(execution_block_handle.index())
-            .copied()
-            .map_or_else(ArenaHandle::dummy, |slot| slot.payload_handle_for_owner_handle(execution_block_handle))
+            .payload_handle_for_owner_handle(execution_block_handle)
     }
 
     fn prepared_block_memory_execution_payload_handle_for_execution_block(
@@ -6889,13 +6916,8 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         {
             return;
         }
-        let handle_index = execution_block_handle.index();
-        if self.prepared_block_memory_execution_payload_handles.len() <= handle_index {
-            self.prepared_block_memory_execution_payload_handles
-                .resize(handle_index.saturating_add(1), GbaMachineArm7tdmiPreparedLocalArenaHandleSlot::default());
-        }
-        self.prepared_block_memory_execution_payload_handles[handle_index] =
-            GbaMachineArm7tdmiPreparedLocalArenaHandleSlot::new(execution_block_handle, payload_handle);
+        self.prepared_block_memory_execution_payload_handles
+            .record_payload_handle_for_owner_handle(execution_block_handle, payload_handle);
     }
 
     pub(super) fn record_static_prepared_register_execution_payload_handle(
@@ -6910,13 +6932,8 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         {
             return;
         }
-        let handle_index = execution_block_handle.index();
-        if self.prepared_register_execution_payload_handles.len() <= handle_index {
-            self.prepared_register_execution_payload_handles
-                .resize(handle_index.saturating_add(1), GbaMachineArm7tdmiPreparedLocalArenaHandleSlot::default());
-        }
-        self.prepared_register_execution_payload_handles[handle_index] =
-            GbaMachineArm7tdmiPreparedLocalArenaHandleSlot::new(execution_block_handle, payload_handle);
+        self.prepared_register_execution_payload_handles
+            .record_payload_handle_for_owner_handle(execution_block_handle, payload_handle);
     }
 
     pub(super) fn record_static_prepared_direct_memory_execution_payload_handle(
@@ -6931,13 +6948,8 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         {
             return;
         }
-        let handle_index = execution_block_handle.index();
-        if self.prepared_direct_memory_execution_payload_handles.len() <= handle_index {
-            self.prepared_direct_memory_execution_payload_handles
-                .resize(handle_index.saturating_add(1), GbaMachineArm7tdmiPreparedLocalArenaHandleSlot::default());
-        }
-        self.prepared_direct_memory_execution_payload_handles[handle_index] =
-            GbaMachineArm7tdmiPreparedLocalArenaHandleSlot::new(execution_block_handle, payload_handle);
+        self.prepared_direct_memory_execution_payload_handles
+            .record_payload_handle_for_owner_handle(execution_block_handle, payload_handle);
     }
 
     pub(super) fn record_static_prepared_control_execution_payload_handle(
@@ -6952,13 +6964,8 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         {
             return;
         }
-        let handle_index = execution_block_handle.index();
-        if self.prepared_control_execution_payload_handles.len() <= handle_index {
-            self.prepared_control_execution_payload_handles
-                .resize(handle_index.saturating_add(1), GbaMachineArm7tdmiPreparedLocalArenaHandleSlot::default());
-        }
-        self.prepared_control_execution_payload_handles[handle_index] =
-            GbaMachineArm7tdmiPreparedLocalArenaHandleSlot::new(execution_block_handle, payload_handle);
+        self.prepared_control_execution_payload_handles
+            .record_payload_handle_for_owner_handle(execution_block_handle, payload_handle);
     }
 
     pub(super) fn record_static_prepared_bulk_memory_plan_handle(
@@ -6973,12 +6980,8 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         {
             return;
         }
-        let handle_index = execution_block_handle.index();
-        if self.prepared_bulk_memory_plan_handles.len() <= handle_index {
-            self.prepared_bulk_memory_plan_handles
-                .resize(handle_index.saturating_add(1), GbaMachineArm7tdmiPreparedLocalArenaHandleSlot::default());
-        }
-        self.prepared_bulk_memory_plan_handles[handle_index] = GbaMachineArm7tdmiPreparedLocalArenaHandleSlot::new(execution_block_handle, plan_handle);
+        self.prepared_bulk_memory_plan_handles
+            .record_payload_handle_for_owner_handle(execution_block_handle, plan_handle);
     }
 
     fn record_static_run_page_entry(
