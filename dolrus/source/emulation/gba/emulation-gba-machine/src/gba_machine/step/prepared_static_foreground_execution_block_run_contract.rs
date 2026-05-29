@@ -100,7 +100,7 @@ impl GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract {
                 }
 
                 if prepared_static_span_payload_for_run.is_dummy() || prepared_static_span_payload_for_run.is_register_only() {
-                    let payload_handle = entry_member.prepared_register_payload_handle();
+                    let payload_handle = entry_member.prepared_register_execution_payload_handle();
                     return GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockRunContract::from_payload_handle(
                         machine,
                         payload_handle,

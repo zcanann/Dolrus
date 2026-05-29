@@ -1,0 +1,23 @@
+Session: 2026-05-29 10:49:55
+
+Focus:
+- Continue the prepared-execution path toward analyzed ARM code blocks and ZII handle-driven dispatch.
+- Correct a follow-up risk from the previous register payload-handle cleanup: foreground register execution-block payload handles must not be confused with lower-level prepared register effect payload handles.
+
+Changes:
+- Added a distinct `prepared_register_execution_payload_handle` to `GbaMachineArm7tdmiPreparedExecutionBlockSpanMember`.
+- Filled that member handle from the execution-block-owned local foreground register payload map when static prepared span members are materialized.
+- Cleared that local foreground handle on local-handle stripping, preserving shared/static image portability and ZII dummy behavior.
+- Changed the prepared static foreground `RegisterOrSpan` run contract to use the carried foreground register execution payload handle, avoiding a per-entry machine lookup while also avoiding accidental cross-arena handle reuse.
+- Extended the span member execution-facts regression so register members prove the foreground execution payload handle can differ from the underlying register effect payload handle.
+
+Validation:
+- `cargo test -p emulation-gba-machine prepared_static`
+- `cargo test -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine static_rom_prepared_execution_block_span_members_carry_execution_facts`
+- `cargo test --workspace`
+- `git diff --check` passed with only existing CRLF warnings.
+
+Notes:
+- Left untracked captures, profile.txt, and runtime failure logs untouched.
+- The important architectural win is that hot prepared foreground dispatch can keep using carried member facts without relying on arena index coincidence or restoring stale lookup wrappers.

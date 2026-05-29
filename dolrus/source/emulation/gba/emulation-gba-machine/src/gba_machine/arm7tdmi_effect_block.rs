@@ -2272,6 +2272,7 @@ impl GbaMachineArm7tdmiExecutionBlock {
 pub(super) struct GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
     execution_block_handle: ArenaHandle,
     prepared_register_payload_handle: ArenaHandle,
+    prepared_register_execution_payload_handle: ArenaHandle,
     prepared_direct_memory_payload_handle: ArenaHandle,
     prepared_block_memory_execution_payload_handle: ArenaHandle,
     prepared_bulk_memory_plan_handle: ArenaHandle,
@@ -2585,6 +2586,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
     pub(super) const DUMMY: Self = Self {
         execution_block_handle: ArenaHandle::dummy(),
         prepared_register_payload_handle: ArenaHandle::dummy(),
+        prepared_register_execution_payload_handle: ArenaHandle::dummy(),
         prepared_direct_memory_payload_handle: ArenaHandle::dummy(),
         prepared_block_memory_execution_payload_handle: ArenaHandle::dummy(),
         prepared_bulk_memory_plan_handle: ArenaHandle::dummy(),
@@ -2613,6 +2615,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
     const fn new(
         execution_block_handle: ArenaHandle,
         prepared_register_payload_handle: ArenaHandle,
+        prepared_register_execution_payload_handle: ArenaHandle,
         prepared_direct_memory_payload_handle: ArenaHandle,
         prepared_block_memory_execution_payload_handle: ArenaHandle,
         prepared_bulk_memory_plan_handle: ArenaHandle,
@@ -2640,6 +2643,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
         Self {
             execution_block_handle,
             prepared_register_payload_handle,
+            prepared_register_execution_payload_handle,
             prepared_direct_memory_payload_handle,
             prepared_block_memory_execution_payload_handle,
             prepared_bulk_memory_plan_handle,
@@ -2673,6 +2677,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
     ) -> Self {
         Self::new(
             execution_block_handle,
+            ArenaHandle::dummy(),
             ArenaHandle::dummy(),
             ArenaHandle::dummy(),
             ArenaHandle::dummy(),
@@ -2712,6 +2717,10 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
         self.prepared_register_payload_handle
     }
 
+    pub(super) const fn prepared_register_execution_payload_handle(&self) -> ArenaHandle {
+        self.prepared_register_execution_payload_handle
+    }
+
     pub(super) const fn prepared_direct_memory_payload_handle(&self) -> ArenaHandle {
         self.prepared_direct_memory_payload_handle
     }
@@ -2721,8 +2730,17 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
     }
 
     const fn without_local_prepared_payload_handles(mut self) -> Self {
+        self.prepared_register_execution_payload_handle = ArenaHandle::dummy();
         self.prepared_block_memory_execution_payload_handle = ArenaHandle::dummy();
         self.prepared_bulk_memory_plan_handle = ArenaHandle::dummy();
+        self
+    }
+
+    const fn with_prepared_register_execution_payload_handle(
+        mut self,
+        payload_handle: ArenaHandle,
+    ) -> Self {
+        self.prepared_register_execution_payload_handle = payload_handle;
         self
     }
 
@@ -4184,6 +4202,14 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             .payload_handle_for_owner_handle(execution_block_handle)
     }
 
+    fn local_prepared_register_execution_payload_handle_for_execution_block_handle(
+        &self,
+        execution_block_handle: ArenaHandle,
+    ) -> ArenaHandle {
+        self.prepared_register_execution_payload_handles
+            .payload_handle_for_owner_handle(execution_block_handle)
+    }
+
     pub(super) fn prepared_static_direct_memory_execution_payload_handle_for_execution_block_handle(
         &self,
         execution_block_handle: ArenaHandle,
@@ -4273,6 +4299,13 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         if member.is_dummy() {
             return member;
         }
+        let member = if member.backend_kind() == GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly {
+            member.with_prepared_register_execution_payload_handle(
+                self.local_prepared_register_execution_payload_handle_for_execution_block_handle(member.execution_block_handle()),
+            )
+        } else {
+            member
+        };
         let member = if member.backend_kind() == GbaMachineArm7tdmiPreparedExecutionBackendKind::BlockMemory {
             member.with_prepared_block_memory_execution_payload_handle(self.prepared_block_memory_execution_payload_handle_for_member(member))
         } else {
@@ -5703,6 +5736,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         let member = GbaMachineArm7tdmiPreparedExecutionBlockSpanMember::new(
             execution_block_handle,
             execution_block.prepared_register_payload_handle(),
+            self.local_prepared_register_execution_payload_handle_for_execution_block_handle(execution_block_handle),
             execution_block.prepared_direct_memory_payload_handle(),
             self.prepared_block_memory_execution_payload_handle_for_execution_block(execution_block_handle),
             self.prepared_bulk_memory_plan_handle_for_execution_block(execution_block_handle, execution_block),
@@ -7825,6 +7859,9 @@ mod tests {
             2,
             EffectGraphMemoryEffectLayout::fill(2, 1, 4, 2, 0),
         );
+        let register_execution_block_handle = table.static_run_handle(0x0800_0008, ArmExecutionMode::Thumb);
+        let register_execution_payload_handle = ArenaHandle::new(7, 99);
+        table.record_static_prepared_register_execution_payload_handle(register_execution_block_handle, register_execution_payload_handle);
 
         let span = table.static_prepared_execution_block_span(0x0800_0008, ArmExecutionMode::Thumb, 8);
         let register_member = span.member_at_offset(0);
@@ -7837,6 +7874,8 @@ mod tests {
         assert_eq!(register_member.execution_mode(), ArmExecutionMode::Thumb);
         assert_eq!(register_member.op_count(), 1);
         assert_eq!(register_member.descriptor_instruction_count(), 1);
+        assert_eq!(register_member.prepared_register_execution_payload_handle(), register_execution_payload_handle);
+        assert_ne!(register_member.prepared_register_payload_handle(), register_execution_payload_handle);
         assert_eq!(
             register_member.prepared_execution_exit_kind(),
             GbaMachineArm7tdmiPreparedExecutionExitKind::StaticFallthrough
