@@ -3216,6 +3216,7 @@ impl GbaMachine {
         &mut self,
         shared_rom: Arc<GbaMachineArm7tdmiSharedRomBlockCache>,
     ) {
+        self.clear_cached_arm7tdmi_prepared_static_source();
         self.arm7tdmi_block_store.set_shared_rom_block_cache(shared_rom);
         self.reset_prepared_static_register_execution_block_payloads();
         self.reset_prepared_static_direct_memory_execution_block_payloads();
@@ -3225,6 +3226,7 @@ impl GbaMachine {
     }
 
     pub(super) fn reset_arm7tdmi_rom_block_store(&mut self) {
+        self.clear_cached_arm7tdmi_prepared_static_source();
         self.arm7tdmi_active_block_cursor = GbaMachineArm7tdmiActiveBlockCursor::default();
         self.arm7tdmi_block_store.reset_rom_lanes();
         self.reset_prepared_static_register_execution_block_payloads();
@@ -3232,6 +3234,10 @@ impl GbaMachine {
         self.reset_prepared_static_control_execution_block_payloads();
         self.reset_prepared_static_block_memory_execution_block_payloads();
         self.reset_prepared_static_span_execution_block_payloads();
+    }
+
+    pub(super) fn clear_cached_arm7tdmi_prepared_static_source(&mut self) {
+        *self.arm7tdmi_cached_prepared_static_source = GbaMachineArm7tdmiPreparedStaticBlockEntrySource::default();
     }
 
     pub(super) fn reset_arm7tdmi_rom_block_runtime_state_preserving_static_imports(&mut self) {
@@ -3673,6 +3679,7 @@ impl GbaMachine {
         &mut self,
         payload_imports: &GbaMachineArm7tdmiPreparedPayloadImports,
     ) {
+        self.clear_cached_arm7tdmi_prepared_static_source();
         let block_store = &mut self.arm7tdmi_block_store;
         let executable_effect_blocks = &mut block_store.executable_effect_blocks;
         executable_effect_blocks.import_static_prepared_payloads_after_capacity_reserve(payload_imports);
@@ -3821,6 +3828,7 @@ impl GbaMachine {
             .executable_effect_blocks
             .install_imported_static_prepared_image(image, current_identity);
         if installed {
+            self.clear_cached_arm7tdmi_prepared_static_source();
             self.reset_prepared_static_register_execution_block_payloads();
             self.reset_prepared_static_direct_memory_execution_block_payloads();
             self.reset_prepared_static_control_execution_block_payloads();

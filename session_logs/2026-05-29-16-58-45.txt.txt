@@ -1,0 +1,33 @@
+Session checkpoint: cached prepared-source hits no longer reopen the execution-block address table.
+
+Context
+- Continued the prepared-execution runtime loop after `7ddc1a36`.
+- `profile.txt` still points at GBA runtime, not startup. Prepared static source lookup and foreground prepared run remain meaningful costs under the current runtime profile.
+- Focused on the "successful foreground prepared hits fully artifact-owned" lane from `docs/architecture/plans/prepared-execution.md`.
+
+Changes
+- Added `GbaMachine::clear_cached_arm7tdmi_prepared_static_source`.
+- Cleared the cached prepared static source whenever static ROM/prepared storage is replaced:
+  - shared ROM block cache install
+  - ROM block store reset
+  - test static payload import
+  - imported static prepared image install
+- Simplified the cached prepared-static hit path:
+  - still checks address/mode, static address eligibility, and runtime suppression
+  - verifies the cached source/member is internally non-dummy and self-consistent
+  - no longer calls `execution_block_handle_for_execution_address` on a cache hit
+- Added a regression test proving ROM block-store reset clears the cached prepared source so a stale prepared source cannot survive the table replacement.
+
+Validation
+- `cargo test -p emulation-gba-machine cached_prepared_static_source_is_cleared_when_static_block_store_resets`
+- `cargo test -p emulation-gba-machine prepared_static --lib`
+- `cargo test -p emulation-gba-machine prepared_source_cache --lib`
+- `cargo test --workspace`
+- `git diff --check`
+- `cargo fmt --check` still fails on unrelated pre-existing rustfmt drift in files outside this change set; left untouched.
+
+Next
+- Continue shaving runtime-only prepared hit/fallback costs. Good next targets:
+  - direct-safe/block-transfer materialized timing cost under active-tail fallback
+  - active-tail trusted cursor consumption and continuation handoff
+  - successful prepared execution-block body paths that still reopen shared tables instead of carrying prepared artifacts forward

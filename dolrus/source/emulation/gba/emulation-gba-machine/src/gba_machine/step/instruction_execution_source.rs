@@ -331,22 +331,20 @@ fn cached_prepared_static_instruction_execution_source_for_standard_execution_so
         return None;
     }
     if !instruction_address_can_have_static_prepared_entry(instruction_address) {
-        *machine.arm7tdmi_cached_prepared_static_source = GbaMachineArm7tdmiPreparedStaticBlockEntrySource::default();
+        machine.clear_cached_arm7tdmi_prepared_static_source();
         return None;
     }
     if machine.prepared_static_runtime_is_suppressed_for_execution_address(instruction_address, execution_mode) {
-        *machine.arm7tdmi_cached_prepared_static_source = GbaMachineArm7tdmiPreparedStaticBlockEntrySource::default();
+        machine.clear_cached_arm7tdmi_prepared_static_source();
         return None;
     }
 
-    let execution_block_handle = machine.execution_block_handle_for_execution_address(instruction_address, execution_mode);
     let entry_member = prepared_static_source.entry_member();
-    if execution_block_handle.is_dummy()
-        || execution_block_handle != prepared_static_source.execution_block_handle()
+    if prepared_static_source.execution_block_handle().is_dummy()
         || entry_member.is_dummy()
-        || entry_member.execution_block_handle() != execution_block_handle
+        || entry_member.execution_block_handle() != prepared_static_source.execution_block_handle()
     {
-        *machine.arm7tdmi_cached_prepared_static_source = GbaMachineArm7tdmiPreparedStaticBlockEntrySource::default();
+        machine.clear_cached_arm7tdmi_prepared_static_source();
         return None;
     }
 
