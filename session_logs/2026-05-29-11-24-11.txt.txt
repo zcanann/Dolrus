@@ -1,0 +1,24 @@
+Focus:
+- Continued the prepared-execution successful-hit cleanup immediately after the payload-read checkpoint.
+- Removed another small source-to-contract validation read from DirectMemory and Control foreground run-contract construction.
+
+Changes:
+- DirectMemory execution-block run contracts now reject only dummy payload handles and empty runtime leases during construction.
+- Control execution-block run contracts now do the same.
+- Foreground run-contract dispatch no longer passes `GbaMachine` to those two constructors, so successful DirectMemory/Control hits avoid the constructor-time arena payload read.
+- Execution still performs the single payload read through the ZII arena handle, where stale/non-live handles resolve to the dummy no-op payload and return no prepared run.
+
+Why:
+- This keeps the foreground hit path moving toward "handle, lease, execute packed payload" instead of "handle, reopen payload to validate, reopen payload to execute."
+- It preserves ZII semantics while shaving repeated arena traffic from successful prepared hits.
+
+Validation:
+- `cargo test -p emulation-gba-machine prepared_static`
+- `cargo test -p emulation-gba-machine prepared_direct_memory`
+- `cargo test -p emulation-gba-machine control_run_contract` matched 0 tests.
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+- `git diff --check -- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step/prepared_static_control_execution_block.rs dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step/prepared_static_direct_memory_execution_block.rs dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step/prepared_static_foreground_execution_block_run_contract.rs`
+
+Notes:
+- Existing untracked captures, `profile.txt`, and runtime failure artifacts were left untouched.

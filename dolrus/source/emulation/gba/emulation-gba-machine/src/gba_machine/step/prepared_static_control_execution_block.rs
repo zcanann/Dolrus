@@ -113,15 +113,10 @@ impl GbaMachineArm7tdmiPreparedStaticControlExecutionBlockPayload {
 
 impl GbaMachineArm7tdmiPreparedStaticControlExecutionBlockRunContract {
     pub(super) fn from_payload_handle(
-        machine: &GbaMachine,
         payload_handle: ArenaHandle,
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
     ) -> Option<Self> {
-        if !runtime_window_lease.has_cycle_budget() {
-            return None;
-        }
-        let payload = machine.prepared_static_control_execution_block_payload_ref_for_handle(payload_handle);
-        if payload.is_dummy() {
+        if payload_handle.is_dummy() || !runtime_window_lease.has_cycle_budget() {
             return None;
         }
         Some(Self {
