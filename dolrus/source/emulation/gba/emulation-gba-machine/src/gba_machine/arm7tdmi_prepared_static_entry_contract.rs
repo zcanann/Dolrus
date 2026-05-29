@@ -455,14 +455,7 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPayload {
             if span_member.is_dummy() || span_member.backend_kind() != GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly {
                 register_only = false;
             }
-            if span_member.is_dummy()
-                || !span_member.memory_entry_kind().is_noop()
-                || !matches!(
-                    span_member.backend_kind(),
-                    GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly | GbaMachineArm7tdmiPreparedExecutionBackendKind::Control
-                )
-                || (span_member.backend_kind() == GbaMachineArm7tdmiPreparedExecutionBackendKind::Control && span_member.exit_contract().has_dynamic_exit())
-            {
+            if span_member.is_dummy() || !span_member.register_or_control_noop_without_dynamic_control_exit() {
                 register_or_control_noop_without_dynamic_control_exit = false;
             } else if let Some(next_op_count) = register_or_control_noop_op_count.checked_add(span_member.op_count()) {
                 register_or_control_noop_op_count = next_op_count;

@@ -1,0 +1,20 @@
+Session checkpoint:
+- Continued after caching prepared foreground entry routes.
+- Added a cached prepared-member fact for register/control no-op entries that do not have dynamic control exits.
+- Reused that fact in scalar singleton fallback and span payload shape caching.
+
+Why:
+- This removes more foreground/span build shape rediscovery from memory/backend/exit-contract checks.
+- It keeps the long-term prepared block direction: classify once while building prepared metadata, then use compact facts in the hot path.
+- The default/dummy member fact is false, preserving ZII no-op behavior.
+
+Verification:
+- `cargo fmt -p emulation-gba-machine`
+- `cargo check -p emulation-gba-machine --tests`
+- `git diff --check`
+- `cargo test -p emulation-gba-machine prepared_static --lib`
+- `cargo test --workspace`
+
+Notes:
+- Pre-existing untracked capture/profile/runtime-failure files were left untouched.
+- Next useful step: look for remaining foreground run gates that ask live span/source members for derived shape instead of reading cached prepared facts.

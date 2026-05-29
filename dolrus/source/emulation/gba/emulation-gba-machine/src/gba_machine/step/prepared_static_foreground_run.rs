@@ -59,11 +59,7 @@ pub(super) fn prepared_static_source_is_scalar_sized_singleton(prepared_static_s
     if span_member.is_dummy() || span_member.op_count() >= GBA_ARM7TDMI_PREPARED_STATIC_MIN_SCALAR_SINGLETON_OP_COUNT {
         return false;
     }
-    match span_member.foreground_entry_route() {
-        GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute::RegisterOrSpan => true,
-        GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute::ControlEntry => !span_member.exit_contract().has_dynamic_exit(),
-        _ => false,
-    }
+    span_member.register_or_control_noop_without_dynamic_control_exit()
 }
 
 fn prepared_static_trusted_successor_source_is_runtime_allowed(
