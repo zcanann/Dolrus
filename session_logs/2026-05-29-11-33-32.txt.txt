@@ -1,0 +1,20 @@
+Focus:
+- Trimmed duplicate prepared span run validation on successful foreground span hits.
+
+Changes:
+- Updated `execute_prepared_static_execution_block_span_run_after_entry_source_guard` to trust the already-built span run contract and dispatch directly to the validated span executor.
+- Kept the test-only entry-source-guard wrapper responsible for validating stale entry sources and span-entry eligibility.
+
+Why:
+- Foreground prepared execution block run contracts are constructed only after the source guard checks span runnability, so the execution path no longer reopens the span descriptor/payload just to repeat the same proof.
+- This keeps successful prepared block hits closer to the intended handle-driven hot path: source guard, run contract, payload/backend execution.
+
+Validation:
+- `cargo test -p emulation-gba-machine prepared_static_span`
+- `cargo test -p emulation-gba-machine prepared_static`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+- `git diff --check -- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step/prepared_static_span_execution.rs`
+
+Notes:
+- Existing untracked captures, profile data, and runtime failure logs were left untouched.
