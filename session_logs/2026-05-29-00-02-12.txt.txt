@@ -1,0 +1,27 @@
+Session checkpoint: default live GBA sessions now enable runtime refinement for execution throughput.
+
+Owner correction:
+- Focus is GBA execution time, not startup cost. Startup/static experiments are only useful when they improve steady execution.
+
+Accepted change:
+- Changed `RuntimeGbaLinkedSession::load_repeated_rom_path` to use `GbaMachineStepCollection::live_playback_with_refinement()` by default.
+- This keeps the desktop/live path collecting low-overhead hot PC samples and publishing refined prepared blocks, instead of leaving normal gameplay on plain line-by-line live playback.
+- Explicit no-refinement `live` mode remains available through headless diagnostics for comparisons.
+
+Runtime evidence:
+- 4-GBA prepared live baseline, 5s: 76 frames, first frame 327ms.
+- 4-GBA prepared live-refinement, 5s: 105 frames, first frame 341ms.
+- This is a direct execution-throughput win for the default desktop path.
+
+Rejected experiments:
+- Reducing active-tail static forward lookup from 8 to 2 hurt throughput: 4-GBA performance-counter smoke dropped from 166 frames to 158 frames, and old-path instructions per frame rose from about 15.4K to about 15.95K. Reverted.
+- Raising startup static selected-instruction publication from 4K to 32K was bad for actual runtime behavior: 4-GBA 12s smoke produced only 13 frames, first frame 2809ms, and no prepared payload bytes in the observed window. Reverted.
+
+Validation:
+- `cargo test -p runtime-gba-session` passed.
+- `cargo test -p emulation-gba-machine prepared_static` passed.
+- `cargo test --workspace` passed.
+
+Notes:
+- Left untracked captures, `profile.txt`, and runtime failure logs untouched.
+- Next useful execution-time target is reducing hot-path prepared dispatch/active-tail overhead rather than spending more budget on startup publication size.
