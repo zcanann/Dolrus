@@ -1,0 +1,25 @@
+Session: 2026-05-29 10:14:13
+
+Context
+- Continued prepared-block execution work, focusing on hot active-tail/direct-safe execution cost rather than startup.
+- Current direction remains moving cursor/proof handoff toward compact borrowed/tokenized state so contiguous executable spans can advance without repeated per-instruction fetch/check overhead.
+
+Changes
+- Replaced owned next-tail cursor observation on `GbaMachineArm7tdmiActiveBlockTailInstructionStep` with `next_tail_cursor_ref`.
+- Changed direct-safe executable span cursor consumption and observation to accept borrowed next-tail cursors.
+- Updated active-tail loop and direct-safe fallback/span paths to borrow next cursors while the instruction step still owns them, preserving ownership handoff through `into_parts`/existing next-cursor moves.
+- Removed the now-dead instruction-step owned cursor accessor, avoiding another easy copy path for the fat active-tail cursor.
+
+Why
+- The direct-safe span candidate only needs to inspect/prove the next cursor during span maintenance. Copying the whole active-tail cursor there is unnecessary hot-path work.
+- This is a small step toward the longer-term prepared execution shape where block/span transitions pass compact cursor facts instead of cloning larger execution descriptors.
+
+Validation
+- `cargo test -p emulation-gba-machine active_tail`
+- `cargo test -p emulation-gba-machine direct_safe`
+- `cargo test --workspace`
+- `git diff --check` passed, with only existing CRLF normalization warnings from Git.
+
+Next
+- Continue collapsing active-tail/direct-safe cursor handoff into narrower tokens where consumers only need source handle, op index, mode, address, and proof generation facts.
+- Look for remaining owned cursor copies in direct memory, safe IO, and condition-failed execution paths before changing representation size.

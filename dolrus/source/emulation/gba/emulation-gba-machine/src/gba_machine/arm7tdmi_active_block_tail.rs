@@ -283,8 +283,8 @@ impl GbaMachineArm7tdmiActiveBlockTailInstructionStep {
         (self.instruction_step, self.next_tail_cursor)
     }
 
-    pub(super) const fn next_tail_cursor(&self) -> Option<GbaMachineArm7tdmiActiveBlockTailCursor> {
-        self.next_tail_cursor
+    pub(super) const fn next_tail_cursor_ref(&self) -> Option<&GbaMachineArm7tdmiActiveBlockTailCursor> {
+        self.next_tail_cursor.as_ref()
     }
 
     pub(super) const fn requires_runtime_flush_after_read(&self) -> bool {
