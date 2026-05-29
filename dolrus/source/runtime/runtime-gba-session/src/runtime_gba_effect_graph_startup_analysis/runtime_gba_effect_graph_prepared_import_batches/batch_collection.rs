@@ -173,8 +173,34 @@ impl RuntimeGbaEffectGraphPreparedEntryImportBatches {
         Arc::clone(&self.batches)
     }
 
-    pub(crate) fn clone_shared_selected_package_batches(&self) -> Arc<[RuntimeGbaEffectGraphPreparedEntryImportBatch]> {
-        Arc::clone(&self.selected_package_batches)
+    pub(crate) fn clone_shared_selected_package_batches_up_to_instruction_budget(
+        &self,
+        instruction_budget: u64,
+    ) -> Arc<[RuntimeGbaEffectGraphPreparedEntryImportBatch]> {
+        if instruction_budget == 0 || self.selected_package_batches.is_empty() {
+            return Arc::default();
+        }
+
+        let mut selected_instruction_count = 0_u64;
+        let capped_batches: Vec<_> = self
+            .selected_package_batches
+            .iter()
+            .take_while(|batch| {
+                let batch_instruction_count = prepared_entry_import_batch_instruction_count(batch);
+                let fits_budget = selected_instruction_count.saturating_add(batch_instruction_count) <= instruction_budget;
+                if fits_budget {
+                    selected_instruction_count = selected_instruction_count.saturating_add(batch_instruction_count);
+                }
+                fits_budget
+            })
+            .cloned()
+            .collect();
+
+        if capped_batches.len() == self.selected_package_batches.len() {
+            return Arc::clone(&self.selected_package_batches);
+        }
+
+        capped_batches.into()
     }
 
     pub fn selected_package_batches(&self) -> &[RuntimeGbaEffectGraphPreparedEntryImportBatch] {
@@ -212,6 +238,27 @@ impl RuntimeGbaEffectGraphPreparedEntryImportBatches {
     pub const fn package_stats(&self) -> RuntimeGbaEffectGraphPreparedPackageStats {
         self.package_stats
     }
+}
+
+fn prepared_entry_import_batch_instruction_count(batch: &RuntimeGbaEffectGraphPreparedEntryImportBatch) -> u64 {
+    batch
+        .static_prepared_register_entry_imports()
+        .iter()
+        .map(|entry_import| u64::from(entry_import.op_count()))
+        .chain(
+            batch
+                .static_prepared_block_memory_entry_imports()
+                .iter()
+                .map(|entry_import| u64::from(entry_import.op_count())),
+        )
+        .chain(
+            batch
+                .static_prepared_control_entry_imports()
+                .iter()
+                .map(|entry_import| u64::from(entry_import.instruction_count())),
+        )
+        .max()
+        .unwrap_or(0)
 }
 
 #[cfg(test)]
@@ -2421,13 +2468,13 @@ mod tests {
     }
 
     #[test]
-    fn clone_shared_selected_package_batches_returns_selected_package_storage() {
+    fn capped_selected_package_batches_share_storage_when_everything_fits() {
         let register_import = GbaMachineArm7tdmiPreparedRegisterEntryImport::new(0x0800_0000, ArmExecutionMode::Thumb, 1);
         let batches = RuntimeGbaEffectGraphPreparedEntryImportBatches::from_test_batches(vec![
             RuntimeGbaEffectGraphPreparedEntryImportBatch::from_test_import_vectors(vec![register_import], Vec::new()),
         ]);
 
-        let shared_selected_batches = batches.clone_shared_selected_package_batches();
+        let shared_selected_batches = batches.clone_shared_selected_package_batches_up_to_instruction_budget(1);
 
         assert!(Arc::ptr_eq(&shared_selected_batches, &batches.selected_package_batches));
         assert_eq!(shared_selected_batches[0].static_prepared_register_entry_imports(), &[register_import]);

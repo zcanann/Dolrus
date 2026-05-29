@@ -57,6 +57,7 @@ const EFFECT_GRAPH_REFINEMENT_MIN_HOT_MISS_SEEDED_SAMPLE_COUNT: u64 = 256;
 const EFFECT_GRAPH_REFINEMENT_MIN_HOT_HIT_SEEDED_SAMPLE_COUNT: u64 = 256;
 const EFFECT_GRAPH_REFINEMENT_MIN_HOT_SHAPE_SEEDED_SAMPLE_COUNT: u64 = 256;
 const STARTUP_STATIC_PREPARED_ENTRY_PUBLICATION_BUDGET: usize = 256 * 1024;
+const STARTUP_STATIC_PREPARED_ENTRY_PUBLICATION_INSTRUCTION_BUDGET: u64 = 32 * 1024;
 
 pub type RuntimeGbaLinkedSessionAudioCallback = Arc<dyn Fn(&[GbaAudioStereoSample]) + Send + Sync>;
 
@@ -90,6 +91,17 @@ impl RuntimeGbaLinkedSessionPreparedExecutionMode {
             Self::EnabledWithStaticControlEntriesOnly => RuntimeGbaLinkedSessionStaticPreparedPublicationFilter::ControlEntriesOnly,
             Self::EnabledWithoutStaticPublication | Self::Disabled => RuntimeGbaLinkedSessionStaticPreparedPublicationFilter::None,
         }
+    }
+
+    const fn live_startup_static_publication_filter(
+        self,
+        console_count: usize,
+    ) -> RuntimeGbaLinkedSessionStaticPreparedPublicationFilter {
+        if matches!(self, Self::Enabled) && console_count > 1 {
+            return RuntimeGbaLinkedSessionStaticPreparedPublicationFilter::None;
+        }
+
+        self.static_publication_filter()
     }
 
     pub const fn effective_step_collection(
@@ -658,7 +670,7 @@ fn run_linked_session_worker(
     let collect_arm7tdmi_performance_counters = effective_step_collection.collect_arm7tdmi_performance_counters();
     let mut effect_graph_refinement_worker = None;
     let mut last_effect_graph_refinement_seed_addresses = None;
-    let static_publication_filter = prepared_execution_mode.static_publication_filter();
+    let static_publication_filter = prepared_execution_mode.live_startup_static_publication_filter(console_count);
     let startup_static_import_stats = if prepared_execution_mode.static_publication_enabled() {
         record_effect_graph_startup_static_imports(linked_session, startup_analysis, static_publication_filter)?
     } else {
@@ -978,11 +990,9 @@ fn record_effect_graph_startup_static_imports(
         return record_effect_graph_static_imports(linked_session, publication_imports.as_view(), static_publication_filter, "startup");
     }
 
-    let selected_batches = analysis
-        .static_prepared_entry_imports()
-        .selected_package_batches();
+    let selected_batches = capped_startup_static_prepared_entry_import_batches(analysis);
     let (selected_register_entry_count, selected_block_memory_entry_count, selected_control_entry_count) =
-        prepared_entry_import_batch_entry_counts(selected_batches);
+        prepared_entry_import_batch_entry_counts(&selected_batches);
     if selected_batches.is_empty()
         || startup_static_prepared_entry_publication_exceeds_budget(
             selected_register_entry_count,
@@ -1032,11 +1042,9 @@ fn startup_static_prepared_publication_imports(analysis: &RuntimeGbaEffectGraphS
         return RuntimeGbaEffectGraphPreparedPublicationImports::from_startup_analysis(analysis);
     }
 
-    let selected_batches = analysis
-        .static_prepared_entry_imports()
-        .selected_package_batches();
+    let selected_batches = capped_startup_static_prepared_entry_import_batches(analysis);
     let (selected_register_entry_count, selected_block_memory_entry_count, selected_control_entry_count) =
-        prepared_entry_import_batch_entry_counts(selected_batches);
+        prepared_entry_import_batch_entry_counts(&selected_batches);
     if selected_batches.is_empty()
         || startup_static_prepared_entry_publication_exceeds_budget(
             selected_register_entry_count,
@@ -1047,12 +1055,15 @@ fn startup_static_prepared_publication_imports(analysis: &RuntimeGbaEffectGraphS
         return RuntimeGbaEffectGraphPreparedPublicationImports::from_startup_analysis_with_prepared_entry_imports(analysis, Arc::default());
     }
 
-    RuntimeGbaEffectGraphPreparedPublicationImports::from_startup_analysis_with_prepared_entry_imports(
-        analysis,
-        analysis
-            .static_prepared_entry_imports()
-            .clone_shared_selected_package_batches(),
-    )
+    RuntimeGbaEffectGraphPreparedPublicationImports::from_startup_analysis_with_prepared_entry_imports(analysis, selected_batches)
+}
+
+fn capped_startup_static_prepared_entry_import_batches(
+    analysis: &RuntimeGbaEffectGraphStartupAnalysis
+) -> Arc<[crate::RuntimeGbaEffectGraphPreparedEntryImportBatch]> {
+    analysis
+        .static_prepared_entry_imports()
+        .clone_shared_selected_package_batches_up_to_instruction_budget(STARTUP_STATIC_PREPARED_ENTRY_PUBLICATION_INSTRUCTION_BUDGET)
 }
 
 fn prepared_entry_import_batch_entry_counts(batches: &[crate::RuntimeGbaEffectGraphPreparedEntryImportBatch]) -> (usize, usize, usize) {
@@ -1422,6 +1433,7 @@ fn find_writable_published_frame_slot_index<Frame>(
 #[cfg(test)]
 mod tests {
     use super::{
+        RuntimeGbaLinkedSessionPreparedExecutionMode, RuntimeGbaLinkedSessionStaticPreparedPublicationFilter,
         effect_graph_refinement_seed_addresses_are_refined_published, effect_graph_refinement_seed_addresses_match_last_publication,
         effect_graph_refinement_seed_window_from_samples, find_writable_published_frame_slot_index, startup_static_prepared_entry_publication_exceeds_budget,
     };
@@ -1552,5 +1564,21 @@ mod tests {
         assert!(!startup_static_prepared_entry_publication_exceeds_budget(128, 64, 16));
         assert!(startup_static_prepared_entry_publication_exceeds_budget(256 * 1024, 1, 0));
         assert!(startup_static_prepared_entry_publication_exceeds_budget(usize::MAX, 1, 1));
+    }
+
+    #[test]
+    fn default_prepared_mode_defers_startup_static_publication_for_multi_console_live_sessions() {
+        assert_eq!(
+            RuntimeGbaLinkedSessionPreparedExecutionMode::Enabled.live_startup_static_publication_filter(1),
+            RuntimeGbaLinkedSessionStaticPreparedPublicationFilter::EntriesOnly
+        );
+        assert_eq!(
+            RuntimeGbaLinkedSessionPreparedExecutionMode::Enabled.live_startup_static_publication_filter(4),
+            RuntimeGbaLinkedSessionStaticPreparedPublicationFilter::None
+        );
+        assert_eq!(
+            RuntimeGbaLinkedSessionPreparedExecutionMode::EnabledWithStaticBlockMemoryEntriesOnly.live_startup_static_publication_filter(4),
+            RuntimeGbaLinkedSessionStaticPreparedPublicationFilter::BlockMemoryEntriesOnly
+        );
     }
 }

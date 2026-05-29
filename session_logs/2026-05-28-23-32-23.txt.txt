@@ -1,0 +1,20 @@
+Restore multi-console prepared boot visibility
+
+- Reproduced the owner-visible failure: 4-GBA prepared boot smoke produced NoFrameObserved while disabled mode and 1-GBA prepared mode produced visible frames.
+- Diagnosed the stall as synchronous startup static prepared payload publication inside the live worker before the first emulated step. The 4-console default path was spending the whole boot window publishing static payloads instead of stepping machines.
+- Added a capped selected-package clone helper for startup static publication so explicit static modes can publish a bounded selected tranche instead of blindly cloning the full selected package set.
+- Changed default prepared mode to defer startup static publication for multi-console live sessions. Explicit static publication modes still opt into static startup publication for diagnostics and focused performance work.
+- Added regression tests for multi-console default prepared startup publication filtering and capped selected package sharing.
+
+Validation:
+
+- cargo test -p runtime-gba-session default_prepared_mode_defers_startup_static_publication_for_multi_console_live_sessions --lib
+- cargo test -p runtime-gba-session capped_selected_package_batches_share_storage_when_everything_fits --lib
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 5 --gba-count 4 --step-collection diagnostics --prepared-execution prepared --allow-visual-failures --json-out "..\captures\diagnose-prepared-default-defer-static-4gba-5s.json"
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 5 --gba-count 4 --step-collection performance-counters --prepared-execution prepared --allow-visual-failures --json-out "..\captures\diagnose-prepared-default-defer-static-4gba-performance-5s.json"
+- cargo test --workspace
+
+Result:
+
+- The exact 4-GBA prepared performance-counters smoke moved from NoFrameObserved to VisibleProgress with first frame at 65ms after session start.
+- Prepared payload bytes remain zero in this default multi-console path because static startup publication is deferred rather than solved incrementally. The next architectural step is asynchronous or incremental static prepared image installation without blocking first frame delivery.
