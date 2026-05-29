@@ -1,0 +1,24 @@
+Session: 2026-05-29 12:50:25
+
+Goal
+- Continue reducing successful prepared-hit overhead by moving DirectMemory execution closer to artifact-owned foreground contracts.
+
+Context
+- The profile still shows prepared static foreground execution and DirectMemory/source recovery as runtime-visible work.
+- Normal DirectMemory foreground run contracts only carried the payload handle; execution reopened the prepared payload arena to get immutable run fields.
+
+Changes
+- Added the copied GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockPayload to GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract.
+- Changed DirectMemory run-contract construction to validate and copy the payload when converting the handle into the foreground run contract.
+- Changed DirectMemory execution to consume the carried payload directly instead of reopening the payload arena during the successful hit.
+
+Validation
+- cargo test -p emulation-gba-machine prepared_direct_memory
+- cargo test -p emulation-gba-machine prepared_static_foreground
+- cargo test --workspace
+- git diff --check
+
+Notes
+- This preserves ZII behavior: dummy handles still fail contract construction before execution.
+- git diff --check reports only LF/CRLF warnings for the touched Rust files, with no whitespace errors.
+- Owner-provided untracked captures/profile/runtime failure logs were left untouched.
