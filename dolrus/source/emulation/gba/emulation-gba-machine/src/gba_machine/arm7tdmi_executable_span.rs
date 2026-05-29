@@ -676,6 +676,15 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
             .is_some_and(GbaMachineArm7tdmiDirectSafeExecutableSpan::should_skip_register_only_probe)
     }
 
+    fn can_continue_from(
+        &self,
+        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
+    ) -> bool {
+        self.direct_safe_span
+            .as_ref()
+            .is_some_and(|direct_safe_span| direct_safe_span.can_continue_from(active_block_tail_cursor))
+    }
+
     pub(super) fn observe_direct_safe_cursor(
         &mut self,
         machine: &mut GbaMachine,
@@ -698,7 +707,10 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
     ) -> Result<GbaMachineArm7tdmiPreRegisterDirectSafeObservation, DolrusError> {
         if self.should_skip_register_only_probe() {
-            return Ok(GbaMachineArm7tdmiPreRegisterDirectSafeObservation::SpanObserved);
+            if self.can_continue_from(active_block_tail_cursor) {
+                return Ok(GbaMachineArm7tdmiPreRegisterDirectSafeObservation::SpanObserved);
+            }
+            self.clear();
         }
         if machine.execution_diagnostics_enabled()
             || active_block_tail_cursor.memory_plan_kind() == GbaMachineArm7tdmiBlockMemoryPlanKind::None
@@ -782,6 +794,15 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
             Self::record_direct_safe_span_run_result(machine, &span_run_result);
             return Ok(span_run_result);
         };
+        if !direct_safe_span.can_continue_from(active_block_tail_cursor) {
+            self.clear();
+            let span_run_result = GbaMachineArm7tdmiDirectSafeExecutableSpanRunResult {
+                active_tail_run_step: None,
+                stop_reason: GbaMachineArm7tdmiDirectSafeExecutableRunStopReason::SpanUnavailable,
+            };
+            Self::record_direct_safe_span_run_result(machine, &span_run_result);
+            return Ok(span_run_result);
+        }
         let max_direct_safe_op_count = direct_safe_span.remaining_op_count().min(max_op_count);
         if max_cycle_count == 0 || max_direct_safe_op_count == 0 {
             let run_budget = GbaMachineArm7tdmiDirectSafeExecutableRunBudget::new(max_cycle_count, max_direct_safe_op_count);

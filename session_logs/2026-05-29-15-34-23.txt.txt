@@ -1,0 +1,26 @@
+Session: 2026-05-29 15:34:23
+
+Goal
+- Continue the prepared ARM/GBA execution work from the active-tail/direct-safe fallback path, keeping focus on runtime cost rather than startup work.
+
+Context
+- Direct-safe executable span candidates may outlive the exact active-tail cursor that proved them.
+- Before this change, a stale candidate with skip-register-only-probe set could still suppress the register-only probe or enter span-run setup before the direct-safe span's continuation cursor was checked.
+- That is backwards for the hot path: continuation facts should be trusted only while they still match the current cursor, and stale facts should fall away cheaply.
+
+Changes
+- Added a candidate-level can_continue_from helper that delegates to the stored direct-safe span.
+- Made the pre-register direct-safe observer return SpanObserved only when the stored span can continue from the current active-tail cursor.
+- Clear stale direct-safe candidates before retrying normal observation/proof so a stale skip token does not hide a better active-tail route.
+- Added a span-run entry guard that clears stale candidates and records SpanUnavailable before attempting run budgeting.
+
+Validation
+- cargo test -p emulation-gba-machine direct_safe_executable_span
+- cargo test -p emulation-gba-machine active_tail
+- cargo test -p emulation-gba-machine direct_safe
+- cargo test --workspace
+- git diff --check
+
+Notes
+- git diff --check only reported the expected LF-to-CRLF working-tree warning for the edited Rust file.
+- Existing untracked captures, profile.txt, and runtime failure logs were left untouched.
