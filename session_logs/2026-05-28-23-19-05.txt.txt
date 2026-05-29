@@ -1,0 +1,17 @@
+Stack-heavy boot device cleanup
+
+- Responded to a boot-time stack overflow report pointing at MappedBus::insert_device carrying large GBA device values by value.
+- Found that GbaMemoryDevice was inflated by inline boot device storage, especially GbaFirmware::bios_bytes as a 16 KiB array.
+- Moved GbaFirmware BIOS bytes to heap-owned boxed slice storage initialized through vec allocation.
+- Moved GbaIoRegisterBank register bytes to heap-owned boxed slice storage as well, keeping the boot device enum small during bus insertion and vector movement.
+- Added a GbaMemoryDevice size regression test so future inline payloads fail locally instead of reintroducing fat bus devices.
+
+Validation:
+
+- cargo test --workspace
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 5 --gba-count 4 --step-collection performance-counters --prepared-execution prepared --allow-visual-failures --json-out "..\captures\linked-stepper-2games-heap-backed-boot-devices-5s.json"
+
+Result:
+
+- Release boot smoke completed without stack overflow.
+- The run still reports NoFrameObserved / quiet-no-runtime-diagnostics, which remains a separate boot-output/runtime progress issue.

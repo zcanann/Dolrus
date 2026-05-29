@@ -20,7 +20,7 @@ const GBA_IO_DEFAULT_EWRAM_HALFWORD_WAITSTATE_CYCLES: u8 = 2;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GbaIoRegisterBank {
-    pub(crate) bytes: [u8; GBA_IO_REGISTER_WINDOW_BYTE_COUNT],
+    pub(crate) bytes: Box<[u8]>,
     ewram_halfword_waitstate_cycles: u8,
     interrupt_control_state_generation: u32,
     waitstate_timing_generation: u32,
@@ -36,7 +36,7 @@ impl Default for GbaIoRegisterBank {
 impl GbaIoRegisterBank {
     pub fn new() -> Self {
         let mut register_bank = Self {
-            bytes: [0; GBA_IO_REGISTER_WINDOW_BYTE_COUNT],
+            bytes: vec![0; GBA_IO_REGISTER_WINDOW_BYTE_COUNT].into_boxed_slice(),
             ewram_halfword_waitstate_cycles: GBA_IO_DEFAULT_EWRAM_HALFWORD_WAITSTATE_CYCLES,
             interrupt_control_state_generation: 0,
             waitstate_timing_generation: 0,

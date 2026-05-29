@@ -117,3 +117,13 @@ impl BusDevice for GbaMemoryDevice {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::GbaMemoryDevice;
+
+    #[test]
+    fn memory_device_stays_small_enough_for_bus_insertion() {
+        assert!(std::mem::size_of::<GbaMemoryDevice>() <= 512);
+    }
+}

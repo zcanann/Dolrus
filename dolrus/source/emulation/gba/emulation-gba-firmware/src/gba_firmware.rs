@@ -16,7 +16,7 @@ pub const GBA_DEBUG_BIOS_CHECKSUM: u32 = 0x242C_EF81;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GbaFirmware {
-    bios_bytes: [u8; GBA_FIRMWARE_BIOS_BYTE_COUNT],
+    bios_bytes: Box<[u8]>,
     bios_checksum: Option<u32>,
     bios_image_kind: Option<GbaFirmwareImageKind>,
     bios_prefetch_word: u32,
@@ -31,7 +31,7 @@ impl Default for GbaFirmware {
 impl GbaFirmware {
     pub fn new() -> Self {
         Self {
-            bios_bytes: [0; GBA_FIRMWARE_BIOS_BYTE_COUNT],
+            bios_bytes: vec![0; GBA_FIRMWARE_BIOS_BYTE_COUNT].into_boxed_slice(),
             bios_checksum: None,
             bios_image_kind: None,
             bios_prefetch_word: 0,
