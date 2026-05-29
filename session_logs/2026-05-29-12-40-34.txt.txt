@@ -1,0 +1,25 @@
+Session: 2026-05-29 12:40:34
+
+Goal
+- Continue reducing GBA prepared-execution runtime overhead by trusting carried prepared artifacts where guards already hold.
+
+Context
+- After pushing trusted prepared successor reuse, I looked for another current-execution/source reopen on successful prepared paths.
+- DirectMemory poll-tail runs are a visible profile item, and their backend still validated the current PC even when invoked from a prepared poll-tail source already selected by the foreground path.
+
+Changes
+- Added a backend current-execution validation policy helper.
+- Kept normal DirectMemory poll-loop entry validation unchanged.
+- Marked prepared DirectMemory poll-tail backend entry as already current-guarded, so release builds skip the redundant current-source validation.
+- Tests/debug assertions still validate the current PC as a tripwire.
+
+Validation
+- cargo test -p emulation-gba-machine prepared_direct_memory_poll
+- cargo test -p emulation-gba-machine prepared_direct_memory
+- cargo test -p emulation-gba-machine trusted_successor
+- cargo test --workspace
+- git diff --check
+
+Notes
+- `cargo fmt --check` was not usable as a gate because it reports existing unrelated formatter drift in files not touched by this change. I did not run `cargo fmt` to avoid collateral churn.
+- Workspace still has owner-provided untracked captures/profile/runtime failure logs. Left them untouched.

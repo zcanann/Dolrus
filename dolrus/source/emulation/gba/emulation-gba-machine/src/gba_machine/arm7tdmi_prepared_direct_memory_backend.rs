@@ -156,6 +156,10 @@ const fn prepared_direct_memory_self_loop_has_continuation_budget(
     total_cycle_count.saturating_add(PREPARED_DIRECT_MEMORY_SELF_LOOP_CONTINUATION_MIN_CYCLE_COUNT) <= max_cycle_count
 }
 
+const fn prepared_direct_memory_backend_should_validate_current_execution(current_execution_already_guarded: bool) -> bool {
+    cfg!(any(test, debug_assertions)) || !current_execution_already_guarded
+}
+
 pub(super) const fn prepared_static_thumb_direct_memory_poll_loop_min_cycle_budget() -> u32 {
     PREPARED_DIRECT_MEMORY_SELF_LOOP_CONTINUATION_MIN_CYCLE_COUNT
 }
@@ -979,6 +983,7 @@ impl GbaMachine {
             direct_memory_payload,
             exit_contract,
             GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart::Entry,
+            false,
         )
     }
 
@@ -999,6 +1004,7 @@ impl GbaMachine {
             direct_memory_payload,
             exit_contract,
             start,
+            true,
         )
     }
 
@@ -1009,6 +1015,7 @@ impl GbaMachine {
         direct_memory_payload: GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload,
         exit_contract: EffectGraphPreparedExitContract,
         start: GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart,
+        current_execution_already_guarded: bool,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
         if self.execution_diagnostics_enabled()
             || run_contract.execution_mode() != ArmExecutionMode::Thumb
@@ -1061,16 +1068,18 @@ impl GbaMachine {
             GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart::CompareTail => 2,
             GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart::TerminalBranchTail => 4,
         });
-        let current_execution_source = self.standard_arm7tdmi_execution_source_for_current_execution()?;
-        if current_execution_source.execution_mode() != ArmExecutionMode::Thumb
-            || current_execution_source.instruction_address() != expected_current_instruction_address
-        {
-            self.record_prepared_direct_memory_runtime_guard(
-                run_contract,
-                GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::CurrentExecutionMismatch,
-                None,
-            );
-            return Ok(None);
+        if prepared_direct_memory_backend_should_validate_current_execution(current_execution_already_guarded) {
+            let current_execution_source = self.standard_arm7tdmi_execution_source_for_current_execution()?;
+            if current_execution_source.execution_mode() != ArmExecutionMode::Thumb
+                || current_execution_source.instruction_address() != expected_current_instruction_address
+            {
+                self.record_prepared_direct_memory_runtime_guard(
+                    run_contract,
+                    GbaMachineArm7tdmiPreparedDirectMemoryRuntimeGuardReason::CurrentExecutionMismatch,
+                    None,
+                );
+                return Ok(None);
+            }
         }
 
         self.refresh_arm7tdmi_timing_surface_from_register_bank_if_needed()?;
