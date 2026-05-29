@@ -5295,9 +5295,9 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             .unwrap_or_else(ArenaHandle::dummy)
     }
 
-    fn static_prepared_execution_payload_sources_for_backend_kind(
+    fn static_prepared_execution_payload_sources_where(
         &self,
-        backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
+        mut accepts_entry_source: impl FnMut(GbaMachineArm7tdmiPreparedStaticBlockEntrySource) -> bool,
     ) -> Vec<(ArenaHandle, GbaMachineArm7tdmiPreparedStaticBlockEntrySource)> {
         let mut sources = Vec::new();
         for execution_mode in [ArmExecutionMode::Arm, ArmExecutionMode::Thumb] {
@@ -5319,7 +5319,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
                     else {
                         continue;
                     };
-                    if entry_source.entry_member().backend_kind() == backend_kind {
+                    if accepts_entry_source(entry_source) {
                         sources.push((execution_block_handle, entry_source));
                     }
                 }
@@ -5342,11 +5342,18 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             else {
                 continue;
             };
-            if entry_source.entry_member().backend_kind() == backend_kind {
+            if accepts_entry_source(entry_source) {
                 sources.push((execution_block_handle, entry_source));
             }
         }
         sources
+    }
+
+    fn static_prepared_execution_payload_sources_for_backend_kind(
+        &self,
+        backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
+    ) -> Vec<(ArenaHandle, GbaMachineArm7tdmiPreparedStaticBlockEntrySource)> {
+        self.static_prepared_execution_payload_sources_where(|entry_source| entry_source.entry_member().backend_kind() == backend_kind)
     }
 
     pub(super) fn static_prepared_register_execution_payload_sources(&self) -> Vec<(ArenaHandle, GbaMachineArm7tdmiPreparedStaticBlockEntrySource)> {
@@ -5354,54 +5361,9 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
     }
 
     pub(super) fn static_prepared_direct_memory_execution_payload_sources(&self) -> Vec<(ArenaHandle, GbaMachineArm7tdmiPreparedStaticBlockEntrySource)> {
-        let mut sources = Vec::new();
-        for execution_mode in [ArmExecutionMode::Arm, ArmExecutionMode::Thumb] {
-            for (page_index, page) in self
-                .static_run_pages(execution_mode)
-                .iter()
-                .enumerate()
-                .filter_map(|(page_index, page)| page.as_ref().map(|page| (page_index, page)))
-            {
-                for (slot_index, execution_block_handle) in page.iter().copied().enumerate() {
-                    if execution_block_handle.is_dummy() {
-                        continue;
-                    }
-                    let Some(instruction_address) = static_prepared_instruction_address_for_page_slot(execution_mode, page_index, slot_index) else {
-                        continue;
-                    };
-                    let Some(entry_source) =
-                        self.static_prepared_execution_block_entry_source_from_handle(instruction_address, execution_mode, execution_block_handle)
-                    else {
-                        continue;
-                    };
-                    if entry_source.entry_member().memory_entry_kind() == GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory {
-                        sources.push((execution_block_handle, entry_source));
-                    }
-                }
-            }
-        }
-        for (key, execution_block_handle) in self
-            .static_run_keys()
-            .iter()
-            .copied()
-            .zip(self.static_run_handles().iter().copied())
-        {
-            let Some(execution_mode) = key.execution_mode() else {
-                continue;
-            };
-            let instruction_address = key.instruction_address();
-            if prepared_register_entry_page_slot(instruction_address, execution_mode).is_some() {
-                continue;
-            }
-            let Some(entry_source) = self.static_prepared_execution_block_entry_source_from_handle(instruction_address, execution_mode, execution_block_handle)
-            else {
-                continue;
-            };
-            if entry_source.entry_member().memory_entry_kind() == GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory {
-                sources.push((execution_block_handle, entry_source));
-            }
-        }
-        sources
+        self.static_prepared_execution_payload_sources_where(|entry_source| {
+            entry_source.entry_member().memory_entry_kind() == GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory
+        })
     }
 
     pub(super) fn static_prepared_control_execution_payload_sources(&self) -> Vec<(ArenaHandle, GbaMachineArm7tdmiPreparedStaticBlockEntrySource)> {
@@ -5410,6 +5372,17 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
 
     pub(super) fn static_prepared_block_memory_execution_payload_sources(&self) -> Vec<(ArenaHandle, GbaMachineArm7tdmiPreparedStaticBlockEntrySource)> {
         self.static_prepared_execution_payload_sources_for_backend_kind(GbaMachineArm7tdmiPreparedExecutionBackendKind::BlockMemory)
+    }
+
+    pub(super) fn static_prepared_span_execution_payload_sources(&self) -> Vec<(ArenaHandle, GbaMachineArm7tdmiPreparedStaticBlockEntrySource)> {
+        self.static_prepared_execution_payload_sources_where(|entry_source| {
+            let entry_member = entry_source.entry_member();
+            match entry_member.foreground_entry_route() {
+                GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute::Span => true,
+                GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute::RegisterOrSpan => entry_source.can_extend_span(),
+                _ => false,
+            }
+        })
     }
 
     pub(super) fn first_linear_static_prepared_entry_source_in_op_range(

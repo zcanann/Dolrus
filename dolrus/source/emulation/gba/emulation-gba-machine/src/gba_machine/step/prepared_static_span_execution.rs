@@ -40,10 +40,7 @@ pub(super) fn prepared_static_execution_block_span_run_contract_for_source_after
     prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
     runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
 ) -> Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract> {
-    let payload = prepared_static_execution_block_cached_span_payload_for_source_after_entry_source_guard(machine, prepared_static_source).or_else(|| {
-        let payload = prepared_static_execution_block_span_payload_for_source(machine, prepared_static_source)?;
-        record_prepared_static_execution_block_span_payload_for_source_after_entry_source_guard(machine, prepared_static_source, payload)
-    })?;
+    let payload = prepared_static_execution_block_cached_span_payload_for_source_after_entry_source_guard(machine, prepared_static_source)?;
     payload.run_contract(runtime_window_lease)
 }
 
@@ -57,16 +54,6 @@ pub(super) fn prepared_static_execution_block_cached_span_payload_for_source_aft
         return Some(*cached_payload);
     }
     None
-}
-
-pub(super) fn record_prepared_static_execution_block_span_payload_for_source_after_entry_source_guard(
-    machine: &mut GbaMachine,
-    prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
-    payload: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPayload,
-) -> Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPayload> {
-    let payload_handle = machine.record_prepared_static_span_execution_block_payload_for_source(prepared_static_source, payload);
-    let payload = machine.prepared_static_span_execution_block_payload_ref_for_handle(payload_handle);
-    (!payload.is_dummy()).then_some(*payload)
 }
 
 fn prepared_static_execution_block_successor_source_after_span_completion(
@@ -92,7 +79,7 @@ fn prepared_static_execution_block_span_payload_for_span(
     (!payload.is_dummy()).then_some(payload)
 }
 
-pub(super) fn prepared_static_execution_block_span_payload_for_source(
+pub(in crate::gba_machine) fn prepared_static_execution_block_span_payload_for_source(
     machine: &GbaMachine,
     prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
 ) -> Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPayload> {
@@ -120,7 +107,7 @@ impl GbaMachine {
             .get(payload_handle)
     }
 
-    fn record_prepared_static_span_execution_block_payload_for_source(
+    pub(in crate::gba_machine) fn record_prepared_static_span_execution_block_payload_for_source(
         &mut self,
         entry_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
         payload: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPayload,
@@ -133,6 +120,18 @@ impl GbaMachine {
             .insert(payload);
         self.record_static_prepared_span_execution_payload_handle(entry_source.execution_block_handle(), payload_handle);
         payload_handle
+    }
+
+    pub(in crate::gba_machine) fn reserve_prepared_static_span_execution_block_payload_capacity(
+        &mut self,
+        additional_payload_count: usize,
+    ) {
+        self.arm7tdmi_prepared_static_span_execution_block_payload_arena
+            .ensure_min_capacity(
+                self.arm7tdmi_prepared_static_span_execution_block_payload_arena
+                    .len()
+                    .saturating_add(additional_payload_count),
+            );
     }
 }
 

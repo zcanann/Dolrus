@@ -56,6 +56,7 @@ use super::arm7tdmi_rom_block_warmup::GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COU
 #[cfg(test)]
 use super::arm7tdmi_rom_block_warmup::{GbaMachineArm7tdmiRomBlockWarmupCandidate, GbaMachineArm7tdmiRomBlockWarmupOutcome};
 use super::arm7tdmi_timing::{GbaMachineArm7tdmiAccessRegion, GbaMachineArm7tdmiInstructionFetchTimingPlan};
+use super::step::prepared_static_execution_block_span_payload_for_source;
 use crate::gba_machine_arm7tdmi_performance_counters::{
     GbaMachineArm7tdmiPreparedEffectBlockEntryClass, GbaMachineArm7tdmiPreparedRuntimeSuppressionReason, GbaMachineArm7tdmiPreparedRuntimeSuppressionSource,
 };
@@ -3769,6 +3770,7 @@ impl GbaMachine {
         self.seed_prepared_static_direct_memory_execution_block_payloads_from_static_entries();
         self.seed_prepared_static_control_execution_block_payloads_from_static_entries();
         self.seed_prepared_static_block_memory_execution_block_payloads_from_static_entries();
+        self.seed_prepared_static_span_execution_block_payloads_from_static_entries();
     }
 
     fn seed_prepared_static_register_execution_block_payloads_from_static_entries(&mut self) {
@@ -3847,6 +3849,26 @@ impl GbaMachine {
         self.arm7tdmi_block_store
             .executable_effect_blocks
             .prepared_static_control_execution_payload_handle_for_execution_block_handle(execution_block_handle)
+    }
+
+    fn seed_prepared_static_span_execution_block_payloads_from_static_entries(&mut self) {
+        let payload_sources = self
+            .arm7tdmi_block_store
+            .executable_effect_blocks
+            .static_prepared_span_execution_payload_sources();
+        if payload_sources.is_empty() {
+            return;
+        }
+        self.reserve_prepared_static_span_execution_block_payload_capacity(payload_sources.len());
+        for (execution_block_handle, entry_source) in payload_sources {
+            let Some(payload) = prepared_static_execution_block_span_payload_for_source(self, entry_source) else {
+                continue;
+            };
+            let payload_handle = self.record_prepared_static_span_execution_block_payload_for_source(entry_source, payload);
+            self.arm7tdmi_block_store
+                .executable_effect_blocks
+                .record_static_prepared_span_execution_payload_handle(execution_block_handle, payload_handle);
+        }
     }
 
     fn seed_prepared_static_block_memory_execution_block_payloads_from_static_entries(&mut self) {

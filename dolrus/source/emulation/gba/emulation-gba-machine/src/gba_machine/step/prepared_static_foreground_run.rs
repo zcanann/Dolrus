@@ -458,9 +458,7 @@ pub(super) fn try_execute_prepared_static_foreground_run(
     {
         let cached_prepared_static_span_payload =
             prepared_static_execution_block_cached_span_payload_for_source_after_entry_source_guard(machine, prepared_static_source);
-        let prepared_static_span_payload =
-            cached_prepared_static_span_payload.or_else(|| prepared_static_execution_block_span_payload_for_source(machine, prepared_static_source));
-        if prepared_static_span_payload
+        if cached_prepared_static_span_payload
             .as_ref()
             .is_some_and(|payload| payload.is_scalar_sized_register_or_control_only(GBA_ARM7TDMI_PREPARED_STATIC_MIN_SCALAR_SINGLETON_OP_COUNT))
         {
@@ -473,17 +471,7 @@ pub(super) fn try_execute_prepared_static_foreground_run(
             );
             return Ok(GbaMachinePreparedStaticForegroundRunOutcome::FallThroughToScalar);
         }
-        prepared_static_span_payload_for_run = if cached_prepared_static_span_payload.is_some() {
-            prepared_static_span_payload
-        } else if let Some(prepared_static_span_payload) = prepared_static_span_payload {
-            record_prepared_static_execution_block_span_payload_for_source_after_entry_source_guard(
-                machine,
-                prepared_static_source,
-                prepared_static_span_payload,
-            )
-        } else {
-            None
-        };
+        prepared_static_span_payload_for_run = cached_prepared_static_span_payload;
     }
 
     let mut prepared_static_runtime_window =

@@ -104,6 +104,7 @@ use self::prepared_static_foreground_execution_block_run_contract::{
 use self::prepared_static_foreground_run::*;
 #[cfg(test)]
 use self::prepared_static_runtime_window::*;
+pub(in crate::gba_machine) use self::prepared_static_span_execution::prepared_static_execution_block_span_payload_for_source;
 use self::prepared_static_span_execution::*;
 use self::runtime_cycle_accounting::*;
 use self::runtime_flush_diagnostics::*;

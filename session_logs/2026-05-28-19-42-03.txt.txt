@@ -1,0 +1,24 @@
+Session checkpoint:
+- Continued the prepared static payload cleanup after requiring cached entry-route payloads.
+- Moved prepared static span execution payload construction into static payload seeding/import.
+- Added static span payload source discovery over prepared execution entries that either use the DenseMemory span route or are RegisterOrSpan entries that can extend into a span.
+- Foreground span execution now reads cached span payload handles only. A dummy or missing span payload handle is a prepared miss instead of causing foreground payload construction.
+- RegisterOrSpan contract construction now consults the cached span payload when a caller does not pass one, preserving direct contract callers without reintroducing foreground builds.
+- Removed the old foreground span payload record helper.
+
+Why:
+- Keeps successful foreground prepared hits from reconstructing span payloads/source data.
+- Aligns span execution with ZII handles and immutable prepared payload ownership.
+- Pushes more prepared-block work into import/seeding where it belongs for the long-term contiguous-block execution path.
+
+Verification:
+- cargo fmt -p emulation-gba-machine
+- cargo check -p emulation-gba-machine --tests
+- git diff --check
+- cargo test -p emulation-gba-machine prepared_register_entry_source_executes_adjacent_thumb_payloads_without_span_member_dispatch --lib
+- cargo test -p emulation-gba-machine prepared_static --lib
+- cargo test --workspace
+
+Notes:
+- Pre-existing untracked capture/profile/runtime-failure files were left untouched.
+- A first full workspace run caught a direct RegisterOrSpan contract path that expected cached span payload lookup. Fixed by making the contract builder read cached payloads only, without rebuilding or recording payloads on the foreground path.

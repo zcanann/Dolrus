@@ -23,6 +23,7 @@ use super::prepared_static_register_execution_block::{
 };
 use super::prepared_static_span_execution::{
     execute_prepared_static_execution_block_span_run_after_entry_source_guard,
+    prepared_static_execution_block_cached_span_payload_for_source_after_entry_source_guard,
     prepared_static_execution_block_span_run_contract_for_source_after_entry_source_guard,
 };
 
@@ -82,6 +83,18 @@ impl GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract {
                 .map(Self::ControlEntry)
             }
             GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute::RegisterOrSpan => {
+                let prepared_static_span_payload_for_run = prepared_static_span_payload_for_run
+                    .or_else(|| prepared_static_execution_block_cached_span_payload_for_source_after_entry_source_guard(machine, prepared_static_source));
+                if prepared_static_source.can_extend_span()
+                    && prepared_static_span_payload_for_run
+                        .as_ref()
+                        .is_none_or(|payload| !payload.is_register_only())
+                {
+                    return prepared_static_span_payload_for_run
+                        .and_then(|prepared_static_span_payload| prepared_static_span_payload.run_contract(runtime_window_lease))
+                        .map(Self::Span);
+                }
+
                 if prepared_static_span_payload_for_run
                     .as_ref()
                     .map_or(true, |payload| payload.is_register_only())
