@@ -2503,7 +2503,6 @@ impl GbaMachineArm7tdmiPreparedDirectMemoryFirstOpCycleFloor {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct GbaMachineArm7tdmiPreparedExecutionBlockSpanCandidate {
     member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
-    exit_contract: EffectGraphPreparedExitContract,
 }
 
 impl Default for GbaMachineArm7tdmiPreparedExecutionBlockSpanCandidate {
@@ -2515,7 +2514,6 @@ impl Default for GbaMachineArm7tdmiPreparedExecutionBlockSpanCandidate {
 impl GbaMachineArm7tdmiPreparedExecutionBlockSpanCandidate {
     const DUMMY: Self = Self {
         member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember::DUMMY,
-        exit_contract: EffectGraphPreparedExitContract::none(),
     };
 }
 
@@ -2741,6 +2739,14 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
         payload_handle: ArenaHandle,
     ) -> Self {
         self.prepared_register_execution_payload_handle = payload_handle;
+        self
+    }
+
+    const fn with_block_op_offset(
+        mut self,
+        block_op_offset: u16,
+    ) -> Self {
+        self.block_op_offset = block_op_offset;
         self
     }
 
@@ -5549,14 +5555,23 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         if first_op_count == 0 {
             return GbaMachineArm7tdmiPreparedExecutionBlockSpanHead::DUMMY;
         }
-        if !Self::prepared_static_entry_exit_contract_is_fallthrough(instruction_address, execution_mode, first_op_count, first_candidate.exit_contract) {
+        self.static_prepared_execution_block_span_head_from_member(first_member)
+    }
+
+    fn static_prepared_execution_block_span_head_from_member(
+        &self,
+        first_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
+    ) -> GbaMachineArm7tdmiPreparedExecutionBlockSpanHead {
+        if first_member.is_dummy() {
+            return GbaMachineArm7tdmiPreparedExecutionBlockSpanHead::DUMMY;
+        }
+        let instruction_address = first_member.instruction_address();
+        let execution_mode = first_member.execution_mode();
+        let first_op_count = first_member.op_count();
+        let exit_contract = first_member.exit_contract();
+        if !Self::prepared_static_entry_exit_contract_is_fallthrough(instruction_address, execution_mode, first_op_count, exit_contract) {
             if first_member.backend_kind() == GbaMachineArm7tdmiPreparedExecutionBackendKind::Control
-                || Self::prepared_static_entry_exit_contract_is_dynamic_terminal(
-                    instruction_address,
-                    execution_mode,
-                    first_op_count,
-                    first_candidate.exit_contract,
-                )
+                || Self::prepared_static_entry_exit_contract_is_dynamic_terminal(instruction_address, execution_mode, first_op_count, exit_contract)
             {
                 return GbaMachineArm7tdmiPreparedExecutionBlockSpanHead::new(first_member, GbaMachineArm7tdmiPreparedExecutionBlockSpanMember::DUMMY);
             }
@@ -5679,11 +5694,17 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         if successor_member.is_dummy() {
             return None;
         }
-        self.static_prepared_execution_block_entry_source_from_handle(
+        let successor_member = successor_member.with_block_op_offset(0);
+        let successor_span_head = self.static_prepared_execution_block_span_head_from_member(successor_member);
+        if successor_span_head.is_dummy() {
+            return None;
+        }
+        Some(GbaMachineArm7tdmiPreparedStaticBlockEntrySource::new_with_span_head(
             successor_member.instruction_address(),
             successor_member.execution_mode(),
             successor_member.execution_block_handle(),
-        )
+            successor_span_head,
+        ))
     }
 
     fn prepared_static_entry_span_candidate_for_handle(
@@ -5761,10 +5782,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             member_facts.direct_memory_first_op_cycle_floor,
             static_exit_program_counter,
         );
-        GbaMachineArm7tdmiPreparedExecutionBlockSpanCandidate {
-            member,
-            exit_contract: member_facts.exit_contract,
-        }
+        GbaMachineArm7tdmiPreparedExecutionBlockSpanCandidate { member }
     }
 
     #[cfg(test)]
