@@ -5963,6 +5963,68 @@ fn prepared_dense_memory_span_run_executes_imported_bulk_fill_plan() {
 }
 
 #[test]
+fn prepared_foreground_span_route_uses_cached_payload_when_caller_handle_is_dummy() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const STORE_BASE_ADDRESS: u32 = 0x0200_2000;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0x6011u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0x6051u16.to_le_bytes());
+    rom_bytes[4..6].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    let bulk_plan = build_test_thumb_bulk_fill_plan(ENTRY_ADDRESS);
+    machine.import_static_arm7tdmi_bulk_memory_plans(&[GbaMachineArm7tdmiBulkMemoryPlanImport::new(
+        ENTRY_ADDRESS,
+        ArmExecutionMode::Thumb,
+        bulk_plan,
+    )]);
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_dense_memory(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 2),
+    ]);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(1, 0x1122_3344)?;
+            register_file.write_register(2, STORE_BASE_ADDRESS)
+        })
+        .unwrap();
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let prepared_static_source = prepared_static_block_entry_source_for_execution_address(&machine, ENTRY_ADDRESS, ArmExecutionMode::Thumb);
+    let run_contract = super::GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::from_prepared_static_source_after_entry_source_guard(
+        &machine,
+        prepared_static_source,
+        ArenaHandle::dummy(),
+        GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(64),
+    )
+    .expect("expected dense prepared foreground span contract from cached source payload");
+    let super::GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::Span(span_run_contract) = &run_contract else {
+        panic!("expected foreground Span route");
+    };
+    assert_eq!(span_run_contract.span(&machine).count(), 1);
+    assert_eq!(
+        span_run_contract.backend_choice(&machine),
+        GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice::DenseMemorySerial
+    );
+    machine.clear_static_arm7tdmi_bulk_memory_plan_lookup_for_test(ArmExecutionMode::Thumb);
+
+    let prepared_run_step = super::execute_prepared_static_foreground_execution_block_run_after_entry_source_guard(&mut machine, &run_contract)
+        .unwrap()
+        .expect("expected foreground dense span to execute through the cached source payload")
+        .into_active_block_tail_run_step();
+
+    assert_eq!(prepared_run_step.executed_instruction_count(), 2);
+    assert_eq!(read_word(&machine, STORE_BASE_ADDRESS), 0x1122_3344);
+    assert_eq!(read_word(&machine, STORE_BASE_ADDRESS + 4), 0x1122_3344);
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_entry_execution_count(), 1);
+    assert_eq!(counters.prepared_effect_block_payload_fill_count(), 1);
+    assert_eq!(counters.prepared_static_execution_block_span_run_count(), 1);
+}
+
+#[test]
 fn prepared_dense_memory_shared_image_span_run_uses_local_bulk_plan_handle() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     const STORE_BASE_ADDRESS: u32 = 0x0200_2000;

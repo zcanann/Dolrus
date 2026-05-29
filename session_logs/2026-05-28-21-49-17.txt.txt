@@ -1,0 +1,29 @@
+Session focus:
+- Continued the prepared ARM block execution lane after commit 9872e683.
+- Investigated removing stale Span source-contract fallback now that foreground callers can pass cached span payload handles.
+
+What changed:
+- Added `prepared_foreground_span_route_uses_cached_payload_when_caller_handle_is_dummy`.
+- The test builds a dense-memory prepared span, calls the foreground run-contract constructor with a dummy span payload handle, and verifies the foreground Span route still resolves the cached source payload and executes the dense prepared payload path.
+- This intentionally locks the transitional behavior that the live shared-image path still depends on.
+
+Rejected experiments:
+- Tried removing `prepared_static_execution_block_span_run_contract_for_source_after_entry_source_guard` and preloading/refetching the span payload handle from the caller. Focused unit tests passed, but the linked 2-games smoke regressed to no prepared payload bytes.
+- Tried persisting block-memory execution payload handles into execution blocks so shared prepared images could rehydrate them without local slots. Focused shared-image tests passed, but release smoke repeatedly ended in the solid-white/no-payload bucket. Reverted rather than checkpointing a risky architecture change.
+
+Validation:
+- `cargo test -p emulation-gba-machine prepared_foreground_span_route_uses_cached_payload_when_caller_handle_is_dummy --lib`
+- `cargo test -p emulation-gba-machine prepared_dense_memory_span_run_executes_imported_bulk_fill_plan --lib`
+- `cargo test --workspace`
+
+Smoke notes:
+- Failed experiments produced:
+  - `captures/linked-stepper-2games-span-handle-refresh-after-window-5s.json`
+  - `captures/linked-stepper-2games-persistent-block-handle-5s.json`
+  - `captures/linked-stepper-2games-persistent-block-handle-rerun-5s.json`
+  - `captures/linked-stepper-2games-persistent-block-handle-block-only-5s.json`
+- These were left untracked as diagnostic captures.
+
+Next useful work:
+- Do not remove the Span source-contract fallback until the live shared-image path has a proven post-window cached-handle handoff that preserves prepared payload bytes.
+- Revisit persistent block-memory payload handles with a narrower live diagnostic first; the focused tests are not sufficient to prove the 2-games payload path.
