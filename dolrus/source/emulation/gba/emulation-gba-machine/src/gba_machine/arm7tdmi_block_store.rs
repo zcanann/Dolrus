@@ -3714,15 +3714,6 @@ impl GbaMachine {
         }
     }
 
-    pub(in crate::gba_machine) fn prepared_static_control_execution_block_payload_handle_for_execution_block_handle(
-        &self,
-        execution_block_handle: ArenaHandle,
-    ) -> ArenaHandle {
-        self.arm7tdmi_block_store
-            .executable_effect_blocks
-            .prepared_static_control_execution_payload_handle_for_execution_block_handle(execution_block_handle)
-    }
-
     fn seed_prepared_static_span_execution_block_payloads_from_static_entries(&mut self) {
         let payload_sources = self
             .arm7tdmi_block_store

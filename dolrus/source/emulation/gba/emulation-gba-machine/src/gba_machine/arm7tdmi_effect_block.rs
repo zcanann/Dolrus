@@ -2276,6 +2276,7 @@ pub(super) struct GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
     prepared_direct_memory_payload_handle: ArenaHandle,
     prepared_direct_memory_execution_payload_handle: ArenaHandle,
     prepared_block_memory_execution_payload_handle: ArenaHandle,
+    prepared_control_execution_payload_handle: ArenaHandle,
     prepared_bulk_memory_plan_handle: ArenaHandle,
     backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
     memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
@@ -2589,6 +2590,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
         prepared_direct_memory_payload_handle: ArenaHandle::dummy(),
         prepared_direct_memory_execution_payload_handle: ArenaHandle::dummy(),
         prepared_block_memory_execution_payload_handle: ArenaHandle::dummy(),
+        prepared_control_execution_payload_handle: ArenaHandle::dummy(),
         prepared_bulk_memory_plan_handle: ArenaHandle::dummy(),
         backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly,
         memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind::None,
@@ -2619,6 +2621,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
         prepared_direct_memory_payload_handle: ArenaHandle,
         prepared_direct_memory_execution_payload_handle: ArenaHandle,
         prepared_block_memory_execution_payload_handle: ArenaHandle,
+        prepared_control_execution_payload_handle: ArenaHandle,
         prepared_bulk_memory_plan_handle: ArenaHandle,
         backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
         memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
@@ -2648,6 +2651,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
             prepared_direct_memory_payload_handle,
             prepared_direct_memory_execution_payload_handle,
             prepared_block_memory_execution_payload_handle,
+            prepared_control_execution_payload_handle,
             prepared_bulk_memory_plan_handle,
             backend_kind,
             memory_entry_kind,
@@ -2679,6 +2683,7 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
     ) -> Self {
         Self::new(
             execution_block_handle,
+            ArenaHandle::dummy(),
             ArenaHandle::dummy(),
             ArenaHandle::dummy(),
             ArenaHandle::dummy(),
@@ -2736,10 +2741,15 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
         self.prepared_block_memory_execution_payload_handle
     }
 
+    pub(super) const fn prepared_control_execution_payload_handle(&self) -> ArenaHandle {
+        self.prepared_control_execution_payload_handle
+    }
+
     const fn without_local_prepared_payload_handles(mut self) -> Self {
         self.prepared_register_execution_payload_handle = ArenaHandle::dummy();
         self.prepared_direct_memory_execution_payload_handle = ArenaHandle::dummy();
         self.prepared_block_memory_execution_payload_handle = ArenaHandle::dummy();
+        self.prepared_control_execution_payload_handle = ArenaHandle::dummy();
         self.prepared_bulk_memory_plan_handle = ArenaHandle::dummy();
         self
     }
@@ -2757,6 +2767,14 @@ impl GbaMachineArm7tdmiPreparedExecutionBlockSpanMember {
         payload_handle: ArenaHandle,
     ) -> Self {
         self.prepared_direct_memory_execution_payload_handle = payload_handle;
+        self
+    }
+
+    const fn with_prepared_control_execution_payload_handle(
+        mut self,
+        payload_handle: ArenaHandle,
+    ) -> Self {
+        self.prepared_control_execution_payload_handle = payload_handle;
         self
     }
 
@@ -4234,7 +4252,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             .payload_handle_for_owner_handle(execution_block_handle)
     }
 
-    pub(super) fn prepared_static_direct_memory_execution_payload_handle_for_execution_block_handle(
+    fn prepared_static_direct_memory_execution_payload_handle_for_execution_block_handle(
         &self,
         execution_block_handle: ArenaHandle,
     ) -> ArenaHandle {
@@ -4242,7 +4260,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             .payload_handle_for_owner_handle(execution_block_handle)
     }
 
-    pub(super) fn prepared_static_control_execution_payload_handle_for_execution_block_handle(
+    fn prepared_static_control_execution_payload_handle_for_execution_block_handle(
         &self,
         execution_block_handle: ArenaHandle,
     ) -> ArenaHandle {
@@ -4333,6 +4351,13 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         let member = if member.memory_entry_kind() == GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory {
             member.with_prepared_direct_memory_execution_payload_handle(
                 self.prepared_static_direct_memory_execution_payload_handle_for_execution_block_handle(member.execution_block_handle()),
+            )
+        } else {
+            member
+        };
+        let member = if member.foreground_entry_route() == GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute::ControlEntry {
+            member.with_prepared_control_execution_payload_handle(
+                self.prepared_static_control_execution_payload_handle_for_execution_block_handle(member.execution_block_handle()),
             )
         } else {
             member
@@ -5786,6 +5811,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             execution_block.prepared_direct_memory_payload_handle(),
             self.prepared_static_direct_memory_execution_payload_handle_for_execution_block_handle(execution_block_handle),
             self.prepared_block_memory_execution_payload_handle_for_execution_block(execution_block_handle),
+            self.prepared_static_control_execution_payload_handle_for_execution_block_handle(execution_block_handle),
             self.prepared_bulk_memory_plan_handle_for_execution_block(execution_block_handle, execution_block),
             member_facts.backend_kind,
             member_facts.memory_entry_kind,
@@ -9102,6 +9128,9 @@ mod tests {
         table.reserve_static_prepared_payload_import_capacity(&payload_imports);
         table.import_static_prepared_payloads_after_capacity_reserve(&payload_imports);
         assert!(table.has_static_prepared_entries());
+        let execution_block_handle = table.static_run_handle(instruction_address, ArmExecutionMode::Thumb);
+        let control_execution_payload_handle = ArenaHandle::new(7, 103);
+        table.record_static_prepared_control_execution_payload_handle(execution_block_handle, control_execution_payload_handle);
 
         let span = table.static_prepared_execution_block_span(instruction_address, ArmExecutionMode::Thumb, 1);
         assert!(!span.is_empty());
@@ -9110,6 +9139,7 @@ mod tests {
         assert_eq!(member.op_count(), 1);
         assert_eq!(member.descriptor_instruction_count(), 1);
         assert_eq!(member.exit_contract(), exit_contract);
+        assert_eq!(member.prepared_control_execution_payload_handle(), control_execution_payload_handle);
         assert_eq!(span.descriptor().backend_mix(), GbaMachineArm7tdmiPreparedExecutionBlockSpanBackendMix::Control);
     }
 

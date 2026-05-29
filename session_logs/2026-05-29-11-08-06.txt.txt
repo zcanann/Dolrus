@@ -1,0 +1,24 @@
+Focus:
+- Continued the prepared foreground hot-path cleanup after the DirectMemory payload-handle checkpoint.
+- Removed the remaining successful ControlEntry foreground lookup that recovered an execution payload handle through `GbaMachine` from an execution block handle.
+
+Changes:
+- Added `prepared_control_execution_payload_handle` to `GbaMachineArm7tdmiPreparedExecutionBlockSpanMember`.
+- Populated the control execution payload handle when building static prepared span members and when rebasing members with local prepared payload handles.
+- Cleared the control execution payload handle in dummy/local-stripped members to preserve ZII behavior.
+- Changed the ControlEntry foreground route to open its run contract from the carried member handle.
+- Removed the now-dead `GbaMachine::prepared_static_control_execution_block_payload_handle_for_execution_block_handle` wrapper.
+- Tightened DirectMemory and Control execution-payload lookup helpers to table-private visibility because they are now build/rebase helpers only.
+- Added a regression asserting imported control entries carry their prepared control execution payload handle on the span member.
+
+Validation:
+- `cargo test -p emulation-gba-machine static_prepared_payload_import_records_control_entries_as_image_entries`
+- `cargo test -p emulation-gba-machine prepared_control`
+- `cargo test -p emulation-gba-machine prepared_static`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+- `git diff --check -- dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_block_store.rs dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_effect_block.rs dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/step/prepared_static_foreground_execution_block_run_contract.rs`
+
+Notes:
+- Existing untracked capture/profile/runtime-failure artifacts were left untouched.
+- Next useful pass: inspect remaining span payload lookup fallbacks and decide which are genuine cache-miss paths versus stale per-hit recovery.

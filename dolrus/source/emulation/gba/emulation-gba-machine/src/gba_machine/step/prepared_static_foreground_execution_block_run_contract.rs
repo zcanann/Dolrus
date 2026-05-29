@@ -73,8 +73,7 @@ impl GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract {
                     .map(Self::Span)
             }
             GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute::ControlEntry => {
-                let execution_block_handle = prepared_static_source.execution_block_handle();
-                let payload_handle = machine.prepared_static_control_execution_block_payload_handle_for_execution_block_handle(execution_block_handle);
+                let payload_handle = entry_member.prepared_control_execution_payload_handle();
                 GbaMachineArm7tdmiPreparedStaticControlExecutionBlockRunContract::from_payload_handle(machine, payload_handle, runtime_window_lease)
                     .map(Self::ControlEntry)
             }
