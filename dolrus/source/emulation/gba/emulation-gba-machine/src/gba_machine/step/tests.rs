@@ -262,6 +262,11 @@ fn prepared_register_entry_source_executes_multi_op_thumb_payload_without_span_m
         run_contract,
         super::GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::RegisterEntry(_)
     ));
+    let super::GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::RegisterEntry(register_run_contract) = &run_contract else {
+        panic!("expected prepared register entry run contract");
+    };
+    assert!(register_run_contract.has_cached_payload_handle());
+    assert!(!register_run_contract.has_uncached_inline_payload());
     let prepared_run_step = super::execute_prepared_static_foreground_execution_block_run_after_entry_source_guard(&mut machine, &run_contract)
         .unwrap()
         .expect("expected prepared register entry run to execute")
@@ -324,6 +329,11 @@ fn prepared_register_entry_source_executes_adjacent_thumb_payloads_without_span_
         run_contract,
         super::GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::RegisterEntry(_)
     ));
+    let super::GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::RegisterEntry(register_run_contract) = &run_contract else {
+        panic!("expected prepared register chain run contract");
+    };
+    assert!(register_run_contract.has_cached_payload_handle());
+    assert!(!register_run_contract.has_uncached_inline_payload());
     let prepared_run_step = super::execute_prepared_static_foreground_execution_block_run_after_entry_source_guard(&mut machine, &run_contract)
         .unwrap()
         .expect("expected prepared register chain run to execute")

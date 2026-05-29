@@ -1,0 +1,26 @@
+Session focus:
+- Continued moving foreground prepared execution contracts toward cached machine-owned artifacts.
+- Targeted Register foreground execution after the earlier BlockMemory payload-cache checkpoint.
+
+Changes:
+- Added a machine-local arena for cached prepared static Register execution-block payloads.
+- Added ZII accessors so a zero/stale payload handle resolves to the default dummy payload.
+- Added local execution-block-handle to Register execution-payload-handle slots, mirroring the local handle indirection used for shared BlockMemory payloads.
+- Seeded cached Register execution payloads after static payload import and imported static image install.
+- Changed Register foreground run contracts to carry a cached payload handle plus runtime lease, with inline payload fallback only for uncached/dummy payload cases.
+- Added focused assertions that imported Register foreground contracts use cached payload handles and do not carry inline payload arrays.
+
+Why:
+- Register foreground hits were still rebuilding the entry-run array from entry sources on every successful hit.
+- This moves another successful-hit path toward the prepared-execution target shape: read an immutable machine-owned payload by handle, then execute with a small run contract.
+
+Verification:
+- cargo check -p emulation-gba-machine
+- cargo fmt -p emulation-gba-machine
+- cargo test -p emulation-gba-machine prepared_register_entry_source_executes_multi_op_thumb_payload_without_span_member_dispatch -- --nocapture
+- cargo test -p emulation-gba-machine prepared_register_entry_source_executes_adjacent_thumb_payloads_without_span_member_dispatch -- --nocapture
+- git diff --check
+- cargo test --workspace
+
+Follow-up:
+- DirectMemory foreground still constructs per-hit contracts from entry sources. The next useful slice is likely a cached DirectMemory foreground payload or a shared foreground payload abstraction that can cover Register, DirectMemory, and BlockMemory without rebuilding source-derived facts.

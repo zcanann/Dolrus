@@ -3963,6 +3963,7 @@ pub(super) struct GbaMachineArm7tdmiExecutableEffectBlockTable {
     static_prepared: GbaMachineArm7tdmiStaticPreparedEffectBlockTable,
     has_local_static_prepared_entries: bool,
     shared_static_prepared_image: Option<Arc<GbaMachineArm7tdmiImportedStaticPreparedImage>>,
+    prepared_register_execution_payload_handles: Vec<GbaMachineArm7tdmiPreparedLocalArenaHandleSlot>,
     prepared_block_memory_execution_payload_handles: Vec<GbaMachineArm7tdmiPreparedLocalArenaHandleSlot>,
     prepared_bulk_memory_plan_handles: Vec<GbaMachineArm7tdmiPreparedLocalArenaHandleSlot>,
     prepared_static_runtime_feedback: GbaMachineArm7tdmiPreparedStaticRuntimeFeedbackTable,
@@ -3983,6 +3984,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         self.thumb_static_run_pages.clear();
         self.static_prepared.clear();
         self.has_local_static_prepared_entries = false;
+        self.prepared_register_execution_payload_handles.clear();
         self.prepared_block_memory_execution_payload_handles.clear();
         self.prepared_bulk_memory_plan_handles.clear();
     }
@@ -4037,6 +4039,16 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         execution_block_handle: ArenaHandle,
     ) -> ArenaHandle {
         self.prepared_block_memory_execution_payload_handles
+            .get(execution_block_handle.index())
+            .copied()
+            .map_or_else(ArenaHandle::dummy, |slot| slot.payload_handle_for_owner_handle(execution_block_handle))
+    }
+
+    pub(super) fn prepared_static_register_execution_payload_handle_for_execution_block_handle(
+        &self,
+        execution_block_handle: ArenaHandle,
+    ) -> ArenaHandle {
+        self.prepared_register_execution_payload_handles
             .get(execution_block_handle.index())
             .copied()
             .map_or_else(ArenaHandle::dummy, |slot| slot.payload_handle_for_owner_handle(execution_block_handle))
@@ -5133,7 +5145,10 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             .unwrap_or_else(ArenaHandle::dummy)
     }
 
-    pub(super) fn static_prepared_block_memory_execution_payload_sources(&self) -> Vec<(ArenaHandle, GbaMachineArm7tdmiPreparedStaticBlockEntrySource)> {
+    fn static_prepared_execution_payload_sources_for_backend_kind(
+        &self,
+        backend_kind: GbaMachineArm7tdmiPreparedExecutionBackendKind,
+    ) -> Vec<(ArenaHandle, GbaMachineArm7tdmiPreparedStaticBlockEntrySource)> {
         let mut sources = Vec::new();
         for execution_mode in [ArmExecutionMode::Arm, ArmExecutionMode::Thumb] {
             for (page_index, page) in self
@@ -5154,7 +5169,7 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
                     else {
                         continue;
                     };
-                    if entry_source.entry_member().backend_kind() == GbaMachineArm7tdmiPreparedExecutionBackendKind::BlockMemory {
+                    if entry_source.entry_member().backend_kind() == backend_kind {
                         sources.push((execution_block_handle, entry_source));
                     }
                 }
@@ -5177,11 +5192,19 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             else {
                 continue;
             };
-            if entry_source.entry_member().backend_kind() == GbaMachineArm7tdmiPreparedExecutionBackendKind::BlockMemory {
+            if entry_source.entry_member().backend_kind() == backend_kind {
                 sources.push((execution_block_handle, entry_source));
             }
         }
         sources
+    }
+
+    pub(super) fn static_prepared_register_execution_payload_sources(&self) -> Vec<(ArenaHandle, GbaMachineArm7tdmiPreparedStaticBlockEntrySource)> {
+        self.static_prepared_execution_payload_sources_for_backend_kind(GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly)
+    }
+
+    pub(super) fn static_prepared_block_memory_execution_payload_sources(&self) -> Vec<(ArenaHandle, GbaMachineArm7tdmiPreparedStaticBlockEntrySource)> {
+        self.static_prepared_execution_payload_sources_for_backend_kind(GbaMachineArm7tdmiPreparedExecutionBackendKind::BlockMemory)
     }
 
     pub(super) fn first_linear_static_prepared_entry_source_in_op_range(
@@ -6793,6 +6816,27 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
                 .resize(handle_index.saturating_add(1), GbaMachineArm7tdmiPreparedLocalArenaHandleSlot::default());
         }
         self.prepared_block_memory_execution_payload_handles[handle_index] =
+            GbaMachineArm7tdmiPreparedLocalArenaHandleSlot::new(execution_block_handle, payload_handle);
+    }
+
+    pub(super) fn record_static_prepared_register_execution_payload_handle(
+        &mut self,
+        execution_block_handle: ArenaHandle,
+        payload_handle: ArenaHandle,
+    ) {
+        if payload_handle.is_dummy()
+            || !self
+                .execution_block_arena()
+                .is_valid_handle(execution_block_handle)
+        {
+            return;
+        }
+        let handle_index = execution_block_handle.index();
+        if self.prepared_register_execution_payload_handles.len() <= handle_index {
+            self.prepared_register_execution_payload_handles
+                .resize(handle_index.saturating_add(1), GbaMachineArm7tdmiPreparedLocalArenaHandleSlot::default());
+        }
+        self.prepared_register_execution_payload_handles[handle_index] =
             GbaMachineArm7tdmiPreparedLocalArenaHandleSlot::new(execution_block_handle, payload_handle);
     }
 
