@@ -3,6 +3,7 @@ use common_types::ArenaHandle;
 use emulation_arm_arm7tdmi::Arm7tdmiMemoryAccessWidth;
 use emulation_arm_core::{ARM_LINK_REGISTER_INDEX, ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode};
 use emulation_arm_interpreter::ThumbAddressOperationEffect;
+use emulation_arm_interpreter::ThumbDataProcessingEffect;
 use emulation_common_effect_graph_pipeline::{
     EffectGraphBulkMemoryPlan, EffectGraphBulkMemoryPlanKind, EffectGraphBulkMemoryPlans, EffectGraphDenseMemoryExecutorContracts, EffectGraphExecutableRegion,
     EffectGraphExecutableRegionMutability, EffectGraphInstructionClass, EffectGraphInstructionEdges, EffectGraphInstructionFacts, EffectGraphMemoryEffectKind,
@@ -935,7 +936,7 @@ fn prepared_direct_memory_poll_branch_min_cycle_budget_uses_read_entry_floor() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
     rom_bytes[0..2].copy_from_slice(&0x8818u16.to_le_bytes());
-    rom_bytes[2..4].copy_from_slice(&0x28A1u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0x29A1u16.to_le_bytes());
     rom_bytes[4..6].copy_from_slice(&0xD1FCu16.to_le_bytes());
     let mut machine = GbaMachine::new().unwrap();
     machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
@@ -958,6 +959,47 @@ fn prepared_direct_memory_poll_branch_min_cycle_budget_uses_read_entry_floor() {
     let prepared_static_source = prepared_static_block_entry_source_for_execution_address(&machine, ENTRY_ADDRESS, ArmExecutionMode::Thumb);
 
     assert_eq!(super::prepared_static_min_cycle_budget(&machine, prepared_static_source), 12);
+}
+
+#[test]
+fn prepared_direct_memory_poll_loop_min_cycle_budget_uses_continuation_floor() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0x8818u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0x28A1u16.to_le_bytes());
+    rom_bytes[4..6].copy_from_slice(&0xD1FCu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    let register_payload = GbaMachineArm7tdmiPreparedRegisterEffectPayload::from_ops(&[GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbDataProcessing(
+        ThumbDataProcessingEffect::CompareImmediate {
+            register_index: 0,
+            immediate: 0xA1,
+        },
+    )]);
+    let payload_imports = GbaMachineArm7tdmiPreparedPayloadImports::new(
+        Vec::new(),
+        vec![GbaMachineArm7tdmiPreparedBlockMemoryPayloadImport::new(
+            GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout_and_exit_contract(
+                ENTRY_ADDRESS,
+                ArmExecutionMode::Thumb,
+                GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+                2,
+                EffectGraphMemoryEffectLayout::direct_read(3, 0, 2, 0),
+                EffectGraphPreparedExitContract::conditional_branch(
+                    u64::from(ENTRY_ADDRESS + 4),
+                    0xD1FC,
+                    u64::from(ENTRY_ADDRESS + 10),
+                    u64::from(ENTRY_ADDRESS + 4),
+                ),
+            ),
+            GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload::new_with_opcode_direct_requirement(2, 1, register_payload, false),
+        )],
+    );
+    machine.import_static_arm7tdmi_prepared_payloads(&payload_imports);
+
+    let prepared_static_source = prepared_static_block_entry_source_for_execution_address(&machine, ENTRY_ADDRESS, ArmExecutionMode::Thumb);
+
+    assert_eq!(super::prepared_static_min_cycle_budget(&machine, prepared_static_source), 32);
 }
 
 #[test]

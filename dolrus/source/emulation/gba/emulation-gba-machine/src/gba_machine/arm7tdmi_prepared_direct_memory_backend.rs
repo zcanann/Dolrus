@@ -156,6 +156,10 @@ const fn prepared_direct_memory_self_loop_has_continuation_budget(
     total_cycle_count.saturating_add(PREPARED_DIRECT_MEMORY_SELF_LOOP_CONTINUATION_MIN_CYCLE_COUNT) <= max_cycle_count
 }
 
+pub(super) const fn prepared_static_thumb_direct_memory_poll_loop_min_cycle_budget() -> u32 {
+    PREPARED_DIRECT_MEMORY_SELF_LOOP_CONTINUATION_MIN_CYCLE_COUNT
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart {
     Entry,

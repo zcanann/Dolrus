@@ -2,8 +2,12 @@ use common_errors::DolrusError;
 
 use crate::gba_machine::GbaMachine;
 use crate::gba_machine::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedExecutionBlockSpanMember;
+use crate::gba_machine::arm7tdmi_prepared_direct_memory_backend::{
+    prepared_static_thumb_direct_memory_poll_loop_entry_is_supported, prepared_static_thumb_direct_memory_poll_loop_min_cycle_budget,
+};
 #[cfg(test)]
 use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticBlockEntrySource;
+use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticEntryContract;
 
 #[cfg(test)]
 pub(super) fn prepared_static_min_cycle_budget(
@@ -29,24 +33,41 @@ pub(super) fn prepared_static_min_cycle_budget_for_span_member_within_cycle_budg
     let mut min_cycle_budget = prepared_static_base_min_cycle_budget_for_span_member_within_cycle_budget(machine, span_member, cycle_budget)?;
 
     let direct_memory_first_op_cycle_floor_descriptor = span_member.direct_memory_first_op_cycle_floor();
-    if !direct_memory_first_op_cycle_floor_descriptor.has_runtime_floor() {
-        return Some(min_cycle_budget);
+    if direct_memory_first_op_cycle_floor_descriptor.has_runtime_floor() {
+        let instruction_address = span_member.instruction_address();
+        let direct_memory_first_op_cycle_floor = machine
+            .prepared_static_direct_memory_first_op_cycle_floor_for_span_member(
+                instruction_address,
+                span_member.instruction_fetch_timing_plan(),
+                direct_memory_first_op_cycle_floor_descriptor,
+            )
+            .unwrap_or(0);
+        min_cycle_budget = min_cycle_budget.max(direct_memory_first_op_cycle_floor);
     }
 
-    let instruction_address = span_member.instruction_address();
-    let direct_memory_first_op_cycle_floor = machine
-        .prepared_static_direct_memory_first_op_cycle_floor_for_span_member(
-            instruction_address,
-            span_member.instruction_fetch_timing_plan(),
-            direct_memory_first_op_cycle_floor_descriptor,
-        )
-        .unwrap_or(0);
-    min_cycle_budget = min_cycle_budget.max(direct_memory_first_op_cycle_floor);
+    min_cycle_budget = min_cycle_budget.max(prepared_static_direct_memory_poll_loop_min_cycle_budget_for_span_member(machine, span_member));
     if cycle_budget < min_cycle_budget {
         return None;
     }
 
     Some(min_cycle_budget)
+}
+
+fn prepared_static_direct_memory_poll_loop_min_cycle_budget_for_span_member(
+    machine: &GbaMachine,
+    span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
+) -> u32 {
+    let direct_memory_payload = machine.prepared_direct_memory_effect_payload_for_payload_handle(span_member.prepared_direct_memory_payload_handle());
+    let entry_contract = GbaMachineArm7tdmiPreparedStaticEntryContract::trusted_execution_block_member_after_entry_guard_with_cycle_budget(span_member, 1);
+    if prepared_static_thumb_direct_memory_poll_loop_entry_is_supported(
+        entry_contract,
+        span_member.memory_effect_layout(),
+        direct_memory_payload,
+        span_member.exit_contract(),
+    ) {
+        return prepared_static_thumb_direct_memory_poll_loop_min_cycle_budget();
+    }
+    0
 }
 
 pub(super) fn prepared_static_refreshed_min_cycle_budget_for_span_member_within_cycle_budget(

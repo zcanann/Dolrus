@@ -1,0 +1,35 @@
+Prepared DirectMemory poll-loop admission floor checkpoint.
+
+Context:
+- Continued from the opcode-direct first-op floor work. The remaining hot DirectMemory guard profile pointed at `cycle_budget_before_progress` on the Thumb poll-loop special path.
+- The backend had a private 32-cycle continuation minimum before the poll-loop runner can make progress, but foreground/span min-budget admission only considered the span member floor and first-op floor.
+
+Changes:
+- Exposed `prepared_static_thumb_direct_memory_poll_loop_min_cycle_budget()` from the DirectMemory backend.
+- Folded the Thumb DirectMemory poll-loop support predicate into `prepared_static_min_cycle_budget_for_span_member_within_cycle_budget`.
+- Supported poll-loop members now carry the backend's 32-cycle continuation floor before prepared admission, including poll-tail foreground admission through the existing shared helper.
+- Kept ZII behavior: dummy direct-memory payload handles resolve to the default payload and fail the existing support predicate without special null checks.
+- Split tests so a non-poll direct read branch remains at the 12-cycle read-entry floor, while a supported `ldrh/cmp/self-branch` poll-loop payload uses the 32-cycle continuation floor.
+
+Validation:
+- `cargo test -p emulation-gba-machine prepared_direct_memory_poll --lib`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_opcode_direct_first_memory_op_min_cycle_budget_uses_decoded_floor --lib`
+- `cargo test -p emulation-gba-machine prepared_direct_memory --lib`
+- `cargo check -p emulation-gba-machine --release`
+- `git diff --check`
+- `cargo test --workspace`
+- Headless smoke:
+  `cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 5 --gba-count 4 --step-collection performance-counters --prepared-execution prepared --allow-visual-failures --json-out "..\captures\linked-stepper-2games-poll-loop-min-budget-5s.json"`
+
+Capture result:
+- Status: `VisibleProgress`.
+- Prepared fallbacks: 0.
+- DirectMemory runtime guard reasons: none.
+- DirectMemory runtime guard PCs/regions: none.
+- Prepared execution: 16,241 runs / 225,939 instructions / max run 78.
+- Prepared class instruction volume: direct_memory=221,745, register_payload=1,120, unknown=3,074.
+- Residual generic path was 0.00/frame in the relevance summary.
+
+Next:
+- With the backend cycle guard no longer hot in this scenario, inspect the remaining old-path volume: DirectSafe still dominates at the same hot Thumb PCs, while prepared payload bytes remain zero for this capture.
+- The next useful architectural task is likely to route those hot DirectSafe transfer shapes into prepared DirectMemory spans or explain why the prepared publication is selecting them as DirectMemory but still reporting no payload-byte compression.
