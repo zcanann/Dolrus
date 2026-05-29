@@ -1,0 +1,26 @@
+Poll-loop continuation-floor guard checkpoint.
+
+Context:
+- After `668a430b`, DirectMemory runtime guards were gone in the 5-second linked-stepper smoke, but scalar DirectSafe volume remained high at the hot Thumb poll PCs.
+- I tried separating first-progress budget from continuation budget by allowing the special Thumb DirectMemory poll-loop backend to enter below the 32-cycle continuation reserve.
+
+Result of experiment:
+- Unit-level focused tests could be made to pass, but the live capture regressed:
+  `captures/linked-stepper-2games-poll-first-progress-5s.json`
+- Status was `EndedOnSolidWhiteFrame` with `quiet_bucket=cpu-no-instruction-progress`.
+- This means the 32-cycle floor is currently also protecting live runtime-window/progress behavior, not only avoiding an over-conservative backend guard.
+
+Committed change:
+- Strengthened `prepared_direct_memory_poll_loop_min_cycle_budget_uses_continuation_floor` to assert that an explicit supported poll-loop payload is rejected by shared min-budget admission with a 31-cycle budget.
+- The attempted backend relaxation was backed out before this checkpoint.
+
+Validation:
+- `cargo test -p emulation-gba-machine prepared_direct_memory_poll_loop_min_cycle_budget_uses_continuation_floor --lib`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_hot_thumb_poll_rejects_budget_before_partial_tail --lib`
+- `cargo test -p emulation-gba-machine prepared_direct_memory --lib`
+- `cargo check -p emulation-gba-machine --release`
+- `cargo test --workspace`
+
+Next:
+- Do not lower/remove the 32-cycle poll-loop admission floor casually.
+- The next performance route should attack why the runtime window often reaches these hot poll entries with less than the prepared continuation floor, or teach the runtime-window/foreground handoff to accumulate a safe prepared budget without starving visible progress.

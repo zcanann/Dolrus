@@ -1000,6 +1000,7 @@ fn prepared_direct_memory_poll_loop_min_cycle_budget_uses_continuation_floor() {
     let prepared_static_source = prepared_static_block_entry_source_for_execution_address(&machine, ENTRY_ADDRESS, ArmExecutionMode::Thumb);
 
     assert_eq!(super::prepared_static_min_cycle_budget(&machine, prepared_static_source), 32);
+    assert!(super::prepared_static_min_cycle_budget_for_span_member_within_cycle_budget(&machine, prepared_static_source.entry_member(), 31).is_none());
 }
 
 #[test]
