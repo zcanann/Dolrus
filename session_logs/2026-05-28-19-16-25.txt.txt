@@ -1,0 +1,18 @@
+Session checkpoint:
+- Continued after caching prepared entry classes.
+- Updated register and control prepared-static payload construction guards to validate via cached foreground entry route instead of old backend-kind checks.
+
+Why:
+- This is a narrow step toward making the cached foreground route the single selector for foreground prepared artifacts.
+- It removes two more stale shape checks from the register/control prepared hit path while keeping existing route-specific guard behavior.
+
+Verification:
+- `cargo fmt -p emulation-gba-machine`
+- `cargo check -p emulation-gba-machine --tests`
+- `git diff --check`
+- `cargo test -p emulation-gba-machine prepared_static --lib`
+- `cargo test --workspace`
+
+Notes:
+- Pre-existing untracked capture/profile/runtime-failure files were left untouched.
+- The remaining DirectMemory/BlockMemory route guards should be handled with a larger packed-contract change, not tiny guard-only churn.

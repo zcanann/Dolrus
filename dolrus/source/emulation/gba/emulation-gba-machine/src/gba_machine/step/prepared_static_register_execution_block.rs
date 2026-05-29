@@ -3,7 +3,7 @@ use common_types::ArenaHandle;
 
 use crate::gba_machine::GbaMachine;
 use crate::gba_machine::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
-use crate::gba_machine::arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedExecutionBackendKind;
+use crate::gba_machine::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute;
 use crate::gba_machine::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
 use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::{
     GbaMachineArm7tdmiPreparedStaticBlockEntrySource, GbaMachineArm7tdmiPreparedStaticEntryContract,
@@ -52,7 +52,7 @@ impl GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockEntryRunContract {
         let entry_member = entry_source.entry_member();
         if entry_member.is_dummy()
             || entry_member.block_op_offset() != 0
-            || entry_member.backend_kind() != GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly
+            || entry_member.foreground_entry_route() != GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute::RegisterOrSpan
         {
             return None;
         }
