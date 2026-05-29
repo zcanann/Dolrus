@@ -17,15 +17,6 @@ use crate::gba_machine_arm7tdmi_performance_counters::{
     GbaMachineArm7tdmiPreparedEffectBlockEntryClass, GbaMachineArm7tdmiPreparedEffectBlockFallbackReason, GbaMachineArm7tdmiPreparedRuntimeSuppressionSource,
 };
 
-const fn prepared_memory_entry_class(memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind) -> GbaMachineArm7tdmiPreparedEffectBlockEntryClass {
-    match memory_entry_kind {
-        GbaMachineArm7tdmiPreparedMemoryEntryKind::None => GbaMachineArm7tdmiPreparedEffectBlockEntryClass::Unknown,
-        GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory => GbaMachineArm7tdmiPreparedEffectBlockEntryClass::DirectMemory,
-        GbaMachineArm7tdmiPreparedMemoryEntryKind::DenseMemory => GbaMachineArm7tdmiPreparedEffectBlockEntryClass::TableInit,
-        GbaMachineArm7tdmiPreparedMemoryEntryKind::BlockMemory => GbaMachineArm7tdmiPreparedEffectBlockEntryClass::BlockMemory,
-    }
-}
-
 fn prepared_memory_layout_is_copy_payload(memory_effect_layout: emulation_common_effect_graph_representations::EffectGraphMemoryEffectLayout) -> bool {
     !memory_effect_layout.is_block_effect()
         && memory_effect_layout.is_read_effect()
@@ -220,7 +211,7 @@ impl GbaMachine {
         let memory_entry_kind = run_contract.memory_entry_kind();
         if memory_entry_kind == GbaMachineArm7tdmiPreparedMemoryEntryKind::None {
             let fallback_reason = GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::SourceMismatch;
-            let entry_class = prepared_memory_entry_class(memory_entry_kind);
+            let entry_class = run_contract.entry_class();
             self.record_prepared_static_entry_runtime_reject_until_suppressed_with_source_for_entry_contract(
                 entry_contract,
                 runtime_suppression_source(fallback_reason, entry_class),

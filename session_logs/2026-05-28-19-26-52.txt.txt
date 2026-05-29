@@ -1,0 +1,21 @@
+Session checkpoint:
+- Continued after moving serial span-member dispatch to cached foreground routes.
+- Added cached prepared entry class to prepared static span-member run contracts.
+- Removed the local memory-entry-kind-to-entry-class mapper from the prepared effect entry backend.
+- The span-member mismatch rejection path now records suppression/counters with the prepared member's cached class.
+
+Why:
+- This keeps hot prepared span-member fallback bookkeeping aligned with immutable prepared metadata.
+- It removes another derived runtime shape mapper from the prepared backend path while preserving existing mismatch behavior.
+- ZII semantics remain intact because dummy/unknown members carry the `Unknown` class.
+
+Verification:
+- `cargo fmt -p emulation-gba-machine`
+- `cargo check -p emulation-gba-machine --tests`
+- `git diff --check`
+- `cargo test -p emulation-gba-machine prepared_static --lib`
+- `cargo test --workspace`
+
+Notes:
+- Pre-existing untracked capture/profile/runtime-failure files were left untouched.
+- This is still metadata/cache consolidation; the next larger win should keep moving toward packed execution-block contracts or direct active-tail/direct-safe block ownership.

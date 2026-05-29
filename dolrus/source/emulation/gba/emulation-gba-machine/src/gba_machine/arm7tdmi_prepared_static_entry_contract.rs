@@ -23,6 +23,7 @@ use super::arm7tdmi_prepared_static_execution_block_trusted_exit::{
 };
 use super::arm7tdmi_standard_execution_source::GbaMachineArm7tdmiStandardExecutionSource;
 use super::arm7tdmi_timing::GbaMachineArm7tdmiInstructionFetchTimingPlan;
+use crate::gba_machine_arm7tdmi_performance_counters::GbaMachineArm7tdmiPreparedEffectBlockEntryClass;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedStaticBlockEntrySource {
@@ -124,6 +125,7 @@ pub(super) struct GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract {
     prepared_bulk_memory_plan_handle: ArenaHandle,
     entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
     foreground_entry_route: GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute,
+    entry_class: GbaMachineArm7tdmiPreparedEffectBlockEntryClass,
     memory_entry_kind: GbaMachineArm7tdmiPreparedMemoryEntryKind,
     memory_effect_layout: EffectGraphMemoryEffectLayout,
     block_memory_backend_route: GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute,
@@ -198,6 +200,7 @@ impl GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract {
             prepared_bulk_memory_plan_handle: span_member.prepared_bulk_memory_plan_handle(),
             entry_contract,
             foreground_entry_route: span_member.foreground_entry_route(),
+            entry_class: span_member.entry_class(),
             memory_entry_kind: span_member.memory_entry_kind(),
             memory_effect_layout: span_member.memory_effect_layout(),
             block_memory_backend_route: span_member.block_memory_backend_route(),
@@ -230,6 +233,7 @@ impl GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract {
             prepared_bulk_memory_plan_handle: span_member.prepared_bulk_memory_plan_handle(),
             entry_contract,
             foreground_entry_route: span_member.foreground_entry_route(),
+            entry_class: span_member.entry_class(),
             memory_entry_kind: span_member.memory_entry_kind(),
             memory_effect_layout: span_member.memory_effect_layout(),
             block_memory_backend_route: span_member.block_memory_backend_route(),
@@ -249,6 +253,10 @@ impl GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract {
 
     pub(super) const fn foreground_entry_route(&self) -> GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute {
         self.foreground_entry_route
+    }
+
+    pub(super) const fn entry_class(&self) -> GbaMachineArm7tdmiPreparedEffectBlockEntryClass {
+        self.entry_class
     }
 
     pub(super) const fn prepared_register_payload_handle(&self) -> ArenaHandle {
