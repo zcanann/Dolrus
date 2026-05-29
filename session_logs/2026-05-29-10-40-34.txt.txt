@@ -1,0 +1,26 @@
+Session: 2026-05-29 10:40:34
+
+Context
+- Continued from the recalibrated prepared-execution plan.
+- Focused on priority 1: successful prepared foreground hits should use handle-owned payload data instead of rebuilding/looking up source-to-contract adapters.
+
+Changes
+- Changed RegisterOrSpan foreground register-entry contract construction to use the prepared register payload handle already carried by the entry span member.
+- Removed the now-unused register payload lookup adapters from `GbaMachine` and `GbaMachineArm7tdmiExecutableEffectBlockTable`.
+- Tried the same direct-memory handle substitution, but full crate tests exposed that DirectMemory still depends on the local execution-block payload map for trusted-successor behavior. Reverted that part and kept DirectMemory on the existing lookup until the direct-memory artifact model is unified.
+
+Why
+- Register prepared foreground hits no longer need an execution-block-handle-to-register-payload lookup to build the run contract.
+- This trims a small but hot successful-hit adapter and moves Register entries closer to the prepared plan shape: entry member -> payload handle -> run.
+
+Validation
+- `cargo test -p emulation-gba-machine prepared_static`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_entry_carries_fallthrough_successor_source_without_span_dispatch`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_trusted_successor_reopens_stale_unprofitable_span`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+- `git diff --check` passed, with only existing CRLF normalization warnings.
+
+Next
+- Continue priority 1 by moving more successful-hit routes onto member-owned/local payload facts.
+- DirectMemory needs a deliberate artifact unification step before its foreground run contract can stop using the local payload map.

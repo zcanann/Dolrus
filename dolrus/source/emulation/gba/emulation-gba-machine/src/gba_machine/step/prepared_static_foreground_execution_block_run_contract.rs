@@ -48,9 +48,9 @@ impl GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract {
             return None;
         }
 
-        let execution_block_handle = prepared_static_source.execution_block_handle();
         match entry_member.foreground_entry_route() {
             GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute::DirectMemoryEntry => {
+                let execution_block_handle = prepared_static_source.execution_block_handle();
                 let payload_handle = machine.prepared_static_direct_memory_execution_block_payload_handle_for_execution_block_handle(execution_block_handle);
                 GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract::from_payload_handle(machine, payload_handle, runtime_window_lease)
                     .map(Self::DirectMemoryEntry)
@@ -74,6 +74,7 @@ impl GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract {
                     .map(Self::Span)
             }
             GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute::ControlEntry => {
+                let execution_block_handle = prepared_static_source.execution_block_handle();
                 let payload_handle = machine.prepared_static_control_execution_block_payload_handle_for_execution_block_handle(execution_block_handle);
                 GbaMachineArm7tdmiPreparedStaticControlExecutionBlockRunContract::from_payload_handle(machine, payload_handle, runtime_window_lease)
                     .map(Self::ControlEntry)
@@ -99,7 +100,7 @@ impl GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract {
                 }
 
                 if prepared_static_span_payload_for_run.is_dummy() || prepared_static_span_payload_for_run.is_register_only() {
-                    let payload_handle = machine.prepared_static_register_execution_block_payload_handle_for_execution_block_handle(execution_block_handle);
+                    let payload_handle = entry_member.prepared_register_payload_handle();
                     return GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockRunContract::from_payload_handle(
                         machine,
                         payload_handle,

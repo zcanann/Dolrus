@@ -4184,14 +4184,6 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
             .payload_handle_for_owner_handle(execution_block_handle)
     }
 
-    pub(super) fn prepared_static_register_execution_payload_handle_for_execution_block_handle(
-        &self,
-        execution_block_handle: ArenaHandle,
-    ) -> ArenaHandle {
-        self.prepared_register_execution_payload_handles
-            .payload_handle_for_owner_handle(execution_block_handle)
-    }
-
     pub(super) fn prepared_static_direct_memory_execution_payload_handle_for_execution_block_handle(
         &self,
         execution_block_handle: ArenaHandle,
