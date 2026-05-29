@@ -1,0 +1,47 @@
+Session: 2026-05-28 23:50
+
+Goal:
+- Fix the severe prepared-execution performance regression reported after profile.txt was updated.
+- Keep the long-term prepared-block path moving: visible boot, nonzero prepared payload execution, no return to stack-heavy boot objects.
+
+What I found:
+- The profile showed most CPU back in runtime-safe active-tail/direct-safe execution:
+  - execute_runtime_safe_active_block_tail_loop ~57%
+  - execute_active_tail_observed_effect_block_run ~41%
+  - execute_direct_safe_cursor_span_run ~25%
+- The previous multi-console boot fix avoided the 5s startup freeze by skipping default startup static publication for 4-GBA sessions.
+- That made games start, but left default prepared execution with zero static prepared payloads:
+  - prepared_payload_bytes=0
+  - prepared_payload_runs=0
+  - prepared_instr_share=0.00%
+- The earlier 32K selected-publication attempt was still far too large:
+  - entry_batches=32235
+  - payload_publication_total_ns=5465921300
+  - payload_image_install_ns=5225420400
+  - no frames within a 5s smoke window.
+
+Change:
+- Restored default startup static publication for multi-console live prepared sessions.
+- Reduced the startup selected prepared-entry instruction cap from 32K to 4K.
+- Updated the test to assert that default prepared mode keeps startup publication enabled for multi-console sessions.
+
+Validation:
+- Targeted runtime-gba-session tests passed:
+  - default_prepared_mode_keeps_startup_static_publication_for_multi_console_live_sessions
+  - capped_selected_package_batches_share_storage_when_everything_fits
+- 4-GBA release smoke passed:
+  - command: cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 5 --gba-count 4 --step-collection performance-counters --prepared-execution prepared --allow-visual-failures --json-out "..\captures\diagnose-prepared-4k-startup-static-4gba-performance-5s.json"
+  - final_status=VisibleProgress
+  - first_frame_ms=423
+  - frames=166 in 5s
+  - startup_static_import entry_batches=4027
+  - payload_publication_total_ns=399584900
+  - prepared_payload_bytes=3600500
+  - prepared_payload_runs=144751
+  - prepared_instr_share=50.79%
+  - old_path_instr/frame dropped from roughly 30K to 15.4K
+- cargo test --workspace passed.
+
+Notes:
+- This is a recovery checkpoint, not the final architecture. The deeper long-term fix should make shared static image install cheaper by avoiding eager per-machine seeding of every static execution payload. Lazy local payload materialization, or storing execution-ready shared payload handles in the imported image, is the likely next target.
+- cargo fmt --check still reports an existing rustfmt disagreement in package_stats.rs around a long assert. I left that unrelated formatting churn alone.

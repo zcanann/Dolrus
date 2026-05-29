@@ -57,7 +57,7 @@ const EFFECT_GRAPH_REFINEMENT_MIN_HOT_MISS_SEEDED_SAMPLE_COUNT: u64 = 256;
 const EFFECT_GRAPH_REFINEMENT_MIN_HOT_HIT_SEEDED_SAMPLE_COUNT: u64 = 256;
 const EFFECT_GRAPH_REFINEMENT_MIN_HOT_SHAPE_SEEDED_SAMPLE_COUNT: u64 = 256;
 const STARTUP_STATIC_PREPARED_ENTRY_PUBLICATION_BUDGET: usize = 256 * 1024;
-const STARTUP_STATIC_PREPARED_ENTRY_PUBLICATION_INSTRUCTION_BUDGET: u64 = 32 * 1024;
+const STARTUP_STATIC_PREPARED_ENTRY_PUBLICATION_INSTRUCTION_BUDGET: u64 = 4 * 1024;
 
 pub type RuntimeGbaLinkedSessionAudioCallback = Arc<dyn Fn(&[GbaAudioStereoSample]) + Send + Sync>;
 
@@ -95,12 +95,8 @@ impl RuntimeGbaLinkedSessionPreparedExecutionMode {
 
     const fn live_startup_static_publication_filter(
         self,
-        console_count: usize,
+        _console_count: usize,
     ) -> RuntimeGbaLinkedSessionStaticPreparedPublicationFilter {
-        if matches!(self, Self::Enabled) && console_count > 1 {
-            return RuntimeGbaLinkedSessionStaticPreparedPublicationFilter::None;
-        }
-
         self.static_publication_filter()
     }
 
@@ -1567,14 +1563,14 @@ mod tests {
     }
 
     #[test]
-    fn default_prepared_mode_defers_startup_static_publication_for_multi_console_live_sessions() {
+    fn default_prepared_mode_keeps_startup_static_publication_for_multi_console_live_sessions() {
         assert_eq!(
             RuntimeGbaLinkedSessionPreparedExecutionMode::Enabled.live_startup_static_publication_filter(1),
             RuntimeGbaLinkedSessionStaticPreparedPublicationFilter::EntriesOnly
         );
         assert_eq!(
             RuntimeGbaLinkedSessionPreparedExecutionMode::Enabled.live_startup_static_publication_filter(4),
-            RuntimeGbaLinkedSessionStaticPreparedPublicationFilter::None
+            RuntimeGbaLinkedSessionStaticPreparedPublicationFilter::EntriesOnly
         );
         assert_eq!(
             RuntimeGbaLinkedSessionPreparedExecutionMode::EnabledWithStaticBlockMemoryEntriesOnly.live_startup_static_publication_filter(4),
