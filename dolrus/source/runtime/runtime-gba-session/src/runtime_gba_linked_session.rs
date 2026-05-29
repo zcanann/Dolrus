@@ -1,7 +1,8 @@
 use crate::RuntimeGbaLinkedSessionPublishedFrame;
 use crate::runtime_gba_linked_machine_stepper::RuntimeGbaLinkedMachineStepper;
 use crate::runtime_gba_linked_session_diagnostics::{
-    RuntimeGbaEffectGraphStartupSummarySample, RuntimeGbaLinkedSessionDiagnosticsAccumulator, RuntimeGbaLinkedSessionDiagnosticsSnapshot,
+    RuntimeGbaEffectGraphStartupSummarySample, RuntimeGbaEffectGraphStartupSummaryShapeSample, RuntimeGbaLinkedSessionDiagnosticsAccumulator,
+    RuntimeGbaLinkedSessionDiagnosticsSnapshot,
 };
 use crate::runtime_gba_linked_session_step_window::{RuntimeGbaLinkedSessionStepBoundaryState, RuntimeGbaLinkedSessionStepWindowPolicy};
 use crate::runtime_gba_rom_load_plan_cache::{
@@ -52,6 +53,7 @@ const EFFECT_GRAPH_REFINEMENT_WORKER_THREAD_STACK_SIZE: usize = 32 * 1024 * 1024
 const EFFECT_GRAPH_REFINEMENT_MIN_MISS_SAMPLE_COUNT: u64 = 1_024;
 const EFFECT_GRAPH_REFINEMENT_MIN_UNIQUE_MISS_SAMPLE_COUNT: usize = 8;
 const EFFECT_GRAPH_REFINEMENT_MIN_SEEDED_SAMPLE_COUNT: u64 = 64;
+const EFFECT_GRAPH_REFINEMENT_MIN_HOT_MISS_SEEDED_SAMPLE_COUNT: u64 = 256;
 const EFFECT_GRAPH_REFINEMENT_MIN_HOT_HIT_SEEDED_SAMPLE_COUNT: u64 = 256;
 const EFFECT_GRAPH_REFINEMENT_MIN_HOT_SHAPE_SEEDED_SAMPLE_COUNT: u64 = 256;
 const STARTUP_STATIC_PREPARED_ENTRY_PUBLICATION_BUDGET: usize = 256 * 1024;
@@ -800,65 +802,43 @@ fn run_linked_session_worker(
                 let miss_samples = diagnostics_snapshot.effect_graph_startup_summary_miss_samples();
                 let hit_samples = diagnostics_snapshot.effect_graph_startup_summary_hit_samples();
                 let shape_samples = diagnostics_snapshot.effect_graph_startup_summary_shape_samples();
-                let miss_seed_window_ready = diagnostics_snapshot.effect_graph_startup_summary_miss_count() >= EFFECT_GRAPH_REFINEMENT_MIN_MISS_SAMPLE_COUNT
-                    && miss_samples.len() >= EFFECT_GRAPH_REFINEMENT_MIN_UNIQUE_MISS_SAMPLE_COUNT;
-                let hot_hit_seed_addresses =
-                    RuntimeGbaEffectGraphSeedAddresses::from_startup_summary_samples(hit_samples, rom_load_plan.visible_rom_bytes().len());
-                let hot_hit_seed_window_ready = hot_hit_seed_addresses.seeded_sample_count() >= EFFECT_GRAPH_REFINEMENT_MIN_HOT_HIT_SEEDED_SAMPLE_COUNT
-                    && hot_hit_seed_addresses.unique_seed_address_count() > 0;
-                let hot_shape_seed_addresses = RuntimeGbaEffectGraphSeedAddresses::from_startup_summary_samples_and_shape_samples(
-                    &[],
+                if let Some(seed_window) = effect_graph_refinement_seed_window_from_samples(
+                    miss_samples,
+                    hit_samples,
                     shape_samples,
+                    diagnostics_snapshot.effect_graph_startup_summary_miss_count(),
                     rom_load_plan.visible_rom_bytes().len(),
-                );
-                let hot_shape_seed_window_ready = hot_shape_seed_addresses.seeded_sample_count() >= EFFECT_GRAPH_REFINEMENT_MIN_HOT_SHAPE_SEEDED_SAMPLE_COUNT
-                    && hot_shape_seed_addresses.unique_seed_address_count() > 0;
-
-                if miss_seed_window_ready || hot_hit_seed_window_ready || hot_shape_seed_window_ready {
-                    let seed_addresses = if miss_seed_window_ready || hot_hit_seed_window_ready {
-                        let mut sample_groups = Vec::with_capacity(2);
-                        if miss_seed_window_ready {
-                            sample_groups.push(miss_samples);
-                        }
-                        if hot_hit_seed_window_ready {
-                            sample_groups.push(hit_samples);
-                        }
-                        RuntimeGbaEffectGraphSeedAddresses::from_startup_summary_sample_groups_and_shape_samples(
-                            &sample_groups,
-                            if hot_shape_seed_window_ready { shape_samples } else { &[] },
-                            rom_load_plan.visible_rom_bytes().len(),
-                        )
-                    } else {
-                        hot_shape_seed_addresses
-                    };
-
-                    if seed_addresses.unique_seed_address_count() == 0 {
+                ) {
+                    if seed_window.seed_addresses.unique_seed_address_count() == 0 {
                         diagnostics_accumulator.record_effect_graph_refinement_publication_no_seed_window();
                         diagnostics_accumulator.clear_effect_graph_startup_summary_miss_samples();
-                    } else if seed_addresses.seeded_sample_count() < EFFECT_GRAPH_REFINEMENT_MIN_SEEDED_SAMPLE_COUNT {
+                    } else if seed_window.seed_addresses.seeded_sample_count() < EFFECT_GRAPH_REFINEMENT_MIN_SEEDED_SAMPLE_COUNT {
                         diagnostics_accumulator.record_effect_graph_refinement_publication_insufficient_seed_window();
-                    } else if effect_graph_refinement_seed_addresses_match_last_publication(&seed_addresses, &last_effect_graph_refinement_seed_addresses) {
-                        if miss_seed_window_ready {
+                    } else if effect_graph_refinement_seed_addresses_match_last_publication(
+                        &seed_window.seed_addresses,
+                        &last_effect_graph_refinement_seed_addresses,
+                    ) {
+                        if seed_window.includes_miss_samples {
                             diagnostics_accumulator.clear_effect_graph_startup_summary_miss_samples();
                         }
-                    } else if effect_graph_refinement_seed_addresses_are_refined_published(startup_effect_graph_publication, &seed_addresses) {
-                        if miss_seed_window_ready {
+                    } else if effect_graph_refinement_seed_addresses_are_refined_published(startup_effect_graph_publication, &seed_window.seed_addresses) {
+                        if seed_window.includes_miss_samples {
                             diagnostics_accumulator.clear_effect_graph_startup_summary_miss_samples();
                         }
                     } else {
                         diagnostics_accumulator.record_effect_graph_refinement_publication_spawn(
-                            seed_addresses.unique_seed_address_count(),
-                            seed_addresses.seeded_sample_count(),
-                            seed_addresses.ignored_sample_count(),
+                            seed_window.seed_addresses.unique_seed_address_count(),
+                            seed_window.seed_addresses.seeded_sample_count(),
+                            seed_window.seed_addresses.ignored_sample_count(),
                         );
-                        last_effect_graph_refinement_seed_addresses = Some(seed_addresses.clone());
+                        last_effect_graph_refinement_seed_addresses = Some(seed_window.seed_addresses.clone());
                         effect_graph_refinement_worker = Some(spawn_effect_graph_refinement_publication_worker(
                             startup_effect_graph_publication.clone(),
                             rom_load_plan.clone(),
                             startup_static_publication_imports.clone(),
-                            seed_addresses,
+                            seed_window.seed_addresses,
                         )?);
-                        if miss_seed_window_ready {
+                        if seed_window.includes_miss_samples {
                             diagnostics_accumulator.clear_effect_graph_startup_summary_miss_samples();
                         }
                     }
@@ -905,6 +885,58 @@ fn effect_graph_refinement_seed_addresses_match_last_publication(
             last_published_seed_addresses.arm_seed_block_start_addresses() == seed_addresses.arm_seed_block_start_addresses()
                 && last_published_seed_addresses.thumb_seed_block_start_addresses() == seed_addresses.thumb_seed_block_start_addresses()
         })
+}
+
+struct RuntimeGbaEffectGraphRefinementSeedWindow {
+    seed_addresses: RuntimeGbaEffectGraphSeedAddresses,
+    includes_miss_samples: bool,
+}
+
+fn effect_graph_refinement_seed_window_from_samples(
+    miss_samples: &[RuntimeGbaEffectGraphStartupSummarySample],
+    hit_samples: &[RuntimeGbaEffectGraphStartupSummarySample],
+    shape_samples: &[RuntimeGbaEffectGraphStartupSummaryShapeSample],
+    miss_sample_count: u64,
+    rom_byte_count: usize,
+) -> Option<RuntimeGbaEffectGraphRefinementSeedWindow> {
+    let miss_seed_addresses = RuntimeGbaEffectGraphSeedAddresses::from_startup_summary_samples(miss_samples, rom_byte_count);
+    let miss_seed_window_ready =
+        miss_sample_count >= EFFECT_GRAPH_REFINEMENT_MIN_MISS_SAMPLE_COUNT && miss_samples.len() >= EFFECT_GRAPH_REFINEMENT_MIN_UNIQUE_MISS_SAMPLE_COUNT;
+    let hot_miss_seed_window_ready = miss_seed_addresses.seeded_sample_count() >= EFFECT_GRAPH_REFINEMENT_MIN_HOT_MISS_SEEDED_SAMPLE_COUNT
+        && miss_seed_addresses.unique_seed_address_count() > 0;
+    let hot_hit_seed_addresses = RuntimeGbaEffectGraphSeedAddresses::from_startup_summary_samples(hit_samples, rom_byte_count);
+    let hot_hit_seed_window_ready = hot_hit_seed_addresses.seeded_sample_count() >= EFFECT_GRAPH_REFINEMENT_MIN_HOT_HIT_SEEDED_SAMPLE_COUNT
+        && hot_hit_seed_addresses.unique_seed_address_count() > 0;
+    let hot_shape_seed_addresses = RuntimeGbaEffectGraphSeedAddresses::from_startup_summary_samples_and_shape_samples(&[], shape_samples, rom_byte_count);
+    let hot_shape_seed_window_ready = hot_shape_seed_addresses.seeded_sample_count() >= EFFECT_GRAPH_REFINEMENT_MIN_HOT_SHAPE_SEEDED_SAMPLE_COUNT
+        && hot_shape_seed_addresses.unique_seed_address_count() > 0;
+
+    if !(miss_seed_window_ready || hot_miss_seed_window_ready || hot_hit_seed_window_ready || hot_shape_seed_window_ready) {
+        return None;
+    }
+
+    let includes_miss_samples = miss_seed_window_ready || hot_miss_seed_window_ready;
+    let seed_addresses = if includes_miss_samples || hot_hit_seed_window_ready {
+        let mut sample_groups = Vec::with_capacity(2);
+        if includes_miss_samples {
+            sample_groups.push(miss_samples);
+        }
+        if hot_hit_seed_window_ready {
+            sample_groups.push(hit_samples);
+        }
+        RuntimeGbaEffectGraphSeedAddresses::from_startup_summary_sample_groups_and_shape_samples(
+            &sample_groups,
+            if hot_shape_seed_window_ready { shape_samples } else { &[] },
+            rom_byte_count,
+        )
+    } else {
+        hot_shape_seed_addresses
+    };
+
+    Some(RuntimeGbaEffectGraphRefinementSeedWindow {
+        seed_addresses,
+        includes_miss_samples,
+    })
 }
 
 fn effect_graph_refinement_seed_addresses_are_refined_published(
@@ -1391,8 +1423,9 @@ fn find_writable_published_frame_slot_index<Frame>(
 mod tests {
     use super::{
         effect_graph_refinement_seed_addresses_are_refined_published, effect_graph_refinement_seed_addresses_match_last_publication,
-        find_writable_published_frame_slot_index, startup_static_prepared_entry_publication_exceeds_budget,
+        effect_graph_refinement_seed_window_from_samples, find_writable_published_frame_slot_index, startup_static_prepared_entry_publication_exceeds_budget,
     };
+    use crate::runtime_gba_linked_session_diagnostics::RuntimeGbaEffectGraphStartupSummarySample;
     use crate::{
         RuntimeGbaEffectGraphSeedAddresses, RuntimeGbaEffectGraphStartupSummaryPublication, build_runtime_gba_effect_graph_startup_analysis,
         build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses,
@@ -1423,34 +1456,28 @@ mod tests {
     #[test]
     fn effect_graph_refinement_seed_addresses_match_last_publication_only_for_same_window() {
         let first = RuntimeGbaEffectGraphSeedAddresses::from_startup_summary_samples(
-            &[
-                crate::runtime_gba_linked_session_diagnostics::RuntimeGbaEffectGraphStartupSummarySample::new_for_test(
-                    0x0800_0002,
-                    EffectInstructionSet::ARM7TDMI_THUMB,
-                    7,
-                ),
-            ],
+            &[RuntimeGbaEffectGraphStartupSummarySample::new_for_test(
+                0x0800_0002,
+                EffectInstructionSet::ARM7TDMI_THUMB,
+                7,
+            )],
             16,
         );
         let same = first.clone();
         let same_addresses_different_counts = RuntimeGbaEffectGraphSeedAddresses::from_startup_summary_samples(
-            &[
-                crate::runtime_gba_linked_session_diagnostics::RuntimeGbaEffectGraphStartupSummarySample::new_for_test(
-                    0x0800_0002,
-                    EffectInstructionSet::ARM7TDMI_THUMB,
-                    99,
-                ),
-            ],
+            &[RuntimeGbaEffectGraphStartupSummarySample::new_for_test(
+                0x0800_0002,
+                EffectInstructionSet::ARM7TDMI_THUMB,
+                99,
+            )],
             16,
         );
         let different = RuntimeGbaEffectGraphSeedAddresses::from_startup_summary_samples(
-            &[
-                crate::runtime_gba_linked_session_diagnostics::RuntimeGbaEffectGraphStartupSummarySample::new_for_test(
-                    0x0800_0004,
-                    EffectInstructionSet::ARM7TDMI_THUMB,
-                    7,
-                ),
-            ],
+            &[RuntimeGbaEffectGraphStartupSummarySample::new_for_test(
+                0x0800_0004,
+                EffectInstructionSet::ARM7TDMI_THUMB,
+                7,
+            )],
             16,
         );
 
@@ -1466,13 +1493,11 @@ mod tests {
     #[test]
     fn effect_graph_refinement_seed_addresses_are_refined_published_only_after_refined_coverage() {
         let seed_addresses = RuntimeGbaEffectGraphSeedAddresses::from_startup_summary_samples(
-            &[
-                crate::runtime_gba_linked_session_diagnostics::RuntimeGbaEffectGraphStartupSummarySample::new_for_test(
-                    0x0800_0002,
-                    EffectInstructionSet::ARM7TDMI_THUMB,
-                    7,
-                ),
-            ],
+            &[RuntimeGbaEffectGraphStartupSummarySample::new_for_test(
+                0x0800_0002,
+                EffectInstructionSet::ARM7TDMI_THUMB,
+                7,
+            )],
             16,
         );
         let mut rom_bytes = vec![0u8; 16];
@@ -1492,6 +1517,34 @@ mod tests {
         );
 
         assert!(effect_graph_refinement_seed_addresses_are_refined_published(&publication, &seed_addresses));
+    }
+
+    #[test]
+    fn effect_graph_refinement_seed_window_accepts_one_hot_miss_pc() {
+        let miss_samples = [RuntimeGbaEffectGraphStartupSummarySample::new_for_test(
+            0x0800_0002,
+            EffectInstructionSet::ARM7TDMI_THUMB,
+            300,
+        )];
+
+        let seed_window = effect_graph_refinement_seed_window_from_samples(&miss_samples, &[], &[], 300, 16)
+            .expect("one hot miss PC should be enough to refine a direct-safe fallback path");
+
+        assert!(seed_window.includes_miss_samples);
+        assert_eq!(seed_window.seed_addresses.thumb_seed_block_start_addresses(), &[0x0800_0002]);
+        assert_eq!(seed_window.seed_addresses.arm_seed_block_start_addresses(), &[]);
+        assert_eq!(seed_window.seed_addresses.seeded_sample_count(), 300);
+    }
+
+    #[test]
+    fn effect_graph_refinement_seed_window_rejects_cold_single_miss_pc() {
+        let miss_samples = [RuntimeGbaEffectGraphStartupSummarySample::new_for_test(
+            0x0800_0002,
+            EffectInstructionSet::ARM7TDMI_THUMB,
+            32,
+        )];
+
+        assert!(effect_graph_refinement_seed_window_from_samples(&miss_samples, &[], &[], 32, 16).is_none());
     }
 
     #[test]

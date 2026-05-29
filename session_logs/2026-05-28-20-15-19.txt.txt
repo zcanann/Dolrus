@@ -1,0 +1,26 @@
+Continued prepared-execution work after reviewing the latest logs, README direction, and dependency rules.
+
+Goal for this checkpoint:
+- Keep moving direct-safe fallback heat into the prepared analysis/import pipeline instead of letting hot runtime-safe spans remain permanently line-by-line or active-tail only.
+
+Changes:
+- Refactored linked-session refinement seed selection into a small helper.
+- Added a hot-miss seed window for startup summary misses. A single very hot miss PC now becomes eligible for off-thread refined analysis once it crosses the hot threshold, instead of requiring eight unique miss PCs.
+- Preserved the existing broad miss window, hot hit window, and hot short baseline shape window behavior.
+- Ensured miss samples are cleared after publication/dedup handling when the chosen seed window includes miss samples, including the new hot-miss path.
+- Added focused tests proving one hot miss PC can seed refinement and a cold singleton miss cannot.
+
+Why this matters:
+- Recent captures showed direct-safe fallback dominated by a small set of hot Thumb PCs. The previous refinement trigger could ignore that shape because it required broad miss diversity. This change lets runtime-observed hot PCs feed the non-foreground prepared import pipeline sooner, which supports the long-term prepared-block architecture without adding probes to the hot execution path.
+
+Verification:
+- cargo test -p runtime-gba-session effect_graph_refinement_seed_window --lib
+- cargo test -p runtime-gba-session effect_graph_refinement_seed_addresses --lib
+- git diff --check
+- cargo test --workspace
+
+All verification passed.
+
+Next:
+- Re-run the linked-stepper performance capture with live refinement/performance counters to confirm hot direct-safe miss PCs now trigger refinement publication and prepared payload import.
+- If direct-safe counts remain high, inspect the seeded refined prepared block-memory imports for those PC windows and add a production import shape for the specific analyzed blocks rather than extending active-tail fallback.
