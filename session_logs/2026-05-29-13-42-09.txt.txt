@@ -1,0 +1,23 @@
+Session: 2026-05-29 13:42:09
+
+Goal
+- Recalibrate docs/architecture/plans/prepared-execution.md from the updated profile.txt, with the focus kept on GBA runtime execution rather than startup/import work.
+
+Context
+- The fresh profile still has execute_arm7tdmi_instruction_budget as the dominant parent, now around 84.7%.
+- The hottest specific emulator-side runtime pressure shifted to runtime-safe active-tail/direct-safe fallback, with runtime-boundary service and prepared foreground execution close behind.
+- Source recovery is still visible but lower after recent artifact-carrying work, so it should no longer be the lead task unless it deletes a later successful-hit lookup/proof.
+
+Changes
+- Updated current diagnosis percentages and interpretation from the new profile.
+- Reordered Immediate Work so active-tail/direct-safe promotion is first, runtime-boundary ownership second, successful prepared-hit artifact ownership third, scalar pressure fourth, copy-loop backend work fifth, and fused DirectMemory poll blocks/source-recovery cleanup lower.
+- Added recent completed baseline items for carried poll-tail backend fields, guarded poll-tail validation elision, carried copy-loop run parts, and carried DirectMemory foreground payloads.
+- Reinforced non-goals around startup/import/Rayon/PPU/source-recovery micro-tuning while GBA CPU runtime dominates.
+
+Validation
+- git diff --check
+
+Notes
+- This was a documentation-only recalibration, so I did not run cargo test --workspace.
+- git diff --check reports only the repo's LF/CRLF warning for the touched Markdown file, with no whitespace errors.
+- Owner-provided untracked captures/profile/runtime failure logs were left untouched.
