@@ -1,0 +1,22 @@
+Goal:
+- Continue prepared-execution runtime work by trimming direct-safe fallback overhead that still ran during normal GBA execution.
+
+Context:
+- The direct-safe memory proof miss paths already record no counter detail when performance counters are disabled, but they still decoded handler-specific miss diagnostics before returning to fallback.
+- This is on the runtime side of the prepared block path, not startup/import cost, so removing disabled diagnostic work matters more than preserving extra always-on bookkeeping.
+
+Changes:
+- Added an early return after the missing direct-safe memory plan fallback reason when performance counters are disabled.
+- Applied the same disabled-counter early return to Thumb block transfer plan miss diagnostics.
+- Kept the detailed missing-handler and shape counters available when profiling is explicitly enabled.
+
+Validation:
+- `cargo test -p emulation-gba-machine direct_safe`
+- `cargo test -p emulation-gba-machine active_tail`
+- `cargo test -p emulation-gba-machine direct_safe_executable_span`
+- `cargo test --workspace`
+- `git diff --check` only reported existing LF/CRLF normalization warnings for the touched Rust files.
+
+Notes:
+- The same-page direct-safe reproof sentinel stayed green, so this does not weaken the post-store proof boundary.
+- Left untracked captures, profile data, and runtime failure artifacts untouched.

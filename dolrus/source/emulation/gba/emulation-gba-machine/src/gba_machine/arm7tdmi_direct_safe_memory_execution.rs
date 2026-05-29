@@ -51,6 +51,9 @@ impl GbaMachine {
         let Some(direct_safe_plan) = self.prove_direct_safe_arm7tdmi_block_memory_plan_for_trusted_cursor(active_block_tail_cursor)? else {
             self.arm7tdmi_performance_counters
                 .record_fallback_reason(GbaMachineArm7tdmiBlockFallbackReason::DirectSafeMemoryPlanMissing);
+            if !self.arm7tdmi_performance_counters.enabled() {
+                return Ok(None);
+            }
             self.arm7tdmi_performance_counters
                 .record_direct_safe_memory_plan_missing_handler(performance_handler_kind(active_block_tail_cursor.decoded_instruction().handler_kind));
             if active_block_tail_cursor.decoded_instruction().handler_kind == DecodedHandlerKind::ThumbLoadStore {
