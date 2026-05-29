@@ -51,7 +51,6 @@ use super::arm7tdmi_effect_block::{
     GbaMachineArm7tdmiPreparedRegisterEntryImport, GbaMachineArm7tdmiPreparedRegisterPayloadImport, GbaMachineArm7tdmiPreparedStaticRuntimeSuppression,
     GbaMachineArm7tdmiStaticPreparedImageIdentity, prepared_register_entry_page_slot,
 };
-use super::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
 use super::arm7tdmi_prepared_static_entry_contract::{GbaMachineArm7tdmiPreparedStaticBlockEntrySource, GbaMachineArm7tdmiPreparedStaticEntryContract};
 use super::arm7tdmi_rom_block_warmup::GBA_ARM7TDMI_MAX_CONSERVATIVE_BLOCK_OP_COUNT;
 #[cfg(test)]
@@ -3781,9 +3780,8 @@ impl GbaMachine {
             return;
         }
         self.reserve_prepared_static_register_execution_block_payload_capacity(payload_sources.len());
-        let static_payload_lease = GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(u32::MAX);
         for (execution_block_handle, entry_source) in payload_sources {
-            let payload_handle = self.record_prepared_static_register_execution_block_payload_for_source(entry_source, static_payload_lease);
+            let payload_handle = self.record_prepared_static_register_execution_block_payload_for_source(entry_source);
             self.arm7tdmi_block_store
                 .executable_effect_blocks
                 .record_static_prepared_register_execution_payload_handle(execution_block_handle, payload_handle);

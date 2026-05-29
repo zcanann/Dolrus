@@ -48,13 +48,11 @@ impl GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockEntryRunContract {
     fn from_entry_source_after_entry_source_guard(
         machine: &GbaMachine,
         entry_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
-        runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
     ) -> Option<Self> {
         let entry_member = entry_source.entry_member();
         if entry_member.is_dummy()
             || entry_member.block_op_offset() != 0
             || entry_member.backend_kind() != GbaMachineArm7tdmiPreparedExecutionBackendKind::RegisterOnly
-            || !runtime_window_lease.has_cycle_budget()
         {
             return None;
         }
@@ -146,11 +144,7 @@ impl GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockPayload {
     fn from_entry_source_after_entry_source_guard(
         machine: &GbaMachine,
         entry_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
-        runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
     ) -> Option<Self> {
-        if !runtime_window_lease.has_cycle_budget() {
-            return None;
-        }
         let mut entry_runs = [GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockEntryRunContract::default();
             GBA_ARM7TDMI_PREPARED_STATIC_REGISTER_EXECUTION_BLOCK_MAX_ENTRY_COUNT];
         let mut entry_count = 0_u16;
@@ -159,11 +153,9 @@ impl GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockPayload {
             let Some(entry_source) = next_entry_source else {
                 break;
             };
-            let Some(entry_run) = GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockEntryRunContract::from_entry_source_after_entry_source_guard(
-                machine,
-                entry_source,
-                runtime_window_lease,
-            ) else {
+            let Some(entry_run) =
+                GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockEntryRunContract::from_entry_source_after_entry_source_guard(machine, entry_source)
+            else {
                 break;
             };
             let entry_index = usize::from(entry_count);
@@ -208,11 +200,7 @@ impl GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockRunContract {
         let payload = machine.prepared_static_register_execution_block_payload_ref_for_handle(payload_handle);
         let (uncached_payload, payload_handle) = if payload.is_dummy() {
             (
-                GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockPayload::from_entry_source_after_entry_source_guard(
-                    machine,
-                    entry_source,
-                    runtime_window_lease,
-                )?,
+                GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockPayload::from_entry_source_after_entry_source_guard(machine, entry_source)?,
                 ArenaHandle::dummy(),
             )
         } else {
@@ -281,10 +269,8 @@ impl GbaMachine {
     pub(in crate::gba_machine) fn record_prepared_static_register_execution_block_payload_for_source(
         &mut self,
         entry_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
-        runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
     ) -> ArenaHandle {
-        let Some(payload) =
-            GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockPayload::from_entry_source_after_entry_source_guard(self, entry_source, runtime_window_lease)
+        let Some(payload) = GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockPayload::from_entry_source_after_entry_source_guard(self, entry_source)
         else {
             return ArenaHandle::dummy();
         };

@@ -1,0 +1,25 @@
+Session: Remove register payload runtime lease coupling
+
+Context:
+- Continued from commit 91f9a5e6 after moving span shape checks into cached span payload facts.
+- The register foreground payload builder still accepted a runtime-window lease even though the cached payload contents are static.
+
+Changes:
+- Removed runtime-window lease parameters from register entry-run and register payload construction.
+- Kept the runtime budget gate on the run-contract boundary, where dispatch actually needs the lease.
+- Removed the fake max-budget static payload lease from static register payload seeding.
+
+Why:
+- Cached prepared payloads should be built from immutable static entry/source facts, not runtime-window state.
+- This keeps register payload seeding aligned with the other foreground prepared payload families and removes a misleading adapter from the import path.
+
+Verification:
+- cargo fmt -p emulation-gba-machine
+- cargo check -p emulation-gba-machine --tests
+- git diff --check
+- cargo test -p emulation-gba-machine prepared_static --lib
+- cargo test --workspace
+
+Follow-up:
+- Continue looking for payload builders that mix static artifact creation with runtime dispatch checks.
+- Foreground run selection still branches by entry-source/member kind; next larger win is a cached artifact descriptor that selects the run family by handle metadata.
