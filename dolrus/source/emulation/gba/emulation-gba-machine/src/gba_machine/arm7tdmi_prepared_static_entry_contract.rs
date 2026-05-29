@@ -140,7 +140,9 @@ pub(super) struct GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract {
 
 #[derive(Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
-    payload: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPayload,
+    payload_handle: ArenaHandle,
+    #[cfg(test)]
+    inline_payload: Option<Box<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPayload>>,
     runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
 }
 
@@ -317,51 +319,99 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
     ) -> Self {
         let payload = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPayload::new(span, None);
-        Self { payload, runtime_window_lease }
+        Self::from_inline_payload(payload, runtime_window_lease)
     }
 
-    pub(in crate::gba_machine) fn from_payload(
+    #[cfg(test)]
+    pub(in crate::gba_machine) fn from_inline_payload(
         payload: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPayload,
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
     ) -> Self {
-        Self { payload, runtime_window_lease }
+        Self {
+            payload_handle: ArenaHandle::dummy(),
+            inline_payload: Some(Box::new(payload)),
+            runtime_window_lease,
+        }
+    }
+
+    pub(in crate::gba_machine) const fn from_payload_handle(
+        payload_handle: ArenaHandle,
+        runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
+    ) -> Self {
+        Self {
+            payload_handle,
+            #[cfg(test)]
+            inline_payload: None,
+            runtime_window_lease,
+        }
+    }
+
+    fn payload<'payload>(
+        &'payload self,
+        machine: &'payload GbaMachine,
+    ) -> &'payload GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPayload {
+        #[cfg(test)]
+        if let Some(payload) = self.inline_payload.as_deref() {
+            return payload;
+        }
+        machine.prepared_static_span_execution_block_payload_ref_for_handle(self.payload_handle)
     }
 
     #[cfg(test)]
-    pub(super) fn span(&self) -> &GbaMachineArm7tdmiPreparedExecutionBlockSpan {
-        &self.payload.span
+    pub(super) fn span<'payload>(
+        &'payload self,
+        machine: &'payload GbaMachine,
+    ) -> &'payload GbaMachineArm7tdmiPreparedExecutionBlockSpan {
+        &self.payload(machine).span
     }
 
-    pub(super) const fn span_descriptor(&self) -> GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor {
-        self.payload.span.descriptor()
+    pub(super) fn span_descriptor(
+        &self,
+        machine: &GbaMachine,
+    ) -> GbaMachineArm7tdmiPreparedExecutionBlockSpanDescriptor {
+        self.payload(machine).span.descriptor()
     }
 
     #[cfg(test)]
-    pub(super) const fn backend_choice(&self) -> GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice {
-        self.payload.backend_choice
+    pub(super) fn backend_choice(
+        &self,
+        machine: &GbaMachine,
+    ) -> GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice {
+        self.payload(machine).backend_choice
     }
 
-    pub(super) const fn execution_route(&self) -> GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanExecutionRoute {
-        self.payload.execution_route
+    pub(super) fn execution_route(
+        &self,
+        machine: &GbaMachine,
+    ) -> GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanExecutionRoute {
+        self.payload(machine).execution_route
     }
 
     pub(super) const fn runtime_window_lease(&self) -> &GbaMachineArm7tdmiPreparedRuntimeWindowLease {
         &self.runtime_window_lease
     }
 
-    pub(super) fn is_runnable(&self) -> bool {
-        !self.payload.is_dummy() && !self.span_descriptor().is_empty() && self.has_structural_span_entry()
+    pub(super) fn is_runnable(
+        &self,
+        machine: &GbaMachine,
+    ) -> bool {
+        let payload = self.payload(machine);
+        !payload.is_dummy() && !payload.span.descriptor().is_empty() && self.has_structural_span_entry(machine)
     }
 
-    pub(super) const fn successor_source_after_span_completion(&self) -> Option<GbaMachineArm7tdmiPreparedStaticBlockEntrySource> {
-        self.payload.successor_source_after_span_completion
+    pub(super) fn successor_source_after_span_completion(
+        &self,
+        machine: &GbaMachine,
+    ) -> Option<GbaMachineArm7tdmiPreparedStaticBlockEntrySource> {
+        self.payload(machine).successor_source_after_span_completion
     }
 
     pub(super) fn member_payload_at_offset(
         &self,
+        machine: &GbaMachine,
         member_offset: u16,
     ) -> GbaMachineArm7tdmiPreparedStaticSpanMemberPayload {
-        self.payload.member_payload_at_offset(member_offset)
+        self.payload(machine).member_payload_at_offset(member_offset)
     }
 
     #[cfg(test)]
@@ -369,19 +419,22 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract {
         &self,
         machine: &GbaMachine,
     ) -> Result<bool, DolrusError> {
-        if !self.has_structural_span_entry() {
+        if !self.has_structural_span_entry(machine) {
             return Ok(false);
         }
-        let entry_member = self.payload.member_payload_at_offset(0).span_member();
+        let entry_member = self.payload(machine).member_payload_at_offset(0).span_member();
         self.entry_contract(entry_member, self.runtime_window_lease.cycle_budget())
             .validate_current_execution(machine)
     }
 
-    pub(super) fn has_structural_span_entry(&self) -> bool {
+    pub(super) fn has_structural_span_entry(
+        &self,
+        machine: &GbaMachine,
+    ) -> bool {
         if !self.runtime_window_lease.has_cycle_budget() {
             return false;
         }
-        let entry_member = self.payload.member_payload_at_offset(0).span_member();
+        let entry_member = self.payload(machine).member_payload_at_offset(0).span_member();
         !entry_member.is_dummy() && entry_member.block_op_offset() == 0
     }
 
@@ -511,17 +564,6 @@ impl GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPayload {
             .get(usize::from(member_offset))
             .copied()
             .unwrap_or(GbaMachineArm7tdmiPreparedStaticSpanMemberPayload::DUMMY)
-    }
-
-    pub(in crate::gba_machine) fn run_contract(
-        self,
-        runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
-    ) -> Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract> {
-        if self.is_dummy() {
-            return None;
-        }
-        let run_contract = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract::from_payload(self, runtime_window_lease);
-        run_contract.is_runnable().then_some(run_contract)
     }
 }
 
@@ -885,14 +927,15 @@ mod tests {
             GbaMachineArm7tdmiPreparedExecutionBlockSpan::new(ArenaHandle::new(1, 4), 2),
             GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(16),
         );
-        let span = span_run_contract.span();
+        let machine = GbaMachine::new().unwrap();
+        let span = span_run_contract.span(&machine);
 
         assert_eq!(
-            span_run_contract.backend_choice(),
+            span_run_contract.backend_choice(&machine),
             GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice::Serial
         );
         assert_eq!(
-            span_run_contract.execution_route(),
+            span_run_contract.execution_route(&machine),
             GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanExecutionRoute::Serial
         );
 
@@ -933,13 +976,14 @@ mod tests {
         let span = table.static_prepared_execution_block_span_from_handle(0x0800_0008, ArmExecutionMode::Thumb, first_handle, 8);
         let span_run_contract =
             GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract::new(span, GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(32));
+        let machine = GbaMachine::new().unwrap();
 
         assert_eq!(
-            span_run_contract.backend_choice(),
+            span_run_contract.backend_choice(&machine),
             GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanBackendChoice::DenseMemorySerial
         );
         assert_eq!(
-            span_run_contract.execution_route(),
+            span_run_contract.execution_route(&machine),
             GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanExecutionRoute::DenseMemorySerial
         );
     }

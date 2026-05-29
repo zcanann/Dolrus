@@ -4,6 +4,7 @@ use crate::gba_machine::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7td
 use crate::gba_machine_arm7tdmi_performance_counters::{
     GbaMachineArm7tdmiPreparedRuntimeSuppressionReason, GbaMachineArm7tdmiPreparedRuntimeSuppressionSource,
 };
+use common_types::ArenaHandle;
 
 use super::prepared_static_direct_memory_execution_block::{
     GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailRunContract, GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailSource,
@@ -453,15 +454,14 @@ pub(super) fn try_execute_prepared_static_foreground_run(
     if prepared_static_base_min_cycle_budget_for_span_member_within_cycle_budget(machine, entry_member, *state.available_cycles).is_none() {
         return Ok(GbaMachinePreparedStaticForegroundRunOutcome::FallThroughToScalar);
     }
-    let mut prepared_static_span_payload_for_run = None;
+    let mut prepared_static_span_payload_handle_for_run = ArenaHandle::dummy();
     if prepared_static_source.can_extend_span() && entry_member.foreground_entry_route() == GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute::RegisterOrSpan
     {
+        let cached_prepared_static_span_payload_handle =
+            prepared_static_execution_block_cached_span_payload_handle_for_source_after_entry_source_guard(machine, prepared_static_source);
         let cached_prepared_static_span_payload =
-            prepared_static_execution_block_cached_span_payload_for_source_after_entry_source_guard(machine, prepared_static_source);
-        if cached_prepared_static_span_payload
-            .as_ref()
-            .is_some_and(|payload| payload.is_scalar_sized_register_or_control_only(GBA_ARM7TDMI_PREPARED_STATIC_MIN_SCALAR_SINGLETON_OP_COUNT))
-        {
+            machine.prepared_static_span_execution_block_payload_ref_for_handle(cached_prepared_static_span_payload_handle);
+        if cached_prepared_static_span_payload.is_scalar_sized_register_or_control_only(GBA_ARM7TDMI_PREPARED_STATIC_MIN_SCALAR_SINGLETON_OP_COUNT) {
             fall_through_scalar_for_unprofitable_prepared_static_scalar_run(
                 machine,
                 &mut *state.current_instruction_source,
@@ -471,7 +471,9 @@ pub(super) fn try_execute_prepared_static_foreground_run(
             );
             return Ok(GbaMachinePreparedStaticForegroundRunOutcome::FallThroughToScalar);
         }
-        prepared_static_span_payload_for_run = cached_prepared_static_span_payload;
+        if !cached_prepared_static_span_payload.is_dummy() {
+            prepared_static_span_payload_handle_for_run = cached_prepared_static_span_payload_handle;
+        }
     }
 
     let mut prepared_static_runtime_window =
@@ -492,7 +494,7 @@ pub(super) fn try_execute_prepared_static_foreground_run(
             GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::from_prepared_static_source_after_entry_source_guard(
                 machine,
                 prepared_static_source,
-                prepared_static_span_payload_for_run,
+                prepared_static_span_payload_handle_for_run,
                 prepared_static_runtime_window_lease,
             ) {
         execute_prepared_static_foreground_execution_block_run_after_entry_source_guard(machine, &execution_block_run_contract)?

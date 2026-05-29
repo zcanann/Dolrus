@@ -1,0 +1,23 @@
+Session checkpoint:
+- Continued from cached prepared span payload seeding.
+- Changed prepared static span run contracts to carry cached span payload handles in production instead of copying the full span payload into each foreground run contract.
+- Kept test-only inline span contracts behind `cfg(test)` with boxed payloads so isolated contract tests can still build synthetic spans.
+- Threaded the machine-owned span payload arena lookup through span contract methods, serial span cursors, dense-memory span execution, and foreground RegisterOrSpan route selection.
+- Foreground scalar profitability checks now read the cached span payload by handle and pass the handle forward, preserving ZII dummy-handle miss behavior.
+- Removed the old span payload-to-run-contract helper and cached span payload copy helper.
+
+Why:
+- This is another step toward prepared hits reading immutable packed data by handle rather than copying/rebuilding per-hit span artifacts.
+- It keeps span payload ownership in the arena populated during static import/seeding.
+- It reduces foreground contract size and moves span execution closer to the target "handle -> guard/lease -> run payload" shape.
+
+Verification:
+- cargo fmt -p emulation-gba-machine
+- cargo check -p emulation-gba-machine --tests
+- git diff --check
+- cargo test -p emulation-gba-machine prepared_static --lib
+- cargo test --workspace
+
+Notes:
+- Pre-existing untracked capture/profile/runtime-failure files were left untouched.
+- The next contract-layer cleanup should keep pushing route-specific run contracts toward direct handle/packed artifact ownership, then move on to active-tail/direct-safe fallback PCs as missing prepared blocks.

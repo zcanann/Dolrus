@@ -32,7 +32,9 @@ pub(super) fn prepared_static_execution_block_span_run_contract_for_span(
     span: GbaMachineArm7tdmiPreparedExecutionBlockSpan,
     runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
 ) -> Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract> {
-    prepared_static_execution_block_span_payload_for_span(machine, span)?.run_contract(runtime_window_lease)
+    let payload = prepared_static_execution_block_span_payload_for_span(machine, span)?;
+    let run_contract = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract::from_inline_payload(payload, runtime_window_lease);
+    run_contract.is_runnable(machine).then_some(run_contract)
 }
 
 pub(super) fn prepared_static_execution_block_span_run_contract_for_source_after_entry_source_guard(
@@ -40,20 +42,16 @@ pub(super) fn prepared_static_execution_block_span_run_contract_for_source_after
     prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
     runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
 ) -> Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract> {
-    let payload = prepared_static_execution_block_cached_span_payload_for_source_after_entry_source_guard(machine, prepared_static_source)?;
-    payload.run_contract(runtime_window_lease)
+    let payload_handle = prepared_static_execution_block_cached_span_payload_handle_for_source_after_entry_source_guard(machine, prepared_static_source);
+    let run_contract = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract::from_payload_handle(payload_handle, runtime_window_lease);
+    run_contract.is_runnable(machine).then_some(run_contract)
 }
 
-pub(super) fn prepared_static_execution_block_cached_span_payload_for_source_after_entry_source_guard(
+pub(super) fn prepared_static_execution_block_cached_span_payload_handle_for_source_after_entry_source_guard(
     machine: &GbaMachine,
     prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
-) -> Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPayload> {
-    let payload_handle = machine.prepared_static_span_execution_block_payload_handle_for_source(prepared_static_source);
-    let cached_payload = machine.prepared_static_span_execution_block_payload_ref_for_handle(payload_handle);
-    if !cached_payload.is_dummy() {
-        return Some(*cached_payload);
-    }
-    None
+) -> ArenaHandle {
+    machine.prepared_static_span_execution_block_payload_handle_for_source(prepared_static_source)
 }
 
 fn prepared_static_execution_block_successor_source_after_span_completion(
@@ -99,7 +97,7 @@ impl GbaMachine {
         self.prepared_static_span_execution_payload_handle_for_execution_block_handle(entry_source.execution_block_handle())
     }
 
-    fn prepared_static_span_execution_block_payload_ref_for_handle(
+    pub(in crate::gba_machine) fn prepared_static_span_execution_block_payload_ref_for_handle(
         &self,
         payload_handle: ArenaHandle,
     ) -> &GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPayload {
@@ -158,7 +156,7 @@ pub(super) fn execute_prepared_static_execution_block_span_run_with_entry_source
     machine: &mut GbaMachine,
     span_run_contract: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
 ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
-    if !span_run_contract.is_runnable() || !span_run_contract.allows_span_entry(machine)? {
+    if !span_run_contract.is_runnable(machine) || !span_run_contract.allows_span_entry(machine)? {
         return Ok(None);
     }
 
@@ -172,7 +170,7 @@ pub(super) fn execute_prepared_static_execution_block_span_run_after_entry_sourc
     machine: &mut GbaMachine,
     span_run_contract: &GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep>, DolrusError> {
-    if !span_run_contract.is_runnable() {
+    if !span_run_contract.is_runnable(machine) {
         return Ok(None);
     }
 
@@ -183,7 +181,7 @@ fn execute_prepared_static_execution_block_span_run_after_validated_entry(
     machine: &mut GbaMachine,
     span_run_contract: &GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep>, DolrusError> {
-    let span_run_facts = match span_run_contract.execution_route() {
+    let span_run_facts = match span_run_contract.execution_route(machine) {
         GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanExecutionRoute::Serial => {
             execute_prepared_static_serial_execution_block_span_run(machine, span_run_contract)?
         }

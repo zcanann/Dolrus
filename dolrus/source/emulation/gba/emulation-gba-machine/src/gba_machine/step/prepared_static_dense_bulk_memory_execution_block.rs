@@ -242,7 +242,7 @@ pub(super) fn execute_prepared_static_dense_bulk_memory_execution_block_span_mem
     machine: &mut GbaMachine,
     span_run_contract: &GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts>, DolrusError> {
-    let mut span_member_cursor = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor::new(span_run_contract);
+    let mut span_member_cursor = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanMemberCursor::new(machine, span_run_contract);
     let mut fill_run_accumulator = GbaMachineArm7tdmiPreparedStaticDenseBulkMemoryExecutionBlockFillRunAccumulator::default();
     let mut copy_run_accumulator = GbaMachineArm7tdmiPreparedStaticDenseBulkMemoryExecutionBlockCopyRunAccumulator::default();
     while let Some(pending_member) = span_member_cursor.next_member(machine) {
@@ -378,7 +378,7 @@ pub(super) fn execute_prepared_static_dense_bulk_memory_execution_block_span_mem
         }
     }
 
-    Ok(span_member_cursor.finish())
+    Ok(span_member_cursor.finish(machine))
 }
 
 fn flush_prepared_static_dense_bulk_memory_span_fill_run_accumulator(

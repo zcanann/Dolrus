@@ -1,11 +1,11 @@
 use common_errors::DolrusError;
+use common_types::ArenaHandle;
 
 use crate::gba_machine::GbaMachine;
 use crate::gba_machine::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute;
 use crate::gba_machine::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
 use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::{
-    GbaMachineArm7tdmiPreparedStaticBlockEntrySource, GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPayload,
-    GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
+    GbaMachineArm7tdmiPreparedStaticBlockEntrySource, GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
 };
 
 use super::prepared_static_block_memory_execution_block::{
@@ -23,7 +23,7 @@ use super::prepared_static_register_execution_block::{
 };
 use super::prepared_static_span_execution::{
     execute_prepared_static_execution_block_span_run_after_entry_source_guard,
-    prepared_static_execution_block_cached_span_payload_for_source_after_entry_source_guard,
+    prepared_static_execution_block_cached_span_payload_handle_for_source_after_entry_source_guard,
     prepared_static_execution_block_span_run_contract_for_source_after_entry_source_guard,
 };
 
@@ -40,7 +40,7 @@ impl GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract {
     pub(super) fn from_prepared_static_source_after_entry_source_guard(
         machine: &mut GbaMachine,
         prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
-        prepared_static_span_payload_for_run: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanPayload>,
+        prepared_static_span_payload_handle_for_run: ArenaHandle,
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
     ) -> Option<Self> {
         let entry_member = prepared_static_source.entry_member();
@@ -66,10 +66,14 @@ impl GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract {
                 .map(Self::BlockMemoryEntry)
             }
             GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute::Span => {
-                if let Some(prepared_static_span_payload) = prepared_static_span_payload_for_run {
-                    return prepared_static_span_payload
-                        .run_contract(runtime_window_lease)
-                        .map(Self::Span);
+                if !prepared_static_span_payload_handle_for_run.is_dummy() {
+                    let run_contract = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract::from_payload_handle(
+                        prepared_static_span_payload_handle_for_run,
+                        runtime_window_lease,
+                    );
+                    return run_contract
+                        .is_runnable(machine)
+                        .then_some(Self::Span(run_contract));
                 }
                 prepared_static_execution_block_span_run_contract_for_source_after_entry_source_guard(machine, prepared_static_source, runtime_window_lease)
                     .map(Self::Span)
@@ -83,22 +87,26 @@ impl GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract {
                 .map(Self::ControlEntry)
             }
             GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute::RegisterOrSpan => {
-                let prepared_static_span_payload_for_run = prepared_static_span_payload_for_run
-                    .or_else(|| prepared_static_execution_block_cached_span_payload_for_source_after_entry_source_guard(machine, prepared_static_source));
+                let prepared_static_span_payload_handle_for_run = if prepared_static_span_payload_handle_for_run.is_dummy() {
+                    prepared_static_execution_block_cached_span_payload_handle_for_source_after_entry_source_guard(machine, prepared_static_source)
+                } else {
+                    prepared_static_span_payload_handle_for_run
+                };
+                let prepared_static_span_payload_for_run =
+                    machine.prepared_static_span_execution_block_payload_ref_for_handle(prepared_static_span_payload_handle_for_run);
                 if prepared_static_source.can_extend_span()
-                    && prepared_static_span_payload_for_run
-                        .as_ref()
-                        .is_none_or(|payload| !payload.is_register_only())
+                    && (prepared_static_span_payload_for_run.is_dummy() || !prepared_static_span_payload_for_run.is_register_only())
                 {
-                    return prepared_static_span_payload_for_run
-                        .and_then(|prepared_static_span_payload| prepared_static_span_payload.run_contract(runtime_window_lease))
-                        .map(Self::Span);
+                    let run_contract = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract::from_payload_handle(
+                        prepared_static_span_payload_handle_for_run,
+                        runtime_window_lease,
+                    );
+                    return run_contract
+                        .is_runnable(machine)
+                        .then_some(Self::Span(run_contract));
                 }
 
-                if prepared_static_span_payload_for_run
-                    .as_ref()
-                    .map_or(true, |payload| payload.is_register_only())
-                {
+                if prepared_static_span_payload_for_run.is_dummy() || prepared_static_span_payload_for_run.is_register_only() {
                     return GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockRunContract::from_entry_source_after_entry_source_guard(
                         machine,
                         prepared_static_source,
@@ -107,13 +115,13 @@ impl GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract {
                     .map(Self::RegisterEntry);
                 }
 
-                if let Some(prepared_static_span_payload) = prepared_static_span_payload_for_run {
-                    return prepared_static_span_payload
-                        .run_contract(runtime_window_lease)
-                        .map(Self::Span);
-                }
-                prepared_static_execution_block_span_run_contract_for_source_after_entry_source_guard(machine, prepared_static_source, runtime_window_lease)
-                    .map(Self::Span)
+                let run_contract = GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract::from_payload_handle(
+                    prepared_static_span_payload_handle_for_run,
+                    runtime_window_lease,
+                );
+                run_contract
+                    .is_runnable(machine)
+                    .then_some(Self::Span(run_contract))
             }
             GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute::None => None,
         }
