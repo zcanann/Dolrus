@@ -1,0 +1,20 @@
+Focus:
+- Removed a redundant poll-tail support proof from foreground min-budget checks.
+
+Changes:
+- Split prepared min-cycle-budget calculation so callers can provide an already-known poll-loop floor.
+- Changed DirectMemory poll-tail foreground checks to use the known poll-loop floor from the constructed tail source instead of re-running the generic poll-loop support classifier.
+
+Why:
+- `prepared_static_min_cycle_budget_for_poll_tail_source` is visible in the updated profile.
+- Poll-tail source construction already proves the load/cmp/back-branch shape is supported; the foreground hit path only needs budget floors.
+- This removes repeated foreground proof work without adding a new probe lane or changing dummy/ZII behavior.
+
+Validation:
+- `cargo test -p emulation-gba-machine prepared_static`
+- `cargo test -p emulation-gba-machine`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes:
+- Existing untracked captures, `profile.txt`, and runtime failure artifacts were left untouched.

@@ -93,7 +93,7 @@ fn prepared_static_min_cycle_budget_for_poll_tail_source(
     poll_tail_source: GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailSource,
     cycle_budget: u32,
 ) -> Option<u32> {
-    prepared_static_min_cycle_budget_for_span_member_within_cycle_budget(machine, poll_tail_source.head_source().entry_member(), cycle_budget)
+    prepared_static_min_cycle_budget_for_known_poll_loop_span_member_within_cycle_budget(machine, poll_tail_source.head_source().entry_member(), cycle_budget)
 }
 
 fn fall_through_scalar_for_unprofitable_prepared_static_scalar_run(

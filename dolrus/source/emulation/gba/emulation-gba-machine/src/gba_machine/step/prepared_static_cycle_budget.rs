@@ -30,6 +30,33 @@ pub(super) fn prepared_static_min_cycle_budget_for_span_member_within_cycle_budg
     span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
     cycle_budget: u32,
 ) -> Option<u32> {
+    prepared_static_min_cycle_budget_for_span_member_with_poll_loop_floor(
+        machine,
+        span_member,
+        cycle_budget,
+        prepared_static_direct_memory_poll_loop_min_cycle_budget_for_span_member(machine, span_member),
+    )
+}
+
+pub(super) fn prepared_static_min_cycle_budget_for_known_poll_loop_span_member_within_cycle_budget(
+    machine: &GbaMachine,
+    span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
+    cycle_budget: u32,
+) -> Option<u32> {
+    prepared_static_min_cycle_budget_for_span_member_with_poll_loop_floor(
+        machine,
+        span_member,
+        cycle_budget,
+        prepared_static_thumb_direct_memory_poll_loop_min_cycle_budget(),
+    )
+}
+
+fn prepared_static_min_cycle_budget_for_span_member_with_poll_loop_floor(
+    machine: &GbaMachine,
+    span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
+    cycle_budget: u32,
+    poll_loop_min_cycle_budget: u32,
+) -> Option<u32> {
     let mut min_cycle_budget = prepared_static_base_min_cycle_budget_for_span_member_within_cycle_budget(machine, span_member, cycle_budget)?;
 
     let direct_memory_first_op_cycle_floor_descriptor = span_member.direct_memory_first_op_cycle_floor();
@@ -45,7 +72,7 @@ pub(super) fn prepared_static_min_cycle_budget_for_span_member_within_cycle_budg
         min_cycle_budget = min_cycle_budget.max(direct_memory_first_op_cycle_floor);
     }
 
-    min_cycle_budget = min_cycle_budget.max(prepared_static_direct_memory_poll_loop_min_cycle_budget_for_span_member(machine, span_member));
+    min_cycle_budget = min_cycle_budget.max(poll_loop_min_cycle_budget);
     if cycle_budget < min_cycle_budget {
         return None;
     }
