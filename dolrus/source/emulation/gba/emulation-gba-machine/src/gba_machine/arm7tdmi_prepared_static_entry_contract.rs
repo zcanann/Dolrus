@@ -14,6 +14,7 @@ use super::arm7tdmi_effect_block::{
 use super::arm7tdmi_instruction_addressing::{instruction_address_for_execution, static_instruction_address_for_op, static_instruction_fetch_timing_plan};
 #[cfg(any(test, debug_assertions))]
 use super::arm7tdmi_prepared_execution_exit::GbaMachineArm7tdmiPreparedExecutionExitKind;
+#[cfg(any(test, debug_assertions))]
 use super::arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedExecutionBackendKind;
 #[cfg(any(test, debug_assertions))]
 use super::arm7tdmi_prepared_execution_image_entry::GbaMachineArm7tdmiPreparedExecutionImageEntry;
@@ -193,6 +194,7 @@ impl GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract {
         entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
     ) -> Self {
+        #[cfg(any(test, debug_assertions))]
         let backend_kind = span_member.backend_kind();
         #[cfg(not(any(test, debug_assertions)))]
         let _ = runtime_window_lease;
@@ -226,6 +228,7 @@ impl GbaMachineArm7tdmiPreparedStaticSpanMemberRunContract {
         runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
         trusted_static_exit: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit>,
     ) -> Self {
+        #[cfg(any(test, debug_assertions))]
         let backend_kind = span_member.backend_kind();
         #[cfg(not(any(test, debug_assertions)))]
         let _ = runtime_window_lease;

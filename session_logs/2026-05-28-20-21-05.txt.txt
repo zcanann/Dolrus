@@ -1,0 +1,30 @@
+Continued after the hot-miss refinement checkpoint.
+
+Validation capture:
+- Ran release boot-smoke:
+  cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 5 --gba-count 4 --step-collection performance-counters --prepared-execution prepared --allow-visual-failures --json-out "..\captures\linked-stepper-2games-hot-miss-refinement-5s.json"
+- Result: VisibleProgress.
+- The new hot-miss refinement path was exercised: refinement_publication spawned=1, completed=1, published=true, generations=1/1.
+- Refined static imports were published after the worker completed.
+
+Observed next bottleneck:
+- Prepared DirectMemory entries now exist and hit for the hot PCs, but many still fall back through runtime guards:
+  - runtime_guard direct-memory fallback PCs: thumb:087FF254, thumb:087FF26C, thumb:087FF278.
+  - direct-memory runtime guard reason: cycle_budget_before_progress.
+  - guard region: bios.
+- Active-tail/direct-safe fallback remains large, so the next real performance work is to stop these hot prepared DirectMemory entries from repeatedly attempting when the runtime window cannot cover even their first op, or to teach the prepared direct-memory route a better budget/floor for this shape.
+
+Cleanup:
+- Removed release-only warning noise in arm7tdmi_prepared_static_entry_contract.rs by cfg-gating the prepared execution backend kind import and backend_kind local to test/debug builds, where execution image assertions use it.
+
+Verification:
+- cargo check -p emulation-gba-machine --release
+- cargo test -p emulation-gba-machine prepared_static --lib
+- git diff --check
+- cargo test --workspace
+
+All verification passed.
+
+Next:
+- Investigate prepared DirectMemory cycle-budget-before-progress at thumb:087FF254 and thumb:087FF26C.
+- Likely target: make min-cycle gating exact for opcode-direct/generic DirectMemory entries or avoid recording suppressing runtime rejects when a first-op cycle floor has just been learned.
