@@ -5572,6 +5572,71 @@ impl GbaMachineArm7tdmiExecutableEffectBlockTable {
         if static_run_pages.is_empty() {
             return None;
         }
+        let first_instruction_address = base_instruction_address.checked_add(u32::from(first_op_count).checked_mul(instruction_width)?)?;
+        let Some((first_page_index, first_slot_index)) = prepared_register_entry_page_slot(first_instruction_address, execution_mode) else {
+            return self.first_linear_static_prepared_entry_source_in_op_range_slow(
+                base_instruction_address,
+                execution_mode,
+                first_op_count,
+                max_op_count,
+                static_run_pages,
+            );
+        };
+        let instruction_width_usize = execution_mode.instruction_width_bytes() as usize;
+        let page_slot_count = GBA_ARM7TDMI_PREPARED_REGISTER_ENTRY_PAGE_BYTE_COUNT / instruction_width_usize;
+        let max_slot_offset = usize::from(max_op_count.saturating_sub(first_op_count));
+        if first_slot_index.saturating_add(max_slot_offset) >= page_slot_count {
+            return self.first_linear_static_prepared_entry_source_in_op_range_slow(
+                base_instruction_address,
+                execution_mode,
+                first_op_count,
+                max_op_count,
+                static_run_pages,
+            );
+        }
+        let Some(static_run_page) = static_run_pages.get(first_page_index).and_then(Option::as_ref) else {
+            return self.first_linear_static_prepared_entry_source_in_op_range_slow(
+                base_instruction_address,
+                execution_mode,
+                first_op_count,
+                max_op_count,
+                static_run_pages,
+            );
+        };
+        let reject_pages = self
+            .prepared_static_runtime_feedback
+            .reject_pages(execution_mode);
+        let reject_page = reject_pages.get(first_page_index).and_then(Option::as_ref);
+
+        for op_count_before_entry in first_op_count..=max_op_count {
+            let slot_index = first_slot_index + usize::from(op_count_before_entry - first_op_count);
+            if reject_page.is_some_and(|page| page[slot_index] >= GBA_ARM7TDMI_PREPARED_STATIC_RUNTIME_REJECT_THRESHOLD) {
+                continue;
+            }
+            let execution_block_handle = static_run_page[slot_index];
+            if execution_block_handle.is_dummy() {
+                continue;
+            }
+            let instruction_address = base_instruction_address.checked_add(u32::from(op_count_before_entry).checked_mul(instruction_width)?)?;
+            if let Some(prepared_static_source) =
+                self.static_prepared_execution_block_entry_source_from_handle(instruction_address, execution_mode, execution_block_handle)
+            {
+                return Some((op_count_before_entry, prepared_static_source));
+            }
+        }
+
+        None
+    }
+
+    fn first_linear_static_prepared_entry_source_in_op_range_slow(
+        &self,
+        base_instruction_address: u32,
+        execution_mode: ArmExecutionMode,
+        first_op_count: u16,
+        max_op_count: u16,
+        static_run_pages: &[Option<GbaMachineArm7tdmiExecutionBlockHandlePage>],
+    ) -> Option<(u16, GbaMachineArm7tdmiPreparedStaticBlockEntrySource)> {
+        let instruction_width = execution_mode.instruction_width_bytes();
         let reject_pages = self
             .prepared_static_runtime_feedback
             .reject_pages(execution_mode);

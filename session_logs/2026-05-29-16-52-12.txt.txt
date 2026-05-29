@@ -1,0 +1,22 @@
+Goal:
+- Continue prepared-execution runtime work by reducing active-tail handoff cost before nearby prepared entries.
+
+Context:
+- `prepared-execution.md` calls active-tail/direct-safe fallback the current lead runtime symptom.
+- The active-tail cap-before-prepared-entry path scans a short forward window on every hot fallback run so it can stop before a prepared entry instead of running past it.
+- The common case is a linear same-page ROM scan, but the old implementation recomputed static page/slot facts on every candidate op.
+
+Changes:
+- Added a same-page fast path for `first_linear_static_prepared_entry_source_in_op_range`.
+- The fast path computes the first page/slot once, reuses the static run page and optional reject page, skips dummy handles directly, and only materializes the prepared source on a real candidate handle.
+- Preserved a slow fallback for non-static, page-crossing, and missing-page cases.
+
+Validation:
+- `cargo test -p emulation-gba-machine active_tail`
+- `cargo test -p emulation-gba-machine prepared_static`
+- `cargo test --workspace`
+- `git diff --check` only reported the existing LF/CRLF normalization warning for the touched Rust file.
+
+Notes:
+- `cargo fmt --check` still reports pre-existing formatting drift in unrelated files; rustfmt did not report the touched file.
+- Left untracked captures, `profile.txt`, and runtime failure artifacts untouched.
