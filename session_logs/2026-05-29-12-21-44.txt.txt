@@ -1,0 +1,28 @@
+Session: 2026-05-29 12:21:44
+
+Goal
+- Continue prepared-execution work toward runtime ARM/GBA execution blocks, favoring block-owned facts and hot-path runtime cost reduction over startup work.
+
+Context read
+- Re-read README priorities, dependency rules, recent session logs, prepared-execution.md, profile.txt, and the current runtime/source-recovery hot paths.
+- Current profile still shows GBA runtime execution as the problem: execute_arm7tdmi_instruction_budget ~82%, prepared static foreground run ~16.6%, runtime service ~15.8%, exact boundary service ~12.6%, instruction boundary service ~12.3%, source recovery/entry lookup still visible.
+
+Changes
+- Converted exact eventless runtime boundary probing from a boolean-only API into a fact-carrying helper:
+  - Added exact_eventless_runtime_boundary_if_due(machine) -> Option<GbaMachineRuntimeBoundary>.
+  - Kept exact_eventless_runtime_boundary_is_due(machine) as a compatibility wrapper for tests and existing callers.
+- Updated generic runtime boundary draining to consume the returned exact-boundary reasons directly.
+  - The due-boundary path no longer publishes/checks the exact boundary and then immediately reopens next_eventless_runtime_boundary to recover the same reasons from cache.
+  - This is a small step toward prepared/runtime paths carrying boundary facts instead of re-probing them after every short run.
+
+Validation
+- cargo test -p emulation-gba-machine exact_eventless_runtime
+- cargo test -p emulation-gba-machine eventless_runtime_advance
+- cargo test -p emulation-gba-machine prepared_static
+- cargo test -p emulation-gba-machine service_runtime_step_cycles
+- cargo test --workspace
+- git diff --check
+
+Notes
+- I inspected the prepared source-recovery stack after the runtime change. The next meaningful win there should be a larger artifact-owned prepared-hit shape, not another tiny lookup shuffle; successful hits still need to resolve one prepared handle and execute packed data.
+- Workspace still has many owner-provided untracked captures/profile/runtime failure logs. Left them untouched.

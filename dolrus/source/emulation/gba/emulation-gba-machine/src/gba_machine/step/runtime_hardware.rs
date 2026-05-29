@@ -196,24 +196,24 @@ pub(super) fn serviced_eventful_runtime_deadline_sources_for_chunk(chunk: &GbaMa
     serviced_source_bitmask
 }
 
-pub(super) fn exact_eventless_runtime_boundary_is_due(machine: &mut GbaMachine) -> Result<bool, DolrusError> {
+pub(super) fn exact_eventless_runtime_boundary_if_due(machine: &mut GbaMachine) -> Result<Option<GbaMachineRuntimeBoundary>, DolrusError> {
     match machine.cached_eventful_runtime_boundary() {
         GbaMachineRuntimeDeadlineBoundaryCacheEntry::Uncached => {}
         cached_boundary => {
             let Some((cycle_count, due_eventful_source_bitmask)) = cached_boundary.boundary() else {
-                return Ok(false);
+                return Ok(None);
             };
             if cycle_count != 0 {
                 let live_due_eventful_source_bitmask = live_due_eventful_runtime_deadline_sources(machine);
                 if live_due_eventful_source_bitmask != 0 {
                     publish_due_runtime_boundary_caches(machine, live_due_eventful_source_bitmask)?;
-                    return Ok(true);
+                    return Ok(Some(runtime_boundary_from_cached_sources(0, live_due_eventful_source_bitmask)));
                 }
-                return Ok(false);
+                return Ok(None);
             }
 
             publish_due_runtime_boundary_caches(machine, due_eventful_source_bitmask)?;
-            return Ok(true);
+            return Ok(Some(runtime_boundary_from_cached_sources(0, due_eventful_source_bitmask)));
         }
     }
 
@@ -232,11 +232,15 @@ pub(super) fn exact_eventless_runtime_boundary_is_due(machine: &mut GbaMachine) 
     }
 
     if due_eventful_source_bitmask == 0 {
-        return Ok(false);
+        return Ok(None);
     }
 
     publish_due_runtime_boundary_caches(machine, due_eventful_source_bitmask)?;
-    Ok(true)
+    Ok(Some(runtime_boundary_from_cached_sources(0, due_eventful_source_bitmask)))
+}
+
+pub(super) fn exact_eventless_runtime_boundary_is_due(machine: &mut GbaMachine) -> Result<bool, DolrusError> {
+    Ok(exact_eventless_runtime_boundary_if_due(machine)?.is_some())
 }
 
 pub(super) fn publish_due_runtime_boundary_caches(

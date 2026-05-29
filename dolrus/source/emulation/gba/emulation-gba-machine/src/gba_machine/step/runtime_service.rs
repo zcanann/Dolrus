@@ -577,7 +577,18 @@ fn drain_generic_runtime_boundaries(
     step_collection: GbaMachineStepCollection,
 ) -> Result<(), DolrusError> {
     while active_cycle_count != 0 {
-        exact_eventless_runtime_boundary_is_due(machine)?;
+        if let Some(due_boundary) = exact_eventless_runtime_boundary_if_due(machine)? {
+            service_due_exact_runtime_boundary_cycle(
+                machine,
+                step_outcome,
+                arm7tdmi_step_summary,
+                runtime_boundary_accumulator,
+                due_boundary.reasons,
+                &mut active_cycle_count,
+                step_collection,
+            )?;
+            continue;
+        }
 
         let Some(next_boundary) = next_eventless_runtime_boundary(machine)? else {
             let next_chunk = step_runtime_hardware_chunk(machine, active_cycle_count)?;
