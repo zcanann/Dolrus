@@ -336,15 +336,6 @@ enum GbaMachineArm7tdmiDirectSafeExecutableSpanStepAttempt {
     Executed(GbaMachineArm7tdmiDirectSafeExecutableSpanStep),
 }
 
-impl GbaMachineArm7tdmiDirectSafeExecutableSpanStepAttempt {
-    fn into_executed_step(self) -> Option<GbaMachineArm7tdmiDirectSafeExecutableSpanStep> {
-        match self {
-            Self::Executed(span_step) => Some(span_step),
-            Self::Unavailable | Self::Blocked => None,
-        }
-    }
-}
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum GbaMachineArm7tdmiDirectSafeExecutableRunStopReason {
     NotStopped,
@@ -696,10 +687,18 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
             }
         }
         while direct_safe_run.can_accept_next_step() {
-            let span_step = self
-                .execute_current_trusted_direct_safe_span_step(machine, active_block_tail_cursor)?
-                .into_executed_step();
-            let Some(span_step) = span_step else {
+            let Some(direct_safe_item) = self
+                .direct_safe_span
+                .as_ref()
+                .and_then(|direct_safe_span| direct_safe_span.direct_safe_item_for_cursor(active_block_tail_cursor))
+            else {
+                direct_safe_run.record_stop_reason(GbaMachineArm7tdmiDirectSafeExecutableRunStopReason::SpanBlocked);
+                self.clear();
+                break;
+            };
+            let Some(span_step) = direct_safe_item
+                .execute_from_trusted_active_block_tail_cursor(machine, active_block_tail_cursor)?
+            else {
                 direct_safe_run.record_stop_reason(GbaMachineArm7tdmiDirectSafeExecutableRunStopReason::SpanBlocked);
                 self.clear();
                 break;
@@ -760,24 +759,6 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
         if !direct_safe_item.proof_is_current(machine)? {
             return Ok(GbaMachineArm7tdmiDirectSafeExecutableSpanStepAttempt::Blocked);
         }
-        let Some(span_step) = direct_safe_item.execute_from_trusted_active_block_tail_cursor(machine, active_block_tail_cursor)? else {
-            return Ok(GbaMachineArm7tdmiDirectSafeExecutableSpanStepAttempt::Blocked);
-        };
-
-        Ok(GbaMachineArm7tdmiDirectSafeExecutableSpanStepAttempt::Executed(span_step))
-    }
-
-    fn execute_current_trusted_direct_safe_span_step(
-        &self,
-        machine: &mut GbaMachine,
-        active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
-    ) -> Result<GbaMachineArm7tdmiDirectSafeExecutableSpanStepAttempt, DolrusError> {
-        let Some(direct_safe_span) = self.direct_safe_span.as_ref() else {
-            return Ok(GbaMachineArm7tdmiDirectSafeExecutableSpanStepAttempt::Unavailable);
-        };
-        let Some(direct_safe_item) = direct_safe_span.direct_safe_item_for_cursor(active_block_tail_cursor) else {
-            return Ok(GbaMachineArm7tdmiDirectSafeExecutableSpanStepAttempt::Unavailable);
-        };
         let Some(span_step) = direct_safe_item.execute_from_trusted_active_block_tail_cursor(machine, active_block_tail_cursor)? else {
             return Ok(GbaMachineArm7tdmiDirectSafeExecutableSpanStepAttempt::Blocked);
         };

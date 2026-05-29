@@ -1,0 +1,26 @@
+Session: 2026-05-29 15:55:20
+
+Goal
+- Continue cutting foreground overhead inside the hot active-tail/direct-safe span run path.
+
+Context
+- The profile still showed execute_current_trusted_direct_safe_span_step under direct-safe cursor span runs.
+- After earlier cleanup, the trusted span-run loop only needed the current direct-safe item and the executed span step.
+- The helper still wrapped that result in GbaMachineArm7tdmiDirectSafeExecutableSpanStepAttempt, then the run loop immediately converted it back to an optional executed step.
+
+Changes
+- Inlined trusted direct-safe item lookup and execution into execute_direct_safe_cursor_span_run.
+- Removed execute_current_trusted_direct_safe_span_step.
+- Removed the now-unused DirectSafeExecutableSpanStepAttempt::into_executed_step conversion.
+- Kept the proof-checked execute_current_direct_safe_span_step path for single-step scalar handoff behavior.
+
+Validation
+- cargo test -p emulation-gba-machine direct_safe_executable_span
+- cargo test -p emulation-gba-machine direct_safe
+- cargo test -p emulation-gba-machine active_tail
+- cargo test --workspace
+- git diff --check
+
+Notes
+- git diff --check only reported the expected LF-to-CRLF working-tree warning for the edited Rust file.
+- Existing untracked captures, profile.txt, and runtime failure logs were left untouched.
