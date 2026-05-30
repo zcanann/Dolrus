@@ -106,12 +106,22 @@ pub(super) fn prepared_static_refreshed_min_cycle_budget_for_span_member_within_
     span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
     cycle_budget: u32,
 ) -> Result<Option<u32>, DolrusError> {
-    machine.refresh_arm7tdmi_timing_surface_from_register_bank_if_needed()?;
+    if prepared_static_min_cycle_budget_requires_timing_surface_refresh(span_member) {
+        machine.refresh_arm7tdmi_timing_surface_from_register_bank_if_needed()?;
+    }
     Ok(prepared_static_min_cycle_budget_for_span_member_within_cycle_budget(
         machine,
         span_member,
         cycle_budget,
     ))
+}
+
+fn prepared_static_min_cycle_budget_requires_timing_surface_refresh(
+    span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
+) -> bool {
+    span_member
+        .direct_memory_first_op_cycle_floor()
+        .has_runtime_floor()
 }
 
 pub(super) fn prepared_static_base_min_cycle_budget_for_span_member_within_cycle_budget(

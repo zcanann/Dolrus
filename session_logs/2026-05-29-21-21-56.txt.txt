@@ -1,0 +1,34 @@
+Prepared execution min-budget refresh checkpoint.
+
+Context continued from:
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/plans/prepared-execution.md
+- session_logs/2026-05-29-21-06-15.txt.txt
+- session_logs/2026-05-29-21-00-08.txt.txt
+- profile.txt
+
+Changed:
+- Made prepared static min-budget timing-surface refresh conditional.
+- `prepared_static_refreshed_min_cycle_budget_for_span_member_within_cycle_budget` now refreshes the ARM7TDMI timing surface only for span members with a DirectMemory runtime first-op cycle floor.
+- Register, Control, BlockMemory, and copy-loop prepared hits now use the cached static/runtime min floor at the foreground budget gate and leave timing refresh to the backend that actually runs.
+
+Why:
+- The current runtime profile shows prepared foreground execution, BlockMemory/copy-loop execution, and refreshed min-budget checks all in the hot region.
+- BlockMemory/copy-loop entries do not use DirectMemory first-op runtime floors, so refreshing timing before their min-budget gate was duplicated setup work on successful prepared hits.
+- This keeps DirectMemory floor correctness intact while trimming foreground setup on the prepared routes currently called out by the profile.
+
+Verified:
+- cargo test -p emulation-gba-machine prepared_static_min_cycle_budget_uses_runtime_feedback_floor --lib
+- cargo test -p emulation-gba-machine prepared_direct_memory_min_cycle_budget_uses_register_prefix_first_op_floor --lib
+- cargo test -p emulation-gba-machine prepared_direct_memory_opcode_direct_first_memory_op_min_cycle_budget_uses_decoded_floor --lib
+- cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_routes_thumb_single_register_copy_loop_directly --lib
+- cargo test -p emulation-gba-machine prepared_thumb_copy_loop_body_commits_when_terminal_branch_exceeds_budget --lib
+- cargo test -p emulation-gba-machine --lib
+- git diff --check
+- cargo test --workspace
+
+Notes:
+- `git diff --check` passed with the usual CRLF warning for the touched Rust file.
+- Left owner-generated captures, profile.txt, and runtime failure logs untracked.
+- Next useful work should continue deeper into prepared decision size/runtime-boundary ownership or make copy-loop bodies retire more work per foreground prepared decision.
