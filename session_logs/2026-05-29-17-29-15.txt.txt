@@ -1,0 +1,30 @@
+Session: 2026-05-29 17:29:15
+
+Goal
+- Continue runtime-focused prepared-execution work after the trusted tail block-end checkpoint.
+- Keep targeting active-tail/direct-safe overhead in profile.txt, especially cursor advance/consume paths used by prepared bulk and cached tail execution.
+
+Change made
+- Added a trusted common-visible-ROM fast path to `advance_active_arm7tdmi_block_tail_cursor_after_trusted_run` for one-op advances.
+- The fast path uses artifact-owned cursor metadata when the cursor carries either:
+  - the next tail cursor after one op, or
+  - the explicit `block_ends_after_one_op` fact added in the previous checkpoint.
+- Debug builds cross-check the artifact-owned result against the block-store checked advance before mutating the active cursor.
+- Added regression coverage proving final ROM tail advance uses the carried block-end fact and clears the active block cursor.
+
+Why this matters
+- Prepared bulk/runtime contracts and register-only cached tails call trusted cursor advance after executing a chunk.
+- For immutable common-visible ROM, we can now stay on cursor-carried facts for one-op continuation/block-end instead of re-entering header/proof/slab recovery in the block store.
+- This keeps the direction aligned with prepared execution: execute artifact, consume artifact continuation, avoid rediscovering state on the hot path.
+
+Validation
+- `cargo test -p emulation-gba-machine trusted_common_visible_rom_tail --lib`
+- `cargo test -p emulation-gba-machine active_tail --lib`
+- `cargo test -p emulation-gba-machine block_store --lib`
+- `cargo test -p emulation-gba-machine prepared_bulk --lib`
+- `cargo test --workspace`
+- `git diff --check` reports only LF-to-CRLF warnings for touched files.
+
+Next useful work
+- Re-inspect the direct-safe span loop for repeated `direct_safe_span` option lookups and proof checks now that cursor consume/advance have safer artifact exits.
+- Consider whether multi-op trusted advance can use cursor-carried two-op continuations and explicit block-end facts for common-visible ROM without going through the block store.

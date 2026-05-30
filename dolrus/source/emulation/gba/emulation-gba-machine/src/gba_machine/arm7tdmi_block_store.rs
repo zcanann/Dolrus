@@ -3342,6 +3342,37 @@ impl GbaMachine {
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
         executed_op_count: usize,
     ) -> GbaMachineArm7tdmiActiveBlockTailCursorAdvance {
+        if executed_op_count == 1
+            && active_block_tail_cursor.instruction_address_is_common_visible_rom()
+            && self.arm7tdmi_active_block_cursor == active_block_tail_cursor.active_block_cursor()
+            && self.arm7tdmi_active_block_cursor.is_active()
+        {
+            let trusted_advance = if let Some(next_tail_cursor) = active_block_tail_cursor.trusted_next_tail_cursor_after_one_op() {
+                GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Cursor(next_tail_cursor)
+            } else if active_block_tail_cursor.has_trusted_block_end_after_one_op() {
+                GbaMachineArm7tdmiActiveBlockTailCursorAdvance::BlockEnd
+            } else {
+                GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Untrusted
+            };
+            if trusted_advance != GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Untrusted {
+                #[cfg(debug_assertions)]
+                {
+                    let mut checked_active_block_cursor = self.arm7tdmi_active_block_cursor;
+                    let checked_advance = self.arm7tdmi_block_store.advance_active_block_tail_cursor_after_trusted_run(
+                        &mut checked_active_block_cursor,
+                        active_block_tail_cursor,
+                        executed_op_count,
+                    );
+                    debug_assert_eq!(checked_advance, trusted_advance);
+                }
+
+                self.arm7tdmi_active_block_cursor = trusted_advance
+                    .cursor()
+                    .map_or(Default::default(), |next_tail_cursor| next_tail_cursor.active_block_cursor());
+                return trusted_advance;
+            }
+        }
+
         self.arm7tdmi_block_store
             .advance_active_block_tail_cursor_after_trusted_run(&mut self.arm7tdmi_active_block_cursor, active_block_tail_cursor, executed_op_count)
     }
