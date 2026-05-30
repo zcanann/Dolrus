@@ -55,7 +55,8 @@ Hot runtime signals:
 Correctness state from the latest sessions:
 - Default `PreparedExecutionMode::Enabled` now keeps static publication quarantined and maps static publication to no prepared payload by default. This restored the 2 Games in 1 frame-240 prepared-vs-disabled hash match.
 - Explicit static modes are diagnostic lanes. `prepared-static-register-only` reaches visible progress and hash match after per-member current PC/mode/source validation.
-- Static block-memory-only no longer reaches the prior `0x044808FC` unmapped access after packed/direct-safe route-member source guards were added. The 2 Games in 1 frame-240 canary reaches visible progress and the same final hash as the disabled/default correctness baseline, but static block-memory should remain diagnostic until control, mixed, and default-admission canaries prove the wider static publication surface.
+- Static block-memory-only no longer reaches the prior `0x044808FC` unmapped access after packed/direct-safe route-member source guards were added. The 2 Games in 1 frame-240 canary reaches visible progress and the same final hash as the disabled/default correctness baseline.
+- Static-all reached visible progress but mismatched the baseline while startup bulk-memory plans were included. Bulk plans are now quarantined out of the mixed static-all lane and kept behind `prepared-static-bulk-plans-only`; with bulk plans excluded, static-all reaches visible progress and the same frame-240 hash as the disabled/default baseline while retaining meaningful prepared payload coverage.
 - Default static quarantine means prepared payload bytes can be zero in the default correctness baseline. The next performance work must restore prepared payload coverage without broadly reopening unsafe static publication.
 
 What the profile teaches:
@@ -105,6 +106,7 @@ Treat these as guardrails, not active priorities:
 - Default prepared execution now quarantines static publication; explicit static modes are diagnostics until their canaries pass.
 - Static register-only members revalidate current PC/mode/source and pass the 2 Games in 1 frame-240 canary.
 - Static block-memory foreground routes now fail closed on stale source/mode/member identity across generic chains, route-owned Thumb store/load-multiple chains, copy-pair chains, and loop routes. The static block-memory-only 2 Games in 1 frame-240 canary reaches visible progress without the prior unmapped access.
+- Startup bulk-memory plans are quarantined out of `prepared-static-all` because `prepared-static-bulk-plans-only` produced a wrong frame-240 hash from tiny copy payloads. Keep that lane diagnostic until bulk plans own stronger source/fence/timing facts or are deleted.
 
 ## Immediate Work
 
@@ -132,13 +134,14 @@ Acceptance:
 
 3. Widen explicit static-lane canaries before static publication can return.
 
-The static register-only and static block-memory-only diagnostic lanes now have current-source guards that pass the first 2 Games in 1 frame-240 checks. This removes the known block-memory stale-route blocker, but broad default static publication is still not proven. The next correctness work is to verify static-control-only, combined static subsets, and default-admission candidates under hash-exact canaries before reopening default static publication.
+The static register-only and static block-memory-only diagnostic lanes now have current-source guards that pass the first 2 Games in 1 frame-240 checks. Static-control-only is currently vacuous on this ROM because no control entries are selected, and mixed static-all is hash-exact only after excluding bulk-memory plans. This removes the known block-memory stale-route blocker, but broad default static publication is still not proven. The next correctness work is to verify default-admission candidates under hash-exact canaries before reopening default static publication.
 
 Acceptance:
-- Static-control-only reaches visible progress and hash match on the 2 Games in 1 frame-240 canary.
-- Combined register+block-memory+control static subsets reach visible progress and hash match before any default static publication uses those routes.
+- Static-control-only remains visible-progress and hash-matching where it selects no control entries; future ROMs with selected control entries must pass before control publication is trusted.
+- Combined register+block-memory+control static subsets reach visible progress and hash match before any default static publication uses those routes; bulk plans are not part of that combined lane.
 - Packed/direct-safe static routes keep validating current PC/mode/source/member identity before executing.
 - Dynamic exits, writeback, footprint, DMA/audio/runtime fences, and successor facts remain payload-owned or fail closed.
+- Startup bulk-memory plans stay diagnostic-only until they produce a hash-exact canary or are replaced by block-owned prepared payloads.
 - Fixes preserve ZII semantics; zero handles resolve to dummy no-op artifacts rather than null-style branching.
 
 4. Make prepared foreground runs cheaper and larger per decision.

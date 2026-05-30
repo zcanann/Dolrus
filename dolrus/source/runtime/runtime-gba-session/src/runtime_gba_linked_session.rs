@@ -129,7 +129,7 @@ enum RuntimeGbaLinkedSessionStaticPreparedPublicationFilter {
 
 impl RuntimeGbaLinkedSessionStaticPreparedPublicationFilter {
     const fn includes_bulk_memory_plans(self) -> bool {
-        matches!(self, Self::All | Self::BulkMemoryPlansOnly)
+        matches!(self, Self::BulkMemoryPlansOnly)
     }
 
     const fn includes_register_entries(self) -> bool {
@@ -1581,5 +1581,14 @@ mod tests {
             RuntimeGbaLinkedSessionPreparedExecutionMode::EnabledWithStaticBlockMemoryEntriesOnly.live_startup_static_publication_filter(4),
             RuntimeGbaLinkedSessionStaticPreparedPublicationFilter::BlockMemoryEntriesOnly
         );
+    }
+
+    #[test]
+    fn static_all_publication_keeps_bulk_memory_plans_quarantined() {
+        assert!(!RuntimeGbaLinkedSessionStaticPreparedPublicationFilter::All.includes_bulk_memory_plans());
+        assert!(RuntimeGbaLinkedSessionStaticPreparedPublicationFilter::All.includes_register_entries());
+        assert!(RuntimeGbaLinkedSessionStaticPreparedPublicationFilter::All.includes_block_memory_entries());
+        assert!(RuntimeGbaLinkedSessionStaticPreparedPublicationFilter::All.includes_control_entries());
+        assert!(RuntimeGbaLinkedSessionStaticPreparedPublicationFilter::BulkMemoryPlansOnly.includes_bulk_memory_plans());
     }
 }

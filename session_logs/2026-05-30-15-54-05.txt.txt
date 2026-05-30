@@ -1,0 +1,43 @@
+Session: 2026-05-30 15:54:05
+
+Goal
+- Continue widening static prepared-execution canaries after the BlockMemory route-source fix.
+
+Work completed
+- Ran the 2 Games in 1 frame-240 canaries for additional explicit static lanes.
+- Found `prepared-static-control-only` is visible-progress and hash-equivalent to the baseline, but it is vacuous for this ROM because no static control entries are selected.
+- Found `prepared-static-all` still mismatched the baseline when startup bulk-memory plans were included:
+  - final hash: 0x6F4BE32BEE211C9B
+  - baseline hash: 0x9E06B125A2607B6D
+- Isolated bulk plans with `prepared-static-bulk-plans-only`:
+  - final hash: 0xF6AF2A42702ADBC4
+  - only tiny 4-byte copy payloads, prepared instruction share 0.00%
+  - conclusion: static bulk-memory plans are currently risk without useful prepared-block coverage.
+- Quarantined startup bulk-memory plans out of the mixed `prepared-static-all` lane while preserving the explicit `prepared-static-bulk-plans-only` diagnostic mode.
+- Added a unit test that locks `All` to register/block-memory/control entries only and keeps bulk plans behind their explicit diagnostic filter.
+- Updated prepared-execution.md to reflect the new canary state and bulk-plan quarantine.
+
+Verification
+- cargo test -p runtime-gba-session static_all_publication_keeps_bulk_memory_plans_quarantined --lib
+- cargo test --workspace
+- 2 Games in 1 `prepared-static-control-only`, 20s idle, 4 GBA, frame 240:
+  - VisibleProgress
+  - final hash: 0x9E06B125A2607B6D
+  - selected_control_entries=0
+- 2 Games in 1 `prepared-static-bulk-plans-only`, 20s idle, 4 GBA, frame 240:
+  - VisibleProgress but wrong hash
+  - final hash: 0xF6AF2A42702ADBC4
+  - prepared payload was only noise-sized copy payloads
+- 2 Games in 1 `prepared-static-all` before bulk quarantine:
+  - VisibleProgress but wrong hash
+  - final hash: 0x6F4BE32BEE211C9B
+- 2 Games in 1 `prepared-static-all` after bulk quarantine:
+  - VisibleProgress
+  - final hash: 0x9E06B125A2607B6D
+  - prepared instruction share about 57.06%
+  - prepared payload about 26.8 KiB/frame
+  - bulk executor bytes: 0
+
+Next recommended work
+- Convert the now-hash-exact static-all-without-bulk lane into the narrowest safe default-admission candidate, likely behind an explicit filter rather than broad static publication.
+- Delete or rebuild startup bulk-memory plans as true block-owned prepared payloads; the current tiny-copy lane should not feed mixed/default publication.
