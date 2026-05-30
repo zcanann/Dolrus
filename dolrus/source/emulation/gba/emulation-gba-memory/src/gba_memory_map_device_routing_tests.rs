@@ -36,6 +36,29 @@ fn routes_the_bios_window_through_the_gba_firmware_device() {
 }
 
 #[test]
+fn cpu_visible_bios_loads_normalize_high_bus_aliases() {
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+    let mut bios_bytes = [0u8; GBA_FIRMWARE_BIOS_BYTE_COUNT];
+    bios_bytes[0x0000..0x0004].copy_from_slice(&GBA_OFFICIAL_BIOS_CHECKSUM.to_le_bytes());
+    bios_bytes[0x1568..0x156C].copy_from_slice(&0xA1B2_C3D4u32.to_le_bytes());
+
+    memory_map.load_bios_bytes(&bios_bytes).unwrap();
+
+    assert_eq!(
+        memory_map
+            .load_cpu_visible_bios_value(0x8000_1568, Arm7tdmiMemoryAccessWidth::Word, true)
+            .unwrap(),
+        0xA1B2_C3D4
+    );
+    assert_eq!(
+        memory_map
+            .load_cpu_visible_bios_value(0x5000_156A, Arm7tdmiMemoryAccessWidth::Halfword, true)
+            .unwrap(),
+        0xA1B2
+    );
+}
+
+#[test]
 fn ignores_bios_stores_when_no_bios_is_loaded() {
     let mut memory_map = GbaMemoryMap::new().unwrap();
 

@@ -1270,6 +1270,7 @@ impl GbaMemoryMap {
         access_width: Arm7tdmiMemoryAccessWidth,
         cpu_executing_in_bios: bool,
     ) -> Result<u32, DolrusError> {
+        let address = normalize_bus_address(address);
         let firmware = self.firmware()?;
 
         match access_width {

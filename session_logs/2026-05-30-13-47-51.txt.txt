@@ -1,0 +1,34 @@
+Session: 2026-05-30 13:47:51
+
+Focus:
+- Diagnose the 2 Games in 1 GBA silent CPU-tank / worker-error crash after the prepared-static path runs for a bit.
+- Keep the fix aligned with the prepared-execution direction: do not disable static prepared execution or add a per-ROM workaround.
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-30-13-33-13.txt.txt
+- session_logs/2026-05-30-00-40-37.txt.txt
+
+Findings:
+- The new runtime failure log reported:
+  Live linked GBA session stepping failed: gba firmware BIOS local address 0x50000202 is out of range, before pc=0x087FF536, after pc=0x087FF56A.
+- A fresh prepared-static-all 60s four-GBA idle smoke reproduced with:
+  gba firmware BIOS local address 0x80001568 is out of range, before pc=0x087FF54C, after pc=0x087FF56A.
+- The same ROM and scenario passed with prepared execution disabled.
+- The same ROM and scenario passed with prepared-no-static.
+- This isolated the crash to static prepared execution, but the actual bug was in the shared BIOS-visible memory entry point: it accepted raw high-bit bus aliases after callers had already classified the low 28-bit address as BIOS.
+
+Changes:
+- Normalized the address in GbaMemoryMap::load_cpu_visible_bios_value before indexing the firmware-visible BIOS window.
+- Added cpu_visible_bios_loads_normalize_high_bus_aliases to lock down 0x8000_1568 and 0x5000_156A style aliases.
+
+Verification:
+- cargo test -p emulation-gba-memory cpu_visible_bios_loads_normalize_high_bus_aliases
+- cargo run -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 60 --gba-count 4 --step-collection performance-counters --prepared-execution prepared-static-all --stop-after-worker-errors 1 --allow-visual-failures --json-out ..\captures\codex-2games-static-idle-60s-bios-normalized.json
+  - Passed, 153 frames, first nonblank at 964 ms, prepared instruction share 38.44%, no worker error.
+- cargo test --workspace
+
+Notes:
+- The repro JSONs created during the session were removed after verification to avoid adding capture noise.
+- Existing unrelated untracked captures and runtime failure logs were left untouched.
