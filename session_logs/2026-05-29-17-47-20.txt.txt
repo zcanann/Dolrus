@@ -1,0 +1,27 @@
+Session: 2026-05-29 17:47:20
+
+Goal
+- Continue from the recalibrated prepared-execution plan.
+- Focus on GBA runtime prepared-source recovery, especially successful prepared hits that still fall back to source lookup after an eventful prepared run.
+
+Change made
+- Added a trusted-successor cache handoff for prepared foreground runs that must break out for runtime service after an audio/MMIO replay, read/write flush, or post-instruction DMA service.
+- Both direct-memory poll-tail and normal prepared-static foreground run paths now preserve `trusted_static_exit.successor_source()` in `arm7tdmi_cached_prepared_static_source` when the successor is still runtime-allowed.
+- Added regression coverage for a prepared WAITCNT halfword store that takes the eventful runtime-break path and verifies the next prepared register entry is cached from the prepared artifact before returning to scalar/runtime selection.
+
+Why this matters
+- The latest profile put prepared static source selection and recording at the top of the GBA runtime cost.
+- Eventful prepared runs already carry a trusted static exit and, in many cases, a prepared successor source. Dropping that fact before the break forced the next foreground decision to rediscover the same source from PC/mode and block tables.
+- This keeps the source-handle/artifact ownership direction intact without adding a new foreground probe lane.
+
+Validation
+- `cargo test -p emulation-gba-machine eventful_prepared_run_caches_trusted_successor_before_runtime_break --lib`
+- `cargo test -p emulation-gba-machine prepared_successor --lib`
+- `cargo test -p emulation-gba-machine prepared_direct_memory_entry_executes_thumb_waitcnt_halfword_store_with_runtime_flush --lib`
+- `cargo test -p emulation-gba-machine prepared_static_runtime_quiet_window --lib`
+- `cargo test --workspace`
+- `git diff --check` reports only LF-to-CRLF warnings for touched Rust files.
+
+Next useful work
+- Continue deleting successful-hit recovery work by carrying prepared successor/source state across more break/continue boundaries.
+- Revisit lookup recording: successful cached prepared hits still record through the lookup counter path, which the profile shows as runtime-visible instrumentation cost.

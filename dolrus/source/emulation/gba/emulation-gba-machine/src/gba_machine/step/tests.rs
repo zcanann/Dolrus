@@ -9695,6 +9695,78 @@ fn step_carries_known_prepared_successor_when_span_budget_stops_before_next_memb
 }
 
 #[test]
+fn eventful_prepared_run_caches_trusted_successor_before_runtime_break() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const NEXT_PREPARED_ADDRESS: u32 = ENTRY_ADDRESS + 2;
+    const WAITCNT_ADDRESS: u32 = 0x0400_0000 + GBA_IO_REGISTER_WAITCNT_OFFSET as u32;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0x8010u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0x1C00u16.to_le_bytes());
+    rom_bytes[4..6].copy_from_slice(&0x1C00u16.to_le_bytes());
+    rom_bytes[6..8].copy_from_slice(&0x1C00u16.to_le_bytes());
+    rom_bytes[8..10].copy_from_slice(&0x1C00u16.to_le_bytes());
+    rom_bytes[10..12].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout(
+        ENTRY_ADDRESS,
+        ArmExecutionMode::Thumb,
+        GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+        1,
+        EffectGraphMemoryEffectLayout::direct_write(2, 0, 2, 0),
+    )]);
+    machine.import_static_arm7tdmi_prepared_register_entries(&[GbaMachineArm7tdmiPreparedRegisterEntryImport::new(
+        NEXT_PREPARED_ADDRESS,
+        ArmExecutionMode::Thumb,
+        4,
+    )]);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, 0x0000_4014)?;
+            register_file.write_register(2, WAITCNT_ADDRESS)
+        })
+        .unwrap();
+    let mut current_instruction_source = arm7tdmi_instruction_execution_source_for_current_execution(&mut machine).unwrap();
+    let mut machine_step_outcome = crate::GbaMachineStepOutcome::default();
+    let mut arm7tdmi_step_summary = super::GbaMachineArm7tdmiStepSummary::default();
+    let mut runtime_boundary_accumulator = GbaMachineRuntimeBoundaryAccumulator::default();
+    let mut available_cycles = 64;
+    let mut batched_instruction_runtime_quiet_window = GbaMachineLocalQuietWindowProof::default();
+    let mut prepared_static_runtime_quiet_window = GbaMachineLocalQuietWindowProof::default();
+    let mut batched_prepared_static_runtime_cycle_count = 0;
+
+    let outcome = super::try_execute_prepared_static_foreground_run(
+        &mut machine,
+        &mut machine_step_outcome,
+        &mut arm7tdmi_step_summary,
+        &mut runtime_boundary_accumulator,
+        super::GbaMachinePreparedStaticForegroundRunState {
+            current_instruction_source: &mut current_instruction_source,
+            available_cycles: &mut available_cycles,
+            batched_instruction_runtime_cycle_count: 0,
+            batched_instruction_runtime_quiet_window: &mut batched_instruction_runtime_quiet_window,
+            batched_prepared_static_runtime_cycle_count: &mut batched_prepared_static_runtime_cycle_count,
+            prepared_static_runtime_quiet_window: &mut prepared_static_runtime_quiet_window,
+        },
+        crate::GbaMachineStepCollection::Full,
+    )
+    .unwrap();
+
+    assert_eq!(outcome, super::GbaMachinePreparedStaticForegroundRunOutcome::BreakInstructionLoop);
+    assert_eq!(read_halfword(&machine, WAITCNT_ADDRESS), 0x4014);
+    assert_eq!(
+        machine.arm7tdmi_cached_prepared_static_source.instruction_address(),
+        NEXT_PREPARED_ADDRESS
+    );
+    assert_eq!(
+        machine.arm7tdmi_cached_prepared_static_source.execution_mode(),
+        ArmExecutionMode::Thumb
+    );
+}
+
+#[test]
 fn step_carries_known_prepared_successor_when_span_limit_stops_before_next_member() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     let span_op_count = super::GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT;

@@ -283,6 +283,31 @@ fn trusted_static_exit_successor_source_matches_current_execution(
     successor_source.instruction_address() == instruction_address && successor_source.execution_mode() == execution_mode
 }
 
+fn cache_prepared_static_successor_source_for_trusted_static_exit(
+    machine: &mut GbaMachine,
+    trusted_static_exit: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit>,
+) {
+    let Some(trusted_static_exit) = trusted_static_exit else {
+        return;
+    };
+    let Some(successor_source) = trusted_static_exit.successor_source() else {
+        return;
+    };
+    if !trusted_static_exit_successor_source_matches_current_execution(
+        successor_source,
+        trusted_static_exit.instruction_address(),
+        trusted_static_exit.execution_mode(),
+    ) || !prepared_static_trusted_successor_source_is_runtime_allowed(
+        machine,
+        successor_source,
+    )
+    {
+        return;
+    }
+
+    *machine.arm7tdmi_cached_prepared_static_source = successor_source;
+}
+
 pub(super) fn prepared_static_or_standard_instruction_execution_source_for_trusted_static_exit(
     machine: &mut GbaMachine,
     trusted_static_exit: GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit,
@@ -444,6 +469,10 @@ pub(super) fn try_execute_prepared_static_foreground_run(
                 )?;
             }
             *state.available_cycles -= prepared_run_facts.cycle_count;
+            cache_prepared_static_successor_source_for_trusted_static_exit(
+                machine,
+                prepared_run_step.trusted_static_exit(),
+            );
             return Ok(GbaMachinePreparedStaticForegroundRunOutcome::BreakInstructionLoop);
         }
 
@@ -609,6 +638,10 @@ pub(super) fn try_execute_prepared_static_foreground_run(
             )?;
         }
         *state.available_cycles -= prepared_run_facts.cycle_count;
+        cache_prepared_static_successor_source_for_trusted_static_exit(
+            machine,
+            prepared_run_step.trusted_static_exit(),
+        );
         return Ok(GbaMachinePreparedStaticForegroundRunOutcome::BreakInstructionLoop);
     }
 
