@@ -4,6 +4,7 @@ use emulation_common_effect_graph_representations::{EffectGraphMemoryEffectLayou
 
 use crate::gba_machine::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
 use crate::gba_machine::arm7tdmi_effect_block::{GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute, GbaMachineArm7tdmiPreparedMemoryEntryKind};
+use crate::gba_machine::arm7tdmi_instruction_addressing::instruction_address_for_execution;
 use crate::gba_machine::arm7tdmi_prepared_direct_memory_backend::{
     prepared_static_thumb_direct_memory_poll_loop_entry_is_supported, GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart,
 };
@@ -188,33 +189,31 @@ impl GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockPayload {
             if self.trusted_static_exit.is_some() {
                 return Ok((self.trusted_static_exit, self.op_count));
             }
-            let current_execution_source = machine.standard_arm7tdmi_execution_source_for_current_execution()?;
+            let (instruction_address, execution_mode) = current_execution_address_and_mode(machine)?;
             return Ok((
-                trusted_static_exit_for_direct_memory_current_successor(machine, current_execution_source),
+                trusted_static_exit_for_direct_memory_current_successor(machine, instruction_address, execution_mode),
                 self.op_count,
             ));
         }
-        let current_execution_source = machine.standard_arm7tdmi_execution_source_for_current_execution()?;
+        let (instruction_address, execution_mode) = current_execution_address_and_mode(machine)?;
         let Ok(executed_instruction_count) = u16::try_from(prepared_run_step.executed_instruction_count()) else {
             return Ok((None, self.op_count));
         };
-        if current_execution_source.instruction_address() != self.entry_source.instruction_address()
-            || current_execution_source.execution_mode() != self.entry_source.execution_mode()
+        if instruction_address != self.entry_source.instruction_address() || execution_mode != self.entry_source.execution_mode()
         {
             return Ok((
-                trusted_static_exit_for_direct_memory_current_successor(machine, current_execution_source),
+                trusted_static_exit_for_direct_memory_current_successor(machine, instruction_address, execution_mode),
                 executed_instruction_count,
             ));
         }
-        let static_exit_program_counter = current_execution_source.instruction_address().wrapping_add(
-            current_execution_source
+        let static_exit_program_counter = self.entry_source.instruction_address().wrapping_add(
+            self.entry_source
                 .execution_mode()
                 .instruction_width_bytes()
                 .wrapping_mul(2),
         );
-        let trusted_static_exit =
-            GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit::new(static_exit_program_counter, current_execution_source.execution_mode())
-                .with_successor_source(self.entry_source);
+        let trusted_static_exit = GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit::new(static_exit_program_counter, self.entry_source.execution_mode())
+            .with_successor_source(self.entry_source);
         Ok((Some(trusted_static_exit), executed_instruction_count))
     }
 }
@@ -456,9 +455,7 @@ fn trusted_static_exit_for_direct_memory_poll_tail_current_successor(
     machine: &GbaMachine,
     tail_source: GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailSource,
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit>, DolrusError> {
-    let current_execution_source = machine.standard_arm7tdmi_execution_source_for_current_execution()?;
-    let instruction_address = current_execution_source.instruction_address();
-    let execution_mode = current_execution_source.execution_mode();
+    let (instruction_address, execution_mode) = current_execution_address_and_mode(machine)?;
     let head_source = tail_source.head_source();
     if instruction_address == head_source.instruction_address() && execution_mode == head_source.execution_mode() {
         let static_exit_program_counter = instruction_address.wrapping_add(execution_mode.instruction_width_bytes().wrapping_mul(2));
@@ -466,15 +463,14 @@ fn trusted_static_exit_for_direct_memory_poll_tail_current_successor(
             GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit::new(static_exit_program_counter, execution_mode).with_successor_source(head_source),
         ));
     }
-    Ok(trusted_static_exit_for_direct_memory_current_successor(machine, current_execution_source))
+    Ok(trusted_static_exit_for_direct_memory_current_successor(machine, instruction_address, execution_mode))
 }
 
 fn trusted_static_exit_for_direct_memory_current_successor(
     machine: &GbaMachine,
-    current_execution_source: crate::gba_machine::arm7tdmi_standard_execution_source::GbaMachineArm7tdmiStandardExecutionSource,
+    instruction_address: u32,
+    execution_mode: emulation_arm_core::ArmExecutionMode,
 ) -> Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit> {
-    let instruction_address = current_execution_source.instruction_address();
-    let execution_mode = current_execution_source.execution_mode();
     if machine.prepared_static_runtime_is_suppressed_for_execution_address(instruction_address, execution_mode) {
         return None;
     }
@@ -490,6 +486,17 @@ fn trusted_static_exit_for_direct_memory_current_successor(
         machine.static_prepared_execution_block_entry_source_for_execution_block_handle(instruction_address, execution_mode, execution_block_handle)?;
     let static_exit_program_counter = instruction_address.wrapping_add(execution_mode.instruction_width_bytes().wrapping_mul(2));
     Some(GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit::new(static_exit_program_counter, execution_mode).with_successor_source(successor_source))
+}
+
+fn current_execution_address_and_mode(machine: &GbaMachine) -> Result<(u32, emulation_arm_core::ArmExecutionMode), DolrusError> {
+    let execution_mode = machine
+        .arm7tdmi_register_file
+        .program_status_register()
+        .execution_mode();
+    Ok((
+        instruction_address_for_execution(&machine.arm7tdmi_register_file, execution_mode)?,
+        execution_mode,
+    ))
 }
 
 fn cached_direct_memory_trusted_successor_source(

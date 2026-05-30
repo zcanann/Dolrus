@@ -1,0 +1,36 @@
+Prepared execution block-exit source recovery checkpoint.
+
+Context continued from:
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/plans/prepared-execution.md
+- session_logs/2026-05-29-21-00-08.txt.txt
+- profile.txt
+
+Changed:
+- Removed standard execution source reconstruction from prepared Register execution-block partial exits.
+- Removed standard execution source reconstruction from prepared Control execution-block partial exits.
+- Removed standard execution source reconstruction from prepared DirectMemory execution-block partial exits and poll-tail current-successor packaging.
+- Added a small DirectMemory helper that reads live execution mode and instruction address directly from the ARM7TDMI register file.
+
+Why:
+- The runtime profile still shows current/source recovery and prepared run-contract work in the hot region.
+- Prepared execution-block exit packaging only needs live PC/mode plus already-owned entry/successor artifacts; constructing a standard source in these successful or partially-successful paths is dead adapter work.
+- This keeps ZII/artifact-owned prepared exits moving toward cached prepared successor handoff without changing startup/import behavior or adding a probe lane.
+
+Verified:
+- cargo test -p emulation-gba-machine prepared_register_payload_commits_prefix_when_later_op_exceeds_budget --lib
+- cargo test -p emulation-gba-machine prepared_register_payload_commits_prefix_when_terminal_thumb_branch_exceeds_budget --lib
+- cargo test -p emulation-gba-machine prepared_control_payload_executes_thumb_terminal_branch_entry --lib
+- cargo test -p emulation-gba-machine prepared_control_entry_source_executes_terminal_thumb_branch_without_span_member_dispatch --lib
+- cargo test -p emulation-gba-machine prepared_direct_memory_entry_commits_opcode_prefix_when_later_op_exceeds_budget --lib
+- cargo test -p emulation-gba-machine prepared_direct_memory_entry_commits_composed_prefix_when_later_op_exceeds_budget --lib
+- cargo test -p emulation-gba-machine prepared_direct_memory_partial_run_carries_linear_successor_source --lib
+- cargo test -p emulation-gba-machine prepared_static_or_standard_source_recovers_suppressed_poll_tail --lib
+- cargo test -p emulation-gba-machine --lib
+- cargo test --workspace
+
+Notes:
+- `git diff --check` passed with only CRLF conversion warnings.
+- Left owner-generated captures, profile.txt, and runtime failure logs untracked.
+- The next larger win should move beyond source recovery into fewer prepared wrapper decisions, runtime-boundary ownership, or fused BlockMemory/copy-loop payloads.
