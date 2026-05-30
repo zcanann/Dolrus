@@ -1,0 +1,29 @@
+Prepared execution runtime checkpoint.
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/plans/prepared-execution.md
+- session_logs/2026-05-29-19-40-32.txt.txt
+- session_logs/2026-05-29-18-36-46.txt.txt
+- profile.txt
+
+Changed:
+- Reused the existing validated prepared-static source cache from trusted-static-exit continuation.
+- Trusted exits that do not carry an explicit successor source now try a matching cached prepared source before falling back to current-execution recovery and address/mode lookup.
+- Kept debug/test current-PC validation on the cache-assisted trusted-exit path.
+- Exposed the cache probe within the step module instead of adding a second cache validator.
+
+Why:
+- The current runtime profile is dominated by prepared static source selection/recovery, not startup.
+- This removes a fallback table-reopen opportunity on trusted prepared continuations when the next prepared source is already in the machine-owned cache.
+- The change keeps ZII behavior: dummy or invalid cached handles return no hit and fall through to the existing recovery path.
+
+Verified:
+- cargo test -p emulation-gba-machine prepared_static_or_standard_source --lib
+- cargo test -p emulation-gba-machine trusted_successor --lib
+- cargo test --workspace
+
+Notes:
+- Left owner-generated captures, profile.txt, and runtime failure logs untracked.
+- Next useful runtime target remains the source selector after scalar/current execution: avoid duplicate Thumb miss lookup without letting active-tail fallback steal prepared owners or inflate miss recording.

@@ -377,7 +377,7 @@ fn cached_prepared_static_instruction_execution_source_for_standard_execution_so
     )
 }
 
-fn cached_prepared_static_instruction_execution_source_for_address_and_mode(
+pub(super) fn cached_prepared_static_instruction_execution_source_for_address_and_mode(
     machine: &mut GbaMachine,
     instruction_address: u32,
     execution_mode: ArmExecutionMode,

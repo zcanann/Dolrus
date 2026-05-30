@@ -328,6 +328,21 @@ pub(super) fn prepared_static_or_standard_instruction_execution_source_for_trust
         *machine.arm7tdmi_cached_prepared_static_source = successor_source;
         return Ok(GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(successor_source));
     }
+    if let Some(cached_source) = cached_prepared_static_instruction_execution_source_for_address_and_mode(
+        machine,
+        instruction_address,
+        execution_mode,
+        GbaMachineArm7tdmiPreparedStaticLookupRecording::Silent,
+    ) {
+        #[cfg(any(test, debug_assertions))]
+        {
+            let current_execution_source = machine.standard_arm7tdmi_execution_source_for_current_execution()?;
+            if current_execution_source.instruction_address() != instruction_address || current_execution_source.execution_mode() != execution_mode {
+                return prepared_static_or_standard_instruction_execution_source_for_current_execution(machine);
+            }
+        }
+        return Ok(cached_source);
+    }
     let current_execution_source = machine.standard_arm7tdmi_execution_source_for_current_execution()?;
     if current_execution_source.instruction_address() != instruction_address || current_execution_source.execution_mode() != execution_mode {
         return prepared_static_or_standard_instruction_execution_source_for_current_execution(machine);
