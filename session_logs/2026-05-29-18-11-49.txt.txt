@@ -1,0 +1,26 @@
+Session: 2026-05-29 18:11:49
+
+Goal
+- Continue removing successful prepared-hit recording from steady-state GBA runtime selectors.
+
+Change made
+- Switched `arm7tdmi_instruction_execution_source_for_current_execution` to use `RecordMissOnly` for cached-source, ARM prepared-source, and final fallback prepared lookups.
+- Switched `prepared_static_or_standard_instruction_execution_source_for_standard_execution_source` to use `RecordMissOnly`.
+- Made `RecordHitAndMiss` test-only, leaving explicit hit-count diagnostics available to unit tests while keeping production runtime selectors on miss-only/silent modes.
+
+Why this matters
+- The latest profile had `should_record_prepared_static_lookup_hit` as a major runtime cost.
+- Runtime execution still needs miss feedback for suppression/refinement, but successful hits should continue by cached handles/sources rather than paying diagnostic hit bookkeeping.
+- After this change, non-test GBA machine code no longer constructs `RecordHitAndMiss`; hit recording is no longer a production selector mode.
+
+Validation
+- `cargo test -p emulation-gba-machine prepared_effect_block_source --lib`
+- `cargo test -p emulation-gba-machine step_enters_prepared_effect_block_from_current_pc --lib`
+- `cargo test -p emulation-gba-machine prepared_static_span_run_executes_adjacent --lib`
+- `cargo test -p emulation-gba-machine active_tail --lib`
+- `cargo test --workspace`
+- `git diff --check` reports only LF-to-CRLF warnings for touched Rust files.
+
+Next useful work
+- Reprofile or inspect prepared source selection to confirm `should_record_prepared_static_lookup_hit` falls out of production runtime samples.
+- Continue on source recovery itself: cached successor/source handles still need to remove table reopening and span/member reconstruction where possible.

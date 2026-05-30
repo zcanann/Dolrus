@@ -28,6 +28,7 @@ pub(super) enum GbaMachineArm7tdmiInstructionExecutionSource {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum GbaMachineArm7tdmiPreparedStaticLookupRecording {
+    #[cfg(test)]
     RecordHitAndMiss,
     RecordMissOnly,
     Silent,
@@ -35,11 +36,20 @@ pub(super) enum GbaMachineArm7tdmiPreparedStaticLookupRecording {
 
 impl GbaMachineArm7tdmiPreparedStaticLookupRecording {
     const fn records_hit(self) -> bool {
-        matches!(self, Self::RecordHitAndMiss)
+        match self {
+            #[cfg(test)]
+            Self::RecordHitAndMiss => true,
+            _ => false,
+        }
     }
 
     const fn records_miss(self) -> bool {
-        matches!(self, Self::RecordHitAndMiss | Self::RecordMissOnly)
+        match self {
+            #[cfg(test)]
+            Self::RecordHitAndMiss => true,
+            Self::RecordMissOnly => true,
+            Self::Silent => false,
+        }
     }
 
     const fn is_silent(self) -> bool {
@@ -128,7 +138,7 @@ pub(super) fn arm7tdmi_instruction_execution_source_for_current_execution(
     if let Some(prepared_source) = cached_prepared_static_instruction_execution_source_for_standard_execution_source(
         machine,
         standard_execution_source,
-        GbaMachineArm7tdmiPreparedStaticLookupRecording::RecordHitAndMiss,
+        GbaMachineArm7tdmiPreparedStaticLookupRecording::RecordMissOnly,
     ) {
         return Ok(prepared_source);
     }
@@ -137,7 +147,7 @@ pub(super) fn arm7tdmi_instruction_execution_source_for_current_execution(
             machine,
             standard_execution_source.instruction_address(),
             standard_execution_source.execution_mode(),
-            GbaMachineArm7tdmiPreparedStaticLookupRecording::RecordHitAndMiss,
+            GbaMachineArm7tdmiPreparedStaticLookupRecording::RecordMissOnly,
         ) {
             return Ok(prepared_source);
         }
@@ -167,7 +177,7 @@ pub(super) fn arm7tdmi_instruction_execution_source_for_current_execution(
         machine,
         standard_execution_source.instruction_address(),
         standard_execution_source.execution_mode(),
-        GbaMachineArm7tdmiPreparedStaticLookupRecording::RecordHitAndMiss,
+        GbaMachineArm7tdmiPreparedStaticLookupRecording::RecordMissOnly,
     )
     .unwrap_or(GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(standard_execution_source)))
 }
@@ -241,7 +251,7 @@ pub(super) fn prepared_static_or_standard_instruction_execution_source_for_stand
     if let Some(prepared_source) = cached_prepared_static_instruction_execution_source_for_standard_execution_source(
         machine,
         standard_execution_source,
-        GbaMachineArm7tdmiPreparedStaticLookupRecording::RecordHitAndMiss,
+        GbaMachineArm7tdmiPreparedStaticLookupRecording::RecordMissOnly,
     ) {
         return prepared_source;
     }
@@ -253,7 +263,7 @@ pub(super) fn prepared_static_or_standard_instruction_execution_source_for_stand
             machine,
             instruction_address,
             execution_mode,
-            GbaMachineArm7tdmiPreparedStaticLookupRecording::RecordHitAndMiss,
+            GbaMachineArm7tdmiPreparedStaticLookupRecording::RecordMissOnly,
         )
         .unwrap_or(GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(standard_execution_source));
     }
@@ -271,7 +281,7 @@ pub(super) fn prepared_static_or_standard_instruction_execution_source_for_stand
         instruction_address,
         execution_mode,
         execution_block_handle,
-        GbaMachineArm7tdmiPreparedStaticLookupRecording::RecordHitAndMiss,
+        GbaMachineArm7tdmiPreparedStaticLookupRecording::RecordMissOnly,
     )
     .unwrap_or(GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(standard_execution_source))
 }
