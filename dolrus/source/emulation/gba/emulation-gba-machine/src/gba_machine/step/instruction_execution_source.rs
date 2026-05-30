@@ -249,7 +249,6 @@ pub(super) fn arm7tdmi_instruction_execution_source_for_current_execution(
         standard_execution_source.execution_mode(),
     );
     if let Some(prepared_source) = silent_prepared_source {
-        cache_prepared_static_instruction_execution_source(machine, prepared_source);
         return Ok(prepared_source);
     }
 

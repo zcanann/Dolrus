@@ -1,0 +1,20 @@
+Prepared execution runtime micro-checkpoint.
+
+Context:
+- Continued immediately after collapsing the Thumb prepared miss lookup.
+
+Changed:
+- Removed the now-redundant caller-side prepared source cache write after the silent Thumb prepared-source helper succeeds.
+- The helper already seeds the cached prepared source for block-entry hits, and poll-tail hits do not cache through that helper.
+
+Why:
+- Keeps the successful Thumb prepared hit path slightly leaner after the miss-fact cleanup.
+- This is on the runtime source-selection path that the latest profile still shows as visible.
+
+Verified:
+- cargo test -p emulation-gba-machine prepared_effect_block_source --lib
+- cargo test -p emulation-gba-machine active_tail_source_skips_recording_known_suppressed_prepared_probe --lib
+- cargo test --workspace
+
+Notes:
+- Left owner-generated captures, profile.txt, and runtime failure logs untracked.
