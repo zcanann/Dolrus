@@ -29,6 +29,7 @@ pub(super) enum GbaMachineArm7tdmiInstructionExecutionSource {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum GbaMachineArm7tdmiPreparedStaticLookupRecording {
     RecordHitAndMiss,
+    RecordMissOnly,
     Silent,
 }
 
@@ -38,7 +39,7 @@ impl GbaMachineArm7tdmiPreparedStaticLookupRecording {
     }
 
     const fn records_miss(self) -> bool {
-        matches!(self, Self::RecordHitAndMiss)
+        matches!(self, Self::RecordHitAndMiss | Self::RecordMissOnly)
     }
 
     const fn is_silent(self) -> bool {

@@ -1,0 +1,25 @@
+Session: 2026-05-29 18:06:36
+
+Goal
+- Continue reducing prepared static source lookup-hit recording on the GBA runtime path after the first cache-only checkpoint.
+
+Change made
+- Added `GbaMachineArm7tdmiPreparedStaticLookupRecording::RecordMissOnly`.
+- Switched the post-scalar prepared lookup in `execute_arm7tdmi_instruction_budget` from `RecordHitAndMiss` to `RecordMissOnly`.
+
+Why this matters
+- The post-scalar lookup still needs to report misses so suppression/refinement diagnostics can learn from unsupported or missing prepared entries.
+- Successful hits on that path should not call the hit-recording branch; they already return a prepared source that can be executed/cached.
+- This trims another source of `should_record_prepared_static_lookup_hit` work without throwing away miss feedback.
+
+Validation
+- `cargo test -p emulation-gba-machine step_carries_eventless_runtime_proof_from_scalar_fallthrough_to_prepared_entry --lib`
+- `cargo test -p emulation-gba-machine prepared_effect_block_source --lib`
+- `cargo test -p emulation-gba-machine prepared_static_span_run_executes_adjacent --lib`
+- `cargo test -p emulation-gba-machine active_tail --lib`
+- `cargo test --workspace`
+- `git diff --check` reports only LF-to-CRLF warnings for touched Rust files.
+
+Next useful work
+- Audit `prepared_static_or_standard_instruction_execution_source_for_current_execution` and foreground-run fallbacks for remaining success-path `RecordHitAndMiss` calls.
+- Separate explicit diagnostic lookup APIs from steady-state execution selectors more clearly if more tests keep depending on lookup-hit counters.

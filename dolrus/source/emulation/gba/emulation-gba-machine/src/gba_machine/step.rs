@@ -1190,7 +1190,7 @@ fn execute_arm7tdmi_instruction_budget(
                     machine,
                     &instruction_step,
                     carried_next_tail_cursor.flatten(),
-                    GbaMachineArm7tdmiPreparedStaticLookupRecording::RecordHitAndMiss,
+                    GbaMachineArm7tdmiPreparedStaticLookupRecording::RecordMissOnly,
                 )?
             };
             if let Some(prepared_instruction_source) = prepared_instruction_source {
