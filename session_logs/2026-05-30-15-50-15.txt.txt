@@ -1,0 +1,17 @@
+Session: 2026-05-30 15:50:15
+
+Goal
+- Recalibrate prepared-execution.md after the static BlockMemory route-source guard checkpoint and the updated runtime profile.
+
+Work completed
+- Updated docs/architecture/plans/prepared-execution.md so it no longer describes static block-memory-only as currently failing at the old 0x044808FC unmapped access.
+- Preserved the default static quarantine warning. The plan now treats the BlockMemory fix as a prerequisite that has passed its first explicit canary, not as permission to reopen broad default static publication.
+- Reprioritized the former "fix static block-memory correctness" item into "widen explicit static-lane canaries before static publication can return."
+- Left the profile-driven top priority on active-tail/direct-safe fallback promotion, prepared payload coverage restoration, source-hit artifact ownership, and runtime-boundary ownership.
+
+Verification
+- Documentation-only change; no Rust tests required.
+
+Next recommended work
+- Run explicit static-control-only and combined static-lane 2 Games frame-240 canaries.
+- If those pass, identify the narrowest default prepared payload subset that can make default prepared payload bytes nonzero without reopening broad static publication.

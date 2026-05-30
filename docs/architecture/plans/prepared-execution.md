@@ -55,7 +55,7 @@ Hot runtime signals:
 Correctness state from the latest sessions:
 - Default `PreparedExecutionMode::Enabled` now keeps static publication quarantined and maps static publication to no prepared payload by default. This restored the 2 Games in 1 frame-240 prepared-vs-disabled hash match.
 - Explicit static modes are diagnostic lanes. `prepared-static-register-only` reaches visible progress and hash match after per-member current PC/mode/source validation.
-- Static block-memory-only remains unsafe. It still reaches an unmapped access around `0x044808FC` near `pc=0x088000E2 mode=Arm`, even after generic member source mismatch guards. Packed/direct-safe static block-memory routes need source/PC/mode/dynamic-exit validation before any static block-memory lane can be trusted.
+- Static block-memory-only no longer reaches the prior `0x044808FC` unmapped access after packed/direct-safe route-member source guards were added. The 2 Games in 1 frame-240 canary reaches visible progress and the same final hash as the disabled/default correctness baseline, but static block-memory should remain diagnostic until control, mixed, and default-admission canaries prove the wider static publication surface.
 - Default static quarantine means prepared payload bytes can be zero in the default correctness baseline. The next performance work must restore prepared payload coverage without broadly reopening unsafe static publication.
 
 What the profile teaches:
@@ -63,7 +63,7 @@ What the profile teaches:
 - Yes: restore prepared payload coverage under correctness gates. Default can admit only proven-safe dynamic/no-static payloads or static subsets that pass explicit canaries.
 - Yes: make successful hits artifact-owned. Hits should enter through cached execution-block/prepared-source/successor handles and run packed payloads, not reconstruct span/member/source/contract state.
 - Yes: runtime boundaries must become block-owned exits, leases, or schedules, especially for promoted active-tail bodies.
-- Yes: fix static block-memory correctness before considering any default static re-enable.
+- Yes: use the static block-memory route-source fix as a stepping stone, then widen explicit static-lane canaries before considering any default static re-enable.
 - No: broad static publication, startup/import sharding, Rayon worker polish, generic PPU polish, and active-tail cursor micro-tuning are not the next target while `execute_arm7tdmi_instruction_budget` remains dominant.
 
 Do not spend the next sessions on startup/import sharding, DirectMemory naming, scheduler/Rayon polish, static analysis publication, frontend polish, or active-tail cursor micro-tuning unless a fresh runtime profile shows CPU prepared execution has stopped dominating or the change directly removes prepared-run body cost, fallback cost, source recovery, or runtime-boundary service.
@@ -104,7 +104,7 @@ Treat these as guardrails, not active priorities:
 - A naive BlockMemory shortcut already failed active 2-GBA smoke despite passing tests; keep future BlockMemory changes on artifact-owned validation, lease, exit, and successor facts.
 - Default prepared execution now quarantines static publication; explicit static modes are diagnostics until their canaries pass.
 - Static register-only members revalidate current PC/mode/source and pass the 2 Games in 1 frame-240 canary.
-- Generic block-memory entry chains fail closed on member source mismatch, but static block-memory-only remains unsafe and must stay out of default prepared execution.
+- Static block-memory foreground routes now fail closed on stale source/mode/member identity across generic chains, route-owned Thumb store/load-multiple chains, copy-pair chains, and loop routes. The static block-memory-only 2 Games in 1 frame-240 canary reaches visible progress without the prior unmapped access.
 
 ## Immediate Work
 
@@ -130,15 +130,15 @@ Acceptance:
 - Prepared payload bytes and prepared retired instructions become nonzero in the default correctness lane.
 - Any default static re-enable requires explicit register, block-memory, control, and mixed/all canaries to pass first.
 
-3. Fix static block-memory correctness before static publication can return.
+3. Widen explicit static-lane canaries before static publication can return.
 
-The static register-only lane has a working current-source guard. Static block-memory-only still corrupts execution and reaches unmapped memory. This is a blocker for any broad static default re-enable, and the likely bug is in packed/direct-safe static block-memory validation, successor, or dynamic-exit ownership rather than the generic member chain alone.
+The static register-only and static block-memory-only diagnostic lanes now have current-source guards that pass the first 2 Games in 1 frame-240 checks. This removes the known block-memory stale-route blocker, but broad default static publication is still not proven. The next correctness work is to verify static-control-only, combined static subsets, and default-admission candidates under hash-exact canaries before reopening default static publication.
 
 Acceptance:
-- Static block-memory-only no longer reaches the `0x044808FC` unmapped access in the 2 Games in 1 canary, or the exact stale source/successor route is isolated and disabled.
-- Packed/direct-safe static block-memory routes validate current PC/mode/source/member identity before executing.
-- Dynamic exits, writeback, footprint, DMA/audio/runtime fences, and successor facts are payload-owned or fail closed.
-- Static block-memory-only reaches visible progress and hash match before any default static publication uses the same route.
+- Static-control-only reaches visible progress and hash match on the 2 Games in 1 frame-240 canary.
+- Combined register+block-memory+control static subsets reach visible progress and hash match before any default static publication uses those routes.
+- Packed/direct-safe static routes keep validating current PC/mode/source/member identity before executing.
+- Dynamic exits, writeback, footprint, DMA/audio/runtime fences, and successor facts remain payload-owned or fail closed.
 - Fixes preserve ZII semantics; zero handles resolve to dummy no-op artifacts rather than null-style branching.
 
 4. Make prepared foreground runs cheaper and larger per decision.
