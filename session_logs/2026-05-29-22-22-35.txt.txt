@@ -1,0 +1,28 @@
+Prepared copy-loop body facts checkpoint.
+
+Context:
+- Continued from README.md, docs/architecture/dependency-rules.md, docs/architecture/plans/prepared-execution.md, and the two latest logs.
+- The active plan calls out Thumb single-register copy loops as still paying too much backend-body, timing-plan, and runtime-boundary cost after route caching.
+- profile.txt still shows the prepared copy-loop route/backend in the runtime profile, separate from startup/import noise.
+
+Changed:
+- Packed `transfer_byte_count` and `last_body_instruction_address` into the prepared Thumb single-register block-copy facts.
+- Reused those packed facts in the copy-loop executor instead of recomputing byte count and last body PC during each successful prepared run.
+- Added Thumb-specific instruction address and fetch timing helpers on the copy-run contract so the hot copy body no longer calls the generic checked per-op contract address/timing path for each load/store pair.
+- Tightened the copy-run contract constructor so a Thumb single-register copy contract cannot be formed from a non-Thumb entry contract.
+
+Why:
+- Successful prepared copy-loop hits should consume a compact prepared contract, not rebuild generic per-op facts inside the body executor.
+- This keeps the work moving toward true prepared blocks: route facts and static instruction facts are raised into the payload/contract, while the foreground body spends cycles on the actual chunk.
+
+Verified:
+- cargo test -p emulation-gba-machine prepared_block_memory_entry_executes_thumb_single_register_block_copy_loop_until_exit --lib
+- cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_routes_thumb_single_register_copy_loop_directly --lib
+- cargo test -p emulation-gba-machine prepared_thumb_copy_loop_body_commits_when_terminal_branch_exceeds_budget --lib
+- cargo test -p emulation-gba-machine --lib
+- git diff --check
+- cargo test --workspace
+
+Notes:
+- git diff --check reported the usual CRLF warning only.
+- Left owner untracked captures/profile/runtime-failure artifacts alone.
