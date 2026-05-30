@@ -1,0 +1,33 @@
+Prepared BlockMemory prefix-exit repair checkpoint.
+
+Context continued from:
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/plans/prepared-execution.md
+- session_logs/2026-05-29-21-21-56.txt.txt
+- session_logs/2026-05-29-21-06-15.txt.txt
+- profile.txt
+
+Changed:
+- Short-circuited BlockMemory trusted-exit repair when a prepared run retires fewer instructions than the entry op-count.
+- The live PC/mode check remains for copy-loop/same-entry continuations where a run can retire more than the entry body and land back at the prepared entry.
+
+Why:
+- Prefix-only BlockMemory partials cannot have completed the loop/control path back to the entry source.
+- Reading live execution state in that case is adapter/recovery work on a hot prepared exit path with no chance of producing a trusted successor.
+- This keeps the useful copy-loop successor repair while shaving useless partial-exit work.
+
+Verified:
+- cargo test -p emulation-gba-machine prepared_block_memory_entry_executes_thumb_single_register_block_copy_pairs --lib
+- cargo test -p emulation-gba-machine prepared_block_memory_entry_executes_thumb_single_register_block_copy_loop_until_exit --lib
+- cargo test -p emulation-gba-machine prepared_thumb_copy_loop_body_commits_when_terminal_branch_exceeds_budget --lib
+- cargo test -p emulation-gba-machine step_carries_known_prepared_successor_when_span_budget_stops_before_next_member --lib
+- cargo test -p emulation-gba-machine --lib
+- git diff --check
+- cargo test --workspace
+
+Notes:
+- One attempted focused test name did not exist and filtered to zero tests; the actual surrounding copy-loop/successor tests above were used.
+- `git diff --check` passed with the usual CRLF warning for the touched Rust file.
+- Left owner-generated captures, profile.txt, and runtime failure logs untracked.
+- Next useful work should target copy-loop/body fusion or runtime-boundary ownership with a larger reduction in prepared decisions per retired instruction.

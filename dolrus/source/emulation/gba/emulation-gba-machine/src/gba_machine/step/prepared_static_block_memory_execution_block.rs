@@ -266,6 +266,9 @@ fn trusted_static_exit_for_block_memory_run(
     if prepared_run_step.executed_instruction_count() == u32::from(op_count) {
         return Ok((trusted_static_exit, op_count));
     }
+    if prepared_run_step.executed_instruction_count() < u32::from(op_count) {
+        return Ok((None, op_count));
+    }
     let execution_mode = machine
         .arm7tdmi_register_file
         .program_status_register()
