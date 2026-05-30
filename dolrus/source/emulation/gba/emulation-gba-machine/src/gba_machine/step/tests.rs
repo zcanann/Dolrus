@@ -5037,6 +5037,17 @@ fn prepared_direct_memory_poll_compare_tail_uses_head_backend_after_scalar_suppr
         instruction_source,
         GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTail(_)
     ));
+    assert_eq!(
+        machine
+            .arm7tdmi_cached_prepared_static_source
+            .instruction_address(),
+        ENTRY_ADDRESS,
+        "poll-tail lookup should cache the recovered direct-memory head source"
+    );
+    assert_eq!(
+        machine.arm7tdmi_cached_prepared_static_source.execution_mode(),
+        ArmExecutionMode::Thumb
+    );
     let GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTail(tail_source) = instruction_source else {
         unreachable!("asserted above")
     };

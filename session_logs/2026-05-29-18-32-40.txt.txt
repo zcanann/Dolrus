@@ -1,0 +1,29 @@
+Prepared execution runtime checkpoint.
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/plans/prepared-execution.md
+- profile.txt
+- session_logs/2026-05-29-18-24-09.txt.txt
+- session_logs/2026-05-29-18-18-56.txt.txt
+
+Changed:
+- Reused the existing ARM7TDMI cached prepared static source slot for DirectMemory poll-tail head recovery.
+- Poll-tail lookup now first validates a cached Thumb head source for the expected execution block handle before reopening the static prepared entry table.
+- After a supported recovered DirectMemory poll head is accepted, the head source is cached for later tail probes.
+- Added a focused assertion that scalar-suppressed poll-tail recovery caches the recovered DirectMemory head source.
+
+Why:
+- The current profile pressure is runtime execution, not startup.
+- This removes repeated static prepared entry source recovery from a hot DirectMemory poll-tail path without adding a new field, allocation, or arena.
+- It keeps the existing ZII cache behavior: a dummy cached source remains inert, and existing cache-clear paths continue to invalidate stale sources.
+
+Verified:
+- cargo test -p emulation-gba-machine poll_tail --lib
+- cargo test -p emulation-gba-machine prepared_effect_block_source --lib
+- cargo test --workspace
+
+Notes:
+- Left owner-generated captures, profile.txt, and runtime failure logs untracked.
+- Next useful runtime target: keep reducing prepared-selector reopen/recovery work on hot control-flow continuations, especially where a trusted successor or active tail already carries enough identity to avoid table probes.

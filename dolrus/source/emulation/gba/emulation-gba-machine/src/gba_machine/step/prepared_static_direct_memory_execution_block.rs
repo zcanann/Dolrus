@@ -2,23 +2,23 @@ use common_errors::DolrusError;
 use common_types::ArenaHandle;
 use emulation_common_effect_graph_representations::{EffectGraphMemoryEffectLayout, EffectGraphPreparedExitContract};
 
-use crate::gba_machine::GbaMachine;
 use crate::gba_machine::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
 use crate::gba_machine::arm7tdmi_effect_block::{GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute, GbaMachineArm7tdmiPreparedMemoryEntryKind};
 use crate::gba_machine::arm7tdmi_prepared_direct_memory_backend::{
-    GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart, prepared_static_thumb_direct_memory_poll_loop_entry_is_supported,
+    prepared_static_thumb_direct_memory_poll_loop_entry_is_supported, GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart,
 };
 use crate::gba_machine::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
 use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::{
     GbaMachineArm7tdmiPreparedStaticBlockEntrySource, GbaMachineArm7tdmiPreparedStaticEntryContract,
 };
 use crate::gba_machine::arm7tdmi_prepared_static_execution_block_trusted_exit::{
-    GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit, trusted_static_exit_for_execution_block_member,
+    trusted_static_exit_for_execution_block_member, GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit,
 };
+use crate::gba_machine::GbaMachine;
 use crate::gba_machine_arm7tdmi_performance_counters::GbaMachineArm7tdmiPreparedRuntimeSuppressionReason;
 
 use super::prepared_static_execution_block_run_facts::{
-    GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts, record_prepared_static_execution_block_entry_run_facts,
+    record_prepared_static_execution_block_entry_run_facts, GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts,
 };
 use super::prepared_static_execution_block_run_step::GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep;
 
@@ -316,7 +316,7 @@ impl GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailRunContract {
 }
 
 pub(super) fn prepared_static_direct_memory_poll_tail_source_for_execution_address(
-    machine: &GbaMachine,
+    machine: &mut GbaMachine,
     instruction_address: u32,
     execution_mode: emulation_arm_core::ArmExecutionMode,
 ) -> Option<GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailSource> {
@@ -340,7 +340,7 @@ pub(super) fn prepared_static_direct_memory_poll_tail_source_for_execution_addre
 }
 
 fn prepared_static_direct_memory_poll_tail_source_for_head_delta(
-    machine: &GbaMachine,
+    machine: &mut GbaMachine,
     instruction_address: u32,
     head_delta: u32,
     start: GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart,
@@ -352,34 +352,57 @@ fn prepared_static_direct_memory_poll_tail_source_for_head_delta(
         return None;
     }
     let execution_block_handle = machine.execution_block_handle_for_execution_address(head_instruction_address, emulation_arm_core::ArmExecutionMode::Thumb);
-    let head_source = machine.static_prepared_execution_block_entry_source_for_execution_block_handle(
-        head_instruction_address,
-        emulation_arm_core::ArmExecutionMode::Thumb,
-        execution_block_handle,
-    )?;
+    let head_source = cached_prepared_static_direct_memory_poll_tail_head_source(machine, head_instruction_address, execution_block_handle).or_else(|| {
+        machine.static_prepared_execution_block_entry_source_for_execution_block_handle(
+            head_instruction_address,
+            emulation_arm_core::ArmExecutionMode::Thumb,
+            execution_block_handle,
+        )
+    })?;
     let entry_member = head_source.entry_member();
     if entry_member.is_dummy() || entry_member.memory_entry_kind() != GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory {
         return None;
     }
     let direct_memory_payload = machine.prepared_direct_memory_effect_payload_for_payload_handle(entry_member.prepared_direct_memory_payload_handle());
     let entry_contract = GbaMachineArm7tdmiPreparedStaticEntryContract::trusted_execution_block_member_after_entry_guard_with_cycle_budget(entry_member, 0);
-    prepared_static_thumb_direct_memory_poll_loop_entry_is_supported(
+    if !prepared_static_thumb_direct_memory_poll_loop_entry_is_supported(
         entry_contract.with_max_cycle_count(1),
         entry_member.memory_effect_layout(),
         direct_memory_payload,
         entry_member.exit_contract(),
-    )
-    .then(|| {
-        GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailSource::new(
-            head_source,
-            entry_contract,
-            entry_member.memory_effect_layout(),
-            entry_member.exit_contract(),
-            entry_member.prepared_direct_memory_payload_handle(),
-            start,
-            instruction_address,
-        )
-    })
+    ) {
+        return None;
+    }
+    *machine.arm7tdmi_cached_prepared_static_source = head_source;
+    Some(GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailSource::new(
+        head_source,
+        entry_contract,
+        entry_member.memory_effect_layout(),
+        entry_member.exit_contract(),
+        entry_member.prepared_direct_memory_payload_handle(),
+        start,
+        instruction_address,
+    ))
+}
+
+fn cached_prepared_static_direct_memory_poll_tail_head_source(
+    machine: &GbaMachine,
+    head_instruction_address: u32,
+    execution_block_handle: ArenaHandle,
+) -> Option<GbaMachineArm7tdmiPreparedStaticBlockEntrySource> {
+    let head_source = *machine.arm7tdmi_cached_prepared_static_source;
+    if head_source.is_dummy()
+        || head_source.instruction_address() != head_instruction_address
+        || head_source.execution_mode() != emulation_arm_core::ArmExecutionMode::Thumb
+        || head_source.execution_block_handle() != execution_block_handle
+    {
+        return None;
+    }
+    let entry_member = head_source.entry_member();
+    if entry_member.is_dummy() || entry_member.execution_block_handle() != execution_block_handle {
+        return None;
+    }
+    Some(head_source)
 }
 
 fn prepared_static_direct_memory_poll_tail_can_reopen_head_suppression(
