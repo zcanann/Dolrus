@@ -390,7 +390,7 @@ pub(super) fn try_execute_prepared_static_foreground_run(
         );
         #[cfg(not(test))]
         let prepared_static_runtime_window_lease = GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(prepared_static_cycle_budget);
-        let prepared_static_min_cycle_budget = prepared_static_refreshed_min_cycle_budget_for_span_member_within_cycle_budget(
+        let prepared_static_min_cycle_budget = prepared_static_refreshed_min_cycle_budget_for_known_poll_loop_span_member_within_cycle_budget(
             machine,
             poll_tail_source.head_source().entry_member(),
             prepared_static_cycle_budget,

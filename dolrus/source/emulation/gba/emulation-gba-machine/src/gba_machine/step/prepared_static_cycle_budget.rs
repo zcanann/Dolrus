@@ -116,6 +116,21 @@ pub(super) fn prepared_static_refreshed_min_cycle_budget_for_span_member_within_
     ))
 }
 
+pub(super) fn prepared_static_refreshed_min_cycle_budget_for_known_poll_loop_span_member_within_cycle_budget(
+    machine: &mut GbaMachine,
+    span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
+    cycle_budget: u32,
+) -> Result<Option<u32>, DolrusError> {
+    if prepared_static_min_cycle_budget_requires_timing_surface_refresh(span_member) {
+        machine.refresh_arm7tdmi_timing_surface_from_register_bank_if_needed()?;
+    }
+    Ok(prepared_static_min_cycle_budget_for_known_poll_loop_span_member_within_cycle_budget(
+        machine,
+        span_member,
+        cycle_budget,
+    ))
+}
+
 fn prepared_static_min_cycle_budget_requires_timing_surface_refresh(
     span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
 ) -> bool {

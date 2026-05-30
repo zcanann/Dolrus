@@ -1,0 +1,24 @@
+Prepared poll-tail known-budget checkpoint.
+
+Context:
+- Continued after caching DirectMemory poll-loop support in the prepared payload.
+- The successful poll-tail foreground path still refreshed min-cycle budget through the generic span-member helper, which can re-run the DirectMemory poll-loop support proof.
+
+Changed:
+- Added `prepared_static_refreshed_min_cycle_budget_for_known_poll_loop_span_member_within_cycle_budget`.
+- Routed the DirectMemory poll-tail foreground run path through the known-poll-loop refreshed helper.
+- Left generic prepared span/member budget checks unchanged for unproven DirectMemory entries.
+
+Why:
+- A constructed poll-tail source already proves the head is a supported DirectMemory poll loop.
+- The runtime path should preserve that fact and only refresh timing surfaces when required, not rediscover the poll-loop shape.
+
+Verified:
+- cargo test -p emulation-gba-machine prepared_direct_memory_poll --lib
+- cargo test -p emulation-gba-machine prepared_static_or_standard_source_recovers_suppressed_poll_tail --lib
+- cargo test -p emulation-gba-machine --lib
+- git diff --check
+- cargo test --workspace
+
+Notes:
+- git diff --check reported only the usual CRLF warning.
