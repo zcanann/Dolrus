@@ -1,0 +1,31 @@
+Session: 2026-05-29 18:03:52
+
+Goal
+- Continue the prepared-execution runtime loop from the latest profile and session logs.
+- Reduce successful prepared-source lookup/recording cost on the GBA CPU runtime path.
+
+Change made
+- Replaced the remaining hot "silent prepared lookup, then record the successful hit" handoffs with cache-only handoffs.
+- The Thumb current-PC prepared selector now caches a successful silent prepared source without recording a lookup hit.
+- Scalar-to-prepared and active-tail-to-prepared handoffs now preserve the prepared source cache without charging the performance-counter lookup/hit path.
+- Deleted the now-unused `record_prepared_static_instruction_execution_source_lookup` helper.
+- Updated tests so explicit `RecordHitAndMiss` lookup APIs still own diagnostic hit counter assertions, while runtime selectors assert prepared execution behavior without restoring hot-path lookup-hit bookkeeping.
+
+Why this matters
+- The current runtime profile shows prepared static source lookup/recording as the hottest specific emulator-side cost.
+- These handoffs already have a prepared source artifact and only need to cache it for continuity. Recording a successful hit there was diagnostic work on the success path, not required execution state.
+- This keeps the architecture moving toward source-handle/artifact-owned prepared execution rather than foreground rediscovery and per-hit bookkeeping.
+
+Validation
+- `cargo test -p emulation-gba-machine prepared_effect_block_source --lib`
+- `cargo test -p emulation-gba-machine active_tail --lib`
+- `cargo test -p emulation-gba-machine prepared_static_span_run_executes_adjacent --lib`
+- `cargo test -p emulation-gba-machine step_carries_known_prepared_successor_when_span_budget_stops_before_next_member --lib`
+- `cargo test -p emulation-gba-machine step_carries_eventless_runtime_proof_from_scalar_fallthrough_to_prepared_entry --lib`
+- `cargo test --workspace`
+- `git diff --check` reports only LF-to-CRLF warnings for touched Rust files.
+
+Next useful work
+- Continue cutting successful-hit source recovery where `RecordHitAndMiss` remains on real runtime selectors.
+- Look for prepared foreground runs that still return to current PC/mode source recovery instead of carrying a cached successor handle.
+- Keep scalar cached execution pressure framed as missing prepared blocks or avoidable prepared-hit misses, not as interpreter polish.

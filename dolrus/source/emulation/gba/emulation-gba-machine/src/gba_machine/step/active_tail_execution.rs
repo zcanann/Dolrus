@@ -79,7 +79,7 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
                     &mut instruction_runtime_window,
                     step_collection,
                 )?;
-                record_prepared_static_instruction_execution_source_lookup(machine, prepared_instruction_source);
+                cache_prepared_static_instruction_execution_source(machine, prepared_instruction_source);
                 return Ok(Some(prepared_instruction_source));
             } else {
                 prepared_static_lookup_miss_key = Some(active_tail_cursor_lookup_miss_key);
@@ -1185,7 +1185,7 @@ fn next_active_block_tail_execution_source_from_carried_cursor_or_pending(
                 runtime_boundary_accumulator,
                 step_collection,
             )?;
-            record_prepared_static_instruction_execution_source_lookup(machine, prepared_instruction_source);
+            cache_prepared_static_instruction_execution_source(machine, prepared_instruction_source);
             return Ok(Some(prepared_instruction_source));
         }
     }

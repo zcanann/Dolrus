@@ -154,7 +154,7 @@ pub(super) fn arm7tdmi_instruction_execution_source_for_current_execution(
         standard_execution_source.instruction_address(),
         standard_execution_source.execution_mode(),
     ) {
-        record_prepared_static_instruction_execution_source_lookup(machine, prepared_source);
+        cache_prepared_static_instruction_execution_source(machine, prepared_source);
         return Ok(prepared_source);
     }
 
@@ -299,23 +299,6 @@ pub(super) fn prepared_static_instruction_execution_source_for_active_tail_curso
         active_block_tail_cursor.execution_block_handle(),
         lookup_recording,
     )
-}
-
-pub(super) fn record_prepared_static_instruction_execution_source_lookup(
-    machine: &mut GbaMachine,
-    instruction_source: GbaMachineArm7tdmiInstructionExecutionSource,
-) {
-    let Some(prepared_static_source) = instruction_source.prepared_static_block_entry_source() else {
-        return;
-    };
-    *machine.arm7tdmi_cached_prepared_static_source = prepared_static_source;
-    let op_count = prepared_static_source.op_count();
-    if op_count == 0 || !machine.arm7tdmi_performance_counters.enabled() {
-        return;
-    }
-    machine
-        .arm7tdmi_performance_counters
-        .record_prepared_effect_block_entry_lookup(op_count);
 }
 
 pub(super) fn cache_prepared_static_instruction_execution_source(

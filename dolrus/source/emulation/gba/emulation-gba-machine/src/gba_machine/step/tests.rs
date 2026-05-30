@@ -224,8 +224,8 @@ fn prepared_effect_block_source_is_selected_by_current_pc() {
     );
     assert_eq!(prepared_static_source.span_head().member().op_count(), 4);
     let counters = machine.arm7tdmi_performance_counters();
-    assert_eq!(counters.prepared_effect_block_entry_lookup_count(), 1);
-    assert_eq!(counters.prepared_effect_block_entry_hit_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_lookup_count(), 0);
+    assert_eq!(counters.prepared_effect_block_entry_hit_count(), 0);
     assert_eq!(counters.prepared_effect_block_entry_activation_miss_count(), 0);
 }
 
@@ -1285,8 +1285,8 @@ fn prepared_effect_block_source_executes_and_advances_pc() {
         ENTRY_ADDRESS + 12
     );
     let counters = machine.arm7tdmi_performance_counters();
-    assert_eq!(counters.prepared_effect_block_entry_lookup_count(), 1);
-    assert_eq!(counters.prepared_effect_block_entry_hit_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_lookup_count(), 0);
+    assert_eq!(counters.prepared_effect_block_entry_hit_count(), 0);
     assert_eq!(counters.prepared_effect_block_entry_execution_count(), 1);
     assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 4);
     assert_eq!(counters.prepared_effect_block_entry_execution_max_instruction_count(), 4);
@@ -2317,8 +2317,8 @@ fn prepared_block_memory_entry_source_executes_and_advances_pc() {
         ENTRY_ADDRESS + 6
     );
     let counters = machine.arm7tdmi_performance_counters();
-    assert_eq!(counters.prepared_effect_block_entry_lookup_count(), 1);
-    assert_eq!(counters.prepared_effect_block_entry_hit_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_lookup_count(), 0);
+    assert_eq!(counters.prepared_effect_block_entry_hit_count(), 0);
     assert_eq!(counters.prepared_effect_block_entry_execution_count(), 1);
     assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 1);
     assert_eq!(counters.prepared_effect_block_entry_fallback_count(), 0);
@@ -8892,7 +8892,7 @@ fn step_enters_prepared_effect_block_from_current_pc() {
     );
     let counters = machine.arm7tdmi_performance_counters();
     assert!(counters.prepared_effect_block_entry_lookup_count() >= 1);
-    assert!(counters.prepared_effect_block_entry_hit_count() >= 1);
+    assert_eq!(counters.prepared_effect_block_entry_hit_count(), 0);
     assert!(counters.prepared_effect_block_entry_execution_count() >= 1);
     assert!(counters.prepared_effect_block_entry_execution_instruction_count() >= 4);
     assert!(counters.prepared_effect_block_entry_execution_max_instruction_count() >= 4);
@@ -9145,8 +9145,8 @@ fn prepared_static_span_run_executes_adjacent_single_op_entries_without_pc_reloo
         ENTRY_ADDRESS + 12
     );
     let counters = machine.arm7tdmi_performance_counters();
-    assert_eq!(counters.prepared_effect_block_entry_lookup_count(), 1);
-    assert_eq!(counters.prepared_effect_block_entry_hit_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_lookup_count(), 0);
+    assert_eq!(counters.prepared_effect_block_entry_hit_count(), 0);
     assert_eq!(counters.prepared_effect_block_entry_execution_count(), 4);
     assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 4);
     assert_eq!(counters.prepared_static_execution_block_span_run_count(), 1);
@@ -9198,8 +9198,8 @@ fn prepared_static_span_run_executes_adjacent_multi_op_entries_without_pc_relook
         ENTRY_ADDRESS + 12
     );
     let counters = machine.arm7tdmi_performance_counters();
-    assert_eq!(counters.prepared_effect_block_entry_lookup_count(), 1);
-    assert_eq!(counters.prepared_effect_block_entry_hit_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_lookup_count(), 0);
+    assert_eq!(counters.prepared_effect_block_entry_hit_count(), 0);
     assert_eq!(counters.prepared_effect_block_entry_execution_count(), 2);
     assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 4);
     assert_eq!(counters.prepared_static_execution_block_span_run_count(), 1);
@@ -9681,8 +9681,8 @@ fn step_carries_known_prepared_successor_when_span_budget_stops_before_next_memb
     assert_eq!(counters.prepared_effect_block_entry_execution_instruction_count(), 4);
     assert_eq!(
         counters.prepared_effect_block_entry_lookup_count(),
-        1,
-        "the known successor source should avoid a second PC/mode prepared lookup before scalar fallback"
+        0,
+        "the known successor source should be cached without recording a hot-path prepared lookup"
     );
     assert_eq!(machine.arm7tdmi_prepared_static_runtime_quiet_window_reuse_count(), 1);
     assert!(
@@ -9958,6 +9958,8 @@ fn prepared_static_lookup_after_scalar_fallthrough_uses_instruction_step_address
     machine
         .with_arm7tdmi_register_file_mut(|register_file| register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, 0x0200_0004))
         .unwrap();
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
     let prepared_source = super::prepared_static_instruction_execution_source_after_instruction_or_carried_cursor(
         &mut machine,
         &instruction_step,
@@ -9970,6 +9972,13 @@ fn prepared_static_lookup_after_scalar_fallthrough_uses_instruction_step_address
 
     assert_eq!(prepared_source.instruction_address(), NEXT_PREPARED_ADDRESS);
     assert_eq!(prepared_source.execution_mode(), ArmExecutionMode::Thumb);
+    super::cache_prepared_static_instruction_execution_source(
+        &mut machine,
+        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(prepared_source),
+    );
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_entry_lookup_count(), 0);
+    assert_eq!(counters.prepared_effect_block_entry_hit_count(), 0);
 }
 
 #[test]

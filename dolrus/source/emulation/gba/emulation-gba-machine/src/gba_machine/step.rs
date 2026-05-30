@@ -1180,7 +1180,7 @@ fn execute_arm7tdmi_instruction_budget(
                                 .saturating_add(1);
                         }
                     }
-                    record_prepared_static_instruction_execution_source_lookup(machine, prepared_instruction_source);
+                    cache_prepared_static_instruction_execution_source(machine, prepared_instruction_source);
                     Some(prepared_instruction_source)
                 } else {
                     None
