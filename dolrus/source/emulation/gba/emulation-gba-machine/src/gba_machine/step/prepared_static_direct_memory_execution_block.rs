@@ -368,8 +368,9 @@ fn prepared_static_direct_memory_poll_tail_source_for_head_delta(
     if head_runtime_suppression.is_suppressed() && !prepared_static_direct_memory_poll_tail_can_reopen_head_suppression(head_runtime_suppression) {
         return None;
     }
-    let execution_block_handle = machine.execution_block_handle_for_execution_address(head_instruction_address, emulation_arm_core::ArmExecutionMode::Thumb);
-    let head_source = cached_prepared_static_direct_memory_poll_tail_head_source(machine, head_instruction_address, execution_block_handle).or_else(|| {
+    let head_source = cached_prepared_static_direct_memory_poll_tail_head_source(machine, head_instruction_address).or_else(|| {
+        let execution_block_handle =
+            machine.execution_block_handle_for_execution_address(head_instruction_address, emulation_arm_core::ArmExecutionMode::Thumb);
         machine.static_prepared_execution_block_entry_source_for_execution_block_handle(
             head_instruction_address,
             emulation_arm_core::ArmExecutionMode::Thumb,
@@ -403,18 +404,17 @@ fn prepared_static_direct_memory_poll_tail_source_for_head_delta(
 fn cached_prepared_static_direct_memory_poll_tail_head_source(
     machine: &GbaMachine,
     head_instruction_address: u32,
-    execution_block_handle: ArenaHandle,
 ) -> Option<GbaMachineArm7tdmiPreparedStaticBlockEntrySource> {
     let head_source = *machine.arm7tdmi_cached_prepared_static_source;
     if head_source.is_dummy()
         || head_source.instruction_address() != head_instruction_address
         || head_source.execution_mode() != emulation_arm_core::ArmExecutionMode::Thumb
-        || head_source.execution_block_handle() != execution_block_handle
+        || head_source.execution_block_handle().is_dummy()
     {
         return None;
     }
     let entry_member = head_source.entry_member();
-    if entry_member.is_dummy() || entry_member.execution_block_handle() != execution_block_handle {
+    if entry_member.is_dummy() || entry_member.execution_block_handle() != head_source.execution_block_handle() {
         return None;
     }
     Some(head_source)

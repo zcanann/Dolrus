@@ -1,0 +1,19 @@
+Prepared poll-tail cached-head checkpoint
+
+Goal
+- Continue reducing prepared foreground source recovery work on the GBA runtime hot path.
+
+Changes
+- Reordered DirectMemory poll-tail head recovery so the cached prepared static head source is checked before reopening the address-to-execution-block-handle table.
+- Kept the cached source validation strict: the cached source must match the Thumb head address, carry a non-dummy execution-block handle, and have an entry member whose handle still matches the source.
+- Falls back to the table lookup only when the cached head source is not usable.
+
+Verification
+- `cargo test -p emulation-gba-machine --lib prepared_direct_memory_poll -- --nocapture`
+- `git diff --check`
+- `cargo test -p emulation-gba-machine --lib`
+- `cargo test --workspace`
+
+Notes
+- This is intentionally small, but it removes one successful hot poll-tail reopen step without adding a new foreground probe lane.
+- Existing untracked captures/profile/runtime-failure files were left untouched.
