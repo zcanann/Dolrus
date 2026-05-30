@@ -10071,6 +10071,7 @@ fn active_tail_static_prepared_lookup_ignores_unindexed_cursor_handle() {
     )]);
     let prepared_execution_block_handle = machine.execution_block_handle_for_execution_address(PREPARED_ADDRESS, ArmExecutionMode::Thumb);
     assert!(!prepared_execution_block_handle.is_dummy());
+    let prepared_static_source = prepared_static_block_entry_source_for_execution_address(&machine, PREPARED_ADDRESS, ArmExecutionMode::Thumb);
     machine.clear_active_arm7tdmi_block_cursor();
     let mut active_tail_cursor = machine
         .activate_arm7tdmi_block_tail_cursor_for_execution(ArmExecutionMode::Thumb, ENTRY_ADDRESS)
@@ -10085,6 +10086,12 @@ fn active_tail_static_prepared_lookup_ignores_unindexed_cursor_handle() {
     );
 
     assert!(prepared_instruction_source.is_none());
+    active_tail_cursor.instruction_address = PREPARED_ADDRESS;
+    active_tail_cursor.active_block_cursor.header_handle = ArenaHandle::dummy();
+    assert!(!super::active_tail_execution::prepared_static_instruction_execution_source_matches_active_tail_cursor(
+        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(prepared_static_source),
+        &active_tail_cursor,
+    ));
 }
 
 #[test]

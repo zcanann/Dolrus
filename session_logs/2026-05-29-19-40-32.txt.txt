@@ -1,0 +1,32 @@
+Prepared execution runtime checkpoint.
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/plans/prepared-execution.md
+- profile.txt
+- session_logs/2026-05-29-18-36-46.txt.txt
+- session_logs/2026-05-29-18-32-40.txt.txt
+
+Changed:
+- Tightened active-tail pending prepared-source matching for normal prepared block entries.
+- Prepared block-entry handoff now requires PC, mode, and execution-block handle identity before accepting a carried source.
+- DirectMemory poll-tail matching remains PC/mode based because the tail source is backed by a recovered poll head source, not by the tail cursor's execution-block handle.
+- Removed the now-unused generic prepared address/mode helper from the instruction-source enum.
+- Added a regression assertion that stale block-entry handles are not accepted as matching carried active-tail cursors.
+
+Why:
+- Prepared execution artifacts should be handle-owned, not merely address-shaped.
+- This keeps carried prepared sources aligned with ZII/generational-handle semantics and prevents stale pending sources from bypassing the lookup path.
+- The change avoids adding any new probe, allocation, field, or hot-path arena growth.
+
+Verified:
+- cargo test -p emulation-gba-machine active_tail_pending_prepared_source_matches_direct_memory_poll_tail --lib
+- cargo test -p emulation-gba-machine active_tail_static --lib
+- cargo test -p emulation-gba-machine poll_tail --lib
+- cargo test --workspace
+
+Notes:
+- Standalone rustfmt could not parse existing let-chain syntax in active_tail_execution.rs without workspace edition context, so formatting was kept surgical.
+- Left owner-generated captures, profile.txt, and runtime failure logs untracked.
+- Next useful runtime target remains successful prepared-hit source/span recovery: prefer deleting table reopen work or moving more successor identity into prepared artifacts.
