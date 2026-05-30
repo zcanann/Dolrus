@@ -1,0 +1,27 @@
+Session log 2026-05-30 14:24:47
+
+Context read
+- README.md, dependency rules, prepared-execution plan, and recent logs/commits were already refreshed in this loop.
+- Previous checkpoint af6d549b inlined BlockMemory prepared payload entries into the arena payload and passed workspace plus 2 Games in 1 smoke.
+
+Change
+- Taught active-tail prepared-entry capping to skip runtime-suppressed static prepared entries when using the linear forward page scan.
+- Added first_unsuppressed_linear_static_arm7tdmi_prepared_entry_source_in_op_range so the cap only hands off to a prepared block that the runtime suppression table says is runnable.
+- Left the existing direct lookup path and runtime suppression policy intact. This is only a handoff cleanup: if the nearest prepared entry is suppressed, active-tail/direct-safe can keep running or cap at a later unsuppressed entry instead of stopping before an entry that will immediately miss.
+- Added tests covering:
+  - capped active-tail run skips one suppressed nearby prepared entry and lands on the next runnable entry.
+  - active-tail keeps the full requested run when all nearby prepared entries in the cap window are suppressed.
+
+Verification
+- cargo test -p emulation-gba-machine active_tail_direct_safe_run --lib: passed, 3 tests.
+- cargo test -p emulation-gba-machine active_tail_static_prepared_lookup_ignores_unindexed_cursor_handle --lib: passed.
+- cargo test --workspace: passed.
+- 20s 4-GBA 2 Games in 1 smoke with prepared-static-all and performance counters: visible progress, no worker error, frames=45, first_nonblank_ms=458, final_nonblack_pixels=38400.
+- Smoke relevance still reports no_prepared_effect_payload. Old path moved to 27870.73 instr/frame with 14047.66 register-only/frame and 13817.80 direct-safe/frame. This is a small handoff improvement, not the main performance unlock.
+- Generated smoke JSON was removed after inspection.
+- git diff --check: passed with only normal CRLF warnings.
+
+Next recommended work
+- The 2 Games in 1 hot loop remains dominated by old-path active-tail/direct-safe work around thumb:087FF26C and thumb:087FF254, with no prepared effect payload runs.
+- Next best prepared-execution task is to turn the hot direct-safe memory-read loop shape into a real prepared payload or narrow fallback token, rather than adding more probe/cap policy.
+- Keep an eye on runtime_suppressed activation misses at thumb:087FF270, thumb:087FF26C, and thumb:087FF258; after this checkpoint they should no longer force active-tail caps from the linear scan, but the underlying missing payload remains.

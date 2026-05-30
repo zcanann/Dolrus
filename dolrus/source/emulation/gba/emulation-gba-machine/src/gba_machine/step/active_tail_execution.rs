@@ -24,7 +24,7 @@ const ACTIVE_TAIL_PREPARED_STATIC_FORWARD_LOOKUP_OP_COUNT: u16 = 8;
 type GbaMachineArm7tdmiPreparedStaticLookupMissKey = (u32, ArmExecutionMode, ArenaHandle);
 
 fn prepared_static_lookup_miss_key_for_active_tail_cursor(
-    active_block_tail_cursor: &GbaMachineArm7tdmiActiveBlockTailCursor,
+    active_block_tail_cursor: &GbaMachineArm7tdmiActiveBlockTailCursor
 ) -> GbaMachineArm7tdmiPreparedStaticLookupMissKey {
     (
         active_block_tail_cursor.instruction_address(),
@@ -834,12 +834,9 @@ fn active_tail_run_op_count_capped_before_prepared_entry_when_entries_exist(
 
     let max_forward_lookup_op_count = run_op_count.min(ACTIVE_TAIL_PREPARED_STATIC_FORWARD_LOOKUP_OP_COUNT);
     if active_tail_forward_prepared_lookup_can_use_linear_page_scan(active_block_tail_cursor, max_forward_lookup_op_count) {
-        if let Some((op_count_before_prepared_entry, prepared_static_source)) = machine.first_linear_static_arm7tdmi_prepared_entry_source_in_op_range(
-            active_block_tail_cursor.instruction_address(),
-            active_block_tail_cursor.execution_mode(),
-            1,
-            max_forward_lookup_op_count,
-        ) {
+        if let Some((op_count_before_prepared_entry, prepared_static_source)) =
+            first_unsuppressed_linear_static_arm7tdmi_prepared_entry_source_in_op_range(machine, active_block_tail_cursor, 1, max_forward_lookup_op_count)
+        {
             return (
                 op_count_before_prepared_entry,
                 Some(GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(prepared_static_source)),
@@ -872,12 +869,9 @@ fn active_tail_run_op_count_capped_before_prepared_entry_when_entries_exist(
         }
     }
 
-    if let Some((op_count_before_prepared_entry, prepared_static_source)) = machine.first_linear_static_arm7tdmi_prepared_entry_source_in_op_range(
-        active_block_tail_cursor.instruction_address(),
-        active_block_tail_cursor.execution_mode(),
-        3,
-        max_forward_lookup_op_count,
-    ) {
+    if let Some((op_count_before_prepared_entry, prepared_static_source)) =
+        first_unsuppressed_linear_static_arm7tdmi_prepared_entry_source_in_op_range(machine, active_block_tail_cursor, 3, max_forward_lookup_op_count)
+    {
         return (
             op_count_before_prepared_entry,
             Some(GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(prepared_static_source)),
@@ -885,6 +879,32 @@ fn active_tail_run_op_count_capped_before_prepared_entry_when_entries_exist(
     }
 
     (run_op_count, None)
+}
+
+fn first_unsuppressed_linear_static_arm7tdmi_prepared_entry_source_in_op_range(
+    machine: &GbaMachine,
+    active_block_tail_cursor: &GbaMachineArm7tdmiActiveBlockTailCursor,
+    first_op_count: u16,
+    max_op_count: u16,
+) -> Option<(u16, GbaMachineArm7tdmiPreparedStaticBlockEntrySource)> {
+    let mut scan_first_op_count = first_op_count;
+    loop {
+        let (op_count_before_prepared_entry, prepared_static_source) = machine.first_linear_static_arm7tdmi_prepared_entry_source_in_op_range(
+            active_block_tail_cursor.instruction_address(),
+            active_block_tail_cursor.execution_mode(),
+            scan_first_op_count,
+            max_op_count,
+        )?;
+        if !machine
+            .prepared_static_runtime_is_suppressed_for_execution_address(prepared_static_source.instruction_address(), prepared_static_source.execution_mode())
+        {
+            return Some((op_count_before_prepared_entry, prepared_static_source));
+        }
+        scan_first_op_count = op_count_before_prepared_entry.checked_add(1)?;
+        if scan_first_op_count > max_op_count {
+            return None;
+        }
+    }
 }
 
 fn active_tail_forward_prepared_lookup_can_use_linear_page_scan(

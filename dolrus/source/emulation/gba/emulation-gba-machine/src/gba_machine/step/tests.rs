@@ -10066,6 +10066,134 @@ fn active_tail_direct_safe_run_caps_before_nearby_prepared_entry() {
 }
 
 #[test]
+fn active_tail_direct_safe_run_skips_suppressed_nearby_prepared_entry_cap() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const SUPPRESSED_PREPARED_TAIL_ADDRESS: u32 = ENTRY_ADDRESS + 12;
+    const RUNNABLE_PREPARED_TAIL_ADDRESS: u32 = ENTRY_ADDRESS + 14;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0x6001u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0x6041u16.to_le_bytes());
+    rom_bytes[4..6].copy_from_slice(&0x6081u16.to_le_bytes());
+    rom_bytes[6..8].copy_from_slice(&0x60C1u16.to_le_bytes());
+    rom_bytes[8..10].copy_from_slice(&0x6101u16.to_le_bytes());
+    rom_bytes[10..12].copy_from_slice(&0x6141u16.to_le_bytes());
+    rom_bytes[12..14].copy_from_slice(&0x6181u16.to_le_bytes());
+    rom_bytes[14..16].copy_from_slice(&0x61C1u16.to_le_bytes());
+    rom_bytes[16..18].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    machine
+        .stage_arm7tdmi_rom_block_cache_for_execution_candidate_with_outcome(
+            GbaMachineArm7tdmiRomBlockWarmupCandidate::new(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 9).with_memory_effect_start(),
+        )
+        .unwrap();
+    machine
+        .stage_arm7tdmi_rom_block_cache_for_execution_candidate_with_outcome(
+            GbaMachineArm7tdmiRomBlockWarmupCandidate::new(SUPPRESSED_PREPARED_TAIL_ADDRESS, ArmExecutionMode::Thumb, 2).with_memory_effect_start(),
+        )
+        .unwrap();
+    machine
+        .stage_arm7tdmi_rom_block_cache_for_execution_candidate_with_outcome(
+            GbaMachineArm7tdmiRomBlockWarmupCandidate::new(RUNNABLE_PREPARED_TAIL_ADDRESS, ArmExecutionMode::Thumb, 1).with_memory_effect_start(),
+        )
+        .unwrap();
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_kind(
+            SUPPRESSED_PREPARED_TAIL_ADDRESS,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+            2,
+        ),
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_kind(
+            RUNNABLE_PREPARED_TAIL_ADDRESS,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+            1,
+        ),
+    ]);
+    machine.record_prepared_static_execution_block_missing_until_suppressed(SUPPRESSED_PREPARED_TAIL_ADDRESS, ArmExecutionMode::Thumb);
+    machine.clear_active_arm7tdmi_block_cursor();
+    let active_tail_cursor = machine
+        .activate_arm7tdmi_block_tail_cursor_for_execution(ArmExecutionMode::Thumb, ENTRY_ADDRESS)
+        .unwrap()
+        .expect("expected active tail cursor");
+
+    let (run_op_count, prepared_instruction_source) =
+        super::active_tail_execution::active_tail_run_op_count_capped_before_prepared_entry(&mut machine, active_tail_cursor, 8);
+
+    assert_eq!(run_op_count, 7);
+    let prepared_static_source = prepared_instruction_source
+        .expect("expected runnable prepared tail source")
+        .prepared_static_block_entry_source()
+        .expect("expected prepared static source");
+    assert_eq!(prepared_static_source.instruction_address(), RUNNABLE_PREPARED_TAIL_ADDRESS);
+    assert_eq!(prepared_static_source.execution_mode(), ArmExecutionMode::Thumb);
+}
+
+#[test]
+fn active_tail_direct_safe_run_keeps_run_when_nearby_prepared_entries_are_suppressed() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const FIRST_PREPARED_TAIL_ADDRESS: u32 = ENTRY_ADDRESS + 12;
+    const SECOND_PREPARED_TAIL_ADDRESS: u32 = ENTRY_ADDRESS + 14;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0x6001u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0x6041u16.to_le_bytes());
+    rom_bytes[4..6].copy_from_slice(&0x6081u16.to_le_bytes());
+    rom_bytes[6..8].copy_from_slice(&0x60C1u16.to_le_bytes());
+    rom_bytes[8..10].copy_from_slice(&0x6101u16.to_le_bytes());
+    rom_bytes[10..12].copy_from_slice(&0x6141u16.to_le_bytes());
+    rom_bytes[12..14].copy_from_slice(&0x6181u16.to_le_bytes());
+    rom_bytes[14..16].copy_from_slice(&0x61C1u16.to_le_bytes());
+    rom_bytes[16..18].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    machine
+        .stage_arm7tdmi_rom_block_cache_for_execution_candidate_with_outcome(
+            GbaMachineArm7tdmiRomBlockWarmupCandidate::new(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 9).with_memory_effect_start(),
+        )
+        .unwrap();
+    machine
+        .stage_arm7tdmi_rom_block_cache_for_execution_candidate_with_outcome(
+            GbaMachineArm7tdmiRomBlockWarmupCandidate::new(FIRST_PREPARED_TAIL_ADDRESS, ArmExecutionMode::Thumb, 2).with_memory_effect_start(),
+        )
+        .unwrap();
+    machine
+        .stage_arm7tdmi_rom_block_cache_for_execution_candidate_with_outcome(
+            GbaMachineArm7tdmiRomBlockWarmupCandidate::new(SECOND_PREPARED_TAIL_ADDRESS, ArmExecutionMode::Thumb, 1).with_memory_effect_start(),
+        )
+        .unwrap();
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_kind(
+            FIRST_PREPARED_TAIL_ADDRESS,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+            2,
+        ),
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_kind(
+            SECOND_PREPARED_TAIL_ADDRESS,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+            1,
+        ),
+    ]);
+    machine.record_prepared_static_execution_block_missing_until_suppressed(FIRST_PREPARED_TAIL_ADDRESS, ArmExecutionMode::Thumb);
+    machine.record_prepared_static_execution_block_missing_until_suppressed(SECOND_PREPARED_TAIL_ADDRESS, ArmExecutionMode::Thumb);
+    machine.clear_active_arm7tdmi_block_cursor();
+    let active_tail_cursor = machine
+        .activate_arm7tdmi_block_tail_cursor_for_execution(ArmExecutionMode::Thumb, ENTRY_ADDRESS)
+        .unwrap()
+        .expect("expected active tail cursor");
+
+    let (run_op_count, prepared_instruction_source) =
+        super::active_tail_execution::active_tail_run_op_count_capped_before_prepared_entry(&mut machine, active_tail_cursor, 8);
+
+    assert_eq!(run_op_count, 8);
+    assert!(prepared_instruction_source.is_none());
+}
+
+#[test]
 fn active_tail_static_prepared_lookup_ignores_unindexed_cursor_handle() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     const PREPARED_ADDRESS: u32 = 0x0800_0100;
