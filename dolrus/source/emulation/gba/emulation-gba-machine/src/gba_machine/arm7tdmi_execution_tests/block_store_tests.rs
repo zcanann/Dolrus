@@ -259,6 +259,45 @@ fn active_tail_cursor_view_bundles_next_op_address_mode_and_runtime_safe_count()
 }
 
 #[test]
+fn trusted_common_visible_rom_tail_consume_uses_carried_block_end() {
+    let mut machine = build_thumb_rom_register_then_literal_load_block_test_machine();
+
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_instruction_step.instruction_address(), THUMB_ROM_FIRST_INSTRUCTION_ADDRESS);
+    assert!(machine.arm7tdmi_has_active_block_cursor());
+    let final_tail_cursor = machine
+        .active_arm7tdmi_block_tail_cursor_for_current_execution()
+        .unwrap()
+        .expect("expected the literal load tail cursor after the first ROM instruction");
+    let mut final_tail_cursor = final_tail_cursor;
+    while !final_tail_cursor.has_trusted_block_end_after_one_op() {
+        final_tail_cursor = machine
+            .advance_active_arm7tdmi_block_tail_cursor_after_trusted_run(final_tail_cursor, 1)
+            .cursor()
+            .expect("expected to walk to the final carried ROM tail cursor");
+    }
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(ARM_PROGRAM_COUNTER_REGISTER_INDEX, final_tail_cursor.instruction_address() + 4)
+        })
+        .unwrap();
+
+    assert!(final_tail_cursor.instruction_address_is_common_visible_rom());
+    assert!(!final_tail_cursor.has_trusted_next_tail_cursor_after_one_op());
+    assert!(final_tail_cursor.has_trusted_block_end_after_one_op());
+
+    let consumed_tail_cursor = machine
+        .consume_trusted_active_arm7tdmi_block_tail_cursor_with_next(final_tail_cursor)
+        .unwrap()
+        .expect("expected trusted ROM tail cursor consume to succeed");
+
+    assert_eq!(consumed_tail_cursor.instruction_address(), final_tail_cursor.instruction_address());
+    assert!(consumed_tail_cursor.next_tail_cursor().is_none());
+    assert!(!machine.arm7tdmi_has_active_block_cursor());
+}
+
+#[test]
 fn active_tail_cursor_view_can_use_instruction_step_fallthrough_without_rereading_current_pc() {
     let mut machine = build_arm_work_ram_block_test_machine();
 

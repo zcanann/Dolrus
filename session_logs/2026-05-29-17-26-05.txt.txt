@@ -1,0 +1,39 @@
+Session: 2026-05-29 17:26:05
+
+Goal
+- Continue moving GBA ARM execution toward prepared/artifact-owned block execution.
+- Focus on runtime hot paths from profile.txt, especially active-tail/direct-safe cursor consumption, not startup cost.
+- Preserve ZII/generational-handle direction and avoid hot-path allocation/check expansion.
+
+Context read
+- Re-read README.md, docs/architecture/dependency-rules.md, prepared-execution.md, and the two latest logs.
+- Previous checkpoints in this loop:
+  - Cached prepared static source hits now trust cached source metadata and clear on block-store/static-image reset.
+  - Block-transfer timing math is now infallible bounded arithmetic.
+- Current target selected from profile pressure: trusted active-tail cursor consume and direct-safe span cursor advancement.
+
+Change made
+- Added `block_ends_after_one_op` as an explicit decoded-block artifact fact carried by active tail cursors and cursor continuations.
+- The block store now stamps that fact when building tail cursor continuations from `next_op_offset` and block header `op_count`.
+- Trusted common-visible-ROM tail consume can now use the artifact-owned fast path when the cursor either:
+  - carries the next cursor after one op, or
+  - carries an explicit trusted block-end-after-one-op fact.
+- Added regression coverage for a ROM tail cursor that reaches a block end without a carried next cursor, ensuring trusted consume returns no next cursor and clears the active block cursor.
+
+Important finding
+- A cursor with no `next_tail_cursor_after_one_op` is not necessarily at block end.
+- Carried continuations only cover the local lookahead window; after walking beyond that window, a cursor can lack a carried next while the block store still has more ops.
+- The block-end fact must therefore be explicit artifact metadata, not inferred from `Option::None`.
+
+Validation
+- `cargo test -p emulation-gba-machine trusted_common_visible_rom_tail_consume_uses_carried_block_end --lib`
+- `cargo test -p emulation-gba-machine active_tail --lib`
+- `cargo test -p emulation-gba-machine block_store --lib`
+- `cargo test -p emulation-gba-machine direct_safe --lib`
+- `cargo test --workspace`
+- `git diff --check` reports only existing LF-to-CRLF warnings for touched files.
+
+Next useful work
+- Continue reducing active-tail/direct-safe fallback pressure.
+- Inspect whether direct-safe span advancement can consume explicit block-end facts to avoid an extra block-store cursor recovery at span/block ends.
+- Re-profile after a few more cursor/proof reductions to make sure execution-time work, not startup/import work, remains the priority.

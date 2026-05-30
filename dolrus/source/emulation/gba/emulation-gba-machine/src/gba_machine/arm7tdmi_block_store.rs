@@ -1566,14 +1566,14 @@ impl DecodedBlockOpSlab {
         next_op_offset: u16,
         header: &DecodedBlockHeader,
     ) -> Option<GbaMachineArm7tdmiActiveBlockTailCursor> {
-        let continuation = self.active_block_tail_cursor_continuation(block_op_index, header)?;
+        let continuation = self.active_block_tail_cursor_continuation(block_op_index, next_op_offset, header)?;
         let next_tail_cursor_after_one_op = if next_op_offset.checked_add(1)? < header.op_count {
-            Some(self.active_block_tail_cursor_continuation(block_op_index.checked_add(1)?, header)?)
+            Some(self.active_block_tail_cursor_continuation(block_op_index.checked_add(1)?, next_op_offset.checked_add(1)?, header)?)
         } else {
             None
         };
         let next_tail_cursor_after_two_ops = if next_op_offset.checked_add(2)? < header.op_count {
-            Some(self.active_block_tail_cursor_continuation(block_op_index.checked_add(2)?, header)?)
+            Some(self.active_block_tail_cursor_continuation(block_op_index.checked_add(2)?, next_op_offset.checked_add(2)?, header)?)
         } else {
             None
         };
@@ -1590,6 +1590,7 @@ impl DecodedBlockOpSlab {
     fn active_block_tail_cursor_continuation(
         &self,
         block_op_index: usize,
+        block_op_offset: u16,
         header: &DecodedBlockHeader,
     ) -> Option<GbaMachineArm7tdmiActiveBlockTailCursorContinuation> {
         let remaining_register_only_run_op_count = *self.register_only_run_op_counts.get(block_op_index)?;
@@ -1613,6 +1614,7 @@ impl DecodedBlockOpSlab {
             remaining_register_only_run_op_count,
             remaining_direct_safe_memory_plan_run_op_count: *self.direct_safe_memory_plan_run_op_counts.get(block_op_index)?,
             preproved_runtime_safe_run_op_count: *self.preproved_runtime_safe_run_op_counts.get(block_op_index)?,
+            block_ends_after_one_op: block_op_offset.checked_add(1)? == header.op_count,
         })
     }
 

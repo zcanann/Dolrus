@@ -40,6 +40,7 @@ pub(super) struct GbaMachineArm7tdmiActiveBlockTailCursor {
     pub(super) remaining_register_only_run_op_count: u16,
     pub(super) remaining_direct_safe_memory_plan_run_op_count: u16,
     pub(super) preproved_runtime_safe_run_op_count: u16,
+    pub(super) block_ends_after_one_op: bool,
     pub(super) next_tail_cursor_after_one_op: Option<GbaMachineArm7tdmiActiveBlockTailCursorContinuation>,
     pub(super) next_tail_cursor_after_two_ops: Option<GbaMachineArm7tdmiActiveBlockTailCursorContinuation>,
 }
@@ -308,6 +309,7 @@ pub(super) struct GbaMachineArm7tdmiActiveBlockTailCursorContinuation {
     pub(super) remaining_register_only_run_op_count: u16,
     pub(super) remaining_direct_safe_memory_plan_run_op_count: u16,
     pub(super) preproved_runtime_safe_run_op_count: u16,
+    pub(super) block_ends_after_one_op: bool,
 }
 
 impl GbaMachineArm7tdmiActiveBlockTailCursorContinuation {
@@ -333,6 +335,7 @@ impl GbaMachineArm7tdmiActiveBlockTailCursorContinuation {
             remaining_register_only_run_op_count: self.remaining_register_only_run_op_count,
             remaining_direct_safe_memory_plan_run_op_count: self.remaining_direct_safe_memory_plan_run_op_count,
             preproved_runtime_safe_run_op_count: self.preproved_runtime_safe_run_op_count,
+            block_ends_after_one_op: self.block_ends_after_one_op,
             next_tail_cursor_after_one_op,
             next_tail_cursor_after_two_ops,
         }
@@ -437,6 +440,10 @@ impl GbaMachineArm7tdmiActiveBlockTailCursor {
         self.next_tail_cursor_after_one_op.is_some()
     }
 
+    pub(super) const fn has_trusted_block_end_after_one_op(&self) -> bool {
+        self.block_ends_after_one_op
+    }
+
     pub(super) fn trusted_consumed_with_next(&self) -> GbaMachineArm7tdmiConsumedActiveBlockTailCursor {
         GbaMachineArm7tdmiConsumedActiveBlockTailCursor {
             decoded_instruction: self.decoded_instruction,
@@ -495,6 +502,7 @@ impl GbaMachineArm7tdmiActiveBlockTailCursor {
             && self.remaining_register_only_run_op_count == other.remaining_register_only_run_op_count
             && self.remaining_direct_safe_memory_plan_run_op_count == other.remaining_direct_safe_memory_plan_run_op_count
             && self.preproved_runtime_safe_run_op_count == other.preproved_runtime_safe_run_op_count
+            && self.block_ends_after_one_op == other.block_ends_after_one_op
     }
 
     pub(super) fn trusted_register_only_run(
