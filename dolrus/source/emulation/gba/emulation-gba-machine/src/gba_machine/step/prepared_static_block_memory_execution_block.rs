@@ -21,6 +21,7 @@ use crate::gba_machine::arm7tdmi_instruction_addressing::{advance_program_counte
 use crate::gba_machine::arm7tdmi_prepared_block_memory_backend::{
     GbaMachineArm7tdmiPreparedStaticArmBlockTransferRunFacts, GbaMachineArm7tdmiPreparedStaticThumbBlockTransferRunFacts,
     GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterBlockCopyRunContract, GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterBlockCopyRunFacts,
+    GbaMachineArm7tdmiPreparedStaticThumbStoreMultipleRunContract,
 };
 use crate::gba_machine::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
 use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::{
@@ -58,6 +59,7 @@ pub(super) struct GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunCo
     entry_count: u16,
     execution_route: GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute,
     thumb_single_register_copy_loop_run_parts: Option<GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterCopyLoopRunParts>,
+    thumb_store_multiple_loop_run_parts: Option<GbaMachineArm7tdmiPreparedStaticThumbStoreMultipleLoopRunParts>,
     runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
 }
 
@@ -100,6 +102,15 @@ struct GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterCopyLoopRunParts {
     entry_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
     entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
     copy_run_contract: GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterBlockCopyRunContract,
+    trusted_static_exit: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit>,
+    op_count: u16,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct GbaMachineArm7tdmiPreparedStaticThumbStoreMultipleLoopRunParts {
+    entry_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
+    entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
+    store_multiple_run_contract: GbaMachineArm7tdmiPreparedStaticThumbStoreMultipleRunContract,
     trusted_static_exit: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit>,
     op_count: u16,
 }
@@ -244,6 +255,16 @@ impl GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterCopyLoopRunParts {
     }
 }
 
+impl GbaMachineArm7tdmiPreparedStaticThumbStoreMultipleLoopRunParts {
+    fn trusted_static_exit_for_run(
+        self,
+        machine: &GbaMachine,
+        prepared_run_step: &GbaMachineArm7tdmiActiveBlockTailRunStep,
+    ) -> Result<(Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit>, u16), DolrusError> {
+        trusted_static_exit_for_block_memory_run(machine, prepared_run_step, self.entry_source, self.trusted_static_exit, self.op_count)
+    }
+}
+
 fn trusted_static_exit_for_block_memory_run(
     machine: &GbaMachine,
     prepared_run_step: &GbaMachineArm7tdmiActiveBlockTailRunStep,
@@ -375,6 +396,27 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockPayload {
         })
     }
 
+    fn thumb_store_multiple_loop_run_parts(
+        &self,
+        runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
+    ) -> Option<GbaMachineArm7tdmiPreparedStaticThumbStoreMultipleLoopRunParts> {
+        if self.entry_count != 1 || self.execution_route != GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute::ThumbStoreMultipleLoop {
+            return None;
+        }
+        let entry_run = self.entry_runs.first()?;
+        let entry_contract = entry_run.entry_contract(runtime_window_lease);
+        let store_multiple_run_contract = entry_run
+            .thumb_block_transfer_run_facts
+            .with_thumb_store_multiple_entry_contract(entry_contract, entry_run.exit_contract)?;
+        Some(GbaMachineArm7tdmiPreparedStaticThumbStoreMultipleLoopRunParts {
+            entry_source: entry_run.entry_source,
+            entry_contract,
+            store_multiple_run_contract,
+            trusted_static_exit: entry_run.trusted_static_exit,
+            op_count: entry_run.op_count,
+        })
+    }
+
     fn execution_route_for_entries(
         entry_runs: &[GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockEntryRunContract],
         entry_count: u16,
@@ -454,11 +496,13 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract {
             return None;
         }
         let thumb_single_register_copy_loop_run_parts = payload.thumb_single_register_copy_loop_run_parts(runtime_window_lease);
+        let thumb_store_multiple_loop_run_parts = payload.thumb_store_multiple_loop_run_parts(runtime_window_lease);
         Some(Self {
             payload_handle,
             entry_count: payload.entry_count,
             execution_route: payload.execution_route,
             thumb_single_register_copy_loop_run_parts,
+            thumb_store_multiple_loop_run_parts,
             runtime_window_lease,
         })
     }
@@ -485,6 +529,10 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract {
 
     const fn thumb_single_register_copy_loop_run_parts(&self) -> Option<GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterCopyLoopRunParts> {
         self.thumb_single_register_copy_loop_run_parts
+    }
+
+    const fn thumb_store_multiple_loop_run_parts(&self) -> Option<GbaMachineArm7tdmiPreparedStaticThumbStoreMultipleLoopRunParts> {
+        self.thumb_store_multiple_loop_run_parts
     }
 
     const fn entry_count(&self) -> u16 {
@@ -519,6 +567,11 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract {
             self.execution_route,
             GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute::ThumbStoreMultipleLoop
         )
+    }
+
+    #[cfg(test)]
+    pub(super) const fn has_cached_thumb_store_multiple_loop_run_parts(&self) -> bool {
+        self.thumb_store_multiple_loop_run_parts.is_some()
     }
 
     #[cfg(test)]
@@ -653,10 +706,10 @@ fn execute_prepared_static_thumb_store_multiple_loop_after_entry_source_guard(
     machine: &mut GbaMachine,
     run_contract: &GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract,
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep>, DolrusError> {
-    let Some(entry_run) = run_contract.entry_run(machine, 0) else {
+    let Some(run_parts) = run_contract.thumb_store_multiple_loop_run_parts() else {
         return Ok(None);
     };
-    let entry_contract = entry_run.entry_contract(run_contract.runtime_window_lease);
+    let entry_contract = run_parts.entry_contract;
     if entry_contract.max_cycle_count() == 0 || entry_contract.op_count() == 0 {
         machine
             .arm7tdmi_performance_counters
@@ -677,24 +730,11 @@ fn execute_prepared_static_thumb_store_multiple_loop_after_entry_source_guard(
             );
         return Ok(None);
     }
-    let Some(store_multiple_run_contract) = entry_run
-        .thumb_block_transfer_run_facts
-        .with_thumb_store_multiple_entry_contract(entry_contract, entry_run.exit_contract)
-    else {
-        machine
-            .arm7tdmi_performance_counters
-            .record_prepared_effect_block_entry_fallback_reason_with_class(
-                GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::PreparedBackendDeclined,
-                GbaMachineArm7tdmiPreparedEffectBlockEntryClass::BlockMemory,
-                entry_contract.instruction_address(),
-            );
-        return Ok(None);
-    };
-    let prepared_run_attempt = machine.try_execute_prepared_static_thumb_store_multiple_run_contract(store_multiple_run_contract)?;
+    let prepared_run_attempt = machine.try_execute_prepared_static_thumb_store_multiple_run_contract(run_parts.store_multiple_run_contract)?;
     match prepared_run_attempt {
         crate::gba_machine::arm7tdmi_prepared_block_memory_backend::GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Executed(prepared_run_step) => {
             let mut run_facts = GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts::default();
-            let (trusted_static_exit, member_op_count) = entry_run.trusted_static_exit_for_run(machine, &prepared_run_step)?;
+            let (trusted_static_exit, member_op_count) = run_parts.trusted_static_exit_for_run(machine, &prepared_run_step)?;
             record_prepared_static_execution_block_entry_run_facts(
                 machine,
                 &mut run_facts,

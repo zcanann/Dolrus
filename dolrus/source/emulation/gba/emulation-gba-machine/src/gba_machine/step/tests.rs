@@ -6714,6 +6714,7 @@ fn prepared_block_memory_foreground_entry_routes_thumb_store_multiple_loop_direc
     assert!(block_memory_run_contract.has_cached_payload_handle());
     assert!(!block_memory_run_contract.has_uncached_inline_payload());
     assert!(block_memory_run_contract.uses_thumb_store_multiple_loop_route());
+    assert!(block_memory_run_contract.has_cached_thumb_store_multiple_loop_run_parts());
 
     let prepared_run_step = super::execute_prepared_static_foreground_execution_block_run_after_entry_source_guard(&mut machine, &run_contract)
         .unwrap()

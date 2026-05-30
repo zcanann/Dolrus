@@ -1,0 +1,36 @@
+Dolrus session log - 2026-05-30 13:33:13
+
+Request
+- Continue prepared ARM/GBA execution work toward prepared blocks from analyzed code, favoring long-term fused execution over line-by-line hot paths and pruning stale architecture where it gets in the way.
+
+Context read
+- Read `README.md`, `docs/architecture/dependency-rules.md`, and `docs/architecture/plans/prepared-execution.md`.
+- Read the two most recent existing session logs:
+  - `session_logs/2026-05-30-00-40-37.txt.txt`
+  - `session_logs/2026-05-30-00-25-57.txt.txt`
+- Reviewed recent commits around prepared source guards, poll tails, and cached prepared execution payloads.
+
+Task chosen
+- Advance prepared block-memory execution artifact ownership for a hot Thumb store-multiple loop shape.
+- This follows the prepared-execution plan's immediate work on making successful prepared foreground hits more payload-owned and reducing per-hit contract/payload recovery.
+
+Changes
+- Added cached Thumb store-multiple loop run parts to `GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract`.
+- Built those run parts from the immutable block-memory execution payload when the foreground run contract is constructed.
+- Updated the Thumb store-multiple loop route to execute from the cached run parts instead of reopening the block-memory execution payload arena and rebuilding the store-multiple backend contract on each successful hit.
+- Added a targeted assertion that the existing direct store-multiple loop route carries cached loop run parts.
+
+Capability advanced
+- GBA prepared execution performance path.
+- Specifically, this removes another small successful-hit recovery step from a prepared block-memory loop route and keeps the hot path closer to "prepared execution-block handle -> cached payload/route facts -> execute backend".
+
+Verification
+- `cargo test -p emulation-gba-machine --lib prepared_block_memory_foreground_entry_routes_thumb_store_multiple_loop_directly -- --nocapture`
+- `cargo test -p emulation-gba-machine --lib prepared_block_memory_entry_executes_hot_thumb_store_multiple_loop -- --nocapture`
+- `cargo test -p emulation-gba-machine --lib`
+- `cargo test --workspace`
+- `git diff --check` reported only the repository's line-ending warnings for the two touched Rust files.
+
+Notes
+- `cargo fmt` initially touched unrelated files with formatting churn; those accidental changes were removed before committing.
+- Existing untracked captures, profile output, and runtime failure logs were left untouched.
