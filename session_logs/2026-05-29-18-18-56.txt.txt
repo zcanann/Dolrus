@@ -1,0 +1,24 @@
+Session: 2026-05-29 18:18:56
+
+Goal
+- Continue moving GBA runtime toward prepared block execution, with emphasis on reducing foreground per-instruction hot-path work rather than startup cost.
+
+Context read
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-29-18-06-36.txt.txt
+- session_logs/2026-05-29-18-03-52.txt.txt
+
+Changes
+- Kept production prepared-static runtime selectors on miss-only lookup recording.
+- Moved prepared-static lookup hit recording behind test-only diagnostics in instruction_execution_source.rs.
+- Replaced production hit-counter branches with a no-op non-test helper so successful prepared-block hits no longer pay a performance-counter-enabled branch.
+- Left miss recording intact for refinement diagnostics and hot miss discovery.
+
+Validation
+- cargo test --workspace from dolrus/ passed before checkpoint.
+- git diff --check reported only existing LF-to-CRLF conversion warnings.
+
+Notes
+- Untracked capture/profile/runtime_failure files remain intentionally uncommitted.
+- Next runtime-oriented work should keep attacking prepared lookup/source selection overhead, especially miss/fallback recovery and source ownership, rather than adding startup analysis cost.
