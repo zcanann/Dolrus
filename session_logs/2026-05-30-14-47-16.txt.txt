@@ -1,0 +1,22 @@
+Prepared execution checkpoint: carried DirectMemory poll-tail continuations.
+
+Context:
+- Continued from the active-tail handoff work that preserved suppressed DirectMemory poll-tail sources.
+- The runtime profile still showed DirectMemory poll-tail source rediscovery as prominent foreground work, and the prepared-execution plan calls for carrying already-proven poll artifacts instead of doing more standalone lookup cleanup.
+
+Changes:
+- Added `GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailSource::continuation_for_current_execution`.
+- When a poll-tail prepared run makes progress but produces no trusted table successor, foreground completion can now carry a same-head compare-tail or terminal-branch-tail source for the current PC.
+- Kept the continuation narrow: only explicitly carried poll-tail sources can keep the prepared foreground loop alive. Fresh current-PC lookups that happen to recover a poll-tail still follow the older path, avoiding a broader foreground probe lane.
+- Added a focused test proving a recovered compare-tail artifact can synthesize a terminal-branch tail continuation from the current PC without reopening source lookup.
+
+Validation:
+- `cargo test -p emulation-gba-machine prepared_direct_memory_poll --lib` passed.
+- `cargo test --workspace` passed.
+- `git diff --check` passed; Git only reported CRLF normalization warnings for the touched Rust files.
+- 20s four-GBA 2 Games idle smoke passed with visible progress: frames=85, prepared_instr_share=24.87%, prepared_payload=3453.12B/frame, old_path_instr/frame=27622.34, direct_safe/frame=12616.95, exact_runtime_boundaries/frame=29441.48.
+- 45s four-GBA 2 Games idle smoke passed with visible progress: frames=115, prepared_instr_share=33.51%, prepared_payload=6003.13B/frame, old_path_instr/frame=27716.65, direct_safe/frame=12164.35, exact_runtime_boundaries/frame=22078.40.
+
+Notes:
+- This wakes more prepared payload work and moves the run further instead of silently crashing, but it also makes the known `thumb:087FF564` DirectMemory guard pocket very visible: 45s smoke reported 5817 prepared fallbacks at that PC and quiet_queries/frame rose to 6594.34.
+- Next work should classify or fence the `thumb:087FF564` memory read/write body as a real prepared-block candidate or a scalar/direct-safe fallback, not broaden suppression or add another poll-tail lookup shortcut.

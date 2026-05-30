@@ -212,6 +212,7 @@ fn complete_batched_prepared_static_foreground_run(
     run_cycle_count: u32,
     prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
     trusted_static_exit: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit>,
+    carried_current_instruction_source: Option<GbaMachineArm7tdmiInstructionExecutionSource>,
     allow_current_source_reuse: bool,
     step_collection: GbaMachineStepCollection,
 ) -> Result<GbaMachinePreparedStaticForegroundRunOutcome, DolrusError> {
@@ -220,17 +221,27 @@ fn complete_batched_prepared_static_foreground_run(
 
     let mut can_continue_with_prepared_static_runtime_proof = false;
     if prepared_static_runtime_window.has_remaining_cycle_budget(*available_cycles) {
-        *current_instruction_source = match trusted_static_exit {
-            Some(trusted_static_exit) => prepared_static_or_standard_instruction_execution_source_for_trusted_static_exit(machine, trusted_static_exit)?,
-            None if allow_current_source_reuse && prepared_static_source_matches_current_execution(machine, prepared_static_source)? => {
-                GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(prepared_static_source)
+        let has_carried_current_instruction_source = carried_current_instruction_source.is_some();
+        *current_instruction_source = if let Some(carried_current_instruction_source) = carried_current_instruction_source {
+            carried_current_instruction_source
+        } else {
+            match trusted_static_exit {
+                Some(trusted_static_exit) => prepared_static_or_standard_instruction_execution_source_for_trusted_static_exit(machine, trusted_static_exit)?,
+                None if allow_current_source_reuse && prepared_static_source_matches_current_execution(machine, prepared_static_source)? => {
+                    GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(prepared_static_source)
+                }
+                None => prepared_static_or_standard_instruction_execution_source_for_current_execution(machine)?,
             }
-            None => prepared_static_or_standard_instruction_execution_source_for_current_execution(machine)?,
         };
-        if (*current_instruction_source)
+        let can_continue_prepared_source = (*current_instruction_source)
             .prepared_static_block_entry_source()
             .is_some()
-        {
+            || (has_carried_current_instruction_source
+                && matches!(
+                    *current_instruction_source,
+                    GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTail(_)
+                ));
+        if can_continue_prepared_source {
             cache_prepared_static_instruction_execution_source(machine, *current_instruction_source);
             #[cfg(test)]
             {
@@ -495,6 +506,13 @@ pub(super) fn try_execute_prepared_static_foreground_run(
             return Ok(GbaMachinePreparedStaticForegroundRunOutcome::BreakInstructionLoop);
         }
 
+        let carried_poll_tail_source = if prepared_run_step.trusted_static_exit().is_none() {
+            poll_tail_source
+                .continuation_for_current_execution(machine)?
+                .map(GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTail)
+        } else {
+            None
+        };
         return complete_batched_prepared_static_foreground_run(
             machine,
             machine_step_outcome,
@@ -508,6 +526,7 @@ pub(super) fn try_execute_prepared_static_foreground_run(
             prepared_run_facts.cycle_count,
             poll_tail_source.head_source(),
             prepared_run_step.trusted_static_exit(),
+            carried_poll_tail_source,
             false,
             step_collection,
         );
@@ -677,6 +696,7 @@ pub(super) fn try_execute_prepared_static_foreground_run(
         prepared_run_facts.cycle_count,
         prepared_static_source,
         prepared_run_step.trusted_static_exit(),
+        None,
         true,
         step_collection,
     )

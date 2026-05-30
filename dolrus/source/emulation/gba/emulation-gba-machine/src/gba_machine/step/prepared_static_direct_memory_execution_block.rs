@@ -107,6 +107,26 @@ impl GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailSource {
         self.entry_contract
             .with_max_cycle_count(runtime_window_lease.cycle_budget())
     }
+
+    pub(super) fn continuation_for_current_execution(self, machine: &GbaMachine) -> Result<Option<Self>, DolrusError> {
+        let (instruction_address, execution_mode) = current_execution_address_and_mode(machine)?;
+        if execution_mode != self.execution_mode() {
+            return Ok(None);
+        }
+        Ok(self.tail_source_for_instruction_address(instruction_address))
+    }
+
+    fn tail_source_for_instruction_address(self, instruction_address: u32) -> Option<Self> {
+        let head_instruction_address = self.head_source.instruction_address();
+        let start = if instruction_address == head_instruction_address.wrapping_add(2) {
+            GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart::CompareTail
+        } else if instruction_address == head_instruction_address.wrapping_add(4) {
+            GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart::TerminalBranchTail
+        } else {
+            return None;
+        };
+        Some(Self { start, instruction_address, ..self })
+    }
 }
 
 impl Default for GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockPayload {
