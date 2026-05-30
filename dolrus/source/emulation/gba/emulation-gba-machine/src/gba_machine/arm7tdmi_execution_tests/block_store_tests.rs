@@ -316,9 +316,11 @@ fn trusted_common_visible_rom_tail_advance_uses_carried_block_end() {
             .expect("expected to walk to the final carried ROM tail cursor");
     }
 
-    assert!(machine
-        .advance_active_arm7tdmi_block_tail_cursor_after_trusted_run(final_tail_cursor, 1)
-        .is_block_end());
+    assert!(
+        machine
+            .advance_active_arm7tdmi_block_tail_cursor_after_trusted_run(final_tail_cursor, 1)
+            .is_block_end()
+    );
     assert!(!machine.arm7tdmi_has_active_block_cursor());
 }
 
@@ -341,9 +343,11 @@ fn trusted_common_visible_rom_tail_two_op_advance_uses_carried_block_end() {
             .expect("expected to walk to the final two-op ROM tail cursor");
     }
 
-    assert!(machine
-        .advance_active_arm7tdmi_block_tail_cursor_after_trusted_run(tail_cursor, 2)
-        .is_block_end());
+    assert!(
+        machine
+            .advance_active_arm7tdmi_block_tail_cursor_after_trusted_run(tail_cursor, 2)
+            .is_block_end()
+    );
     assert!(!machine.arm7tdmi_has_active_block_cursor());
 }
 

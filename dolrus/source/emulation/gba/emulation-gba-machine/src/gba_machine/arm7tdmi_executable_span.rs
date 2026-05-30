@@ -696,9 +696,7 @@ impl GbaMachineArm7tdmiActiveTailExecutableSpanCandidate {
                 self.clear();
                 break;
             };
-            let Some(span_step) = direct_safe_item
-                .execute_from_trusted_active_block_tail_cursor(machine, active_block_tail_cursor)?
-            else {
+            let Some(span_step) = direct_safe_item.execute_from_trusted_active_block_tail_cursor(machine, active_block_tail_cursor)? else {
                 direct_safe_run.record_stop_reason(GbaMachineArm7tdmiDirectSafeExecutableRunStopReason::SpanBlocked);
                 self.clear();
                 break;

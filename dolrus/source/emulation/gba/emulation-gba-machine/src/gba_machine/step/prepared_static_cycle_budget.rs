@@ -131,9 +131,7 @@ pub(super) fn prepared_static_refreshed_min_cycle_budget_for_known_poll_loop_spa
     ))
 }
 
-fn prepared_static_min_cycle_budget_requires_timing_surface_refresh(
-    span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
-) -> bool {
+fn prepared_static_min_cycle_budget_requires_timing_surface_refresh(span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember) -> bool {
     span_member
         .direct_memory_first_op_cycle_floor()
         .has_runtime_floor()

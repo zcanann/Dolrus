@@ -47,8 +47,7 @@ impl GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract {
         Self::from_prepared_static_source_after_entry_source_guard_with_span_payload_probe(
             machine,
             prepared_static_source,
-            (!prepared_static_span_payload_handle_for_run.is_dummy())
-                .then_some(prepared_static_span_payload_handle_for_run),
+            (!prepared_static_span_payload_handle_for_run.is_dummy()).then_some(prepared_static_span_payload_handle_for_run),
             runtime_window_lease,
         )
     }

@@ -1,7 +1,7 @@
 use common_errors::DolrusError;
 use common_types::ArenaHandle;
 use emulation_arm_arm7tdmi::{Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbBlockDataTransferRegisterWalkPlan};
-use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode};
+use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode, ArmRegisterFile};
 use emulation_arm_interpreter::prepare_program_counter_for_control_transfer;
 use emulation_common_effect_graph_representations::{EffectGraphMemoryEffectLayout, EffectGraphPreparedExitContract};
 
@@ -241,14 +241,18 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockEntryRunContract {
         &self,
         machine: &GbaMachine,
     ) -> Result<bool, DolrusError> {
-        let execution_mode = machine
-            .arm7tdmi_register_file
-            .program_status_register()
-            .execution_mode();
+        self.matches_register_file_execution_source(&machine.arm7tdmi_register_file)
+    }
+
+    fn matches_register_file_execution_source(
+        &self,
+        register_file: &ArmRegisterFile,
+    ) -> Result<bool, DolrusError> {
+        let execution_mode = register_file.program_status_register().execution_mode();
         if execution_mode != self.entry_source.execution_mode() {
             return Ok(false);
         }
-        Ok(instruction_address_for_execution(&machine.arm7tdmi_register_file, execution_mode)? == self.entry_source.instruction_address())
+        Ok(instruction_address_for_execution(register_file, execution_mode)? == self.entry_source.instruction_address())
     }
 
     fn trusted_static_exit_for_run(
@@ -261,6 +265,13 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockEntryRunContract {
 }
 
 impl GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterCopyLoopRunParts {
+    fn matches_current_execution_source(
+        self,
+        machine: &GbaMachine,
+    ) -> Result<bool, DolrusError> {
+        prepared_static_block_entry_source_matches_current_execution(machine, self.entry_source)
+    }
+
     fn trusted_static_exit_for_run(
         self,
         machine: &GbaMachine,
@@ -271,6 +282,13 @@ impl GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterCopyLoopRunParts {
 }
 
 impl GbaMachineArm7tdmiPreparedStaticThumbStoreMultipleLoopRunParts {
+    fn matches_current_execution_source(
+        self,
+        machine: &GbaMachine,
+    ) -> Result<bool, DolrusError> {
+        prepared_static_block_entry_source_matches_current_execution(machine, self.entry_source)
+    }
+
     fn trusted_static_exit_for_run(
         self,
         machine: &GbaMachine,
@@ -278,6 +296,20 @@ impl GbaMachineArm7tdmiPreparedStaticThumbStoreMultipleLoopRunParts {
     ) -> Result<(Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit>, u16), DolrusError> {
         trusted_static_exit_for_block_memory_run(machine, prepared_run_step, self.entry_source, self.trusted_static_exit, self.op_count)
     }
+}
+
+fn prepared_static_block_entry_source_matches_current_execution(
+    machine: &GbaMachine,
+    entry_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
+) -> Result<bool, DolrusError> {
+    let execution_mode = machine
+        .arm7tdmi_register_file
+        .program_status_register()
+        .execution_mode();
+    if execution_mode != entry_source.execution_mode() {
+        return Ok(false);
+    }
+    Ok(instruction_address_for_execution(&machine.arm7tdmi_register_file, execution_mode)? == entry_source.instruction_address())
 }
 
 fn trusted_static_exit_for_block_memory_run(
@@ -726,6 +758,9 @@ fn execute_prepared_static_thumb_store_multiple_loop_after_entry_source_guard(
     let Some(run_parts) = run_contract.thumb_store_multiple_loop_run_parts() else {
         return Ok(None);
     };
+    if !run_parts.matches_current_execution_source(machine)? {
+        return Ok(None);
+    }
     let entry_contract = run_parts.entry_contract;
     if entry_contract.max_cycle_count() == 0 || entry_contract.op_count() == 0 {
         machine
@@ -813,6 +848,9 @@ fn execute_prepared_static_thumb_single_register_copy_loop_after_entry_source_gu
     let Some(run_parts) = run_contract.thumb_single_register_copy_loop_run_parts() else {
         return Ok(None);
     };
+    if !run_parts.matches_current_execution_source(machine)? {
+        return Ok(None);
+    }
     let entry_contract = run_parts.entry_contract;
     if entry_contract.max_cycle_count() == 0 || entry_contract.op_count() == 0 {
         machine
@@ -981,6 +1019,13 @@ fn try_execute_prepared_static_thumb_store_multiple_direct_safe_chain_after_entr
         let Some(entry_run) = run_contract.entry_run(machine, entry_index) else {
             break;
         };
+        if !entry_run.matches_register_file_execution_source(&working_register_file)? {
+            if !run_facts.has_executed() {
+                return Ok(None);
+            }
+            run_facts.record_explicit_trusted_successor_source(entry_run.entry_source);
+            break;
+        }
         let Some(remaining_cycle_budget) = run_facts.remaining_cycle_budget(run_contract.runtime_window_lease) else {
             run_facts.record_explicit_trusted_successor_source(entry_run.entry_source);
             break;
@@ -1160,6 +1205,13 @@ fn try_execute_prepared_static_thumb_load_multiple_direct_safe_chain_after_entry
         let Some(entry_run) = run_contract.entry_run(machine, entry_index) else {
             break;
         };
+        if !entry_run.matches_register_file_execution_source(&working_register_file)? {
+            if !run_facts.has_executed() {
+                return Ok(None);
+            }
+            run_facts.record_explicit_trusted_successor_source(entry_run.entry_source);
+            break;
+        }
         let Some(remaining_cycle_budget) = run_facts.remaining_cycle_budget(run_contract.runtime_window_lease) else {
             run_facts.record_explicit_trusted_successor_source(entry_run.entry_source);
             break;
@@ -1378,6 +1430,13 @@ fn try_execute_prepared_static_thumb_single_register_copy_direct_safe_chain_afte
         let Some(entry_run) = run_contract.entry_run(machine, entry_index) else {
             break;
         };
+        if !entry_run.matches_register_file_execution_source(&working_register_file)? {
+            if !run_facts.has_executed() {
+                return Ok(None);
+            }
+            run_facts.record_explicit_trusted_successor_source(entry_run.entry_source);
+            break;
+        }
         let Some(remaining_cycle_budget) = run_facts.remaining_cycle_budget(run_contract.runtime_window_lease) else {
             run_facts.record_explicit_trusted_successor_source(entry_run.entry_source);
             break;

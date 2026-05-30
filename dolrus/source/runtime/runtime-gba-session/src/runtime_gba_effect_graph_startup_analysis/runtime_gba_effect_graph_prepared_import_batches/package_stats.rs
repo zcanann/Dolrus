@@ -672,7 +672,10 @@ mod tests {
         assert_eq!(selected_candidate_indices.as_ref(), &[1]);
         assert_eq!(package_stats.selected_memory_package_count(), 1);
         assert_eq!(package_stats.selected_dynamic_exit_package_count(), 1);
-        assert_eq!(package_stats.selected_package_import_instruction_count(), PREPARED_PACKAGE_SELECTION_INSTRUCTION_BUDGET);
+        assert_eq!(
+            package_stats.selected_package_import_instruction_count(),
+            PREPARED_PACKAGE_SELECTION_INSTRUCTION_BUDGET
+        );
         assert_eq!(package_stats.skipped_budget_package_count(), 1);
         assert_eq!(package_stats.skipped_budget_import_instruction_count(), 1);
     }

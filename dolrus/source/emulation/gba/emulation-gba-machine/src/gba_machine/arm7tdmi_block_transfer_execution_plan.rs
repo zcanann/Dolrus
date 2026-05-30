@@ -166,14 +166,12 @@ impl GbaMachineArm7tdmiSafeIoThumbStorePlan {
     pub(super) const fn memory_plan_kind(&self) -> GbaMachineArm7tdmiBlockMemoryPlanKind {
         self.memory_plan_kind
     }
-
 }
 
 impl GbaMachineArm7tdmiSafeIoArmHalfwordStorePlan {
     pub(super) const fn memory_plan_kind(&self) -> GbaMachineArm7tdmiBlockMemoryPlanKind {
         self.memory_plan_kind
     }
-
 }
 
 pub(super) const fn safe_io_thumb_register_mask(register_index: usize) -> u16 {

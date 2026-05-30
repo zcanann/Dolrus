@@ -973,8 +973,7 @@ impl GbaMachine {
         }
 
         if active_block_tail_cursor.instruction_address_is_common_visible_rom()
-            && (active_block_tail_cursor.has_trusted_next_tail_cursor_after_one_op()
-                || active_block_tail_cursor.has_trusted_block_end_after_one_op())
+            && (active_block_tail_cursor.has_trusted_next_tail_cursor_after_one_op() || active_block_tail_cursor.has_trusted_block_end_after_one_op())
         {
             return Ok(self.consume_trusted_common_visible_rom_active_arm7tdmi_block_tail_cursor_with_next(active_block_tail_cursor));
         }

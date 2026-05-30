@@ -1273,7 +1273,12 @@ fn block_data_transfer_body_cycle_count(
     debug_assert!(transfer_word_count <= 16);
     debug_assert!(nonsequential_access_cycle_count <= u32::from(u8::MAX));
     debug_assert!(sequential_access_cycle_count <= u32::from(u8::MAX));
-    debug_assert!(transfer_word_count.saturating_add(1).saturating_mul(sequential_access_cycle_count) >= nonsequential_access_cycle_count);
+    debug_assert!(
+        transfer_word_count
+            .saturating_add(1)
+            .saturating_mul(sequential_access_cycle_count)
+            >= nonsequential_access_cycle_count
+    );
 
     let repeated_sequential_body_cycle_count = (transfer_word_count + 1) * sequential_access_cycle_count - nonsequential_access_cycle_count;
 

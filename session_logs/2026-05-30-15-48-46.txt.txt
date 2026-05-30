@@ -1,0 +1,57 @@
+Session: 2026-05-30 15:48:46
+
+Goal
+- Continue prepared-execution work toward analyzed ARM/Thumb blocks and prune stale execution assumptions.
+- Keep the long-term path centered on block execution, hot-path allocation avoidance, and ZII/generational handle behavior.
+
+Context read
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/plans/prepared-execution.md
+- session_logs/2026-05-30-15-37-30.txt.txt
+- session_logs/2026-05-30-15-29-10.txt.txt
+
+Work completed
+- Investigated the remaining static BlockMemory-only 2 Games in 1 failure, which previously ran into an unmapped access around pc=0x088000E2 in Arm mode.
+- Found that the generic static BlockMemory entry path already validated each member source, but packed/direct-safe BlockMemory routes and loop routes could continue after the entry guard without validating that the next route member still matched the current PC/mode.
+- Added fail-closed source checks for:
+  - Thumb store-multiple loop routes.
+  - Thumb single-register copy loop routes.
+  - Packed/direct-safe Thumb store-multiple chains.
+  - Packed/direct-safe Thumb load-multiple chains.
+  - Packed/direct-safe Thumb single-register copy chains.
+- For packed chains, source validation compares against the working cloned ArmRegisterFile, since the machine register file has not yet been committed during chained execution.
+- If a packed chain sees a stale member before executing anything, it returns None and falls back cleanly. If it sees a stale member after partial execution, it records that member as an explicit trusted successor and stops.
+- Added a regression test proving a stale direct-safe BlockMemory chain member after entry-source guard does not write memory.
+
+Important false start
+- Tried guarding the generic static span member cursor directly, but dense bulk span tests showed that cursor lookahead is intentionally allowed to inspect ahead before committing fused dense-memory payloads.
+- Backed that change out. Any future span cursor source guard needs to be accumulator-aware rather than a simple current-PC check.
+
+Verification
+- cargo test -p emulation-gba-machine prepared_static --lib
+- cargo test -p emulation-gba-machine prepared_dense_memory_span_run --lib
+- cargo test -p emulation-gba-machine prepared_block_memory_direct_safe_chain_rejects_stale_entry_source_after_guard --lib
+- cargo test --workspace
+- Static BlockMemory-only 2 Games canary:
+  - prepared-static-block-memory-only
+  - 20s idle, 4 GBA, frame 240 dump
+  - status: VisibleProgress
+  - final hash: 0x9E06B125A2607B6D
+  - no worker error
+  - prepared payload share about 57.22%
+- Default compare 2 Games canary:
+  - prepared-execution compare
+  - status_match=true
+  - hash_match=true
+  - prepared and disabled hash: 0x9E06B125A2607B6D
+
+Notes
+- cargo test --workspace failed once during the abandoned generic span cursor guard attempt because dense bulk copy/fill span tests only executed half the fused payload. The cursor guard was removed and the full workspace test passed afterward.
+- The release smoke still reports a pre-existing dead_code warning for debug_execution_equivalent_to in arm7tdmi_active_block_tail.rs.
+- The worktree also contained format-only tracked edits from the active lane; they were preserved instead of reverted.
+
+Next recommended work
+- Use this correctness win to widen static canaries again: static-control-only, mixed static lanes, then default publication subsets.
+- Revisit prepared-execution.md and profile.txt after the canary set is wider so the plan reflects finished static route-guard work and the next restore-default-publication step.
+- Continue reducing hot-path per-instruction overhead by promoting proven active-tail/direct-safe bodies into prepared payloads with explicit source contracts.

@@ -108,8 +108,9 @@ impl GbaMachineArm7tdmiPreparedStaticControlExecutionBlockPayload {
                 .instruction_width_bytes()
                 .wrapping_mul(2),
         );
-        let trusted_static_exit = GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit::new(static_exit_program_counter, self.entry_source.execution_mode())
-            .with_successor_source(self.entry_source);
+        let trusted_static_exit =
+            GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit::new(static_exit_program_counter, self.entry_source.execution_mode())
+                .with_successor_source(self.entry_source);
         Ok((Some(trusted_static_exit), executed_instruction_count))
     }
 }

@@ -3373,11 +3373,9 @@ impl GbaMachine {
                 #[cfg(debug_assertions)]
                 {
                     let mut checked_active_block_cursor = self.arm7tdmi_active_block_cursor;
-                    let checked_advance = self.arm7tdmi_block_store.advance_active_block_tail_cursor_after_trusted_run(
-                        &mut checked_active_block_cursor,
-                        active_block_tail_cursor,
-                        executed_op_count,
-                    );
+                    let checked_advance = self
+                        .arm7tdmi_block_store
+                        .advance_active_block_tail_cursor_after_trusted_run(&mut checked_active_block_cursor, active_block_tail_cursor, executed_op_count);
                     debug_assert_eq!(checked_advance, trusted_advance);
                 }
 

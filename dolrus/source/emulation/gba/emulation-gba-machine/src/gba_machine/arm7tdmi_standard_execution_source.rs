@@ -34,7 +34,7 @@ impl GbaMachineArm7tdmiStandardExecutionSource {
 }
 
 pub(super) const fn standard_execution_source_from_consumed_active_block_tail_cursor(
-    consumed_tail_cursor: &GbaMachineArm7tdmiConsumedActiveBlockTailCursor,
+    consumed_tail_cursor: &GbaMachineArm7tdmiConsumedActiveBlockTailCursor
 ) -> GbaMachineArm7tdmiStandardExecutionSource {
     GbaMachineArm7tdmiStandardExecutionSource::new(consumed_tail_cursor.instruction_address(), consumed_tail_cursor.execution_mode())
 }
