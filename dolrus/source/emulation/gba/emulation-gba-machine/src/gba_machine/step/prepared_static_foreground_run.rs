@@ -293,6 +293,22 @@ fn prepared_static_source_matches_current_execution(
         && instruction_address_for_execution(&machine.arm7tdmi_register_file, execution_mode)? == prepared_static_source.instruction_address())
 }
 
+fn prepared_static_source_matches_standard_execution_source(
+    prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
+    standard_execution_source: GbaMachineArm7tdmiStandardExecutionSource,
+) -> bool {
+    prepared_static_source.instruction_address() == standard_execution_source.instruction_address()
+        && prepared_static_source.execution_mode() == standard_execution_source.execution_mode()
+}
+
+fn prepared_static_poll_tail_source_matches_standard_execution_source(
+    poll_tail_source: GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailSource,
+    standard_execution_source: GbaMachineArm7tdmiStandardExecutionSource,
+) -> bool {
+    poll_tail_source.instruction_address() == standard_execution_source.instruction_address()
+        && poll_tail_source.execution_mode() == standard_execution_source.execution_mode()
+}
+
 fn trusted_static_exit_successor_source_matches_current_execution(
     successor_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
     instruction_address: u32,
@@ -384,6 +400,11 @@ pub(super) fn try_execute_prepared_static_foreground_run(
     step_collection: GbaMachineStepCollection,
 ) -> Result<GbaMachinePreparedStaticForegroundRunOutcome, DolrusError> {
     if let GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTail(poll_tail_source) = *state.current_instruction_source {
+        let standard_execution_source = machine.standard_arm7tdmi_execution_source_for_current_execution()?;
+        if !prepared_static_poll_tail_source_matches_standard_execution_source(poll_tail_source, standard_execution_source) {
+            *state.current_instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(standard_execution_source);
+            return Ok(GbaMachinePreparedStaticForegroundRunOutcome::FallThroughToScalar);
+        }
         if prepared_static_min_cycle_budget_for_poll_tail_source(machine, poll_tail_source, *state.available_cycles).is_none() {
             *state.current_instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(
                 GbaMachineArm7tdmiStandardExecutionSource::new(poll_tail_source.instruction_address(), poll_tail_source.execution_mode()),
@@ -531,6 +552,11 @@ pub(super) fn try_execute_prepared_static_foreground_run(
     let Some(prepared_static_source) = (*state.current_instruction_source).prepared_static_block_entry_source() else {
         return Ok(GbaMachinePreparedStaticForegroundRunOutcome::FallThroughToScalar);
     };
+    let standard_execution_source = machine.standard_arm7tdmi_execution_source_for_current_execution()?;
+    if !prepared_static_source_matches_standard_execution_source(prepared_static_source, standard_execution_source) {
+        *state.current_instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(standard_execution_source);
+        return Ok(GbaMachinePreparedStaticForegroundRunOutcome::FallThroughToScalar);
+    }
     let entry_member = prepared_static_source.entry_member();
 
     if prepared_static_span_member_is_scalar_sized_singleton(prepared_static_source, entry_member) {

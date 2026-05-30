@@ -1,0 +1,35 @@
+Goal:
+- Continue prepared-execution work toward block-level GBA execution, with correctness for the new 2 Games in 1 visual failure taking priority over raw perf counters.
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-30-14-55-34.txt.txt
+- session_logs/2026-05-30-14-47-16.txt.txt
+
+Diagnosis:
+- Reproduced the new `2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba` failure as a prepared-vs-disabled frame hash mismatch at frame 240.
+- Default prepared lane reached VisibleProgress but ended on a solid green-ish frame hash `0x1F83948410576DC5`; disabled ended at `0x9E06B125A2607B6D`.
+- `compare-no-static` matched disabled exactly at the same target frame, isolating the regression to static publication/execution rather than the dynamic prepared/no-static lane.
+- `prepared-static-register-only` crashed with ARM data-processing register payload execution while the machine was in Thumb state.
+- `prepared-static-block-memory-only` crashed later on an unmapped address from an ARM static block-memory path.
+- `prepared-static-bulk-plans-only` avoided static-entry execution, but did not give a stronger correctness signal than the exact no-static comparison.
+
+Changes:
+- Quarantined startup/refinement static entry publication from the default `RuntimeGbaLinkedSessionPreparedExecutionMode::Enabled` path by mapping it to the `None` static-publication filter.
+- Kept explicit static diagnostic modes (`prepared-static-all`, register-only, block-memory-only, control-only, bulk-plans-only) available so unsafe lanes remain testable without contaminating the default/live path.
+- Removed the now-orphaned combined `EntriesOnly` filter.
+- Added a runtime-session unit test that locks the default prepared mode to no static publication for both single-console and four-console live sessions.
+- Added a defensive execution-mode guard for prepared register payload ops so ARM payload ops decline under Thumb state, and Thumb payload ops decline under ARM state.
+- Added current standard execution-source checks before prepared static foreground and poll-tail runs fall into static execution.
+
+Verification:
+- `cargo test -p runtime-gba-session default_prepared_mode_keeps_startup_static_publication_quarantined_for_live_sessions`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 20 --target-frame-serial 240 --gba-count 4 --step-collection performance-counters --prepared-execution compare --final-frame-dump-dir "..\captures\linked-stepper-2games-default-static-quarantine-compare-frame240-frames" --allow-visual-failures --json-out "..\captures\linked-stepper-2games-default-static-quarantine-compare-frame240.json"`
+  - Result: `status_match=true`, `hash_match=true`, prepared and disabled final hash `0x9E06B125A2607B6D`.
+- `cargo test --workspace`
+
+Next:
+- Treat default prepared as the correctness baseline while rebuilding static entry publication with stronger source/mode/current-PC contracts.
+- Continue using the explicit static lanes to isolate register-entry and block-memory-entry safety gaps before letting any static publication back into default live execution.
+- The perf counters now show zero prepared payload bytes in the default path for this ROM; the next performance work needs to earn prepared payload execution through dynamic/no-static or a proven-safe static subset rather than re-enabling broad static entries.

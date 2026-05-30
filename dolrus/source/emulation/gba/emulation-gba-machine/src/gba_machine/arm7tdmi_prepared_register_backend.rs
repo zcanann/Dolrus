@@ -18,6 +18,25 @@ pub(in crate::gba_machine) enum GbaMachineArm7tdmiPreparedRegisterRunAttempt {
 
 const PREPARED_REGISTER_SELF_LOOP_CONTINUATION_MIN_CYCLE_COUNT: u32 = 32;
 
+const fn prepared_register_effect_op_matches_execution_mode(
+    execution_mode: ArmExecutionMode,
+    op: GbaMachineArm7tdmiPreparedRegisterEffectOp,
+) -> bool {
+    match execution_mode {
+        ArmExecutionMode::Arm => matches!(
+            op,
+            GbaMachineArm7tdmiPreparedRegisterEffectOp::ArmDataProcessingImmediate(_)
+                | GbaMachineArm7tdmiPreparedRegisterEffectOp::ArmDataProcessingRegister(_)
+        ),
+        ArmExecutionMode::Thumb => matches!(
+            op,
+            GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbAddressOperation(_)
+                | GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbDataProcessing(_)
+                | GbaMachineArm7tdmiPreparedRegisterEffectOp::ThumbRegisterOperation(_)
+        ),
+    }
+}
+
 const fn prepared_register_self_loop_has_continuation_budget(
     total_cycle_count: u32,
     max_cycle_count: u32,
@@ -65,6 +84,9 @@ impl GbaMachine {
             for op_offset in 0..usize::from(payload.op_count()) {
                 let op = payload.op(op_offset);
                 if matches!(op, GbaMachineArm7tdmiPreparedRegisterEffectOp::None) {
+                    return Ok(GbaMachineArm7tdmiPreparedRegisterRunAttempt::Declined);
+                }
+                if !prepared_register_effect_op_matches_execution_mode(run_contract.execution_mode(), op) {
                     return Ok(GbaMachineArm7tdmiPreparedRegisterRunAttempt::Declined);
                 }
                 let op_index = u16::try_from(op_offset).map_err(|_| DolrusError::new("gba machine prepared static register payload op offset exceeded u16"))?;
