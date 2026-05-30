@@ -625,7 +625,7 @@ struct GbaMachineArm7tdmiPreparedStaticThumbCopyLoopControlTailRunOutcome {
 }
 
 fn execute_prepared_static_thumb_copy_loop_control_tail(
-    run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
+    copy_run_contract: GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterBlockCopyRunContract,
     pair_op_count: u16,
     control_effects: GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterCopyLoopControlEffects,
     working_register_file: &mut ArmRegisterFile,
@@ -633,9 +633,10 @@ fn execute_prepared_static_thumb_copy_loop_control_tail(
     total_cycle_count: u32,
     game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
 ) -> Result<GbaMachineArm7tdmiPreparedStaticThumbCopyLoopControlTailRunOutcome, DolrusError> {
+    let run_contract = copy_run_contract.entry_contract;
     let loop_register_index = control_effects.loop_register_index();
-    let subtract_instruction_address = run_contract.instruction_address_for_op_index(pair_op_count)?;
-    let subtract_timing_plan = run_contract.instruction_fetch_timing_plan_for_op_index(pair_op_count)?;
+    let subtract_instruction_address = copy_run_contract.instruction_address_for_copy_op_index(pair_op_count);
+    let subtract_timing_plan = copy_run_contract.instruction_fetch_timing_plan_for_copy_op_index(pair_op_count);
     let subtract_timing_outcome = register_only_materialized_instruction_timing_outcome(
         GbaMachineArm7tdmiFetchKind::Sequential,
         subtract_instruction_address,
@@ -667,8 +668,8 @@ fn execute_prepared_static_thumb_copy_loop_control_tail(
     let compare_op_index = pair_op_count
         .checked_add(1)
         .ok_or_else(|| DolrusError::new("gba machine prepared Thumb copy-loop compare control op index overflowed"))?;
-    let compare_instruction_address = run_contract.instruction_address_for_op_index(compare_op_index)?;
-    let compare_timing_plan = run_contract.instruction_fetch_timing_plan_for_op_index(compare_op_index)?;
+    let compare_instruction_address = copy_run_contract.instruction_address_for_copy_op_index(compare_op_index);
+    let compare_timing_plan = copy_run_contract.instruction_fetch_timing_plan_for_copy_op_index(compare_op_index);
     let compare_timing_outcome = register_only_materialized_instruction_timing_outcome(
         GbaMachineArm7tdmiFetchKind::Sequential,
         compare_instruction_address,
@@ -1430,7 +1431,7 @@ impl GbaMachine {
                     return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
                 }
                 let control_tail_outcome = execute_prepared_static_thumb_copy_loop_control_tail(
-                    run_contract,
+                    copy_run_contract,
                     pair_op_count,
                     copy_loop_control_effects,
                     working_register_file,
