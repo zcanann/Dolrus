@@ -1,0 +1,28 @@
+Prepared execution runtime checkpoint.
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/plans/prepared-execution.md
+- session_logs/2026-05-29-19-47-16.txt.txt
+- session_logs/2026-05-29-19-40-32.txt.txt
+- profile.txt
+
+Changed:
+- Added a DirectMemory trusted-successor cache reuse path.
+- When a DirectMemory run repairs its current successor, it now accepts the already cached prepared source if PC, mode, handle, and entry member identity match.
+- The fallback still uses the existing execution-address handle lookup and source reconstruction when the cache is dummy, stale, suppressed, or mismatched.
+
+Why:
+- The profile still shows prepared source recovery and static entry reconstruction as runtime costs.
+- DirectMemory successor repair was the only remaining step-level caller that reopened `static_prepared_execution_block_entry_source_for_execution_block_handle` outside the shared selector and poll-tail recovery.
+- This keeps the prepared-block direction: carry machine-owned source artifacts forward rather than rediscovering them from address/mode tables after a successful run.
+
+Verified:
+- cargo test -p emulation-gba-machine prepared_direct_memory --lib
+- cargo test -p emulation-gba-machine trusted_successor --lib
+- cargo test --workspace
+
+Notes:
+- Left owner-generated captures, profile.txt, and runtime failure logs untracked.
+- Next useful runtime target: the Thumb/current selector still has a silent lookup plus later miss-recording lookup shape when no active tail exists; collapse that only with explicit miss facts so active-tail fallback does not start recording noisy misses.

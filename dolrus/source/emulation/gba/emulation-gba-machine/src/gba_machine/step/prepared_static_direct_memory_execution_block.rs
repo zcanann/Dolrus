@@ -478,11 +478,37 @@ fn trusted_static_exit_for_direct_memory_current_successor(
     if machine.prepared_static_runtime_is_suppressed_for_execution_address(instruction_address, execution_mode) {
         return None;
     }
+    if let Some(successor_source) = cached_direct_memory_trusted_successor_source(machine, instruction_address, execution_mode) {
+        let static_exit_program_counter = instruction_address.wrapping_add(execution_mode.instruction_width_bytes().wrapping_mul(2));
+        return Some(
+            GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit::new(static_exit_program_counter, execution_mode)
+                .with_successor_source(successor_source),
+        );
+    }
     let execution_block_handle = machine.execution_block_handle_for_execution_address(instruction_address, execution_mode);
     let successor_source =
         machine.static_prepared_execution_block_entry_source_for_execution_block_handle(instruction_address, execution_mode, execution_block_handle)?;
     let static_exit_program_counter = instruction_address.wrapping_add(execution_mode.instruction_width_bytes().wrapping_mul(2));
     Some(GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit::new(static_exit_program_counter, execution_mode).with_successor_source(successor_source))
+}
+
+fn cached_direct_memory_trusted_successor_source(
+    machine: &GbaMachine,
+    instruction_address: u32,
+    execution_mode: emulation_arm_core::ArmExecutionMode,
+) -> Option<GbaMachineArm7tdmiPreparedStaticBlockEntrySource> {
+    let successor_source = *machine.arm7tdmi_cached_prepared_static_source;
+    if successor_source.is_dummy() || successor_source.instruction_address() != instruction_address || successor_source.execution_mode() != execution_mode {
+        return None;
+    }
+    let entry_member = successor_source.entry_member();
+    if successor_source.execution_block_handle().is_dummy()
+        || entry_member.is_dummy()
+        || entry_member.execution_block_handle() != successor_source.execution_block_handle()
+    {
+        return None;
+    }
+    Some(successor_source)
 }
 
 pub(super) fn execute_prepared_static_direct_memory_execution_block_run_after_entry_source_guard(
