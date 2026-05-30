@@ -1,0 +1,38 @@
+Session log: 2026-05-30 14:17:16
+
+Focus:
+- Continue prepared-execution cleanup after the profile-plan recalibration.
+- Remove a concrete allocation path from prepared BlockMemory payload construction while keeping the long-term arena/ZII direction.
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/plans/prepared-execution.md
+- session_logs/2026-05-30-14-11-38.txt.txt
+- session_logs/2026-05-30-14-03-55.txt.txt
+- Recent commits through 650c4cb9.
+
+Change:
+- Replaced the heap-backed `Box<[GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockEntryRunContract]>` inside `GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockPayload` with a fixed inline array sized to `GBA_ARM7TDMI_PREPARED_STATIC_BLOCK_MEMORY_EXECUTION_BLOCK_MAX_ENTRY_COUNT`.
+- Payload construction now fills the fixed array and tracks `entry_count` rather than allocating a vector and boxing the populated slice.
+
+Why:
+- The recalibrated prepared-execution plan explicitly calls out foreground/prepared-hit allocation as unacceptable.
+- The current payload max is already fixed by the prepared execution span inline-member count, and entry-run contracts are `Copy + Default`, so the boxed slice was unnecessary architecture drag.
+- This keeps BlockMemory execution-block payloads packed in the arena and closer to the ZII no-hot-path-allocation model.
+
+Verification:
+- `cargo test -p emulation-gba-machine prepared_static_block_memory --lib`
+- `cargo test -p emulation-gba-machine block_memory --lib`
+- `cargo test --workspace`
+- 20s 4-GBA 2 Games in 1 prepared-static-all idle smoke passed with visible progress:
+  - frames=46
+  - first_nonblank_ms=377
+  - final_nonblack_pixels=38400
+  - prepared_instr_share=10.06%
+  - no worker error
+- Removed the generated smoke JSON after verification.
+
+Next recommended task:
+- Return to the top profile priority: classify the hot active-tail/direct-safe PCs (`thumb:087FF26C`, `thumb:087FF254`, and nearby 087FF25x/087FF27x bodies) into prepared-block candidates versus real fence/lease constraints.
+- Avoid broad active-tail cursor polish; promote one stable body into an artifact-owned prepared block or carry a narrow successor/fence token.

@@ -65,7 +65,8 @@ pub(super) struct GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunCo
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(in crate::gba_machine) struct GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockPayload {
-    entry_runs: Box<[GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockEntryRunContract]>,
+    entry_runs:
+        [GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockEntryRunContract; GBA_ARM7TDMI_PREPARED_STATIC_BLOCK_MEMORY_EXECUTION_BLOCK_MAX_ENTRY_COUNT],
     entry_count: u16,
     execution_route: GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute,
 }
@@ -304,7 +305,8 @@ fn trusted_static_exit_for_block_memory_run(
 impl Default for GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockPayload {
     fn default() -> Self {
         Self {
-            entry_runs: Box::new([]),
+            entry_runs: [GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockEntryRunContract::default();
+                GBA_ARM7TDMI_PREPARED_STATIC_BLOCK_MEMORY_EXECUTION_BLOCK_MAX_ENTRY_COUNT],
             entry_count: 0,
             execution_route: GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute::default(),
         }
@@ -323,10 +325,11 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockPayload {
         entry_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
         ignore_execution_diagnostics: bool,
     ) -> Option<Self> {
-        let mut entry_runs = Vec::with_capacity(GBA_ARM7TDMI_PREPARED_STATIC_BLOCK_MEMORY_EXECUTION_BLOCK_MAX_ENTRY_COUNT);
+        let mut entry_runs = [GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockEntryRunContract::default();
+            GBA_ARM7TDMI_PREPARED_STATIC_BLOCK_MEMORY_EXECUTION_BLOCK_MAX_ENTRY_COUNT];
         let mut entry_count = 0_u16;
         let mut next_entry_source = Some(entry_source);
-        while entry_runs.len() < GBA_ARM7TDMI_PREPARED_STATIC_BLOCK_MEMORY_EXECUTION_BLOCK_MAX_ENTRY_COUNT {
+        while usize::from(entry_count) < GBA_ARM7TDMI_PREPARED_STATIC_BLOCK_MEMORY_EXECUTION_BLOCK_MAX_ENTRY_COUNT {
             let Some(entry_source) = next_entry_source else {
                 break;
             };
@@ -337,7 +340,7 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockPayload {
             ) else {
                 break;
             };
-            entry_runs.push(entry_run);
+            entry_runs[usize::from(entry_count)] = entry_run;
             entry_count = entry_count.checked_add(1)?;
 
             let Some(trusted_static_exit) = entry_run.trusted_static_exit else {
@@ -359,7 +362,7 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockPayload {
         }
         let execution_route = Self::execution_route_for_entries(&entry_runs, entry_count);
         (entry_count != 0).then_some(Self {
-            entry_runs: entry_runs.into_boxed_slice(),
+            entry_runs,
             entry_count,
             execution_route,
         })
