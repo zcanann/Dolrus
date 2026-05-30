@@ -1,0 +1,29 @@
+Prepared execution copy-loop checkpoint.
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/plans/prepared-execution.md
+- session_logs/2026-05-29-20-39-41.txt.txt
+- session_logs/2026-05-29-20-31-26.txt.txt
+
+Changed:
+- BlockMemory trusted-exit packaging now validates same-entry dynamic loop exits directly from the ARM7TDMI register file PC/mode instead of reopening a standard execution source after a successful backend run.
+- Same-entry BlockMemory loop exits synthesize their trusted static exit and successor from the already-owned prepared entry source.
+- Extended the Thumb single-register copy-loop budget regression to execute through the foreground BlockMemory run contract and assert that the same-entry loop continuation carries the prepared successor source.
+
+Why:
+- The current runtime profile calls out copy-loop/BlockMemory execution and source recovery as active CPU cost.
+- Hot Thumb copy loops commonly execute more than one static member's worth of instructions before landing back on the same entry. That path should preserve the artifact-owned successor instead of rebuilding a current execution source just to rediscover the same prepared entry.
+- This advances cached prepared block payload ownership and source-handle/artifact-owned prepared hits without touching startup/import work or adding another probe lane.
+
+Verified:
+- cargo test -p emulation-gba-machine prepared_thumb_copy_loop_body_commits_when_terminal_branch_exceeds_budget --lib
+- cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_routes_thumb_single_register_copy_loop_directly --lib
+- cargo test -p emulation-gba-machine prepared_block_memory_entry_executes_thumb_single_register_block_copy_loop_until_exit --lib
+- cargo test -p emulation-gba-machine --lib
+- cargo test --workspace
+
+Notes:
+- Left owner-generated captures, profile.txt, and runtime failure logs untracked.
+- Next useful work remains prepared-run body cost, runtime-boundary ownership, and copy-loop/BlockMemory payload fusion rather than startup/import cleanup.

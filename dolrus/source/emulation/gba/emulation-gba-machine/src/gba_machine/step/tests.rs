@@ -8740,17 +8740,32 @@ fn prepared_thumb_copy_loop_body_commits_when_terminal_branch_exceeds_budget() {
     let mut full_budget_run = None;
     for cycle_budget in 1..512 {
         let mut full_budget_machine = build_machine();
-        let Some(run_step) = execute_prepared_static_span_run_for_current_execution(&mut full_budget_machine, cycle_budget).unwrap() else {
+        let prepared_static_source = prepared_static_block_entry_source_for_current_execution_without_recording_lookup(&mut full_budget_machine);
+        let run_contract = super::GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::from_prepared_static_source_after_entry_source_guard(
+            &mut full_budget_machine,
+            prepared_static_source,
+            ArenaHandle::dummy(),
+            GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(cycle_budget),
+        )
+        .expect("expected prepared Thumb copy-loop foreground run contract");
+        let Some(run_step) =
+            super::execute_prepared_static_foreground_execution_block_run_after_entry_source_guard(&mut full_budget_machine, &run_contract).unwrap()
+        else {
             continue;
         };
-        if run_step.executed_instruction_count() == 11 {
+        if run_step
+            .active_block_tail_run_step()
+            .executed_instruction_count()
+            == 11
+        {
             full_budget_run = Some((full_budget_machine, run_step));
             break;
         }
     }
     let (full_budget_machine, full_budget_run_step) =
         full_budget_run.expect("expected a budget that executes the first prepared Thumb copy-loop terminal branch");
-    assert_eq!(full_budget_run_step.executed_instruction_count(), 11);
+    let full_budget_active_run_step = full_budget_run_step.active_block_tail_run_step();
+    assert_eq!(full_budget_active_run_step.executed_instruction_count(), 11);
     assert_eq!(
         full_budget_machine
             .arm7tdmi_register_file()
@@ -8758,10 +8773,16 @@ fn prepared_thumb_copy_loop_body_commits_when_terminal_branch_exceeds_budget() {
             .unwrap(),
         ENTRY_ADDRESS + 4
     );
+    let same_entry_successor_source = full_budget_run_step
+        .trusted_static_exit()
+        .and_then(|trusted_static_exit| trusted_static_exit.successor_source())
+        .expect("expected same-entry Thumb copy-loop run to carry its prepared successor");
+    assert_eq!(same_entry_successor_source.instruction_address(), ENTRY_ADDRESS);
+    assert_eq!(same_entry_successor_source.execution_mode(), ArmExecutionMode::Thumb);
 
     let mut tight_budget_machine = build_machine();
     let tight_budget_run_step =
-        execute_prepared_static_span_run_for_current_execution(&mut tight_budget_machine, full_budget_run_step.cycle_count().saturating_sub(1))
+        execute_prepared_static_span_run_for_current_execution(&mut tight_budget_machine, full_budget_active_run_step.cycle_count().saturating_sub(1))
             .unwrap()
             .expect("expected tight-budget prepared Thumb copy-loop body to commit before the terminal branch");
 
@@ -8814,7 +8835,7 @@ fn prepared_thumb_copy_loop_body_commits_when_terminal_branch_exceeds_budget() {
     );
 
     let mut partial_pair_run = None;
-    for cycle_budget in 1..full_budget_run_step.cycle_count() {
+    for cycle_budget in 1..full_budget_active_run_step.cycle_count() {
         let mut partial_budget_machine = build_machine();
         let Some(partial_run_step) = execute_prepared_static_span_run_for_current_execution(&mut partial_budget_machine, cycle_budget).unwrap() else {
             continue;

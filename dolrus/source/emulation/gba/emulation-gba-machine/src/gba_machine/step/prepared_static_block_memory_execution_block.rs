@@ -17,7 +17,7 @@ use crate::gba_machine::arm7tdmi_block_transfer_surface_set::{
 use crate::gba_machine::arm7tdmi_effect_block::{
     GbaMachineArm7tdmiPreparedBlockMemoryBackendRoute, GbaMachineArm7tdmiPreparedExecutionBlockSpanMember, GbaMachineArm7tdmiPreparedMemoryEntryKind,
 };
-use crate::gba_machine::arm7tdmi_instruction_addressing::advance_program_counter_for_sequential_execution;
+use crate::gba_machine::arm7tdmi_instruction_addressing::{advance_program_counter_for_sequential_execution, instruction_address_for_execution};
 use crate::gba_machine::arm7tdmi_prepared_block_memory_backend::{
     GbaMachineArm7tdmiPreparedStaticArmBlockTransferRunFacts, GbaMachineArm7tdmiPreparedStaticThumbBlockTransferRunFacts,
     GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterBlockCopyRunFacts,
@@ -266,24 +266,26 @@ fn trusted_static_exit_for_block_memory_run(
     if prepared_run_step.executed_instruction_count() == u32::from(op_count) {
         return Ok((trusted_static_exit, op_count));
     }
-    let current_execution_source = machine.standard_arm7tdmi_execution_source_for_current_execution()?;
-    if current_execution_source.instruction_address() != entry_source.instruction_address()
-        || current_execution_source.execution_mode() != entry_source.execution_mode()
+    let execution_mode = machine
+        .arm7tdmi_register_file
+        .program_status_register()
+        .execution_mode();
+    if execution_mode != entry_source.execution_mode()
+        || instruction_address_for_execution(&machine.arm7tdmi_register_file, execution_mode)? != entry_source.instruction_address()
     {
         return Ok((None, op_count));
     }
     let Ok(executed_instruction_count) = u16::try_from(prepared_run_step.executed_instruction_count()) else {
         return Ok((None, op_count));
     };
-    let static_exit_program_counter = current_execution_source.instruction_address().wrapping_add(
-        current_execution_source
+    let static_exit_program_counter = entry_source.instruction_address().wrapping_add(
+        entry_source
             .execution_mode()
             .instruction_width_bytes()
             .wrapping_mul(2),
     );
-    let trusted_static_exit =
-        GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit::new(static_exit_program_counter, current_execution_source.execution_mode())
-            .with_successor_source(entry_source);
+    let trusted_static_exit = GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit::new(static_exit_program_counter, entry_source.execution_mode())
+        .with_successor_source(entry_source);
     Ok((Some(trusted_static_exit), executed_instruction_count))
 }
 
