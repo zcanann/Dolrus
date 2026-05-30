@@ -1,0 +1,29 @@
+Prepared source cache hit checkpoint.
+
+Context continued from:
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/plans/prepared-execution.md
+- session_logs/2026-05-29-21-38-40.txt.txt
+- session_logs/2026-05-29-21-34-21.txt.txt
+- profile.txt
+
+Changed:
+- Removed the static-address eligibility recheck from the cached prepared-source hit path.
+- Kept runtime suppression and cached handle/member validation intact before a cached source is accepted.
+
+Why:
+- A cached prepared source can only be installed from a static prepared image, so rechecking whether the address can have a static prepared entry is duplicate work on the successful hit path.
+- Source lookup/recovery is still visible in the runtime profile, and this keeps the cached hit path closer to the desired handle-owned prepared execution shape.
+
+Verified:
+- cargo test -p emulation-gba-machine prepared_static_span_run_executes_adjacent_multi_op_entries_without_pc_relookup --lib
+- cargo test -p emulation-gba-machine step_carries_known_prepared_successor_when_span_budget_stops_before_next_member --lib
+- cargo test -p emulation-gba-machine --lib
+- git diff --check
+- cargo test --workspace
+
+Notes:
+- `git diff --check` passed with the usual CRLF warning for the touched Rust file.
+- Left owner-generated captures, profile.txt, and runtime failure logs untracked.
+- Next useful work should focus on block-owned runtime boundaries, cached payload facts, or active-tail/direct-safe promotion rather than startup/import polish.

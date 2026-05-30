@@ -515,10 +515,6 @@ pub(super) fn cached_prepared_static_instruction_execution_source_for_address_an
     if prepared_static_source.instruction_address() != instruction_address || prepared_static_source.execution_mode() != execution_mode {
         return None;
     }
-    if !instruction_address_can_have_static_prepared_entry(instruction_address) {
-        machine.clear_cached_arm7tdmi_prepared_static_source();
-        return None;
-    }
     if machine.prepared_static_runtime_is_suppressed_for_execution_address(instruction_address, execution_mode) {
         machine.clear_cached_arm7tdmi_prepared_static_source();
         return None;
