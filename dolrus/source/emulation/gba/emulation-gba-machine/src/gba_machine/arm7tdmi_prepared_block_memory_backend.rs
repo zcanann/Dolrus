@@ -2,7 +2,7 @@ use common_errors::DolrusError;
 use emulation_arm_arm7tdmi::{
     Arm7tdmiArmBlockDataTransferRegisterWalkPlan, Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbBlockDataTransferRegisterWalkPlan,
 };
-use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode};
+use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode, ArmRegisterFile};
 use emulation_arm_interpreter::{ThumbDataProcessingEffect, prepare_program_counter_for_control_transfer, should_execute_arm_opcode};
 use emulation_common_effect_graph_representations::{EffectGraphMemoryEffectLayout, EffectGraphPreparedExitContract};
 
@@ -24,8 +24,9 @@ use super::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedSt
 use super::arm7tdmi_safe_io_store::{safe_io_thumb_store_requires_post_instruction_dma_service, safe_io_thumb_store_requires_runtime_flush_after_store};
 use super::arm7tdmi_store_value::direct_safe_arm_store_value;
 use super::arm7tdmi_timing::{
-    GbaMachineArm7tdmiFetchKind, GbaMachineArm7tdmiInstructionCycleCounter, direct_safe_load_block_transfer_materialized_instruction_timing_outcome,
-    direct_safe_store_block_transfer_materialized_instruction_timing_outcome, register_only_materialized_instruction_timing_outcome,
+    GbaMachineArm7tdmiFetchKind, GbaMachineArm7tdmiGamePakPrefetchState, GbaMachineArm7tdmiInstructionCycleCounter, GbaMachineArm7tdmiTimingSurface,
+    direct_safe_load_block_transfer_materialized_instruction_timing_outcome, direct_safe_store_block_transfer_materialized_instruction_timing_outcome,
+    register_only_materialized_instruction_timing_outcome,
 };
 use crate::gba_machine_arm7tdmi_performance_counters::{
     GbaMachineArm7tdmiPreparedBlockMemoryRuntimeGuardReason, GbaMachineArm7tdmiPreparedEffectBlockEntryClass,
@@ -584,26 +585,115 @@ impl GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterCopyLoopControlEffects {
     const fn loop_register_index(self) -> usize {
         self.loop_register_index_plus_one.saturating_sub(1) as usize
     }
+}
 
-    const fn effect_for_control_index(
-        self,
-        control_effect_index: usize,
-    ) -> Option<ThumbDataProcessingEffect> {
-        if !self.has_control_effects() {
-            return None;
-        }
-        match control_effect_index {
-            0 => Some(ThumbDataProcessingEffect::SubtractImmediate {
-                register_index: self.loop_register_index(),
-                immediate: self.subtract_immediate,
-            }),
-            1 => Some(ThumbDataProcessingEffect::CompareImmediate {
-                register_index: self.loop_register_index(),
-                immediate: self.compare_immediate,
-            }),
-            _ => None,
-        }
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct GbaMachineArm7tdmiPreparedStaticThumbCopyLoopControlTailRunOutcome {
+    total_cycle_count: u32,
+    game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
+    last_instruction_address: Option<u32>,
+    executed_instruction_count: u32,
+    completed_copy_body: bool,
+}
+
+fn execute_prepared_static_thumb_copy_loop_control_tail(
+    run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
+    pair_op_count: u16,
+    control_effects: GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterCopyLoopControlEffects,
+    working_register_file: &mut ArmRegisterFile,
+    timing_surface: GbaMachineArm7tdmiTimingSurface,
+    total_cycle_count: u32,
+    game_pak_prefetch_state: Option<GbaMachineArm7tdmiGamePakPrefetchState>,
+) -> Result<GbaMachineArm7tdmiPreparedStaticThumbCopyLoopControlTailRunOutcome, DolrusError> {
+    let loop_register_index = control_effects.loop_register_index();
+    let subtract_instruction_address = run_contract.instruction_address_for_op_index(pair_op_count)?;
+    let subtract_timing_plan = run_contract.instruction_fetch_timing_plan_for_op_index(pair_op_count)?;
+    let subtract_timing_outcome = register_only_materialized_instruction_timing_outcome(
+        GbaMachineArm7tdmiFetchKind::Sequential,
+        subtract_instruction_address,
+        subtract_timing_plan,
+        game_pak_prefetch_state,
+        timing_surface,
+        0,
+    )?;
+    let subtract_cycle_count = subtract_timing_outcome.total_cycle_count();
+    if subtract_cycle_count == 0 {
+        return Err(DolrusError::new(
+            "gba machine ARM7TDMI timing recorded a zero-cycle prepared Thumb copy-loop subtract control instruction",
+        ));
     }
+    let total_cycle_count_after_subtract = total_cycle_count
+        .checked_add(subtract_cycle_count)
+        .ok_or_else(|| DolrusError::new("gba machine prepared Thumb copy-loop subtract control cycle count overflowed"))?;
+    if total_cycle_count_after_subtract > run_contract.max_cycle_count() {
+        return Ok(GbaMachineArm7tdmiPreparedStaticThumbCopyLoopControlTailRunOutcome {
+            total_cycle_count,
+            game_pak_prefetch_state,
+            last_instruction_address: None,
+            executed_instruction_count: 0,
+            completed_copy_body: false,
+        });
+    }
+
+    let game_pak_prefetch_state_after_subtract = subtract_timing_outcome.game_pak_prefetch_state();
+    let compare_op_index = pair_op_count
+        .checked_add(1)
+        .ok_or_else(|| DolrusError::new("gba machine prepared Thumb copy-loop compare control op index overflowed"))?;
+    let compare_instruction_address = run_contract.instruction_address_for_op_index(compare_op_index)?;
+    let compare_timing_plan = run_contract.instruction_fetch_timing_plan_for_op_index(compare_op_index)?;
+    let compare_timing_outcome = register_only_materialized_instruction_timing_outcome(
+        GbaMachineArm7tdmiFetchKind::Sequential,
+        compare_instruction_address,
+        compare_timing_plan,
+        game_pak_prefetch_state_after_subtract,
+        timing_surface,
+        0,
+    )?;
+    let compare_cycle_count = compare_timing_outcome.total_cycle_count();
+    if compare_cycle_count == 0 {
+        return Err(DolrusError::new(
+            "gba machine ARM7TDMI timing recorded a zero-cycle prepared Thumb copy-loop compare control instruction",
+        ));
+    }
+    let total_cycle_count_after_compare = total_cycle_count_after_subtract
+        .checked_add(compare_cycle_count)
+        .ok_or_else(|| DolrusError::new("gba machine prepared Thumb copy-loop compare control cycle count overflowed"))?;
+
+    if total_cycle_count_after_compare > run_contract.max_cycle_count() {
+        ThumbDataProcessingEffect::SubtractImmediate {
+            register_index: loop_register_index,
+            immediate: control_effects.subtract_immediate,
+        }
+        .apply(working_register_file)?;
+        advance_program_counter_for_sequential_execution(working_register_file, run_contract.execution_mode())?;
+        return Ok(GbaMachineArm7tdmiPreparedStaticThumbCopyLoopControlTailRunOutcome {
+            total_cycle_count: total_cycle_count_after_subtract,
+            game_pak_prefetch_state: game_pak_prefetch_state_after_subtract,
+            last_instruction_address: Some(subtract_instruction_address),
+            executed_instruction_count: 1,
+            completed_copy_body: false,
+        });
+    }
+
+    ThumbDataProcessingEffect::SubtractImmediate {
+        register_index: loop_register_index,
+        immediate: control_effects.subtract_immediate,
+    }
+    .apply(working_register_file)?;
+    ThumbDataProcessingEffect::CompareImmediate {
+        register_index: loop_register_index,
+        immediate: control_effects.compare_immediate,
+    }
+    .apply(working_register_file)?;
+    advance_program_counter_for_sequential_execution_count(working_register_file, run_contract.execution_mode(), 2)?;
+
+    Ok(GbaMachineArm7tdmiPreparedStaticThumbCopyLoopControlTailRunOutcome {
+        total_cycle_count: total_cycle_count_after_compare,
+        game_pak_prefetch_state: compare_timing_outcome.game_pak_prefetch_state(),
+        last_instruction_address: Some(compare_instruction_address),
+        executed_instruction_count: 2,
+        completed_copy_body: true,
+    })
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -1314,46 +1404,22 @@ impl GbaMachine {
                 if !copy_loop_control_effects.has_control_effects() {
                     return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
                 }
-                for control_effect_index in 0..usize::from(loop_control_op_count) {
-                    let op_index = pair_op_count
-                        .checked_add(
-                            u16::try_from(control_effect_index)
-                                .map_err(|_| DolrusError::new("gba machine prepared Thumb copy-loop control index exceeded u16"))?,
-                        )
-                        .ok_or_else(|| DolrusError::new("gba machine prepared Thumb copy-loop control op index overflowed"))?;
-                    let instruction_address = run_contract.instruction_address_for_op_index(op_index)?;
-                    let timing_plan = run_contract.instruction_fetch_timing_plan_for_op_index(op_index)?;
-                    let timing_outcome = register_only_materialized_instruction_timing_outcome(
-                        GbaMachineArm7tdmiFetchKind::Sequential,
-                        instruction_address,
-                        timing_plan,
-                        game_pak_prefetch_state,
-                        timing_surface,
-                        0,
-                    )?;
-                    let cycle_count = timing_outcome.total_cycle_count();
-                    if cycle_count == 0 {
-                        return Err(DolrusError::new(
-                            "gba machine ARM7TDMI timing recorded a zero-cycle prepared Thumb copy-loop control instruction",
-                        ));
-                    }
-                    total_cycle_count = total_cycle_count
-                        .checked_add(cycle_count)
-                        .ok_or_else(|| DolrusError::new("gba machine prepared Thumb copy-loop cycle count overflowed"))?;
-                    if total_cycle_count > run_contract.max_cycle_count() {
-                        total_cycle_count = total_cycle_count.saturating_sub(cycle_count);
-                        completed_copy_body = false;
-                        break;
-                    }
-                    let Some(effect) = copy_loop_control_effects.effect_for_control_index(control_effect_index) else {
-                        return Ok(GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Declined);
-                    };
-                    effect.apply(&mut *working_register_file)?;
-                    advance_program_counter_for_sequential_execution(&mut *working_register_file, run_contract.execution_mode())?;
-                    game_pak_prefetch_state = timing_outcome.game_pak_prefetch_state();
-                    last_prepared_body_instruction_address = Some(instruction_address);
-                    executed_instruction_count = executed_instruction_count.saturating_add(1);
+                let control_tail_outcome = execute_prepared_static_thumb_copy_loop_control_tail(
+                    run_contract,
+                    pair_op_count,
+                    copy_loop_control_effects,
+                    working_register_file,
+                    timing_surface,
+                    total_cycle_count,
+                    game_pak_prefetch_state,
+                )?;
+                total_cycle_count = control_tail_outcome.total_cycle_count;
+                game_pak_prefetch_state = control_tail_outcome.game_pak_prefetch_state;
+                if let Some(last_instruction_address) = control_tail_outcome.last_instruction_address {
+                    last_prepared_body_instruction_address = Some(last_instruction_address);
                 }
+                executed_instruction_count = executed_instruction_count.saturating_add(control_tail_outcome.executed_instruction_count);
+                completed_copy_body = control_tail_outcome.completed_copy_body;
             }
 
             let actual_exit_program_counter = working_register_file

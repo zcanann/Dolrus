@@ -1,0 +1,35 @@
+Prepared Thumb copy-loop control tail checkpoint.
+
+Context continued from:
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/plans/prepared-execution.md
+- session_logs/2026-05-29-21-25-53.txt.txt
+- session_logs/2026-05-29-21-21-56.txt.txt
+- profile.txt
+
+Changed:
+- Replaced the generic per-control-op loop in the prepared Thumb single-register copy-loop backend with an explicit fixed `SUB imm; CMP imm` control-tail runner.
+- Removed the `effect_for_control_index` mini-dispatch path from the copy-loop control effect facts.
+- The complete control-tail path now applies both register effects and advances the PC by a counted two-instruction step.
+- The partial-budget paths still preserve existing retirement semantics: no control mutation if the subtract control op does not fit, and subtract-only retirement if compare does not fit.
+
+Why:
+- The current profile calls out Thumb single-register copy-loop execution and its backend as runtime-visible prepared CPU cost.
+- These copy loops are imported only for the fixed subtract/compare control shape, so the foreground backend should not redispatch the tail through a generic indexed loop every iteration.
+- This moves the route closer to a cached prepared payload with explicit body/tail ownership instead of repeated tiny interpreter-like control dispatch.
+
+Verified:
+- cargo test -p emulation-gba-machine prepared_block_memory_entry_executes_thumb_single_register_block_copy_loop_until_exit --lib
+- cargo test -p emulation-gba-machine prepared_thumb_copy_loop_body_commits_when_terminal_branch_exceeds_budget --lib
+- cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_routes_thumb_single_register_copy_loop_directly --lib
+- cargo test -p emulation-gba-machine prepared_block_memory_entry_executes_thumb_single_register_block_copy_pairs --lib
+- cargo test -p emulation-gba-machine --lib
+- git diff --check
+- cargo test --workspace
+
+Notes:
+- `cargo fmt -p emulation-gba-machine` exposed broad pre-existing formatter drift; unrelated formatter churn was restored and only the backend edit is kept.
+- `git diff --check` passed with the usual CRLF warning for the touched Rust file.
+- Left owner-generated captures, profile.txt, and runtime failure logs untracked.
+- Next useful work remains copy-loop/body payload ownership, runtime-boundary ownership, or promotion of hot active-tail/direct-safe fallback into real prepared blocks.
