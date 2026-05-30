@@ -225,11 +225,20 @@ pub(super) fn prepared_static_instruction_execution_source_after_instruction_or_
         ));
     }
     if !instruction_step.writes_program_counter() {
+        let next_instruction_address = instruction_step
+            .instruction_address()
+            .wrapping_add(instruction_step.execution_mode().instruction_width_bytes());
+        if let Some(prepared_source) = cached_prepared_static_instruction_execution_source_for_address_and_mode(
+            machine,
+            next_instruction_address,
+            instruction_step.execution_mode(),
+            lookup_recording,
+        ) {
+            return Ok(Some(prepared_source));
+        }
         return Ok(prepared_static_instruction_execution_source_for_address_and_mode(
             machine,
-            instruction_step
-                .instruction_address()
-                .wrapping_add(instruction_step.execution_mode().instruction_width_bytes()),
+            next_instruction_address,
             instruction_step.execution_mode(),
             lookup_recording,
         ));
@@ -349,12 +358,24 @@ fn cached_prepared_static_instruction_execution_source_for_standard_execution_so
     standard_execution_source: GbaMachineArm7tdmiStandardExecutionSource,
     lookup_recording: GbaMachineArm7tdmiPreparedStaticLookupRecording,
 ) -> Option<GbaMachineArm7tdmiInstructionExecutionSource> {
+    cached_prepared_static_instruction_execution_source_for_address_and_mode(
+        machine,
+        standard_execution_source.instruction_address(),
+        standard_execution_source.execution_mode(),
+        lookup_recording,
+    )
+}
+
+fn cached_prepared_static_instruction_execution_source_for_address_and_mode(
+    machine: &mut GbaMachine,
+    instruction_address: u32,
+    execution_mode: ArmExecutionMode,
+    lookup_recording: GbaMachineArm7tdmiPreparedStaticLookupRecording,
+) -> Option<GbaMachineArm7tdmiInstructionExecutionSource> {
     let prepared_static_source = *machine.arm7tdmi_cached_prepared_static_source;
     if prepared_static_source.is_dummy() {
         return None;
     }
-    let instruction_address = standard_execution_source.instruction_address();
-    let execution_mode = standard_execution_source.execution_mode();
     if prepared_static_source.instruction_address() != instruction_address || prepared_static_source.execution_mode() != execution_mode {
         return None;
     }

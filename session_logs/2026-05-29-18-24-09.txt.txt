@@ -1,0 +1,25 @@
+Session: 2026-05-29 18:24:09
+
+Goal
+- Continue prepared-execution runtime cleanup after removing production prepared-hit diagnostics.
+
+Context read
+- profile.txt
+- docs/architecture/plans/prepared-execution.md
+- Recent session log from this loop.
+
+Changes
+- Split cached prepared-static source validation so it can be checked by address/mode without requiring a standard execution source wrapper.
+- Used the cached prepared-static source on scalar fallthrough handoff before reopening address/mode prepared lookup.
+- Kept the generic current-execution prepared lookup path unchanged after its existing cache miss to avoid adding duplicate cache probes to the hottest current-execution path.
+
+Validation
+- cargo test -p emulation-gba-machine prepared_static_lookup_after_scalar_fallthrough_uses_instruction_step_address --lib passed.
+- cargo test -p emulation-gba-machine step_carries_eventless_runtime_proof_from_scalar_fallthrough_to_prepared_entry --lib passed.
+- cargo test -p emulation-gba-machine step_carries_known_prepared_successor_when_span_budget_stops_before_next_member --lib passed.
+- cargo test --workspace from dolrus/ passed.
+- git diff --check reported only existing LF-to-CRLF conversion warnings.
+
+Notes
+- This is a small step toward source-handle/artifact-owned prepared continuity: scalar fallthrough can now reuse a matching cached prepared source instead of immediately recovering it from the block-store tables.
+- Untracked profile/captures/runtime failure logs remain intentionally uncommitted.
