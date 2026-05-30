@@ -1,0 +1,29 @@
+Prepared execution foreground source-reuse checkpoint.
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/plans/prepared-execution.md
+- session_logs/2026-05-29-20-51-04.txt.txt
+- session_logs/2026-05-29-20-39-41.txt.txt
+- profile.txt
+
+Changed:
+- Replaced `prepared_static_source_matches_current_execution`'s standard execution source reconstruction with a direct ARM7TDMI register-file mode and instruction-address comparison.
+- The prepared foreground continuation path now reuses the current prepared source without building a temporary standard source when a successful prepared run has no trusted exit but the live PC/mode still matches the prepared entry.
+
+Why:
+- The current runtime profile still shows prepared foreground execution, prepared source lookup/recovery, and current execution source recovery in the hot region.
+- This removes a small but real success-path adapter from the prepared foreground loop, keeping source reuse artifact/register-owned instead of constructing and decomposing a standard source.
+- The change is runtime-only and does not touch startup/import work, shared prepared images, allocation, or arena growth.
+
+Verified:
+- cargo test -p emulation-gba-machine step_carries_known_prepared_successor_when_span_budget_stops_before_next_member --lib
+- cargo test -p emulation-gba-machine step_carries_eventless_runtime_proof_from_prepared_entry_to_scalar_fallthrough --lib
+- cargo test -p emulation-gba-machine --lib
+- cargo test --workspace
+
+Notes:
+- `cargo fmt --check -p emulation-gba-machine` still reports broad pre-existing formatter churn in unrelated restored files, so it was not used as the session gate.
+- Left owner-generated captures, profile.txt, and runtime failure logs untracked.
+- Next useful work remains larger prepared decisions, runtime-boundary ownership, and copy-loop/BlockMemory payload fusion.

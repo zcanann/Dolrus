@@ -1,5 +1,6 @@
 use crate::gba_machine::arm7tdmi_active_block_tail::{GbaMachineArm7tdmiActiveBlockTailRunStep, GbaMachineArm7tdmiRunAudioMmioReplayStep};
 use crate::gba_machine::arm7tdmi_effect_block::{GbaMachineArm7tdmiPreparedExecutionBlockSpanMember, GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute};
+use crate::gba_machine::arm7tdmi_instruction_addressing::instruction_address_for_execution;
 use crate::gba_machine::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
 use crate::gba_machine_arm7tdmi_performance_counters::{
     GbaMachineArm7tdmiPreparedRuntimeSuppressionReason, GbaMachineArm7tdmiPreparedRuntimeSuppressionSource,
@@ -270,9 +271,12 @@ fn prepared_static_source_matches_current_execution(
     machine: &GbaMachine,
     prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
 ) -> Result<bool, DolrusError> {
-    let current_execution_source = machine.standard_arm7tdmi_execution_source_for_current_execution()?;
-    Ok(current_execution_source.instruction_address() == prepared_static_source.instruction_address()
-        && current_execution_source.execution_mode() == prepared_static_source.execution_mode())
+    let execution_mode = machine
+        .arm7tdmi_register_file
+        .program_status_register()
+        .execution_mode();
+    Ok(execution_mode == prepared_static_source.execution_mode()
+        && instruction_address_for_execution(&machine.arm7tdmi_register_file, execution_mode)? == prepared_static_source.instruction_address())
 }
 
 fn trusted_static_exit_successor_source_matches_current_execution(
