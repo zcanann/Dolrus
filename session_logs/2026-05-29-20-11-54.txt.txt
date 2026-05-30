@@ -1,0 +1,26 @@
+Prepared execution plan recalibration checkpoint.
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/plans/prepared-execution.md
+- session_logs/2026-05-29-19-50-26.txt.txt
+- session_logs/2026-05-29-19-47-16.txt.txt
+- profile.txt
+
+Changed:
+- Recalibrated prepared-execution.md against the latest profile.
+- Moved runtime-boundary ownership, larger/cheaper prepared foreground runs, active-tail/direct-safe promotion, and copy-loop payload fusion ahead of source-cache cleanup.
+- Kept source lookup cleanup on the board, but demoted it now that prepared source selection fell from the previous lead spike to roughly 9% address/mode lookup plus lower source-recovery costs.
+- Explicitly kept startup/import/Rayon and generic PPU polish out of this prepared-execution plan unless future profiles change the runtime balance.
+- Added recent trusted-exit/direct-memory successor cache reuse to the completed baseline and updated measurement gates.
+
+Why:
+- The new profile is dominated by GBA runtime execution: prepared foreground run cost, runtime-boundary service, active-tail fallback, BlockMemory/copy-loop bodies, and scalar cached execution.
+- The plan needed to aim at fewer foreground prepared decisions per retired instruction rather than more startup/import work.
+
+Verified:
+- Documentation-only change; Rust tests were not run.
+
+Notes:
+- Left owner-generated captures, profile.txt, and runtime failure logs untracked.
