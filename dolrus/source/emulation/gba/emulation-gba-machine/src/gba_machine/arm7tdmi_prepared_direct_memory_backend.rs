@@ -984,10 +984,29 @@ impl GbaMachine {
             exit_contract,
             GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart::Entry,
             false,
+            false,
         )
     }
 
-    pub(super) fn try_execute_prepared_static_thumb_direct_memory_poll_loop_tail_entry_run(
+    pub(super) fn try_execute_prepared_static_known_thumb_direct_memory_poll_loop_entry_run(
+        &mut self,
+        run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
+        memory_effect_layout: EffectGraphMemoryEffectLayout,
+        direct_memory_payload: GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload,
+        exit_contract: EffectGraphPreparedExitContract,
+    ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
+        self.try_execute_prepared_static_thumb_direct_memory_poll_loop_entry_run_from_start(
+            run_contract,
+            memory_effect_layout,
+            direct_memory_payload,
+            exit_contract,
+            GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart::Entry,
+            false,
+            true,
+        )
+    }
+
+    pub(super) fn try_execute_prepared_static_known_thumb_direct_memory_poll_loop_tail_entry_run(
         &mut self,
         run_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
         memory_effect_layout: EffectGraphMemoryEffectLayout,
@@ -1005,6 +1024,7 @@ impl GbaMachine {
             exit_contract,
             start,
             true,
+            true,
         )
     }
 
@@ -1016,21 +1036,23 @@ impl GbaMachine {
         exit_contract: EffectGraphPreparedExitContract,
         start: GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart,
         current_execution_already_guarded: bool,
+        poll_loop_entry_shape_already_supported: bool,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
         if self.execution_diagnostics_enabled()
-            || run_contract.execution_mode() != ArmExecutionMode::Thumb
             || run_contract.max_cycle_count() == 0
-            || run_contract.op_count() != 2
-            || direct_memory_payload.op_count() != 2
-            || direct_memory_payload.memory_op_count() != 1
-            || direct_memory_payload.memory_op_offset() != 0
-            || direct_memory_payload.register_op_start_offset() != 0
-            || !exit_contract.has_dynamic_exit()
-            || !memory_effect_layout.is_known()
-            || memory_effect_layout.is_block_effect()
-            || !memory_effect_layout.is_read_effect()
-            || memory_effect_layout.is_write_effect()
-            || memory_effect_layout.transfer_count() != 1
+            || (!poll_loop_entry_shape_already_supported
+                && (run_contract.execution_mode() != ArmExecutionMode::Thumb
+                    || run_contract.op_count() != 2
+                    || direct_memory_payload.op_count() != 2
+                    || direct_memory_payload.memory_op_count() != 1
+                    || direct_memory_payload.memory_op_offset() != 0
+                    || direct_memory_payload.register_op_start_offset() != 0
+                    || !exit_contract.has_dynamic_exit()
+                    || !memory_effect_layout.is_known()
+                    || memory_effect_layout.is_block_effect()
+                    || !memory_effect_layout.is_read_effect()
+                    || memory_effect_layout.is_write_effect()
+                    || memory_effect_layout.transfer_count() != 1))
         {
             return Ok(None);
         }
@@ -1314,9 +1336,18 @@ impl GbaMachine {
         direct_memory_payload: GbaMachineArm7tdmiPreparedDirectMemoryEffectPayload,
         direct_memory_payload_route: GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute,
         exit_contract: EffectGraphPreparedExitContract,
+        supports_thumb_direct_memory_poll_loop: bool,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
         if direct_memory_payload_route == GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute::None {
             return Ok(None);
+        }
+        if supports_thumb_direct_memory_poll_loop {
+            return self.try_execute_prepared_static_known_thumb_direct_memory_poll_loop_entry_run(
+                run_contract,
+                memory_effect_layout,
+                direct_memory_payload,
+                exit_contract,
+            );
         }
         if prepared_static_thumb_direct_memory_poll_loop_entry_is_supported(run_contract, memory_effect_layout, direct_memory_payload, exit_contract) {
             return self.try_execute_prepared_static_thumb_direct_memory_poll_loop_entry_run(

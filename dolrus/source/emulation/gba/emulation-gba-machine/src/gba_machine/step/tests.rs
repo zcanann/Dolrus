@@ -2689,6 +2689,7 @@ fn prepared_direct_memory_entry_guards_read_only_static_exit_mismatch() {
             direct_memory_payload,
             GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute::LayoutSingleMemoryOp,
             EffectGraphPreparedExitContract::static_fallthrough(u64::from(ENTRY_ADDRESS + 6)),
+            false,
         )
         .unwrap();
 
@@ -2789,6 +2790,7 @@ fn prepared_direct_memory_store_static_exit_mismatch_stops_without_replay() {
             direct_memory_payload,
             GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute::LayoutSingleMemoryOp,
             EffectGraphPreparedExitContract::static_fallthrough(u64::from(ENTRY_ADDRESS + 6)),
+            false,
         )
         .unwrap()
         .expect("expected prepared store mismatch to complete without replay fallback");
@@ -4966,6 +4968,7 @@ fn prepared_direct_memory_hot_thumb_poll_rejects_budget_before_partial_tail() {
             entry_member.exit_contract(),
             entry_member.prepared_direct_memory_payload_handle(),
             entry_member.direct_memory_payload_route(),
+            false,
         )
         .unwrap();
 
@@ -5044,10 +5047,7 @@ fn prepared_direct_memory_poll_compare_tail_uses_head_backend_after_scalar_suppr
         ENTRY_ADDRESS,
         "poll-tail lookup should cache the recovered direct-memory head source"
     );
-    assert_eq!(
-        machine.arm7tdmi_cached_prepared_static_source.execution_mode(),
-        ArmExecutionMode::Thumb
-    );
+    assert_eq!(machine.arm7tdmi_cached_prepared_static_source.execution_mode(), ArmExecutionMode::Thumb);
     let GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTail(tail_source) = instruction_source else {
         unreachable!("asserted above")
     };
@@ -9741,13 +9741,15 @@ fn eventful_prepared_run_caches_trusted_successor_before_runtime_break() {
     let mut machine = GbaMachine::new().unwrap();
     machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
     machine.set_execution_diagnostics_enabled(false);
-    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout(
-        ENTRY_ADDRESS,
-        ArmExecutionMode::Thumb,
-        GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
-        1,
-        EffectGraphMemoryEffectLayout::direct_write(2, 0, 2, 0),
-    )]);
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+            1,
+            EffectGraphMemoryEffectLayout::direct_write(2, 0, 2, 0),
+        ),
+    ]);
     machine.import_static_arm7tdmi_prepared_register_entries(&[GbaMachineArm7tdmiPreparedRegisterEntryImport::new(
         NEXT_PREPARED_ADDRESS,
         ArmExecutionMode::Thumb,
@@ -9789,13 +9791,12 @@ fn eventful_prepared_run_caches_trusted_successor_before_runtime_break() {
     assert_eq!(outcome, super::GbaMachinePreparedStaticForegroundRunOutcome::BreakInstructionLoop);
     assert_eq!(read_halfword(&machine, WAITCNT_ADDRESS), 0x4014);
     assert_eq!(
-        machine.arm7tdmi_cached_prepared_static_source.instruction_address(),
+        machine
+            .arm7tdmi_cached_prepared_static_source
+            .instruction_address(),
         NEXT_PREPARED_ADDRESS
     );
-    assert_eq!(
-        machine.arm7tdmi_cached_prepared_static_source.execution_mode(),
-        ArmExecutionMode::Thumb
-    );
+    assert_eq!(machine.arm7tdmi_cached_prepared_static_source.execution_mode(), ArmExecutionMode::Thumb);
 }
 
 #[test]

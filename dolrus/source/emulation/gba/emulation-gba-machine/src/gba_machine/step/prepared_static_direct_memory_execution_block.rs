@@ -440,7 +440,7 @@ pub(super) fn execute_prepared_static_direct_memory_poll_tail_run(
     run_contract: &GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailRunContract,
 ) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep>, DolrusError> {
     let direct_memory_payload = machine.prepared_direct_memory_effect_payload_for_payload_handle(run_contract.prepared_direct_memory_payload_handle);
-    let Some(prepared_run_step) = machine.try_execute_prepared_static_thumb_direct_memory_poll_loop_tail_entry_run(
+    let Some(prepared_run_step) = machine.try_execute_prepared_static_known_thumb_direct_memory_poll_loop_tail_entry_run(
         run_contract.entry_contract,
         run_contract.memory_effect_layout,
         direct_memory_payload,
@@ -549,6 +549,7 @@ pub(super) fn execute_prepared_static_direct_memory_execution_block_run_after_en
         payload.exit_contract,
         payload.prepared_direct_memory_payload_handle,
         payload.direct_memory_payload_route,
+        payload.supports_thumb_direct_memory_poll_loop,
     )?
     else {
         return Ok(None);

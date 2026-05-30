@@ -1,0 +1,22 @@
+Prepared DirectMemory poll-loop known-path checkpoint
+
+Goal
+- Continue moving GBA runtime execution toward prepared block execution rather than per-instruction rediscovery.
+- Keep the work focused on runtime hot paths and ZII/prepared payload ownership.
+
+Changes
+- Threaded the cached `supports_thumb_direct_memory_poll_loop` bit from the prepared static DirectMemory execution payload into the DirectMemory entry dispatcher.
+- Split the Thumb DirectMemory poll-loop backend into generic and known-supported entry/tail wrappers.
+- Routed prepared static DirectMemory poll-tail execution through the known-supported wrapper, using the already-cached payload proof instead of re-running the full poll-loop shape gate on every hit.
+- Removed the now-unused generic poll-tail wrapper.
+- Updated direct call sites/tests for the new dispatcher argument.
+
+Verification
+- `cargo test -p emulation-gba-machine --lib prepared_direct_memory_poll -- --nocapture`
+- `cargo test -p emulation-gba-machine --lib`
+- `git diff --check`
+- `cargo test --workspace`
+
+Notes
+- A scoped `cargo fmt --package emulation-gba-machine` tried to reformat unrelated crate files. Those content-equivalent changes were removed before committing; only the DirectMemory/poll-loop diff remains.
+- There are many pre-existing untracked capture/profile/runtime-failure files in the working tree; they were left untouched.

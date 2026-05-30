@@ -252,6 +252,7 @@ impl GbaMachine {
             run_contract.exit_contract(),
             run_contract.prepared_direct_memory_payload_handle(),
             run_contract.direct_memory_payload_route(),
+            false,
         )
     }
 
@@ -262,6 +263,7 @@ impl GbaMachine {
         exit_contract: emulation_common_effect_graph_representations::EffectGraphPreparedExitContract,
         prepared_direct_memory_payload_handle: ArenaHandle,
         direct_memory_payload_route: GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute,
+        supports_thumb_direct_memory_poll_loop: bool,
     ) -> Result<Option<GbaMachineArm7tdmiActiveBlockTailRunStep>, DolrusError> {
         let instruction_address = run_contract.instruction_address();
         let max_cycle_count = run_contract.max_cycle_count();
@@ -303,6 +305,7 @@ impl GbaMachine {
                     prepared_direct_memory_payload,
                     direct_memory_payload_route,
                     exit_contract,
+                    supports_thumb_direct_memory_poll_loop,
                 )?
             {
                 return Ok(Some(prepared_run_step));
