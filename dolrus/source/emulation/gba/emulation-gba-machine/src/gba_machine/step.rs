@@ -879,6 +879,7 @@ fn execute_arm7tdmi_instruction_budget(
                     machine.peek_cached_arm7tdmi_decoded_instruction_for_standard_execution_source(standard_execution_source)?
                 }
                 GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(_)
+                | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntryAfterCurrentExecutionGuard(_)
                 | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTail(_) => {
                     machine.peek_cached_arm7tdmi_decoded_instruction_for_current_execution()?
                 }
@@ -1019,6 +1020,7 @@ fn execute_arm7tdmi_instruction_budget(
                     instruction_step
                 }
                 GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(_)
+                | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntryAfterCurrentExecutionGuard(_)
                 | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTail(_) => {
                     machine.execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_hint(cached_decoded_instruction_hint)?
                 }

@@ -19,6 +19,8 @@ pub(super) enum GbaMachineArm7tdmiInstructionExecutionSource {
     ActiveBlockTail(GbaMachineArm7tdmiActiveBlockTailCursor),
     TrustedActiveBlockTail(GbaMachineArm7tdmiActiveBlockTailCursor),
     PreparedStaticBlockEntry(GbaMachineArm7tdmiPreparedStaticBlockEntrySource),
+    #[cfg_attr(any(test, debug_assertions), allow(dead_code))]
+    PreparedStaticBlockEntryAfterCurrentExecutionGuard(GbaMachineArm7tdmiPreparedStaticBlockEntrySource),
     PreparedStaticDirectMemoryPollTail(GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailSource),
     RuntimeSafeActiveBlockTail {
         cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
@@ -68,9 +70,27 @@ impl GbaMachineArm7tdmiPreparedStaticLookupRecording {
 impl GbaMachineArm7tdmiInstructionExecutionSource {
     pub(super) const fn prepared_static_block_entry_source(self) -> Option<GbaMachineArm7tdmiPreparedStaticBlockEntrySource> {
         match self {
-            Self::PreparedStaticBlockEntry(prepared_static_source) => Some(prepared_static_source),
+            Self::PreparedStaticBlockEntry(prepared_static_source) | Self::PreparedStaticBlockEntryAfterCurrentExecutionGuard(prepared_static_source) => {
+                Some(prepared_static_source)
+            }
             _ => None,
         }
+    }
+
+    pub(super) const fn after_current_execution_guard(self) -> Self {
+        #[cfg(any(test, debug_assertions))]
+        {
+            self
+        }
+        #[cfg(not(any(test, debug_assertions)))]
+        match self {
+            Self::PreparedStaticBlockEntry(prepared_static_source) => Self::PreparedStaticBlockEntryAfterCurrentExecutionGuard(prepared_static_source),
+            _ => self,
+        }
+    }
+
+    pub(super) const fn has_current_execution_guard(self) -> bool {
+        matches!(self, Self::PreparedStaticBlockEntryAfterCurrentExecutionGuard(_))
     }
 
     pub(super) const fn effect_graph_refinement_sample_source(self) -> Option<(u32, ArmExecutionMode)> {
@@ -80,7 +100,7 @@ impl GbaMachineArm7tdmiInstructionExecutionSource {
                 Some((standard_execution_source.instruction_address(), standard_execution_source.execution_mode()))
             }
             Self::ActiveBlockTail(cursor) | Self::TrustedActiveBlockTail(cursor) => Some((cursor.instruction_address(), cursor.execution_mode())),
-            Self::PreparedStaticBlockEntry(prepared_static_source) => {
+            Self::PreparedStaticBlockEntry(prepared_static_source) | Self::PreparedStaticBlockEntryAfterCurrentExecutionGuard(prepared_static_source) => {
                 Some((prepared_static_source.instruction_address(), prepared_static_source.execution_mode()))
             }
             Self::PreparedStaticDirectMemoryPollTail(tail_source) => Some((tail_source.instruction_address(), tail_source.execution_mode())),
@@ -219,7 +239,7 @@ pub(super) fn arm7tdmi_instruction_execution_source_for_current_execution(
         standard_execution_source,
         GbaMachineArm7tdmiPreparedStaticLookupRecording::RecordMissOnly,
     ) {
-        return Ok(prepared_source);
+        return Ok(prepared_source.after_current_execution_guard());
     }
     if standard_execution_source.execution_mode() == ArmExecutionMode::Arm {
         if let Some(prepared_source) = prepared_static_instruction_execution_source_for_address_and_mode(
@@ -228,7 +248,7 @@ pub(super) fn arm7tdmi_instruction_execution_source_for_current_execution(
             standard_execution_source.execution_mode(),
             GbaMachineArm7tdmiPreparedStaticLookupRecording::RecordMissOnly,
         ) {
-            return Ok(prepared_source);
+            return Ok(prepared_source.after_current_execution_guard());
         }
 
         let Some(active_block_tail_cursor) = machine.active_or_activated_arm7tdmi_block_tail_cursor_for_standard_execution_source(standard_execution_source)?
@@ -245,7 +265,7 @@ pub(super) fn arm7tdmi_instruction_execution_source_for_current_execution(
         standard_execution_source.execution_mode(),
     );
     if let Some(prepared_source) = silent_prepared_source {
-        return Ok(prepared_source);
+        return Ok(prepared_source.after_current_execution_guard());
     }
 
     if let Some(active_block_tail_cursor) = machine.active_or_activated_arm7tdmi_block_tail_cursor_for_standard_execution_source(standard_execution_source)? {
@@ -465,7 +485,10 @@ fn silent_prepared_static_instruction_execution_source_for_active_tail_cursor_ha
 
 fn prepared_static_lookup_hit_op_count_for_instruction_source(prepared_instruction_source: GbaMachineArm7tdmiInstructionExecutionSource) -> u16 {
     match prepared_instruction_source {
-        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(prepared_static_source) => prepared_static_source.op_count(),
+        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(prepared_static_source)
+        | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntryAfterCurrentExecutionGuard(prepared_static_source) => {
+            prepared_static_source.op_count()
+        }
         GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTail(_) => 1,
         _ => 0,
     }
@@ -476,7 +499,8 @@ pub(super) fn prepared_static_instruction_execution_source_matches_active_tail_c
     active_block_tail_cursor: &GbaMachineArm7tdmiActiveBlockTailCursor,
 ) -> bool {
     match prepared_instruction_source {
-        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(prepared_static_source) => {
+        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(prepared_static_source)
+        | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntryAfterCurrentExecutionGuard(prepared_static_source) => {
             prepared_static_source.instruction_address() == active_block_tail_cursor.instruction_address()
                 && prepared_static_source.execution_mode() == active_block_tail_cursor.execution_mode()
                 && prepared_static_source.execution_block_handle() == active_block_tail_cursor.execution_block_handle()

@@ -894,7 +894,7 @@ fn first_runnable_linear_static_arm7tdmi_prepared_instruction_source_in_op_range
         {
             return Some((
                 op_count_before_prepared_entry,
-                GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(prepared_static_source),
+                GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(prepared_static_source).after_current_execution_guard(),
             ));
         }
         if let Some(poll_tail_source) = prepared_static_direct_memory_poll_tail_source_for_execution_address(

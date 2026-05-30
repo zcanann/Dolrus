@@ -231,7 +231,7 @@ fn complete_batched_prepared_static_foreground_run(
             match trusted_static_exit {
                 Some(trusted_static_exit) => prepared_static_or_standard_instruction_execution_source_for_trusted_static_exit(machine, trusted_static_exit)?,
                 None if allow_current_source_reuse && prepared_static_source_matches_current_execution(machine, prepared_static_source)? => {
-                    GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(prepared_static_source)
+                    GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(prepared_static_source).after_current_execution_guard()
                 }
                 None => prepared_static_or_standard_instruction_execution_source_for_current_execution(machine)?,
             }
@@ -357,7 +357,7 @@ pub(super) fn prepared_static_or_standard_instruction_execution_source_for_trust
             }
         }
         *machine.arm7tdmi_cached_prepared_static_source = successor_source;
-        return Ok(GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(successor_source));
+        return Ok(GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(successor_source).after_current_execution_guard());
     }
     if let Some(cached_source) = cached_prepared_static_instruction_execution_source_for_address_and_mode(
         machine,
@@ -372,7 +372,7 @@ pub(super) fn prepared_static_or_standard_instruction_execution_source_for_trust
                 return prepared_static_or_standard_instruction_execution_source_for_current_execution(machine);
             }
         }
-        return Ok(cached_source);
+        return Ok(cached_source.after_current_execution_guard());
     }
     let current_execution_source = machine.standard_arm7tdmi_execution_source_for_current_execution()?;
     if current_execution_source.instruction_address() != instruction_address || current_execution_source.execution_mode() != execution_mode {
@@ -552,10 +552,21 @@ pub(super) fn try_execute_prepared_static_foreground_run(
     let Some(prepared_static_source) = (*state.current_instruction_source).prepared_static_block_entry_source() else {
         return Ok(GbaMachinePreparedStaticForegroundRunOutcome::FallThroughToScalar);
     };
-    let standard_execution_source = machine.standard_arm7tdmi_execution_source_for_current_execution()?;
-    if !prepared_static_source_matches_standard_execution_source(prepared_static_source, standard_execution_source) {
-        *state.current_instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(standard_execution_source);
-        return Ok(GbaMachinePreparedStaticForegroundRunOutcome::FallThroughToScalar);
+    if (*state.current_instruction_source).has_current_execution_guard() {
+        #[cfg(any(test, debug_assertions))]
+        {
+            let standard_execution_source = machine.standard_arm7tdmi_execution_source_for_current_execution()?;
+            if !prepared_static_source_matches_standard_execution_source(prepared_static_source, standard_execution_source) {
+                *state.current_instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(standard_execution_source);
+                return Ok(GbaMachinePreparedStaticForegroundRunOutcome::FallThroughToScalar);
+            }
+        }
+    } else {
+        let standard_execution_source = machine.standard_arm7tdmi_execution_source_for_current_execution()?;
+        if !prepared_static_source_matches_standard_execution_source(prepared_static_source, standard_execution_source) {
+            *state.current_instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(standard_execution_source);
+            return Ok(GbaMachinePreparedStaticForegroundRunOutcome::FallThroughToScalar);
+        }
     }
     let entry_member = prepared_static_source.entry_member();
 
