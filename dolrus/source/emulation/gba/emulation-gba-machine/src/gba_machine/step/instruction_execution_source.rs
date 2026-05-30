@@ -322,6 +322,27 @@ pub(super) fn prepared_static_instruction_execution_source_for_active_tail_curso
     active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
     lookup_recording: GbaMachineArm7tdmiPreparedStaticLookupRecording,
 ) -> Option<GbaMachineArm7tdmiInstructionExecutionSource> {
+    if let Some(prepared_source) = cached_prepared_static_instruction_execution_source_for_address_and_mode(
+        machine,
+        active_block_tail_cursor.instruction_address(),
+        active_block_tail_cursor.execution_mode(),
+        GbaMachineArm7tdmiPreparedStaticLookupRecording::Silent,
+    ) {
+        if prepared_source
+            .prepared_static_block_entry_source()
+            .is_some_and(|prepared_static_source| prepared_static_source.execution_block_handle() == active_block_tail_cursor.execution_block_handle())
+        {
+            record_prepared_static_lookup_hit_for_diagnostics(
+                machine,
+                lookup_recording,
+                prepared_source
+                    .prepared_static_block_entry_source()
+                    .map_or(0, |prepared_static_source| prepared_static_source.op_count()),
+            );
+            return Some(prepared_source);
+        }
+    }
+
     let indexed_execution_block_handle =
         machine.execution_block_handle_for_execution_address(active_block_tail_cursor.instruction_address(), active_block_tail_cursor.execution_mode());
     if indexed_execution_block_handle.is_dummy() || indexed_execution_block_handle != active_block_tail_cursor.execution_block_handle() {

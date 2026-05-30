@@ -1,0 +1,24 @@
+Prepared execution runtime checkpoint.
+
+Context:
+- Continued from commit 178ba1b2 after rereading profile.txt and the prepared selector hot path.
+- The profile still points at prepared-source selection and static entry reopening as a major GBA runtime cost.
+
+Changed:
+- Added a cache fast path for prepared static lookup from carried active-tail cursors.
+- When the cached prepared source matches the active-tail cursor address, mode, and execution block handle, the selector now returns it without reopening the execution-block index/static entry table.
+- Hit diagnostic recording is preserved for test-only hit recording, but the cache probe itself is silent until the handle match is confirmed.
+
+Why:
+- Active-tail continuation handoff can already carry enough identity to avoid another table probe.
+- This keeps the long-term prepared-block direction: reuse validated prepared block identity and raise checks to block/continuation boundaries instead of doing repeated per-instruction lookup work.
+- No allocations, no new fields, and no hot-path arena growth.
+
+Verified:
+- cargo test -p emulation-gba-machine active_tail_static --lib
+- cargo test -p emulation-gba-machine prepared_effect_block_source --lib
+- cargo test --workspace
+
+Notes:
+- Left owner-generated captures, profile.txt, and runtime failure logs untracked.
+- Next useful runtime target: inspect whether active-tail forward prepared-entry scans can carry a found source into the next selector without revalidating through address-mode lookup.
