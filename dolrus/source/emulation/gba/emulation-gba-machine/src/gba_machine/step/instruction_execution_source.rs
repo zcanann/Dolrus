@@ -387,10 +387,12 @@ pub(super) fn prepared_static_instruction_execution_source_for_active_tail_curso
     active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
     lookup_recording: GbaMachineArm7tdmiPreparedStaticLookupRecording,
 ) -> Option<GbaMachineArm7tdmiInstructionExecutionSource> {
+    let instruction_address = active_block_tail_cursor.instruction_address();
+    let execution_mode = active_block_tail_cursor.execution_mode();
     if let Some(prepared_source) = cached_prepared_static_instruction_execution_source_for_address_and_mode(
         machine,
-        active_block_tail_cursor.instruction_address(),
-        active_block_tail_cursor.execution_mode(),
+        instruction_address,
+        execution_mode,
         GbaMachineArm7tdmiPreparedStaticLookupRecording::Silent,
     ) {
         if prepared_source
@@ -408,13 +410,25 @@ pub(super) fn prepared_static_instruction_execution_source_for_active_tail_curso
         }
     }
 
-    let indexed_execution_block_handle =
-        machine.execution_block_handle_for_execution_address(active_block_tail_cursor.instruction_address(), active_block_tail_cursor.execution_mode());
+    if lookup_recording.is_silent()
+        && let Some(prepared_source) = prepared_static_instruction_execution_source_for_address_mode_and_known_execution_block_handle(
+            machine,
+            instruction_address,
+            execution_mode,
+            active_block_tail_cursor.execution_block_handle(),
+            GbaMachineArm7tdmiPreparedStaticLookupRecording::Silent,
+        )
+        && prepared_static_instruction_execution_source_matches_active_tail_cursor(prepared_source, &active_block_tail_cursor)
+    {
+        return Some(prepared_source);
+    }
+
+    let indexed_execution_block_handle = machine.execution_block_handle_for_execution_address(instruction_address, execution_mode);
     if indexed_execution_block_handle.is_dummy() || indexed_execution_block_handle != active_block_tail_cursor.execution_block_handle() {
         return prepared_static_instruction_execution_source_for_static_address_and_execution_block_handle(
             machine,
-            active_block_tail_cursor.instruction_address(),
-            active_block_tail_cursor.execution_mode(),
+            instruction_address,
+            execution_mode,
             indexed_execution_block_handle,
             lookup_recording,
         );
@@ -422,11 +436,29 @@ pub(super) fn prepared_static_instruction_execution_source_for_active_tail_curso
 
     prepared_static_instruction_execution_source_for_address_mode_and_known_execution_block_handle(
         machine,
-        active_block_tail_cursor.instruction_address(),
-        active_block_tail_cursor.execution_mode(),
+        instruction_address,
+        execution_mode,
         active_block_tail_cursor.execution_block_handle(),
         lookup_recording,
     )
+}
+
+pub(super) fn prepared_static_instruction_execution_source_matches_active_tail_cursor(
+    prepared_instruction_source: GbaMachineArm7tdmiInstructionExecutionSource,
+    active_block_tail_cursor: &GbaMachineArm7tdmiActiveBlockTailCursor,
+) -> bool {
+    match prepared_instruction_source {
+        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(prepared_static_source) => {
+            prepared_static_source.instruction_address() == active_block_tail_cursor.instruction_address()
+                && prepared_static_source.execution_mode() == active_block_tail_cursor.execution_mode()
+                && prepared_static_source.execution_block_handle() == active_block_tail_cursor.execution_block_handle()
+        }
+        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTail(poll_tail_source) => {
+            poll_tail_source.instruction_address() == active_block_tail_cursor.instruction_address()
+                && poll_tail_source.execution_mode() == active_block_tail_cursor.execution_mode()
+        }
+        _ => false,
+    }
 }
 
 pub(super) fn cache_prepared_static_instruction_execution_source(

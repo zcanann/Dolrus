@@ -782,24 +782,6 @@ fn execute_active_tail_effect_block_run(
     })
 }
 
-pub(super) fn prepared_static_instruction_execution_source_matches_active_tail_cursor(
-    prepared_instruction_source: GbaMachineArm7tdmiInstructionExecutionSource,
-    active_block_tail_cursor: &GbaMachineArm7tdmiActiveBlockTailCursor,
-) -> bool {
-    match prepared_instruction_source {
-        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(prepared_static_source) => {
-            prepared_static_source.instruction_address() == active_block_tail_cursor.instruction_address()
-                && prepared_static_source.execution_mode() == active_block_tail_cursor.execution_mode()
-                && prepared_static_source.execution_block_handle() == active_block_tail_cursor.execution_block_handle()
-        }
-        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTail(poll_tail_source) => {
-            poll_tail_source.instruction_address() == active_block_tail_cursor.instruction_address()
-                && poll_tail_source.execution_mode() == active_block_tail_cursor.execution_mode()
-        }
-        _ => false,
-    }
-}
-
 fn prepared_static_instruction_execution_source_for_active_tail_cursor_or_pending(
     machine: &mut GbaMachine,
     active_block_tail_cursor: &GbaMachineArm7tdmiActiveBlockTailCursor,

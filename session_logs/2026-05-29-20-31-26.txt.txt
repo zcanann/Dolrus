@@ -1,0 +1,29 @@
+Prepared execution runtime checkpoint.
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/plans/prepared-execution.md
+- session_logs/2026-05-29-20-23-10.txt.txt
+- session_logs/2026-05-29-20-20-33.txt.txt
+
+Changed:
+- Moved the active-tail prepared-source/cursor matching helper into instruction_execution_source.rs, where prepared execution-source ownership lives.
+- Let silent active-tail prepared-source probes try the cursor-carried execution-block handle before reopening the PC/mode index.
+- Kept the old indexed fallback for stale, dummy, or mismatched cursors and for recorded diagnostic lookups.
+- Updated tests to call the source-owned helper directly.
+
+Why:
+- Active-tail fallback is hot in the latest runtime profile, and source lookup is still visible after the recent miss/caching cleanup.
+- Runtime-safe active-tail cursors already carry the execution-block handle, so successful silent handoff to prepared execution should not need to rediscover that handle through the address/mode table.
+- This keeps the change in the source-selection path and moves toward handle/artifact-owned prepared hits without adding another probe lane.
+
+Verified:
+- cargo test -p emulation-gba-machine active_tail_pending_prepared_source_matches_direct_memory_poll_tail --lib
+- cargo test -p emulation-gba-machine active_tail_static_prepared_lookup_ignores_unindexed_cursor_handle --lib
+- cargo test -p emulation-gba-machine active_tail_source_skips_recording_known_suppressed_prepared_probe --lib
+- cargo test --workspace
+
+Notes:
+- Left owner-generated captures, profile.txt, and runtime failure logs untracked.
+- Larger next runtime targets remain block-owned runtime boundaries, bigger prepared foreground decisions, active-tail promotion, and copy-loop/block-memory payload fusion.
