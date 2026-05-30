@@ -1,0 +1,46 @@
+Session: 2026-05-29 17:39:34
+
+Goal
+- Recalibrate `docs/architecture/plans/prepared-execution.md` from the updated `profile.txt`.
+- Keep the plan focused on post-boot GBA runtime cost, not startup/import/Rayon noise.
+
+Profile read
+- `execute_arm7tdmi_instruction_budget` remains the dominant runtime parent at roughly 82.5%.
+- The lead specific runtime symptom shifted from active-tail/direct-safe fallback to prepared static source selection/recovery:
+  - `prepared_static_instruction_execution_source_for_current_execution_or_carried_cursor` ~20.7%.
+  - `prepared_static_instruction_execution_source_for_current_execution_with_recording` ~20.6%.
+  - `prepared_static_instruction_execution_source_for_address_and_mode` ~20.3%.
+- Scalar cached execution remains large:
+  - cached scalar source execution ~18.4%.
+  - cached decoded hint execution ~13.5%.
+  - standard cached execution ~5.3%.
+- Runtime-boundary service remains high:
+  - rejected-handler quiet-window service ~14.5%.
+  - instruction-boundary service ~13.8%.
+  - runtime instruction-boundary service ~13.7%.
+  - recorded exact-boundary service ~10.8%.
+  - exact hardware service ~9.1%.
+- Active-tail/direct-safe fallback dropped materially after recent cursor fact work:
+  - `execute_runtime_safe_active_block_tail_loop` ~4.7%.
+
+Plan changes
+- Rewrote Current Diagnosis around prepared source lookup/recording as the lead runtime target.
+- Reordered Immediate Work:
+  1. Make successful foreground prepared hits source-handle/artifact owned.
+  2. Turn runtime boundaries into block split points, leases, or schedules.
+  3. Collapse generic scalar cached execution pressure.
+  4. Promote remaining active-tail/direct-safe fallback only when it converts fallback into prepared entries or narrow tokens.
+  5. Keep Thumb copy loops only as cached prepared block payload/fused-body work.
+  6. Keep DirectMemory poll work only as fused complete poll blocks or artifact-carrying hit work.
+  7. Publish general fused execution blocks with successors, leases, and fences.
+  8. Raise the profitability floor and delete losing shapes.
+- Updated Completed Baseline to record that cached source trust helped, but broad source lookup/recording is again the lead runtime target.
+- Updated Non-Goals and Measurement Gate so source/span cache work is allowed only when it deletes successful-hit source recovery, table reopening, lookup recording, or source-to-contract work.
+
+Validation
+- `git diff --check` reports only the existing LF-to-CRLF warning for the edited Markdown file.
+- No Rust tests were run because this was a documentation-only recalibration.
+
+Next useful work
+- Start from `prepared_static_instruction_execution_source_for_current_execution_or_carried_cursor` and identify which successful-hit path is still reopening address/mode source lookup or recording source data after a cached prepared hit.
+- Prefer a code change that carries source/member/payload/successor facts forward through a prepared hit, rather than adding a new probe or polishing fallback.
