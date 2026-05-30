@@ -1,0 +1,32 @@
+Goal:
+- Recalibrate docs/architecture/plans/prepared-execution.md from the newly updated profile.txt and latest prepared-execution correctness state.
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/plans/prepared-execution.md
+- profile.txt
+- session_logs/2026-05-30-15-29-10.txt.txt
+- session_logs/2026-05-30-15-21-31.txt.txt
+
+Diagnosis:
+- The new profile is an active app-desktop runtime profile, not a startup trace.
+- CPU stepping still dominates: execute_arm7tdmi_instruction_budget is roughly 87.3%, with linked-machine and machine step collection around 87.4-87.5%.
+- The hottest actionable region is active-tail/direct-safe fallback: runtime-safe active-tail loop around 53.7%, observed/effect active-tail runs around 39.7% and 35.9%, direct-safe cursor span around 28.0%, and trusted direct-safe item execution around 19.6%.
+- Prepared static lookup/miss work remains visible, but default static publication is currently quarantined for correctness after the 2 Games in 1 white/green-screen regression.
+- Static register-only now passes the frame-240 canary, while static block-memory-only still fails around the unmapped 0x044808FC access near pc=0x088000E2 mode=Arm.
+
+Changes:
+- Rewrote the prepared-execution current diagnosis with the new profile numbers.
+- Removed stale priority framing around old prepared-static foreground and DirectMemory/BlockMemory samples.
+- Reprioritized immediate work around active-tail/direct-safe promotion, restoring prepared payload coverage without broad static publication, and fixing static block-memory correctness before any default static re-enable.
+- Added the latest static quarantine, explicit static diagnostic lane, register-only canary, and block-memory-only failure state to the plan.
+- Tightened non-goals and measurement gates so correctness canaries gate performance work, while performance wins still need real runtime movement.
+
+Verification:
+- git diff --check
+- No cargo test run; this was a documentation-only update.
+
+Next:
+- Start with active-tail/direct-safe hot body classification and payload/tiny-token promotion, while keeping default static publication quarantined.
+- In parallel when needed, isolate the packed/direct-safe static block-memory route that corrupts the 2 Games in 1 canary before letting any static block-memory payload back into default prepared execution.
