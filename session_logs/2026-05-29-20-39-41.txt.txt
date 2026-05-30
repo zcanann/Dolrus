@@ -1,0 +1,31 @@
+Prepared execution runtime micro-checkpoint.
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/plans/prepared-execution.md
+- session_logs/2026-05-29-20-31-26.txt.txt
+- session_logs/2026-05-29-20-23-10.txt.txt
+
+Changed:
+- Generalized the active-tail cursor-handle prepared-source probe so recorded active-tail handoffs can also use the carried execution-block handle before reopening the PC/mode index.
+- The handle probe remains silent internally, then records the same lightweight hit diagnostics only when the caller requested hit recording.
+- Kept miss recording on the indexed fallback so stale or mismatched cursor handles do not double-record prepared misses.
+
+Why:
+- `prepared_static_instruction_execution_source_after_instruction_or_carried_cursor` is still visible in the runtime profile.
+- Carried active-tail cursors already contain the prepared execution-block handle; successful handoff should consume that handle directly instead of rediscovering it through the address/mode table.
+- This advances source-handle/artifact-owned prepared hits without adding another foreground probe lane or touching startup/import work.
+
+Verified:
+- cargo test -p emulation-gba-machine active_tail_pending_prepared_source_matches_direct_memory_poll_tail --lib
+- cargo test -p emulation-gba-machine active_tail_static_prepared_lookup_ignores_unindexed_cursor_handle --lib
+- cargo test -p emulation-gba-machine prepared_static_lookup_after_scalar_fallthrough_uses_instruction_step_address --lib
+- cargo test -p emulation-gba-machine active_tail_source_skips_recording_known_suppressed_prepared_probe --lib
+- cargo test -p emulation-gba-machine step_intercepts_carried_active_tail_with_prepared_tail_pop_program_counter_entry --lib
+- cargo test -p emulation-gba-machine --lib
+- cargo test --workspace
+
+Notes:
+- Left owner-generated captures, profile.txt, and runtime failure logs untracked.
+- Next useful work should shift toward runtime-boundary ownership, larger prepared foreground decisions, active-tail promotion, or copy-loop/block-memory payload fusion rather than more source-only cleanup unless a fresh profile points back here.

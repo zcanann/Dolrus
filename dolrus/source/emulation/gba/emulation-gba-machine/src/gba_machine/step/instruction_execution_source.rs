@@ -410,16 +410,12 @@ pub(super) fn prepared_static_instruction_execution_source_for_active_tail_curso
         }
     }
 
-    if lookup_recording.is_silent()
-        && let Some(prepared_source) = prepared_static_instruction_execution_source_for_address_mode_and_known_execution_block_handle(
+    if let Some(prepared_source) = silent_prepared_static_instruction_execution_source_for_active_tail_cursor_handle(machine, &active_block_tail_cursor) {
+        record_prepared_static_lookup_hit_for_diagnostics(
             machine,
-            instruction_address,
-            execution_mode,
-            active_block_tail_cursor.execution_block_handle(),
-            GbaMachineArm7tdmiPreparedStaticLookupRecording::Silent,
-        )
-        && prepared_static_instruction_execution_source_matches_active_tail_cursor(prepared_source, &active_block_tail_cursor)
-    {
+            lookup_recording,
+            prepared_static_lookup_hit_op_count_for_instruction_source(prepared_source),
+        );
         return Some(prepared_source);
     }
 
@@ -441,6 +437,28 @@ pub(super) fn prepared_static_instruction_execution_source_for_active_tail_curso
         active_block_tail_cursor.execution_block_handle(),
         lookup_recording,
     )
+}
+
+fn silent_prepared_static_instruction_execution_source_for_active_tail_cursor_handle(
+    machine: &mut GbaMachine,
+    active_block_tail_cursor: &GbaMachineArm7tdmiActiveBlockTailCursor,
+) -> Option<GbaMachineArm7tdmiInstructionExecutionSource> {
+    let prepared_source = prepared_static_instruction_execution_source_for_address_mode_and_known_execution_block_handle(
+        machine,
+        active_block_tail_cursor.instruction_address(),
+        active_block_tail_cursor.execution_mode(),
+        active_block_tail_cursor.execution_block_handle(),
+        GbaMachineArm7tdmiPreparedStaticLookupRecording::Silent,
+    )?;
+    prepared_static_instruction_execution_source_matches_active_tail_cursor(prepared_source, active_block_tail_cursor).then_some(prepared_source)
+}
+
+fn prepared_static_lookup_hit_op_count_for_instruction_source(prepared_instruction_source: GbaMachineArm7tdmiInstructionExecutionSource) -> u16 {
+    match prepared_instruction_source {
+        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(prepared_static_source) => prepared_static_source.op_count(),
+        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTail(_) => 1,
+        _ => 0,
+    }
 }
 
 pub(super) fn prepared_static_instruction_execution_source_matches_active_tail_cursor(
