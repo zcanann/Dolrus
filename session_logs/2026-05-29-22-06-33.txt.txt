@@ -1,0 +1,33 @@
+Prepared source selector checkpoint.
+
+Context continued from:
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/plans/prepared-execution.md
+- session_logs/2026-05-29-21-42-09.txt.txt
+- session_logs/2026-05-29-21-38-40.txt.txt
+- profile.txt
+
+Changed:
+- Split cached prepared-source lookup into a block-entry helper and the existing execution-source wrapper.
+- Changed the active-tail prepared-source handoff to validate the cached block entry directly before wrapping it back into an instruction execution source.
+- Replaced a non-static standard-or-prepared selector path that called the full address/mode lookup just to rediscover and record `NonStaticAddress` with direct miss recording and standard fallback.
+
+Why:
+- The runtime profile still shows prepared source lookup/recovery and active-tail fallback in the GBA execution hot path.
+- This keeps successful cached prepared hits closer to handle/artifact-owned execution: inspect the cached block entry first, wrap into an enum only after the active-tail handle check succeeds, and skip duplicate source lookup work on known non-static fallbacks.
+
+Verified:
+- cargo test -p emulation-gba-machine active_tail_static_prepared_lookup_ignores_unindexed_cursor_handle --lib
+- cargo test -p emulation-gba-machine step_intercepts_carried_active_tail_with_prepared_tail_pop_program_counter_entry --lib
+- cargo test -p emulation-gba-machine step_carries_known_prepared_successor_when_span_budget_stops_before_next_member --lib
+- cargo test -p emulation-gba-machine cached_prepared_static_source_is_cleared_when_static_block_store_resets --lib
+- cargo test -p emulation-gba-machine --lib
+- git diff --check
+- cargo test --workspace
+
+Notes:
+- `git diff --check` passed with the usual CRLF warning for the touched Rust file.
+- `cargo fmt` initially touched unrelated pre-existing formatting drift; those unintended formatting-only changes were restored before this checkpoint.
+- Left owner-generated captures, profile.txt, and runtime failure logs untracked.
+- Next useful work should continue toward block-owned runtime boundaries, larger prepared decisions, or active-tail/direct-safe promotion. Source cleanup is now only worth doing when it deletes successful-hit recovery or lookup work.

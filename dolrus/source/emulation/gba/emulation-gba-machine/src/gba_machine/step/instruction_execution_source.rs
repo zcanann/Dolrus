@@ -8,7 +8,7 @@ use common_types::ArenaHandle;
 use crate::gba_machine::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedStaticRuntimeSuppression;
 
 use super::prepared_static_direct_memory_execution_block::{
-    prepared_static_direct_memory_poll_tail_source_for_execution_address, GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailSource,
+    GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailSource, prepared_static_direct_memory_poll_tail_source_for_execution_address,
 };
 use super::*;
 
@@ -355,13 +355,14 @@ pub(super) fn prepared_static_or_standard_instruction_execution_source_for_stand
     let instruction_address = standard_execution_source.instruction_address();
     let execution_mode = standard_execution_source.execution_mode();
     if !instruction_address_can_have_static_prepared_entry(instruction_address) {
-        return prepared_static_instruction_execution_source_for_address_and_mode(
+        record_prepared_static_lookup_miss(
             machine,
             instruction_address,
             execution_mode,
             GbaMachineArm7tdmiPreparedStaticLookupRecording::RecordMissOnly,
-        )
-        .unwrap_or(GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(standard_execution_source));
+            GbaMachineArm7tdmiPreparedStaticLookupMiss::NonStaticAddress,
+        );
+        return GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(standard_execution_source);
     }
 
     if machine.prepared_static_runtime_is_suppressed_for_execution_address(instruction_address, execution_mode) {
@@ -389,24 +390,15 @@ pub(super) fn prepared_static_instruction_execution_source_for_active_tail_curso
 ) -> Option<GbaMachineArm7tdmiInstructionExecutionSource> {
     let instruction_address = active_block_tail_cursor.instruction_address();
     let execution_mode = active_block_tail_cursor.execution_mode();
-    if let Some(prepared_source) = cached_prepared_static_instruction_execution_source_for_address_and_mode(
+    if let Some(prepared_static_source) = cached_prepared_static_block_entry_source_for_address_and_mode(
         machine,
         instruction_address,
         execution_mode,
         GbaMachineArm7tdmiPreparedStaticLookupRecording::Silent,
     ) {
-        if prepared_source
-            .prepared_static_block_entry_source()
-            .is_some_and(|prepared_static_source| prepared_static_source.execution_block_handle() == active_block_tail_cursor.execution_block_handle())
-        {
-            record_prepared_static_lookup_hit_for_diagnostics(
-                machine,
-                lookup_recording,
-                prepared_source
-                    .prepared_static_block_entry_source()
-                    .map_or(0, |prepared_static_source| prepared_static_source.op_count()),
-            );
-            return Some(prepared_source);
+        if prepared_static_source.execution_block_handle() == active_block_tail_cursor.execution_block_handle() {
+            record_prepared_static_lookup_hit_for_diagnostics(machine, lookup_recording, prepared_static_source.op_count());
+            return Some(GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(prepared_static_source));
         }
     }
 
@@ -502,12 +494,12 @@ fn cached_prepared_static_instruction_execution_source_for_standard_execution_so
     )
 }
 
-pub(super) fn cached_prepared_static_instruction_execution_source_for_address_and_mode(
+fn cached_prepared_static_block_entry_source_for_address_and_mode(
     machine: &mut GbaMachine,
     instruction_address: u32,
     execution_mode: ArmExecutionMode,
     lookup_recording: GbaMachineArm7tdmiPreparedStaticLookupRecording,
-) -> Option<GbaMachineArm7tdmiInstructionExecutionSource> {
+) -> Option<GbaMachineArm7tdmiPreparedStaticBlockEntrySource> {
     let prepared_static_source = *machine.arm7tdmi_cached_prepared_static_source;
     if prepared_static_source.is_dummy() {
         return None;
@@ -530,7 +522,17 @@ pub(super) fn cached_prepared_static_instruction_execution_source_for_address_an
     }
 
     record_prepared_static_lookup_hit_for_diagnostics(machine, lookup_recording, prepared_static_source.op_count());
-    Some(GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(prepared_static_source))
+    Some(prepared_static_source)
+}
+
+pub(super) fn cached_prepared_static_instruction_execution_source_for_address_and_mode(
+    machine: &mut GbaMachine,
+    instruction_address: u32,
+    execution_mode: ArmExecutionMode,
+    lookup_recording: GbaMachineArm7tdmiPreparedStaticLookupRecording,
+) -> Option<GbaMachineArm7tdmiInstructionExecutionSource> {
+    cached_prepared_static_block_entry_source_for_address_and_mode(machine, instruction_address, execution_mode, lookup_recording)
+        .map(GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry)
 }
 
 pub(super) fn prepared_static_instruction_execution_source_for_address_and_mode(
