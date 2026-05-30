@@ -71,7 +71,9 @@ pub use thumb_address_operation_execution_outcome::ThumbAddressOperationExecutio
 pub use thumb_address_operation_opcode::{ThumbAddressOperationOpcode, decode_thumb_address_operation_opcode};
 pub use thumb_branch_execution::try_execute_thumb_branch_opcode;
 pub use thumb_branch_execution_outcome::ThumbBranchExecutionOutcome;
-pub use thumb_data_processing_effect::ThumbDataProcessingEffect;
+pub use thumb_data_processing_effect::{
+    ThumbDataProcessingEffect, apply_thumb_compare_immediate_effect, apply_thumb_subtract_immediate_effect,
+};
 pub use thumb_data_processing_execution::try_execute_thumb_data_processing_opcode;
 pub use thumb_data_processing_execution_outcome::ThumbDataProcessingExecutionOutcome;
 pub use thumb_data_processing_opcode::{

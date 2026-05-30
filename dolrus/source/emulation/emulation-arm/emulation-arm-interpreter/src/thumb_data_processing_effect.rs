@@ -139,14 +139,7 @@ impl ThumbDataProcessingEffect {
                 })
             }
             Self::CompareImmediate { register_index, immediate } => {
-                let immediate_value = u32::from(immediate);
-                let left_operand = register_file.read_register(register_index)?;
-                let result_value = left_operand.wrapping_sub(immediate_value);
-
-                let mut program_status_register = register_file.program_status_register();
-                apply_arm_subtraction_flags(&mut program_status_register, left_operand, immediate_value, result_value);
-                register_file.apply_cpsr(program_status_register)?;
-
+                apply_thumb_compare_immediate_effect(register_file, register_index, immediate)?;
                 Ok(ThumbDataProcessingExecutionOutcome::StatusOnly)
             }
             Self::AddImmediate { register_index, immediate } => {
@@ -165,14 +158,7 @@ impl ThumbDataProcessingEffect {
                 })
             }
             Self::SubtractImmediate { register_index, immediate } => {
-                let immediate_value = u32::from(immediate);
-                let left_operand = register_file.read_register(register_index)?;
-                let result_value = left_operand.wrapping_sub(immediate_value);
-
-                let mut program_status_register = register_file.program_status_register();
-                apply_arm_subtraction_flags(&mut program_status_register, left_operand, immediate_value, result_value);
-                register_file.apply_cpsr(program_status_register)?;
-                register_file.write_register(register_index, result_value)?;
+                let result_value = apply_thumb_subtract_immediate_effect(register_file, register_index, immediate)?;
 
                 Ok(ThumbDataProcessingExecutionOutcome::RegisterWrite {
                     register_index,
@@ -181,6 +167,48 @@ impl ThumbDataProcessingEffect {
             }
         }
     }
+}
+
+#[inline]
+pub fn apply_thumb_compare_immediate_effect(
+    register_file: &mut ArmRegisterFile,
+    register_index: usize,
+    immediate: u8,
+) -> Result<(), DolrusError> {
+    ensure_thumb_data_processing_execution_mode(register_file)?;
+    let immediate_value = u32::from(immediate);
+    let left_operand = register_file.read_register(register_index)?;
+    let result_value = left_operand.wrapping_sub(immediate_value);
+
+    let mut program_status_register = register_file.program_status_register();
+    apply_arm_subtraction_flags(&mut program_status_register, left_operand, immediate_value, result_value);
+    register_file.apply_cpsr(program_status_register)
+}
+
+#[inline]
+pub fn apply_thumb_subtract_immediate_effect(
+    register_file: &mut ArmRegisterFile,
+    register_index: usize,
+    immediate: u8,
+) -> Result<u32, DolrusError> {
+    ensure_thumb_data_processing_execution_mode(register_file)?;
+    let immediate_value = u32::from(immediate);
+    let left_operand = register_file.read_register(register_index)?;
+    let result_value = left_operand.wrapping_sub(immediate_value);
+
+    let mut program_status_register = register_file.program_status_register();
+    apply_arm_subtraction_flags(&mut program_status_register, left_operand, immediate_value, result_value);
+    register_file.apply_cpsr(program_status_register)?;
+    register_file.write_register(register_index, result_value)?;
+    Ok(result_value)
+}
+
+#[inline]
+fn ensure_thumb_data_processing_execution_mode(register_file: &ArmRegisterFile) -> Result<(), DolrusError> {
+    if register_file.program_status_register().execution_mode() != ArmExecutionMode::Thumb {
+        return Err(DolrusError::new("thumb data-processing opcode execution requires Thumb state"));
+    }
+    Ok(())
 }
 
 fn resolve_add_subtract_second_operand(

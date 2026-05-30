@@ -1,0 +1,31 @@
+Prepared Thumb immediate helper checkpoint.
+
+Context continued from:
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/plans/prepared-execution.md
+- session_logs/2026-05-29-21-34-21.txt.txt
+- session_logs/2026-05-29-21-25-53.txt.txt
+- profile.txt
+
+Changed:
+- Added public typed interpreter helpers for Thumb `CMP imm` and `SUB imm` effects.
+- Reused those helpers inside the generic `ThumbDataProcessingEffect::apply` implementation so flag behavior stays centralized.
+- Changed the prepared Thumb copy-loop control-tail runner to call the typed helpers directly instead of constructing `ThumbDataProcessingEffect` enum values and asking the generic effect path to match them again.
+
+Why:
+- The copy-loop backend profile cost is now large enough that repeated tiny enum construction, match dispatch, and throwaway execution-outcome creation on the prepared control tail are worth deleting.
+- This keeps the optimization aligned with the long-term prepared-block architecture: a prepared backend uses packed/static facts and direct effect primitives while the interpreter remains the single owner of ARM flag semantics.
+
+Verified:
+- cargo test -p emulation-arm-interpreter thumb_data_processing_execution --lib
+- cargo test -p emulation-gba-machine prepared_block_memory_entry_executes_thumb_single_register_block_copy_loop_until_exit --lib
+- cargo test -p emulation-gba-machine prepared_thumb_copy_loop_body_commits_when_terminal_branch_exceeds_budget --lib
+- cargo test -p emulation-gba-machine --lib
+- git diff --check
+- cargo test --workspace
+
+Notes:
+- `git diff --check` passed with the usual CRLF warnings for the touched Rust files.
+- Left owner-generated captures, profile.txt, and runtime failure logs untracked.
+- Next useful work should move out from copy-loop micro-dispatch toward block-owned runtime boundaries, cached payload facts, or active-tail/direct-safe promotion.

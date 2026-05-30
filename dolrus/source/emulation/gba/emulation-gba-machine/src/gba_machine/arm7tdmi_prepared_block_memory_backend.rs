@@ -3,7 +3,10 @@ use emulation_arm_arm7tdmi::{
     Arm7tdmiArmBlockDataTransferRegisterWalkPlan, Arm7tdmiMemory, Arm7tdmiMemoryAccessWidth, Arm7tdmiThumbBlockDataTransferRegisterWalkPlan,
 };
 use emulation_arm_core::{ARM_PROGRAM_COUNTER_REGISTER_INDEX, ARM_STACK_POINTER_REGISTER_INDEX, ArmExecutionMode, ArmRegisterFile};
-use emulation_arm_interpreter::{ThumbDataProcessingEffect, prepare_program_counter_for_control_transfer, should_execute_arm_opcode};
+use emulation_arm_interpreter::{
+    ThumbDataProcessingEffect, apply_thumb_compare_immediate_effect, apply_thumb_subtract_immediate_effect, prepare_program_counter_for_control_transfer,
+    should_execute_arm_opcode,
+};
 use emulation_common_effect_graph_representations::{EffectGraphMemoryEffectLayout, EffectGraphPreparedExitContract};
 
 use super::GbaMachine;
@@ -660,11 +663,7 @@ fn execute_prepared_static_thumb_copy_loop_control_tail(
         .ok_or_else(|| DolrusError::new("gba machine prepared Thumb copy-loop compare control cycle count overflowed"))?;
 
     if total_cycle_count_after_compare > run_contract.max_cycle_count() {
-        ThumbDataProcessingEffect::SubtractImmediate {
-            register_index: loop_register_index,
-            immediate: control_effects.subtract_immediate,
-        }
-        .apply(working_register_file)?;
+        apply_thumb_subtract_immediate_effect(working_register_file, loop_register_index, control_effects.subtract_immediate)?;
         advance_program_counter_for_sequential_execution(working_register_file, run_contract.execution_mode())?;
         return Ok(GbaMachineArm7tdmiPreparedStaticThumbCopyLoopControlTailRunOutcome {
             total_cycle_count: total_cycle_count_after_subtract,
@@ -675,16 +674,8 @@ fn execute_prepared_static_thumb_copy_loop_control_tail(
         });
     }
 
-    ThumbDataProcessingEffect::SubtractImmediate {
-        register_index: loop_register_index,
-        immediate: control_effects.subtract_immediate,
-    }
-    .apply(working_register_file)?;
-    ThumbDataProcessingEffect::CompareImmediate {
-        register_index: loop_register_index,
-        immediate: control_effects.compare_immediate,
-    }
-    .apply(working_register_file)?;
+    apply_thumb_subtract_immediate_effect(working_register_file, loop_register_index, control_effects.subtract_immediate)?;
+    apply_thumb_compare_immediate_effect(working_register_file, loop_register_index, control_effects.compare_immediate)?;
     advance_program_counter_for_sequential_execution_count(working_register_file, run_contract.execution_mode(), 2)?;
 
     Ok(GbaMachineArm7tdmiPreparedStaticThumbCopyLoopControlTailRunOutcome {
