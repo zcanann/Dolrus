@@ -1,0 +1,27 @@
+Dolrus session log - 2026-05-30 00:40:37
+
+Request
+- Diagnose and fix the boot crash for `2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba`, which eventually dumped a linked GBA session failure log.
+
+Context read
+- Reviewed `README.md`, `docs/architecture/dependency-rules.md`, and recent session logs before continuing.
+- The relevant runtime dump was `session_logs/runtime_failures/gba-session-failure-1780125779825.txt`.
+
+Diagnosis
+- Reproduced the crash with a 45 second four-GBA headless boot smoke using prepared static execution:
+  `cargo run -p app-headless -- gba-boot-smoke --rom "C:\Projects\Dolrus\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 45 --gba-count 4 --step-collection performance-counters --prepared-execution prepared-static-all --stop-after-worker-errors 1 --allow-visual-failures --json-out ..\captures\codex-2games-static-idle-45s.json`
+- Failure matched the owner-visible crash: the live linked session tried a prepared ARM block-transfer path and reported that execution exited at `087FFAC8` instead of the static exit `08F01520`.
+- Inspecting the ROM bytes around the failing live PC showed that the current source was not the ARM block transfer the prepared backend expected. The stale prepared entry had been accepted through trusted fallthrough validation even though the live CPU PC/mode did not match the entry source.
+
+Fix
+- Tightened the ARM block-transfer prepared backend guard in `dolrus/source/emulation/gba/emulation-gba-machine/src/gba_machine/arm7tdmi_prepared_block_memory_backend.rs`.
+- `try_execute_prepared_static_arm_block_transfer_run_contract` now requires `matches_current_execution_source(self)` before executing the single-instruction block transfer backend. This keeps trusted fallthrough spans available elsewhere, but prevents this backend from executing a cached ARM block transfer against unrelated live CPU state.
+
+Verification
+- Re-ran the repro command with output `..\captures\codex-2games-static-idle-45s-after-arm-guard.json`; it completed successfully with visible progress and no worker error.
+- Ran `cargo test -p emulation-gba-machine --lib` from `dolrus/`: 1832 passed.
+- Ran `cargo test --workspace` from `dolrus/`: passed.
+- `git diff --check` reported only the repository's line-ending warning for the touched Rust file.
+
+Notes
+- I left the many pre-existing untracked capture files and runtime failure logs untouched.

@@ -1568,7 +1568,7 @@ impl GbaMachine {
         let transfer_byte_count = block_transfer_facts.transfer_byte_count();
         let register_walk_plan = Arm7tdmiArmBlockDataTransferRegisterWalkPlan::new(block_transfer_facts.data_register_mask());
 
-        if !run_contract.validate_current_execution(self)? {
+        if !run_contract.matches_current_execution_source(self)? {
             return Ok(None);
         }
         let standard_execution_source = run_contract.source_for_op_index(0)?;
