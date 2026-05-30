@@ -1,0 +1,26 @@
+Prepared direct-memory poll-tail payload checkpoint.
+
+Context:
+- Continued from the prepared-execution runtime profile after source-miss cleanup.
+- DirectMemory poll-tail recovery was still visible in the GBA runtime profile, and the lookup path was rebuilding the supported poll-loop proof on every suppressed compare/branch tail probe.
+
+Changed:
+- Added a packed `supports_thumb_direct_memory_poll_loop` bit to the machine-owned DirectMemory prepared execution payload.
+- Compute that support proof when seeding the DirectMemory execution payload, alongside the cached entry contract, memory layout, exit contract, direct payload handle, route, and successor facts.
+- Changed suppressed DirectMemory poll-tail source recovery to require the local DirectMemory execution payload handle and consume the cached payload fields instead of reconstructing the contract and calling the generic poll-loop support proof in the foreground lookup.
+
+Why:
+- The poll-loop shape proof belongs in immutable prepared block data, not in the runtime tail selector.
+- This keeps the successful poll-tail recovery path closer to the target shape: recover source, read packed artifact, execute backend, without rebuilding adapters or rechecking generic shape.
+- ZII semantics are preserved: dummy DirectMemory execution payload handles simply miss and fall back.
+
+Verified:
+- cargo test -p emulation-gba-machine prepared_direct_memory_poll --lib
+- cargo test -p emulation-gba-machine prepared_static_or_standard_source_recovers_suppressed_poll_tail --lib
+- cargo test -p emulation-gba-machine --lib
+- git diff --check
+- cargo test --workspace
+
+Notes:
+- git diff --check reported only the usual CRLF warning.
+- A local `cargo fmt --all` touched unrelated files; those accidental formatting changes were discarded before this checkpoint.

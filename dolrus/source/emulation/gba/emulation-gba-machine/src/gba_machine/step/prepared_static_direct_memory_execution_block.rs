@@ -2,24 +2,24 @@ use common_errors::DolrusError;
 use common_types::ArenaHandle;
 use emulation_common_effect_graph_representations::{EffectGraphMemoryEffectLayout, EffectGraphPreparedExitContract};
 
+use crate::gba_machine::GbaMachine;
 use crate::gba_machine::arm7tdmi_active_block_tail::GbaMachineArm7tdmiActiveBlockTailRunStep;
 use crate::gba_machine::arm7tdmi_effect_block::{GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute, GbaMachineArm7tdmiPreparedMemoryEntryKind};
 use crate::gba_machine::arm7tdmi_instruction_addressing::instruction_address_for_execution;
 use crate::gba_machine::arm7tdmi_prepared_direct_memory_backend::{
-    prepared_static_thumb_direct_memory_poll_loop_entry_is_supported, GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart,
+    GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart, prepared_static_thumb_direct_memory_poll_loop_entry_is_supported,
 };
 use crate::gba_machine::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
 use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::{
     GbaMachineArm7tdmiPreparedStaticBlockEntrySource, GbaMachineArm7tdmiPreparedStaticEntryContract,
 };
 use crate::gba_machine::arm7tdmi_prepared_static_execution_block_trusted_exit::{
-    trusted_static_exit_for_execution_block_member, GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit,
+    GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit, trusted_static_exit_for_execution_block_member,
 };
-use crate::gba_machine::GbaMachine;
 use crate::gba_machine_arm7tdmi_performance_counters::GbaMachineArm7tdmiPreparedRuntimeSuppressionReason;
 
 use super::prepared_static_execution_block_run_facts::{
-    record_prepared_static_execution_block_entry_run_facts, GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts,
+    GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts, record_prepared_static_execution_block_entry_run_facts,
 };
 use super::prepared_static_execution_block_run_step::GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep;
 
@@ -39,6 +39,7 @@ pub(in crate::gba_machine) struct GbaMachineArm7tdmiPreparedStaticDirectMemoryEx
     prepared_direct_memory_payload_handle: ArenaHandle,
     direct_memory_payload_route: GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute,
     trusted_static_exit: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit>,
+    supports_thumb_direct_memory_poll_loop: bool,
     op_count: u16,
 }
 
@@ -118,6 +119,7 @@ impl Default for GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockPaylo
             prepared_direct_memory_payload_handle: ArenaHandle::dummy(),
             direct_memory_payload_route: GbaMachineArm7tdmiPreparedDirectMemoryPayloadRoute::default(),
             trusted_static_exit: None,
+            supports_thumb_direct_memory_poll_loop: false,
             op_count: 0,
         }
     }
@@ -144,6 +146,17 @@ impl GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockPayload {
         if op_count == 0 {
             return None;
         }
+        let entry_contract = GbaMachineArm7tdmiPreparedStaticEntryContract::trusted_execution_block_member_after_entry_guard_with_cycle_budget(entry_member, 0);
+        let memory_effect_layout = entry_member.memory_effect_layout();
+        let exit_contract = entry_member.exit_contract();
+        let prepared_direct_memory_payload_handle = entry_member.prepared_direct_memory_payload_handle();
+        let direct_memory_payload = machine.prepared_direct_memory_effect_payload_for_payload_handle(prepared_direct_memory_payload_handle);
+        let supports_thumb_direct_memory_poll_loop = prepared_static_thumb_direct_memory_poll_loop_entry_is_supported(
+            entry_contract.with_max_cycle_count(1),
+            memory_effect_layout,
+            direct_memory_payload,
+            exit_contract,
+        );
         let trusted_static_exit = trusted_static_exit_for_execution_block_member(entry_member);
         let successor_source_after_entry_completion = if entry_source.can_extend_span() {
             machine.static_prepared_execution_block_successor_source_for_member(entry_member)
@@ -153,10 +166,10 @@ impl GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockPayload {
 
         Some(Self {
             entry_source,
-            entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract::trusted_execution_block_member_after_entry_guard_with_cycle_budget(entry_member, 0),
-            memory_effect_layout: entry_member.memory_effect_layout(),
-            exit_contract: entry_member.exit_contract(),
-            prepared_direct_memory_payload_handle: entry_member.prepared_direct_memory_payload_handle(),
+            entry_contract,
+            memory_effect_layout,
+            exit_contract,
+            prepared_direct_memory_payload_handle,
             direct_memory_payload_route: entry_member.direct_memory_payload_route(),
             trusted_static_exit: trusted_static_exit.map(|trusted_static_exit| {
                 successor_source_after_entry_completion
@@ -168,8 +181,13 @@ impl GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockPayload {
                         trusted_static_exit.with_successor_source(successor_source)
                     })
             }),
+            supports_thumb_direct_memory_poll_loop,
             op_count,
         })
+    }
+
+    const fn supports_thumb_direct_memory_poll_loop(&self) -> bool {
+        self.supports_thumb_direct_memory_poll_loop
     }
 
     fn entry_contract(
@@ -199,8 +217,7 @@ impl GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockPayload {
         let Ok(executed_instruction_count) = u16::try_from(prepared_run_step.executed_instruction_count()) else {
             return Ok((None, self.op_count));
         };
-        if instruction_address != self.entry_source.instruction_address() || execution_mode != self.entry_source.execution_mode()
-        {
+        if instruction_address != self.entry_source.instruction_address() || execution_mode != self.entry_source.execution_mode() {
             return Ok((
                 trusted_static_exit_for_direct_memory_current_successor(machine, instruction_address, execution_mode),
                 executed_instruction_count,
@@ -212,8 +229,9 @@ impl GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockPayload {
                 .instruction_width_bytes()
                 .wrapping_mul(2),
         );
-        let trusted_static_exit = GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit::new(static_exit_program_counter, self.entry_source.execution_mode())
-            .with_successor_source(self.entry_source);
+        let trusted_static_exit =
+            GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit::new(static_exit_program_counter, self.entry_source.execution_mode())
+                .with_successor_source(self.entry_source);
         Ok((Some(trusted_static_exit), executed_instruction_count))
     }
 }
@@ -362,23 +380,21 @@ fn prepared_static_direct_memory_poll_tail_source_for_head_delta(
     if entry_member.is_dummy() || entry_member.memory_entry_kind() != GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory {
         return None;
     }
-    let direct_memory_payload = machine.prepared_direct_memory_effect_payload_for_payload_handle(entry_member.prepared_direct_memory_payload_handle());
-    let entry_contract = GbaMachineArm7tdmiPreparedStaticEntryContract::trusted_execution_block_member_after_entry_guard_with_cycle_budget(entry_member, 0);
-    if !prepared_static_thumb_direct_memory_poll_loop_entry_is_supported(
-        entry_contract.with_max_cycle_count(1),
-        entry_member.memory_effect_layout(),
-        direct_memory_payload,
-        entry_member.exit_contract(),
-    ) {
+    let execution_payload_handle = entry_member.prepared_direct_memory_execution_payload_handle();
+    if execution_payload_handle.is_dummy() {
+        return None;
+    }
+    let execution_payload = *machine.prepared_static_direct_memory_execution_block_payload_ref_for_handle(execution_payload_handle);
+    if execution_payload.is_dummy() || !execution_payload.supports_thumb_direct_memory_poll_loop() {
         return None;
     }
     *machine.arm7tdmi_cached_prepared_static_source = head_source;
     Some(GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailSource::new(
         head_source,
-        entry_contract,
-        entry_member.memory_effect_layout(),
-        entry_member.exit_contract(),
-        entry_member.prepared_direct_memory_payload_handle(),
+        execution_payload.entry_contract,
+        execution_payload.memory_effect_layout,
+        execution_payload.exit_contract,
+        execution_payload.prepared_direct_memory_payload_handle,
         start,
         instruction_address,
     ))
@@ -463,7 +479,11 @@ fn trusted_static_exit_for_direct_memory_poll_tail_current_successor(
             GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit::new(static_exit_program_counter, execution_mode).with_successor_source(head_source),
         ));
     }
-    Ok(trusted_static_exit_for_direct_memory_current_successor(machine, instruction_address, execution_mode))
+    Ok(trusted_static_exit_for_direct_memory_current_successor(
+        machine,
+        instruction_address,
+        execution_mode,
+    ))
 }
 
 fn trusted_static_exit_for_direct_memory_current_successor(
@@ -477,8 +497,7 @@ fn trusted_static_exit_for_direct_memory_current_successor(
     if let Some(successor_source) = cached_direct_memory_trusted_successor_source(machine, instruction_address, execution_mode) {
         let static_exit_program_counter = instruction_address.wrapping_add(execution_mode.instruction_width_bytes().wrapping_mul(2));
         return Some(
-            GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit::new(static_exit_program_counter, execution_mode)
-                .with_successor_source(successor_source),
+            GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit::new(static_exit_program_counter, execution_mode).with_successor_source(successor_source),
         );
     }
     let execution_block_handle = machine.execution_block_handle_for_execution_address(instruction_address, execution_mode);
