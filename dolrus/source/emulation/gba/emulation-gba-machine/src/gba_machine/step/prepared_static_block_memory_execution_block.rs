@@ -20,7 +20,7 @@ use crate::gba_machine::arm7tdmi_effect_block::{
 use crate::gba_machine::arm7tdmi_instruction_addressing::{advance_program_counter_for_sequential_execution, instruction_address_for_execution};
 use crate::gba_machine::arm7tdmi_prepared_block_memory_backend::{
     GbaMachineArm7tdmiPreparedStaticArmBlockTransferRunFacts, GbaMachineArm7tdmiPreparedStaticThumbBlockTransferRunFacts,
-    GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterBlockCopyRunFacts,
+    GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterBlockCopyRunContract, GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterBlockCopyRunFacts,
 };
 use crate::gba_machine::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
 use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::{
@@ -99,7 +99,7 @@ struct GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockEntryRunContract
 struct GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterCopyLoopRunParts {
     entry_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
     entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
-    thumb_single_register_block_copy_run_facts: GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterBlockCopyRunFacts,
+    copy_run_contract: GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterBlockCopyRunContract,
     trusted_static_exit: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit>,
     op_count: u16,
 }
@@ -230,13 +230,7 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockEntryRunContract {
         machine: &GbaMachine,
         prepared_run_step: &GbaMachineArm7tdmiActiveBlockTailRunStep,
     ) -> Result<(Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit>, u16), DolrusError> {
-        trusted_static_exit_for_block_memory_run(
-            machine,
-            prepared_run_step,
-            self.entry_source,
-            self.trusted_static_exit,
-            self.op_count,
-        )
+        trusted_static_exit_for_block_memory_run(machine, prepared_run_step, self.entry_source, self.trusted_static_exit, self.op_count)
     }
 }
 
@@ -246,13 +240,7 @@ impl GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterCopyLoopRunParts {
         machine: &GbaMachine,
         prepared_run_step: &GbaMachineArm7tdmiActiveBlockTailRunStep,
     ) -> Result<(Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit>, u16), DolrusError> {
-        trusted_static_exit_for_block_memory_run(
-            machine,
-            prepared_run_step,
-            self.entry_source,
-            self.trusted_static_exit,
-            self.op_count,
-        )
+        trusted_static_exit_for_block_memory_run(machine, prepared_run_step, self.entry_source, self.trusted_static_exit, self.op_count)
     }
 }
 
@@ -374,10 +362,14 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockPayload {
             return None;
         }
         let entry_run = self.entry_runs.first()?;
+        let entry_contract = entry_run.entry_contract(runtime_window_lease);
+        let copy_run_contract = entry_run
+            .thumb_single_register_block_copy_run_facts
+            .with_entry_contract(entry_contract)?;
         Some(GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterCopyLoopRunParts {
             entry_source: entry_run.entry_source,
-            entry_contract: entry_run.entry_contract(runtime_window_lease),
-            thumb_single_register_block_copy_run_facts: entry_run.thumb_single_register_block_copy_run_facts,
+            entry_contract,
+            copy_run_contract,
             trusted_static_exit: entry_run.trusted_static_exit,
             op_count: entry_run.op_count,
         })
@@ -785,20 +777,7 @@ fn execute_prepared_static_thumb_single_register_copy_loop_after_entry_source_gu
             );
         return Ok(None);
     }
-    let Some(copy_run_contract) = run_parts
-        .thumb_single_register_block_copy_run_facts
-        .with_entry_contract(entry_contract)
-    else {
-        machine
-            .arm7tdmi_performance_counters
-            .record_prepared_effect_block_entry_fallback_reason_with_class(
-                GbaMachineArm7tdmiPreparedEffectBlockFallbackReason::PreparedBackendDeclined,
-                GbaMachineArm7tdmiPreparedEffectBlockEntryClass::BlockMemory,
-                entry_contract.instruction_address(),
-            );
-        return Ok(None);
-    };
-    let prepared_run_attempt = machine.try_execute_prepared_static_thumb_single_register_block_copy_run_contract(copy_run_contract)?;
+    let prepared_run_attempt = machine.try_execute_prepared_static_thumb_single_register_block_copy_run_contract(run_parts.copy_run_contract)?;
     match prepared_run_attempt {
         crate::gba_machine::arm7tdmi_prepared_block_memory_backend::GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Executed(prepared_run_step) => {
             let mut run_facts = GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts::default();

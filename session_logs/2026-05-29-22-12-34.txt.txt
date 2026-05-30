@@ -1,0 +1,29 @@
+Prepared copy-loop contract checkpoint.
+
+Context:
+- Continued from README.md, docs/architecture/dependency-rules.md, docs/architecture/plans/prepared-execution.md, and the recent prepared execution logs.
+- Rechecked profile.txt with runtime focus. The remaining cost is still in the GBA execution loop, prepared source selection/recovery, boundary service, active-tail fallback, and the Thumb single-register block-copy path.
+- This session slice targeted runtime work only. Startup cost was intentionally not prioritized.
+
+Changed:
+- Cached the prepared Thumb single-register block-copy run contract inside the BlockMemory copy-loop run parts.
+- The foreground copy-loop execution path now reuses that carried contract instead of rebuilding it from entry facts on every successful hit.
+- Removed the per-hit contract reconstruction and its effectively unreachable prepared-backend-declined branch from the successful copy-loop route.
+- Kept the edit scoped to the prepared BlockMemory execution block. rustfmt only touched same-file wrapping around the edited area.
+
+Why:
+- The profile still shows the copy-loop route/backend as a meaningful runtime cost.
+- Prepared payloads should carry the already-validated route contract so the hot foreground path executes the chunk instead of repeatedly adapting route facts.
+- This moves the architecture toward prepared blocks whose entry checks and execution contracts are raised out of per-instruction and per-hit work.
+
+Verified:
+- cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_routes_thumb_single_register_copy_loop_directly --lib
+- cargo test -p emulation-gba-machine prepared_block_memory_entry_executes_thumb_single_register_block_copy_loop_until_exit --lib
+- cargo test -p emulation-gba-machine prepared_thumb_copy_loop_body_commits_when_terminal_branch_exceeds_budget --lib
+- cargo test -p emulation-gba-machine --lib
+- git diff --check
+- cargo test --workspace
+
+Notes:
+- git diff --check reported the repository's usual CRLF warning only.
+- Left owner untracked captures/profile/runtime-failure artifacts alone.
