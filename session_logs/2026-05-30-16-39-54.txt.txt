@@ -1,0 +1,41 @@
+Session log: 2026-05-30 16:39:54
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/plans/prepared-execution.md
+- session_logs/2026-05-30-16-33-04.txt.txt
+- session_logs/2026-05-30-15-57-01.txt.txt
+- profile.txt top entries
+
+Goal:
+- Continue prepared-execution progress toward analyzed ARM/GBA blocks that execute contiguous control-flow chunks with per-block checks.
+- Preserve ZII/generational-handle direction and avoid hot-path allocation or stale architecture work.
+
+Work completed:
+- Added `complete_prepared_static_execution_block_single_entry_run` for successful one-member prepared static execution block runs.
+- Moved Thumb single-register copy loop and Thumb store-multiple loop routes onto that direct completion helper.
+- The loop routes now keep the backend-produced `GbaMachineArm7tdmiActiveBlockTailRunStep` intact instead of constructing a generic `GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts`, recording one member, and synthesizing a replacement run step.
+- Preserved the previous zero-cycle guard, trusted-exit drop for partial execution, runtime success/suppression feedback, and prepared static span counters.
+
+Why:
+- The current profile still shows CPU dominated by instruction execution and prepared-runtime wrapper costs. The hot copy-loop route was paying generic span-facts plumbing for a single executed member even though the backend already owned the exact run-step state to return.
+- This is a small, long-term-aligned hot-path simplification: fewer objects and branches on successful loop hits, while keeping multi-member chain paths on the generic accumulator.
+
+Verification:
+- `cargo test -p emulation-gba-machine prepared_static --lib` passed.
+- `cargo test --workspace` passed.
+- 2 Games in 1 compare smoke passed:
+  - command: `cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 20 --target-frame-serial 240 --gba-count 4 --step-collection performance-counters --prepared-execution compare --final-frame-dump-dir "..\captures\linked-stepper-2games-single-entry-loop-completion-compare-frame240-frames" --allow-visual-failures --json-out "..\captures\linked-stepper-2games-single-entry-loop-completion-compare-frame240.json"`
+  - prepared status: VisibleProgress
+  - disabled status: VisibleProgress
+  - hash_match=true
+  - final hash: 0x9E06B125A2607B6D
+
+Notes:
+- Release smoke still reports the existing dead-code warning for `debug_execution_equivalent_to`; left untouched because it is unrelated.
+- Existing untracked captures/profile/runtime failure files were left uncommitted.
+
+Next useful work:
+- Re-profile after this helper lands and check whether single-entry loop completion moved any measurable cost out of `execute_prepared_static_thumb_single_register_copy_loop_after_entry_source_guard`.
+- Continue attacking the top runtime tax: exact runtime boundary checks, quiet-window rejection queries, and source lookup/recovery in prepared static foreground runs.

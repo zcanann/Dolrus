@@ -40,7 +40,8 @@ use crate::gba_machine_arm7tdmi_performance_counters::GbaMachineArm7tdmiPrepared
 use super::GBA_ARM7TDMI_PREPARED_STATIC_EXECUTION_BLOCK_SPAN_MAX_COUNT;
 use super::prepared_static_cycle_budget::prepared_static_min_cycle_budget_for_span_member_within_cycle_budget;
 use super::prepared_static_execution_block_run_facts::{
-    GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts, record_prepared_static_execution_block_entry_run_facts,
+    GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts, complete_prepared_static_execution_block_single_entry_run,
+    record_prepared_static_execution_block_entry_run_facts,
 };
 use super::prepared_static_execution_block_run_step::GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep;
 
@@ -785,18 +786,14 @@ fn execute_prepared_static_thumb_store_multiple_loop_after_entry_source_guard(
     let prepared_run_attempt = machine.try_execute_prepared_static_thumb_store_multiple_run_contract(run_parts.store_multiple_run_contract)?;
     match prepared_run_attempt {
         crate::gba_machine::arm7tdmi_prepared_block_memory_backend::GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Executed(prepared_run_step) => {
-            let mut run_facts = GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts::default();
             let (trusted_static_exit, member_op_count) = run_parts.trusted_static_exit_for_run(machine, &prepared_run_step)?;
-            record_prepared_static_execution_block_entry_run_facts(
+            Ok(Some(complete_prepared_static_execution_block_single_entry_run(
                 machine,
-                &mut run_facts,
                 entry_contract,
-                &prepared_run_step,
+                prepared_run_step,
                 trusted_static_exit,
                 member_op_count,
-            )?;
-            run_facts.record_performance_counters(machine);
-            Ok(Some(run_facts.into_run_step()))
+            )?))
         }
         crate::gba_machine::arm7tdmi_prepared_block_memory_backend::GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Rejected(reason) => {
             machine
@@ -875,18 +872,14 @@ fn execute_prepared_static_thumb_single_register_copy_loop_after_entry_source_gu
     let prepared_run_attempt = machine.try_execute_prepared_static_thumb_single_register_block_copy_run_contract(run_parts.copy_run_contract)?;
     match prepared_run_attempt {
         crate::gba_machine::arm7tdmi_prepared_block_memory_backend::GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Executed(prepared_run_step) => {
-            let mut run_facts = GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts::default();
             let (trusted_static_exit, member_op_count) = run_parts.trusted_static_exit_for_run(machine, &prepared_run_step)?;
-            record_prepared_static_execution_block_entry_run_facts(
+            Ok(Some(complete_prepared_static_execution_block_single_entry_run(
                 machine,
-                &mut run_facts,
                 entry_contract,
-                &prepared_run_step,
+                prepared_run_step,
                 trusted_static_exit,
                 member_op_count,
-            )?;
-            run_facts.record_performance_counters(machine);
-            Ok(Some(run_facts.into_run_step()))
+            )?))
         }
         crate::gba_machine::arm7tdmi_prepared_block_memory_backend::GbaMachineArm7tdmiPreparedBlockMemoryRunAttempt::Rejected(reason) => {
             machine

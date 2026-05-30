@@ -192,6 +192,44 @@ pub(super) fn record_prepared_static_execution_block_span_member_run_facts(
     )
 }
 
+pub(super) fn complete_prepared_static_execution_block_single_entry_run(
+    machine: &mut GbaMachine,
+    entry_contract: GbaMachineArm7tdmiPreparedStaticEntryContract,
+    prepared_run_step: GbaMachineArm7tdmiActiveBlockTailRunStep,
+    trusted_static_exit: Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit>,
+    op_count: u16,
+) -> Result<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep, DolrusError> {
+    let run_cycle_count = prepared_run_step.cycle_count();
+    if run_cycle_count == 0 {
+        return Err(DolrusError::new(
+            "gba machine ARM7TDMI timing recorded a zero-cycle prepared static execution block step",
+        ));
+    }
+
+    let executed_instruction_count = prepared_run_step.executed_instruction_count();
+    let trusted_static_exit = if executed_instruction_count == op_count as u32 {
+        trusted_static_exit
+    } else {
+        None
+    };
+    if prepared_run_step.suppresses_prepared_static_entry_after_run() {
+        machine.record_prepared_static_entry_runtime_reject_until_suppressed_with_source_for_entry_contract(
+            &entry_contract,
+            RUNTIME_BOUNDARY_FLUSH_SUPPRESSION_SOURCE,
+        );
+    } else {
+        machine.record_prepared_static_entry_runtime_success_for_entry_contract(&entry_contract, run_cycle_count);
+    }
+    machine
+        .arm7tdmi_performance_counters
+        .record_prepared_static_execution_block_span_run(1, executed_instruction_count);
+
+    Ok(GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep::new(
+        prepared_run_step,
+        trusted_static_exit,
+    ))
+}
+
 pub(super) fn record_prepared_static_execution_block_entry_run_facts(
     machine: &mut GbaMachine,
     run_facts: &mut GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts,
