@@ -97,6 +97,20 @@ impl GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockEntryRunContract {
             .with_max_cycle_count(runtime_window_lease.cycle_budget())
     }
 
+    fn matches_current_execution_source(
+        &self,
+        machine: &GbaMachine,
+    ) -> Result<bool, DolrusError> {
+        let execution_mode = machine
+            .arm7tdmi_register_file
+            .program_status_register()
+            .execution_mode();
+        if execution_mode != self.entry_source.execution_mode() {
+            return Ok(false);
+        }
+        Ok(instruction_address_for_execution(&machine.arm7tdmi_register_file, execution_mode)? == self.entry_source.instruction_address())
+    }
+
     fn trusted_static_exit_for_run(
         &self,
         machine: &GbaMachine,
@@ -123,8 +137,9 @@ impl GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockEntryRunContract {
                 .instruction_width_bytes()
                 .wrapping_mul(2),
         );
-        let trusted_static_exit = GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit::new(static_exit_program_counter, self.entry_source.execution_mode())
-            .with_successor_source(self.entry_source);
+        let trusted_static_exit =
+            GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit::new(static_exit_program_counter, self.entry_source.execution_mode())
+                .with_successor_source(self.entry_source);
         Ok((Some(trusted_static_exit), executed_instruction_count))
     }
 }
@@ -283,6 +298,13 @@ pub(super) fn execute_prepared_static_register_execution_block_run_after_entry_s
         let Some(entry_run) = run_contract.entry_run(machine, entry_index) else {
             break;
         };
+        if !entry_run.matches_current_execution_source(machine)? {
+            if !run_facts.has_executed() {
+                return Ok(None);
+            }
+            run_facts.record_explicit_trusted_successor_source(entry_run.entry_source);
+            break;
+        }
         let Some(remaining_cycle_budget) = run_facts.remaining_cycle_budget(run_contract.runtime_window_lease) else {
             if run_facts.has_executed() {
                 run_facts.record_explicit_trusted_successor_source(entry_run.entry_source);

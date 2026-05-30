@@ -1,0 +1,41 @@
+Goal:
+- Continue prepared-execution work after quarantining default static publication, using the 2 Games in 1 white/green-screen failure as the current correctness canary.
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- session_logs/2026-05-30-15-21-31.txt.txt
+- session_logs/2026-05-30-14-55-34.txt.txt
+
+Diagnosis:
+- Re-ran the explicit static lanes after the default quarantine.
+- `prepared-static-register-only` still failed before this change with a worker error:
+  - `arm data-processing register opcode execution requires ARM state`
+  - before state was `pc=0x087FF484 mode=Thumb`, after drifted to `pc=0x087FF7F4 mode=Thumb`.
+- The register lane had already guarded the block entry source, but trusted later members in a static register execution block skipped current PC/mode validation.
+- That let an ARM member contract execute after control had actually landed in Thumb state.
+- `prepared-static-block-memory-only` still fails with an unmapped `0x044808FC` access around `pc=0x088000E2 mode=Arm`; a generic block-memory member source guard did not remove that failure, so the remaining issue is likely earlier state corruption in a packed/direct-safe block-memory path.
+
+Changes:
+- Added per-member current execution-source validation before each static register execution-block member runs.
+- Added the same fail-closed source validation to the generic static block-memory entry chain.
+- On mismatch after a partial static run, the code records the mismatched member as an explicit trusted successor and falls back instead of executing a stale contract.
+
+Verification:
+- `prepared-static-register-only` 2 Games in 1 frame-240 smoke:
+  - VisibleProgress, no worker error.
+  - final hash `0x9E06B125A2607B6D`, matching the scalar/default canary hash.
+  - Report: `captures/linked-stepper-2games-static-register-member-source-guard-frame240.json`
+- `prepared-static-block-memory-only` 2 Games in 1 frame-240 smoke:
+  - Still WorkerError on unmapped `0x044808FC`.
+  - Report: `captures/linked-stepper-2games-static-block-member-source-guard-frame240.json`
+- Default prepared-vs-disabled compare:
+  - `status_match=true`, `hash_match=true`.
+  - prepared and disabled final hash `0x9E06B125A2607B6D`.
+  - Report: `captures/linked-stepper-2games-member-source-guard-default-compare-frame240.json`
+- `cargo test -p emulation-gba-machine prepared_static --lib`
+- `cargo test --workspace`
+
+Next:
+- Continue isolating the block-memory-only corruption. The generic chain guard was not enough, so inspect packed/direct-safe static block-memory routes and the first divergence before the later scalar unmapped access.
+- Keep default prepared static publication quarantined until the explicit static lanes can pass the same visual/hash canaries.
