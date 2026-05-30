@@ -40,26 +40,26 @@ Successful foreground prepared execution must not allocate, import, analyze, low
 
 ## Current Diagnosis
 
-The updated `profile.txt` says the previous source-lookup spike moved down after the recent cache/successor work. The runtime problem is now broader and more structural: prepared foreground execution is succeeding, but the wins are too short and too expensive. Blocks still return to runtime-boundary service, active-tail fallback, BlockMemory/copy-loop body dispatch, and scalar execution too often. Treat startup/import/Rayon samples as background noise for this plan unless a future profile is explicitly startup-scoped.
+The updated `profile.txt` is an active `app-desktop` runtime profile, not a startup-only trace. It says prepared execution is live, but the runtime is still spending too much time bouncing between prepared attempts, active-tail/direct-safe fallback, poll-tail rediscovery, scalar cached execution, and boundary service. Treat startup/import/Rayon samples as background noise for this plan unless a future profile is explicitly startup-scoped.
 
 Hot runtime signals:
-- `execute_arm7tdmi_instruction_budget` is still the dominant CPU parent at roughly 83.6% of sampled CPU. The target is still lower post-boot cost per retired GBA instruction, not faster startup.
-- Prepared foreground execution is now the hottest specific emulator-side path: `try_execute_prepared_static_foreground_run` is roughly 16.5%, and `execute_prepared_static_foreground_execution_block_run_after_entry_source_guard` is roughly 9.5%. This means prepared execution is active, but each prepared decision is still doing too much setup/body/exit work for too few retired guest instructions.
-- Runtime-boundary and exact-cycle service remain tied with the prepared run cost: rejected-handler quiet-window service is roughly 15.7%, exact recorded boundary service roughly 12.5%, instruction-boundary service roughly 12.1%, runtime instruction-boundary service roughly 12.0%, and exact hardware service roughly 11.1%. Short prepared runs are still paying runtime boundary rediscovery instead of owning exits, leases, or schedules.
-- Active-tail fallback is hot again: `execute_runtime_safe_active_block_tail_loop` is roughly 14.0%, `execute_active_tail_observed_effect_block_run` roughly 8.9%, and `execute_active_tail_effect_block_run` roughly 7.8%. Treat this as missing prepared coverage or weak fallback-to-prepared promotion, not an invitation to polish generic active-tail machinery.
-- Prepared source lookup improved but is still visible: `prepared_static_instruction_execution_source_for_address_and_mode` is roughly 8.9%, `prepared_static_instruction_execution_source_after_instruction_or_carried_cursor` roughly 7.3%, `arm7tdmi_instruction_execution_source_for_current_execution` roughly 5.0%, and source-from-handle recovery roughly 2.4-2.7%. Source work is no longer the lead symptom, but selector miss/handoff cleanup remains useful when it deletes reopen/recovery work.
-- BlockMemory and copy-loop execution are now explicit runtime targets: BlockMemory foreground execution is roughly 8.5%, Thumb single-register copy-loop execution roughly 6.6%, and the copy-run backend roughly 6.3%. The useful next work is cached/fused payload ownership, fewer backend passes, and fewer runtime exits around these bodies.
-- Scalar cached execution is still large: cached scalar source execution is roughly 15.2%, cached decoded hint execution roughly 10.7%, and standard cached execution roughly 4.9%. Treat this as prepared coverage failure, avoidable prepared-hit miss cost, or unsupported fences; do not make the interpreter prettier.
-- DirectMemory poll-tail lookup is still present but lower priority: execution-address lookup is roughly 2.3% and head-delta lookup roughly 2.2%. It matters when it becomes a fused head+tail prepared poll block or carries proven source artifacts through the hit.
-- PPU scanline/frame capture is more visible now: frame stepping/capture is roughly 6.4%, scanline capture roughly 6.0%, and bitmap scanline/object visibility work is around 2-5%. This is real GBA runtime cost, but it is outside this prepared-CPU plan unless CPU prepared execution stops dominating or a block-boundary choice directly affects PPU/DMA scheduling.
+- `execute_arm7tdmi_instruction_budget` is still the dominant CPU parent at roughly 90.9% of sampled CPU. The target remains lower post-boot cost per retired GBA instruction.
+- Active-tail/direct-safe fallback is now the lead actionable symptom: `execute_runtime_safe_active_block_tail_loop` is roughly 29.4%, `execute_active_tail_observed_effect_block_run` roughly 18.9%, `execute_active_tail_effect_block_run` roughly 16.7%, direct-safe cursor execution roughly 8.6%, and trusted direct-safe item execution roughly 5.4%. Treat this as missing prepared block coverage or weak prepared handoff, not a reason to polish active-tail internals.
+- Prepared foreground execution is also hot: `try_execute_prepared_static_foreground_run` is roughly 24.9%, `execute_prepared_static_foreground_execution_block_run_after_entry_source_guard` roughly 13.0%, prepared span execution roughly 7.1%, and serial span/member execution roughly 6.8%. Prepared hits are happening, but successful hits are still too short and still travel through too much setup/body/exit machinery.
+- Scalar cached execution remains large: cached decoded-source execution is roughly 11.6%, cached decoded-hint execution roughly 6.8%, and standard cached decoded-hint execution roughly 4.7%. This is evidence of unsupported fences, avoidable prepared misses, or fallback bodies that should become prepared blocks.
+- Runtime-boundary service moved down from the prior profile but is still material: rejected-handler quiet-window service is roughly 7.5%, instruction-boundary service roughly 5.3%, runtime instruction-boundary service roughly 5.2%, exact recorded boundary service roughly 5.0%, and exact hardware service roughly 4.3%. Boundary ownership is still required, but after active-tail promotion and prepared-hit cost reduction.
+- DirectMemory poll-tail work is no longer tiny: execution-address lookup is roughly 4.4%, head-delta lookup roughly 4.3%, DirectMemory foreground run roughly 3.5%, and DirectMemory entry run roughly 2.9%. The useful next step is a fused load/cmp/back-branch prepared block or carried proven poll artifact, not another standalone poll-tail lookup cleanup.
+- Source lookup/recovery is visible but not the first-order problem: source-after-carried-cursor is roughly 5.3%, source-from-handle recovery roughly 4.6%, address/mode lookup roughly 4.6%, active-tail source lookup roughly 2.8%, and known-handle lookup roughly 2.3-2.8%. Source cleanup is worth doing only when it deletes successful-hit recovery or fallback handoff work.
+- BlockMemory route work is lower than the previous copy-loop-focused profile but still exposes a hot-path contract problem: BlockMemory foreground execution is roughly 2.3%, load-multiple direct-safe chain execution roughly 2.2%, and a `Vec::with_capacity` for BlockMemory entry-run contracts appears in the foreground profile. Any foreground allocation in prepared execution is a bug unless the session log proves an exceptional hardware reason.
+- Startup/import/static-package collection and Rayon samples are not the current target. The profile is dominated by the machine step worker and CPU execution budget, not package publication.
 
 What the profile teaches:
-- Yes: prepared bodies need to get bigger and cheaper per decision. The top win is not another tiny source-cache patch; it is fewer foreground prepared decisions per retired instruction.
-- Yes: runtime boundaries must become block-owned exits, leases, or schedules. Repeated boundary rediscovery during and immediately after short prepared runs is the current block-shaping failure.
-- Yes: active-tail/direct-safe fallback is again a major symptom. Promote stable fallback bodies into prepared blocks or hand them narrow successor/fence facts; do not add broader active-tail probes.
-- Yes: BlockMemory and copy-loop bodies are now worth direct attention, but only as fused cached prepared payloads with owned timing, successor, and fence facts.
-- Yes: source lookup is no longer the sole lead, but selector cleanup remains worthwhile when it removes duplicate lookup, source-from-handle recovery, or miss bookkeeping from a proven hot path.
-- No: startup/import sharding, Rayon worker polish, static package collection, broad analysis publication, and generic PPU polish are not the next prepared-execution target while `execute_arm7tdmi_instruction_budget` remains the dominant runtime parent.
+- Yes: promote stable active-tail/direct-safe bodies into prepared execution blocks or carry narrow fallback tokens. This is now the highest-leverage path.
+- Yes: prepared bodies need to get bigger and cheaper per foreground decision. Successful prepared hits should run artifact-owned payloads and successors, not reconstruct span/member/source/contract state.
+- Yes: DirectMemory poll loops are worth attention only as fused prepared blocks with cached head/tail facts, loop-back/dynamic exits, and explicit fences.
+- Yes: runtime boundaries must still become block-owned exits, leases, or schedules, but boundary work should ride along with larger prepared blocks rather than become another service-layer polish pass.
+- Yes: source lookup remains a useful cleanup target when it removes source-from-handle recovery, table reopening, lookup recording, or source-to-contract adapters from a proven hot success path.
+- No: startup/import sharding, Rayon worker polish, static package collection, broad analysis publication, generic PPU polish, and active-tail cursor micro-tuning are not the next prepared-execution target while `execute_arm7tdmi_instruction_budget` remains dominant.
 
 Do not spend the next sessions on startup/import sharding, DirectMemory naming, scheduler/Rayon polish, static analysis publication, frontend polish, or active-tail cursor micro-tuning unless a fresh runtime profile shows CPU prepared execution has stopped dominating or the change directly removes prepared-run body cost, fallback cost, source recovery, or runtime-boundary service.
 
@@ -67,7 +67,7 @@ Also do not add a generic mixed-span foreground loop that only replays register/
 
 Do not split BlockMemory foreground runs into more wrapper-only routes. Completed routes helped only when they removed generic dispatch; the next BlockMemory win needs a cached/packed prepared block contract or less backend body/runtime-boundary work.
 
-Do not add small Thumb copy-loop sidecars as standalone fixes. The useful copy-loop direction is now high priority, but only as a larger cached prepared block payload with loop, timing, writeback, footprint, successor, and fence facts owned by immutable prepared data.
+Do not add small Thumb copy-loop sidecars as standalone fixes. The previous copy-loop route, packed facts, and counted PC-advance work are complete enough that copy loops should now be treated as one member of the larger fused-block/artifact-owned payload problem. Reopen copy-loop-specific work only when the profile shows a concrete copy-loop body or when it is part of a broader prepared block that owns loop, timing, writeback, footprint, successor, and fence facts.
 
 Do not solve repeated DirectMemory runtime-guard failures by broadly reopening or broadly suppressing runtime-guarded trusted successors. Active 2 Games in 1 smoke showed that keeping non-poll DirectMemory successors suppressed reduced `thumb:087FF564` guard attempts but ended on a blank `cpu-no-instruction-progress` state. The durable fix needs a narrow successor/fence token for the copy body or poll-loop shape, not a coarse suppression rule.
 
@@ -77,7 +77,7 @@ Do not prune all generic read+write memory-effect imports as a shortcut for the 
 
 Treat these as guardrails, not active priorities:
 - Foreground prepared imports and shared-image COW/clone/drop are no longer the main issue.
-- Cached prepared-source trust and span-head slot pages helped, but broad prepared-source lookup/recording is again the lead runtime target in the latest profile.
+- Cached prepared-source trust and span-head slot pages helped. Broad prepared-source lookup/recording is still visible, but it is no longer the lead runtime target in the latest profile.
 - Common runtime-suppression yes/no checks are cheaper.
 - Common-visible ROM active-tail cursors now carry explicit one-op and two-op block-end facts, and trusted ROM consume/advance paths can use carried continuation/block-end facts instead of rediscovering them through block-store header/slab checks.
 - DirectMemory entries bypass generic span dispatch, record entry facts directly, and use execution-block-member scoped contracts/exits.
@@ -100,9 +100,43 @@ Treat these as guardrails, not active priorities:
 
 ## Immediate Work
 
-1. Turn runtime boundaries into block split points, leases, or schedules.
+1. Promote hot active-tail/direct-safe fallback bodies into prepared execution blocks or narrow fallback tokens.
 
-Runtime quiet/exact-boundary service is now tied with the top prepared foreground cost. Bigger prepared blocks and promoted active-tail bodies should carry boundary facts and return only at owned exits or scheduled fences.
+Active-tail/direct-safe fallback is the hottest actionable profile region. Treat it as missing prepared coverage or weak prepared handoff. Do not add a broader active-tail probe lane, cursor-polish pass, or generic fallback cache unless it deletes the hot fallback path for a stable body.
+
+Acceptance:
+- Hot active-tail/direct-safe PCs are classified as prepared-block candidates, real fence/lease constraints, or scalar-only edge cases.
+- Stable fallback bodies get execution-block entries with cached route, fetch/timing, footprint, successor, and fence facts.
+- Successful prepared hits do not re-run active-tail proof, instruction-source lookup, span-head recovery, direct-safe plan proof, or contract construction.
+- Fallback handoff carries narrow facts/successor tokens instead of repeatedly copying fat active-tail cursor/state descriptors.
+- Active-tail/direct-safe share falls on active smoke without increasing prepared source lookup cost.
+
+2. Make prepared foreground runs cheaper and larger per decision.
+
+Prepared execution is active, but `try_execute_prepared_static_foreground_run`, run-contract dispatch, span execution, and serial span/member execution are too expensive for the amount of guest work retired. The next win should remove wrapper/body/setup/exit work from successful prepared runs or fuse more guest work into one prepared decision.
+
+Acceptance:
+- Prepared foreground decisions retire more guest instructions per decision on active smoke.
+- Successful prepared runs use cached payload/route/lease/fence facts instead of rebuilding adapters or rechecking generic route shape.
+- Span/member/effect-contract dispatch disappears from successful prepared hits when the entry can be represented as an execution-block artifact.
+- Runtime-budget failure remains a cheap miss/fallback, not a partial prepared success with expensive cleanup.
+- Foreground execution still does not allocate, import, analyze, lower, mutate shared prepared images, or grow arenas.
+
+3. Build fused DirectMemory poll blocks only as complete blocks.
+
+DirectMemory poll-tail lookup is now prominent enough to be an active target, but standalone lookup cleanup remains a trap. Consume load/cmp/back-branch as one backend-owned prepared block with cached loop-back or explicit exit, or carry already-proven source artifacts through a successful hit.
+
+Acceptance:
+- Repeated DirectMemory load/cmp/back-branch shapes become PC-keyed prepared blocks with loop-back or explicit dynamic exits.
+- Head and tail are consumed by one backend-owned unit; foreground does not rediscover poll-tail sources on every hit.
+- Runtime-budget failure is a cheap miss/fallback, not a prepared success.
+- DirectMemory poll-tail lookup/run, direct poll-loop start, and active-tail/direct-safe share fall on the active smoke.
+
+Do not solve this by broadly admitting tiny dynamic-exit Register entries, adding compare/branch tail sidecars, or lowering the DirectMemory self-loop continuation reserve. The next larger poll-loop win needs a fused prepared unit with correct leases/exits, not smaller fragments.
+
+4. Turn runtime boundaries into block split points, leases, or schedules.
+
+Runtime quiet/exact-boundary service moved down from the prior profile, but short prepared runs and hot fallback bodies are still returning to runtime-boundary service too often. Bigger prepared blocks and promoted active-tail bodies should carry boundary facts and return only at owned exits or scheduled fences.
 
 Acceptance:
 - Hardware-visible events are explicit exits or scheduled fences in block data.
@@ -111,40 +145,17 @@ Acceptance:
 - Prepared bodies batch cycles across proven quiet windows instead of immediately returning to exact-boundary service.
 - Runtime quiet/exact-boundary cost per retired guest instruction falls as prepared hit size and successor continuity rise.
 
-2. Make prepared foreground runs cheaper and larger per decision.
+5. Move BlockMemory run-contract allocation and adapter work out of the foreground path.
 
-Prepared execution is active, but `try_execute_prepared_static_foreground_run`, run-contract dispatch, BlockMemory execution, and copy-loop bodies now dominate the CPU-side profile. The next win should remove wrapper/body/setup/exit work from successful prepared runs or fuse more guest work into one prepared decision.
-
-Acceptance:
-- Prepared foreground decisions retire more guest instructions per decision on active smoke.
-- Successful prepared runs use cached payload/route/lease/fence facts instead of rebuilding adapters or rechecking generic route shape.
-- BlockMemory and copy-loop bodies avoid generic per-entry backend selection and avoid repeated runtime-window reopening inside stable bodies.
-- Runtime-budget failure remains a cheap miss/fallback, not a partial prepared success with expensive cleanup.
-- Foreground execution still does not allocate, import, analyze, lower, mutate shared prepared images, or grow arenas.
-
-3. Promote active-tail/direct-safe fallback into prepared execution blocks or narrower fallback tokens.
-
-Active-tail/direct-safe fallback is hot again. Treat this as missing prepared coverage or weak prepared handoff, not as a reason to expand fallback machinery.
+BlockMemory is no longer the lead profile shape, but `Vec::with_capacity` for BlockMemory entry-run contracts appears in the foreground profile. That violates the prepared hot-path rule even if it is not yet the biggest sample.
 
 Acceptance:
-- Hot active-tail/direct-safe PCs either get prepared execution-block entries or are documented as intentionally unprepared because of a real fence/lease constraint.
-- Successful prepared hits do not re-run active-tail proof, instruction-source lookup, span-head recovery, direct-safe plan proof, or contract construction.
-- Fallback handoff carries narrow facts/successor tokens instead of repeatedly copying fat active-tail cursor/state descriptors.
-- Known successors continue by cached prepared successor handle when guards/generation hold.
-- Active-tail/direct-safe instructions per frame fall on active smoke without increasing prepared source lookup cost.
+- Successful BlockMemory prepared hits do not allocate vectors, grow arenas, or build per-hit contract lists.
+- Any multi-entry BlockMemory contract data is imported into packed immutable payload storage or represented by ZII handles to no-op defaults.
+- Existing route-owned copy/store/load-multiple backends keep their correctness checks and DMA/audio/runtime fences.
+- BlockMemory improvements are kept only when they remove allocation, generic per-entry backend selection, contract construction, or runtime-window reopening from active smoke.
 
-4. Finish Thumb single-register copy loops as cached prepared block payloads.
-
-The copy-loop route, packed run facts, counted PC advance, and carried run parts are done, and the fresh profile makes copy-loop execution visible again. Continue only by making the copy-loop hit behave like a real prepared block: no avoidable source lookup/proof, fewer backend-body passes, fewer timing-plan lookups, and less runtime-boundary churn around the backend.
-
-Acceptance:
-- Copy-loop execution uses a cached prepared payload/contract with decoded control, timing envelope, footprint, writeback, successor, and lease facts.
-- Per-iteration instruction-source lookup, route selection, contract construction, and avoidable runtime service disappear from successful copy-loop hits.
-- Timing and writeback remain instruction-accurate, with runtime flush/DMA/audio fences preserved as explicit loop exits.
-- Existing routed backend remains the fallback for shapes that cannot safely pack.
-- No shared image mutation, allocation, import, lowering, or span-head construction occurs in the foreground path.
-
-5. Collapse generic scalar cached execution pressure.
+6. Collapse generic scalar cached execution pressure.
 
 Scalar cached instruction execution is still hot enough to deserve an explicit task. Do not make the interpreter prettier; use it to identify why prepared coverage or fallback token shape is insufficient.
 
@@ -154,7 +165,7 @@ Acceptance:
 - Standard cached execution avoids constructing generic active-tail/source state when only decoded/fetch facts are needed.
 - Scalar old-path instructions per frame fall on active smoke.
 
-6. Make successful foreground prepared hits source-handle/artifact owned.
+7. Make successful foreground prepared hits source-handle/artifact owned.
 
 Prepared source lookup improved, but source selection/recovery is still visible. The useful prepared-hit win should delete a source lookup, source recording step, span-head reopen, payload-handle patch, or source-to-contract adapter from a hot path. Do not add another foreground probe lane.
 
@@ -164,18 +175,6 @@ Acceptance:
 - Lookup-hit recording is out of the hot success path or reduced to a cheap counter/bit that does not require source recovery.
 - Entry-source lookup/span-head recovery is a miss/fallback concern, not successful-hit work.
 - Zero handles resolve to dummy no-op prepared artifacts so hot-path code can keep ZII semantics without null branching.
-
-7. Build fused DirectMemory poll blocks only as complete blocks.
-
-Poll-tail lookup is still visible, but standalone lookup cleanup remains secondary. Keep this work on the board only when it consumes load/cmp/back-branch as one backend-owned prepared block with cached loop-back or explicit exit, or when it carries already-proven source artifacts through a successful hit.
-
-Acceptance:
-- Repeated DirectMemory load/cmp/back-branch shapes become PC-keyed prepared blocks with loop-back or explicit dynamic exits.
-- Head and tail are consumed by one backend-owned unit; foreground does not rediscover poll-tail sources on every hit.
-- Runtime-budget failure is a cheap miss/fallback, not a prepared success.
-- DirectMemory poll-tail lookup/run, direct poll-loop start, and active-tail/direct-safe share fall on the active smoke.
-
-Do not solve this by broadly admitting tiny dynamic-exit Register entries, adding compare/branch tail sidecars, or lowering the DirectMemory self-loop continuation reserve. The next larger poll-loop win needs a fused prepared unit with correct leases/exits, not smaller fragments.
 
 8. Publish general fused execution blocks with successors, leases, and fences.
 

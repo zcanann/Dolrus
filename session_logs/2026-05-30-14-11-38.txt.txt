@@ -1,0 +1,38 @@
+Session log: 2026-05-30 14:11:38
+
+Focus:
+- Recalibrate `docs/architecture/plans/prepared-execution.md` from the updated `profile.txt`.
+- Remove finished/stale priority framing and reprioritize the next prepared-execution work.
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/plans/prepared-execution.md
+- profile.txt
+- session_logs/2026-05-30-14-03-55.txt.txt
+- session_logs/2026-05-30-13-47-51.txt.txt
+
+Findings:
+- The new profile is an active `app-desktop` runtime profile, not a startup-only trace.
+- `execute_arm7tdmi_instruction_budget` is still dominant at roughly 90.9% of samples.
+- Active-tail/direct-safe fallback is now the lead actionable hotspot: runtime-safe active-tail loop ~29.4%, observed effect block run ~18.9%, effect block run ~16.7%, and direct-safe cursor work ~8.6%.
+- Prepared foreground execution is live but still too expensive: top-level prepared foreground run ~24.9%, prepared run-contract body ~13.0%, prepared span execution ~7.1%, and serial span/member execution ~6.8%.
+- Runtime-boundary service moved down from the previous profile but remains material around 4-8%.
+- DirectMemory poll-tail lookup rose enough to keep it on the active queue, but only as a fused load/cmp/back-branch prepared block, not as standalone lookup cleanup.
+- Copy-loop-specific work from previous sessions is complete enough to remove it as a standalone high-priority item unless a fresh profile shows a concrete copy-loop body again.
+- A foreground `Vec::with_capacity` for BlockMemory entry-run contracts appears in the profile, so no-allocation prepared-hit cleanup was added as explicit work.
+
+Changes:
+- Updated the current diagnosis and hot runtime signal percentages.
+- Reordered immediate work around active-tail/direct-safe promotion first, prepared-hit cost second, fused DirectMemory poll blocks third, then runtime-boundary ownership.
+- Added explicit work to move BlockMemory run-contract allocation/adapter work out of the foreground path.
+- Demoted Thumb copy-loop-specific sidecar work into the broader fused-block/artifact-owned payload direction.
+- Corrected the completed-baseline note about source lookup: still visible, but not the latest lead runtime target.
+
+Verification:
+- `git diff --check -- docs/architecture/plans/prepared-execution.md` passed with only the expected CRLF warning.
+- No Rust code changed, so `cargo test --workspace` was not run.
+
+Next recommended task:
+- Start with the hot active-tail/direct-safe fallback PCs and classify them into prepared-block candidates, real fence/lease constraints, or scalar-only edge cases.
+- Keep the first implementation narrow: promote one stable body into an immutable execution-block artifact or carry a narrow successor/fence token, then validate on active smoke.
