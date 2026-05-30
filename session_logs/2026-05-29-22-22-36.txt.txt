@@ -1,0 +1,28 @@
+Prepared copy-loop fact constants checkpoint.
+
+Context:
+- Continued from README.md, docs/architecture/dependency-rules.md, docs/architecture/plans/prepared-execution.md, and the latest prepared execution logs.
+- The current profile still shows the successful Thumb single-register copy-loop backend as runtime-visible. This slice stayed on GBA runtime execution, not startup/import cost.
+
+Changed:
+- Extended `GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterBlockCopyRunFacts` with prepared transfer byte count and last body instruction address.
+- Added copy-run-contract Thumb-only helpers for body instruction addresses and instruction-fetch timing plans.
+- The copy-loop executor now hoists max cycle budget once, uses prepared transfer byte count/last body PC, and avoids generic `Result`-returning static op address/timing lookups for the load/store body.
+- Kept this scoped to the prepared BlockMemory backend.
+
+Why:
+- The prepared-execution plan calls out copy-loop hits still doing avoidable backend-body passes and timing-plan lookups.
+- These values are static properties of the prepared copy body, so they belong in the prepared facts/contract instead of being rebuilt during each successful foreground run.
+- This keeps moving the copy-loop route toward a true prepared block payload: validated once, consumed cheaply on the hot path.
+
+Verified:
+- cargo test -p emulation-gba-machine prepared_block_memory_entry_executes_thumb_single_register_block_copy_loop_until_exit --lib
+- cargo test -p emulation-gba-machine prepared_thumb_copy_loop_body_commits_when_terminal_branch_exceeds_budget --lib
+- cargo test -p emulation-gba-machine prepared_block_memory_entry_executes_thumb_single_register_block_copy_pairs --lib
+- cargo test -p emulation-gba-machine --lib
+- git diff --check
+- cargo test --workspace
+
+Notes:
+- git diff --check reported only the usual CRLF warning.
+- Left owner untracked captures/profile/runtime-failure artifacts alone.
