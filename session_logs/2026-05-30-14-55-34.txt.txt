@@ -1,0 +1,37 @@
+Checkpoint: fenced non-poll DirectMemory RuntimeGuard trusted successors.
+
+Context:
+- Continued prepared-execution work after the poll-tail continuation checkpoint.
+- The active 2 Games in 1 pocket remains the Thumb block at 087FF564, a straight-line read/write DirectMemory shape that frequently fails runtime guards because its dynamic surfaces point at BIOS/unused/Game Pak/IO-like regions.
+- Previous experiments showed that broadly reopening suppressed DirectMemory successors can keep the poll-tail path moving but can also wake unsafe runtime-guarded pockets and lead to blank/cpu-no-progress failures.
+
+Changes:
+- Added a DirectMemory payload helper that answers whether a prepared static DirectMemory source is the proven Thumb direct-memory poll-loop shape.
+- Tightened trusted-successor suppression reopening:
+  - PreparedBackendDeclined and CycleBudget DirectMemory successors can still reopen as before.
+  - RuntimeGuard DirectMemory successors now reopen only when the successor source supports the proven Thumb poll loop.
+  - Non-poll DirectMemory RuntimeGuard successors stay fenced and fall back to standard execution.
+- Added a regression test proving a non-poll DirectMemory RuntimeGuard successor is not reopened through trusted successor handoff.
+- Kept the existing suppressed-head poll-tail RuntimeGuard reopening behavior covered by the focused poll-tail tests.
+
+Verification:
+- cargo test -p emulation-gba-machine prepared_direct_memory_trusted_successor --lib
+- cargo test -p emulation-gba-machine prepared_direct_memory_poll_tail --lib
+- cargo test --workspace
+- git diff --check (only CRLF warnings)
+- 20s four-GBA 2 Games in 1 idle smoke, prepared-static-all, performance counters:
+  - VisibleProgress, no worker error.
+  - frames=311, prepared_instr_share=48.78%, prepared_payload=10577.71B/frame.
+  - old_path_instr/frame=26419.38, register_only/frame=15886.26, direct_safe/frame=9028.72, residual_generic/frame=1504.40.
+  - exact_runtime_boundaries/frame=9007.98, quiet_queries/frame=8378.82.
+  - Report: captures/linked-stepper-2games-nonpoll-runtimeguard-fence-20s.json
+- 45s four-GBA 2 Games in 1 idle smoke, prepared-static-all, performance counters:
+  - VisibleProgress, no worker error.
+  - frames=712, prepared_instr_share=47.72%, prepared_payload=11898.36B/frame.
+  - old_path_instr/frame=28975.94, register_only/frame=16190.76, direct_safe/frame=8490.07, residual_generic/frame=4295.09.
+  - exact_runtime_boundaries/frame=4753.06, quiet_queries/frame=9547.27.
+  - Report: captures/linked-stepper-2games-nonpoll-runtimeguard-fence-45s.json
+
+Notes:
+- The 087FF564 guard pocket is still hot and should be handled by classifying/fencing/fusing the actual read/write body, not by broad RuntimeGuard reopening.
+- The long smoke shows much higher prepared share than the prior poll-tail checkpoint, but residual generic work increased in the 45s run. Next work should inspect why 087FF564 still gets direct prepared retries after this fence and whether import selection or DirectMemory runtime suppression should avoid retrying this non-poll read/write body entirely.

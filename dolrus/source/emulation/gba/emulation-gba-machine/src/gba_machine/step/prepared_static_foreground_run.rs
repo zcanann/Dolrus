@@ -9,6 +9,7 @@ use crate::gba_machine_arm7tdmi_performance_counters::{
 use super::prepared_static_direct_memory_execution_block::{
     GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailRunContract, GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailSource,
     execute_prepared_static_direct_memory_poll_tail_run, prepared_static_direct_memory_poll_tail_source_for_execution_address,
+    prepared_static_direct_memory_source_supports_thumb_poll_loop,
 };
 use super::prepared_static_foreground_execution_block_run_contract::{
     GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract, execute_prepared_static_foreground_execution_block_run_after_entry_source_guard,
@@ -73,14 +74,16 @@ fn prepared_static_trusted_successor_source_is_runtime_allowed(
     }
     if !entry_member.is_dummy()
         && entry_member.foreground_entry_route() == GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute::DirectMemoryEntry
-        && runtime_suppression.source().is_some_and(|suppression_source| {
-            matches!(
-                suppression_source.reason(),
+        && runtime_suppression
+            .source()
+            .is_some_and(|suppression_source| match suppression_source.reason() {
                 GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::PreparedBackendDeclined
-                    | GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::CycleBudget
-                    | GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::RuntimeGuard
-            )
-        })
+                | GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::CycleBudget => true,
+                GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::RuntimeGuard => {
+                    prepared_static_direct_memory_source_supports_thumb_poll_loop(machine, successor_source)
+                }
+                _ => false,
+            })
     {
         return true;
     }
@@ -312,10 +315,7 @@ fn cache_prepared_static_successor_source_for_trusted_static_exit(
         successor_source,
         trusted_static_exit.instruction_address(),
         trusted_static_exit.execution_mode(),
-    ) || !prepared_static_trusted_successor_source_is_runtime_allowed(
-        machine,
-        successor_source,
-    )
+    ) || !prepared_static_trusted_successor_source_is_runtime_allowed(machine, successor_source)
     {
         return;
     }
@@ -499,10 +499,7 @@ pub(super) fn try_execute_prepared_static_foreground_run(
                 )?;
             }
             *state.available_cycles -= prepared_run_facts.cycle_count;
-            cache_prepared_static_successor_source_for_trusted_static_exit(
-                machine,
-                prepared_run_step.trusted_static_exit(),
-            );
+            cache_prepared_static_successor_source_for_trusted_static_exit(machine, prepared_run_step.trusted_static_exit());
             return Ok(GbaMachinePreparedStaticForegroundRunOutcome::BreakInstructionLoop);
         }
 
@@ -676,10 +673,7 @@ pub(super) fn try_execute_prepared_static_foreground_run(
             )?;
         }
         *state.available_cycles -= prepared_run_facts.cycle_count;
-        cache_prepared_static_successor_source_for_trusted_static_exit(
-            machine,
-            prepared_run_step.trusted_static_exit(),
-        );
+        cache_prepared_static_successor_source_for_trusted_static_exit(machine, prepared_run_step.trusted_static_exit());
         return Ok(GbaMachinePreparedStaticForegroundRunOutcome::BreakInstructionLoop);
     }
 

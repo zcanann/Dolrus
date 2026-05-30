@@ -108,7 +108,10 @@ impl GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailSource {
             .with_max_cycle_count(runtime_window_lease.cycle_budget())
     }
 
-    pub(super) fn continuation_for_current_execution(self, machine: &GbaMachine) -> Result<Option<Self>, DolrusError> {
+    pub(super) fn continuation_for_current_execution(
+        self,
+        machine: &GbaMachine,
+    ) -> Result<Option<Self>, DolrusError> {
         let (instruction_address, execution_mode) = current_execution_address_and_mode(machine)?;
         if execution_mode != self.execution_mode() {
             return Ok(None);
@@ -116,7 +119,10 @@ impl GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailSource {
         Ok(self.tail_source_for_instruction_address(instruction_address))
     }
 
-    fn tail_source_for_instruction_address(self, instruction_address: u32) -> Option<Self> {
+    fn tail_source_for_instruction_address(
+        self,
+        instruction_address: u32,
+    ) -> Option<Self> {
         let head_instruction_address = self.head_source.instruction_address();
         let start = if instruction_address == head_instruction_address.wrapping_add(2) {
             GbaMachineArm7tdmiPreparedStaticThumbDirectMemoryPollLoopStart::CompareTail
@@ -125,7 +131,11 @@ impl GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailSource {
         } else {
             return None;
         };
-        Some(Self { start, instruction_address, ..self })
+        Some(Self {
+            start,
+            instruction_address,
+            ..self
+        })
     }
 }
 
@@ -254,6 +264,22 @@ impl GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockPayload {
                 .with_successor_source(self.entry_source);
         Ok((Some(trusted_static_exit), executed_instruction_count))
     }
+}
+
+pub(super) fn prepared_static_direct_memory_source_supports_thumb_poll_loop(
+    machine: &GbaMachine,
+    entry_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
+) -> bool {
+    let entry_member = entry_source.entry_member();
+    if entry_member.is_dummy() || entry_member.memory_entry_kind() != GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory {
+        return false;
+    }
+    let execution_payload_handle = entry_member.prepared_direct_memory_execution_payload_handle();
+    if execution_payload_handle.is_dummy() {
+        return false;
+    }
+    let execution_payload = machine.prepared_static_direct_memory_execution_block_payload_ref_for_handle(execution_payload_handle);
+    !execution_payload.is_dummy() && execution_payload.supports_thumb_direct_memory_poll_loop()
 }
 
 impl GbaMachineArm7tdmiPreparedStaticDirectMemoryExecutionBlockRunContract {

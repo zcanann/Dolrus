@@ -5630,6 +5630,83 @@ fn prepared_direct_memory_trusted_successor_reopens_stale_unprofitable_span() {
 }
 
 #[test]
+fn prepared_direct_memory_trusted_successor_does_not_reopen_non_poll_runtime_guard() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const SUCCESSOR_ADDRESS: u32 = ENTRY_ADDRESS + 2;
+    const LOAD_BASE_ADDRESS: u32 = 0x0200_2000;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0x8818u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0x8859u16.to_le_bytes());
+    rom_bytes[4..6].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+            1,
+            EffectGraphMemoryEffectLayout::direct_read(3, 0, 0, 0),
+        ),
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout(
+            SUCCESSOR_ADDRESS,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+            1,
+            EffectGraphMemoryEffectLayout::direct_read(3, 1, 2, 0),
+        ),
+    ]);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    write_halfword(&mut machine, LOAD_BASE_ADDRESS, 0x0000);
+    write_halfword(&mut machine, LOAD_BASE_ADDRESS + 2, 0x0000);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| register_file.write_register(3, LOAD_BASE_ADDRESS))
+        .unwrap();
+
+    let successor_source = prepared_static_block_entry_source_for_execution_address(&machine, SUCCESSOR_ADDRESS, ArmExecutionMode::Thumb);
+    assert_eq!(
+        successor_source.entry_member().memory_entry_kind(),
+        GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory
+    );
+    let suppression_source = GbaMachineArm7tdmiPreparedRuntimeSuppressionSource::new(
+        GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::RuntimeGuard,
+        GbaMachineArm7tdmiPreparedEffectBlockEntryClass::DirectMemory,
+    );
+    for _ in 0..8 {
+        machine.record_prepared_static_entry_runtime_reject_for_source_with_suppression_source(successor_source, 64, suppression_source);
+    }
+    assert!(machine.prepared_static_runtime_is_suppressed_for_execution_address(SUCCESSOR_ADDRESS, ArmExecutionMode::Thumb));
+
+    let prepared_static_source = prepared_static_block_entry_source_for_current_execution_without_recording_lookup(&mut machine);
+    let run_contract = super::GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::from_prepared_static_source_after_entry_source_guard(
+        &mut machine,
+        prepared_static_source,
+        ArenaHandle::dummy(),
+        GbaMachineArm7tdmiPreparedRuntimeWindowLease::for_static_region(64),
+    )
+    .expect("expected direct-memory entry run contract");
+    let prepared_run_step = super::execute_prepared_static_foreground_execution_block_run_after_entry_source_guard(&mut machine, &run_contract)
+        .unwrap()
+        .expect("expected direct-memory entry to execute");
+    let trusted_static_exit = prepared_run_step
+        .trusted_static_exit()
+        .expect("expected direct-memory entry to carry trusted exit");
+
+    let instruction_source = super::prepared_static_or_standard_instruction_execution_source_for_trusted_static_exit(&mut machine, trusted_static_exit)
+        .expect("expected trusted successor source lookup");
+
+    assert!(
+        matches!(
+            instruction_source,
+            GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(standard_source)
+                if standard_source.instruction_address() == SUCCESSOR_ADDRESS && standard_source.execution_mode() == ArmExecutionMode::Thumb
+        ),
+        "non-poll DirectMemory RuntimeGuard suppression should stay fenced after trusted successor handoff"
+    );
+}
+
+#[test]
 fn prepared_direct_memory_partial_run_carries_linear_successor_source() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     const SUCCESSOR_ADDRESS: u32 = ENTRY_ADDRESS + 2;
