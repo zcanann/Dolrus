@@ -53,15 +53,15 @@ Hot runtime signals:
 - Startup/import/static-package collection, Rayon scheduling, and Windows/runtime import samples are not the current target. A future startup-scoped profile can reopen them.
 
 Correctness state from the latest sessions:
-- Default `PreparedExecutionMode::Enabled` now keeps static publication quarantined and maps static publication to no prepared payload by default. This restored the 2 Games in 1 frame-240 prepared-vs-disabled hash match.
+- Default `PreparedExecutionMode::Enabled` admits the same register/block-memory/control static entry subset as `prepared-static-all`, while startup bulk-memory plans remain quarantined behind their explicit diagnostic lane. This restored default prepared payload coverage after the static source guards and bulk-plan quarantine.
 - Explicit static modes are diagnostic lanes. `prepared-static-register-only` reaches visible progress and hash match after per-member current PC/mode/source validation.
 - Static block-memory-only no longer reaches the prior `0x044808FC` unmapped access after packed/direct-safe route-member source guards were added. The 2 Games in 1 frame-240 canary reaches visible progress and the same final hash as the disabled/default correctness baseline.
 - Static-all reached visible progress but mismatched the baseline while startup bulk-memory plans were included. Bulk plans are now quarantined out of the mixed static-all lane and kept behind `prepared-static-bulk-plans-only`; with bulk plans excluded, static-all reaches visible progress and the same frame-240 hash as the disabled/default baseline while retaining meaningful prepared payload coverage.
-- Default static quarantine means prepared payload bytes can be zero in the default correctness baseline. The next performance work must restore prepared payload coverage without broadly reopening unsafe static publication.
+- Startup bulk-memory plans remain unsafe for default/mixed publication. The next performance work must keep default prepared-vs-disabled hash exact while turning the now-admitted static entry subset into larger, artifact-owned blocks and replacing or deleting the stale bulk-plan path.
 
 What the profile teaches:
 - Yes: promote stable active-tail/direct-safe bodies into prepared execution blocks or carry narrow fallback tokens. This is now the highest-leverage path.
-- Yes: restore prepared payload coverage under correctness gates. Default can admit only proven-safe dynamic/no-static payloads or static subsets that pass explicit canaries.
+- Yes: keep the newly restored default prepared payload coverage under correctness gates. Default can admit only proven-safe dynamic/no-static payloads or static subsets that pass explicit canaries.
 - Yes: make successful hits artifact-owned. Hits should enter through cached execution-block/prepared-source/successor handles and run packed payloads, not reconstruct span/member/source/contract state.
 - Yes: runtime boundaries must become block-owned exits, leases, or schedules, especially for promoted active-tail bodies.
 - Yes: use the static block-memory route-source fix as a stepping stone, then widen explicit static-lane canaries before considering any default static re-enable.
@@ -103,7 +103,7 @@ Treat these as guardrails, not active priorities:
 - Trusted static exits and DirectMemory successor repair can reuse validated cached prepared sources before falling back to address/mode table reopen.
 - Safe-IO, pop-PC, and eventful targets still fall back unless a prepared block can own their fences/exits.
 - A naive BlockMemory shortcut already failed active 2-GBA smoke despite passing tests; keep future BlockMemory changes on artifact-owned validation, lease, exit, and successor facts.
-- Default prepared execution now quarantines static publication; explicit static modes are diagnostics until their canaries pass.
+- Default prepared execution now admits the hash-exact static register/block-memory/control entry subset while keeping bulk-memory plans diagnostic-only.
 - Static register-only members revalidate current PC/mode/source and pass the 2 Games in 1 frame-240 canary.
 - Static block-memory foreground routes now fail closed on stale source/mode/member identity across generic chains, route-owned Thumb store/load-multiple chains, copy-pair chains, and loop routes. The static block-memory-only 2 Games in 1 frame-240 canary reaches visible progress without the prior unmapped access.
 - Startup bulk-memory plans are quarantined out of `prepared-static-all` because `prepared-static-bulk-plans-only` produced a wrong frame-240 hash from tiny copy payloads. Keep that lane diagnostic until bulk plans own stronger source/fence/timing facts or are deleted.
@@ -121,15 +121,15 @@ Acceptance:
 - Fallback handoff carries narrow facts/successor tokens instead of repeatedly copying fat active-tail cursor/state descriptors.
 - Active-tail/direct-safe share falls on active smoke without increasing prepared source lookup cost.
 
-2. Restore prepared payload coverage without broad static publication.
+2. Grow default prepared payload coverage without broad unsafe publication.
 
-Default prepared execution is currently correct because static publication is quarantined. That also means default prepared payload bytes can be zero on 2 Games in 1. The next performance path must add coverage through dynamic/no-static payloads, active-tail promotion, or proven static subsets without reopening the stale broad static architecture.
+Default prepared execution now has meaningful payload coverage again through the static register/block-memory/control subset that passed the 2 Games in 1 frame-240 canary. The next performance path must grow coverage through active-tail promotion, block-owned dynamic/no-static payloads, or proven static subsets without reopening stale bulk plans or any route that lacks source/fence ownership.
 
 Acceptance:
 - Default prepared-vs-disabled correctness stays hash-exact on 2 Games in 1 frame-240 while new payload coverage is added.
 - New default payloads are admitted only when their source/PC/mode/generation/fence facts are owned by the payload or a trusted successor token.
-- Explicit static lanes remain diagnostics until their canaries pass; default does not consume unsafe static block-memory payloads.
-- Prepared payload bytes and prepared retired instructions become nonzero in the default correctness lane.
+- Explicit static lanes remain diagnostics until their canaries pass; default does not consume unsafe bulk-memory plans.
+- Prepared payload bytes and prepared retired instructions stay nonzero in the default correctness lane.
 - Any default static re-enable requires explicit register, block-memory, control, and mixed/all canaries to pass first.
 
 3. Widen explicit static-lane canaries before static publication can return.

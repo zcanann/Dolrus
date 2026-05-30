@@ -1,0 +1,31 @@
+Session: 2026-05-30 15:57:01
+
+Goal
+- Restore default prepared payload coverage after proving the static register/block-memory/control subset and quarantining unsafe startup bulk-memory plans.
+
+Work completed
+- Changed default `RuntimeGbaLinkedSessionPreparedExecutionMode::Enabled` to publish the `All` static entry subset.
+- Kept startup bulk-memory plans excluded from `All`; they remain available only through `prepared-static-bulk-plans-only`.
+- Updated the default-mode unit test to lock in that default live sessions admit static entries but not bulk plans.
+- Updated prepared-execution.md so default prepared execution is no longer described as payload-empty static quarantine.
+
+Verification
+- cargo test -p runtime-gba-session --lib
+- cargo test --workspace
+- 2 Games in 1 default `compare`, 20s idle, 4 GBA, frame 240:
+  - status_match=true
+  - hash_match=true
+  - prepared_final_hash=0x9E06B125A2607B6D
+  - disabled_final_hash=0x9E06B125A2607B6D
+  - prepared instruction share about 57.01%
+  - prepared payload about 26.3 KiB/frame
+  - old path about 13.2k instr/frame
+  - bulk executor bytes: 0
+
+Notes
+- This restores meaningful default prepared payload coverage without re-admitting the stale startup bulk-memory-plan lane that produced wrong hashes.
+- The default lane still shows high runtime exact-boundary cost and many one-instruction prepared runs, so the next work should promote/fuse active-tail/direct-safe bodies rather than adding another wrapper route.
+
+Next recommended work
+- Reduce default hit overhead by making successful prepared hits more artifact-owned and fusing/block-owning hot active-tail/direct-safe bodies.
+- Treat startup bulk-memory plans as deletion or rebuild candidates; they are not part of default correctness.

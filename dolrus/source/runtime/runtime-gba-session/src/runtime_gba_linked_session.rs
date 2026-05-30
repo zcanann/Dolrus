@@ -83,7 +83,7 @@ impl RuntimeGbaLinkedSessionPreparedExecutionMode {
 
     const fn static_publication_filter(self) -> RuntimeGbaLinkedSessionStaticPreparedPublicationFilter {
         match self {
-            Self::Enabled => RuntimeGbaLinkedSessionStaticPreparedPublicationFilter::None,
+            Self::Enabled => RuntimeGbaLinkedSessionStaticPreparedPublicationFilter::All,
             Self::EnabledWithAllStaticPublication => RuntimeGbaLinkedSessionStaticPreparedPublicationFilter::All,
             Self::EnabledWithStaticBulkMemoryPlansOnly => RuntimeGbaLinkedSessionStaticPreparedPublicationFilter::BulkMemoryPlansOnly,
             Self::EnabledWithStaticRegisterEntriesOnly => RuntimeGbaLinkedSessionStaticPreparedPublicationFilter::RegisterEntriesOnly,
@@ -1567,16 +1567,21 @@ mod tests {
     }
 
     #[test]
-    fn default_prepared_mode_keeps_startup_static_publication_quarantined_for_live_sessions() {
+    fn default_prepared_mode_admits_static_entries_but_keeps_bulk_plans_quarantined_for_live_sessions() {
         assert_eq!(
             RuntimeGbaLinkedSessionPreparedExecutionMode::Enabled.live_startup_static_publication_filter(1),
-            RuntimeGbaLinkedSessionStaticPreparedPublicationFilter::None
+            RuntimeGbaLinkedSessionStaticPreparedPublicationFilter::All
         );
         assert_eq!(
             RuntimeGbaLinkedSessionPreparedExecutionMode::Enabled.live_startup_static_publication_filter(4),
-            RuntimeGbaLinkedSessionStaticPreparedPublicationFilter::None
+            RuntimeGbaLinkedSessionStaticPreparedPublicationFilter::All
         );
-        assert!(!RuntimeGbaLinkedSessionPreparedExecutionMode::Enabled.static_publication_enabled());
+        assert!(RuntimeGbaLinkedSessionPreparedExecutionMode::Enabled.static_publication_enabled());
+        assert!(
+            !RuntimeGbaLinkedSessionPreparedExecutionMode::Enabled
+                .live_startup_static_publication_filter(4)
+                .includes_bulk_memory_plans()
+        );
         assert_eq!(
             RuntimeGbaLinkedSessionPreparedExecutionMode::EnabledWithStaticBlockMemoryEntriesOnly.live_startup_static_publication_filter(4),
             RuntimeGbaLinkedSessionStaticPreparedPublicationFilter::BlockMemoryEntriesOnly
