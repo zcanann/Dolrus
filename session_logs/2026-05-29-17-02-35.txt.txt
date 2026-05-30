@@ -1,0 +1,31 @@
+Session checkpoint: removed checked arithmetic scaffolding from block-transfer timing body math.
+
+Context
+- Continued from `e230519a`.
+- `profile.txt` still shows `direct_safe_block_transfer_materialized_instruction_timing_outcome` at roughly 2.5% under GBA runtime execution.
+- Targeted the active-tail/direct-safe fallback lane while keeping the prepared block-memory callers semantically identical.
+
+Changes
+- Replaced private `desired_block_data_transfer_body_cycle_count -> Result<u32, DolrusError>` with infallible `block_data_transfer_body_cycle_count -> u32`.
+- The helper now uses straight bounded arithmetic with debug assertions for the GBA invariants:
+  - transfer word count <= 16
+  - access cycle counts come from u8 timing tables
+  - repeated sequential body count covers the first nonsequential correction
+- Removed `.checked_*`/`.ok_or_else` chains from the materialized direct-safe block-transfer timing hot path.
+- Updated timing tests to use the infallible helper directly.
+
+Validation
+- `cargo test -p emulation-gba-machine block_transfer --lib`
+- `cargo test -p emulation-gba-machine direct_safe --lib`
+- `cargo test -p emulation-gba-machine instruction_cycle_counter --lib`
+- `cargo test --workspace`
+- `git diff --check`
+
+Notes
+- `cargo fmt --check` was not rerun for this checkpoint because it is already known to fail on unrelated pre-existing rustfmt drift outside this touched area.
+
+Next
+- Continue runtime-focused work:
+  - carry more prepared/static timing facts inside artifacts so prepared block-memory bodies reopen less state
+  - look at active-tail cursor consumption and direct-safe executable span handoff
+  - revisit prepared lookup after fresh profile, since `static_prepared_execution_block_entry_source_from_handle` should drop after `e230519a`

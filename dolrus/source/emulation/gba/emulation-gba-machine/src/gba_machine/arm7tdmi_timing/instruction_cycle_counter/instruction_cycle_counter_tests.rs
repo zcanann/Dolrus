@@ -5,7 +5,7 @@ use emulation_gba_io::{GBA_IO_REGISTER_WAITCNT_OFFSET, GbaIoRegisterBank};
 use super::{
     GbaMachineArm7tdmiAccessKind, GbaMachineArm7tdmiAccessRegion, GbaMachineArm7tdmiAccessSource, GbaMachineArm7tdmiFetchKind,
     GbaMachineArm7tdmiInstructionCycleCounter, GbaMachineArm7tdmiInstructionFetchTimingPlan, GbaMachineArm7tdmiTimingSurface,
-    access_cycle_count_for_register_bank, desired_block_data_transfer_body_cycle_count, direct_safe_load_materialized_instruction_timing_outcome,
+    access_cycle_count_for_register_bank, block_data_transfer_body_cycle_count, direct_safe_load_materialized_instruction_timing_outcome,
     game_pak_prefetch_capacity_halfword_count, instruction_fetch_access_cycle_count_for_register_bank,
     instruction_fetch_waitstate_cycle_count_for_register_bank, prefetch_overlap_progress_for_register_bank,
 };
@@ -470,13 +470,12 @@ fn expected_game_pak_block_transfer_cycle_count(
         access_source,
         GbaMachineArm7tdmiAccessKind::Sequential,
     );
-    let block_transfer_body_cycle_count = desired_block_data_transfer_body_cycle_count(
+    let block_transfer_body_cycle_count = block_data_transfer_body_cycle_count(
         nonsequential_data_access_cycle_count,
         sequential_data_access_cycle_count,
         LOAD_MULTIPLE_TRANSFER_WORD_COUNT,
         load_operation,
-    )
-    .unwrap();
+    );
     let post_data_fetch_penalty_cycle_count = instruction_fetch_waitstate_cycle_count_for_register_bank(
         register_bank,
         data_address,
@@ -571,13 +570,12 @@ fn expected_empty_game_pak_block_transfer_cycle_count(
         access_source,
         GbaMachineArm7tdmiAccessKind::Sequential,
     );
-    let block_transfer_body_cycle_count = desired_block_data_transfer_body_cycle_count(
+    let block_transfer_body_cycle_count = block_data_transfer_body_cycle_count(
         nonsequential_data_access_cycle_count,
         sequential_data_access_cycle_count,
         EMPTY_BLOCK_TRANSFER_EFFECTIVE_WORD_COUNT,
         load_operation,
-    )
-    .unwrap();
+    );
     let post_data_fetch_penalty_cycle_count = instruction_fetch_waitstate_cycle_count_for_register_bank(
         register_bank,
         data_address,
@@ -1118,13 +1116,12 @@ fn expected_buffered_load_multiple_program_counter_control_transfer_cycle_count(
         GbaMachineArm7tdmiAccessSource::DataLoad,
         GbaMachineArm7tdmiAccessKind::Sequential,
     );
-    let block_transfer_body_cycle_count = desired_block_data_transfer_body_cycle_count(
+    let block_transfer_body_cycle_count = block_data_transfer_body_cycle_count(
         nonsequential_data_access_cycle_count,
         sequential_data_access_cycle_count,
         u32::from(transfer_word_count),
         true,
-    )
-    .unwrap();
+    );
     let overlap_progress = prefetch_overlap_progress_for_register_bank(
         register_bank,
         instruction_address.wrapping_add(instruction_access_width.byte_count()),

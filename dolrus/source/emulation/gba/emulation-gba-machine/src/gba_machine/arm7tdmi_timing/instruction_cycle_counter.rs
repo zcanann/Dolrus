@@ -260,12 +260,12 @@ fn direct_safe_block_transfer_materialized_instruction_timing_outcome(
         data_access_source,
         GbaMachineArm7tdmiAccessKind::Sequential,
     );
-    let data_access_cycle_count = desired_block_data_transfer_body_cycle_count(
+    let data_access_cycle_count = block_data_transfer_body_cycle_count(
         nonsequential_access_cycle_count,
         sequential_access_cycle_count,
         u32::from(transfer_word_count),
         load_operation,
-    )?;
+    );
     total_cycle_count = total_cycle_count
         .checked_add(data_access_cycle_count)
         .ok_or_else(|| DolrusError::new("GBA ARM7TDMI instruction cycle count overflowed"))?;
@@ -875,12 +875,12 @@ impl GbaMachineArm7tdmiInstructionCycleCounter {
             access_source,
             GbaMachineArm7tdmiAccessKind::Sequential,
         );
-        let desired_body_cycle_count = desired_block_data_transfer_body_cycle_count(
+        let desired_body_cycle_count = block_data_transfer_body_cycle_count(
             nonsequential_access_cycle_count,
             sequential_access_cycle_count,
             u32::from(transfer_word_count),
             load_operation,
-        )?;
+        );
         let overlap_added_cycle_count = if self.block_transfer_prefetch_overlap_buffering && access_region.allows_game_pak_prefetch_overlap() {
             self.record_game_pak_prefetch_overlap_from_wait_cycles(desired_body_cycle_count)?
         } else {
@@ -1263,26 +1263,26 @@ fn prefetched_halfword_cycle_count_for_region(
         .ok_or_else(|| DolrusError::new("GBA ARM7TDMI Game Pak prefetch halfword cycle count overflowed"))
 }
 
-fn desired_block_data_transfer_body_cycle_count(
+#[inline]
+fn block_data_transfer_body_cycle_count(
     nonsequential_access_cycle_count: u32,
     sequential_access_cycle_count: u32,
     transfer_word_count: u32,
     load_operation: bool,
-) -> Result<u32, DolrusError> {
-    let repeated_sequential_body_cycle_count = transfer_word_count
-        .checked_add(1)
-        .and_then(|word_count| word_count.checked_mul(sequential_access_cycle_count))
-        .and_then(|cycle_count| cycle_count.checked_sub(nonsequential_access_cycle_count))
-        .ok_or_else(|| DolrusError::new("GBA ARM7TDMI block-transfer body cycle count overflowed"))?;
+) -> u32 {
+    debug_assert!(transfer_word_count <= 16);
+    debug_assert!(nonsequential_access_cycle_count <= u32::from(u8::MAX));
+    debug_assert!(sequential_access_cycle_count <= u32::from(u8::MAX));
+    debug_assert!(transfer_word_count.saturating_add(1).saturating_mul(sequential_access_cycle_count) >= nonsequential_access_cycle_count);
+
+    let repeated_sequential_body_cycle_count = (transfer_word_count + 1) * sequential_access_cycle_count - nonsequential_access_cycle_count;
 
     if !load_operation {
-        return Ok(repeated_sequential_body_cycle_count);
+        return repeated_sequential_body_cycle_count;
     }
 
-    repeated_sequential_body_cycle_count
-        .checked_sub(transfer_word_count)
-        .and_then(|cycle_count| cycle_count.checked_add(1))
-        .ok_or_else(|| DolrusError::new("GBA ARM7TDMI block-transfer load cycle count overflowed"))
+    debug_assert!(repeated_sequential_body_cycle_count >= transfer_word_count);
+    repeated_sequential_body_cycle_count - transfer_word_count + 1
 }
 
 #[cfg(test)]
