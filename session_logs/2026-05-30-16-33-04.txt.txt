@@ -1,0 +1,41 @@
+Session: 2026-05-30 16:33:04
+
+Goal
+- Recalibrate prepared-execution.md from the updated active app-desktop profile.
+
+Work completed
+- Rewrote the current diagnosis around the new post-default-publication profile.
+- Removed stale framing that treated default prepared execution as payload-empty or broadly static-quarantined.
+- Reprioritized immediate work:
+  1. Make successful foreground prepared hits cheaper and larger.
+  2. Turn runtime boundaries into block-owned exits, leases, or schedules.
+  3. Promote remaining active-tail/direct-safe fallback bodies.
+  4. Collapse scalar cached execution pressure.
+  5. Make successful hits source-handle/artifact owned.
+- Kept default payload growth and static-lane canaries as correctness-gated follow-up work rather than the top blocker.
+- Updated non-goals so the stale warning about re-enabling default static publication now targets unsafe static routes, especially startup bulk-memory plans.
+
+Profile signals captured in the plan
+- CPU stepping is still dominant: execute_arm7tdmi_instruction_budget around 89.9%.
+- Prepared execution is now hot in default mode:
+  - try_execute_prepared_static_foreground_run around 17.0%.
+  - foreground run-contract dispatch around 10.9%.
+  - static BlockMemory dispatch around 9.9%.
+  - Thumb single-register copy-loop route around 7.6%.
+- Runtime-boundary service is now co-equal with active-tail work:
+  - rejected-handler quiet-window service around 15.0%.
+  - exact recorded boundary service around 12.2%.
+  - exact runtime boundary service around 11.0%.
+  - instruction-boundary service around 10.6%.
+- Active-tail/direct-safe fallback remains important but improved:
+  - runtime-safe active-tail loop around 22.3%.
+  - observed effect block run around 14.4%.
+  - effect block run around 12.9%.
+- Scalar cached execution and prepared source lookup/miss work remain visible and should be treated as hit-path tax.
+
+Verification
+- Documentation-only change; no Rust tests required.
+
+Next recommended work
+- Start with the now-top-ranked item: remove successful prepared-hit wrapper/contract/route overhead or fuse static BlockMemory/copy-loop work into larger block-owned payloads.
+- Measure by prepared instructions per foreground decision, runtime-boundary service per retired instruction, and old-path instr/frame.

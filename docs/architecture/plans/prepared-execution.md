@@ -40,17 +40,17 @@ Successful foreground prepared execution must not allocate, import, analyze, low
 
 ## Current Diagnosis
 
-The updated `profile.txt` is an active `app-desktop` runtime profile. It is not a startup-only trace. The machine is still dominated by the CPU step path, and the hottest prepared-execution problem has moved away from broad publication and toward hot active-tail/direct-safe fallback, source lookup/miss work, and runtime boundary service.
+The updated `profile.txt` is an active `app-desktop` runtime profile after default static entry publication was restored. It is not a startup-only trace. The machine is still dominated by the CPU step path, but the hottest prepared-execution problem has moved from "no default payload coverage" to successful-hit overhead, runtime-boundary churn, short prepared runs, active-tail fallback, and stale scalar/direct-safe leftovers.
 
 Hot runtime signals:
-- `execute_arm7tdmi_instruction_budget` is still the dominant CPU parent at roughly 87.3% of sampled CPU. `GbaMachine::step_into_with_collection` is roughly 87.4%, and linked-machine stepping is roughly 87.5%. The target remains lower post-boot host work per retired guest instruction.
-- Active-tail/direct-safe fallback is the lead actionable region: `execute_runtime_safe_active_block_tail_loop` is roughly 53.7%, `execute_active_tail_observed_effect_block_run` roughly 39.7%, `execute_active_tail_effect_block_run` roughly 35.9%, direct-safe cursor span execution roughly 28.0%, trusted direct-safe item execution roughly 19.6%, and proven direct-safe Thumb block transfer roughly 11.4%. Treat this as missing prepared payload coverage or weak prepared handoff, not a reason to polish active-tail cursor internals.
-- Prepared static source work is still visible, but broad static publication is currently quarantined for correctness. `record_prepared_static_lookup_miss` is roughly 8.2%, current/source lookup helpers are roughly 4-5%, and source-handle/table recovery remains visible. This is useful only when it removes hit-path recovery or miss-recording cost; it is not permission to re-enable unsafe default static publication.
-- Boundary service remains material: rejected-handler quiet-window service is roughly 6.7%, exact recorded boundary service roughly 4.4%, exact runtime boundary service roughly 4.0%, instruction-boundary service roughly 2.4%, quiet-window opening roughly 2.3%, and machine-local quiet-window lookup roughly 2.0%. Boundary ownership should ride with larger prepared blocks and promoted fallback bodies.
-- Scalar and cached execution are still large enough to use as a coverage signal: register-only cached tail execution is roughly 5.4%, cached decoded-source/hint execution is roughly 4.3-4.4%, and standard execution-source lookup is still visible. Stable scalar ROM bodies should become prepared payloads or carry narrower fallback tokens.
-- DirectMemory and BlockMemory wrapper work are no longer the clearest top samples in this profile. They remain architecture risks only where they allocate, rebuild contracts, reopen sources, mis-handle successor/fence facts, or block static-lane correctness.
-- PPU visible-frame/capture work is present around 2-3.5%, but CPU stepping is still overwhelmingly dominant. PPU work is not the next prepared-execution target unless it is directly tied to CPU block fences, DMA timing, or visible correctness.
-- Startup/import/static-package collection, Rayon scheduling, and Windows/runtime import samples are not the current target. A future startup-scoped profile can reopen them.
+- `execute_arm7tdmi_instruction_budget` is still the dominant CPU parent at roughly 89.9% of sampled CPU. `GbaMachine::step_into_with_collection` is roughly 90.1%, and linked-machine stepping is roughly 90.2%. The target remains lower post-boot host work per retired guest instruction.
+- Prepared execution is now visibly hot: `try_execute_prepared_static_foreground_run` is roughly 17.0%, foreground run-contract dispatch roughly 10.9%, static BlockMemory dispatch roughly 9.9%, the Thumb single-register copy-loop route roughly 7.6%, and its backend body roughly 7.3%. This is good evidence that default payload coverage is real, but it also shows hits are still too wrapper-heavy and too short.
+- Runtime-boundary service is now a first-class blocker: rejected-handler quiet-window service is roughly 15.0%, exact recorded boundary service roughly 12.2%, exact runtime boundary service roughly 11.0%, instruction-boundary service roughly 10.6%, and runtime-instruction-boundary service roughly 10.5%. Prepared blocks must own longer leases/schedules and return less often to exact-boundary service.
+- Active-tail/direct-safe fallback remains high but improved: `execute_runtime_safe_active_block_tail_loop` is roughly 22.3%, `execute_active_tail_observed_effect_block_run` roughly 14.4%, `execute_active_tail_effect_block_run` roughly 12.9%, direct-safe cursor span execution roughly 4.3%, and trusted direct-safe item execution roughly 3.3%. Treat this as remaining missing block coverage and weak handoff, not a cursor-polish target.
+- Scalar/cached execution is newly prominent as a leftover path: cached decoded-source/hint execution is roughly 13.1%, cached decoded-instruction hint execution roughly 8.7%, register-only cached active-tail runs roughly 5.5%, and standard cached execution roughly 4.8%. Stable scalar ROM bodies should become prepared blocks or carry narrower fallback tokens.
+- Prepared source lookup and miss work remain visible even after default publication: current execution-source lookup is roughly 7.1%, static address/mode lookup roughly 6.9%, after-instruction/carried cursor lookup roughly 6.4%, lookup-miss recording roughly 5.9%, and static source recovery from handles roughly 2.0%. This is now a successful-hit tax and should be removed by source-handle/artifact-owned hits.
+- PPU visible-frame/capture/object work has moved up: PPU step/capture is roughly 7.3%, visible scanline capture roughly 6.9%, bitmap scanline output roughly 6.3%, and object visibility roughly 2.5-2.7%. CPU is still dominant, but PPU work is no longer negligible. Only touch it from this plan when it is tied to CPU block fences, frame-boundary batching, DMA timing, or visible correctness.
+- Startup/import/Rayon work appears in the profile but remains secondary to runtime execution. Do not reopen startup sharding unless a startup-scoped profile, not this active runtime profile, makes it dominant.
 
 Correctness state from the latest sessions:
 - Default `PreparedExecutionMode::Enabled` admits the same register/block-memory/control static entry subset as `prepared-static-all`, while startup bulk-memory plans remain quarantined behind their explicit diagnostic lane. This restored default prepared payload coverage after the static source guards and bulk-plan quarantine.
@@ -60,14 +60,14 @@ Correctness state from the latest sessions:
 - Startup bulk-memory plans remain unsafe for default/mixed publication. The next performance work must keep default prepared-vs-disabled hash exact while turning the now-admitted static entry subset into larger, artifact-owned blocks and replacing or deleting the stale bulk-plan path.
 
 What the profile teaches:
-- Yes: promote stable active-tail/direct-safe bodies into prepared execution blocks or carry narrow fallback tokens. This is now the highest-leverage path.
-- Yes: keep the newly restored default prepared payload coverage under correctness gates. Default can admit only proven-safe dynamic/no-static payloads or static subsets that pass explicit canaries.
+- Yes: make successful prepared hits cheaper and larger. The profile now directly shows prepared foreground dispatch, run-contract construction/dispatch, BlockMemory route dispatch, copy-loop route dispatch, and backend body cost.
+- Yes: runtime boundaries must become block-owned exits, leases, or schedules. This has become co-equal with active-tail promotion.
+- Yes: promote stable active-tail/direct-safe and scalar cached bodies into prepared execution blocks or carry narrow fallback tokens.
 - Yes: make successful hits artifact-owned. Hits should enter through cached execution-block/prepared-source/successor handles and run packed payloads, not reconstruct span/member/source/contract state.
-- Yes: runtime boundaries must become block-owned exits, leases, or schedules, especially for promoted active-tail bodies.
-- Yes: use the static block-memory route-source fix as a stepping stone, then widen explicit static-lane canaries before considering any default static re-enable.
+- Yes: keep default prepared payload coverage under correctness gates while making it more block-owned and less wrapper-owned.
 - No: broad static publication, startup/import sharding, Rayon worker polish, generic PPU polish, and active-tail cursor micro-tuning are not the next target while `execute_arm7tdmi_instruction_budget` remains dominant.
 
-Do not spend the next sessions on startup/import sharding, DirectMemory naming, scheduler/Rayon polish, static analysis publication, frontend polish, or active-tail cursor micro-tuning unless a fresh runtime profile shows CPU prepared execution has stopped dominating or the change directly removes prepared-run body cost, fallback cost, source recovery, or runtime-boundary service.
+Do not spend the next sessions on startup/import sharding, DirectMemory naming, scheduler/Rayon polish, frontend polish, or active-tail cursor micro-tuning unless a fresh runtime profile shows CPU prepared execution has stopped dominating or the change directly removes prepared-run body cost, fallback cost, source recovery, scalar fallback cost, or runtime-boundary service.
 
 Also do not add a generic mixed-span foreground loop that only replays register/direct/block/control entries from an inline array. That shape passed unit tests but regressed active 2-GBA smoke by lowering span compression and raising old-path instructions. Mixed execution only deserves to land when it owns a genuinely fused payload, stronger successor facts, or another measured reduction in foreground work.
 
@@ -83,7 +83,7 @@ Do not prune all generic read+write memory-effect imports as a shortcut for the 
 
 Treat these as guardrails, not active priorities:
 - Foreground prepared imports and shared-image COW/clone/drop are no longer the main issue.
-- Cached prepared-source trust and span-head slot pages helped. Broad prepared-source lookup/recording is still visible, but it is no longer the lead runtime target in the latest profile.
+- Cached prepared-source trust and span-head slot pages helped. Broad prepared-source lookup/recording is still visible and is now a prepared-hit tax, but the old sparse lookup problem is no longer the whole story.
 - Common runtime-suppression yes/no checks are cheaper.
 - Common-visible ROM active-tail cursors now carry explicit one-op and two-op block-end facts, and trusted ROM consume/advance paths can use carried continuation/block-end facts instead of rediscovering them through block-store header/slab checks.
 - DirectMemory entries bypass generic span dispatch, record entry facts directly, and use execution-block-member scoped contracts/exits.
@@ -110,7 +110,30 @@ Treat these as guardrails, not active priorities:
 
 ## Immediate Work
 
-1. Promote hot active-tail/direct-safe fallback bodies into prepared execution blocks or narrow fallback tokens.
+1. Make successful foreground prepared hits cheaper and larger per decision.
+
+Prepared execution is now active in default mode, and the profile directly shows foreground prepared dispatch, run-contract dispatch, static BlockMemory dispatch, and copy-loop route/backend body cost. The next win should remove wrapper/body/setup/exit work from successful prepared runs or fuse more guest work into one prepared decision.
+
+Acceptance:
+- Prepared foreground decisions retire more guest instructions per decision on active smoke.
+- Successful prepared runs use cached payload/route/lease/fence facts instead of rebuilding adapters or rechecking generic route shape.
+- Span/member/effect-contract dispatch disappears from successful prepared hits when the entry can be represented as an execution-block artifact.
+- Hot static BlockMemory/copy-loop paths execute through packed block payloads with fewer foreground function layers.
+- Runtime-budget failure remains a cheap miss/fallback, not a partial prepared success with expensive cleanup.
+- Foreground execution still does not allocate, import, analyze, lower, mutate shared prepared images, or grow arenas.
+
+2. Turn runtime boundaries into block split points, leases, or schedules.
+
+Runtime quiet/exact-boundary service is now one of the largest visible costs. Bigger prepared blocks and promoted fallback bodies should carry boundary facts and return only at owned exits or scheduled fences.
+
+Acceptance:
+- Hardware-visible events are explicit exits or scheduled fences in block data.
+- Stable blocks do not rediscover the same boundary facts while running or after every short backend run.
+- Runtime-budget failure is a cheap miss/fallback, not a prepared success.
+- Prepared bodies batch cycles across proven quiet windows instead of immediately returning to exact-boundary service.
+- Runtime quiet/exact-boundary cost per retired guest instruction falls as prepared hit size and successor continuity rise.
+
+3. Promote hot active-tail/direct-safe fallback bodies into prepared execution blocks or narrow fallback tokens.
 
 Active-tail/direct-safe fallback is the hottest actionable profile region. Treat it as missing prepared coverage or weak prepared handoff. Do not add a broader active-tail probe lane, cursor-polish pass, or generic fallback cache unless it deletes the hot fallback path for a stable body.
 
@@ -121,43 +144,19 @@ Acceptance:
 - Fallback handoff carries narrow facts/successor tokens instead of repeatedly copying fat active-tail cursor/state descriptors.
 - Active-tail/direct-safe share falls on active smoke without increasing prepared source lookup cost.
 
-2. Grow default prepared payload coverage without broad unsafe publication.
+4. Collapse scalar cached execution pressure.
 
-Default prepared execution now has meaningful payload coverage again through the static register/block-memory/control subset that passed the 2 Games in 1 frame-240 canary. The next performance path must grow coverage through active-tail promotion, block-owned dynamic/no-static payloads, or proven static subsets without reopening stale bulk plans or any route that lacks source/fence ownership.
-
-Acceptance:
-- Default prepared-vs-disabled correctness stays hash-exact on 2 Games in 1 frame-240 while new payload coverage is added.
-- New default payloads are admitted only when their source/PC/mode/generation/fence facts are owned by the payload or a trusted successor token.
-- Explicit static lanes remain diagnostics until their canaries pass; default does not consume unsafe bulk-memory plans.
-- Prepared payload bytes and prepared retired instructions stay nonzero in the default correctness lane.
-- Any default static re-enable requires explicit register, block-memory, control, and mixed/all canaries to pass first.
-
-3. Widen explicit static-lane canaries before static publication can return.
-
-The static register-only and static block-memory-only diagnostic lanes now have current-source guards that pass the first 2 Games in 1 frame-240 checks. Static-control-only is currently vacuous on this ROM because no control entries are selected, and mixed static-all is hash-exact only after excluding bulk-memory plans. This removes the known block-memory stale-route blocker, but broad default static publication is still not proven. The next correctness work is to verify default-admission candidates under hash-exact canaries before reopening default static publication.
+Scalar cached instruction execution is hot enough to deserve an explicit task. Do not make the interpreter prettier; use it to identify why prepared coverage or fallback token shape is insufficient.
 
 Acceptance:
-- Static-control-only remains visible-progress and hash-matching where it selects no control entries; future ROMs with selected control entries must pass before control publication is trusted.
-- Combined register+block-memory+control static subsets reach visible progress and hash match before any default static publication uses those routes; bulk plans are not part of that combined lane.
-- Packed/direct-safe static routes keep validating current PC/mode/source/member identity before executing.
-- Dynamic exits, writeback, footprint, DMA/audio/runtime fences, and successor facts remain payload-owned or fail closed.
-- Startup bulk-memory plans stay diagnostic-only until they produce a hash-exact canary or are replaced by block-owned prepared payloads.
-- Fixes preserve ZII semantics; zero handles resolve to dummy no-op artifacts rather than null-style branching.
-
-4. Make prepared foreground runs cheaper and larger per decision.
-
-Prepared execution is active in diagnostic and specialized paths, but successful hits are still too short and still travel through too much setup/body/exit machinery. The next win should remove wrapper/body/setup/exit work from successful prepared runs or fuse more guest work into one prepared decision.
-
-Acceptance:
-- Prepared foreground decisions retire more guest instructions per decision on active smoke.
-- Successful prepared runs use cached payload/route/lease/fence facts instead of rebuilding adapters or rechecking generic route shape.
-- Span/member/effect-contract dispatch disappears from successful prepared hits when the entry can be represented as an execution-block artifact.
-- Runtime-budget failure remains a cheap miss/fallback, not a partial prepared success with expensive cleanup.
-- Foreground execution still does not allocate, import, analyze, lower, mutate shared prepared images, or grow arenas.
+- Hot scalar cached execution sites are classified as unsupported fences, missing prepared blocks, or avoidable prepared-hit misses.
+- Repeated scalar execution of stable ROM ranges feeds prepared block publication or cached prepared successor continuity.
+- Standard cached execution avoids constructing generic active-tail/source state when only decoded/fetch facts are needed.
+- Scalar old-path instructions per frame fall on active smoke.
 
 5. Make successful foreground prepared hits source-handle/artifact owned.
 
-Prepared source lookup and miss recording are visible in the new profile. The useful win is deleting a source lookup, source recording step, span-head reopen, payload-handle patch, or source-to-contract adapter from a hot path. Do not add another foreground probe lane.
+Prepared source lookup and miss recording are visible after default prepared coverage returned. The useful win is deleting a source lookup, source recording step, span-head reopen, payload-handle patch, or source-to-contract adapter from a hot path. Do not add another foreground probe lane.
 
 Acceptance:
 - Successful prepared hits enter from a cached execution-block handle, prepared source handle, or cached successor handle without reopening address/mode source lookup.
@@ -166,26 +165,28 @@ Acceptance:
 - Entry-source lookup/span-head recovery is a miss/fallback concern, not successful-hit work.
 - Zero handles resolve to dummy no-op prepared artifacts so hot-path code can keep ZII semantics without null branching.
 
-6. Turn runtime boundaries into block split points, leases, or schedules.
+6. Grow default prepared payload coverage without broad unsafe publication.
 
-Runtime quiet/exact-boundary service moved down from the prior profile, but short prepared runs and hot fallback bodies are still returning to runtime-boundary service too often. Bigger prepared blocks and promoted active-tail bodies should carry boundary facts and return only at owned exits or scheduled fences.
-
-Acceptance:
-- Hardware-visible events are explicit exits or scheduled fences in block data.
-- Stable blocks do not rediscover the same boundary facts while running or after every short backend run.
-- Runtime-budget failure is a cheap miss/fallback, not a prepared success.
-- Prepared bodies batch cycles across proven quiet windows instead of immediately returning to exact-boundary service.
-- Runtime quiet/exact-boundary cost per retired guest instruction falls as prepared hit size and successor continuity rise.
-
-7. Collapse generic scalar cached execution pressure.
-
-Scalar cached instruction execution is still hot enough to deserve an explicit task. Do not make the interpreter prettier; use it to identify why prepared coverage or fallback token shape is insufficient.
+Default prepared execution now has meaningful payload coverage again through the static register/block-memory/control subset that passed the 2 Games in 1 frame-240 canary. The next performance path must grow coverage through active-tail promotion, block-owned dynamic/no-static payloads, or proven static subsets without reopening stale bulk plans or any route that lacks source/fence ownership.
 
 Acceptance:
-- Hot scalar cached execution sites are classified as unsupported fences, missing prepared blocks, or avoidable prepared-hit misses.
-- Repeated scalar execution of stable ROM ranges feeds prepared block publication or cached prepared successor continuity.
-- Standard cached execution avoids constructing generic active-tail/source state when only decoded/fetch facts are needed.
-- Scalar old-path instructions per frame fall on active smoke.
+- Default prepared-vs-disabled correctness stays hash-exact on 2 Games in 1 frame-240 while new payload coverage is added.
+- New default payloads are admitted only when their source/PC/mode/generation/fence facts are owned by the payload or a trusted successor token.
+- Explicit static lanes remain diagnostics until their canaries pass; default does not consume unsafe bulk-memory plans.
+- Prepared payload bytes and prepared retired instructions stay nonzero in the default correctness lane.
+- Any additional default static admission requires explicit targeted canaries to pass first.
+
+7. Widen explicit static-lane canaries only when they unblock default admission.
+
+The static register-only and static block-memory-only diagnostic lanes now have current-source guards that pass the first 2 Games in 1 frame-240 checks. Static-control-only is currently vacuous on this ROM because no control entries are selected, and mixed static-all is hash-exact only after excluding bulk-memory plans. This removes the known block-memory stale-route blocker, but broader static admission is still not proven. The next correctness work is to verify any new default-admission candidate under hash-exact canaries before admitting it.
+
+Acceptance:
+- Static-control-only remains visible-progress and hash-matching where it selects no control entries; future ROMs with selected control entries must pass before control publication is trusted.
+- Combined register+block-memory+control static subsets reach visible progress and hash match before any default static publication uses those routes; bulk plans are not part of that combined lane.
+- Packed/direct-safe static routes keep validating current PC/mode/source/member identity before executing.
+- Dynamic exits, writeback, footprint, DMA/audio/runtime fences, and successor facts remain payload-owned or fail closed.
+- Startup bulk-memory plans stay diagnostic-only until they produce a hash-exact canary or are replaced by block-owned prepared payloads.
+- Fixes preserve ZII semantics; zero handles resolve to dummy no-op artifacts rather than null-style branching.
 
 8. Publish general fused execution blocks with successors, leases, and fences.
 
@@ -232,7 +233,7 @@ Acceptance:
 ## Non-Goals
 
 Do not spend standalone sessions on:
-- Re-enabling default static publication before explicit static lanes pass correctness canaries.
+- Re-enabling unsafe static routes, especially startup bulk-memory plans, before explicit canaries pass.
 - More DirectMemory bridge cleanup unless it removes hot-path work.
 - More DirectMemory poll-tail lookup cleanup unless it fuses head and tail into one prepared block.
 - More span-head/source cache cleanup unless it deletes successful-hit source recovery, table reopening, lookup recording, or source-to-contract work.
