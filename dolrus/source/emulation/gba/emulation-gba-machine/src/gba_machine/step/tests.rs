@@ -10194,6 +10194,77 @@ fn active_tail_direct_safe_run_keeps_run_when_nearby_prepared_entries_are_suppre
 }
 
 #[test]
+fn active_tail_direct_safe_run_caps_to_suppressed_prepared_poll_tail() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const COMPARE_ADDRESS: u32 = ENTRY_ADDRESS + 2;
+    const LOAD_BASE_ADDRESS: u32 = 0x0200_2000;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0x8818u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0x28A1u16.to_le_bytes());
+    rom_bytes[4..6].copy_from_slice(&0xD1FCu16.to_le_bytes());
+    rom_bytes[6..8].copy_from_slice(&0x4770u16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    machine
+        .stage_arm7tdmi_rom_block_cache_for_execution_candidate_with_outcome(
+            GbaMachineArm7tdmiRomBlockWarmupCandidate::new(ENTRY_ADDRESS, ArmExecutionMode::Thumb, 4).with_memory_effect_start(),
+        )
+        .unwrap();
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout_and_exit_contract(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+            2,
+            EffectGraphMemoryEffectLayout::direct_read(3, 0, 2, 0),
+            EffectGraphPreparedExitContract::conditional_branch(
+                u64::from(ENTRY_ADDRESS + 4),
+                0xD1FC,
+                u64::from(ENTRY_ADDRESS + 10),
+                u64::from(ENTRY_ADDRESS + 4),
+            ),
+        ),
+    ]);
+    machine.import_static_arm7tdmi_prepared_register_entries(&[GbaMachineArm7tdmiPreparedRegisterEntryImport::new(
+        COMPARE_ADDRESS,
+        ArmExecutionMode::Thumb,
+        1,
+    )]);
+    write_halfword(&mut machine, LOAD_BASE_ADDRESS, 0x0000);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, 0x00A1)?;
+            register_file.write_register(3, LOAD_BASE_ADDRESS)
+        })
+        .unwrap();
+    let compare_source = prepared_static_block_entry_source_for_execution_address(&machine, COMPARE_ADDRESS, ArmExecutionMode::Thumb);
+    let suppression_source = GbaMachineArm7tdmiPreparedRuntimeSuppressionSource::new(
+        GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::PreparedBackendDeclined,
+        GbaMachineArm7tdmiPreparedEffectBlockEntryClass::RegisterPayload,
+    );
+    for _ in 0..8 {
+        machine.record_prepared_static_entry_runtime_reject_for_source_with_suppression_source(compare_source, 64, suppression_source);
+    }
+    assert!(machine.prepared_static_runtime_is_suppressed_for_execution_address(COMPARE_ADDRESS, ArmExecutionMode::Thumb));
+    machine.clear_active_arm7tdmi_block_cursor();
+    let active_tail_cursor = machine
+        .activate_arm7tdmi_block_tail_cursor_for_execution(ArmExecutionMode::Thumb, ENTRY_ADDRESS)
+        .unwrap()
+        .expect("expected active tail cursor");
+
+    let (run_op_count, prepared_instruction_source) =
+        super::active_tail_execution::active_tail_run_op_count_capped_before_prepared_entry(&mut machine, active_tail_cursor, 4);
+
+    assert_eq!(run_op_count, 1);
+    let Some(GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTail(tail_source)) = prepared_instruction_source else {
+        panic!("expected suppressed compare tail to become a prepared poll-tail source");
+    };
+    assert_eq!(tail_source.instruction_address(), COMPARE_ADDRESS);
+    assert_eq!(tail_source.execution_mode(), ArmExecutionMode::Thumb);
+}
+
+#[test]
 fn active_tail_static_prepared_lookup_ignores_unindexed_cursor_handle() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     const PREPARED_ADDRESS: u32 = 0x0800_0100;

@@ -1,0 +1,22 @@
+Prepared execution checkpoint: preserved suppressed poll-tail active-tail handoff.
+
+Context:
+- Continued from the prepared-static active-tail cap cleanup for 2 Games in 1 - Brother Bear & The Lion King.
+- The previous checkpoint made the fast active-tail cap scan skip runtime-suppressed prepared entries, but that also risked hiding an already-valid DirectMemory poll-tail continuation when the suppressed entry was a compare tail.
+
+Changes:
+- Updated active-tail prepared-entry capping so the linear page scan returns the first runnable prepared instruction source, not only the first unsuppressed block entry.
+- When a scanned prepared entry is runtime-suppressed, the capper now asks the existing DirectMemory poll-tail helper whether that address can still be represented as a `PreparedStaticDirectMemoryPollTail`.
+- Removed the early "linear scan found nothing, keep full run" return so short first-two-op direct lookup recovery still runs when the linear scan cannot provide the runnable source.
+- Added `active_tail_direct_safe_run_caps_to_suppressed_prepared_poll_tail`, covering the hot shape where a DirectMemory load head feeds a suppressed register compare tail and should cap into the poll-tail path.
+
+Validation:
+- `cargo test -p emulation-gba-machine active_tail_direct_safe_run --lib` passed.
+- `cargo test --workspace` passed.
+- `git diff --check` passed; Git only reported CRLF normalization warnings for the touched Rust files.
+- 20s four-GBA 2 Games idle smoke with `prepared-static-all` passed with visible progress: frames=63, final_nonblack_pixels=38400, no worker error.
+- Smoke metrics: old_path_instr/frame=27823.61, register_only/frame=14024.98, direct_safe/frame=13794.68, prepared_instr_share=10.09%, quiet_queries/frame=2100.58.
+
+Notes:
+- I tested a broader DirectMemory poll-tail reopening for heads suppressed by `ExecutionBlockMissing`, but the 20s smoke regressed old-path volume to 28507.80 instr/frame and direct_safe to 14130.84/frame. That experiment was reverted and should not be repeated without stronger evidence.
+- This checkpoint keeps suppression policy conservative; it only preserves an existing, proven poll-tail route during active-tail capping.
