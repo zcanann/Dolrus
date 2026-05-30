@@ -69,6 +69,10 @@ Do not split BlockMemory foreground runs into more wrapper-only routes. Complete
 
 Do not add small Thumb copy-loop sidecars as standalone fixes. The useful copy-loop direction is now high priority, but only as a larger cached prepared block payload with loop, timing, writeback, footprint, successor, and fence facts owned by immutable prepared data.
 
+Do not solve repeated DirectMemory runtime-guard failures by broadly reopening or broadly suppressing runtime-guarded trusted successors. Active 2 Games in 1 smoke showed that keeping non-poll DirectMemory successors suppressed reduced `thumb:087FF564` guard attempts but ended on a blank `cpu-no-instruction-progress` state. The durable fix needs a narrow successor/fence token for the copy body or poll-loop shape, not a coarse suppression rule.
+
+Do not prune all generic read+write memory-effect imports as a shortcut for the `thumb:087FF564` byte-copy body. That path still reached the stale DirectMemory shape through straight-line import eligibility and did not improve active smoke. The copy-loop/import decision must be made at the backend-owned block-payload level where the route, guard, and successor facts are explicit.
+
 ## Completed Baseline
 
 Treat these as guardrails, not active priorities:

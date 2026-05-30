@@ -1,0 +1,37 @@
+Session log: 2026-05-30 14:03:55
+
+Context:
+- Continued after commit 146e06fd normalized CPU-visible BIOS aliases and fixed the 2 Games in 1 prepared-static BIOS out-of-range silent crash.
+- Current long-term target remains prepared execution blocks that retire larger ARM/Thumb ranges with per-block checks, ZII handles, and no hot-path allocation.
+
+Follow-up investigation:
+- Fresh 20s prepared-static-all 4-GBA idle smoke for 2 Games in 1 survived and showed the next pressure was not the fixed BIOS alias crash.
+- Hot counters stayed around suppressed/missing prepared activation at `thumb:087FF270`, `thumb:087FF26C`, and `thumb:087FF258`, plus repeated DirectMemory runtime guards at `thumb:087FF564` on longer smoke.
+- The `thumb:087FF564` shape is a generic byte-copy/read+write DirectMemory body that often resolves to unsupported BIOS or other non-direct-safe surfaces.
+
+Rejected experiment 1:
+- Tried reserving a bounded static-selection lane for runtime-guarded DirectMemory packages without local register producers.
+- Focused package-selection tests passed, but active smoke did not move the hot coverage hole and 60s smoke moved runtime metrics in the wrong direction.
+- Reverted. This is not a useful way to get the hot copy/read path into prepared execution.
+
+Rejected experiment 2:
+- Tried keeping RuntimeGuard-suppressed non-poll DirectMemory trusted successors suppressed while preserving poll-tail reopen behavior.
+- Targeted tests passed, including the poll-tail RuntimeGuard reopen tests, but 60s 2 Games in 1 smoke ended on blank `cpu-no-instruction-progress`.
+- Reverted. Broad successor suppression is too coarse; the fix needs a narrow successor/fence token for the specific copy/poll body.
+
+Rejected experiment 3:
+- Tried pruning generic read+write memory-effect imports from the generic DirectMemory import predicate.
+- The smoke did not improve, because the stale shape still flowed through straight-line import eligibility, and runtime metrics were worse/noisy.
+- Reverted. Generic import pruning is not the right layer; the durable decision belongs in a backend-owned block payload with explicit route, guard, and successor facts.
+
+Documentation:
+- Updated `docs/architecture/plans/prepared-execution.md` to record the two dead-end directions so future prepared-execution work does not repeat them.
+
+Verification:
+- Focused tests during the rejected attempts passed where applicable.
+- `cargo check -p runtime-gba-session` passed during the import-pruning experiment before it was reverted.
+- No Rust code changes remain from this follow-up; the committed code state remains the earlier BIOS alias fix.
+
+Next recommended task:
+- Build a narrow diagnostic or prepared artifact path for the `thumb:087FF564` copy/read-write body that can distinguish "safe to own as a prepared copy block" from "must stay scalar/direct-safe fallback" before trusted successor handoff.
+- Avoid broad runtime-guard suppression changes and avoid generic read+write import pruning.
