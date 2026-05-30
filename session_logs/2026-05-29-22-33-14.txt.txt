@@ -1,0 +1,27 @@
+Prepared selector non-static miss checkpoint.
+
+Context:
+- Continued source-selector cleanup after centralizing prepared miss recording.
+- The profile still shows prepared source lookup and after-instruction source selection in the GBA runtime path.
+
+Changed:
+- Added early non-static-address miss handling in prepared-only after-instruction fallthrough lookup.
+- Added the same early non-static miss handling in prepared-only current-PC lookup.
+- Left the main current-execution selector's active-tail deferred miss behavior alone so active tails can still win without recording impossible prepared misses first.
+
+Why:
+- Non-ROM addresses cannot have static prepared entries.
+- These prepared-only selectors previously checked the cached prepared-source wrapper before falling into the full address/mode lookup just to record `NonStaticAddress`.
+- The hot path now records the miss directly and returns, deleting avoidable cache/source work for non-static scalar fallthroughs.
+
+Verified:
+- cargo test -p emulation-gba-machine prepared_static_lookup_after_scalar_fallthrough_uses_instruction_step_address --lib
+- cargo test -p emulation-gba-machine prepared_effect_block_source_records_static_lookup_miss_outside_rom_window --lib
+- cargo test -p emulation-gba-machine active_tail_source_skips_recording_known_suppressed_prepared_probe --lib
+- cargo test -p emulation-gba-machine --lib
+- git diff --check
+- cargo test --workspace
+
+Notes:
+- git diff --check reported only the usual CRLF warning.
+- Left owner untracked captures/profile/runtime-failure artifacts alone.

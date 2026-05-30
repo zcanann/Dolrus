@@ -289,6 +289,16 @@ pub(super) fn prepared_static_instruction_execution_source_after_instruction_or_
         let next_instruction_address = instruction_step
             .instruction_address()
             .wrapping_add(instruction_step.execution_mode().instruction_width_bytes());
+        if !instruction_address_can_have_static_prepared_entry(next_instruction_address) {
+            record_prepared_static_lookup_miss(
+                machine,
+                next_instruction_address,
+                instruction_step.execution_mode(),
+                lookup_recording,
+                GbaMachineArm7tdmiPreparedStaticLookupMiss::NonStaticAddress,
+            );
+            return Ok(None);
+        }
         if let Some(prepared_source) = cached_prepared_static_instruction_execution_source_for_address_and_mode(
             machine,
             next_instruction_address,
@@ -313,6 +323,18 @@ fn prepared_static_instruction_execution_source_for_current_execution_with_recor
     lookup_recording: GbaMachineArm7tdmiPreparedStaticLookupRecording,
 ) -> Result<Option<GbaMachineArm7tdmiInstructionExecutionSource>, DolrusError> {
     let standard_execution_source = machine.standard_arm7tdmi_execution_source_for_current_execution()?;
+    let instruction_address = standard_execution_source.instruction_address();
+    let execution_mode = standard_execution_source.execution_mode();
+    if !instruction_address_can_have_static_prepared_entry(instruction_address) {
+        record_prepared_static_lookup_miss(
+            machine,
+            instruction_address,
+            execution_mode,
+            lookup_recording,
+            GbaMachineArm7tdmiPreparedStaticLookupMiss::NonStaticAddress,
+        );
+        return Ok(None);
+    }
     if let Some(prepared_source) =
         cached_prepared_static_instruction_execution_source_for_standard_execution_source(machine, standard_execution_source, lookup_recording)
     {
@@ -320,8 +342,8 @@ fn prepared_static_instruction_execution_source_for_current_execution_with_recor
     }
     Ok(prepared_static_instruction_execution_source_for_address_and_mode(
         machine,
-        standard_execution_source.instruction_address(),
-        standard_execution_source.execution_mode(),
+        instruction_address,
+        execution_mode,
         lookup_recording,
     ))
 }
