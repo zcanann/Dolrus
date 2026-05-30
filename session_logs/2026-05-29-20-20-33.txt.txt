@@ -1,0 +1,29 @@
+Prepared execution runtime checkpoint.
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/plans/prepared-execution.md
+- session_logs/2026-05-29-20-11-54.txt.txt
+- session_logs/2026-05-29-19-50-26.txt.txt
+- profile.txt
+
+Changed:
+- Collapsed the Thumb current-source prepared lookup miss path after the last plan recalibration.
+- The first silent Thumb prepared-source probe now carries an explicit miss fact.
+- If active-tail claims the PC, the miss fact is discarded and no prepared miss is recorded.
+- If active-tail also misses, the miss fact records the same activation miss/suppression side effects without reopening the prepared source tables.
+
+Why:
+- The latest profile still shows source lookup/miss recording below the larger runtime-boundary and prepared-run costs.
+- The previous session log called out this exact duplicated silent-lookup-plus-recording-lookup shape as the next safe source cleanup.
+- This removes avoidable runtime table recovery while preserving the active-tail behavior that avoids noisy miss recording.
+
+Verified:
+- cargo test -p emulation-gba-machine prepared_effect_block_source --lib
+- cargo test -p emulation-gba-machine active_tail_source_skips_recording_known_suppressed_prepared_probe --lib
+- cargo test --workspace
+
+Notes:
+- Left owner-generated captures, profile.txt, and runtime failure logs untracked.
+- Larger next runtime targets remain prepared-run body cost, runtime-boundary ownership, active-tail promotion, and copy-loop/block-memory payload fusion.
