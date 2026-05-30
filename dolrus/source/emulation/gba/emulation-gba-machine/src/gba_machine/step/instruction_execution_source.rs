@@ -2,6 +2,7 @@ use crate::gba_machine_arm7tdmi_performance_counters::{
     GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason, GbaMachineArm7tdmiPreparedRuntimeSuppressionReason,
     GbaMachineArm7tdmiPreparedRuntimeSuppressionSource,
 };
+use crate::gba_machine_arm7tdmi_instruction_step::GbaMachineArm7tdmiInstructionStep;
 use common_types::ArenaHandle;
 
 use crate::gba_machine::arm7tdmi_effect_block::GbaMachineArm7tdmiPreparedStaticRuntimeSuppression;
@@ -177,8 +178,9 @@ pub(super) fn prepared_static_instruction_execution_source_for_current_execution
     prepared_static_instruction_execution_source_for_current_execution_with_recording(machine, GbaMachineArm7tdmiPreparedStaticLookupRecording::Silent)
 }
 
-pub(super) fn prepared_static_instruction_execution_source_for_current_execution_or_carried_cursor(
+pub(super) fn prepared_static_instruction_execution_source_after_instruction_or_carried_cursor(
     machine: &mut GbaMachine,
+    instruction_step: &GbaMachineArm7tdmiInstructionStep,
     carried_active_block_tail_cursor: Option<GbaMachineArm7tdmiActiveBlockTailCursor>,
     lookup_recording: GbaMachineArm7tdmiPreparedStaticLookupRecording,
 ) -> Result<Option<GbaMachineArm7tdmiInstructionExecutionSource>, DolrusError> {
@@ -186,6 +188,16 @@ pub(super) fn prepared_static_instruction_execution_source_for_current_execution
         return Ok(prepared_static_instruction_execution_source_for_active_tail_cursor(
             machine,
             carried_active_block_tail_cursor,
+            lookup_recording,
+        ));
+    }
+    if !instruction_step.writes_program_counter() {
+        return Ok(prepared_static_instruction_execution_source_for_address_and_mode(
+            machine,
+            instruction_step
+                .instruction_address()
+                .wrapping_add(instruction_step.execution_mode().instruction_width_bytes()),
+            instruction_step.execution_mode(),
             lookup_recording,
         ));
     }

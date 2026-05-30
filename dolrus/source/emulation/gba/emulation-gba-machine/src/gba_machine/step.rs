@@ -1157,8 +1157,9 @@ fn execute_arm7tdmi_instruction_budget(
             let prepared_instruction_source = if !step_collection.prepared_execution_enabled() {
                 None
             } else if instruction_runtime_window.has_batched_cycles() {
-                if let Some(prepared_instruction_source) = prepared_static_instruction_execution_source_for_current_execution_or_carried_cursor(
+                if let Some(prepared_instruction_source) = prepared_static_instruction_execution_source_after_instruction_or_carried_cursor(
                     machine,
+                    &instruction_step,
                     carried_next_tail_cursor.flatten(),
                     GbaMachineArm7tdmiPreparedStaticLookupRecording::Silent,
                 )? {
@@ -1185,8 +1186,9 @@ fn execute_arm7tdmi_instruction_budget(
                     None
                 }
             } else {
-                prepared_static_instruction_execution_source_for_current_execution_or_carried_cursor(
+                prepared_static_instruction_execution_source_after_instruction_or_carried_cursor(
                     machine,
+                    &instruction_step,
                     carried_next_tail_cursor.flatten(),
                     GbaMachineArm7tdmiPreparedStaticLookupRecording::RecordHitAndMiss,
                 )?

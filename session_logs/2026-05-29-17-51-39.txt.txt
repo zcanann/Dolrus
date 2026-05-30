@@ -1,0 +1,27 @@
+Session: 2026-05-29 17:51:39
+
+Goal
+- Continue reducing prepared static source recovery on the GBA runtime path.
+- Avoid rereading current PC/mode after scalar instructions when the completed instruction already proves a sequential fallthrough address.
+
+Change made
+- Replaced the post-instruction prepared lookup call with `prepared_static_instruction_execution_source_after_instruction_or_carried_cursor`.
+- The new helper keeps the carried active-tail cursor path intact, but for non-PC-writing scalar instructions it looks up the next prepared source from `instruction_step.instruction_address() + instruction_width`.
+- Removed the now-unused current-execution-or-carried-cursor helper.
+- Added regression coverage that executes a Thumb scalar instruction, deliberately corrupts the live PC, and verifies the prepared lookup still uses the instruction-step fallthrough token to find the next prepared entry.
+
+Why this matters
+- The latest profile shows `prepared_static_instruction_execution_source_for_current_execution*` as the lead runtime source-selection cost.
+- Scalar-to-prepared handoff does not need to recover current execution from registers when the previous instruction did not write PC.
+- This turns another hot-path source decision into carried artifact state instead of foreground rediscovery.
+
+Validation
+- `cargo test -p emulation-gba-machine prepared_static_lookup_after_scalar_fallthrough_uses_instruction_step_address --lib`
+- `cargo test -p emulation-gba-machine step_carries_eventless_runtime_proof_from_scalar_fallthrough_to_prepared_entry --lib`
+- `cargo test -p emulation-gba-machine active_tail --lib`
+- `cargo test --workspace`
+- `git diff --check` reports only LF-to-CRLF warnings for touched Rust files.
+
+Next useful work
+- Continue through prepared source recovery by separating successful-hit diagnostics from required source selection.
+- Consider making successful cached prepared hits silent or sampled in performance-counter mode so profiling does not pay per-hit lookup-recording cost.
