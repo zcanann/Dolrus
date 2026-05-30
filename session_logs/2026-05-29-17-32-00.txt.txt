@@ -1,0 +1,31 @@
+Session: 2026-05-29 17:32:00
+
+Goal
+- Continue shrinking active-tail cursor overhead on the GBA runtime path.
+- Keep moving continuation/block-end work into decoded/prepared artifacts instead of rediscovering it through block-store header/slab checks.
+
+Change made
+- Added `block_ends_after_two_ops` to active tail cursor continuations and materialized tail cursors.
+- The decoded block slab now stamps both one-op and two-op block-end facts from `next_op_offset` plus the decoded block header op count.
+- Extended the trusted common-visible-ROM cursor advance fast path to cover two-op advances:
+  - carried two-op next cursor => update active cursor from artifact continuation;
+  - explicit two-op block-end fact => clear active cursor as block end;
+  - otherwise fall back to the checked block-store path.
+- Added regression coverage for a two-op ROM tail advance that reaches block end without block-store rediscovery.
+
+Why this matters
+- Register-only cached tails and prepared bulk runs can advance by more than one op.
+- The profile still shows active-tail/direct-safe cursor work as meaningful runtime cost.
+- This change lets the hottest immutable-ROM case use cursor-carried facts for common one- and two-op advances while preserving debug parity checks against the checked path.
+
+Validation
+- `cargo test -p emulation-gba-machine trusted_common_visible_rom_tail --lib`
+- `cargo test -p emulation-gba-machine active_tail --lib`
+- `cargo test -p emulation-gba-machine block_store --lib`
+- `cargo test -p emulation-gba-machine prepared_bulk --lib`
+- `cargo test --workspace`
+- `git diff --check` reports only LF-to-CRLF warnings for touched files.
+
+Next useful work
+- Inspect prepared bulk/register-only run sites for common multi-op ROM advances greater than two; decide whether the artifact should carry a compact block-end distance or whether larger counts should stay on the block store.
+- Re-profile after these cursor fact changes to see whether active-tail cursor consume/advance moved enough to justify shifting back to prepared block-memory execution payloads.

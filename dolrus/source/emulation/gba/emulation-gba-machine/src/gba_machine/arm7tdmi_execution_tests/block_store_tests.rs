@@ -323,6 +323,31 @@ fn trusted_common_visible_rom_tail_advance_uses_carried_block_end() {
 }
 
 #[test]
+fn trusted_common_visible_rom_tail_two_op_advance_uses_carried_block_end() {
+    let mut machine = build_thumb_rom_register_then_literal_load_block_test_machine();
+
+    let first_instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+
+    assert_eq!(first_instruction_step.instruction_address(), THUMB_ROM_FIRST_INSTRUCTION_ADDRESS);
+    let tail_cursor = machine
+        .active_arm7tdmi_block_tail_cursor_for_current_execution()
+        .unwrap()
+        .expect("expected the literal load tail cursor after the first ROM instruction");
+    let mut tail_cursor = tail_cursor;
+    while !tail_cursor.has_trusted_block_end_after_two_ops() {
+        tail_cursor = machine
+            .advance_active_arm7tdmi_block_tail_cursor_after_trusted_run(tail_cursor, 1)
+            .cursor()
+            .expect("expected to walk to the final two-op ROM tail cursor");
+    }
+
+    assert!(machine
+        .advance_active_arm7tdmi_block_tail_cursor_after_trusted_run(tail_cursor, 2)
+        .is_block_end());
+    assert!(!machine.arm7tdmi_has_active_block_cursor());
+}
+
+#[test]
 fn active_tail_cursor_view_can_use_instruction_step_fallthrough_without_rereading_current_pc() {
     let mut machine = build_arm_work_ram_block_test_machine();
 

@@ -1615,6 +1615,7 @@ impl DecodedBlockOpSlab {
             remaining_direct_safe_memory_plan_run_op_count: *self.direct_safe_memory_plan_run_op_counts.get(block_op_index)?,
             preproved_runtime_safe_run_op_count: *self.preproved_runtime_safe_run_op_counts.get(block_op_index)?,
             block_ends_after_one_op: block_op_offset.checked_add(1)? == header.op_count,
+            block_ends_after_two_ops: block_op_offset.checked_add(2)? == header.op_count,
         })
     }
 
@@ -3342,17 +3343,31 @@ impl GbaMachine {
         active_block_tail_cursor: GbaMachineArm7tdmiActiveBlockTailCursor,
         executed_op_count: usize,
     ) -> GbaMachineArm7tdmiActiveBlockTailCursorAdvance {
-        if executed_op_count == 1
+        if (executed_op_count == 1 || executed_op_count == 2)
             && active_block_tail_cursor.instruction_address_is_common_visible_rom()
             && self.arm7tdmi_active_block_cursor == active_block_tail_cursor.active_block_cursor()
             && self.arm7tdmi_active_block_cursor.is_active()
         {
-            let trusted_advance = if let Some(next_tail_cursor) = active_block_tail_cursor.trusted_next_tail_cursor_after_one_op() {
-                GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Cursor(next_tail_cursor)
-            } else if active_block_tail_cursor.has_trusted_block_end_after_one_op() {
-                GbaMachineArm7tdmiActiveBlockTailCursorAdvance::BlockEnd
-            } else {
-                GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Untrusted
+            let trusted_advance = match executed_op_count {
+                1 => {
+                    if let Some(next_tail_cursor) = active_block_tail_cursor.trusted_next_tail_cursor_after_one_op() {
+                        GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Cursor(next_tail_cursor)
+                    } else if active_block_tail_cursor.has_trusted_block_end_after_one_op() {
+                        GbaMachineArm7tdmiActiveBlockTailCursorAdvance::BlockEnd
+                    } else {
+                        GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Untrusted
+                    }
+                }
+                2 => {
+                    if let Some(next_tail_cursor) = active_block_tail_cursor.trusted_next_tail_cursor_after_two_ops() {
+                        GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Cursor(next_tail_cursor)
+                    } else if active_block_tail_cursor.has_trusted_block_end_after_two_ops() {
+                        GbaMachineArm7tdmiActiveBlockTailCursorAdvance::BlockEnd
+                    } else {
+                        GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Untrusted
+                    }
+                }
+                _ => GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Untrusted,
             };
             if trusted_advance != GbaMachineArm7tdmiActiveBlockTailCursorAdvance::Untrusted {
                 #[cfg(debug_assertions)]
