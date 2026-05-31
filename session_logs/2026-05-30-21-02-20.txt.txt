@@ -1,0 +1,28 @@
+Session focus:
+- Recalibrated `prepared-execution.md` from the updated `profile.txt`.
+- This was a plan-only pass; no Rust code changed.
+
+Profile read:
+- `execute_arm7tdmi_instruction_budget` remains the dominant CPU parent at roughly 81.4%.
+- Scalar cached execution moved up: cached decoded-source/hint execution is roughly 17.3%, cached decoded-instruction hint execution roughly 12.5%, and standard cached execution roughly 5.2%.
+- Runtime-boundary service remains very hot: quiet-window rejected-handler service roughly 17.2%, instruction-boundary service roughly 14.5%, runtime-instruction-boundary service roughly 14.3%, exact recorded boundary service roughly 13.2%, exact runtime boundary service roughly 11.5%.
+- Prepared foreground work is still real but less dominant than before: foreground run roughly 15.1%, run-contract dispatch roughly 6.7%, BlockMemory dispatch roughly 5.7%, copy-loop route/body roughly 4.4%/4.1%.
+- Active-tail fallback improved from the prior diagnosis but remains relevant: runtime-safe active-tail loop roughly 11.0%, observed/effect active-tail runs roughly 6.7%/5.9%.
+- The prior suppressed-miss recording/source path is no longer a top visible profile item.
+
+Plan changes:
+- Rewrote Current Diagnosis around scalar cached execution, runtime-boundary service, prepared-hit overhead, and source/successor lookup churn.
+- Moved "Collapse scalar cached execution pressure" to Immediate Work item 1.
+- Kept runtime boundaries as item 2.
+- Moved successful prepared-hit fusion/wrapper removal to item 3.
+- Moved source-handle/artifact-owned successful hits to item 4.
+- Reframed active-tail/direct-safe work as item 5 and as part of successor/artifact ownership rather than a standalone cursor-polish track.
+- Added a non-goal for more suppressed-miss counter/source decoding cleanup unless a fresh profile makes it hot again.
+- Updated Measurement Gate to call out scalar cached execution share and source lookup/recovery cost.
+
+Validation:
+- `git diff --check`
+
+Notes:
+- No workspace tests were run because this pass only edited documentation.
+- The next implementation task should start from hot cached scalar leakage and identify whether those PCs are missing prepared blocks, avoidable prepared-hit misses, unsupported fences, or weak successor continuity.
