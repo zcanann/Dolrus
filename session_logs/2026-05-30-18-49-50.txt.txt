@@ -1,0 +1,45 @@
+Session log: 2026-05-30 18:49:50
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/plans/prepared-execution.md
+- session_logs/2026-05-30-16-47-42.txt.txt
+- session_logs/2026-05-30-16-39-54.txt.txt
+
+Goal:
+- Continue moving GBA ARM7TDMI execution toward prepared blocks with cheaper successful hits, stronger cached successor/source ownership, and no hot-path allocation or foreground analysis.
+
+Work completed:
+- Extended the release-only current-execution guard from prepared static block entries to suppressed DirectMemory poll-tail sources.
+- Added `PreparedStaticDirectMemoryPollTailAfterCurrentExecutionGuard` and a helper accessor so foreground code can treat guarded and unguarded poll tails as the same logical source.
+- Marked poll-tail sources as guarded only when the caller had just proven current execution:
+  - current-execution lookup,
+  - after-instruction fallthrough lookup,
+  - active-tail handoff,
+  - trusted static exit recovery,
+  - poll-tail continuation from current execution.
+- Updated prepared foreground execution to skip duplicate PC/mode validation for guarded poll-tail sources in release builds, while preserving debug/test validation.
+- Updated runtime proof/direct-safe/safe-IO/step match sites so guarded poll tails keep the same runtime behavior as normal poll tails.
+
+Why:
+- DirectMemory poll tails were still paying current PC/mode rediscovery after paths that had already established the source. This keeps the source-handle/artifact-owned direction moving without adding another probe lane or changing debug-time trust checks.
+
+Verification:
+- `cargo test -p emulation-gba-machine prepared_static --lib` passed.
+- `cargo test --workspace` passed.
+- 2 Games in 1 release compare smoke passed:
+  - command: `cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 20 --target-frame-serial 240 --gba-count 4 --step-collection performance-counters --prepared-execution compare --final-frame-dump-dir "..\captures\linked-stepper-2games-guarded-poll-tail-source-compare-frame240-frames" --allow-visual-failures --json-out "..\captures\linked-stepper-2games-guarded-poll-tail-source-compare-frame240.json"`
+  - prepared status: VisibleProgress
+  - disabled status: VisibleProgress
+  - hash_match=true
+  - final hash: 0x9E06B125A2607B6D
+
+Notes:
+- Release smoke still reports the pre-existing `debug_execution_equivalent_to` dead-code warning.
+- Generated smoke captures and existing profile/capture/runtime-failure files were left untracked.
+
+Next useful work:
+- Re-profile after the guarded-source changes to see whether current-source and source-recovery samples moved.
+- If source lookup remains hot, prefer deleting successful-hit table/source recovery rather than adding more source variants.
+- Runtime exact-boundary and quiet-window service remain the larger structural target if source lookup no longer dominates.

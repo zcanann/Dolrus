@@ -243,6 +243,7 @@ fn complete_batched_prepared_static_foreground_run(
                 && matches!(
                     *current_instruction_source,
                     GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTail(_)
+                        | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTailAfterCurrentExecutionGuard(_)
                 ));
         if can_continue_prepared_source {
             cache_prepared_static_instruction_execution_source(machine, *current_instruction_source);
@@ -381,9 +382,7 @@ pub(super) fn prepared_static_or_standard_instruction_execution_source_for_trust
     if machine.prepared_static_runtime_is_suppressed_for_execution_address(instruction_address, execution_mode)
         && let Some(poll_tail_source) = prepared_static_direct_memory_poll_tail_source_for_execution_address(machine, instruction_address, execution_mode)
     {
-        return Ok(GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTail(
-            poll_tail_source,
-        ));
+        return Ok(GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTail(poll_tail_source).after_current_execution_guard());
     }
     Ok(prepared_static_or_standard_instruction_execution_source_for_standard_execution_source(
         machine,
@@ -399,11 +398,22 @@ pub(super) fn try_execute_prepared_static_foreground_run(
     state: GbaMachinePreparedStaticForegroundRunState<'_>,
     step_collection: GbaMachineStepCollection,
 ) -> Result<GbaMachinePreparedStaticForegroundRunOutcome, DolrusError> {
-    if let GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTail(poll_tail_source) = *state.current_instruction_source {
-        let standard_execution_source = machine.standard_arm7tdmi_execution_source_for_current_execution()?;
-        if !prepared_static_poll_tail_source_matches_standard_execution_source(poll_tail_source, standard_execution_source) {
-            *state.current_instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(standard_execution_source);
-            return Ok(GbaMachinePreparedStaticForegroundRunOutcome::FallThroughToScalar);
+    if let Some(poll_tail_source) = (*state.current_instruction_source).prepared_static_direct_memory_poll_tail_source() {
+        if (*state.current_instruction_source).has_current_execution_guard() {
+            #[cfg(any(test, debug_assertions))]
+            {
+                let standard_execution_source = machine.standard_arm7tdmi_execution_source_for_current_execution()?;
+                if !prepared_static_poll_tail_source_matches_standard_execution_source(poll_tail_source, standard_execution_source) {
+                    *state.current_instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(standard_execution_source);
+                    return Ok(GbaMachinePreparedStaticForegroundRunOutcome::FallThroughToScalar);
+                }
+            }
+        } else {
+            let standard_execution_source = machine.standard_arm7tdmi_execution_source_for_current_execution()?;
+            if !prepared_static_poll_tail_source_matches_standard_execution_source(poll_tail_source, standard_execution_source) {
+                *state.current_instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(standard_execution_source);
+                return Ok(GbaMachinePreparedStaticForegroundRunOutcome::FallThroughToScalar);
+            }
         }
         if prepared_static_min_cycle_budget_for_poll_tail_source(machine, poll_tail_source, *state.available_cycles).is_none() {
             *state.current_instruction_source = GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(
@@ -528,6 +538,7 @@ pub(super) fn try_execute_prepared_static_foreground_run(
             poll_tail_source
                 .continuation_for_current_execution(machine)?
                 .map(GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTail)
+                .map(GbaMachineArm7tdmiInstructionExecutionSource::after_current_execution_guard)
         } else {
             None
         };

@@ -8,7 +8,8 @@ pub(super) fn instruction_source_is_runtime_prebatchable(
         GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { .. }
         | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(_)
         | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntryAfterCurrentExecutionGuard(_)
-        | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTail(_) => true,
+        | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTail(_)
+        | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTailAfterCurrentExecutionGuard(_) => true,
         GbaMachineArm7tdmiInstructionExecutionSource::Standard
         | GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(_)
         | GbaMachineArm7tdmiInstructionExecutionSource::TrustedActiveBlockTail(_)
@@ -24,7 +25,8 @@ pub(super) fn instruction_source_can_carry_runtime_quiet_window(
         GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { .. }
         | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(_)
         | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntryAfterCurrentExecutionGuard(_)
-        | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTail(_) => true,
+        | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTail(_)
+        | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTailAfterCurrentExecutionGuard(_) => true,
         GbaMachineArm7tdmiInstructionExecutionSource::Standard
         | GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(_)
         | GbaMachineArm7tdmiInstructionExecutionSource::TrustedActiveBlockTail(_)
@@ -44,7 +46,8 @@ pub(super) fn instruction_source_is_dma_quiet(
         GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { .. }
         | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(_)
         | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntryAfterCurrentExecutionGuard(_)
-        | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTail(_) => true,
+        | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTail(_)
+        | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTailAfterCurrentExecutionGuard(_) => true,
         GbaMachineArm7tdmiInstructionExecutionSource::Standard
         | GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(_)
         | GbaMachineArm7tdmiInstructionExecutionSource::TrustedActiveBlockTail(_)

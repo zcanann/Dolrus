@@ -880,7 +880,8 @@ fn execute_arm7tdmi_instruction_budget(
                 }
                 GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(_)
                 | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntryAfterCurrentExecutionGuard(_)
-                | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTail(_) => {
+                | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTail(_)
+                | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTailAfterCurrentExecutionGuard(_) => {
                     machine.peek_cached_arm7tdmi_decoded_instruction_for_current_execution()?
                 }
                 GbaMachineArm7tdmiInstructionExecutionSource::ActiveBlockTail(cursor)
@@ -1021,7 +1022,8 @@ fn execute_arm7tdmi_instruction_budget(
                 }
                 GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(_)
                 | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntryAfterCurrentExecutionGuard(_)
-                | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTail(_) => {
+                | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTail(_)
+                | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTailAfterCurrentExecutionGuard(_) => {
                     machine.execute_next_arm7tdmi_instruction_with_cached_decoded_instruction_hint(cached_decoded_instruction_hint)?
                 }
                 GbaMachineArm7tdmiInstructionExecutionSource::RuntimeSafeActiveBlockTail { cursor, .. } => {
