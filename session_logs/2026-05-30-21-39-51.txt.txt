@@ -1,0 +1,27 @@
+Session focus:
+- Continued prepared-execution work after `b98dc1ad`, staying on the active scalar/direct-safe leak around the 2 Games in 1 hot `thumb:087FF26C -> 087FF26E` shape.
+- The earlier adjacent DirectMemory/register stitch helped larger straight-line suffixes, but the real ROM suffix at `087FF26E` is a register body followed by a terminal branch, so the stitch was still too narrow.
+
+Changes:
+- Relaxed `static_prepared_direct_memory_entry_import_with_adjacent_register_suffix` so an adjacent register-only block with outgoing edges can still be fused.
+- The fused import now includes only the register body before the terminal branch in its DirectMemory op count.
+- The terminal branch is imported as the fused DirectMemory entry's dynamic exit contract, using the existing exit-contract builder rather than inventing a new route.
+- Added `seeded_startup_analysis_fuses_split_direct_memory_with_terminal_register_suffix`.
+
+Validation:
+- `cargo test -p runtime-gba-session seeded_startup_analysis_fuses_split_direct_memory_with_terminal_register_suffix --lib`
+- `cargo test -p runtime-gba-session seeded_startup_analysis_fuses_split_direct_memory_with_adjacent_register_suffix --lib`
+- `cargo test -p runtime-gba-session startup_analysis_imports_static_prepared_direct_memory --lib`
+- `cargo test -p runtime-gba-session prepared_entry_import_batches_keep_only_globally_selected_duplicates --lib`
+- `cargo test -p runtime-gba-session prepared_package_selection --lib`
+- `cargo test --workspace`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 20 --target-frame-serial 240 --gba-count 4 --step-collection performance-counters --prepared-execution compare --final-frame-dump-dir "..\captures\linked-stepper-2games-terminal-register-suffix-fusion-frame240-frames" --allow-visual-failures --json-out "..\captures\linked-stepper-2games-terminal-register-suffix-fusion-frame240.json"`
+  - Prepared and disabled lanes both reported `VisibleProgress`.
+  - `status_match=true`, `hash_match=true`.
+  - Prepared and disabled final hash: `0x9E06B125A2607B6D`.
+
+Notes:
+- The canary improved prepared compression: prepared payload runs dropped to `268615`, average prepared payload bytes/run rose to `22.90`, and prepared static execution span average rose to `19.53` instructions/span.
+- `thumb:087FF26E` still appears as a small `execution_block_missing` activation miss count, but the surrounding DirectMemory/register/terminal branch work is now owned by fewer larger prepared payload runs.
+- Generated validation captures from this session were removed after inspection. Existing owner-provided untracked captures, `profile.txt`, and runtime failure logs remain untouched.
+- Next useful move: classify the remaining `087FF26E` activation miss as either a harmless attempted suffix entry after the fused head succeeds, a publication/selection miss, or a source-handle/successor handoff gap that should be solved by cached successor handles rather than another tiny prepared singleton.

@@ -93,23 +93,37 @@ pub(super) fn static_prepared_direct_memory_entry_import_with_adjacent_register_
             != static_prepared_entry_fallthrough_program_counter(entry_import.instruction_address(), execution_mode, entry_import.op_count())
         || !block.outgoing_edges().is_empty()
         || next_block.has_memory_effect()
-        || !next_block.outgoing_edges().is_empty()
         || !next_block.is_straight_line_optimizable_candidate()
         || block.end_address_exclusive() != next_block.start_address()
     {
         return None;
     }
 
-    let suffix_op_count = u16::try_from(next_block.instruction_count()).ok()?;
+    let suffix_instruction_count = if next_block.outgoing_edges().is_empty() {
+        next_block.instruction_count()
+    } else {
+        next_block.instruction_count().checked_sub(1)?
+    };
+    let suffix_op_count = u16::try_from(suffix_instruction_count).ok()?;
     let op_count = entry_import.op_count().saturating_add(suffix_op_count);
     if suffix_op_count == 0 || op_count <= entry_import.op_count() || usize::from(op_count) > GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT {
         return None;
     }
-    let exit_contract = EffectGraphPreparedExitContract::static_fallthrough(static_prepared_entry_fallthrough_program_counter(
-        entry_import.instruction_address(),
-        execution_mode,
-        op_count,
-    ));
+    let instruction_width = u64::from(execution_mode.instruction_width_bytes());
+    let exit_contract = if next_block.outgoing_edges().is_empty() {
+        EffectGraphPreparedExitContract::static_fallthrough(static_prepared_entry_fallthrough_program_counter(
+            entry_import.instruction_address(),
+            execution_mode,
+            op_count,
+        ))
+    } else {
+        let exit_contract =
+            static_prepared_memory_effect_exit_contract(rom_region, next_block, entry_import.instruction_address(), execution_mode, op_count, instruction_width);
+        if !exit_contract.has_dynamic_exit() {
+            return None;
+        }
+        exit_contract
+    };
     Some(GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout_and_exit_contract(
         entry_import.instruction_address(),
         execution_mode,
