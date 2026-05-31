@@ -609,6 +609,18 @@ fn cached_prepared_static_block_entry_source_for_address_and_mode(
     Some(prepared_static_source)
 }
 
+fn suppress_unprofitable_prepared_static_scalar_source(
+    machine: &mut GbaMachine,
+    prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
+) -> GbaMachineArm7tdmiPreparedRuntimeSuppressionSource {
+    let suppression_source = GbaMachineArm7tdmiPreparedRuntimeSuppressionSource::new(
+        GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::PreparedBackendDeclined,
+        prepared_static_source.entry_member().entry_class(),
+    );
+    machine.record_prepared_static_entry_runtime_reject_until_suppressed_for_source_with_suppression_source(prepared_static_source, suppression_source);
+    suppression_source
+}
+
 pub(super) fn cached_prepared_static_instruction_execution_source_for_address_and_mode(
     machine: &mut GbaMachine,
     instruction_address: u32,
@@ -707,6 +719,11 @@ fn silent_prepared_static_instruction_execution_source_for_address_and_mode_with
     if let Some(prepared_static_source) =
         machine.static_prepared_execution_block_entry_source_for_execution_block_handle(instruction_address, execution_mode, execution_block_handle)
     {
+        if prepared_static_source_is_scalar_sized_singleton(prepared_static_source) {
+            suppress_unprofitable_prepared_static_scalar_source(machine, prepared_static_source);
+            let runtime_suppression = machine.prepared_static_runtime_suppression_for_execution_address(instruction_address, execution_mode);
+            return (None, Some(GbaMachineArm7tdmiPreparedStaticLookupMiss::RuntimeSuppressed(runtime_suppression)));
+        }
         *machine.arm7tdmi_cached_prepared_static_source = prepared_static_source;
         return (
             Some(GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticBlockEntry(prepared_static_source)),
@@ -788,12 +805,8 @@ fn prepared_static_instruction_execution_source_for_static_address_and_execution
         let entry_member = prepared_static_source.entry_member();
         let prepared_entry_op_count = entry_member.op_count();
         if lookup_recording.records_miss() && prepared_static_source_is_scalar_sized_singleton(prepared_static_source) {
-            let suppression_source = GbaMachineArm7tdmiPreparedRuntimeSuppressionSource::new(
-                GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::PreparedBackendDeclined,
-                entry_member.entry_class(),
-            );
-            machine.record_prepared_static_entry_runtime_reject_for_source_with_suppression_source(prepared_static_source, u32::MAX, suppression_source);
-            if machine.arm7tdmi_performance_counters.enabled() {
+            let suppression_source = suppress_unprofitable_prepared_static_scalar_source(machine, prepared_static_source);
+            if lookup_recording.records_runtime_suppressed_miss() && machine.arm7tdmi_performance_counters.enabled() {
                 machine
                     .arm7tdmi_performance_counters
                     .record_prepared_effect_block_entry_lookup(0);

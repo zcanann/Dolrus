@@ -104,6 +104,7 @@ Treat these as guardrails, not active priorities:
 - Safe-IO, pop-PC, and eventful targets still fall back unless a prepared block can own their fences/exits.
 - A naive BlockMemory shortcut already failed active 2-GBA smoke despite passing tests; keep future BlockMemory changes on artifact-owned validation, lease, exit, and successor facts.
 - Default prepared execution now admits the hash-exact static register/block-memory/control entry subset while keeping bulk-memory plans diagnostic-only.
+- Unprofitable scalar-sized prepared static singletons are now suppressed immediately in the real lookup/foreground path, so hot silent Thumb lookup can fall through without constructing a foreground prepared run for known losing one-to-three-op fragments.
 - Static register-only members revalidate current PC/mode/source and pass the 2 Games in 1 frame-240 canary.
 - Static block-memory foreground routes now fail closed on stale source/mode/member identity across generic chains, route-owned Thumb store/load-multiple chains, copy-pair chains, and loop routes. The static block-memory-only 2 Games in 1 frame-240 canary reaches visible progress without the prior unmapped access.
 - Startup bulk-memory plans are quarantined out of `prepared-static-all` because `prepared-static-bulk-plans-only` produced a wrong frame-240 hash from tiny copy payloads. Keep that lane diagnostic until bulk plans own stronger source/fence/timing facts or are deleted.

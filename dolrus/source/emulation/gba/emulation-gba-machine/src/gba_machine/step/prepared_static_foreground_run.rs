@@ -105,11 +105,9 @@ fn fall_through_scalar_for_unprofitable_prepared_static_scalar_run(
     current_instruction_source: &mut GbaMachineArm7tdmiInstructionExecutionSource,
     prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
     span_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
-    available_cycles: u32,
 ) {
-    machine.record_prepared_static_entry_runtime_reject_for_source_with_suppression_source(
+    machine.record_prepared_static_entry_runtime_reject_until_suppressed_for_source_with_suppression_source(
         prepared_static_source,
-        available_cycles,
         GbaMachineArm7tdmiPreparedRuntimeSuppressionSource::new(
             GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::PreparedBackendDeclined,
             span_member.entry_class(),
@@ -582,13 +580,7 @@ pub(super) fn try_execute_prepared_static_foreground_run(
     let entry_member = prepared_static_source.entry_member();
 
     if prepared_static_span_member_is_scalar_sized_singleton(prepared_static_source, entry_member) {
-        fall_through_scalar_for_unprofitable_prepared_static_scalar_run(
-            machine,
-            &mut *state.current_instruction_source,
-            prepared_static_source,
-            entry_member,
-            *state.available_cycles,
-        );
+        fall_through_scalar_for_unprofitable_prepared_static_scalar_run(machine, &mut *state.current_instruction_source, prepared_static_source, entry_member);
         return Ok(GbaMachinePreparedStaticForegroundRunOutcome::FallThroughToScalar);
     }
     if prepared_static_base_min_cycle_budget_for_span_member_within_cycle_budget(machine, entry_member, *state.available_cycles).is_none() {
@@ -607,7 +599,6 @@ pub(super) fn try_execute_prepared_static_foreground_run(
                 &mut *state.current_instruction_source,
                 prepared_static_source,
                 entry_member,
-                *state.available_cycles,
             );
             return Ok(GbaMachinePreparedStaticForegroundRunOutcome::FallThroughToScalar);
         }

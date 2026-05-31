@@ -1,0 +1,48 @@
+Session: 2026-05-30 19:18:19
+
+Goal:
+- Continue prepared-execution work toward larger analyzed ARM/GBA blocks, pruning stale hot-path work and honoring ZII/dummy-handle semantics.
+
+Context read:
+- README.md
+- docs/architecture/dependency-rules.md
+- docs/architecture/plans/prepared-execution.md
+- Latest session logs:
+  - session_logs/2026-05-30-19-05-04.txt.txt
+  - session_logs/2026-05-30-19-00-31.txt.txt
+- profile.txt
+
+Changes:
+- Raised the profitability floor for scalar-sized prepared static singletons.
+- Added a source-level immediate suppression helper so deterministic unprofitable prepared scalar fragments become suppressed in one decision instead of walking through repeated foreground rejects.
+- Updated hot silent Thumb lookup-with-miss to suppress one-to-three-op scalar prepared singleton sources before constructing/returning a prepared foreground source.
+- Kept general silent lookup usable for backend unit tests and kept dynamic control singleton lookup behavior intact.
+- Changed foreground scalar fallthrough for unprofitable prepared scalar runs to suppress immediately instead of incrementally rejecting toward the threshold.
+- Added tests for silent scalar-singleton suppression and adjusted the cache-reset fixture to use a profitable four-op prepared source.
+- Updated prepared-execution.md completed baseline with the scalar-singleton suppression checkpoint.
+
+Validation:
+- cargo test -p emulation-gba-machine prepared_effect_block_source_suppresses_unprofitable_scalar_singletons --lib
+- cargo test -p emulation-gba-machine prepared_effect_block_source_keeps_dynamic_control_singletons_available_at_lookup --lib
+- cargo test -p emulation-gba-machine prepared_register_payload_executes_single_thumb_data_processing_operation --lib
+- cargo test -p emulation-gba-machine cached_prepared_static_source_is_cleared_when_static_block_store_resets --lib
+- cargo test --workspace
+- cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 20 --target-frame-serial 240 --gba-count 4 --step-collection performance-counters --prepared-execution compare --final-frame-dump-dir "..\captures\linked-stepper-2games-suppress-scalar-singletons-frame240-frames" --allow-visual-failures --json-out "..\captures\linked-stepper-2games-suppress-scalar-singletons-frame240.json"
+  - Result: prepared and disabled lanes both VisibleProgress.
+  - Hash match: true.
+  - Final hash: 0x9E06B125A2607B6D.
+
+Observed movement:
+- One-to-one prepared runs dropped from the previous checkpoint's roughly 216k frame-240 count to 191,475.
+- Prepared executions dropped to 331,790 with prepared instructions still 4,185,900.
+- Prepared lookup/activation misses stayed low at 6,715 and are execution-block-missing only.
+- Runtime tax remains the next major problem: about 4,229 quiet queries/frame and 12,680 exact runtime boundaries/frame.
+- Direct-safe/register-only old-path pressure remains high:
+  - direct_safe=1,518,192
+  - register_only=1,609,288
+
+Next:
+- Shift from profitability-floor cleanup back to larger structural wins:
+  - source-handle/artifact-owned successful hits,
+  - block-owned runtime boundary schedules/leases,
+  - promotion of the hot direct-safe Thumb shapes around 087FF254/087FF26C into prepared blocks or narrow fallback tokens.

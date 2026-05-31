@@ -4493,6 +4493,7 @@ impl GbaMachine {
         );
     }
 
+    #[cfg(test)]
     pub(super) fn record_prepared_static_entry_runtime_reject_for_source_with_suppression_source(
         &mut self,
         prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
@@ -4503,6 +4504,18 @@ impl GbaMachine {
             prepared_static_source.instruction_address(),
             prepared_static_source.execution_mode(),
             max_cycle_count,
+            suppression_source,
+        );
+    }
+
+    pub(super) fn record_prepared_static_entry_runtime_reject_until_suppressed_for_source_with_suppression_source(
+        &mut self,
+        prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
+        suppression_source: GbaMachineArm7tdmiPreparedRuntimeSuppressionSource,
+    ) {
+        self.record_prepared_static_entry_runtime_reject_until_suppressed_for_execution_address(
+            prepared_static_source.instruction_address(),
+            prepared_static_source.execution_mode(),
             suppression_source,
         );
     }
