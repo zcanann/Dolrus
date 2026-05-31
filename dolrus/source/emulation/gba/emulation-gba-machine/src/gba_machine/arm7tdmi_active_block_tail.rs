@@ -492,6 +492,7 @@ impl GbaMachineArm7tdmiActiveBlockTailCursor {
         }
     }
 
+    #[cfg(debug_assertions)]
     pub(super) fn debug_execution_equivalent_to(
         &self,
         other: &Self,

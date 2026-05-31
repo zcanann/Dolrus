@@ -1,0 +1,16 @@
+Context:
+- Continued after the guarded poll-tail source checkpoint on master.
+- Followed the execution runbook context from README.md, dependency rules, prepared-execution.md, and the latest session logs already read this turn.
+
+Change:
+- Removed one release-build warning from the active-tail prepared execution path.
+- Marked GbaMachineArm7tdmiActiveBlockTailCursor::debug_execution_equivalent_to as #[cfg(debug_assertions)].
+- This keeps debug equivalence checking available for active-tail invariants while keeping release builds free of debug-only comparison code.
+
+Verification:
+- cargo test --workspace passed from dolrus/.
+- cargo check --release -p emulation-gba-machine passed from dolrus/ and no longer emitted the debug_execution_equivalent_to dead-code warning.
+
+Notes:
+- Left existing untracked captures, profile.txt, and runtime failure logs untouched.
+- Next useful work remains profiling after the guarded source changes and removing successful-hit source recovery if it is still hot.
