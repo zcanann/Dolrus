@@ -1,0 +1,17 @@
+Session focus:
+- Recalibrated `docs/architecture/plans/prepared-execution.md` from the updated active `app-desktop` `profile.txt`.
+- Treated the recent DirectMemory/register suffix and terminal suffix fusion work as completed baseline rather than active priority.
+
+Changes:
+- Updated the current diagnosis with the new profile percentages.
+- Reprioritized immediate work so successful prepared-hit wrapper/body cost is first, followed by runtime-boundary ownership, active-tail/direct-safe promotion, scalar fallback collapse, and source-handle/artifact ownership.
+- Marked adjacent DirectMemory/register suffix fusion and terminal suffix fusion as completed guardrails.
+- Added a stronger warning against more DirectMemory/register suffix import variants unless a fresh profile shows a measured hot fallback.
+- Reframed DirectMemory poll-tail work as worth doing only as a complete fused head+tail block, because poll-tail lookup is now visible but sidecars would not move the architecture forward.
+
+Validation:
+- Documentation-only change. `cargo test --workspace` was not run.
+
+Notes:
+- The updated profile still shows `execute_arm7tdmi_instruction_budget` dominating at roughly 83.6%.
+- The highest-value next implementation target is now larger and cheaper successful prepared hits: remove foreground run-contract/body layers and move more route, lease, fence, and successor facts into artifact-owned payloads.
