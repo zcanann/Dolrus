@@ -732,7 +732,7 @@ fn prepared_effect_block_source_prefers_memory_entry_over_register_entry_at_same
 }
 
 #[test]
-fn prepared_effect_block_source_records_static_lookup_miss_outside_rom_window() {
+fn prepared_effect_block_source_skips_static_lookup_miss_outside_rom_window_on_hot_path() {
     let mut machine = GbaMachine::new().unwrap();
     initialize_arm7tdmi_instruction_execution(&mut machine, 0x0000_01A0);
     machine.set_arm7tdmi_performance_counters_enabled(true);
@@ -745,23 +745,13 @@ fn prepared_effect_block_source_records_static_lookup_miss_outside_rom_window() 
         GbaMachineArm7tdmiInstructionExecutionSource::StandardWithPosition(_) | GbaMachineArm7tdmiInstructionExecutionSource::Standard
     ));
     let counters = machine.arm7tdmi_performance_counters();
-    assert_eq!(counters.prepared_effect_block_entry_lookup_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_lookup_count(), 0);
     assert_eq!(counters.prepared_effect_block_entry_hit_count(), 0);
-    assert_eq!(counters.prepared_effect_block_entry_activation_miss_count(), 1);
+    assert_eq!(counters.prepared_effect_block_entry_activation_miss_count(), 0);
     assert_eq!(
         counters.prepared_effect_block_entry_activation_miss_reason_counts()
             [GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason::NonStaticAddress.index()],
-        1
-    );
-    assert_eq!(
-        counters.prepared_effect_block_entry_activation_miss_reason_pc_addresses()
-            [GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason::NonStaticAddress.index()][0],
-        0x0000_01A0
-    );
-    assert_eq!(
-        counters.prepared_effect_block_entry_activation_miss_reason_pc_counts()
-            [GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason::NonStaticAddress.index()][0],
-        1
+        0
     );
 }
 

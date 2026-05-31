@@ -1,0 +1,23 @@
+Context:
+- Continued from the guarded source and active-tail debug comparison checkpoints on master.
+- Used the refreshed profile.txt and prepared-execution.md priority list to target successful-hit and lookup/miss overhead.
+
+Change:
+- Stopped normal hot-path prepared static lookup recording from counting non-static-address misses.
+- Kept explicit RecordHitAndMiss diagnostics able to record non-static misses for tests and targeted probes.
+- Updated the outside-ROM-window hot-path test to assert that normal current-execution source selection stays quiet for non-static addresses.
+
+Why:
+- The latest 2 Games in 1 performance-counter canary reported 1,007,107 prepared lookup/activation misses, including about 694,607 non-static-address misses.
+- Non-static addresses cannot become static prepared entries and recording them per hot-path lookup only adds diagnostic noise and counter work.
+
+Verification:
+- cargo test -p emulation-gba-machine prepared_effect_block_source_skips_static_lookup_miss_outside_rom_window_on_hot_path --lib passed.
+- cargo test -p emulation-gba-machine prepared_effect_block_source_records_non_static_activation_miss --lib passed.
+- cargo test --workspace passed from dolrus/.
+- 2 Games in 1 frame-240 prepared-vs-disabled canary passed with hash_match=true and final hash 0x9E06B125A2607B6D.
+- The canary's prepared lookup/activation miss count dropped from about 1,007,107 to 312,056; non_static_address disappeared from the normal hot-path activation-miss summary.
+
+Notes:
+- Left raw capture outputs, profile.txt, and existing runtime failure logs untracked.
+- Next useful target is the remaining 305k runtime-suppressed and 6.6k execution-block-missing lookup/activation misses, or larger block-owned runtime-boundary leases.
