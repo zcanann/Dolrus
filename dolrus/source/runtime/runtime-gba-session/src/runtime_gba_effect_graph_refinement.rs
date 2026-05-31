@@ -6,7 +6,7 @@ use crate::runtime_gba_effect_graph_summary_publication::RuntimeGbaEffectGraphSt
 use crate::runtime_gba_linked_session_diagnostics::{RuntimeGbaEffectGraphStartupSummarySample, RuntimeGbaEffectGraphStartupSummaryShapeSample};
 use emulation_common_effect_graph_representations::EffectInstructionSet;
 
-const HOT_SHORT_SUMMARY_SHAPE_SEED_MAX_INSTRUCTION_COUNT: u32 = 3;
+const HOT_OPTIMIZABLE_SUMMARY_SHAPE_SEED_MAX_INSTRUCTION_COUNT: u32 = 12;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct RuntimeGbaEffectGraphSeedAddresses {
@@ -128,7 +128,8 @@ impl RuntimeGbaEffectGraphSeedAddresses {
 fn startup_summary_shape_sample_is_refinement_seed_candidate(sample: RuntimeGbaEffectGraphStartupSummaryShapeSample) -> bool {
     let summary_record = sample.summary_record();
     matches!(sample.source(), RuntimeGbaEffectGraphStartupSummarySource::Baseline)
-        && summary_record.instruction_count() <= HOT_SHORT_SUMMARY_SHAPE_SEED_MAX_INSTRUCTION_COUNT
+        && summary_record.is_straight_line_optimizable_candidate()
+        && summary_record.instruction_count() <= HOT_OPTIMIZABLE_SUMMARY_SHAPE_SEED_MAX_INSTRUCTION_COUNT
 }
 
 #[derive(Debug)]
@@ -316,7 +317,7 @@ mod tests {
     }
 
     #[test]
-    fn seed_addresses_include_hot_short_baseline_summary_shapes() {
+    fn seed_addresses_include_hot_optimizable_baseline_summary_shapes() {
         let miss_samples = [RuntimeGbaEffectGraphStartupSummarySample::new_for_test(
             GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS as u32 + 2,
             EffectInstructionSet::ARM7TDMI_THUMB,
@@ -346,10 +347,21 @@ mod tests {
                 300,
             ),
             RuntimeGbaEffectGraphStartupSummaryShapeSample::new_for_test(
-                RuntimeGbaEffectGraphStartupSummarySource::Refined,
+                RuntimeGbaEffectGraphStartupSummarySource::Baseline,
                 summary_record_for_test(
                     GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 12,
-                    GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 16,
+                    GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 34,
+                    EffectInstructionSet::ARM7TDMI_THUMB,
+                    11,
+                    true,
+                ),
+                600,
+            ),
+            RuntimeGbaEffectGraphStartupSummaryShapeSample::new_for_test(
+                RuntimeGbaEffectGraphStartupSummarySource::Refined,
+                summary_record_for_test(
+                    GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 36,
+                    GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 38,
                     EffectInstructionSet::ARM7TDMI_THUMB,
                     2,
                     true,
@@ -358,23 +370,35 @@ mod tests {
             ),
             RuntimeGbaEffectGraphStartupSummaryShapeSample::new_for_test(
                 RuntimeGbaEffectGraphStartupSummarySource::Baseline,
-                summary_record_for_test(0x0300_1000, 0x0300_1004, EffectInstructionSet::ARM7TDMI_ARM, 1, false),
+                summary_record_for_test(
+                    GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 40,
+                    GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 42,
+                    EffectInstructionSet::ARM7TDMI_THUMB,
+                    1,
+                    false,
+                ),
+                100,
+            ),
+            RuntimeGbaEffectGraphStartupSummaryShapeSample::new_for_test(
+                RuntimeGbaEffectGraphStartupSummarySource::Baseline,
+                summary_record_for_test(0x0300_1000, 0x0300_1004, EffectInstructionSet::ARM7TDMI_ARM, 1, true),
                 500,
             ),
         ];
 
-        let seed_addresses = RuntimeGbaEffectGraphSeedAddresses::from_startup_summary_samples_and_shape_samples(&miss_samples, &shape_samples, 16);
+        let seed_addresses = RuntimeGbaEffectGraphSeedAddresses::from_startup_summary_samples_and_shape_samples(&miss_samples, &shape_samples, 64);
 
         assert_eq!(
             seed_addresses.thumb_seed_block_start_addresses(),
             &[
                 GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 2,
                 GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 4,
-                GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 8
+                GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 8,
+                GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 12
             ]
         );
         assert_eq!(seed_addresses.arm_seed_block_start_addresses(), &[]);
-        assert_eq!(seed_addresses.seeded_sample_count(), 507);
+        assert_eq!(seed_addresses.seeded_sample_count(), 1107);
         assert_eq!(seed_addresses.ignored_sample_count(), 500);
     }
 

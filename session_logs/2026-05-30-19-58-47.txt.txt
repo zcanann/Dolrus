@@ -1,0 +1,31 @@
+Session focus:
+- Continued prepared-execution performance work from the scalar-singleton suppression checkpoint.
+- Investigated why 2 Games in 1 still spends significant time in direct-safe/old-path execution after default static publication and one refinement publication.
+
+Changes:
+- Widened runtime refinement shape seeding from short baseline shapes only to compact straight-line optimizable baseline shapes up to 12 instructions.
+- Kept the widened gate constrained to summaries marked `is_straight_line_optimizable_candidate`, so non-optimizable baseline shapes are not seeded just because they are short.
+- Updated the refinement seed-address test to cover an 11-instruction optimizable baseline shape, a refined shape that must not seed, an in-ROM non-optimizable shape that must not seed, and an out-of-ROM optimizable shape that is counted as ignored.
+- Updated `prepared-execution.md` completed baseline notes with the new refinement/publication behavior.
+
+Why:
+- The latest 2 Games in 1 canary showed hot summary shapes including `baseline:thumb:087FFA9A-087FFAB0` with 11 instructions and roughly 733k hits, but the previous hot-shape refinement gate only admitted baseline shapes up to 3 instructions.
+- Runtime refinement already overlays baseline prepared packages containing seed addresses, which is the right narrow mechanism for publishing budget-starved hot baseline packages without broadening startup static publication.
+
+Validation:
+- `cargo test -p runtime-gba-session seed_addresses_include_hot_optimizable_baseline_summary_shapes --lib`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 20 --target-frame-serial 240 --gba-count 4 --step-collection performance-counters --prepared-execution compare --final-frame-dump-dir "..\captures\linked-stepper-2games-hot-optimizable-shape-seeds-frame240-frames" --allow-visual-failures --json-out "..\captures\linked-stepper-2games-hot-optimizable-shape-seeds-frame240.json"`
+- `cargo test --workspace`
+
+Canary result:
+- Prepared and disabled lanes both reached `VisibleProgress`.
+- Hash match stayed true; final hash `0x9E06B125A2607B6D`.
+- Old path moved from the prior scalar-singleton checkpoint at roughly `13481.59` instructions/frame to `13257.02` instructions/frame.
+- Direct-safe moved from roughly `6515.84` instructions/frame to `6418.25` instructions/frame.
+- Register-only moved from roughly `6906.81` instructions/frame to `6780.91` instructions/frame.
+- Runtime quiet queries moved from roughly `4229.04` per frame to `4149.85` per frame.
+- Refinement projected seed coverage now includes 61 final seed addresses and the hot 11-op baseline block-memory shape remains visible in diagnostics.
+
+Next useful direction:
+- The remaining hot direct-safe PCs are still `thumb:087FF26C` and `thumb:087FF254`; they appear as summary hits but still retire through old-path direct-safe execution. Continue by classifying whether those entries are missed because of publication timing, current-source handoff, scalar suppression, or a DirectMemory route/fence limitation.
+- Avoid startup sharding or broad static publication. The promising path is still narrow refinement publication, artifact-owned source/successor handles, or a fused DirectMemory/block-memory payload that deletes repeated active-tail/direct-safe proof work.
