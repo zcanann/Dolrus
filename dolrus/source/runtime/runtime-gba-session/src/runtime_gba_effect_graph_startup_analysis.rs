@@ -1990,6 +1990,42 @@ mod tests {
     }
 
     #[test]
+    fn seeded_startup_analysis_fuses_split_direct_memory_with_adjacent_register_suffix() {
+        let mut rom_bytes = vec![0u8; 6];
+        rom_bytes[0..2].copy_from_slice(&0x6851u16.to_le_bytes());
+        rom_bytes[2..4].copy_from_slice(&0x3101u16.to_le_bytes());
+        rom_bytes[4..6].copy_from_slice(&0x1C00u16.to_le_bytes());
+
+        let analysis = build_runtime_gba_effect_graph_startup_analysis_with_seed_addresses(
+            &rom_bytes,
+            Some(rom_bytes.len()),
+            &[],
+            &[GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 2],
+        );
+        let imports = analysis.static_prepared_block_memory_entry_imports();
+
+        let direct_memory_import = imports
+            .iter()
+            .copied()
+            .find(|entry_import| {
+                entry_import.instruction_address() == GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS as u32
+                    && entry_import.execution_mode() == ArmExecutionMode::Thumb
+                    && entry_import.kind() == EffectGraphPreparedMemoryEntryKind::DirectMemory
+            })
+            .expect("seeded split DirectMemory block should fuse the adjacent register-only suffix");
+        assert_eq!(direct_memory_import.op_count(), 3);
+        let layout = direct_memory_import.memory_effect_layout();
+        assert!(layout.is_read_effect());
+        assert_eq!(layout.source_base_register_index(), Some(2));
+        assert_eq!(layout.data_register_index(), Some(1));
+        assert_eq!(layout.access_byte_width(), 4);
+        assert_eq!(layout.source_start_offset(), 4);
+        let exit_contract = direct_memory_import.exit_contract();
+        assert_eq!(exit_contract.kind(), EffectGraphPreparedExitKind::StaticFallthrough);
+        assert_eq!(exit_contract.fallthrough_program_counter(), GBA_EFFECT_GRAPH_ROM_BASE_ADDRESS + 10);
+    }
+
+    #[test]
     fn seed_addresses_split_startup_analysis_blocks_for_live_pc_refinement() {
         let rom_bytes = vec![0u8; 16];
         let unseeded_analysis = build_runtime_gba_effect_graph_startup_analysis(&rom_bytes, None);

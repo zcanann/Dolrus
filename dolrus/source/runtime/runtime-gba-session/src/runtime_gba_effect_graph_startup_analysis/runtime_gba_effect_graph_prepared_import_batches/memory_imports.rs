@@ -1,10 +1,11 @@
-use super::exit_contracts::static_prepared_memory_effect_exit_contract;
+use super::exit_contracts::{static_prepared_entry_fallthrough_program_counter, static_prepared_memory_effect_exit_contract};
 use crate::runtime_gba_effect_graph_startup_analysis::runtime_gba_arm7tdmi_instruction_classification::{
     arm_opcode_bits_at_address, classify_arm_instruction, classify_thumb_instruction, thumb_opcode_bits_at_address,
 };
 use emulation_arm_core::ArmExecutionMode;
 use emulation_common_effect_graph_representations::{
-    EffectGraphBlock, EffectGraphExecutableRegion, EffectGraphMemoryEffectLayout, EffectGraphMemoryEffectPattern, EffectGraphPreparedMemoryEntryKind,
+    EffectGraphBlock, EffectGraphExecutableRegion, EffectGraphMemoryEffectLayout, EffectGraphMemoryEffectPattern, EffectGraphPreparedExitContract,
+    EffectGraphPreparedMemoryEntryKind,
 };
 use emulation_gba_machine::{GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT, GbaMachineArm7tdmiPreparedBlockMemoryEntryImport};
 
@@ -75,6 +76,46 @@ pub(super) fn static_prepared_block_memory_entry_import_from_block(
         static_prepared_memory_effect_entry_kind(block),
         op_count,
         block.memory_effect_layout(),
+        exit_contract,
+    ))
+}
+
+pub(super) fn static_prepared_direct_memory_entry_import_with_adjacent_register_suffix(
+    rom_region: EffectGraphExecutableRegion<'_>,
+    block: &EffectGraphBlock,
+    next_block: &EffectGraphBlock,
+    execution_mode: emulation_arm_core::ArmExecutionMode,
+) -> Option<GbaMachineArm7tdmiPreparedBlockMemoryEntryImport> {
+    let entry_import = static_prepared_block_memory_entry_import_from_block(rom_region, block, execution_mode)?;
+    if entry_import.kind() != EffectGraphPreparedMemoryEntryKind::DirectMemory
+        || !entry_import.exit_contract().is_static_fallthrough()
+        || entry_import.exit_contract().fallthrough_program_counter()
+            != static_prepared_entry_fallthrough_program_counter(entry_import.instruction_address(), execution_mode, entry_import.op_count())
+        || !block.outgoing_edges().is_empty()
+        || next_block.has_memory_effect()
+        || !next_block.outgoing_edges().is_empty()
+        || !next_block.is_straight_line_optimizable_candidate()
+        || block.end_address_exclusive() != next_block.start_address()
+    {
+        return None;
+    }
+
+    let suffix_op_count = u16::try_from(next_block.instruction_count()).ok()?;
+    let op_count = entry_import.op_count().saturating_add(suffix_op_count);
+    if suffix_op_count == 0 || op_count <= entry_import.op_count() || usize::from(op_count) > GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT {
+        return None;
+    }
+    let exit_contract = EffectGraphPreparedExitContract::static_fallthrough(static_prepared_entry_fallthrough_program_counter(
+        entry_import.instruction_address(),
+        execution_mode,
+        op_count,
+    ));
+    Some(GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout_and_exit_contract(
+        entry_import.instruction_address(),
+        execution_mode,
+        EffectGraphPreparedMemoryEntryKind::DirectMemory,
+        op_count,
+        entry_import.memory_effect_layout(),
         exit_contract,
     ))
 }

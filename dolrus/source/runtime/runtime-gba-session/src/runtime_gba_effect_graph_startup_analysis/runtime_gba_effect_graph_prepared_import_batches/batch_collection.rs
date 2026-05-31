@@ -1,6 +1,7 @@
 use super::control_imports::static_prepared_control_entry_import_from_branch_only_block;
 use super::memory_imports::{
     for_each_static_prepared_direct_memory_suffix_entry_import_from_dense_block, static_prepared_block_memory_entry_import_from_block,
+    static_prepared_direct_memory_entry_import_with_adjacent_register_suffix,
 };
 use super::package_stats::{RuntimeGbaEffectGraphPreparedPackageCandidate, RuntimeGbaEffectGraphPreparedPackageStats};
 use super::register_imports::{
@@ -1828,8 +1829,9 @@ fn collect_static_prepared_entry_imports_from_blocks(
     execution_mode: emulation_arm_core::ArmExecutionMode,
 ) -> Option<RuntimeGbaEffectGraphPreparedImportOutput> {
     let mut imports = RuntimeGbaEffectGraphPreparedImportOutputBuilder::with_capacity(blocks.len(), blocks.len());
-    for block in blocks {
-        if let Some(package_output) = collect_static_prepared_entry_imports_from_block(rom_region, block, execution_mode) {
+    for (block_index, block) in blocks.iter().enumerate() {
+        let next_block = blocks.get(block_index + 1);
+        if let Some(package_output) = collect_static_prepared_entry_imports_from_block(rom_region, block, next_block, execution_mode) {
             imports.extend_package_output(package_output);
         }
     }
@@ -1839,11 +1841,17 @@ fn collect_static_prepared_entry_imports_from_blocks(
 fn collect_static_prepared_entry_imports_from_block(
     rom_region: EffectGraphExecutableRegion<'_>,
     block: &EffectGraphBlock,
+    next_block: Option<&EffectGraphBlock>,
     execution_mode: emulation_arm_core::ArmExecutionMode,
 ) -> Option<RuntimeGbaEffectGraphPreparedImportOutput> {
     let mut imports = RuntimeGbaEffectGraphPreparedImportOutputBuilder::with_capacity(1, 1);
     if block.has_memory_effect() {
         if let Some(entry_import) = static_prepared_block_memory_entry_import_from_block(rom_region, block, execution_mode) {
+            imports.push_block_memory_entry_import(entry_import);
+        }
+        if let Some(next_block) = next_block
+            && let Some(entry_import) = static_prepared_direct_memory_entry_import_with_adjacent_register_suffix(rom_region, block, next_block, execution_mode)
+        {
             imports.push_block_memory_entry_import(entry_import);
         }
         for_each_static_prepared_direct_memory_suffix_entry_import_from_dense_block(rom_region, block, execution_mode, |entry_import| {

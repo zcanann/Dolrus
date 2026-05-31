@@ -1,0 +1,30 @@
+Session focus:
+- Continued after checkpoint `d88d6ff4`, staying on the active profile priority: scalar cached execution from split DirectMemory/register hot shapes.
+- Investigated why hot `thumb:087FF26C` DirectMemory followed by `thumb:087FF26E` register-only still leaks into scalar paths even though DirectMemory entries already support register suffixes.
+
+Changes:
+- Added a conservative startup prepared import stitch for seeded/split adjacent blocks:
+  - current block must import as DirectMemory,
+  - current and next blocks must be contiguous,
+  - current DirectMemory import must have a plain static-fallthrough exit,
+  - next block must be straight-line, register-only, non-memory, and non-terminal,
+  - fused op count must stay within `GBA_ARM7TDMI_PREPARED_DIRECT_MEMORY_MAX_OP_COUNT`.
+- The stitch emits a larger DirectMemory entry with the same memory layout and a static-fallthrough exit over the adjacent register suffix.
+- Hooked this into prepared import batch collection before dense suffix and register suffix imports.
+- Added `seeded_startup_analysis_fuses_split_direct_memory_with_adjacent_register_suffix`.
+
+Validation:
+- `cargo test -p runtime-gba-session seeded_startup_analysis_fuses_split_direct_memory_with_adjacent_register_suffix --lib`
+- `cargo test -p runtime-gba-session startup_analysis_imports_static_prepared_direct_memory --lib`
+- `cargo test -p runtime-gba-session prepared_package_selection --lib`
+- `cargo test -p runtime-gba-session prepared_entry_import_batches_keep_only_globally_selected_duplicates --lib`
+- `cargo test --workspace`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 20 --target-frame-serial 240 --gba-count 4 --step-collection performance-counters --prepared-execution compare --final-frame-dump-dir "..\captures\linked-stepper-2games-adjacent-direct-register-fusion-frame240-frames" --allow-visual-failures --json-out "..\captures\linked-stepper-2games-adjacent-direct-register-fusion-frame240.json"`
+  - Prepared and disabled lanes both reported `VisibleProgress`.
+  - `status_match=true`, `hash_match=true`.
+  - Prepared and disabled final hash: `0x9E06B125A2607B6D`.
+
+Notes:
+- The new importer reduced prepared payload runs and raised average prepared span size in the 2-games canary, but the hottest scalar/register PCs are not fully eliminated yet.
+- `thumb:087FF26E` remains an `execution_block_missing` prepared activation miss in the canary, so the next move should inspect why the specific hot split is not entering the adjacent-block fusion or not surviving package selection/publication.
+- Generated validation captures from this session were removed after inspection. Existing owner-provided untracked captures, `profile.txt`, and runtime failure logs remain untouched.
