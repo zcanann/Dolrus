@@ -287,6 +287,56 @@ fn direct_safe_bulk_copy_copies_common_case_rom_to_work_ram_words() {
 }
 
 #[test]
+fn direct_safe_bulk_copy_can_copy_common_case_rom_to_work_ram_without_allocation() {
+    let mut memory_map = GbaMemoryMap::new().unwrap();
+    let mut rom_bytes = build_test_cartridge_rom(0x0002_0000);
+    rom_bytes[0x1234..0x123C].copy_from_slice(&[0x44, 0x33, 0x22, 0x11, 0x88, 0x77, 0x66, 0x55]);
+    memory_map.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+
+    let ewram_surface = memory_map
+        .direct_safe_bulk_copy_surface(0x0800_1234, 0x0200_0040, Arm7tdmiMemoryAccessWidth::Word, 2)
+        .unwrap();
+    assert!(
+        memory_map
+            .try_copy_direct_safe_bulk_value_without_allocation(ewram_surface, Arm7tdmiMemoryAccessWidth::Word, 2)
+            .unwrap()
+    );
+    assert_eq!(
+        memory_map
+            .load(0x0200_0040, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap(),
+        0x1122_3344
+    );
+    assert_eq!(
+        memory_map
+            .load(0x0200_0044, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap(),
+        0x5566_7788
+    );
+
+    let iwram_surface = memory_map
+        .direct_safe_bulk_copy_surface(0x0800_1234, 0x0300_0040, Arm7tdmiMemoryAccessWidth::Word, 2)
+        .unwrap();
+    assert!(
+        memory_map
+            .try_copy_direct_safe_bulk_value_without_allocation(iwram_surface, Arm7tdmiMemoryAccessWidth::Word, 2)
+            .unwrap()
+    );
+    assert_eq!(
+        memory_map
+            .load(0x0300_0040, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap(),
+        0x1122_3344
+    );
+    assert_eq!(
+        memory_map
+            .load(0x0300_0044, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap(),
+        0x5566_7788
+    );
+}
+
+#[test]
 fn direct_safe_bulk_copy_rejects_mirrored_wraps_and_partial_overlaps() {
     let memory_map = GbaMemoryMap::new().unwrap();
 

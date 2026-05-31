@@ -1,0 +1,26 @@
+Session focus:
+- Continued prepared ARM/GBA execution work from the recent logs and prepared-execution plan.
+- Targeted the hot Thumb single-register copy-loop backend called out by profile.txt, specifically the path where a direct-safe ROM -> work RAM copy was proven but still fell back to the slower per-transfer behavior because the no-allocation bulk copy API declined ROM sources.
+
+Changes:
+- Added a no-allocation ROM -> memory-region bulk copy helper inside GbaMemoryMap using MappedBus::with_detached_device_view_mut.
+- Extended try_copy_direct_safe_bulk_value_without_allocation so common-case ROM -> EWRAM and ROM -> IWRAM surfaces return true and stream the cartridge slice directly into destination RAM.
+- Added routing coverage proving common-case ROM -> EWRAM and ROM -> IWRAM both copy correctly through the no-allocation path.
+- cargo fmt also reflowed one prepared memory import line that was already present in the worktree.
+
+Validation:
+- cargo test -p emulation-gba-memory direct_safe_bulk_copy_can_copy_common_case_rom_to_work_ram_without_allocation --lib
+- cargo test -p emulation-gba-memory direct_safe_bulk_copy --lib
+- cargo test -p emulation-gba-machine prepared_block_memory_entry_executes_thumb_single_register_block_copy_loop_until_exit --lib
+- cargo test --workspace
+- 2 Games in 1 frame-240 prepared compare smoke:
+  - status_match=true
+  - hash_match=true
+  - prepared_status=VisibleProgress
+  - disabled_status=VisibleProgress
+  - prepared_final_hash=0x9E06B125A2607B6D
+  - disabled_final_hash=0x9E06B125A2607B6D
+
+Next useful work:
+- Continue reducing the remaining hot prepared copy-loop/runtime tax: profile still points at the Thumb single-register copy-loop wrapper and prepared static foreground run path.
+- Look for the next direct-safe copy/fill case that is already proven by analysis but still declines the no-allocation executor.

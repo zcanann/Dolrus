@@ -117,8 +117,14 @@ pub(super) fn static_prepared_direct_memory_entry_import_with_adjacent_register_
             op_count,
         ))
     } else {
-        let exit_contract =
-            static_prepared_memory_effect_exit_contract(rom_region, next_block, entry_import.instruction_address(), execution_mode, op_count, instruction_width);
+        let exit_contract = static_prepared_memory_effect_exit_contract(
+            rom_region,
+            next_block,
+            entry_import.instruction_address(),
+            execution_mode,
+            op_count,
+            instruction_width,
+        );
         if !exit_contract.has_dynamic_exit() {
             return None;
         }

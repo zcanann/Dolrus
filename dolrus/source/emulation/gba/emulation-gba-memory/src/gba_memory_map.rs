@@ -1079,6 +1079,32 @@ impl GbaMemoryMap {
         }
     }
 
+    fn copy_common_case_rom_bytes_to_memory_region_without_allocation(
+        &mut self,
+        destination_handle: BusDeviceHandle,
+        missing_destination_message: &'static str,
+        cartridge_local_address: u32,
+        destination_local_address: u32,
+        byte_count: usize,
+    ) -> Result<(), DolrusError> {
+        let cartridge_handle = self.cartridge_handle;
+        self.mapped_bus
+            .with_detached_device_view_mut(destination_handle, |destination_device, detached_bus| {
+                let cartridge = detached_bus
+                    .device(cartridge_handle)
+                    .and_then(GbaMemoryDevice::as_cartridge)
+                    .ok_or_else(|| DolrusError::new("gba cartridge handle is missing from the GBA memory map"))?;
+                let bytes = cartridge
+                    .read_common_case_rom_bytes(cartridge_local_address, byte_count)
+                    .ok_or_else(|| DolrusError::new("GBA memory map direct-safe bulk copy ROM source is no longer common-case visible ROM"))?;
+                let destination = destination_device
+                    .as_memory_region_mut()
+                    .ok_or_else(|| DolrusError::new(missing_destination_message))?;
+
+                destination.write_local_bytes(destination_local_address, bytes)
+            })
+    }
+
     pub fn try_copy_direct_safe_bulk_value_without_allocation(
         &mut self,
         surface: GbaMemoryMapDirectSafeBulkCopySurface,
@@ -1112,6 +1138,36 @@ impl GbaMemoryMap {
             ) => {
                 self.iwram_mut()?
                     .copy_local_bytes_within(source_local_address, destination_local_address, byte_count)?;
+                Ok(true)
+            }
+            (
+                GbaMemoryMapDirectSafeBulkCopySourceSurface::Rom { cartridge_local_address },
+                GbaMemoryMapDirectSafeBulkCopyDestinationSurface::Ewram {
+                    local_address: destination_local_address,
+                },
+            ) => {
+                self.copy_common_case_rom_bytes_to_memory_region_without_allocation(
+                    self.ewram_handle,
+                    "gba EWRAM handle is missing from the GBA memory map",
+                    cartridge_local_address,
+                    destination_local_address,
+                    byte_count,
+                )?;
+                Ok(true)
+            }
+            (
+                GbaMemoryMapDirectSafeBulkCopySourceSurface::Rom { cartridge_local_address },
+                GbaMemoryMapDirectSafeBulkCopyDestinationSurface::Iwram {
+                    local_address: destination_local_address,
+                },
+            ) => {
+                self.copy_common_case_rom_bytes_to_memory_region_without_allocation(
+                    self.iwram_handle,
+                    "gba IWRAM handle is missing from the GBA memory map",
+                    cartridge_local_address,
+                    destination_local_address,
+                    byte_count,
+                )?;
                 Ok(true)
             }
             _ => Ok(false),
