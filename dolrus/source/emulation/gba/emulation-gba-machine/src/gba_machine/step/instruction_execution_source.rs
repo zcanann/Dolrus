@@ -72,6 +72,14 @@ impl GbaMachineArm7tdmiPreparedStaticLookupRecording {
         }
     }
 
+    const fn records_runtime_suppressed_miss(self) -> bool {
+        match self {
+            #[cfg(test)]
+            Self::RecordHitAndMiss => true,
+            _ => false,
+        }
+    }
+
     const fn is_silent(self) -> bool {
         matches!(self, Self::Silent)
     }
@@ -199,6 +207,9 @@ fn record_prepared_static_lookup_miss(
         return;
     }
     if lookup_miss == GbaMachineArm7tdmiPreparedStaticLookupMiss::NonStaticAddress && !lookup_recording.records_non_static_miss() {
+        return;
+    }
+    if matches!(lookup_miss, GbaMachineArm7tdmiPreparedStaticLookupMiss::RuntimeSuppressed(_)) && !lookup_recording.records_runtime_suppressed_miss() {
         return;
     }
     let record_miss_counters = machine.arm7tdmi_performance_counters.enabled();

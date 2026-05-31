@@ -599,6 +599,40 @@ fn prepared_effect_block_source_suppresses_shared_image_execution_block_misses_a
 }
 
 #[test]
+fn prepared_effect_block_source_skips_known_runtime_suppressed_miss_on_hot_path() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    let mut machine = GbaMachine::new().unwrap();
+    machine.record_prepared_static_execution_block_missing_until_suppressed(ENTRY_ADDRESS, ArmExecutionMode::Thumb);
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    assert!(
+        super::prepared_static_instruction_execution_source_for_address_and_mode(
+            &mut machine,
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            super::GbaMachineArm7tdmiPreparedStaticLookupRecording::RecordMissOnly,
+        )
+        .is_none()
+    );
+
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_entry_lookup_count(), 0);
+    assert_eq!(counters.prepared_effect_block_entry_hit_count(), 0);
+    assert_eq!(counters.prepared_effect_block_entry_activation_miss_count(), 0);
+    assert_eq!(
+        counters.prepared_effect_block_entry_activation_miss_reason_counts()
+            [GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason::RuntimeSuppressed.index()],
+        0
+    );
+    assert_eq!(
+        counters.prepared_effect_block_entry_runtime_suppression_reason_counts()
+            [GbaMachineArm7tdmiPreparedRuntimeSuppressionReason::ExecutionBlockMissing.index()],
+        0
+    );
+}
+
+#[test]
 fn prepared_effect_block_source_does_not_suppress_local_execution_block_misses() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     let mut machine = GbaMachine::new().unwrap();

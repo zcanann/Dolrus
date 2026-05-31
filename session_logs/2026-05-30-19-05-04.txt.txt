@@ -1,0 +1,23 @@
+Context:
+- Continued from the non-static prepared miss counter checkpoint.
+- Targeted the next largest remaining prepared lookup/activation miss noise in the 2 Games in 1 performance-counter canary.
+
+Change:
+- Stopped normal RecordMissOnly hot-path lookup recording from counting already runtime-suppressed prepared static misses.
+- Kept explicit RecordHitAndMiss diagnostics able to count runtime-suppressed misses for targeted tests and probes.
+- Added a hot-path test proving that known runtime-suppressed prepared misses stay quiet without losing the first shared-image execution-block-missing suppression behavior.
+
+Why:
+- After non-static misses were removed from normal recording, the canary still reported about 312,056 prepared lookup/activation misses.
+- Most were repeated runtime-suppressed entries that had already been classified and suppressed, so recording them again only added counter work and obscured the remaining real misses.
+
+Verification:
+- cargo test -p emulation-gba-machine prepared_effect_block_source_skips_known_runtime_suppressed_miss_on_hot_path --lib passed.
+- cargo test -p emulation-gba-machine prepared_effect_block_source_suppresses_shared_image_execution_block_misses_after_first_lookup --lib passed.
+- cargo test --workspace passed from dolrus/.
+- 2 Games in 1 frame-240 prepared-vs-disabled canary passed with hash_match=true and final hash 0x9E06B125A2607B6D.
+- Prepared lookup/activation misses dropped from about 312,056 to 7,494 in the canary output.
+
+Notes:
+- Left raw capture outputs, profile.txt, and existing runtime failure logs untracked.
+- Remaining lookup misses are mostly first execution-block-missing observations plus a small explicit runtime-suppressed diagnostic tail. The next larger wins should move back to fused block ownership, runtime-boundary leases, or scalar/direct-safe promotion.
