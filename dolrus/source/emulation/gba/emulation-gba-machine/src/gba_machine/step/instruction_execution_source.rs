@@ -268,6 +268,39 @@ fn record_prepared_static_lookup_miss(
     }
 }
 
+fn prepared_static_runtime_suppression_for_lookup(
+    machine: &GbaMachine,
+    instruction_address: u32,
+    execution_mode: ArmExecutionMode,
+    lookup_recording: GbaMachineArm7tdmiPreparedStaticLookupRecording,
+) -> GbaMachineArm7tdmiPreparedStaticRuntimeSuppression {
+    if lookup_recording.records_runtime_suppressed_miss() {
+        return machine.prepared_static_runtime_suppression_for_execution_address(instruction_address, execution_mode);
+    }
+    if machine.prepared_static_runtime_is_suppressed_for_execution_address(instruction_address, execution_mode) {
+        return GbaMachineArm7tdmiPreparedStaticRuntimeSuppression::suppressed_without_source();
+    }
+    GbaMachineArm7tdmiPreparedStaticRuntimeSuppression::default()
+}
+
+fn record_runtime_suppressed_prepared_static_lookup_miss(
+    machine: &mut GbaMachine,
+    instruction_address: u32,
+    execution_mode: ArmExecutionMode,
+    lookup_recording: GbaMachineArm7tdmiPreparedStaticLookupRecording,
+    runtime_suppression: GbaMachineArm7tdmiPreparedStaticRuntimeSuppression,
+) {
+    if lookup_recording.records_runtime_suppressed_miss() {
+        record_prepared_static_lookup_miss(
+            machine,
+            instruction_address,
+            execution_mode,
+            lookup_recording,
+            GbaMachineArm7tdmiPreparedStaticLookupMiss::RuntimeSuppressed(runtime_suppression),
+        );
+    }
+}
+
 pub(super) fn arm7tdmi_instruction_execution_source_for_current_execution(
     machine: &mut GbaMachine
 ) -> Result<GbaMachineArm7tdmiInstructionExecutionSource, DolrusError> {
@@ -652,7 +685,7 @@ pub(super) fn prepared_static_instruction_execution_source_for_address_and_mode(
         }
         return None;
     }
-    let runtime_suppression = machine.prepared_static_runtime_suppression_for_execution_address(instruction_address, execution_mode);
+    let runtime_suppression = prepared_static_runtime_suppression_for_lookup(machine, instruction_address, execution_mode, lookup_recording);
     if runtime_suppression.is_suppressed() {
         if let Some(poll_tail_source) = prepared_static_direct_memory_poll_tail_source_for_execution_address(machine, instruction_address, execution_mode) {
             record_prepared_static_lookup_hit_for_diagnostics(machine, lookup_recording, 1);
@@ -660,13 +693,7 @@ pub(super) fn prepared_static_instruction_execution_source_for_address_and_mode(
                 poll_tail_source,
             ));
         }
-        record_prepared_static_lookup_miss(
-            machine,
-            instruction_address,
-            execution_mode,
-            lookup_recording,
-            GbaMachineArm7tdmiPreparedStaticLookupMiss::RuntimeSuppressed(runtime_suppression),
-        );
+        record_runtime_suppressed_prepared_static_lookup_miss(machine, instruction_address, execution_mode, lookup_recording, runtime_suppression);
         return None;
     }
 
@@ -699,7 +726,12 @@ fn silent_prepared_static_instruction_execution_source_for_address_and_mode_with
     if !instruction_address_can_have_static_prepared_entry(instruction_address) {
         return (None, Some(GbaMachineArm7tdmiPreparedStaticLookupMiss::NonStaticAddress));
     }
-    let runtime_suppression = machine.prepared_static_runtime_suppression_for_execution_address(instruction_address, execution_mode);
+    let runtime_suppression = prepared_static_runtime_suppression_for_lookup(
+        machine,
+        instruction_address,
+        execution_mode,
+        GbaMachineArm7tdmiPreparedStaticLookupRecording::Silent,
+    );
     if runtime_suppression.is_suppressed() {
         if let Some(poll_tail_source) = prepared_static_direct_memory_poll_tail_source_for_execution_address(machine, instruction_address, execution_mode) {
             return (
@@ -755,7 +787,7 @@ pub(super) fn prepared_static_instruction_execution_source_for_address_mode_and_
         }
         return None;
     }
-    let runtime_suppression = machine.prepared_static_runtime_suppression_for_execution_address(instruction_address, execution_mode);
+    let runtime_suppression = prepared_static_runtime_suppression_for_lookup(machine, instruction_address, execution_mode, lookup_recording);
     if runtime_suppression.is_suppressed() {
         if let Some(poll_tail_source) = prepared_static_direct_memory_poll_tail_source_for_execution_address(machine, instruction_address, execution_mode) {
             record_prepared_static_lookup_hit_for_diagnostics(machine, lookup_recording, 1);
@@ -763,13 +795,7 @@ pub(super) fn prepared_static_instruction_execution_source_for_address_mode_and_
                 poll_tail_source,
             ));
         }
-        record_prepared_static_lookup_miss(
-            machine,
-            instruction_address,
-            execution_mode,
-            lookup_recording,
-            GbaMachineArm7tdmiPreparedStaticLookupMiss::RuntimeSuppressed(runtime_suppression),
-        );
+        record_runtime_suppressed_prepared_static_lookup_miss(machine, instruction_address, execution_mode, lookup_recording, runtime_suppression);
         return None;
     }
 

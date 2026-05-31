@@ -10617,13 +10617,15 @@ fn runtime_safe_active_tail_loop_rechecks_current_cursor_after_prepared_import()
         .activate_arm7tdmi_block_tail_cursor_for_execution(ArmExecutionMode::Thumb, ENTRY_ADDRESS)
         .unwrap()
         .expect("expected active tail cursor before prepared import");
-    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout(
-        ENTRY_ADDRESS,
-        ArmExecutionMode::Thumb,
-        GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
-        2,
-        EffectGraphMemoryEffectLayout::direct_write(2, 0, 2, 0),
-    )]);
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+            2,
+            EffectGraphMemoryEffectLayout::direct_write(2, 0, 2, 0),
+        ),
+    ]);
     machine.set_arm7tdmi_performance_counters_enabled(true);
     machine.reset_arm7tdmi_performance_counters();
     let mut machine_step_outcome = crate::GbaMachineStepOutcome::default();

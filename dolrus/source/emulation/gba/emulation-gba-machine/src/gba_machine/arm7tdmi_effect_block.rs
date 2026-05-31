@@ -119,6 +119,10 @@ impl GbaMachineArm7tdmiPreparedStaticRuntimeSuppression {
         Self { is_suppressed, source }
     }
 
+    pub(super) const fn suppressed_without_source() -> Self {
+        Self::new(true, None)
+    }
+
     pub(super) const fn is_suppressed(self) -> bool {
         self.is_suppressed
     }

@@ -1,0 +1,36 @@
+Session focus:
+- Continued from the active-tail current-cursor recheck checkpoint.
+- Used the updated `profile.txt` to recalibrate `prepared-execution.md`: CPU is still dominated by the ARM step path, with prepared hits now real but wrapper-heavy, and `record_prepared_static_lookup_miss` visible in the active desktop profile.
+
+Changes:
+- Added a source-less `GbaMachineArm7tdmiPreparedStaticRuntimeSuppression::suppressed_without_source()` constructor for hot lookup paths that only need the suppression bit.
+- Changed prepared static lookup so `RecordMissOnly` and silent lookup paths use the cheaper suppression-bit check instead of decoding suppression source pages.
+- Preserved full suppression-source decoding for diagnostic/test paths that explicitly record runtime-suppressed misses.
+- Updated `prepared-execution.md` completed notes.
+- `cargo fmt` also normalized the recently added active-tail current-cursor test call formatting.
+
+Why:
+- Runtime-suppressed prepared misses are intentionally not recorded on the normal hot path, but the old lookup still decoded the suppression source and then called the miss recorder just to return early.
+- This keeps ZII feedback-table semantics intact while moving normal suppressed prepared misses closer to a cheap no-op bit path.
+- The broader profile still says the next real metric win should be fused/artifact-owned prepared blocks, not more diagnostics or startup publication work.
+
+Validation:
+- `cargo test -p emulation-gba-machine prepared_effect_block_source_skips_known_runtime_suppressed_miss_on_hot_path --lib`
+- `cargo test -p emulation-gba-machine prepared_effect_block_source_suppresses_shared_image_execution_block_misses_after_first_lookup --lib`
+- `cargo test -p emulation-gba-machine active_tail_source_skips_recording_known_suppressed_prepared_probe --lib`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 20 --target-frame-serial 240 --gba-count 4 --step-collection performance-counters --prepared-execution compare --final-frame-dump-dir "..\captures\linked-stepper-2games-suppressed-miss-bitpath-frame240-rerun-frames" --allow-visual-failures --json-out "..\captures\linked-stepper-2games-suppressed-miss-bitpath-frame240-rerun.json"`
+- `cargo test --workspace`
+
+Canary result:
+- Prepared and disabled lanes both reached `VisibleProgress`.
+- Hash match stayed true; final hash `0x9E06B125A2607B6D`.
+- Prepared payload bytes/frame were roughly flat-to-up versus the prior checkpoint (`25906.81` -> `26116.78`).
+- Guest instruction counters were effectively flat and slightly noisy: old path `13032.01` -> `13050.98`, direct-safe `6338.52` -> `6341.67`, runtime quiet queries `4036.92` -> `4056.96`.
+
+Notes:
+- This checkpoint removes host work from a profile-hot lookup miss path; it does not solve the remaining direct-safe gap.
+- The hottest direct-safe PCs remain `thumb:087FF26C` and `thumb:087FF254`.
+- Prior two-refinement-generation captures/logs show live generation growth was already intentionally capped because repeated runtime publication became an import barrier; do not reopen that as the next default move.
+
+Next useful direction:
+- Classify and fuse the remaining `087FF254`/`087FF26C` handoff. The likely next durable win is not another probe but a source-handle/artifact-owned successor or fused DirectMemory/Register prepared block that prevents the hot short prepared entries from falling back into old-path direct-safe/register execution.
