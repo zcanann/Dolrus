@@ -10294,6 +10294,44 @@ fn prepared_static_lookup_after_scalar_fallthrough_uses_instruction_step_address
 }
 
 #[test]
+fn silent_prepared_lookup_after_instruction_suppresses_scalar_singleton() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const NEXT_SCALAR_ADDRESS: u32 = ENTRY_ADDRESS + 2;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0x1C00u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0x1C00u16.to_le_bytes());
+    rom_bytes[4..6].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    machine.import_static_arm7tdmi_prepared_register_entries(&[GbaMachineArm7tdmiPreparedRegisterEntryImport::new(
+        NEXT_SCALAR_ADDRESS,
+        ArmExecutionMode::Thumb,
+        1,
+    )]);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let prepared_source = super::prepared_static_instruction_execution_source_after_instruction_or_carried_cursor(
+        &mut machine,
+        &instruction_step,
+        None,
+        super::GbaMachineArm7tdmiPreparedStaticLookupRecording::Silent,
+    )
+    .unwrap();
+
+    assert_eq!(prepared_source, None);
+    assert!(machine.prepared_static_runtime_is_suppressed_for_execution_address(NEXT_SCALAR_ADDRESS, ArmExecutionMode::Thumb));
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_entry_lookup_count(), 0);
+    assert_eq!(counters.prepared_effect_block_entry_hit_count(), 0);
+    assert_eq!(counters.prepared_effect_block_entry_activation_miss_count(), 0);
+}
+
+#[test]
 fn active_tail_direct_safe_run_caps_before_nearby_prepared_entry() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     const PREPARED_TAIL_ADDRESS: u32 = ENTRY_ADDRESS + 12;

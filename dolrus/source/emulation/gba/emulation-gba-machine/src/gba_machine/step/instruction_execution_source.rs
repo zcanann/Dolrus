@@ -400,6 +400,14 @@ pub(super) fn prepared_static_instruction_execution_source_after_instruction_or_
         ) {
             return Ok(Some(prepared_source.after_current_execution_guard()));
         }
+        if lookup_recording.is_silent() {
+            return Ok(silent_prepared_static_instruction_execution_source_for_address_and_mode_when_entries_exist(
+                machine,
+                next_instruction_address,
+                instruction_step.execution_mode(),
+            )
+            .map(GbaMachineArm7tdmiInstructionExecutionSource::after_current_execution_guard));
+        }
         return Ok(prepared_static_instruction_execution_source_for_address_and_mode(
             machine,
             next_instruction_address,

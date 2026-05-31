@@ -1,0 +1,22 @@
+Session focus:
+- Continued prepared-execution work from the latest profile, with the scalar cached execution and prepared source lookup churn as the current priority.
+- Targeted the post-instruction silent prepared lookup path that can surface tiny register/control singleton prepared entries, only for the foreground runner to reject them and fall back to scalar.
+
+Changes:
+- Updated `prepared_static_instruction_execution_source_after_instruction_or_carried_cursor` so silent next-instruction lookup uses the scalar-aware silent helper after the cached-source probe.
+- This keeps real prepared successors and direct-memory poll tails available, but suppresses unprofitable scalar singleton prepared entries before they are returned as continuation sources.
+- Added `silent_prepared_lookup_after_instruction_suppresses_scalar_singleton` to lock the behavior: no prepared source is returned, the scalar singleton is runtime-suppressed, and no lookup/hit/miss counters are recorded.
+
+Validation:
+- `cargo test -p emulation-gba-machine silent_prepared_lookup_after_instruction_suppresses_scalar_singleton --lib`
+- `cargo test -p emulation-gba-machine prepared_static_lookup_after_scalar_fallthrough_uses_instruction_step_address --lib`
+- `cargo test --workspace`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 20 --target-frame-serial 240 --gba-count 4 --step-collection performance-counters --prepared-execution compare --final-frame-dump-dir "..\captures\linked-stepper-2games-silent-scalar-suppression-frame240-frames" --allow-visual-failures --json-out "..\captures\linked-stepper-2games-silent-scalar-suppression-frame240.json"`
+  - Prepared and disabled lanes both reported `VisibleProgress`.
+  - `status_match=true`, `hash_match=true`.
+  - Prepared and disabled final hash: `0x9E06B125A2607B6D`.
+
+Notes:
+- The generated 2-games validation capture and frame dump from this session were removed after inspection to avoid adding more capture noise.
+- Existing owner-provided untracked captures, `profile.txt`, and runtime failure logs remain untouched.
+- The next useful move is still to reduce scalar cached execution volume by turning hot direct-memory plus register suffix shapes into larger prepared continuations, rather than further polishing miss counters.
