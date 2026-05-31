@@ -1,0 +1,26 @@
+Session focus:
+- Continued the prepared copy-loop backend cleanup after the ROM -> work RAM no-allocation checkpoint.
+- Removed the remaining allocation fallback for current direct-safe bulk copy surfaces by supporting cross-work-RAM copies without a temporary Vec.
+
+Changes:
+- Added GbaMemoryRegion::read_local_bytes so callers can borrow validated local byte ranges without allocation.
+- Added a detached-bus GbaMemoryMap helper for memory-region -> memory-region copies.
+- Extended try_copy_direct_safe_bulk_value_without_allocation to support EWRAM -> IWRAM and IWRAM -> EWRAM direct-safe surfaces.
+- Removed the now-unreachable false fallback in the direct-safe bulk copy no-allocation executor; every current direct-safe bulk copy surface now has a no-allocation path.
+- Updated routing tests to assert both cross-work-RAM directions execute and copy the expected words.
+
+Validation:
+- cargo test -p emulation-gba-memory direct_safe_bulk_copy --lib
+- cargo test -p emulation-gba-machine prepared_block_memory_entry_executes_thumb_single_register_block_copy_loop_until_exit --lib
+- cargo test --workspace --quiet (redirected to temp file for a clean tail, exit 0)
+- 2 Games in 1 frame-240 prepared compare smoke:
+  - status_match=true
+  - hash_match=true
+  - prepared_status=VisibleProgress
+  - disabled_status=VisibleProgress
+  - prepared_final_hash=0x9E06B125A2607B6D
+  - disabled_final_hash=0x9E06B125A2607B6D
+
+Next useful work:
+- Re-profile or inspect counters around direct_safe_memory_plan_missing and remaining prepared block-memory runtime guard misses.
+- The no-allocation bulk copy executor is now complete for current surfaces, so further wins likely need better surface proof/admission or larger prepared block-memory spans rather than more backend copy plumbing.

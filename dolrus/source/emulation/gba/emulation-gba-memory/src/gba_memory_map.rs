@@ -1105,6 +1105,31 @@ impl GbaMemoryMap {
             })
     }
 
+    fn copy_memory_region_bytes_to_memory_region_without_allocation(
+        &mut self,
+        source_handle: BusDeviceHandle,
+        missing_source_message: &'static str,
+        source_local_address: u32,
+        destination_handle: BusDeviceHandle,
+        missing_destination_message: &'static str,
+        destination_local_address: u32,
+        byte_count: usize,
+    ) -> Result<(), DolrusError> {
+        self.mapped_bus
+            .with_detached_device_view_mut(destination_handle, |destination_device, detached_bus| {
+                let source = detached_bus
+                    .device(source_handle)
+                    .and_then(GbaMemoryDevice::as_memory_region)
+                    .ok_or_else(|| DolrusError::new(missing_source_message))?;
+                let bytes = source.read_local_bytes(source_local_address, byte_count)?;
+                let destination = destination_device
+                    .as_memory_region_mut()
+                    .ok_or_else(|| DolrusError::new(missing_destination_message))?;
+
+                destination.write_local_bytes(destination_local_address, bytes)
+            })
+    }
+
     pub fn try_copy_direct_safe_bulk_value_without_allocation(
         &mut self,
         surface: GbaMemoryMapDirectSafeBulkCopySurface,
@@ -1141,6 +1166,44 @@ impl GbaMemoryMap {
                 Ok(true)
             }
             (
+                GbaMemoryMapDirectSafeBulkCopySourceSurface::Ewram {
+                    local_address: source_local_address,
+                },
+                GbaMemoryMapDirectSafeBulkCopyDestinationSurface::Iwram {
+                    local_address: destination_local_address,
+                },
+            ) => {
+                self.copy_memory_region_bytes_to_memory_region_without_allocation(
+                    self.ewram_handle,
+                    "gba EWRAM handle is missing from the GBA memory map",
+                    source_local_address,
+                    self.iwram_handle,
+                    "gba IWRAM handle is missing from the GBA memory map",
+                    destination_local_address,
+                    byte_count,
+                )?;
+                Ok(true)
+            }
+            (
+                GbaMemoryMapDirectSafeBulkCopySourceSurface::Iwram {
+                    local_address: source_local_address,
+                },
+                GbaMemoryMapDirectSafeBulkCopyDestinationSurface::Ewram {
+                    local_address: destination_local_address,
+                },
+            ) => {
+                self.copy_memory_region_bytes_to_memory_region_without_allocation(
+                    self.iwram_handle,
+                    "gba IWRAM handle is missing from the GBA memory map",
+                    source_local_address,
+                    self.ewram_handle,
+                    "gba EWRAM handle is missing from the GBA memory map",
+                    destination_local_address,
+                    byte_count,
+                )?;
+                Ok(true)
+            }
+            (
                 GbaMemoryMapDirectSafeBulkCopySourceSurface::Rom { cartridge_local_address },
                 GbaMemoryMapDirectSafeBulkCopyDestinationSurface::Ewram {
                     local_address: destination_local_address,
@@ -1170,7 +1233,6 @@ impl GbaMemoryMap {
                 )?;
                 Ok(true)
             }
-            _ => Ok(false),
         }
     }
 

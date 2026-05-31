@@ -105,15 +105,21 @@ impl GbaMemoryRegion {
         local_address: u32,
         byte_count: usize,
     ) -> Result<Vec<u8>, DolrusError> {
+        Ok(self.read_local_bytes(local_address, byte_count)?.to_vec())
+    }
+
+    pub(crate) fn read_local_bytes(
+        &self,
+        local_address: u32,
+        byte_count: usize,
+    ) -> Result<&[u8], DolrusError> {
         let local_index = local_address as usize;
         let local_end_index = local_index
             .checked_add(byte_count)
             .ok_or_else(|| DolrusError::new(format!("{} read byte count overflowed", self.region_name)))?;
-        Ok(self
-            .bytes
+        self.bytes
             .get(local_index..local_end_index)
-            .ok_or_else(|| out_of_range_error(self.region_name, local_address))?
-            .to_vec())
+            .ok_or_else(|| out_of_range_error(self.region_name, local_address))
     }
 
     pub(crate) fn write_local_bytes(

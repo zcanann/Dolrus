@@ -241,9 +241,48 @@ fn direct_safe_bulk_copy_can_copy_same_work_ram_region_without_allocation() {
         .direct_safe_bulk_copy_surface(0x0200_0010, 0x0300_0040, Arm7tdmiMemoryAccessWidth::Word, 2)
         .unwrap();
     assert!(
-        !memory_map
+        memory_map
             .try_copy_direct_safe_bulk_value_without_allocation(cross_region_surface, Arm7tdmiMemoryAccessWidth::Word, 2)
             .unwrap()
+    );
+    assert_eq!(
+        memory_map
+            .load(0x0300_0040, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap(),
+        0x1122_3344
+    );
+    assert_eq!(
+        memory_map
+            .load(0x0300_0044, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap(),
+        0x5566_7788
+    );
+
+    memory_map
+        .store(0x0300_0080, Arm7tdmiMemoryAccessWidth::Word, 0xAABB_CCDD)
+        .unwrap();
+    memory_map
+        .store(0x0300_0084, Arm7tdmiMemoryAccessWidth::Word, 0xEEFF_0011)
+        .unwrap();
+    let reverse_cross_region_surface = memory_map
+        .direct_safe_bulk_copy_surface(0x0300_0080, 0x0200_0060, Arm7tdmiMemoryAccessWidth::Word, 2)
+        .unwrap();
+    assert!(
+        memory_map
+            .try_copy_direct_safe_bulk_value_without_allocation(reverse_cross_region_surface, Arm7tdmiMemoryAccessWidth::Word, 2)
+            .unwrap()
+    );
+    assert_eq!(
+        memory_map
+            .load(0x0200_0060, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap(),
+        0xAABB_CCDD
+    );
+    assert_eq!(
+        memory_map
+            .load(0x0200_0064, Arm7tdmiMemoryAccessWidth::Word)
+            .unwrap(),
+        0xEEFF_0011
     );
 }
 
