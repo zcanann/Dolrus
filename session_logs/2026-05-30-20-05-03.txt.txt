@@ -1,0 +1,35 @@
+Session focus:
+- Continued after widening hot optimizable refinement seeds.
+- Classified the remaining hot direct-safe PCs as a handoff problem: carried active-tail sources could skip a current-PC prepared lookup inside the runtime-safe loop.
+
+Changes:
+- Changed `execute_runtime_safe_active_block_tail_loop` so its current cursor is not pre-marked as a known prepared miss at loop entry.
+- Added `runtime_safe_active_tail_loop_rechecks_current_cursor_after_prepared_import`, which activates an active-tail cursor before a prepared DirectMemory import, imports the prepared entry, and verifies the runtime-safe active-tail loop returns the prepared source without retiring a direct-safe instruction.
+- Updated `prepared-execution.md` completed notes with the active-tail current-cursor recheck.
+
+Why:
+- The loop previously initialized `prepared_static_lookup_miss_key` to the current cursor. That skipped the first current-PC lookup inside the loop.
+- That optimization was reasonable when the outer source decision had just checked the PC, but live refinement can publish prepared entries while active-tail sources are already in flight.
+- Rechecking current cursor lets newly published prepared entries intercept carried runtime-safe tails before another old-path direct-safe instruction runs.
+
+Validation:
+- `cargo test -p emulation-gba-machine active_tail_source_skips_recording_known_suppressed_prepared_probe --lib`
+- `cargo test -p emulation-gba-machine step_uses_prepared_direct_memory_imported_from_direct_safe_warmup --lib`
+- `cargo test -p emulation-gba-machine active_tail_direct_safe_run_caps_before_nearby_prepared_entry --lib`
+- `cargo test -p emulation-gba-machine step_intercepts_carried_active_tail_with_prepared_tail_pop_program_counter_entry --lib`
+- `cargo test -p emulation-gba-machine runtime_safe_active_tail_loop_rechecks_current_cursor_after_prepared_import --lib`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 20 --target-frame-serial 240 --gba-count 4 --step-collection performance-counters --prepared-execution compare --final-frame-dump-dir "..\captures\linked-stepper-2games-current-tail-prepared-probe-frame240-frames" --allow-visual-failures --json-out "..\captures\linked-stepper-2games-current-tail-prepared-probe-frame240.json"`
+- `cargo test --workspace`
+
+Canary result:
+- Prepared and disabled lanes both reached `VisibleProgress`.
+- Hash match stayed true; final hash `0x9E06B125A2607B6D`.
+- Versus the prior hot-shape seed checkpoint, old path moved from roughly `13257.02` to `13032.01` instructions/frame.
+- Direct-safe moved from roughly `6418.25` to `6338.52` instructions/frame.
+- Register-only moved from roughly `6780.91` to `6635.13` instructions/frame.
+- Runtime quiet queries moved from roughly `4149.85` to `4036.92` per frame.
+- Prepared BlockMemory payload bytes rose from roughly `738,652` to `803,380`; prepared block-memory runs rose from roughly `175,427` to `191,497`.
+
+Notes:
+- This does not finish the direct-safe gap. The hottest direct-safe PCs remain `thumb:087FF26C` and `thumb:087FF254`, so the next pass should classify whether those are now route/fence limitations, publication timing leftovers, or short DirectMemory shapes that need a fused block rather than current-cursor handoff.
+- Prepared fallbacks rose in this canary, mostly DirectMemory runtime guards around `087FEE04`, `087FEFF4`, and `087FF0D8`; keep an eye on this while pursuing the next direct-safe reduction.

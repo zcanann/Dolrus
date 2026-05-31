@@ -10595,6 +10595,70 @@ fn active_tail_static_prepared_lookup_ignores_unindexed_cursor_handle() {
 }
 
 #[test]
+fn runtime_safe_active_tail_loop_rechecks_current_cursor_after_prepared_import() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const STORE_ADDRESS: u32 = 0x0200_2000;
+    const STORE_VALUE: u32 = 0x1234_5678;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0x6001u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0x6001u16.to_le_bytes());
+    rom_bytes[4..6].copy_from_slice(&0xE7FEu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| {
+            register_file.write_register(0, STORE_ADDRESS)?;
+            register_file.write_register(1, STORE_VALUE)
+        })
+        .unwrap();
+    let active_tail_cursor = machine
+        .activate_arm7tdmi_block_tail_cursor_for_execution(ArmExecutionMode::Thumb, ENTRY_ADDRESS)
+        .unwrap()
+        .expect("expected active tail cursor before prepared import");
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout(
+        ENTRY_ADDRESS,
+        ArmExecutionMode::Thumb,
+        GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+        2,
+        EffectGraphMemoryEffectLayout::direct_write(2, 0, 2, 0),
+    )]);
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+    let mut machine_step_outcome = crate::GbaMachineStepOutcome::default();
+    let mut arm7tdmi_step_summary = super::GbaMachineArm7tdmiStepSummary::default();
+    let mut runtime_boundary_accumulator = GbaMachineRuntimeBoundaryAccumulator::default();
+    let mut available_cycles = 64;
+    let mut batched_cycle_count = 0;
+    let mut quiet_window = GbaMachineLocalQuietWindowProof::default();
+    let instruction_runtime_window = GbaMachineInstructionRuntimeWindow::new(&mut batched_cycle_count, 0, &mut quiet_window);
+
+    let next_source = super::active_tail_execution::execute_runtime_safe_active_block_tail_loop(
+        &mut machine,
+        &mut machine_step_outcome,
+        &mut arm7tdmi_step_summary,
+        &mut runtime_boundary_accumulator,
+        &mut available_cycles,
+        instruction_runtime_window,
+        crate::GbaMachineStepCollection::Full,
+        active_tail_cursor,
+        2,
+        false,
+    )
+    .unwrap()
+    .expect("expected prepared source at current active-tail cursor");
+
+    let prepared_source = next_source
+        .prepared_static_block_entry_source()
+        .expect("expected current active-tail cursor to switch to prepared source");
+    assert_eq!(prepared_source.instruction_address(), ENTRY_ADDRESS);
+    assert_eq!(prepared_source.op_count(), 2);
+    assert_eq!(arm7tdmi_step_summary.executed_instruction_count, 0);
+    assert_eq!(machine.arm7tdmi_direct_safe_memory_plan_execution_count(), 0);
+}
+
+#[test]
 fn step_uses_prepared_direct_memory_imported_from_direct_safe_warmup() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     const STORE_ADDRESS: u32 = 0x0200_2000;

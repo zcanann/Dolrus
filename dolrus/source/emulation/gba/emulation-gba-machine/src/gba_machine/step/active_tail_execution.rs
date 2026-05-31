@@ -56,8 +56,7 @@ pub(super) fn execute_runtime_safe_active_block_tail_loop(
         remaining_op_count = remaining_op_count.min(initial_effect_block_runs.runtime_safe_op_count());
     }
     let mut pending_prepared_instruction_source = None;
-    let mut prepared_static_lookup_miss_key =
-        has_static_prepared_entries.then(|| prepared_static_lookup_miss_key_for_active_tail_cursor(&active_block_tail_cursor));
+    let mut prepared_static_lookup_miss_key = None;
     let mut active_executable_span_candidate = GbaMachineArm7tdmiActiveTailExecutableSpanCandidate::default();
     loop {
         if has_static_prepared_entries {
