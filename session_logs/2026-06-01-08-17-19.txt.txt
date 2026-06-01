@@ -1,0 +1,33 @@
+Continued prepared-execution hot-path cleanup after `a2c1db3b`.
+
+Context:
+- Re-read `README.md`, `docs/architecture/dependency-rules.md`, and the latest two session logs.
+- The previous failed broad BlockMemory guard-elision experiment remains explicitly off-limits.
+- Picked a lower-risk artifact-ownership cleanup: eliminate BlockMemory successful-hit payload arena reopening without changing first-entry/source guards.
+
+Changes:
+- `GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract` now copies the fixed-size BlockMemory execution payload at admission.
+- Release builds no longer carry the BlockMemory arena payload handle in the run contract; the handle remains test-only for cached-artifact assertions.
+- Generic, store-multiple, load-multiple, and single-register-copy BlockMemory chain routes now read entry contracts from the copied payload instead of reopening the payload arena for every entry.
+- Updated `docs/architecture/plans/prepared-execution.md` to mark BlockMemory copied-payload contracts as complete alongside DirectMemory and Control.
+
+Verification:
+- `cargo fmt`
+- `cargo check -p emulation-gba-machine`
+- `cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry --lib`
+- `cargo test -p emulation-gba-machine prepared_block_memory_direct_safe_chain_rejects_stale_entry_source_after_guard --lib`
+- `cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry_packs_thumb_single_register_copy_fallthrough_successor --lib`
+- `cargo test --workspace`
+- 2 Games in 1 20s 4-GBA prepared-vs-disabled compare:
+  - command: `cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 20 --target-frame-serial 240 --gba-count 4 --step-collection performance-counters --prepared-execution compare --allow-visual-failures --json-out "..\captures\20260601-blockmemory-copied-payload-contracts.json"`
+  - prepared_status=`VisibleProgress`
+  - disabled_status=`VisibleProgress`
+  - status_match=true
+  - hash_match=true
+  - prepared_final_hash=disabled_final_hash=`0x9E06B125A2607B6D`
+  - scratch JSON capture was removed after reading the result.
+
+Notes:
+- This keeps the existing BlockMemory chain validation intact. It does not repeat the unsafe broad guard shortcut.
+- The hot direct-safe compression gap around `thumb:087FFA9A..087FFAB0` remains visible in the canary profile. The next durable work should still be a route-owned/fused artifact or narrow successor token for that body.
+- Existing unrelated untracked captures, profile, and runtime failure logs were left untouched.

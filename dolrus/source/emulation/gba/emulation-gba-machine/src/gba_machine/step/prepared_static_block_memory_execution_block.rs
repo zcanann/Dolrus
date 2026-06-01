@@ -58,15 +58,15 @@ const THUMB_BLOCK_DATA_TRANSFER_TARGET_MASK: u32 = 0xFFFF_FFFE;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract {
+    #[cfg(test)]
     payload_handle: ArenaHandle,
-    entry_count: u16,
-    execution_route: GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute,
+    payload: GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockPayload,
     thumb_single_register_copy_loop_run_parts: Option<GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterCopyLoopRunParts>,
     thumb_store_multiple_loop_run_parts: Option<GbaMachineArm7tdmiPreparedStaticThumbStoreMultipleLoopRunParts>,
     runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(in crate::gba_machine) struct GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockPayload {
     entry_runs:
         [GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockEntryRunContract; GBA_ARM7TDMI_PREPARED_STATIC_BLOCK_MEMORY_EXECUTION_BLOCK_MAX_ENTRY_COUNT],
@@ -543,16 +543,16 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract {
         if !runtime_window_lease.has_cycle_budget() {
             return None;
         }
-        let payload = machine.prepared_static_block_memory_execution_block_payload_ref_for_handle(payload_handle);
+        let payload = *machine.prepared_static_block_memory_execution_block_payload_ref_for_handle(payload_handle);
         if payload.is_dummy() {
             return None;
         }
         let thumb_single_register_copy_loop_run_parts = payload.thumb_single_register_copy_loop_run_parts(runtime_window_lease);
         let thumb_store_multiple_loop_run_parts = payload.thumb_store_multiple_loop_run_parts(runtime_window_lease);
         Some(Self {
+            #[cfg(test)]
             payload_handle,
-            entry_count: payload.entry_count,
-            execution_route: payload.execution_route,
+            payload,
             thumb_single_register_copy_loop_run_parts,
             thumb_store_multiple_loop_run_parts,
             runtime_window_lease,
@@ -571,12 +571,9 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract {
 
     fn entry_run(
         &self,
-        machine: &GbaMachine,
         entry_index: u16,
     ) -> Option<GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockEntryRunContract> {
-        machine
-            .prepared_static_block_memory_execution_block_payload_ref_for_handle(self.payload_handle)
-            .entry_run(entry_index)
+        self.payload.entry_run(entry_index)
     }
 
     const fn thumb_single_register_copy_loop_run_parts(&self) -> Option<GbaMachineArm7tdmiPreparedStaticThumbSingleRegisterCopyLoopRunParts> {
@@ -588,17 +585,17 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract {
     }
 
     const fn entry_count(&self) -> u16 {
-        self.entry_count
+        self.payload.entry_count
     }
 
     fn execution_route(&self) -> GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute {
-        self.execution_route
+        self.payload.execution_route
     }
 
     #[cfg(test)]
     pub(super) const fn uses_thumb_store_multiple_chain_route(&self) -> bool {
         matches!(
-            self.execution_route,
+            self.payload.execution_route,
             GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute::ThumbStoreMultipleChain
                 | GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute::ThumbStoreMultipleDirectSafeChain
                 | GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute::ThumbStoreMultipleLoop
@@ -608,7 +605,7 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract {
     #[cfg(test)]
     pub(super) const fn uses_thumb_store_multiple_direct_safe_chain_route(&self) -> bool {
         matches!(
-            self.execution_route,
+            self.payload.execution_route,
             GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute::ThumbStoreMultipleDirectSafeChain
         )
     }
@@ -616,7 +613,7 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract {
     #[cfg(test)]
     pub(super) const fn uses_thumb_store_multiple_loop_route(&self) -> bool {
         matches!(
-            self.execution_route,
+            self.payload.execution_route,
             GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute::ThumbStoreMultipleLoop
         )
     }
@@ -629,7 +626,7 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract {
     #[cfg(test)]
     pub(super) const fn uses_thumb_load_multiple_direct_safe_chain_route(&self) -> bool {
         matches!(
-            self.execution_route,
+            self.payload.execution_route,
             GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute::ThumbLoadMultipleDirectSafeChain
         )
     }
@@ -637,7 +634,7 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract {
     #[cfg(test)]
     pub(super) const fn uses_thumb_single_register_copy_direct_safe_chain_route(&self) -> bool {
         matches!(
-            self.execution_route,
+            self.payload.execution_route,
             GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute::ThumbSingleRegisterCopyDirectSafeChain
         )
     }
@@ -645,7 +642,7 @@ impl GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract {
     #[cfg(test)]
     pub(super) const fn uses_thumb_single_register_copy_loop_route(&self) -> bool {
         matches!(
-            self.execution_route,
+            self.payload.execution_route,
             GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRoute::ThumbSingleRegisterCopyLoop
         )
     }
@@ -938,7 +935,7 @@ fn execute_prepared_static_block_memory_entry_chain_after_entry_source_guard(
     let mut run_facts = GbaMachineArm7tdmiPreparedStaticExecutionBlockRunFacts::default();
     let mut entry_index = 0_u16;
     while entry_index < run_contract.entry_count() {
-        let Some(entry_run) = run_contract.entry_run(machine, entry_index) else {
+        let Some(entry_run) = run_contract.entry_run(entry_index) else {
             break;
         };
         if !entry_run.matches_current_execution_source(machine)? {
@@ -1008,7 +1005,7 @@ fn try_execute_prepared_static_thumb_store_multiple_direct_safe_chain_after_entr
     } else {
         GbaMachineArm7tdmiFetchKind::NonSequential
     };
-    let Some(first_entry_run) = run_contract.entry_run(machine, 0) else {
+    let Some(first_entry_run) = run_contract.entry_run(0) else {
         return Ok(None);
     };
     if fetch_kind == GbaMachineArm7tdmiFetchKind::NonSequential || machine.arm7tdmi_sequential_fetch_queue.is_empty() {
@@ -1031,7 +1028,7 @@ fn try_execute_prepared_static_thumb_store_multiple_direct_safe_chain_after_entr
     let mut last_instruction_address = None;
 
     while entry_index < run_contract.entry_count() {
-        let Some(entry_run) = run_contract.entry_run(machine, entry_index) else {
+        let Some(entry_run) = run_contract.entry_run(entry_index) else {
             break;
         };
         if !entry_run.matches_register_file_execution_source(&working_register_file)? {
@@ -1193,7 +1190,7 @@ fn try_execute_prepared_static_thumb_load_multiple_direct_safe_chain_after_entry
     } else {
         GbaMachineArm7tdmiFetchKind::NonSequential
     };
-    let Some(first_entry_run) = run_contract.entry_run(machine, 0) else {
+    let Some(first_entry_run) = run_contract.entry_run(0) else {
         return Ok(None);
     };
     if fetch_kind == GbaMachineArm7tdmiFetchKind::NonSequential || machine.arm7tdmi_sequential_fetch_queue.is_empty() {
@@ -1217,7 +1214,7 @@ fn try_execute_prepared_static_thumb_load_multiple_direct_safe_chain_after_entry
     let mut completed_with_program_counter_load = false;
 
     while entry_index < run_contract.entry_count() {
-        let Some(entry_run) = run_contract.entry_run(machine, entry_index) else {
+        let Some(entry_run) = run_contract.entry_run(entry_index) else {
             break;
         };
         if !entry_run.matches_register_file_execution_source(&working_register_file)? {
@@ -1419,7 +1416,7 @@ fn try_execute_prepared_static_thumb_single_register_copy_direct_safe_chain_afte
     } else {
         GbaMachineArm7tdmiFetchKind::NonSequential
     };
-    let Some(first_entry_run) = run_contract.entry_run(machine, 0) else {
+    let Some(first_entry_run) = run_contract.entry_run(0) else {
         return Ok(None);
     };
     if first_load_fetch_kind == GbaMachineArm7tdmiFetchKind::NonSequential || machine.arm7tdmi_sequential_fetch_queue.is_empty() {
@@ -1441,7 +1438,7 @@ fn try_execute_prepared_static_thumb_single_register_copy_direct_safe_chain_afte
     let mut last_instruction_address = None;
 
     while entry_index < run_contract.entry_count() {
-        let Some(entry_run) = run_contract.entry_run(machine, entry_index) else {
+        let Some(entry_run) = run_contract.entry_run(entry_index) else {
             break;
         };
         if !entry_run.matches_register_file_execution_source(&machine.arm7tdmi_register_file)? {
