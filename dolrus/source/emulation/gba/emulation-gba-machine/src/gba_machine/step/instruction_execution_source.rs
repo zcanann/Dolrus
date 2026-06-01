@@ -411,6 +411,14 @@ pub(super) fn prepared_static_instruction_execution_source_after_instruction_or_
         ) {
             return Ok(Some(prepared_source.after_current_execution_guard()));
         }
+        if let Some(poll_tail_source) =
+            prepared_static_direct_memory_poll_tail_source_after_sequential_instruction(machine, instruction_step, next_instruction_address)
+        {
+            record_prepared_static_lookup_hit_for_diagnostics(machine, lookup_recording, 1);
+            return Ok(Some(
+                GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTail(poll_tail_source).after_current_execution_guard(),
+            ));
+        }
         if lookup_recording.is_silent() {
             return Ok(silent_prepared_static_instruction_execution_source_for_address_and_mode_when_entries_exist(
                 machine,
@@ -429,6 +437,22 @@ pub(super) fn prepared_static_instruction_execution_source_after_instruction_or_
     }
 
     prepared_static_instruction_execution_source_for_current_execution_with_recording(machine, lookup_recording)
+}
+
+fn prepared_static_direct_memory_poll_tail_source_after_sequential_instruction(
+    machine: &mut GbaMachine,
+    instruction_step: &GbaMachineArm7tdmiInstructionStep,
+    next_instruction_address: u32,
+) -> Option<GbaMachineArm7tdmiPreparedStaticDirectMemoryPollTailSource> {
+    if instruction_step.execution_mode() != ArmExecutionMode::Thumb {
+        return None;
+    }
+    let poll_tail_source =
+        prepared_static_direct_memory_poll_tail_source_for_execution_address(machine, next_instruction_address, instruction_step.execution_mode())?;
+    let head_instruction_address = poll_tail_source.head_source().instruction_address();
+    let executed_instruction_address = instruction_step.instruction_address();
+    (executed_instruction_address == head_instruction_address || executed_instruction_address == head_instruction_address.wrapping_add(2))
+        .then_some(poll_tail_source)
 }
 
 fn prepared_static_instruction_execution_source_for_current_execution_with_recording(

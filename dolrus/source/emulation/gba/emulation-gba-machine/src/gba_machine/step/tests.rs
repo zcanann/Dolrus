@@ -10815,6 +10815,71 @@ fn prepared_lookup_inside_cached_static_block_does_not_record_missing_execution_
 }
 
 #[test]
+fn scalar_direct_memory_poll_head_carries_prepared_compare_tail_without_missing_lookup() {
+    const ENTRY_ADDRESS: u32 = 0x0800_0000;
+    const COMPARE_ADDRESS: u32 = ENTRY_ADDRESS + 2;
+    const LOAD_BASE_ADDRESS: u32 = 0x0200_2000;
+    let mut rom_bytes = build_test_rtc_cartridge_rom(0x0002_0000);
+    rom_bytes[0..2].copy_from_slice(&0x8818u16.to_le_bytes());
+    rom_bytes[2..4].copy_from_slice(&0x28A1u16.to_le_bytes());
+    rom_bytes[4..6].copy_from_slice(&0xD1FCu16.to_le_bytes());
+    let mut machine = GbaMachine::new().unwrap();
+    machine.load_cartridge_rom_bytes(&rom_bytes).unwrap();
+    machine.set_execution_diagnostics_enabled(false);
+    machine.import_static_arm7tdmi_prepared_block_memory_entries(&[
+        GbaMachineArm7tdmiPreparedBlockMemoryEntryImport::new_with_layout_and_exit_contract(
+            ENTRY_ADDRESS,
+            ArmExecutionMode::Thumb,
+            GbaMachineArm7tdmiPreparedMemoryEntryKind::DirectMemory,
+            2,
+            EffectGraphMemoryEffectLayout::direct_read(3, 0, 2, 0),
+            EffectGraphPreparedExitContract::conditional_branch(
+                u64::from(ENTRY_ADDRESS + 4),
+                0xD1FC,
+                u64::from(ENTRY_ADDRESS + 10),
+                u64::from(ENTRY_ADDRESS + 4),
+            ),
+        ),
+    ]);
+    initialize_thumb_arm7tdmi_instruction_execution(&mut machine, ENTRY_ADDRESS);
+    write_halfword(&mut machine, LOAD_BASE_ADDRESS, 0x0000);
+    machine
+        .with_arm7tdmi_register_file_mut(|register_file| register_file.write_register(3, LOAD_BASE_ADDRESS))
+        .unwrap();
+
+    let instruction_step = machine.execute_next_arm7tdmi_instruction().unwrap();
+    assert_eq!(instruction_step.instruction_address(), ENTRY_ADDRESS);
+    machine.set_arm7tdmi_performance_counters_enabled(true);
+    machine.reset_arm7tdmi_performance_counters();
+
+    let prepared_source = super::prepared_static_instruction_execution_source_after_instruction_or_carried_cursor(
+        &mut machine,
+        &instruction_step,
+        None,
+        super::GbaMachineArm7tdmiPreparedStaticLookupRecording::RecordMissOnly,
+    )
+    .unwrap();
+
+    let Some(
+        GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTail(tail_source)
+        | GbaMachineArm7tdmiInstructionExecutionSource::PreparedStaticDirectMemoryPollTailAfterCurrentExecutionGuard(tail_source),
+    ) = prepared_source
+    else {
+        panic!("expected scalar DirectMemory head to carry a prepared compare tail");
+    };
+    assert_eq!(tail_source.instruction_address(), COMPARE_ADDRESS);
+    assert_eq!(tail_source.execution_mode(), ArmExecutionMode::Thumb);
+    let counters = machine.arm7tdmi_performance_counters();
+    assert_eq!(counters.prepared_effect_block_entry_lookup_count(), 0);
+    assert_eq!(counters.prepared_effect_block_entry_activation_miss_count(), 0);
+    assert_eq!(
+        counters.prepared_effect_block_entry_activation_miss_reason_counts()
+            [GbaMachineArm7tdmiPreparedEffectBlockActivationMissReason::ExecutionBlockMissing.index()],
+        0
+    );
+}
+
+#[test]
 fn active_tail_direct_safe_run_caps_before_nearby_prepared_entry() {
     const ENTRY_ADDRESS: u32 = 0x0800_0000;
     const PREPARED_TAIL_ADDRESS: u32 = ENTRY_ADDRESS + 12;

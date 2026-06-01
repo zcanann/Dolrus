@@ -1,0 +1,25 @@
+Session: 2026-06-01 10:11:07
+
+Goal
+- Continue prepared-execution work toward source-owned/block-owned ARM7TDMI execution.
+- Investigate the remaining 2 Games in 1 DirectMemory poll/copy misses at thumb:087FF256 and thumb:087FF26E without reopening broad poll-tail lookup paths.
+
+Changes
+- Added an after-instruction predecessor proof for DirectMemory poll-loop tails.
+- When a sequential Thumb instruction has just retired and the next PC is the compare or terminal branch tail for a prepared DirectMemory poll-loop head, the after-instruction source handoff can return a PreparedStaticDirectMemoryPollTail source.
+- The handoff is bounded to the concrete predecessor instruction: the retired instruction must be the prepared head or the prepared compare slot for the same head source.
+- Added a regression test showing scalar execution of the DirectMemory poll-loop head carries the prepared compare tail and does not record an ExecutionBlockMissing activation miss.
+
+Validation
+- cargo fmt
+- cargo test -p emulation-gba-machine scalar_direct_memory_poll_head_carries_prepared_compare_tail_without_missing_lookup --lib
+- cargo test --workspace --quiet
+- 2 Games in 1 compare smoke, 4 GBA, 5 seconds, frame 240:
+  - Both prepared and disabled runs made VisibleProgress.
+  - Hash mismatch remains: prepared 0x99E38A114FD4C645, disabled 0x660939B63F8FC245.
+  - Hot ExecutionBlockMissing counters remain at thumb:087FF256=49 and thumb:087FF26E=49.
+
+Takeaway
+- This is a valid source-contract cleanup, but it is not the current 2 Games hot path.
+- The main direct-safe path already has an active-tail poll-tail handoff; the remaining 49+49 misses are probably early publication/startup edge probes or another fallback edge rather than the steady 55k direct-safe loop.
+- Next useful work should classify exactly which call site records the remaining 087FF256/087FF26E misses before adding more DirectMemory poll behavior.
