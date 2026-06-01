@@ -694,6 +694,7 @@ impl GbaMachine {
     }
 }
 
+#[cfg(test)]
 pub(super) fn execute_prepared_static_block_memory_execution_block_run_after_entry_source_guard(
     machine: &mut GbaMachine,
     run_contract: &GbaMachineArm7tdmiPreparedStaticBlockMemoryExecutionBlockRunContract,

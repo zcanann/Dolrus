@@ -1,0 +1,32 @@
+Session: 2026-05-31 23:01:59
+
+Context:
+- Continued after `7fe8b384 Bypass foreground direct entry redispatch`.
+- The active prepared-execution priority remains deleting successful-hit wrapper work and keeping prepared hits artifact-owned.
+
+Change:
+- Routed foreground `RegisterOrSpan` and `Span` prepared hits directly from `prepared_static_foreground_run`.
+- Preserved the existing register-vs-span selection rules, including the cached span payload probe, scalar singleton rejection, and runnable-span checks.
+- Direct BlockMemory, DirectMemory, Control, RegisterOrSpan, and Span foreground entry classes now avoid constructing the generic foreground execution-block enum wrapper in the default hot path.
+- Moved the generic foreground run-contract module behind `cfg(test)` because it is now only a compatibility/test harness.
+- Marked the non-trusted BlockMemory foreground wrapper as test-only; release foreground now uses the trusted/direct BlockMemory route.
+
+Verification:
+- `cargo test -p emulation-gba-machine prepared_direct_memory_entry --lib`
+- `cargo test -p emulation-gba-machine prepared_block_memory_foreground_entry --lib`
+- `cargo test -p emulation-gba-machine prepared_static_span_run --lib`
+- `cargo check -p emulation-gba-machine`
+- `cargo run --release -p app-headless -- gba-boot-smoke --rom "..\game_library\gba\2 Games in 1 - Brother Bear & The Lion King (E) (M8).gba" --scenario idle --duration-seconds 20 --target-frame-serial 240 --gba-count 4 --step-collection performance-counters --prepared-execution compare --final-frame-dump-dir "..\captures\20260601-register-span-direct-foreground-frames" --allow-visual-failures --json-out "..\captures\20260601-register-span-direct-foreground.json"`
+  - Result: prepared and disabled both VisibleProgress.
+  - Result: status_match=true, hash_match=true.
+  - Result: prepared_final_hash=disabled_final_hash=0x9E06B125A2607B6D.
+- `cargo test --workspace`
+
+Notes:
+- Scratch canary output was removed.
+- Existing unrelated untracked captures, profile.txt, and runtime failure logs were left untouched.
+- The hot direct-safe compression gap remains visible in the canary at `thumb:087FFAA8` and `thumb:087FFA9A`.
+
+Next:
+- Continue deleting successful-hit validation/reconstruction work, especially first-entry register validation after an already-admitted foreground source guard.
+- Then revisit source/successor handoff for the remaining direct-safe hot gap rather than adding more import sidecars.

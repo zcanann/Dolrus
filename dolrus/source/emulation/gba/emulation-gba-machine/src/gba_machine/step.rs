@@ -72,6 +72,7 @@ pub(in crate::gba_machine) mod prepared_static_direct_memory_execution_block;
 mod prepared_static_execution_block_run_facts;
 mod prepared_static_execution_block_run_step;
 mod prepared_static_execution_block_span_member_cursor;
+#[cfg(test)]
 mod prepared_static_foreground_execution_block_run_contract;
 mod prepared_static_foreground_run;
 pub(in crate::gba_machine) mod prepared_static_register_execution_block;
@@ -105,6 +106,7 @@ use self::prepared_static_foreground_run::*;
 #[cfg(test)]
 use self::prepared_static_runtime_window::*;
 pub(in crate::gba_machine) use self::prepared_static_span_execution::prepared_static_execution_block_span_payload_for_source;
+#[cfg(test)]
 use self::prepared_static_span_execution::*;
 use self::runtime_cycle_accounting::*;
 use self::runtime_flush_diagnostics::*;

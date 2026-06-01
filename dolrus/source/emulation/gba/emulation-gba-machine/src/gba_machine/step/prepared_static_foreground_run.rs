@@ -1,7 +1,11 @@
+use common_types::ArenaHandle;
+
 use crate::gba_machine::arm7tdmi_active_block_tail::{GbaMachineArm7tdmiActiveBlockTailRunStep, GbaMachineArm7tdmiRunAudioMmioReplayStep};
 use crate::gba_machine::arm7tdmi_effect_block::{GbaMachineArm7tdmiPreparedExecutionBlockSpanMember, GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute};
 use crate::gba_machine::arm7tdmi_instruction_addressing::instruction_address_for_execution;
 use crate::gba_machine::arm7tdmi_prepared_runtime_window_lease::GbaMachineArm7tdmiPreparedRuntimeWindowLease;
+use crate::gba_machine::arm7tdmi_prepared_static_entry_contract::GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract;
+use crate::gba_machine::arm7tdmi_prepared_static_execution_block_trusted_exit::GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit;
 use crate::gba_machine_arm7tdmi_performance_counters::{
     GbaMachineArm7tdmiPreparedRuntimeSuppressionReason, GbaMachineArm7tdmiPreparedRuntimeSuppressionSource,
 };
@@ -19,12 +23,16 @@ use super::prepared_static_direct_memory_execution_block::{
     execute_prepared_static_direct_memory_poll_tail_run, prepared_static_direct_memory_poll_tail_source_for_execution_address,
     prepared_static_direct_memory_source_supports_thumb_poll_loop,
 };
-use super::prepared_static_foreground_execution_block_run_contract::{
-    GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract,
-    execute_prepared_static_foreground_execution_block_run_after_trusted_entry_source_guard,
+use super::prepared_static_execution_block_run_step::GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep;
+use super::prepared_static_register_execution_block::{
+    GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockRunContract, execute_prepared_static_register_execution_block_run_after_entry_source_guard,
+};
+use super::prepared_static_span_execution::{
+    execute_prepared_static_execution_block_span_run_after_entry_source_guard,
+    prepared_static_execution_block_cached_span_payload_handle_for_source_after_entry_source_guard,
+    prepared_static_execution_block_span_run_contract_for_source_after_entry_source_guard,
 };
 use super::*;
-use crate::gba_machine::arm7tdmi_prepared_static_execution_block_trusted_exit::GbaMachineArm7tdmiPreparedStaticExecutionBlockTrustedExit;
 
 pub(super) const GBA_ARM7TDMI_PREPARED_STATIC_MIN_SCALAR_SINGLETON_OP_COUNT: u16 = 4;
 
@@ -323,6 +331,83 @@ fn trusted_static_exit_successor_source_matches_current_execution(
     execution_mode: emulation_arm_core::ArmExecutionMode,
 ) -> bool {
     successor_source.instruction_address() == instruction_address && successor_source.execution_mode() == execution_mode
+}
+
+fn execute_prepared_static_span_run_contract_if_runnable_after_entry_source_guard(
+    machine: &mut GbaMachine,
+    run_contract: GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract,
+) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep>, DolrusError> {
+    if !run_contract.is_runnable(machine) {
+        return Ok(None);
+    }
+    execute_prepared_static_execution_block_span_run_after_entry_source_guard(machine, &run_contract)
+}
+
+fn execute_prepared_static_span_run_for_source_after_entry_source_guard(
+    machine: &mut GbaMachine,
+    prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
+    prepared_static_span_payload_handle_for_run: Option<ArenaHandle>,
+    prepared_static_runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
+) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep>, DolrusError> {
+    if let Some(prepared_static_span_payload_handle_for_run) = prepared_static_span_payload_handle_for_run {
+        return execute_prepared_static_span_run_contract_if_runnable_after_entry_source_guard(
+            machine,
+            GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract::from_payload_handle(
+                prepared_static_span_payload_handle_for_run,
+                prepared_static_runtime_window_lease,
+            ),
+        );
+    }
+    let Some(span_run_contract) = prepared_static_execution_block_span_run_contract_for_source_after_entry_source_guard(
+        machine,
+        prepared_static_source,
+        prepared_static_runtime_window_lease,
+    ) else {
+        return Ok(None);
+    };
+    execute_prepared_static_execution_block_span_run_after_entry_source_guard(machine, &span_run_contract)
+}
+
+fn execute_prepared_static_register_or_span_foreground_run_after_entry_source_guard(
+    machine: &mut GbaMachine,
+    prepared_static_source: GbaMachineArm7tdmiPreparedStaticBlockEntrySource,
+    entry_member: GbaMachineArm7tdmiPreparedExecutionBlockSpanMember,
+    prepared_static_span_payload_handle_for_run: Option<ArenaHandle>,
+    prepared_static_runtime_window_lease: GbaMachineArm7tdmiPreparedRuntimeWindowLease,
+) -> Result<Option<GbaMachineArm7tdmiPreparedStaticExecutionBlockRunStep>, DolrusError> {
+    let prepared_static_span_payload_handle_for_run = prepared_static_span_payload_handle_for_run
+        .unwrap_or_else(|| prepared_static_execution_block_cached_span_payload_handle_for_source_after_entry_source_guard(machine, prepared_static_source));
+    let prepared_static_span_payload_for_run = machine.prepared_static_span_execution_block_payload_ref_for_handle(prepared_static_span_payload_handle_for_run);
+    if prepared_static_source.can_extend_span() && (prepared_static_span_payload_for_run.is_dummy() || !prepared_static_span_payload_for_run.is_register_only())
+    {
+        return execute_prepared_static_span_run_contract_if_runnable_after_entry_source_guard(
+            machine,
+            GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract::from_payload_handle(
+                prepared_static_span_payload_handle_for_run,
+                prepared_static_runtime_window_lease,
+            ),
+        );
+    }
+
+    if prepared_static_span_payload_for_run.is_dummy() || prepared_static_span_payload_for_run.is_register_only() {
+        let payload_handle = entry_member.prepared_register_execution_payload_handle();
+        let Some(register_run_contract) = GbaMachineArm7tdmiPreparedStaticRegisterExecutionBlockRunContract::from_payload_handle(
+            machine,
+            payload_handle,
+            prepared_static_runtime_window_lease,
+        ) else {
+            return Ok(None);
+        };
+        return execute_prepared_static_register_execution_block_run_after_entry_source_guard(machine, &register_run_contract);
+    }
+
+    execute_prepared_static_span_run_contract_if_runnable_after_entry_source_guard(
+        machine,
+        GbaMachineArm7tdmiPreparedStaticExecutionBlockSpanRunContract::from_payload_handle(
+            prepared_static_span_payload_handle_for_run,
+            prepared_static_runtime_window_lease,
+        ),
+    )
 }
 
 fn cache_prepared_static_successor_source_for_trusted_static_exit(
@@ -670,20 +755,22 @@ pub(super) fn try_execute_prepared_static_foreground_run(
                     None
                 }
             }
-            _ => {
-                if let Some(execution_block_run_contract) =
-                    GbaMachineArm7tdmiPreparedStaticForegroundExecutionBlockRunContract::from_prepared_static_source_after_entry_source_guard_with_span_payload_probe(
-                        machine,
-                        prepared_static_source,
-                        prepared_static_span_payload_handle_for_run,
-                        prepared_static_runtime_window_lease,
-                    )
-                {
-                    execute_prepared_static_foreground_execution_block_run_after_trusted_entry_source_guard(machine, &execution_block_run_contract)?
-                } else {
-                    None
-                }
+            GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute::Span => execute_prepared_static_span_run_for_source_after_entry_source_guard(
+                machine,
+                prepared_static_source,
+                prepared_static_span_payload_handle_for_run,
+                prepared_static_runtime_window_lease,
+            )?,
+            GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute::RegisterOrSpan => {
+                execute_prepared_static_register_or_span_foreground_run_after_entry_source_guard(
+                    machine,
+                    prepared_static_source,
+                    entry_member,
+                    prepared_static_span_payload_handle_for_run,
+                    prepared_static_runtime_window_lease,
+                )?
             }
+            GbaMachineArm7tdmiPreparedStaticForegroundEntryRoute::None => None,
         }
     } else {
         None
