@@ -1,0 +1,29 @@
+Prepared execution checkpoint.
+
+Context:
+- Continued after `30745cd3`, with the 2 Games in 1 smoke still showing a hot direct-safe Thumb block-transfer compression gap around `thumb:087FFAA8` and `thumb:087FFA9A`.
+- This is still old-path spillway work, so the change was kept intentionally narrow: remove generic timing overhead only for already-proven one-register Thumb block transfers.
+
+Changes:
+- Updated `arm7tdmi_direct_safe_thumb_block_transfer.rs` so proven direct-safe Thumb block-transfer execution uses the compact single-word block-transfer timing helpers when `transfer_word_count == 1`.
+- Multi-register Thumb POP/PUSH/LDM/STM stays on the existing generic block-transfer timing path.
+
+Why:
+- The profile still shows `direct_safe_block_transfer_materialized_instruction_timing_outcome` and Thumb direct-safe block transfers in the spillway.
+- The hot `087FFA9A..087FFAB0` body still needs better prepared coverage, but until that coverage is complete, one-register direct-safe LDM/STM should not pay the multi-word timing path.
+- This reuses the same timing proof already used by prepared copy-pair paths and avoids changing memory behavior, proof shape, or prepared publication.
+
+Validation:
+- `cargo fmt`
+- `cargo test -p emulation-gba-machine direct_safe_thumb --lib`
+- `cargo test --workspace`
+- 2 Games in 1 frame-240 prepared-vs-disabled canary:
+  - `status_match=true`
+  - `hash_match=true`
+  - final hash `0x9E06B125A2607B6D`
+  - prepared instruction share `57.52%`
+  - residual generic `35.52/frame`
+  - direct-safe Thumb block-transfer gap still visible at `thumb:087FFAA8=68788` and `thumb:087FFA9A=65132`
+
+Next:
+- Do not keep polishing direct-safe as the main line. The durable next win is still to turn the hot `087FFA9A..087FFAB0` block-memory/copy body into a larger prepared artifact or improve successor coverage so less of it spills into active-tail/direct-safe execution.

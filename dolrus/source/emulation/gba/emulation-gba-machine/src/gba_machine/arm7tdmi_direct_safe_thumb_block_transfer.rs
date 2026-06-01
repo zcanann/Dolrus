@@ -15,7 +15,9 @@ use super::arm7tdmi_instruction_addressing::advance_program_counter_for_sequenti
 use super::arm7tdmi_performance_handler_kind::performance_handler_kind;
 use super::arm7tdmi_timing::{
     GbaMachineArm7tdmiFetchKind, GbaMachineArm7tdmiInstructionFetchTimingPlan, direct_safe_load_block_transfer_materialized_instruction_timing_outcome,
+    direct_safe_load_single_word_block_transfer_materialized_instruction_timing_outcome,
     direct_safe_store_block_transfer_materialized_instruction_timing_outcome,
+    direct_safe_store_single_word_block_transfer_materialized_instruction_timing_outcome,
 };
 use crate::gba_machine_arm7tdmi_instruction_step::{GbaMachineArm7tdmiInstructionExecutionOutcome, GbaMachineArm7tdmiInstructionStep};
 use crate::gba_machine_arm7tdmi_performance_counters::GbaMachineArm7tdmiBlockFallbackReason;
@@ -248,16 +250,28 @@ impl GbaMachine {
                     .write_register(block_transfer_plan.base_writeback.register_index, block_transfer_plan.base_writeback.value)?;
                 advance_program_counter_for_sequential_execution(&mut self.arm7tdmi_register_file, execution_mode)?;
 
-                let timing_outcome = direct_safe_load_block_transfer_materialized_instruction_timing_outcome(
-                    fetch_kind,
-                    instruction_address,
-                    instruction_fetch_timing_plan,
-                    instruction_access_width,
-                    block_transfer_plan.start_address,
-                    block_transfer_plan.transfer_word_count,
-                    game_pak_prefetch_state,
-                    timing_surface,
-                )?;
+                let timing_outcome = if block_transfer_plan.transfer_word_count == 1 {
+                    direct_safe_load_single_word_block_transfer_materialized_instruction_timing_outcome(
+                        fetch_kind,
+                        instruction_address,
+                        instruction_fetch_timing_plan,
+                        instruction_access_width,
+                        block_transfer_plan.start_address,
+                        game_pak_prefetch_state,
+                        timing_surface,
+                    )?
+                } else {
+                    direct_safe_load_block_transfer_materialized_instruction_timing_outcome(
+                        fetch_kind,
+                        instruction_address,
+                        instruction_fetch_timing_plan,
+                        instruction_access_width,
+                        block_transfer_plan.start_address,
+                        block_transfer_plan.transfer_word_count,
+                        game_pak_prefetch_state,
+                        timing_surface,
+                    )?
+                };
                 let execution_outcome = GbaMachineArm7tdmiInstructionExecutionOutcome::Thumb(Arm7tdmiThumbOpcodeExecutionOutcome::BlockDataTransfer(
                     Arm7tdmiThumbBlockDataTransferExecutionOutcome::LoadMultiple {
                         register_list: block_transfer_plan.register_list,
@@ -290,16 +304,28 @@ impl GbaMachine {
                     None
                 };
 
-                let timing_outcome = direct_safe_store_block_transfer_materialized_instruction_timing_outcome(
-                    fetch_kind,
-                    instruction_address,
-                    instruction_fetch_timing_plan,
-                    instruction_access_width,
-                    block_transfer_plan.start_address,
-                    block_transfer_plan.transfer_word_count,
-                    game_pak_prefetch_state,
-                    timing_surface,
-                )?;
+                let timing_outcome = if block_transfer_plan.transfer_word_count == 1 {
+                    direct_safe_store_single_word_block_transfer_materialized_instruction_timing_outcome(
+                        fetch_kind,
+                        instruction_address,
+                        instruction_fetch_timing_plan,
+                        instruction_access_width,
+                        block_transfer_plan.start_address,
+                        game_pak_prefetch_state,
+                        timing_surface,
+                    )?
+                } else {
+                    direct_safe_store_block_transfer_materialized_instruction_timing_outcome(
+                        fetch_kind,
+                        instruction_address,
+                        instruction_fetch_timing_plan,
+                        instruction_access_width,
+                        block_transfer_plan.start_address,
+                        block_transfer_plan.transfer_word_count,
+                        game_pak_prefetch_state,
+                        timing_surface,
+                    )?
+                };
                 let execution_outcome = GbaMachineArm7tdmiInstructionExecutionOutcome::Thumb(Arm7tdmiThumbOpcodeExecutionOutcome::BlockDataTransfer(
                     Arm7tdmiThumbBlockDataTransferExecutionOutcome::StoreMultiple {
                         register_list: block_transfer_plan.register_list,
